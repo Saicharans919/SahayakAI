@@ -1,15 +1,18 @@
 """Spoken Business Action Compiler: ASR fallback, audio upload, preview, commit & reversal."""
 
+import json
 import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from sqlalchemy import desc, func, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
+from app.core.config import get_settings
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.security import get_current_founder_id
@@ -39,7 +42,10 @@ from app.services.compiler.binding import (
     compute_preview_hash,
     verify_preview_binding,
 )
-from app.services.compiler.pipeline import extract_spoken_drafts
+from app.services.compiler.pipeline import (
+    build_drafts_from_llm_or_fallback,
+)
+from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import (
     ZERO,
     check_capital_reserve_impact,
@@ -47,7 +53,7 @@ from app.services.finance.decimal_utils import (
 )
 from app.services.gateways.arena import ModelSelection, resolve_model_selection
 from app.services.gateways.factory import get_llm_gateway, get_speech_adapter, get_tts_adapter
-from app.services.gateways.mock_adapters import MockSpeechAdapter
+from app.services.gateways.mock_adapters import MockSpeechAdapter, MockTTSAdapter
 
 router = APIRouter(prefix="/compiler", tags=["compiler"])
 
@@ -186,7 +192,11 @@ async def transcribe_uploaded_audio(
     raw_bytes = await file.read()
     adapter = get_speech_adapter(model_override=models.asr_model)
     try:
-        result = await adapter.transcribe(raw_bytes, language_hint=language_hint)
+        result = await adapter.transcribe(
+            raw_bytes,
+            language_hint=language_hint,
+            mime_type=file.content_type or "audio/wav",
+        )
         record_pipeline_trace(
             stage="compiler.transcribe_audio",
             asr_model=models.asr_model,
@@ -240,11 +250,22 @@ async def synthesize_tts_playback(
 ) -> TTSSynthesizeResponse:
     t0 = time.perf_counter()
     adapter = get_tts_adapter(model_override=models.tts_model)
-    result = await adapter.synthesize(
-        payload.text,
-        language_code=payload.language_code,
-        slow_mode=payload.slow_mode,
-    )
+    fallback_used = False
+    try:
+        result = await adapter.synthesize(
+            payload.text,
+            language_code=payload.language_code,
+            slow_mode=payload.slow_mode,
+        )
+    except (httpx.HTTPError, RuntimeError):
+        if get_settings().app_env not in ("development", "test"):
+            raise
+        fallback_used = True
+        result = await MockTTSAdapter(model_tag=f"fallback:{models.tts_model}").synthesize(
+            payload.text,
+            language_code=payload.language_code,
+            slow_mode=payload.slow_mode,
+        )
     record_pipeline_trace(
         stage="compiler.tts",
         asr_model=models.asr_model,
@@ -257,6 +278,7 @@ async def synthesize_tts_playback(
             "slow_mode": result.slow_mode,
             "provider": result.provider,
             "char_count": result.char_count,
+            "fallback_used": fallback_used,
         },
     )
     return TTSSynthesizeResponse(
@@ -286,26 +308,62 @@ async def create_action_draft(
             stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
             category = stored_cat  # type: ignore[assignment]
 
-    llm = get_llm_gateway(model_override=models.llm_model)
-    llm_res = await llm.generate_structured(
-        schema_name="ActionDraft",
-        system_prompt="action_compiler_v2.0",
-        user_input=payload.transcript,
-        prompt_version="action_compiler_v2.0",
+    pack = get_domain_pack(category or "food")
+    prompt_ver, sys_base = render_prompt(
+        "action_compiler",
+        "system_extract_draft",
+        business_category=pack.business_category,
+        economic_archetype=pack.economic_archetype,
+        unit_label=pack.unit_label,
+        prompt_hints=pack.prompt_hints,
+    )
+    system_prompt = (
+        f"{sys_base}\n"
+        "Respond with strict JSON only matching this schema:\n"
+        '{"status": "drafted" | "needs_clarification", '
+        '"missing_clarifications": ["payment_status" | "purchase_status"], '
+        '"clarification_question_te": string | null, '
+        '"clarification_question_en": string | null, '
+        '"drafts": [{"action_type": "sale" | "expense" | "advance" | "udhaar_sale", '
+        '"amount_inr": "100.00", "items": [{"item": string, "qty": number}], "note": string}]}'
+    )
+    user_input = (
+        f"Transcript: {payload.transcript}\n"
+        f"Clarification answers: {json.dumps(payload.clarification_answers or {})}"
     )
 
-    extracted = extract_spoken_drafts(
+    llm = get_llm_gateway(model_override=models.llm_model)
+    llm_payload: dict | None = None
+    llm_model_ver = models.llm_model
+    llm_fallback = False
+    try:
+        llm_res = await llm.generate_structured(
+            schema_name="ActionDraft",
+            system_prompt=system_prompt,
+            user_input=user_input,
+            prompt_version=prompt_ver,
+        )
+        llm_payload = llm_res.structured_payload
+        llm_model_ver = llm_res.model_version
+    except (httpx.HTTPError, RuntimeError):
+        llm_fallback = True
+        llm_model_ver = f"fallback:{models.llm_model}"
+
+    extracted = build_drafts_from_llm_or_fallback(
+        llm_payload=llm_payload,
+        llm_model_version=llm_model_ver,
         transcript=payload.transcript,
         founder_id=founder_id,
         clarification_answers=payload.clarification_answers,
-        business_category=category or "food",
+        business_category=pack.business_category,
+        prompt_version=prompt_ver,
     )
 
     record_pipeline_trace(
         stage="compiler.draft",
-        business_category=category or "food",
+        business_category=pack.business_category,
         asr_model=models.asr_model,
-        llm_model=llm_res.model_version,
+        llm_model=llm_model_ver,
         tts_model=models.tts_model,
         vlm_model=models.vlm_model,
         latency_ms=int((time.perf_counter() - t0) * 1000),
@@ -313,6 +371,7 @@ async def create_action_draft(
             "status": extracted.status,
             "missing_clarifications": extracted.missing_clarifications,
             "draft_count": len(extracted.drafts),
+            "llm_fallback": llm_fallback,
             "drafts": [d.model_dump(mode="json") for d in extracted.drafts],
         },
     )

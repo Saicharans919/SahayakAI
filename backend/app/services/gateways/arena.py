@@ -36,6 +36,13 @@ ASR_CANDIDATES: tuple[ArenaSlotOption, ...] = (
         est_cost_per_call_inr="0.0800",
     ),
     ArenaSlotOption(
+        "gemini:gemini-3.1-flash-lite-audio",
+        "gemini_audio",
+        "gemini-3.1-flash-lite",
+        "Direct Audio Gemini 3.1 Flash Lite (Fast Indic)",
+        est_cost_per_call_inr="0.0200",
+    ),
+    ArenaSlotOption(
         "gemini:gemini-3.8-flash-audio",
         "gemini_audio",
         "gemini-3.8-flash",
@@ -67,6 +74,13 @@ LLM_CANDIDATES: tuple[ArenaSlotOption, ...] = (
         "gemini-3.8-flash",
         "Gemini 3.8 Flash",
         est_cost_per_call_inr="0.0300",
+    ),
+    ArenaSlotOption(
+        "gemini:gemini-3.1-flash-lite",
+        "gemini",
+        "gemini-3.1-flash-lite",
+        "Gemini 3.1 Flash Lite (Fast Multilingual)",
+        est_cost_per_call_inr="0.0150",
     ),
     ArenaSlotOption(
         "gemini:gemini-3.5-flash-lite",
@@ -107,11 +121,25 @@ TTS_CANDIDATES: tuple[ArenaSlotOption, ...] = (
         "Gemini 3.8 Flash Lite TTS",
         est_cost_per_call_inr="0.0200",
     ),
+    ArenaSlotOption(
+        "gemini:gemini-3.8-flash-tts",
+        "gemini_tts",
+        "gemini-3.8-flash-tts",
+        "Gemini 3.8 Flash TTS",
+        est_cost_per_call_inr="0.0300",
+    ),
     ArenaSlotOption("bhashini:tts", "bhashini", "bhashini-tts", "BHASHINI TTS"),
 )
 
 VLM_CANDIDATES: tuple[ArenaSlotOption, ...] = (
     ArenaSlotOption("mock", "mock", "mock-vision-v1", "Mock VLM (CI / Zero Cost)"),
+    ArenaSlotOption(
+        "gemini:gemini-3.5-flash-lite",
+        "gemini",
+        "gemini-3.5-flash-lite",
+        "Gemini 3.5 Flash Lite Vision (Fast)",
+        est_cost_per_call_inr="0.0200",
+    ),
     ArenaSlotOption(
         "gemini:gemini-3.8-flash",
         "gemini",
@@ -133,7 +161,16 @@ EMBEDDING_CANDIDATES: tuple[ArenaSlotOption, ...] = (
         "ollama:nomic-embed-text", "ollama", "nomic-embed-text", "Ollama nomic-embed-text (768d)"
     ),
     ArenaSlotOption(
-        "gemini:text-embedding-004", "gemini", "text-embedding-004", "Gemini 768d Embeddings"
+        "gemini:gemini-embedding-001",
+        "gemini",
+        "gemini-embedding-001",
+        "Gemini Embedding 001 (768d)",
+    ),
+    ArenaSlotOption(
+        "gemini:gemini-embedding-2",
+        "gemini",
+        "gemini-embedding-2",
+        "Gemini Embedding 2 (768d)",
     ),
 )
 

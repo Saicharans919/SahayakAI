@@ -62,6 +62,7 @@ class SpeechAdapter(Protocol):
         audio_bytes: bytes,
         *,
         language_hint: str = "te-IN",
+        mime_type: str = "audio/wav",
     ) -> SpeechTranscriptionResult: ...
 
 
@@ -98,6 +99,8 @@ class VisionAdapter(Protocol):
         *,
         doc_type: str,
         redacted_text_or_caption: str,
+        image_bytes: bytes | None = None,
+        mime_type: str | None = None,
     ) -> UntrustedDocumentExtraction: ...
 
 

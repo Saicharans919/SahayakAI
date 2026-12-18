@@ -300,3 +300,113 @@ def extract_spoken_drafts(
         )
 
     return DraftExtractionResult(status="drafted", drafts=drafts)
+
+
+_ALLOWED_ACTION_TYPES = frozenset({"sale", "expense", "advance", "udhaar_sale"})
+
+
+def build_drafts_from_llm_or_fallback(
+    *,
+    llm_payload: dict[str, Any] | None,
+    llm_model_version: str,
+    transcript: str,
+    founder_id: UUID,
+    clarification_answers: dict[str, str] | None = None,
+    business_category: str = "food",
+    prompt_version: str = "action_compiler_v2.0",
+) -> DraftExtractionResult:
+    """Validate live LLM structured draft JSON (Decimal-quantized) or fall back cleanly."""
+    answers = clarification_answers or {}
+    is_mock = (
+        not llm_payload
+        or llm_model_version.startswith("mock")
+        or llm_model_version.startswith("dry-run")
+    )
+    if is_mock:
+        return extract_spoken_drafts(
+            transcript=transcript,
+            founder_id=founder_id,
+            clarification_answers=answers,
+            business_category=business_category,
+        )
+
+    status = str(llm_payload.get("status") or "").strip().lower()
+    if status == "needs_clarification" and not answers:
+        missing = [
+            str(m).strip()
+            for m in (llm_payload.get("missing_clarifications") or [])
+            if str(m).strip()
+        ]
+        if missing:
+            pack = get_domain_pack(business_category)
+            _, default_te = render_prompt(
+                "action_compiler",
+                "clarification_te",
+                expense_label=pack.input_cost_labels.get("en", "materials"),
+                unit_label_te=pack.localized_unit("te"),
+            )
+            _, default_en = render_prompt(
+                "action_compiler",
+                "clarification_en",
+                expense_label=pack.input_cost_labels.get("en", "materials").lower(),
+            )
+            return DraftExtractionResult(
+                status="needs_clarification",
+                clarification_question_te=str(
+                    llm_payload.get("clarification_question_te") or default_te
+                ),
+                clarification_question_en=str(
+                    llm_payload.get("clarification_question_en") or default_en
+                ),
+                missing_clarifications=missing,
+                drafts=[],
+                prompt_version=prompt_version,
+            )
+
+    raw_drafts = llm_payload.get("drafts")
+    if isinstance(raw_drafts, list) and raw_drafts:
+        expires_at = datetime.now(UTC) + timedelta(minutes=10)
+        parsed_drafts: list[CompiledDraftItem] = []
+        for entry in raw_drafts:
+            if not isinstance(entry, dict):
+                continue
+            raw_type = str(entry.get("action_type") or "expense").strip().lower()
+            action_type = raw_type if raw_type in _ALLOWED_ACTION_TYPES else "expense"
+            raw_amt = entry.get("amount_inr")
+            try:
+                amount = quantize_inr(str(raw_amt).replace("₹", "").replace(",", "").strip())
+            except Exception:
+                continue
+            if amount <= Decimal("0.00"):
+                continue
+            items_raw = entry.get("items")
+            items = (
+                [i for i in items_raw if isinstance(i, dict)]
+                if isinstance(items_raw, list)
+                else []
+            )
+            prefix = "exp" if action_type == "expense" else "ord"
+            parsed_drafts.append(
+                CompiledDraftItem(
+                    action_id=f"act_{prefix}_{uuid4().hex[:8]}",
+                    founder_id=founder_id,
+                    action_type=action_type,
+                    amount_inr=amount,
+                    items=items,
+                    note=str(entry.get("note") or transcript[:120])[:240],
+                    expires_at=expires_at,
+                )
+            )
+        if parsed_drafts:
+            return DraftExtractionResult(
+                status="drafted",
+                drafts=parsed_drafts,
+                prompt_version=prompt_version,
+            )
+
+    return extract_spoken_drafts(
+        transcript=transcript,
+        founder_id=founder_id,
+        clarification_answers=answers,
+        business_category=business_category,
+    )

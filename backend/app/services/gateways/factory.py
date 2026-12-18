@@ -118,6 +118,10 @@ def get_embedding_adapter(
         return MockEmbeddingAdapter(model_tag=model_name)
     if provider == "mock":
         return MockEmbeddingAdapter(model_tag=model_name)
+    if provider == "gemini":
+        return ConfiguredEmbeddingAdapter(
+            "gemini", cfg, model_name=model_name, http_client=http_client
+        )
     if ":" not in target:
         provider = "ollama"
         model_name = target

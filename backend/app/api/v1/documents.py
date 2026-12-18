@@ -5,10 +5,12 @@ import time
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
 from sqlalchemy import desc, func, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
+from app.core.config import get_settings
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
@@ -36,6 +38,7 @@ from app.services.docs.sandbox import wrap_untrusted_ocr_text
 from app.services.domain_registry import get_domain_pack
 from app.services.gateways.arena import ModelSelection, resolve_model_selection
 from app.services.gateways.factory import get_vision_adapter
+from app.services.gateways.mock_adapters import MockVisionAdapter
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -53,6 +56,8 @@ async def _process_untrusted_document(
     business_category: str | None,
     founder_id: UUID,
     models: ModelSelection,
+    image_bytes: bytes | None = None,
+    mime_type: str | None = None,
 ) -> DocumentScanResponse:
     t0 = time.perf_counter()
     redaction = redact_sensitive_identifiers(raw_text)
@@ -62,9 +67,31 @@ async def _process_untrusted_document(
     assert wrapped.tool_calling_enabled is False
 
     vision = get_vision_adapter(model_override=models.vlm_model)
-    extraction = await vision.extract_untrusted_document(
-        doc_type=doc_type,
-        redacted_text_or_caption=redaction.redacted_text,
+    vlm_fallback = False
+    try:
+        extraction = await vision.extract_untrusted_document(
+            doc_type=doc_type,
+            redacted_text_or_caption=redaction.redacted_text,
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+        )
+    except (httpx.HTTPError, RuntimeError):
+        if get_settings().app_env not in ("development", "test"):
+            raise
+        vlm_fallback = True
+        extraction = await MockVisionAdapter(
+            model_tag=f"fallback:{models.vlm_model}"
+        ).extract_untrusted_document(
+            doc_type=doc_type,
+            redacted_text_or_caption=redaction.redacted_text,
+            image_bytes=image_bytes,
+            mime_type=mime_type,
+        )
+
+    is_live_vlm = not (
+        extraction.provider.startswith("mock")
+        or extraction.provider.startswith("dry-run")
+        or extraction.provider.startswith("fallback")
     )
 
     async with founder_rls_transaction(founder_id) as session:
@@ -74,6 +101,10 @@ async def _process_untrusted_document(
         compliance_hint = "FSSAI/Udyam" if pack.requires_fssai else pack.compliance_rule_ids[0]
 
         amount_matches = re.findall(r"₹\s*(\d+(?:,\d+)*(?:\.\d+)?)", redaction.redacted_text)
+        live_amounts = extraction.extracted_fields.get("detected_amounts_inr")
+        if is_live_vlm and isinstance(live_amounts, list) and live_amounts:
+            amount_matches = [str(a) for a in live_amounts[:5]]
+
         if doc_type == "bank_rejection_letter":
             _, summary_te = render_prompt(
                 "document_sandbox", "bank_rejection_te", compliance_hint=compliance_hint
@@ -93,6 +124,18 @@ async def _process_untrusted_document(
             _, summary_te = render_prompt("document_sandbox", "application_form_te")
             _, summary_en = render_prompt("document_sandbox", "application_form_en")
 
+        if is_live_vlm:
+            live_te = extraction.plain_telugu_summary
+            live_en = str(extraction.extracted_fields.get("plain_english_summary") or "")
+            if live_te:
+                te_red = redact_sensitive_identifiers(live_te)
+                injection_hits += len(_INJECTION_PATTERNS.findall(te_red.redacted_text))
+                summary_te = te_red.redacted_text
+            if live_en:
+                en_red = redact_sensitive_identifiers(live_en)
+                injection_hits += len(_INJECTION_PATTERNS.findall(en_red.redacted_text))
+                summary_en = en_red.redacted_text
+
         extracted_payload = {
             "sandbox_enforced": True,
             "business_category": pack.business_category,
@@ -100,7 +143,13 @@ async def _process_untrusted_document(
             "injection_directives_ignored": injection_hits,
             "detected_amounts_inr": amount_matches[:5],
             "provider": extraction.provider,
+            "vlm_fallback": vlm_fallback,
         }
+        if is_live_vlm:
+            for field_key in ("vendor_name", "line_items", "key_issues"):
+                val = extraction.extracted_fields.get(field_key)
+                if val is not None:
+                    extracted_payload[field_key] = val
 
         doc = Document(
             founder_id=founder_id,
@@ -200,6 +249,43 @@ async def upload_untrusted_document(
 ) -> DocumentScanResponse:
     require_feature("ENABLE_DOC_OCR")
     raw_bytes = await file.read()
+    filename = (file.filename or "document").lower()
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    binary_ext_mime = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".pdf": "application/pdf",
+    }
+    matched_ext_mime = next(
+        (mime for ext, mime in binary_ext_mime.items() if filename.endswith(ext)),
+        None,
+    )
+    is_binary_doc = (
+        content_type.startswith("image/")
+        or content_type == "application/pdf"
+        or matched_ext_mime is not None
+    )
+    if is_binary_doc:
+        detected_mime = (
+            content_type
+            if content_type.startswith("image/") or content_type == "application/pdf"
+            else (matched_ext_mime or "image/jpeg")
+        )
+        return await _process_untrusted_document(
+            doc_type=doc_type,
+            raw_text=(
+                f"Uploaded {doc_type} file: {file.filename or 'upload'} "
+                f"({len(raw_bytes)} bytes)"
+            ),
+            business_category=business_category,
+            founder_id=founder_id,
+            models=models,
+            image_bytes=raw_bytes,
+            mime_type=detected_mime,
+        )
+
     decoded_text = raw_bytes.decode("utf-8", errors="ignore").strip()
     if not decoded_text:
         decoded_text = f"Uploaded file {file.filename or 'document'} ({len(raw_bytes)} bytes)"

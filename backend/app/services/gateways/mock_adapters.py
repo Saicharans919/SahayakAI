@@ -31,7 +31,9 @@ class MockSpeechAdapter:
         audio_bytes: bytes,
         *,
         language_hint: str = "te-IN",
+        mime_type: str = "audio/wav",
     ) -> SpeechTranscriptionResult:
+        _ = mime_type
         if self.simulate_outage:
             raise RuntimeError("Simulated ASR outage — trigger keypad fallback (A17).")
         decoded = audio_bytes.decode("utf-8", errors="ignore").strip()
@@ -123,7 +125,10 @@ class MockVisionAdapter:
         *,
         doc_type: str,
         redacted_text_or_caption: str,
+        image_bytes: bytes | None = None,
+        mime_type: str | None = None,
     ) -> UntrustedDocumentExtraction:
+        _ = (image_bytes, mime_type)
         wrapped = wrap_untrusted_ocr_text(redacted_text_or_caption)
         _, mock_summary = render_prompt("document_sandbox", "mock_summary_te")
         return UntrustedDocumentExtraction(

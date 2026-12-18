@@ -8,10 +8,12 @@ Routing policy:
 """
 
 import base64
+import io
 import json
 import math
 import os
 import re
+import wave
 from collections.abc import Callable
 from typing import Any
 
@@ -139,6 +141,35 @@ async def _post_json(
         return dict(resp.json())
 
 
+def _clean_mime(mime_type: str | None, default: str) -> str:
+    cleaned = (mime_type or "").split(";", 1)[0].strip().lower()
+    return cleaned or default
+
+
+def _wrap_pcm_as_wav(
+    pcm_bytes: bytes,
+    *,
+    sample_rate: int = 24000,
+    channels: int = 1,
+    sample_width: int = 2,
+) -> bytes:
+    """Wrap raw L16 PCM audio bytes in a standard RIFF/WAVE header for browser playback."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(sample_width)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+    return buf.getvalue()
+
+
+def _normalize_gemini_model(model_name: str, default: str) -> str:
+    candidate = (model_name or "").strip()
+    if candidate.endswith("-audio"):
+        candidate = candidate[: -len("-audio")]
+    return candidate if "gemini" in candidate else default
+
+
 def _safe_gemini_text(payload: dict[str, Any]) -> str:
     candidates = payload.get("candidates") or []
     if candidates and isinstance(candidates[0], dict):
@@ -171,6 +202,7 @@ class ConfiguredSpeechAdapter:
         audio_bytes: bytes,
         *,
         language_hint: str = "te-IN",
+        mime_type: str = "audio/wav",
     ) -> SpeechTranscriptionResult:
         if _should_dry_run(
             self.provider_name,
@@ -180,14 +212,17 @@ class ConfiguredSpeechAdapter:
         ):
             return await MockSpeechAdapter(
                 model_tag=f"dry-run:{self.provider_name}:{self.model_name}"
-            ).transcribe(audio_bytes, language_hint=language_hint)
+            ).transcribe(audio_bytes, language_hint=language_hint, mime_type=mime_type)
 
         key_val, key_env = _credential_for(self.provider_name, self.settings)
         _require_credential(self.provider_name, key_val, key_env)
 
         try:
             transcript, detected_lang = await self._call_provider(
-                audio_bytes, language_hint=language_hint, api_key=key_val
+                audio_bytes,
+                language_hint=language_hint,
+                mime_type=mime_type,
+                api_key=key_val,
             )
         except Exception as exc:
             raise RuntimeError(
@@ -207,7 +242,12 @@ class ConfiguredSpeechAdapter:
         )
 
     async def _call_provider(
-        self, audio_bytes: bytes, *, language_hint: str, api_key: str
+        self,
+        audio_bytes: bytes,
+        *,
+        language_hint: str,
+        mime_type: str,
+        api_key: str,
     ) -> tuple[str, str]:
         if self.provider_name == "sarvam":
             mode = "translate" if "translate" in self.model_name.lower() else "codemix"
@@ -227,9 +267,10 @@ class ConfiguredSpeechAdapter:
                 payload.get("language_code") or language_hint
             )
 
-        if self.provider_name == "gemini_audio":
-            model = self.model_name if "gemini" in self.model_name else "gemini-3.8-flash"
+        if self.provider_name in ("gemini", "gemini_audio"):
+            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
             b64 = base64.b64encode(audio_bytes).decode("ascii")
+            clean_audio_mime = _clean_mime(mime_type, "audio/wav")
             body = {
                 "contents": [
                     {
@@ -237,10 +278,12 @@ class ConfiguredSpeechAdapter:
                             {
                                 "text": (
                                     "Transcribe this Indian micro-business voice note verbatim, "
-                                    f"preserving mixed Indic+English numbers. Hint: {language_hint}"
+                                    "preserving mixed Indic+English numbers and currency amounts. "
+                                    "Output only the transcript text. "
+                                    f"Language hint: {language_hint}"
                                 )
                             },
-                            {"inlineData": {"mimeType": "audio/wav", "data": b64}},
+                            {"inlineData": {"mimeType": clean_audio_mime, "data": b64}},
                         ]
                     }
                 ]
@@ -248,10 +291,10 @@ class ConfiguredSpeechAdapter:
             payload = await _post_json(
                 self._http_client,
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                params={"key": api_key},
+                headers={"x-goog-api-key": api_key},
                 json_body=body,
             )
-            return _safe_gemini_text(payload), (
+            return _safe_gemini_text(payload).strip(), (
                 "te-IN" if language_hint == "unknown" else language_hint
             )
 
@@ -353,23 +396,47 @@ class ConfiguredTTSAdapter:
                 slow_mode=slow_mode,
             )
 
-        if self.provider_name == "gemini_tts":
-            model = self.model_name if "gemini" in self.model_name else "gemini-3.8-flash-lite-tts"
+        if self.provider_name in ("gemini", "gemini_tts"):
+            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash-lite-tts")
+            spoken_prompt = (
+                f"Speak slowly and clearly in {language_code}: {text}"
+                if slow_mode
+                else text
+            )
             payload = await _post_json(
                 self._http_client,
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                params={"key": key_val},
+                headers={"x-goog-api-key": key_val},
                 json_body={
-                    "contents": [{"parts": [{"text": text}]}],
-                    "generationConfig": {"responseModalities": ["AUDIO"]},
+                    "contents": [{"parts": [{"text": spoken_prompt}]}],
+                    "generationConfig": {
+                        "responseModalities": ["AUDIO"],
+                        "speechConfig": {
+                            "voiceConfig": {
+                                "prebuiltVoiceConfig": {"voiceName": "Kore"},
+                            }
+                        },
+                    },
                 },
             )
             candidates = payload.get("candidates") or [{}]
             parts = candidates[0].get("content", {}).get("parts", [{}])
             inline = parts[0].get("inlineData", {})
+            raw_b64 = str(inline.get("data", ""))
+            raw_mime = str(inline.get("mimeType") or "audio/wav")
+            out_mime = _clean_mime(raw_mime, "audio/wav")
+            out_b64 = raw_b64
+            if raw_b64 and ("pcm" in raw_mime.lower() or "l16" in raw_mime.lower()):
+                rate_match = re.search(r"rate=(\d+)", raw_mime, re.IGNORECASE)
+                sample_rate = int(rate_match.group(1)) if rate_match else 24000
+                wav_bytes = _wrap_pcm_as_wav(
+                    base64.b64decode(raw_b64), sample_rate=sample_rate
+                )
+                out_b64 = base64.b64encode(wav_bytes).decode("ascii")
+                out_mime = "audio/wav"
             return TTSSynthesisResult(
-                audio_base64=str(inline.get("data", "")),
-                mime_type=str(inline.get("mimeType") or "audio/wav"),
+                audio_base64=out_b64,
+                mime_type=out_mime,
                 language_code=language_code,
                 char_count=len(text),
                 provider=f"gemini_tts:{model}",
@@ -474,11 +541,11 @@ class ConfiguredModelGateway:
         _require_credential(self.provider_name, key_val, key_env)
 
         if self.provider_name == "gemini":
-            model = self.model_name if "gemini" in self.model_name else "gemini-3.8-flash"
+            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
             payload = await _post_json(
                 self._http_client,
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                params={"key": key_val},
+                headers={"x-goog-api-key": key_val},
                 json_body={
                     "systemInstruction": {"parts": [{"text": system_prompt}]},
                     "contents": [{"role": "user", "parts": [{"text": user_input}]}],
@@ -576,6 +643,8 @@ class ConfiguredVisionAdapter:
         *,
         doc_type: str,
         redacted_text_or_caption: str,
+        image_bytes: bytes | None = None,
+        mime_type: str | None = None,
     ) -> UntrustedDocumentExtraction:
         if _should_dry_run(
             self.provider_name,
@@ -588,6 +657,8 @@ class ConfiguredVisionAdapter:
             ).extract_untrusted_document(
                 doc_type=doc_type,
                 redacted_text_or_caption=redacted_text_or_caption,
+                image_bytes=image_bytes,
+                mime_type=mime_type,
             )
 
         key_val, key_env = _credential_for(self.provider_name, self.settings)
@@ -595,17 +666,38 @@ class ConfiguredVisionAdapter:
             _require_credential(self.provider_name, key_val, key_env)
 
         wrapped = wrap_untrusted_ocr_text(redacted_text_or_caption)
-        sandbox_prompt = f"{wrapped.system_instruction}\n\n{wrapped.user_payload}"
+        sandbox_prompt = (
+            f"{wrapped.system_instruction}\n\n"
+            f"Document type: {doc_type}.\n"
+            "Return strict JSON only with keys: "
+            '{"vendor_name": string|null, "detected_amounts_inr": [string], '
+            '"line_items": [{"item": string, "amount_inr": string}], '
+            '"key_issues": [string], '
+            '"plain_telugu_summary": string, '
+            '"plain_english_summary": string}. '
+            "Never include bank account numbers, IFSC, Aadhaar, PAN, or phone numbers.\n\n"
+            f"{wrapped.user_payload}"
+        )
 
         # A08 invariant: never send `tools` or `function_declarations` to VLM endpoints.
         if self.provider_name == "gemini":
-            model = self.model_name if "gemini" in self.model_name else "gemini-3.8-flash"
+            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
+            parts: list[dict[str, Any]] = [{"text": sandbox_prompt}]
+            if image_bytes:
+                parts.append(
+                    {
+                        "inlineData": {
+                            "mimeType": _clean_mime(mime_type, "image/jpeg"),
+                            "data": base64.b64encode(image_bytes).decode("ascii"),
+                        }
+                    }
+                )
             payload = await _post_json(
                 self._http_client,
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                params={"key": key_val},
+                headers={"x-goog-api-key": key_val},
                 json_body={
-                    "contents": [{"role": "user", "parts": [{"text": sandbox_prompt}]}],
+                    "contents": [{"role": "user", "parts": parts}],
                     "generationConfig": {"responseMimeType": "application/json"},
                 },
             )
@@ -700,11 +792,13 @@ class ConfiguredEmbeddingAdapter:
 
         if self.provider_name == "gemini":
             _require_credential("gemini", self.settings.gemini_api_key, "GEMINI_API_KEY")
-            model = self.model_name if "embedding" in self.model_name else "text-embedding-004"
+            model = (
+                self.model_name if "embedding" in self.model_name else "gemini-embedding-001"
+            )
             payload = await _post_json(
                 self._http_client,
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
-                params={"key": self.settings.gemini_api_key},
+                headers={"x-goog-api-key": self.settings.gemini_api_key},
                 json_body={
                     "model": f"models/{model}",
                     "content": {"parts": [{"text": text}]},

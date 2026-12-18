@@ -102,15 +102,20 @@ async def test_sarvam_asr_llm_tts_malayalam_routing_and_vision() -> None:
 @pytest.mark.asyncio
 async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
     seen_urls: list[str] = []
+    seen_bodies: list[dict[str, Any]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         seen_urls.append(url)
+        assert "key=" not in url
+        assert request.headers.get("x-goog-api-key") == "test-gemini-key"
         body = json.loads(request.content.decode("utf-8"))
+        seen_bodies.append(body)
         assert "tools" not in body
         if ":embedContent" in url:
             return httpx.Response(200, json={"embedding": {"values": [0.25] * 768}})
         if body.get("generationConfig", {}).get("responseModalities") == ["AUDIO"]:
+            pcm_bytes = b"\x00\x00" * 120
             return httpx.Response(
                 200,
                 json={
@@ -120,8 +125,8 @@ async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
                                 "parts": [
                                     {
                                         "inlineData": {
-                                            "mimeType": "audio/wav",
-                                            "data": base64.b64encode(b"GEM").decode(),
+                                            "mimeType": "audio/L16;codec=pcm;rate=24000",
+                                            "data": base64.b64encode(pcm_bytes).decode(),
                                         }
                                     }
                                 ]
@@ -141,10 +146,12 @@ async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
     transport = httpx.MockTransport(handler)
     async with httpx.AsyncClient(transport=transport) as client:
         cfg = _settings()
+        # Arena slot IDs use `gemini:` prefix with `-audio` suffix & webm MIME normalization
         asr = get_speech_adapter(
-            cfg, model_override="gemini_audio:gemini-3.8-flash", http_client=client
+            cfg, model_override="gemini:gemini-3.8-flash-audio", http_client=client
         )
-        assert "qty" in (await asr.transcribe(b"bytes")).transcript
+        asr_res = await asr.transcribe(b"bytes", mime_type="audio/webm;codecs=opus")
+        assert "qty" in asr_res.transcript
 
         llm = get_llm_gateway(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)
         llm_res = await llm.generate_structured(
@@ -152,28 +159,76 @@ async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
         )
         assert llm_res.structured_payload["qty"] == 4
 
+        # Arena slot ID uses `gemini:` prefix; raw L16 PCM wrapped into RIFF/WAVE
         tts = get_tts_adapter(
-            cfg, model_override="gemini_tts:gemini-3.8-flash-lite-tts", http_client=client
+            cfg, model_override="gemini:gemini-3.8-flash-lite-tts", http_client=client
         )
-        assert (await tts.synthesize("hello", language_code="kn-IN")).provider.startswith(
-            "gemini_tts"
-        )
+        tts_res = await tts.synthesize("hello", language_code="kn-IN", slow_mode=True)
+        assert tts_res.provider.startswith("gemini_tts")
+        assert tts_res.mime_type == "audio/wav"
+        decoded_wav = base64.b64decode(tts_res.audio_base64)
+        assert decoded_wav[:4] == b"RIFF" and decoded_wav[8:12] == b"WAVE"
 
+        # Vision sends binary image inlineData with zero tools (A08)
         vlm = get_vision_adapter(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)
-        assert (
-            await vlm.extract_untrusted_document(
-                doc_type="udyam_pdf", redacted_text_or_caption="Udyam"
-            )
-        ).tool_calls_attempted == 0
+        vlm_res = await vlm.extract_untrusted_document(
+            doc_type="supplier_bill",
+            redacted_text_or_caption="Bill image",
+            image_bytes=b"\xff\xd8\xff\xe0stubjpeg",
+            mime_type="image/jpeg",
+        )
+        assert vlm_res.tool_calls_attempted == 0
 
         emb = get_embedding_adapter(
-            cfg, model_override="gemini:text-embedding-004", http_client=client
+            cfg, model_override="gemini:gemini-embedding-001", http_client=client
         )
         vec = await emb.embed("PM Vishwakarma tailor scheme")
         assert vec.dimensions == 768
         assert len(vec.vector) == 768
 
+    assert any("gemini-3.8-flash:generateContent" in u for u in seen_urls)
     assert any(":embedContent" in u for u in seen_urls)
+    assert seen_bodies[0]["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "audio/webm"
+    assert seen_bodies[3]["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "image/jpeg"
+
+
+def test_build_drafts_from_llm_or_fallback() -> None:
+    from uuid import uuid4
+
+    from app.services.compiler.pipeline import build_drafts_from_llm_or_fallback
+
+    fid = uuid4()
+    live = build_drafts_from_llm_or_fallback(
+        llm_payload={
+            "status": "drafted",
+            "drafts": [
+                {
+                    "action_type": "sale",
+                    "amount_inr": "1,250.5",
+                    "items": [{"item": "meal", "qty": 10}],
+                    "note": "10 meals paid UPI",
+                }
+            ],
+        },
+        llm_model_version="gemini:gemini-3.8-flash",
+        transcript="ten meals 1250.50 paid",
+        founder_id=fid,
+        business_category="food",
+    )
+    assert live.status == "drafted"
+    assert str(live.drafts[0].amount_inr) == "1250.50"
+    assert live.drafts[0].action_type == "sale"
+
+    # Malformed live output safely falls back to deterministic extractor
+    fb = build_drafts_from_llm_or_fallback(
+        llm_payload={"unexpected": True},
+        llm_model_version="gemini:gemini-3.8-flash",
+        transcript="10 tiffins ₹100 each paid",
+        founder_id=fid,
+        business_category="food",
+    )
+    assert fb.status == "drafted"
+    assert str(fb.drafts[0].amount_inr) == "1000.00"
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@ _DEFAULT_FEATURES_YAML = _REPO_ROOT / "features.yaml"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(str(_REPO_ROOT / ".env"), ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -44,9 +44,9 @@ class Settings(BaseSettings):
 
     # Swappable speech & model adapters (mock defaults keep local/CI runs zero-cost & deterministic)
     asr_provider: Literal[
-        "mock", "bhashini", "sarvam", "whisper", "gemini_audio", "indic_conformer"
+        "mock", "bhashini", "sarvam", "whisper", "gemini", "gemini_audio", "indic_conformer"
     ] = "mock"
-    tts_provider: Literal["mock", "bhashini", "sarvam", "cloud", "gemini_tts"] = "mock"
+    tts_provider: Literal["mock", "bhashini", "sarvam", "cloud", "gemini", "gemini_tts"] = "mock"
     llm_provider: Literal["mock", "gemini", "openai", "ollama", "sarvam"] = "mock"
     vlm_provider: Literal["mock", "gemini", "openai", "ollama", "sarvam_vision"] = "mock"
 

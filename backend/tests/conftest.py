@@ -20,6 +20,39 @@ def live_db_enabled() -> bool:
     return os.getenv("RUN_LIVE_DB_TESTS", "0") == "1"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _force_mock_adapters_for_pytest() -> Any:
+    """Keep pytest deterministic & ₹0 even when repo-root .env enables live Gemini."""
+    if os.getenv("RUN_LIVE_GEMINI_TESTS", "0") == "1":
+        yield
+        return
+
+    keys = (
+        "ASR_PROVIDER",
+        "TTS_PROVIDER",
+        "LLM_PROVIDER",
+        "VLM_PROVIDER",
+        "ASR_MODEL",
+        "LLM_MODEL",
+        "TTS_MODEL",
+        "VLM_MODEL",
+        "EMBEDDING_MODEL",
+    )
+    previous = {k: os.environ.get(k) for k in keys}
+    for k in keys:
+        os.environ[k] = "mock"
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        for k, v in previous.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        get_settings.cache_clear()
+
+
 @pytest.fixture
 async def api_client() -> AsyncGenerator[AsyncClient, None]:
     app = create_app()
