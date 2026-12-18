@@ -257,8 +257,7 @@ function AppShell({
                     data-testid="active-session-badge"
                     className="block break-words text-sm font-medium text-inkMuted"
                   >
-                    {activePack.display_names[language] ?? activePack.display_names.en} (
-                    {activePack.business_category})
+                    {activePack.display_names[language] ?? activePack.display_names.en}
                   </span>
                 )}
               </span>

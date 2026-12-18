@@ -10,6 +10,7 @@ import {
 
 import {
   apiClient,
+  ApiError,
   type AuthTokenResponse,
   type BootstrapConfigResponse,
   type CapitalFirewallStatusResponse,
@@ -152,6 +153,7 @@ export function SessionProvider({
   const [language, setLanguage] = useState<Language | null>(() =>
     initialLanguage !== undefined ? initialLanguage : readStoredLang(),
   );
+  const explicitSessionLangRef = useRef(false);
   const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme);
   const [silentMode, setSilentMode] = useState(false);
   const [practiceMode, setPracticeMode] = useState(false);
@@ -261,7 +263,7 @@ export function SessionProvider({
         setFounderName(me.display_name);
         setHasPin(me.has_pin);
         setInactivityTimeoutSec(me.inactivity_timeout_sec || 300);
-        if (me.preferred_language) {
+        if (me.preferred_language && !explicitSessionLangRef.current) {
           const prefLang = toShortLanguage(me.preferred_language);
           setLanguage(prefLang);
           try {
@@ -297,8 +299,22 @@ export function SessionProvider({
           confirmed: profile.status === "confirmed",
           firewall: fw,
         });
-      } catch {
-        // Token invalid or offline
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401 && reqGen === generationRef.current) {
+          bumpGeneration();
+          setAuthToken(null);
+          setFounderId(null);
+          setFounderName("");
+          setHasPin(false);
+          setConsents([]);
+          setCapitalFirewall(null);
+          setPhase("guest");
+          try {
+            window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+        }
       } finally {
         if (reqGen === generationRef.current) {
           setHydrating(false);
@@ -322,6 +338,7 @@ export function SessionProvider({
 
   const selectLanguage = useCallback(
     (lang: Language, persistRemote = true) => {
+      explicitSessionLangRef.current = true;
       setLanguage(lang);
       try {
         window.localStorage.setItem(LANG_STORAGE_KEY, lang);
@@ -371,11 +388,17 @@ export function SessionProvider({
       setCapitalFirewall(null);
       setPracticeMode(false);
       setPhase("authenticated");
-      const prefLang = toShortLanguage(res.preferred_language);
-      setLanguage(prefLang);
+      if (!explicitSessionLangRef.current && res.preferred_language) {
+        const prefLang = toShortLanguage(res.preferred_language);
+        setLanguage(prefLang);
+        try {
+          window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
+        } catch {
+          // Ignore storage errors
+        }
+      }
       try {
         window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
-        window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
       } catch {
         // Ignore storage errors
       }
@@ -392,11 +415,17 @@ export function SessionProvider({
       setCapitalFirewall(null);
       setPracticeMode(false);
       setPhase("authenticated");
-      const prefLang = toShortLanguage(res.preferred_language);
-      setLanguage(prefLang);
+      if (!explicitSessionLangRef.current && res.preferred_language) {
+        const prefLang = toShortLanguage(res.preferred_language);
+        setLanguage(prefLang);
+        try {
+          window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
+        } catch {
+          // Ignore storage errors
+        }
+      }
       try {
         window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
-        window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
       } catch {
         // Ignore storage errors
       }
