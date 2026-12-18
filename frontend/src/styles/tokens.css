@@ -1,0 +1,323 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   SahayakAI Design System — Warm Indian Paper & Earthy Trust
+   Zero purple/indigo SaaS gradients · Zero glassmorphism · Crisp 4.5:1+ contrast
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  --canvas: #faf7f2;
+  --backdrop: #efeae2;
+  --surface: #ffffff;
+  --surface-subtle: #f3efe8;
+  --border: #e5ddd2;
+  --ink: #1c1917;
+  --ink-muted: #57534e;
+
+  --primary: #15663e;
+  --primary-hover: #105232;
+  --primary-soft: #e8f5ee;
+  --primary-ink: #ffffff;
+
+  --caution: #b45309;
+  --caution-soft: #fef3c7;
+  --caution-ink: #78350f;
+  --caution-solid-ink: #ffffff;
+
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  --danger-ink: #991b1b;
+
+  --focus-ring: #15663e;
+
+  /* Tile icon tints (warm earthy palette — zero purple/indigo) */
+  --tint-green-bg: #e8f5ee;
+  --tint-green-fg: #15663e;
+  --tint-marigold-bg: #fef3c7;
+  --tint-marigold-fg: #b45309;
+  --tint-terracotta-bg: #fee2e2;
+  --tint-terracotta-fg: #b91c1c;
+  --tint-ochre-bg: #f6ead6;
+  --tint-ochre-fg: #854d0e;
+  --tint-sage-bg: #e6f0e9;
+  --tint-sage-fg: #1f5c3a;
+  --tint-clay-bg: #f5e6df;
+  --tint-clay-fg: #9a3412;
+
+  /* Backward-compatible semantic aliases */
+  --color-surface: var(--canvas);
+  --color-surface-raised: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-accent: var(--caution);
+  --color-accent-ink: var(--caution-solid-ink);
+  --color-danger: var(--danger);
+  --color-border: var(--border);
+  --color-practice-bg: var(--caution-soft);
+  --color-practice-ink: var(--caution-ink);
+}
+
+[data-theme="dark"] {
+  --canvas: #161412;
+  --backdrop: #0d0c0b;
+  --surface: #221f1c;
+  --surface-subtle: #2c2824;
+  --border: #3d3730;
+  --ink: #f7f4ef;
+  --ink-muted: #c8c1b6;
+
+  --primary: #34c77b;
+  --primary-hover: #29b36b;
+  --primary-soft: #143322;
+  --primary-ink: #071e12;
+
+  --caution: #f59e0b;
+  --caution-soft: #3a2608;
+  --caution-ink: #fde68a;
+  --caution-solid-ink: #1c1204;
+
+  --danger: #f87171;
+  --danger-soft: #3d1818;
+  --danger-ink: #fecaca;
+
+  --focus-ring: #34c77b;
+
+  --tint-green-bg: #143322;
+  --tint-green-fg: #5ae098;
+  --tint-marigold-bg: #3a2608;
+  --tint-marigold-fg: #fbbf24;
+  --tint-terracotta-bg: #3d1818;
+  --tint-terracotta-fg: #fca5a5;
+  --tint-ochre-bg: #362912;
+  --tint-ochre-fg: #facc15;
+  --tint-sage-bg: #183024;
+  --tint-sage-fg: #6ee7b7;
+  --tint-clay-bg: #3b2217;
+  --tint-clay-fg: #fdba74;
+
+  --color-surface: var(--canvas);
+  --color-surface-raised: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-accent: var(--caution);
+  --color-accent-ink: var(--caution-solid-ink);
+  --color-danger: var(--danger);
+  --color-border: var(--border);
+  --color-practice-bg: var(--caution-soft);
+  --color-practice-ink: var(--caution-ink);
+}
+
+[data-theme="high-contrast"] {
+  --canvas: #000000;
+  --backdrop: #000000;
+  --surface: #000000;
+  --surface-subtle: #121212;
+  --border: #ffffff;
+  --ink: #ffffff;
+  --ink-muted: #ffffff;
+
+  --primary: #ffd60a;
+  --primary-hover: #ffe14d;
+  --primary-soft: #1f1b00;
+  --primary-ink: #000000;
+
+  --caution: #ffd60a;
+  --caution-soft: #ffd60a;
+  --caution-ink: #000000;
+  --caution-solid-ink: #000000;
+
+  --danger: #ff6b6b;
+  --danger-soft: #2e0000;
+  --danger-ink: #ffffff;
+
+  --focus-ring: #ffd60a;
+
+  --tint-green-bg: #1f1b00;
+  --tint-green-fg: #ffd60a;
+  --tint-marigold-bg: #1f1b00;
+  --tint-marigold-fg: #ffd60a;
+  --tint-terracotta-bg: #2e0000;
+  --tint-terracotta-fg: #ff6b6b;
+  --tint-ochre-bg: #1f1b00;
+  --tint-ochre-fg: #ffd60a;
+  --tint-sage-bg: #1f1b00;
+  --tint-sage-fg: #ffd60a;
+  --tint-clay-bg: #1f1b00;
+  --tint-clay-fg: #ffd60a;
+
+  --color-surface: var(--canvas);
+  --color-surface-raised: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-accent: var(--caution);
+  --color-accent-ink: var(--caution-solid-ink);
+  --color-danger: var(--danger);
+  --color-border: var(--border);
+  --color-practice-bg: var(--caution-soft);
+  --color-practice-ink: var(--caution-ink);
+}
+
+/* ==========================================================================
+   Per-Script Ek Type Anek Variable Typography
+   ========================================================================== */
+
+:root {
+  --font-active: "Anek Telugu Variable", "Anek Latin Variable", system-ui, -apple-system, sans-serif;
+}
+
+:lang(en) {
+  --font-active: "Anek Latin Variable", system-ui, -apple-system, sans-serif;
+}
+
+:lang(te) {
+  --font-active: "Anek Telugu Variable", "Anek Latin Variable", system-ui, -apple-system, sans-serif;
+}
+
+:lang(hi) {
+  --font-active: "Anek Devanagari Variable", "Anek Latin Variable", system-ui, -apple-system, sans-serif;
+}
+
+:lang(kn) {
+  --font-active: "Anek Kannada Variable", "Anek Latin Variable", system-ui, -apple-system, sans-serif;
+}
+
+:lang(ta) {
+  --font-active: "Anek Tamil Variable", "Anek Latin Variable", system-ui, -apple-system, sans-serif;
+}
+
+:lang(ml) {
+  --font-active: "Anek Malayalam Variable", "Anek Latin Variable", system-ui, -apple-system, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--backdrop);
+  color: var(--ink);
+  font-family: var(--font-active);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Strict Indic script legibility: zero letter-spacing, generous line-height, no uppercase/italic */
+:lang(hi),
+:lang(te),
+:lang(kn),
+:lang(ta),
+:lang(ml) {
+  font-family: var(--font-active);
+  letter-spacing: 0 !important;
+  line-height: 1.75;
+}
+
+:lang(hi) *,
+:lang(te) *,
+:lang(kn) *,
+:lang(ta) *,
+:lang(ml) * {
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  font-style: normal !important;
+}
+
+:lang(hi) h1,
+:lang(hi) h2,
+:lang(hi) h3,
+:lang(hi) h4,
+:lang(te) h1,
+:lang(te) h2,
+:lang(te) h3,
+:lang(te) h4,
+:lang(kn) h1,
+:lang(kn) h2,
+:lang(kn) h3,
+:lang(kn) h4,
+:lang(ta) h1,
+:lang(ta) h2,
+:lang(ta) h3,
+:lang(ta) h4,
+:lang(ml) h1,
+:lang(ml) h2,
+:lang(ml) h3,
+:lang(ml) h4 {
+  line-height: 1.65 !important;
+}
+
+:lang(hi) p,
+:lang(hi) li,
+:lang(hi) button,
+:lang(hi) label,
+:lang(hi) span,
+:lang(te) p,
+:lang(te) li,
+:lang(te) button,
+:lang(te) label,
+:lang(te) span,
+:lang(kn) p,
+:lang(kn) li,
+:lang(kn) button,
+:lang(kn) label,
+:lang(kn) span,
+:lang(ta) p,
+:lang(ta) li,
+:lang(ta) button,
+:lang(ta) label,
+:lang(ta) span,
+:lang(ml) p,
+:lang(ml) li,
+:lang(ml) button,
+:lang(ml) label,
+:lang(ml) span {
+  line-height: 1.75;
+}
+
+/* Tabular numerals for ₹ amounts, counts, and keypad digits */
+.tabular-nums,
+[data-amount],
+[data-testid="money-safety-amount"],
+[data-testid="fw-business-limit"],
+[data-testid="fw-savings"],
+[data-testid="fw-reserve"],
+[data-testid="f03-actual-profit"],
+[data-testid="f03-cash-on-hand"],
+[data-testid="f03-hourly-pay"],
+[data-testid="udhaar-total-due"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Browser surfaces themed from palette */
+::selection {
+  background-color: var(--primary-soft);
+  color: var(--ink);
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--primary);
+  font-family: inherit;
+}
+
+*:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+[data-theme="high-contrast"] *:focus-visible {
+  outline: 3px solid #ffd60a;
+  outline-offset: 2px;
+}

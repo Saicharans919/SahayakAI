@@ -1,0 +1,123 @@
+{
+  "appTitle": "सहायक AI",
+  "appSubtitle": "रोज़ के काम का साथी",
+  "homeGreeting": "नमस्ते! आज हम क्या करें?",
+  "backHome": "पीछे",
+  "silentModeOn": "आवाज़ बंद",
+  "silentModeOff": "आवाज़ चालू",
+  "slowReplay": "धीरे सुनें",
+  "repeatAudio": "सुनें",
+  "practiceMode": "₹100 अभ्यास",
+  "practiceBannerTitle": "अभ्यास मोड — असली पैसा सुरक्षित है",
+  "practiceBannerExit": "अभ्यास बंद करें",
+  "privacyHideAmounts": "पैसे छिपाएं",
+  "privacyShowAmounts": "पैसे दिखाएं",
+  "privacyLockNow": "स्क्रीन लॉक",
+  "privacyLogoutPurge": "साफ़ करें व निकलें",
+  "privacyLockedNotice": "सुरक्षा के लिए स्क्रीन लॉक है। आगे बढ़ने के लिए अनलॉक दबाएं।",
+  "privacyUnlock": "अनलॉक",
+  "pendingSync": "सेव बाकी",
+  "flushSyncBtn": "अभी सेव करें",
+  "moneySafetyDemoBtn": "रकम लिखें",
+  "moneySafetyTitle": "सही रकम जांचें",
+  "moneySafetyReadback": "सेव करने की रकम",
+  "moneySafetyEditNotice": "रकम बदली गई है। सेव करने से पहले जांच लें।",
+  "moneySafetyConfirm": "सही है, सेव करें",
+  "moneySafetyUndo": "रद्द करें",
+  "moneySafetySafeNote": "घर की बचत सुरक्षित है",
+  "moneySafetyReserveNote": "व्यापार बजट से अधिक — सेव करने से पहले जांचें",
+  "themeLight": "लाइट",
+  "themeDark": "डार्क",
+  "themeHighContrast": "धूप में साफ़",
+  "entryForkTitle": "आपके काम की स्थिति",
+  "entryStartNew": "नया शुरू करें",
+  "entryAlreadyRunning": "पहले से चल रहा है",
+  "chooseLanguage": "अपनी भाषा चुनें",
+  "closeLabel": "बंद करें",
+  "businessBudgetLeft": "बचा हुआ व्यापार बजट",
+  "homeSavingsSafe": "सुरक्षित",
+  "homeSavingsLabel": "घर की बचत",
+  "todaysStepsTitle": "आज के अगले काम",
+  "todaysStep1": "आज के ग्राहक ऑर्डर जांचें",
+  "todaysStep2": "आज की बिक्री और खर्च लिखें",
+  "todaysStep3": "घर की बचत अलग रखें",
+  "todaysStep4": "बाकी उधार ग्राहकों को याद दिलाएं",
+  "moreSteps": "और दिखाएं",
+  "fewerSteps": "कम दिखाएं",
+  "displaySettingsTitle": "स्क्रीन व अभ्यास",
+  "navHome": "होम",
+  "navWork": "काम",
+  "navMoney": "पैसा",
+  "navHelp": "मदद",
+  "navSpeak": "बोलें",
+  "cards": {
+    "f01": {
+      "title": "शुरुआत",
+      "desc": "काम चुनें, घर की बचत बचाएं, ₹100 अभ्यास"
+    },
+    "f02": {
+      "title": "मांग जांचें",
+      "desc": "जरूरी नियम, पास के दाम, 7-दिन जांच"
+    },
+    "f03": {
+      "title": "मेरा पैसा",
+      "desc": "असली मुनाफा, हाथ में नकद, घंटे की कमाई"
+    },
+    "f04": {
+      "title": "रोज़ का काम",
+      "desc": "बिक्री-खर्च लिखें, उधार खाता, कल के काम"
+    },
+    "f05": {
+      "title": "बिल पढ़ें",
+      "desc": "बिल पढ़ें, सरकारी योजनाएं, काम का सारांश"
+    },
+    "connect": {
+      "title": "स्थानीय मदद",
+      "desc": "मेंटर, SHG, CSC, बैंक मदद"
+    }
+  },
+  "flows": {
+    "f01": {
+      "businessStageHeading": "व्यापार श्रेणी",
+      "firewallHeading": "घर की बचत की सुरक्षा",
+      "consentsHeading": "गोपनीयता और फ़ोन PIN",
+      "confirmBtn": "मेरा विवरण सेव करें",
+      "confirmedBtn": "विवरण सेव हुआ ✓",
+      "practiceHeading": "₹100 अभ्यास और कीपैड"
+    },
+    "f02": {
+      "complianceHeading": "बिक्री से पहले ज़रूरी नियम",
+      "acknowledgeBtn": "मैंने नियम समझ लिए",
+      "acknowledgedBtn": "नियम जांच लिए ✓",
+      "competitorsHeading": "पास के दाम और रोज़ की क्षमता",
+      "addCompetitorBtn": "+ पास का दाम जोड़ें",
+      "pilotHeading": "7-दिन का छोटा परीक्षण",
+      "launchPilotBtn": "7-दिन परीक्षण शुरू करें",
+      "evidenceHeading": "असली ग्राहक ऑर्डर"
+    },
+    "f03": {
+      "inputsHeading": "मुनाफा और खर्च जांचें",
+      "profitLabel": "असली मुनाफा",
+      "cashLabel": "हाथ में नकद",
+      "hourlyPayLabel": "प्रति घंटा कमाई",
+      "shockBtn": "सामान का दाम +20%",
+      "teachBackHeading": "छोटा सवाल (वैकल्पिक)"
+    },
+    "f04": {
+      "compilerHeading": "बिक्री या खर्च लिखें",
+      "parseBtn": "विवरण जांचें",
+      "recordMicBtn": "बोलकर लिखें",
+      "uploadAudioBtn": "ऑडियो फाइल",
+      "udhaarHeading": "किससे पैसा लेना है (उधार)",
+      "shoppingHeading": "आज क्या खरीदना है",
+      "planRepairHeading": "कल के 3 ज़रूरी काम"
+    },
+    "f05": {
+      "docScanHeading": "बिल या पत्र पढ़ें",
+      "schemesHeading": "आपके लिए सरकारी योजनाएं",
+      "businessPackHeading": "मेरे काम का सारांश",
+      "downloadPdfBtn": "PDF सेव करें",
+      "connectHeading": "स्थानीय मदद के चरण"
+    }
+  }
+}

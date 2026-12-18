@@ -1,0 +1,310 @@
+{
+  "schema_version": "1.1.0",
+  "vertical": "multi_domain_micro_entrepreneur",
+  "rules": [
+    {
+      "rule_code": "FSSAI_REG_2026",
+      "scheme_name": "FSSAI Basic Registration / State & Central Licence",
+      "authority": "Food Safety and Standards Authority of India (FSSAI)",
+      "document_id": "FoSCoS-KoB-Eligibility-2026-04",
+      "clause": "Food Safety and Standards (Licensing and Registration of Food Businesses) Regulations - KoB Turnover & Capacity Thresholds",
+      "source_url": "https://foscos.fssai.gov.in/",
+      "jurisdiction": "IN-NATIONAL",
+      "effective_from": "2026-04-01",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["food"],
+      "required_facts": [
+        "annual_turnover_inr",
+        "kind_of_business",
+        "daily_meal_capacity",
+        "sales_channel"
+      ],
+      "conditions": {
+        "applies_to_food_business": true,
+        "no_exemption_below_threshold": true,
+        "tiers": [
+          {
+            "tier": "Basic Registration",
+            "max_annual_turnover_inr": 15000000,
+            "annual_fee_inr": 100,
+            "validity_note": "Perpetual validity from 1 Apr 2026 subject to annual fee payment"
+          },
+          {
+            "tier": "State Licence",
+            "min_annual_turnover_inr": 15000001,
+            "max_annual_turnover_inr": 500000000
+          },
+          {
+            "tier": "State/Central Licence",
+            "min_annual_turnover_inr": 500000001
+          }
+        ]
+      },
+      "guardrail": "Applies STRICTLY to food businesses. No exemption below ₹1.5 crore. Never recommend FSSAI for tailoring, retail non-food, tuition, repair, or crafts.",
+      "fallback_rule_codes": []
+    },
+    {
+      "rule_code": "PM_VISHWAKARMA_2023",
+      "scheme_name": "PM Vishwakarma Artisan & Trade Support Scheme",
+      "authority": "Ministry of Micro, Small and Medium Enterprises (MoMSME)",
+      "document_id": "MoMSME-PMV-Guidelines-2023-09",
+      "clause": "Recognition, ₹15,000 Toolkit e-Voucher & Collateral-Free Credit (₹1L + ₹2L) for 18 Eligible Traditional Trades",
+      "source_url": "https://pmvishwakarma.gov.in/",
+      "jurisdiction": "IN-NATIONAL",
+      "effective_from": "2023-09-17",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["tailoring", "care_repair", "crafts"],
+      "required_facts": [
+        "trade_category",
+        "applicant_age_years"
+      ],
+      "conditions": {
+        "eligible_trades": [
+          "darzi",
+          "tailor",
+          "cobbler",
+          "carpenter",
+          "potter",
+          "basket_maker",
+          "garland_maker",
+          "barber",
+          "washerman",
+          "locksmith",
+          "goldsmith",
+          "blacksmith",
+          "toy_maker",
+          "sculptor"
+        ],
+        "min_age_years": 18,
+        "toolkit_incentive_inr": 15000,
+        "credit_tranche_1_inr": 100000,
+        "credit_tranche_2_inr": 200000,
+        "concessional_interest_cap_pct": 5
+      },
+      "guardrail": "Applies only to eligible traditional unorganized trades (such as Darzi/Tailor, Basket/Garland/Pottery Crafts, Lock/Tool Repair). Registration via CSC; final verification rests with Gram Panchayat / ULB & bank.",
+      "fallback_rule_codes": ["PMMY_MUDRA", "UDYAM_MICRO_2025"]
+    },
+    {
+      "rule_code": "PM_SVANIDHI_2020",
+      "scheme_name": "PM Street Vendor's AtmaNirbhar Nidhi (PM SVANidhi)",
+      "authority": "Ministry of Housing and Urban Affairs (MoHUA)",
+      "document_id": "MoHUA-PMSVANidhi-Tranches-2025",
+      "clause": "Collateral-Free Working Capital Micro-Credit Tranches (₹10,000 / ₹20,000 / ₹50,000) & 7% Interest Subsidy",
+      "source_url": "https://pmsvanidhi.mohua.gov.in/",
+      "jurisdiction": "IN-URBAN-ULB",
+      "effective_from": "2020-06-01",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["retail_vending", "food"],
+      "required_facts": [
+        "is_urban_street_vendor",
+        "has_vending_certificate_or_lor"
+      ],
+      "conditions": {
+        "tranches_inr": [10000, 20000, 50000],
+        "interest_subsidy_pct": 7,
+        "requires_ulb_lor_or_certificate": true
+      },
+      "guardrail": "Requires urban street vending status and ULB Certificate of Vending or Letter of Recommendation (LoR); final loan disbursement rests strictly with lending institution.",
+      "fallback_rule_codes": ["PMMY_MUDRA"]
+    },
+    {
+      "rule_code": "SHOP_ESTABLISHMENT_TRIAGE",
+      "scheme_name": "State Shops & Establishments Registration Triage",
+      "authority": "State Labour Department / Municipal Portal",
+      "document_id": "IN-STATE-SHOPS-EST-TRIAGE-2025",
+      "clause": "Commercial Premises Registration Triage (Physical Shop/Clinic vs Home-Based Micro Operation)",
+      "source_url": "https://labour.gov.in/",
+      "jurisdiction": "IN-STATE",
+      "effective_from": "2024-01-01",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["retail_vending", "care_repair", "tailoring", "custom"],
+      "required_facts": [
+        "has_physical_commercial_shop",
+        "employee_count"
+      ],
+      "conditions": {
+        "applies_to_commercial_premises": true,
+        "state_specific_rules_vary": true
+      },
+      "guardrail": "Triage guidance only — state labour rules vary by municipality and employee count. Verify with local CSC or state labour portal.",
+      "fallback_rule_codes": ["UDYAM_MICRO_2025"]
+    },
+    {
+      "rule_code": "UDYAM_MICRO_2025",
+      "scheme_name": "Udyam MSME Registration (Micro Enterprise)",
+      "authority": "Ministry of Micro, Small and Medium Enterprises (MoMSME)",
+      "document_id": "S.O. 1364(E)",
+      "clause": "Revised MSME Classification Thresholds effective 1 April 2025",
+      "source_url": "https://udyamregistration.gov.in/",
+      "jurisdiction": "IN-NATIONAL",
+      "effective_from": "2025-04-01",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
+      "required_facts": [
+        "plant_machinery_investment_inr",
+        "annual_turnover_inr"
+      ],
+      "conditions": {
+        "micro_max_investment_inr": 25000000,
+        "micro_max_turnover_inr": 100000000,
+        "exports_excluded": true,
+        "registration_fee_inr": 0,
+        "renewal_required": false
+      },
+      "guardrail": "Optional for micro-enterprise start, useful for MSME credit/schemes; does not replace sector licences or GST.",
+      "fallback_rule_codes": []
+    },
+    {
+      "rule_code": "GST_TRIAGE_CGST",
+      "scheme_name": "GST Registration & E-Commerce Triage",
+      "authority": "Central Board of Indirect Taxes and Customs (CBIC)",
+      "document_id": "CGST-Act-2017-Sec9-5-Sec24",
+      "clause": "CGST Act Aggregate Turnover Threshold (₹20L Services / ₹40L Exclusive Goods), Section 9(5) & Section 24",
+      "source_url": "https://www.gst.gov.in/",
+      "jurisdiction": "IN-NATIONAL-GENERAL-STATES",
+      "effective_from": "2022-01-01",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
+      "required_facts": [
+        "annual_turnover_inr",
+        "uses_delivery_aggregator",
+        "interstate_supply"
+      ],
+      "conditions": {
+        "general_state_service_threshold_inr": 2000000,
+        "general_state_goods_threshold_inr": 4000000,
+        "aggregator_sec_9_5_gst_percent": 5,
+        "aggregator_sales_count_toward_threshold": true
+      },
+      "guardrail": "Scope strictly as triage + CA/CSC referral—not a tax filing engine. Delivery apps pay 5% GST under Sec 9(5) for unregistered suppliers, but app sales still count toward the aggregate limit.",
+      "fallback_rule_codes": []
+    },
+    {
+      "rule_code": "PMMY_MUDRA",
+      "scheme_name": "Pradhan Mantri MUDRA Yojana (PMMY)",
+      "authority": "Department of Financial Services (DFS), Ministry of Finance / JanSamarth",
+      "document_id": "DFS-PMMY-Tiers-2025",
+      "clause": "Collateral-Free Micro Credit Tiers (Shishu, Kishore, Tarun, Tarun+)",
+      "source_url": "https://www.jansamarth.in/",
+      "jurisdiction": "IN-NATIONAL",
+      "effective_from": "2024-10-24",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
+      "required_facts": [
+        "loan_amount_requested_inr",
+        "is_loan_defaulter",
+        "prior_tarun_repaid"
+      ],
+      "conditions": {
+        "requires_non_defaulter": true,
+        "collateral_free": true,
+        "tiers": [
+          { "tier": "Shishu", "min_inr": 1, "max_inr": 50000 },
+          { "tier": "Kishore", "min_inr": 50001, "max_inr": 500000 },
+          { "tier": "Tarun", "min_inr": 500001, "max_inr": 1000000 },
+          {
+            "tier": "Tarun+",
+            "min_inr": 1000001,
+            "max_inr": 2000000,
+            "requires_prior_tarun_repaid": true
+          }
+        ]
+      },
+      "guardrail": "Non-defaulter required; final sanction, margin, and interest terms remain strictly with the lender. Never promise loan approval.",
+      "fallback_rule_codes": []
+    },
+    {
+      "rule_code": "PMEGP_KVIC_STATUS",
+      "scheme_name": "Prime Minister's Employment Generation Programme (PMEGP)",
+      "authority": "Khadi and Village Industries Commission (KVIC) / Ministry of MSME",
+      "document_id": "KVIC-PMEGP-2021-26-CYCLE-STATUS",
+      "clause": "Live Portal Continuation Status Post 2021-26 Cycle",
+      "source_url": "https://www.kviconline.gov.in/pmegpeportal/",
+      "jurisdiction": "IN-NATIONAL",
+      "effective_from": "2026-04-01",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "paused",
+      "applicable_categories": ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
+      "required_facts": [
+        "project_cost_inr"
+      ],
+      "conditions": {
+        "live_portal_status": "PAUSED_VERIFICATION_REQUIRED",
+        "fresh_applications_open": false,
+        "pause_reason": "Fresh applications unavailable pending continuation approval after 2021-26 cycle."
+      },
+      "guardrail": "Block stale PMEGP recommendations and route to active PMMY or verified state options—proving versioned rules beat raw LLM RAG.",
+      "fallback_rule_codes": [
+        "PMMY_MUDRA"
+      ]
+    },
+    {
+      "rule_code": "DPDP_ACT_RULES_2025",
+      "scheme_name": "Digital Personal Data Protection Act 2023 & Rules 2025",
+      "authority": "Ministry of Electronics and Information Technology (MeitY)",
+      "document_id": "MeitY-DPDP-Rules-2025-11-13",
+      "clause": "Consent Notice, Withdrawal/Erasure Workflows & 72-Hour Breach Notification",
+      "source_url": "https://www.meity.gov.in/",
+      "jurisdiction": "IN-NATIONAL",
+      "effective_from": "2025-11-13",
+      "effective_to": null,
+      "retrieved_at": "2026-04-15T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
+      "required_facts": [
+        "consent_purpose",
+        "consent_status"
+      ],
+      "conditions": {
+        "full_compliance_deadline": "2027-05-13",
+        "requires_free_specific_informed_consent": true,
+        "requires_withdrawal_and_deletion_workflow": true,
+        "breach_reporting_hours": 72
+      },
+      "guardrail": "Label honestly as DPDP-aligned privacy controls—never claim legal certification from a modal.",
+      "fallback_rule_codes": []
+    }
+  ]
+}

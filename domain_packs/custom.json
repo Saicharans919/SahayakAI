@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0.0",
+  "business_category": "custom",
+  "economic_archetype": "service_time",
+  "unit_label": "unit",
+  "offer_card_type": "rate_card",
+  "requires_fssai": false,
+  "compliance_rule_ids": [
+    "SHOP_ESTABLISHMENT_TRIAGE",
+    "UDYAM_MICRO_2025",
+    "GST_TRIAGE_CGST",
+    "PMMY_MUDRA",
+    "PMEGP_KVIC_STATUS"
+  ],
+  "display_names": {
+    "en": "Custom Micro-Business Idea",
+    "te": "నా స్వంత వ్యాపార ఆలోచన",
+    "hi": "मेरा अपना छोटा व्यवसाय",
+    "kn": "ನನ್ನ ಸ್ವಂತ ವ್ಯವಹಾರ ಕಲ್ಪನೆ",
+    "ta": "எனது சொந்த தொழில் யோசனை",
+    "ml": "എന്റെ സ്വന്തം ബിസിനസ് ആശയം"
+  },
+  "unit_labels": {
+    "en": "unit",
+    "te": "యూనిట్",
+    "hi": "यूनिट",
+    "kn": "ಘಟಕ",
+    "ta": "அலகு",
+    "ml": "യൂണിറ്റ്"
+  },
+  "default_offering_name": {
+    "en": "Custom Product / Service",
+    "te": "కస్టమ్ ఉత్పత్తి / సేవ",
+    "hi": "कस्टम उत्पाद / सेवा",
+    "kn": "ಕಸ್ಟಮ್ ಉತ್ಪನ್ನ / ಸೇವೆ",
+    "ta": "தனிப்பயன் பொருள் / சேவை",
+    "ml": "കസ്റ്റം ഉൽപ്പന്നം / സേവനം"
+  },
+  "input_cost_labels": {
+    "en": "Direct Material / Consumable Cost per Unit",
+    "te": "ఒక యూనిట్‌కు ముడిసరుకు / ఖర్చు",
+    "hi": "प्रति यूनिट सामग्री खर्च",
+    "kn": "ಪ್ರತಿ ಘಟಕಕ್ಕೆ ಸಾಮಗ್ರಿ ವೆಚ್ಚ",
+    "ta": "ஒரு அலகுக்கான பொருள் செலவு",
+    "ml": "ഒരു യൂണിറ്റിനുള്ള ചെലവ്"
+  },
+  "skill_chips": [
+    { "id": "local_service", "en": "Local Service", "te": "స్థానిక సేవ", "hi": "स्थानीय सेवा", "kn": "ಸ್ಥಳೀಯ ಸೇವೆ", "ta": "உள்ளூர் சேவை", "ml": "പ്രാദേശിക സേവനം" },
+    { "id": "custom_making", "en": "Custom Making", "te": "ఆర్డర్ తయారీ", "hi": "ऑर्डर पर निर्माण", "kn": "ಆರ್ಡರ್ ತಯಾರಿಕೆ", "ta": "தயாரிப்பு", "ml": "നിർമ്മാണം" },
+    { "id": "neighbourhood_trade", "en": "Neighbourhood Trade", "te": "స్థానిక అమ్మకం", "hi": "स्थानीय व्यापार", "kn": "ಸ್ಥಳೀಯ ವ್ಯಾಪಾರ", "ta": "உள்ளூர் வியாபாரம்", "ml": "പ്രാദേശിക കച്ചവടം" }
+  ],
+  "equipment_chips": [
+    { "id": "smartphone", "en": "Smartphone & WhatsApp", "te": "స్మార్ట్‌ఫోన్ & WhatsApp", "hi": "स्मार्टफोन व व्हाट्सएप", "kn": "ಸ್ಮಾರ್ಟ್‌ಫೋನ್", "ta": "ஸ்மார்ட்போன்", "ml": "സ്മാർട്ട്ഫോൺ" },
+    { "id": "starter_kit", "en": "Starter Tools", "te": "ప్రాథమిక పనిముట్లు", "hi": "प्रारंभिक औज़ार", "kn": "ಪ್ರಾಥಮಿಕ ಸಲಕರಣೆ", "ta": "தொடக்க கருவிகள்", "ml": "തുടക്ക ഉപകരണങ്ങൾ" }
+  ],
+  "starter_options": [
+    {
+      "option_code": "CUSTOM_7DAY_MICRO_TEST",
+      "title_en": "7-Day Low-Risk Neighbourhood Offer",
+      "title_te": "7-రోజుల తక్కువ రిస్క్ స్థానిక ఆఫర్",
+      "title_hi": "7-दिन का कम जोखिम वाला स्थानीय ऑफर",
+      "title_kn": "7-ದಿನಗಳ ಕಡಿಮೆ ಅಪಾಯದ ಸ್ಥಳೀಯ ಆಫರ್",
+      "title_ta": "7-நாள் குறைந்த ஆபத்து உள்ளூர் சலுகை",
+      "title_ml": "7 ദിവസത്തെ കുറഞ്ഞ റിസ്ക് ഓഫർ",
+      "preferred_startup_inr": "1500.00",
+      "preferred_hours": "3.00",
+      "units_per_hour": 2,
+      "price_multiplier": "1.00",
+      "min_price_inr": "150.00",
+      "compliance_note_en": "Check Udyam registration & local Shop & Establishment triage if opening a physical shop.",
+      "compliance_note_te": "Udyam నమోదు మరియు షాప్ ఉంటే షాప్ & ఎస్టాబ్లిష్‌మెంట్ తనిఖీ చూడండి."
+    },
+    {
+      "option_code": "CUSTOM_PREORDER_BATCH",
+      "title_en": "Pre-Order Weekly Batch (Advance-Protected)",
+      "title_te": "ప్రీ-ఆర్డర్ వీక్లీ బ్యాచ్ (అడ్వాన్స్ రక్షణ)",
+      "title_hi": "प्री-ऑर्डर साप्ताहिक बैच",
+      "title_kn": "ಪ್ರೀ-ಆರ್ಡರ್ ವಾರದ ಬ್ಯಾಚ್",
+      "title_ta": "முன்பதிவு வாராந்திர தொகுப்பு",
+      "title_ml": "പ്രീ-ഓർഡർ പ്രതിവാര ബാച്ച്",
+      "preferred_startup_inr": "2000.00",
+      "preferred_hours": "4.00",
+      "units_per_hour": 2,
+      "price_multiplier": "1.10",
+      "min_price_inr": "200.00",
+      "compliance_note_en": "Track aggregate turnover for GST & optional Udyam triage.",
+      "compliance_note_te": "GST పరిమితి & Udyam ట్రయేజ్ కోసం టర్నోవర్ గమనించండి."
+    },
+    {
+      "option_code": "CUSTOM_SERVICE_SLOTS",
+      "title_en": "Hourly Neighbourhood Service Slots",
+      "title_te": "గంటల వారీ స్థానిక సేవా స్లాట్లు",
+      "title_hi": "घंटे के हिसाब से स्थानीय सेवा स्लॉट",
+      "title_kn": "ಗಂಟೆಯ ಲೆಕ್ಕದಲ್ಲಿ ಸ್ಥಳೀಯ ಸೇವೆ",
+      "title_ta": "மணி நேர உள்ளூர் சேவை",
+      "title_ml": "മണിക്കൂർ അടിസ്ഥാനത്തിലുള്ള സേവനം",
+      "preferred_startup_inr": "1000.00",
+      "preferred_hours": "3.00",
+      "units_per_hour": 1,
+      "price_multiplier": "0.95",
+      "min_price_inr": "180.00",
+      "compliance_note_en": "Keep daily slots strictly within your confirmed available hours.",
+      "compliance_note_te": "మీరు కేటాయించిన గంటలలోపే రోజువారీ స్లాట్లను ఉంచండి."
+    }
+  ],
+  "default_economics": {
+    "selling_price_per_unit_inr": "200.00",
+    "direct_cost_per_unit_inr": "40.00",
+    "daily_units": 5,
+    "founder_hours_per_day": "4.00",
+    "fixed_daily_overhead_inr": "25.00",
+    "wastage_percent": "0.00"
+  },
+  "sample_voice_utterance": "5 units ₹200 each paid, ₹200 materials bought",
+  "prompt_hints": "Custom micro-entrepreneur offering. Adapt cleanly to user's custom offering_name and unit_label without assuming food or tiffins.",
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+}

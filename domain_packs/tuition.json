@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0.0",
+  "business_category": "tuition",
+  "economic_archetype": "service_time",
+  "unit_label": "session",
+  "offer_card_type": "batch_card",
+  "requires_fssai": false,
+  "compliance_rule_ids": [
+    "UDYAM_MICRO_2025",
+    "GST_TRIAGE_CGST",
+    "PMMY_MUDRA",
+    "PMEGP_KVIC_STATUS"
+  ],
+  "display_names": {
+    "en": "Home Tuition & Skill Batches",
+    "te": "ఇంటి ట్యూషన్ & శిక్షణ బ్యాచ్‌లు",
+    "hi": "होम ट्यूशन व कोचिंग बैच",
+    "kn": "ಮನೆ ಟ್ಯೂಷನ್ ಮತ್ತು ತರಬೇತಿ ಬ್ಯಾಚ್",
+    "ta": "வீட்டு டியூஷன் & பயிற்சி வகுப்புகள்",
+    "ml": "ഹോം ട്യൂഷനും പരിശീലന ബാച്ചുകളും"
+  },
+  "unit_labels": {
+    "en": "session",
+    "te": "సెషన్",
+    "hi": "सत्र/बैच",
+    "kn": "ತರಗತಿ",
+    "ta": "வகுப்பு",
+    "ml": "സെഷൻ"
+  },
+  "default_offering_name": {
+    "en": "Evening Tuition Batch",
+    "te": "సాయంత్రం ట్యూషన్ బ్యాచ్",
+    "hi": "शाम का ट्यूशन बैच",
+    "kn": "ಸಂಜೆಯ ಟ್ಯೂಷನ್ ಬ್ಯಾಚ್",
+    "ta": "மாலை டியூஷன் வகுப்பு",
+    "ml": "വൈകുന്നേരത്തെ ട്യൂഷൻ ബാച്ച്"
+  },
+  "input_cost_labels": {
+    "en": "Worksheets & Stationery per Session",
+    "te": "ఒక సెషన్‌కు నోట్స్ & స్టేషనరీ ఖర్చు",
+    "hi": "प्रति सत्र वर्कशीट व स्टेशनरी खर्च",
+    "kn": "ಪ್ರತಿ ತರಗತಿಗೆ ನೋಟ್ಸ್ ಮತ್ತು ಸ್ಟೇಷನರಿ ವೆಚ್ಚ",
+    "ta": "ஒரு வகுப்புக்கு குறிப்புகள் & எழுதுபொருள் செலவு",
+    "ml": "ഒരു സെഷന് വർക്ക്ഷീറ്റും സ്റ്റേഷനറി ചെലവും"
+  },
+  "skill_chips": [
+    { "id": "school_tuition", "en": "School Tuition (1-8)", "te": "స్కూల్ ట్యూషన్ (1-8)", "hi": "स्कूल ट्यूशन (1-8)", "kn": "ಶಾಲಾ ಟ್ಯೂಷನ್ (1-8)", "ta": "பள்ளி டியூஷன் (1-8)", "ml": "സ്കൂൾ ട്യൂഷൻ (1-8)" },
+    { "id": "spoken_english", "en": "Spoken English / Phonics", "te": "స్పోకెన్ ఇంగ్లీష్", "hi": "स्पोकन इंग्लिश", "kn": "ಸ್ಪೋಕನ್ ಇಂಗ್ಲಿಷ್", "ta": "ஆங்கில பேச்சு பயிற்சி", "ml": "സ്പോക്കൺ ഇംഗ്ലീഷ്" },
+    { "id": "music_craft_class", "en": "Drawing / Craft Class", "te": "డ్రాయింగ్ / క్రాఫ్ట్ క్లాస్", "hi": "ड्राइंग / क्राफ्ट क्लास", "kn": "ಚಿತ್ರಕಲೆ / ಕರಕುಶಲ", "ta": "ஓவியம் / கைவினை வகுப்பு", "ml": "ഡ്രോയിംഗ് / ക്രാഫ്റ്റ് ക്ലാസ്" }
+  ],
+  "equipment_chips": [
+    { "id": "whiteboard", "en": "Whiteboard & Markers", "te": "వైట్‌బోర్డ్ & మార్కర్లు", "hi": "व्हाइटबोर्ड व मार्कर", "kn": "ವೈಟ್‌ಬೋರ್ಡ್ ಮತ್ತು ಮಾರ್ಕರ್", "ta": "வெள்ளை பலகை & மார்க்கர்", "ml": "വൈറ്റ്ബോർഡും മാർക്കറുകളും" },
+    { "id": "mats_desks", "en": "Study Mats / Desks", "te": "చదువుకునే మ్యాట్లు / బెంచీలు", "hi": "चटाई / डेस्क", "kn": "ಚಾಪೆ / ಡೆಸ್ಕ್", "ta": "பாய் / மேசை", "ml": "പായ / ഡെസ്ക്" }
+  ],
+  "starter_options": [
+    {
+      "option_code": "SMALL_HOME_BATCH",
+      "title_en": "Evening 6-Student Home Tuition Batch",
+      "title_te": "సాయంత్రం 6-గురు విద్యార్థుల ట్యూషన్ బ్యాచ్",
+      "title_hi": "शाम का 6-छात्र होम ट्यूशन बैच",
+      "title_kn": "ಸಂಜೆಯ 6-ವಿದ್ಯಾರ್ಥಿಗಳ ಟ್ಯೂಷನ್ ಬ್ಯಾಚ್",
+      "title_ta": "மாலை 6-மாணவர் வீட்டு டியூஷன்",
+      "title_ml": "വൈകുന്നേരത്തെ 6-കുട്ടികളുടെ ട്യൂഷൻ ബാച്ച്",
+      "preferred_startup_inr": "800.00",
+      "preferred_hours": "2.00",
+      "units_per_hour": 1,
+      "price_multiplier": "1.00",
+      "min_price_inr": "250.00",
+      "compliance_note_en": "Optional Udyam registration & GST ₹20L services threshold triage apply.",
+      "compliance_note_te": "Udyam నమోదు & ₹20 లక్షల సేవల GST పరిమితి ట్రయేజ్ మాత్రమే."
+    },
+    {
+      "option_code": "WEEKEND_PHONICS_WORKSHOP",
+      "title_en": "Weekend Reading & Math Foundation Batch",
+      "title_te": "వారాంతపు రీడింగ్ & మ్యాథ్స్ బ్యాచ్",
+      "title_hi": "वीकेंड रीडिंग व गणित बैच",
+      "title_kn": "ವಾರಾಂತ್ಯ ಓದು ಮತ್ತು ಗಣಿತ ಬ್ಯಾಚ್",
+      "title_ta": "வார இறுதி வாசிப்பு & கணித வகுப்பு",
+      "title_ml": "വാരാന്ത്യ വായനയും ഗണിത ബാച്ചും",
+      "preferred_startup_inr": "1000.00",
+      "preferred_hours": "3.00",
+      "units_per_hour": 1,
+      "price_multiplier": "1.10",
+      "min_price_inr": "300.00",
+      "compliance_note_en": "Track hourly return per teaching session; keep batch size within available room hours.",
+      "compliance_note_te": "ఒక బోధన గంటకు సంపాదనను లెక్కించి బ్యాచ్ సమయాన్ని సెట్ చేయండి."
+    },
+    {
+      "option_code": "ONE_ON_ONE_ONLINE_HOME",
+      "title_en": "1-on-1 Exam & Homework Support Slots",
+      "title_te": "1-ఆన్-1 పరీక్షలు & హోమ్‌వర్క్ సహాయం",
+      "title_hi": "1-ऑन-1 परीक्षा व होमवर्क सहायता",
+      "title_kn": "1-ಆನ್-1 ಪರೀಕ್ಷೆ ಮತ್ತು ಹೋಂವರ್ಕ್ ಸಹಾಯ",
+      "title_ta": "1-க்கு-1 தேர்வு & வீட்டுப்பாட உதவி",
+      "title_ml": "1-ഓൺ-1 പരീക്ഷയും ഹോംവർക്ക് സഹായവും",
+      "preferred_startup_inr": "500.00",
+      "preferred_hours": "2.00",
+      "units_per_hour": 1,
+      "price_multiplier": "0.90",
+      "min_price_inr": "200.00",
+      "compliance_note_en": "Free Udyam MSME registration optional; zero food licensing required.",
+      "compliance_note_te": "ఉచిత Udyam నమోదు ఐచ్ఛికం; ఆహార లైసెన్స్ అవసరం లేదు."
+    }
+  ],
+  "default_economics": {
+    "selling_price_per_unit_inr": "300.00",
+    "direct_cost_per_unit_inr": "20.00",
+    "daily_units": 3,
+    "founder_hours_per_day": "3.00",
+    "fixed_daily_overhead_inr": "30.00",
+    "wastage_percent": "0.00"
+  },
+  "sample_voice_utterance": "3 tuition sessions ₹300 each paid, ₹60 stationery bought",
+  "prompt_hints": "Home tuition and teaching batch business. Use session/batch units, hourly pay, batch capacity cap, Udyam & GST ₹20L service triage. Never mention FSSAI or food.",
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+}

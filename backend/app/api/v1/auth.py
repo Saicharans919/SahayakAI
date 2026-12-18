@@ -1,0 +1,432 @@
+"""Auth, shared-phone rate-limited PIN lock/recovery, and session endpoints (Flow F01)."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import select, text
+
+from app.core.config import get_settings
+from app.core.database import founder_rls_transaction, get_session_factory
+from app.core.exceptions import SahayakError
+from app.core.rls import set_founder_rls
+from app.core.security import (
+    create_access_token,
+    get_current_founder_id,
+    hash_phone,
+    hash_secret,
+    verify_secret,
+)
+from app.models.audit import AuditEvent
+from app.models.founder import Founder
+from app.schemas.domain import (
+    AuthLoginRequest,
+    AuthRegisterRequest,
+    AuthTokenResponse,
+    FounderPreferencesRequest,
+    FounderProfileResponse,
+    LogoutResponse,
+    PinRecoverRequest,
+    PinSetRequest,
+    PinVerifyRequest,
+    PinVerifyResponse,
+)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    response_model=AuthTokenResponse,
+    summary="Register a founder account with RLS-isolated record creation (F01)",
+)
+async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
+    try:
+        phone_digest = hash_phone(payload.phone)
+    except ValueError as exc:
+        raise SahayakError(
+            code="INVALID_PHONE",
+            message_en=str(exc),
+            message_te="దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ ఇవ్వండి.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        ) from exc
+
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            existing = (
+                await session.execute(
+                    text("SELECT id FROM auth_lookup_founder_by_phone_hash(:phone_hash)"),
+                    {"phone_hash": phone_digest},
+                )
+            ).first()
+            if existing is not None:
+                raise SahayakError(
+                    code="ACCOUNT_EXISTS",
+                    message_en="An account with this phone number already exists.",
+                    message_te="ఈ ఫోన్ నంబర్‌తో ఖాతా ఇప్పటికే ఉంది.",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+
+            founder_id = uuid4()
+            await set_founder_rls(session, founder_id)
+
+            founder = Founder(
+                id=founder_id,
+                phone_hash=phone_digest,
+                display_name=payload.display_name.strip(),
+                preferred_language=payload.preferred_language,
+                password_hash=hash_secret(payload.password),
+                pin_hash=hash_secret(payload.pin) if payload.pin else None,
+            )
+            session.add(founder)
+            await session.flush()
+            session.add(
+                AuditEvent(
+                    founder_id=founder_id,
+                    event_type="founder_registered",
+                    entity_type="founders",
+                    entity_id=str(founder_id),
+                    payload_json={"preferred_language": payload.preferred_language},
+                )
+            )
+
+    token = create_access_token(founder_id)
+    return AuthTokenResponse(
+        access_token=token,
+        founder_id=founder_id,
+        display_name=payload.display_name.strip(),
+        preferred_language=payload.preferred_language,
+        practice_mode_enabled=False,
+    )
+
+
+@router.post(
+    "/login",
+    response_model=AuthTokenResponse,
+    summary="Authenticate founder and issue server-derived founder_id JWT (F01)",
+)
+async def login_founder(payload: AuthLoginRequest) -> AuthTokenResponse:
+    try:
+        phone_digest = hash_phone(payload.phone)
+    except ValueError as exc:
+        raise SahayakError(
+            code="INVALID_PHONE",
+            message_en=str(exc),
+            message_te="దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ ఇవ్వండి.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        ) from exc
+
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            row = (
+                await session.execute(
+                    text(
+                        "SELECT id, display_name, preferred_language, password_hash, "
+                        "practice_mode_enabled "
+                        "FROM auth_lookup_founder_by_phone_hash(:phone_hash)"
+                    ),
+                    {"phone_hash": phone_digest},
+                )
+            ).mappings().first()
+
+            if row is None or not verify_secret(payload.password, row["password_hash"]):
+                raise SahayakError(
+                    code="INVALID_CREDENTIALS",
+                    message_en="Invalid phone number or password.",
+                    message_te="ఫోన్ నంబర్ లేదా పాస్‌వర్డ్ తప్పుగా ఉంది.",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                )
+
+            founder_id = UUID(str(row["id"]))
+            await set_founder_rls(session, founder_id)
+            session.add(
+                AuditEvent(
+                    founder_id=founder_id,
+                    event_type="founder_logged_in",
+                    entity_type="founders",
+                    entity_id=str(founder_id),
+                    payload_json={},
+                )
+            )
+
+    return AuthTokenResponse(
+        access_token=create_access_token(founder_id),
+        founder_id=founder_id,
+        display_name=str(row["display_name"]),
+        preferred_language=row["preferred_language"],
+        practice_mode_enabled=bool(row["practice_mode_enabled"]),
+    )
+
+
+@router.get(
+    "/me",
+    response_model=FounderProfileResponse,
+    summary="Return authenticated founder profile and shared-phone lock metadata (F01)",
+)
+async def get_me(
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> FounderProfileResponse:
+    async with founder_rls_transaction(founder_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one_or_none()
+        if founder is None:
+            raise SahayakError(
+                code="FOUNDER_NOT_FOUND",
+                message_en="Founder account not found.",
+                message_te="ఖాతా కనుగొనబడలేదు.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return FounderProfileResponse(
+            id=founder.id,
+            display_name=founder.display_name,
+            preferred_language=founder.preferred_language,  # type: ignore[arg-type]
+            has_pin=founder.pin_hash is not None,
+            pin_failed_attempts=founder.pin_failed_attempts,
+            pin_locked_until=founder.pin_locked_until,
+            inactivity_timeout_sec=founder.inactivity_timeout_sec,
+            practice_mode_enabled=founder.practice_mode_enabled,
+        )
+
+
+@router.patch(
+    "/preferences",
+    response_model=FounderProfileResponse,
+    summary="Update language, inactivity lock timeout, or ₹100 practice-mode toggle (F01)",
+)
+async def update_preferences(
+    payload: FounderPreferencesRequest,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> FounderProfileResponse:
+    async with founder_rls_transaction(founder_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one()
+        if payload.preferred_language is not None:
+            founder.preferred_language = payload.preferred_language
+        if payload.inactivity_timeout_sec is not None:
+            founder.inactivity_timeout_sec = payload.inactivity_timeout_sec
+        if payload.practice_mode_enabled is not None:
+            founder.practice_mode_enabled = payload.practice_mode_enabled
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="preferences_updated",
+                entity_type="founders",
+                entity_id=str(founder_id),
+                payload_json=payload.model_dump(exclude_none=True),
+            )
+        )
+        return FounderProfileResponse(
+            id=founder.id,
+            display_name=founder.display_name,
+            preferred_language=founder.preferred_language,  # type: ignore[arg-type]
+            has_pin=founder.pin_hash is not None,
+            pin_failed_attempts=founder.pin_failed_attempts,
+            pin_locked_until=founder.pin_locked_until,
+            inactivity_timeout_sec=founder.inactivity_timeout_sec,
+            practice_mode_enabled=founder.practice_mode_enabled,
+        )
+
+
+@router.post(
+    "/pin/set",
+    response_model=PinVerifyResponse,
+    summary="Set or update the 4-6 digit shared-phone privacy PIN (F01)",
+)
+async def set_pin(
+    payload: PinSetRequest,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> PinVerifyResponse:
+    settings = get_settings()
+    async with founder_rls_transaction(founder_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one()
+        founder.pin_hash = hash_secret(payload.pin)
+        founder.pin_failed_attempts = 0
+        founder.pin_locked_until = None
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="pin_set",
+                entity_type="founders",
+                entity_id=str(founder_id),
+                payload_json={},
+            )
+        )
+    return PinVerifyResponse(
+        verified=True,
+        remaining_attempts=settings.pin_max_attempts,
+        locked_until=None,
+    )
+
+
+@router.post(
+    "/pin/verify",
+    response_model=PinVerifyResponse,
+    summary="Verify rate-limited shared-phone PIN with automatic lockout protection (F01)",
+)
+async def verify_pin(
+    payload: PinVerifyRequest,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> PinVerifyResponse:
+    settings = get_settings()
+    now = datetime.now(UTC)
+
+    # Commit failed attempt counts inside the transaction BEFORE raising 401/429
+    error_to_raise: SahayakError | None = None
+    response_payload: PinVerifyResponse | None = None
+
+    async with founder_rls_transaction(founder_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one()
+
+        if founder.pin_hash is None:
+            error_to_raise = SahayakError(
+                code="PIN_NOT_SET",
+                message_en="No shared-phone PIN is configured yet.",
+                message_te="ఇంకా ఫోన్ లాక్ పిన్ సెట్ చేయలేదు.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        elif founder.pin_locked_until is not None and founder.pin_locked_until > now:
+            remaining_sec = int((founder.pin_locked_until - now).total_seconds())
+            error_to_raise = SahayakError(
+                code="PIN_LOCKED",
+                message_en=(
+                    f"Too many wrong PIN attempts. Try again in {remaining_sec} seconds "
+                    "or use PIN recovery."
+                ),
+                message_te=(
+                    f"తప్పు పిన్ ఎక్కువసార్లు నమోదైంది. {remaining_sec} సెకన్ల తర్వాత "
+                    "మళ్లీ ప్రయత్నించండి లేదా పిన్ రికవరీ వాడండి."
+                ),
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                details={"locked_until": founder.pin_locked_until.isoformat()},
+            )
+        elif not verify_secret(payload.pin, founder.pin_hash):
+            founder.pin_failed_attempts += 1
+            remaining = max(0, settings.pin_max_attempts - founder.pin_failed_attempts)
+            if founder.pin_failed_attempts >= settings.pin_max_attempts:
+                founder.pin_locked_until = now + timedelta(seconds=settings.pin_lockout_seconds)
+                session.add(
+                    AuditEvent(
+                        founder_id=founder_id,
+                        event_type="pin_locked",
+                        entity_type="founders",
+                        entity_id=str(founder_id),
+                        payload_json={"failed_attempts": founder.pin_failed_attempts},
+                    )
+                )
+                error_to_raise = SahayakError(
+                    code="PIN_LOCKED",
+                    message_en="PIN locked due to repeated failed attempts.",
+                    message_te="వరుస తప్పు పిన్ ప్రయత్నాల వల్ల లాక్ చేయబడింది.",
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    details={"locked_until": founder.pin_locked_until.isoformat()},
+                )
+            else:
+                session.add(
+                    AuditEvent(
+                        founder_id=founder_id,
+                        event_type="pin_failed",
+                        entity_type="founders",
+                        entity_id=str(founder_id),
+                        payload_json={"failed_attempts": founder.pin_failed_attempts},
+                    )
+                )
+                error_to_raise = SahayakError(
+                    code="PIN_INVALID",
+                    message_en=f"Incorrect PIN. {remaining} attempts remaining.",
+                    message_te=f"తప్పు పిన్. ఇంకా {remaining} ప్రయత్నాలు మిగిలి ఉన్నాయి.",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    details={"remaining_attempts": remaining},
+                )
+        else:
+            founder.pin_failed_attempts = 0
+            founder.pin_locked_until = None
+            session.add(
+                AuditEvent(
+                    founder_id=founder_id,
+                    event_type="pin_verified",
+                    entity_type="founders",
+                    entity_id=str(founder_id),
+                    payload_json={},
+                )
+            )
+            response_payload = PinVerifyResponse(
+                verified=True,
+                remaining_attempts=settings.pin_max_attempts,
+                locked_until=None,
+            )
+
+    if error_to_raise is not None:
+        raise error_to_raise
+    assert response_payload is not None
+    return response_payload
+
+
+@router.post(
+    "/pin/recover",
+    response_model=PinVerifyResponse,
+    summary="Recover a locked shared-phone PIN after verifying account password (F01)",
+)
+async def recover_pin(
+    payload: PinRecoverRequest,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> PinVerifyResponse:
+    settings = get_settings()
+    async with founder_rls_transaction(founder_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one()
+        if not verify_secret(payload.password, founder.password_hash):
+            raise SahayakError(
+                code="INVALID_PASSWORD",
+                message_en="Account password verification failed for PIN recovery.",
+                message_te="పిన్ రికవరీ కోసం పాస్‌వర్డ్ సరిపోలలేదు.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+        founder.pin_hash = hash_secret(payload.new_pin)
+        founder.pin_failed_attempts = 0
+        founder.pin_locked_until = None
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="pin_recovered",
+                entity_type="founders",
+                entity_id=str(founder_id),
+                payload_json={},
+            )
+        )
+    return PinVerifyResponse(
+        verified=True,
+        remaining_attempts=settings.pin_max_attempts,
+        locked_until=None,
+    )
+
+
+@router.post(
+    "/logout",
+    response_model=LogoutResponse,
+    summary="Record logout audit event and instruct PWA to purge sensitive local cache (F01)",
+)
+async def logout_founder(
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> LogoutResponse:
+    async with founder_rls_transaction(founder_id) as session:
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="founder_logged_out",
+                entity_type="founders",
+                entity_id=str(founder_id),
+                payload_json={"purge_local_cache_required": True},
+            )
+        )
+    return LogoutResponse(logged_out=True, purge_local_cache_required=True)

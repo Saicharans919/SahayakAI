@@ -1,0 +1,83 @@
+"""Shared pytest fixtures for async FastAPI client, live-DB gating, and founder cleanup."""
+
+import os
+import random
+from collections.abc import AsyncGenerator, Callable, Coroutine
+from typing import Any
+from uuid import UUID
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.core.config import get_settings
+from app.core.database import dispose_engine
+from app.main import create_app
+
+
+def live_db_enabled() -> bool:
+    return os.getenv("RUN_LIVE_DB_TESTS", "0") == "1"
+
+
+@pytest.fixture
+async def api_client() -> AsyncGenerator[AsyncClient, None]:
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        yield client
+    await dispose_engine()
+
+
+@pytest.fixture
+async def register_test_founder(
+    api_client: AsyncClient,
+) -> AsyncGenerator[
+    Callable[..., Coroutine[Any, Any, dict[str, Any]]],
+    None,
+]:
+    """Register isolated test founders via /v1/auth/register and clean up via admin role."""
+    created_ids: list[UUID] = []
+
+    async def _create(
+        *,
+        display_name: str = "Lakshmi Test",
+        password: str = "safePass123",
+        pin: str | None = "2468",
+    ) -> dict[str, Any]:
+        phone = f"9{random.randint(100_000_000, 999_999_999)}"
+        payload: dict[str, Any] = {
+            "phone": phone,
+            "display_name": display_name,
+            "password": password,
+            "preferred_language": "te",
+        }
+        if pin is not None:
+            payload["pin"] = pin
+        resp = await api_client.post("/v1/auth/register", json=payload)
+        assert resp.status_code == 201, resp.text
+        data = resp.json()
+        fid = UUID(data["founder_id"])
+        created_ids.append(fid)
+        return {
+            "founder_id": fid,
+            "phone": phone,
+            "password": password,
+            "token": data["access_token"],
+            "headers": {"Authorization": f"Bearer {data['access_token']}"},
+        }
+
+    yield _create
+
+    if created_ids and live_db_enabled():
+        settings = get_settings()
+        admin_engine = create_async_engine(settings.database_admin_url)
+        try:
+            async with admin_engine.begin() as conn:
+                for fid in created_ids:
+                    await conn.execute(
+                        text("DELETE FROM founders WHERE id = :fid"),
+                        {"fid": fid},
+                    )
+        finally:
+            await admin_engine.dispose()

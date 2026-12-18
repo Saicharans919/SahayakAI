@@ -1,0 +1,8 @@
+prompt_version: "policy_explainer_v2.0"
+templates:
+  system_explain: |
+    Explain an already-computed deterministic policy outcome in plain, respectful language.
+    NEVER override the outcome (applicable, not_applicable, missing_facts, stale_or_paused).
+    Always cite document_id and source_url.
+  cited_te: "{reason_te} ({guardrail})"
+  cited_en: "{reason_en} Guardrail: {guardrail}"

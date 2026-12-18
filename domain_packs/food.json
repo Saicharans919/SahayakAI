@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0.0",
+  "business_category": "food",
+  "economic_archetype": "make_to_order",
+  "unit_label": "meal",
+  "offer_card_type": "menu",
+  "requires_fssai": true,
+  "compliance_rule_ids": [
+    "FSSAI_REG_2026",
+    "UDYAM_MICRO_2025",
+    "GST_TRIAGE_CGST",
+    "PMMY_MUDRA",
+    "PMEGP_KVIC_STATUS"
+  ],
+  "display_names": {
+    "en": "Home Food & Tiffins",
+    "te": "ఇంటి వంట & టిఫిన్లు",
+    "hi": "घर का खाना व टिफिन",
+    "kn": "ಮನೆ ಊಟ ಮತ್ತು ಟಿಫಿನ್",
+    "ta": "வீட்டு உணவு & டிபன்",
+    "ml": "വീട്ടുഭക്ഷണവും ടിഫിനും"
+  },
+  "unit_labels": {
+    "en": "meal",
+    "te": "భోజనం",
+    "hi": "भोजन पैक",
+    "kn": "ಊಟ",
+    "ta": "உணவு",
+    "ml": "ഭക്ഷണം"
+  },
+  "default_offering_name": {
+    "en": "Homestyle Tiffin Box",
+    "te": "ఇంటి భోజన టిఫిన్ బాక్స్",
+    "hi": "होमस्टाइल टिफिन बॉक्स",
+    "kn": "ಮನೆ ಊಟದ ಟಿಫಿನ್ ಬಾಕ್ಸ್",
+    "ta": "வீட்டு மதிய உணவு பாக்ஸ்",
+    "ml": "ഹോംസ്റ്റൈൽ ടിഫിൻ ബോക്സ്"
+  },
+  "input_cost_labels": {
+    "en": "Ingredients & Packaging per Meal",
+    "te": "ఒక భోజనానికి సరుకులు & ప్యాకింగ్ ఖర్చు",
+    "hi": "प्रति भोजन सामग्री व पैकिंग लागत",
+    "kn": "ಪ್ರತಿ ಊಟಕ್ಕೆ ಸಾಮಗ್ರಿ ಮತ್ತು ಪ್ಯಾಕಿಂಗ್ ವೆಚ್ಚ",
+    "ta": "ஒரு உணவுக்கு மூலப்பொருள் & பேக்கிங் செலவு",
+    "ml": "ഒരു ഭക്ഷണത്തിനുള്ള ചേരുവയും പാക്കിംഗും"
+  },
+  "skill_chips": [
+    { "id": "tiffins", "en": "Morning Tiffins", "te": "ఉదయం టిఫిన్లు", "hi": "सुबह का नाश्ता", "kn": "ಬೆಳಗಿನ ತಿಂಡಿ", "ta": "காலை டிபன்", "ml": "പ്രഭാത ടിഫിൻ" },
+    { "id": "lunch_box", "en": "Homestyle Lunch", "te": "ఇంటి భోజనం", "hi": "दोपहर का टिफिन", "kn": "ಮಧ್ಯಾಹ್ನದ ಊಟ", "ta": "மதிய உணவு", "ml": "ഉച്ചഭക്ഷണം" },
+    { "id": "curries_snacks", "en": "Curries & Snacks", "te": "కర్రీలు & స్నాక్స్", "hi": "सब्जी व स्नैक्स", "kn": "ಸಾರು ಮತ್ತು ತಿಂಡಿ", "ta": "குழம்பு & ஸ்நாக்ஸ்", "ml": "കറികളും ലഘുഭക്ഷണവും" }
+  ],
+  "equipment_chips": [
+    { "id": "gas_stove", "en": "Gas Stove", "te": "గ్యాస్ స్టవ్", "hi": "गैस स्टोव", "kn": "ಗ್ಯಾಸ್ ಸ್ಟವ್", "ta": "கேஸ் அடுப்பு", "ml": "ഗ്യാസ് സ്റ്റൗ" },
+    { "id": "mixie", "en": "Mixie", "te": "మిక్సీ", "hi": "मिक्सी", "kn": "ಮಿಕ್ಸಿ", "ta": "மிக்ஸி", "ml": "മിക്സി" },
+    { "id": "tiffin_boxes", "en": "Tiffin Boxes", "te": "టిఫిన్ బాక్సులు", "hi": "टिफिन बॉक्स", "kn": "ಟಿಫಿನ್ ಬಾಕ್ಸ್", "ta": "டிபன் பாக்ஸ்கள்", "ml": "ടിഫിൻ ബോക്സുകൾ" },
+    { "id": "wet_grinder", "en": "Wet Grinder", "te": "వెట్ గ్రైండర్", "hi": "वेट ग्राइंडर", "kn": "ವೆಟ್ ಗ್ರೈಂಡರ್", "ta": "கிரைண்டர்", "ml": "ഗ്രൈൻഡർ" }
+  ],
+  "starter_options": [
+    {
+      "option_code": "MORNING_TIFFINS",
+      "title_en": "Morning Neighbourhood Tiffins (Idli, Dosa, Upma)",
+      "title_te": "ఉదయం ఇంటి టిఫిన్లు (ఇడ్లీ, దోశ, ఉప్మా)",
+      "title_hi": "सुबह का मोहल्ला टिफिन (इडली, डोसा, पोहा)",
+      "title_kn": "ಬೆಳಗಿನ ನೆರೆಹೊರೆ ತಿಂಡಿ (ಇಡ್ಲಿ, ದೋಸೆ, ಉಪ್ಪಿಟ್ಟು)",
+      "title_ta": "காலை வீட்டு டிபன் (இட்லி, தோசை, உப்புமா)",
+      "title_ml": "രാവിലെ അയൽപക്ക ടിഫിൻ (ഇഡ്ഡലി, ദോശ, ഉപ്പുമാവ്)",
+      "preferred_startup_inr": "1800.00",
+      "preferred_hours": "3.00",
+      "units_per_hour": 5,
+      "price_multiplier": "0.75",
+      "min_price_inr": "50.00",
+      "compliance_note_en": "Requires FSSAI Basic Registration (₹100/yr) before paid sales.",
+      "compliance_note_te": "డబ్బు తీసుకుని అమ్మే ముందు FSSAI ప్రాథమిక నమోదు (₹100/సం) తప్పనిసరి."
+    },
+    {
+      "option_code": "HOMESTYLE_LUNCH_BOX",
+      "title_en": "Homestyle Pre-Order Lunch Boxes (Office & PG)",
+      "title_te": "మధ్యాహ్నం ఇంటి భోజన టిఫిన్ బాక్స్ (ఆఫీస్ & పీజీ)",
+      "title_hi": "होमस्टाइल प्री-ऑर्डर लंच बॉक्स (ऑफिस व पीजी)",
+      "title_kn": "ಮನೆ ಶೈಲಿಯ ಪ್ರೀ-ಆರ್ಡರ್ ಲಂಚ್ ಬಾಕ್ಸ್",
+      "title_ta": "வீட்டு முறை மதிய உணவு பாக்ஸ் (அலுவலகம் & பிஜி)",
+      "title_ml": "ഹോംസ്റ്റൈൽ പ്രീ-ഓർഡർ ലഞ്ച് ബോക്സ്",
+      "preferred_startup_inr": "3200.00",
+      "preferred_hours": "4.00",
+      "units_per_hour": 4,
+      "price_multiplier": "1.00",
+      "min_price_inr": "80.00",
+      "compliance_note_en": "Requires FSSAI Basic Registration before paid sales; track aggregate turnover for GST triage.",
+      "compliance_note_te": "అమ్మకాల ముందు FSSAI నమోదు తప్పనిసరి; వార్షిక టర్నోవర్‌ను GST కోసం గమనించండి."
+    },
+    {
+      "option_code": "EVENING_CURRIES_SNACKS",
+      "title_en": "Evening Homemade Curries & Chapati Packs",
+      "title_te": "సాయంత్రం ఇంటి కర్రీలు & చపాతీ ప్యాక్స్",
+      "title_hi": "शाम की घर की सब्जी व रोटी पैक",
+      "title_kn": "ಸಂಜೆಯ ಮನೆ ಪಲ್ಯ ಮತ್ತು ಚಪಾತಿ ಪ್ಯಾಕ್",
+      "title_ta": "மாலை வீட்டு குழம்பு & சப்பாத்தி பேக்",
+      "title_ml": "വൈകുന്നേരത്തെ വീട്ടുകറികളും ചപ്പാത്തി പാക്കും",
+      "preferred_startup_inr": "1500.00",
+      "preferred_hours": "2.50",
+      "units_per_hour": 5,
+      "price_multiplier": "0.85",
+      "min_price_inr": "60.00",
+      "compliance_note_en": "Requires FSSAI Basic Registration before paid sales.",
+      "compliance_note_te": "డబ్బు తీసుకుని అమ్మే ముందు FSSAI నమోదు తప్పనిసరి."
+    }
+  ],
+  "default_economics": {
+    "selling_price_per_unit_inr": "100.00",
+    "direct_cost_per_unit_inr": "70.00",
+    "daily_units": 10,
+    "founder_hours_per_day": "4.00",
+    "fixed_daily_overhead_inr": "0.00",
+    "wastage_percent": "0.00"
+  },
+  "sample_voice_utterance": "పది ₹100 టిఫిన్లు, ₹600 కూరగాయలు",
+  "prompt_hints": "Home kitchen / tiffin enterprise. Use meal/tiffin units, raw ingredient BOM, wastage, and FSSAI pre-selling compliance.",
+  "forbidden_terms": []
+}

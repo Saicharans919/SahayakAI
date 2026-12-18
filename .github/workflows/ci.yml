@@ -1,0 +1,122 @@
+name: SahayakAI CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend-ci:
+    name: Backend (Pytest, Alembic RLS & OpenAPI Contract)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sahayakai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sahayakai"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_ADMIN_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/sahayakai
+      DATABASE_URL: postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:5432/sahayakai
+      ASR_PROVIDER: mock
+      TTS_PROVIDER: mock
+      LLM_PROVIDER: mock
+      VLM_PROVIDER: mock
+      RUN_LIVE_DB_TESTS: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Initialize Postgres extensions & non-superuser sahayak_app role
+        run: |
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d sahayakai -f backend/docker/init-db.sql
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --all-extras
+
+      - name: Run Alembic migrations (17 domain tables + telemetry + RLS)
+        working-directory: backend
+        run: uv run alembic upgrade head
+
+      - name: Seed auditable policy rules, demo personas & support directory
+        working-directory: backend
+        run: |
+          uv run python scripts/seed_policy.py
+          uv run python scripts/seed_support_resources.py
+          uv run python scripts/seed_demo.py --reset
+
+      - name: Lint backend & verify exported OpenAPI contract is up to date
+        working-directory: backend
+        run: |
+          uv run ruff check app tests scripts
+          uv run python scripts/export_openapi.py --check
+
+      - name: Run Model Arena shootout (30 trilingual utterances)
+        working-directory: backend
+        run: uv run python ../evals/run_model_arena.py --table
+
+      - name: Run backend test suite (unit, contract, RLS & A01-A22)
+        working-directory: backend
+        run: uv run pytest -v
+
+  frontend-ci:
+    name: Frontend (Typecheck, Vitest, PWA Build & Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Verify OpenAPI TypeScript contract matches backend/openapi.json
+        working-directory: frontend
+        run: |
+          npm run generate:api
+          git diff --exit-code src/api/schema.d.ts
+
+      - name: TypeScript typecheck
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest)
+        working-directory: frontend
+        run: npm run test
+
+      - name: Production PWA build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright responsive & theme matrix (320/375/1024/1440 x Light/Dark/High-Contrast)
+        working-directory: frontend
+        run: npx playwright test

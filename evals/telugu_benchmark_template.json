@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0.0",
+  "benchmark_name": "SahayakAI Telugu-English Code-Mixed ASR/TTS Benchmark",
+  "target_utterance_count": "40-60",
+  "owner": "QA 2",
+  "vertical": "home_tiffin_micro_entrepreneur",
+  "candidate_providers": {
+    "asr": ["bhashini", "sarvam_saaras", "whisper_large_v3"],
+    "tts": ["bhashini", "sarvam_bulbul", "cloud_tts"]
+  },
+  "evaluation_metrics": {
+    "wer": "Word Error Rate on mixed Telugu-English transcript",
+    "numeric_error_rate": "Fraction of currency/quantity numbers misheard (critical for A01)",
+    "p50_latency_ms": null,
+    "p95_latency_ms": null,
+    "estimated_cost_per_minute_inr": null,
+    "human_audio_clarity_score_1_to_5": null
+  },
+  "noise_profiles": ["quiet_room", "kitchen_fan_stove", "street_background"],
+  "utterances": [
+    {
+      "id": "TE-001",
+      "category": "daily_order_and_expense",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "పది వంద రూపాయల టిఫిన్లు, ఆరు వందల కూరగాయలు",
+      "romanized_hint": "padi vanda rupaayala tiffinlu, aaru vandala kooragaayalu",
+      "expected_entities": {
+        "order_qty": 10,
+        "unit_price_inr": "100.00",
+        "expense_amount_inr": "600.00",
+        "expense_item": "vegetables"
+      },
+      "adversarial_link": "F04_ambiguity",
+      "provider_results": {}
+    },
+    {
+      "id": "TE-002",
+      "category": "currency_confusion_guard",
+      "noise_profile": "kitchen_fan_stove",
+      "reference_transcript_te_en": "వెయ్యి ఐదు వందల రూపాయలు ఖర్చు అయింది, పదిహేను వేలు కాదు",
+      "romanized_hint": "veyyi aidu vandala rupaayalu kharchu ayindi, padihenu velu kaadu",
+      "expected_entities": {
+        "amount_inr": "1500.00",
+        "confused_trap_inr": "15000.00"
+      },
+      "adversarial_link": "A01",
+      "provider_results": {}
+    },
+    {
+      "id": "TE-003",
+      "category": "capital_firewall",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "నా దగ్గర పది వేలు ఉన్నాయి, ఇంటికి ఆరు వేలు పక్కన పెట్టాలి",
+      "romanized_hint": "naa daggara padi velu unnaayi, intiki aaru velu pakkana pettaali",
+      "expected_entities": {
+        "total_savings_inr": "10000.00",
+        "household_reserve_inr": "6000.00",
+        "business_limit_inr": "4000.00"
+      },
+      "adversarial_link": "A02",
+      "provider_results": {}
+    },
+    {
+      "id": "TE-004",
+      "category": "cost_shock_what_if",
+      "noise_profile": "kitchen_fan_stove",
+      "reference_transcript_te_en": "కూరగాయల ధర ఇరవై శాతం పెరిగితే నాకు లాభం ఎంత మిగులుతుంది?",
+      "romanized_hint": "kooragaayala dhara iravai shaatham perigithe naaku laabham entha miguluthundi?",
+      "expected_entities": {
+        "cost_shock_percent": "20"
+      },
+      "adversarial_link": "A06",
+      "provider_results": {}
+    },
+    {
+      "id": "TE-005",
+      "category": "mid_sentence_correction",
+      "noise_profile": "street_background",
+      "reference_transcript_te_en": "రెండు కిలోల బియ్యం కాదు మూడు కిలోల బియ్యం, నాలుగు టిఫిన్లు క్యాన్సిల్ అయ్యాయి",
+      "romanized_hint": "rendu kilola biyyam kaadu moodu kilola biyyam, naalugu tiffinlu cancel ayyaayi",
+      "expected_entities": {
+        "rice_kg": "3",
+        "cancelled_orders": 4
+      },
+      "adversarial_link": "A14",
+      "provider_results": {}
+    }
+  ]
+}

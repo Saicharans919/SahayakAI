@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0.0",
+  "business_category": "crafts",
+  "economic_archetype": "make_to_order",
+  "unit_label": "piece",
+  "offer_card_type": "catalogue",
+  "requires_fssai": false,
+  "compliance_rule_ids": [
+    "PM_VISHWAKARMA_2023",
+    "UDYAM_MICRO_2025",
+    "GST_TRIAGE_CGST",
+    "PMMY_MUDRA",
+    "PMEGP_KVIC_STATUS"
+  ],
+  "display_names": {
+    "en": "Handmade Crafts, Pottery & Weaving",
+    "te": "హస్తకళలు, పూలదండలు & చేనేత",
+    "hi": "हस्तशिल्प, बुनाई व कलाकृतियां",
+    "kn": "ಕರಕುಶಲ ವಸ್ತುಗಳು ಮತ್ತು ನೇಯ್ಗೆ",
+    "ta": "கைவினைப் பொருட்கள் & நெசவு",
+    "ml": "കരകൗശല വസ്തുക്കളും നെയ്ത്തും"
+  },
+  "unit_labels": {
+    "en": "piece",
+    "te": "వస్తువు",
+    "hi": "पीस",
+    "kn": "ಕೃತಿ",
+    "ta": "பொருள்",
+    "ml": "ഇനം"
+  },
+  "default_offering_name": {
+    "en": "Handmade Craft Piece",
+    "te": "చేతితో చేసిన కళా వస్తువు",
+    "hi": "हस्तनिर्मित क्राफ्ट पीस",
+    "kn": "ಕೈಯಿಂದ ಮಾಡಿದ ಕರಕುಶಲ ವಸ್ತು",
+    "ta": "கைவினைப் பொருள்",
+    "ml": "കൈകൊണ്ട് നിർമ്മിച്ച കരകൗശല വസ്തു"
+  },
+  "input_cost_labels": {
+    "en": "Raw Craft Material & Packing per Piece",
+    "te": "ఒక వస్తువుకు ముడిసరుకు & ప్యాకింగ్ ఖర్చు",
+    "hi": "प्रति पीस कच्चा माल व पैकिंग खर्च",
+    "kn": "ಪ್ರತಿ ವಸ್ತುವಿಗೆ ಕಚ್ಚಾ ಸಾಮಗ್ರಿ ಮತ್ತು ಪ್ಯಾಕಿಂಗ್ ವೆಚ್ಚ",
+    "ta": "ஒரு பொருளுக்கு மூலப்பொருள் & பேக்கிங் செலவு",
+    "ml": "ഒരു ഇനത്തിന് അസംസ്കൃത വസ്തുവും പാക്കിംഗും"
+  },
+  "skill_chips": [
+    { "id": "garlands_decor", "en": "Festive Decor & Garlands", "te": "పండుగ అలంకరణ & పూలు", "hi": "सजावट व माला", "kn": "ಹಬ್ಬದ ಅಲಂಕಾರ ಮತ್ತು ಹೂವು", "ta": "பூமாலை & அலங்காரம்", "ml": "അലങ്കാരവും പൂമാലയും" },
+    { "id": "crochet_embroidery", "en": "Crochet & Embroidery", "te": "ఎంబ్రాయిడరీ & క్రోచెట్", "hi": "कढ़ाई व क्रोशिया", "kn": "ಕಸೂತಿ ಮತ್ತು ಕ್ರೋಶೆ", "ta": "எம்பிராய்டரி & குரோஷே", "ml": "എംബ്രോയ്ഡറിയും ക്രോഷെയും" },
+    { "id": "terracotta_baskets", "en": "Baskets & Clay Crafts", "te": "బుట్టలు & మట్టి కళలు", "hi": "टोकरी व मिट्टी शिल्प", "kn": "ಬುಟ್ಟಿ ಮತ್ತು ಮಣ್ಣಿನ ಕಲೆ", "ta": "கூடை & மண் கைவினை", "ml": "കുട്ടയും കളിമൺ കരകൗശലവും" }
+  ],
+  "equipment_chips": [
+    { "id": "craft_tools", "en": "Hand Tools & Needles", "te": "చేతి పనిముట్లు & సూదులు", "hi": "हस्तशिल्प औज़ार", "kn": "ಕೈ ಸಲಕರಣೆಗಳು", "ta": "கைவினை கருவிகள்", "ml": "കൈത്തൊഴിൽ ഉപകരണങ്ങൾ" },
+    { "id": "packing_box", "en": "Gift Boxes & Wraps", "te": "గిఫ్ట్ బాక్సులు & ప్యాకింగ్", "hi": "गिफ्ट बॉक्स व पैकिंग", "kn": "ಗಿಫ್ಟ್ ಬಾಕ್ಸ್ ಮತ್ತು ಪ್ಯಾಕಿಂಗ್", "ta": "பரிசு பெட்டி & பேக்கிங்", "ml": "ഗിഫ്റ്റ് ബോക്സും പാക്കിംഗും" }
+  ],
+  "starter_options": [
+    {
+      "option_code": "FESTIVE_GIFT_PACKS",
+      "title_en": "Custom Festive Decor & Gift Hampers",
+      "title_te": "పండుగ అలంకరణ & గిఫ్ట్ ప్యాక్స్",
+      "title_hi": "त्योहारी सजावट व गिफ्ट पैक",
+      "title_kn": "ಹಬ್ಬದ ಅಲಂಕಾರ ಮತ್ತು ಗಿಫ್ಟ್ ಪ್ಯಾಕ್",
+      "title_ta": "பண்டிகை அலங்காரம் & பரிசு பேக்",
+      "title_ml": "ഉത്സവ അലങ്കാരവും ഗിഫ്റ്റ് പാക്കും",
+      "preferred_startup_inr": "1800.00",
+      "preferred_hours": "4.00",
+      "units_per_hour": 2,
+      "price_multiplier": "1.00",
+      "min_price_inr": "200.00",
+      "compliance_note_en": "Check PM Vishwakarma artisan tool-kit & credit support (18 eligible trades).",
+      "compliance_note_te": "PM విశ్వకర్మ హస్తకళా టూల్‌కిట్ & రుణ పథకాన్ని పరిశీలించండి."
+    },
+    {
+      "option_code": "PREORDER_EMBROIDERY",
+      "title_en": "Made-to-Order Embroidery & Crochet Pieces",
+      "title_te": "ఆర్డర్ ప్రకారం ఎంబ్రాయిడరీ & క్రోచెట్",
+      "title_hi": "ऑर्डर पर कढ़ाई व क्रोशिया पीस",
+      "title_kn": "ಆರ್ಡರ್ ಪ್ರಕಾರ ಕಸೂತಿ ಕೃತಿಗಳು",
+      "title_ta": "ஆர்டர் படி எம்பிராய்டரி பொருட்கள்",
+      "title_ml": "ഓർഡർ അനുസരിച്ച് എംബ്രോയ്ഡറി ഇനങ്ങൾ",
+      "preferred_startup_inr": "1400.00",
+      "preferred_hours": "4.00",
+      "units_per_hour": 1,
+      "price_multiplier": "1.20",
+      "min_price_inr": "280.00",
+      "compliance_note_en": "Collect advance before buying specialized yarns/beads (committed-cost protection).",
+      "compliance_note_te": "ప్రత్యేక దారాలు/పూసలు కొనే ముందు అడ్వాన్స్ తీసుకోండి."
+    },
+    {
+      "option_code": "LOCAL_EXHIBITION_STALL",
+      "title_en": "Weekend Market & SHG Craft Stall",
+      "title_te": "వారాంతపు మార్కెట్ & SHG క్రాఫ్ట్ స్టాల్",
+      "title_hi": "वीकेंड मार्केट व एसएचजी शिल्प स्टॉल",
+      "title_kn": "ವಾರಾಂತ್ಯ ಮಾರುಕಟ್ಟೆ ಮತ್ತು ಎಸ್‌ಎಚ್‌ಜಿ ಸ್ಟಾಲ್",
+      "title_ta": "வார இறுதி சந்தை & சுய உதவிக்குழு ஸ்டால்",
+      "title_ml": "വാരാന്ത്യ വിപണിയും എസ്എച്ച്ജി സ്റ്റാളും",
+      "preferred_startup_inr": "2500.00",
+      "preferred_hours": "5.00",
+      "units_per_hour": 2,
+      "price_multiplier": "0.95",
+      "min_price_inr": "180.00",
+      "compliance_note_en": "Free Udyam MSME registration helps access SHG & district craft fairs.",
+      "compliance_note_te": "ఉచిత Udyam నమోదు SHG మరియు జిల్లా ఎగ్జిబిషన్‌లలో సహాయపడుతుంది."
+    }
+  ],
+  "default_economics": {
+    "selling_price_per_unit_inr": "220.00",
+    "direct_cost_per_unit_inr": "90.00",
+    "daily_units": 6,
+    "founder_hours_per_day": "4.50",
+    "fixed_daily_overhead_inr": "30.00",
+    "wastage_percent": "2.00"
+  },
+  "sample_voice_utterance": "6 craft pieces sold ₹220 each paid, ₹540 raw craft material bought",
+  "prompt_hints": "Artisan / handmade craft enterprise. Use piece units, raw material BOM, committed pre-shop vs post-shop costs, PM Vishwakarma & Udyam. Never mention FSSAI or food.",
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+}

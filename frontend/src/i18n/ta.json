@@ -1,0 +1,123 @@
+{
+  "appTitle": "சகாயக் AI",
+  "appSubtitle": "உங்கள் அன்றாட தொழில் உதவியாளர்",
+  "homeGreeting": "வணக்கம்! இன்று என்ன செய்யலாம்?",
+  "backHome": "பின்செல்",
+  "silentModeOn": "ஒலி இல்லை",
+  "silentModeOff": "குரல் வாசிப்பு",
+  "slowReplay": "மெதுவாகக் கேள்",
+  "repeatAudio": "கேள்",
+  "practiceMode": "₹100 பயிற்சி",
+  "practiceBannerTitle": "பயிற்சி முறை — உண்மையான பணம் பாதுகாப்பானது",
+  "practiceBannerExit": "பயிற்சியை நிறுத்து",
+  "privacyHideAmounts": "பணத்தை மறை",
+  "privacyShowAmounts": "பணத்தைக் காட்டு",
+  "privacyLockNow": "திரை பூட்டு",
+  "privacyLogoutPurge": "அழி & வெளியேறு",
+  "privacyLockedNotice": "பாதுகாப்புக்காக திரை பூட்டப்பட்டுள்ளது. தொடர திறக்கவும்.",
+  "privacyUnlock": "திறக்கவும்",
+  "pendingSync": "சேமிப்பு நிலுவை",
+  "flushSyncBtn": "இப்போது சேமி",
+  "moneySafetyDemoBtn": "தொகை எழுது",
+  "moneySafetyTitle": "தொகையை சரிபார்க்கவும்",
+  "moneySafetyReadback": "சேமிக்கும் தொகை",
+  "moneySafetyEditNotice": "தொகை மாற்றப்பட்டது. சேமிக்கும் முன் சரிபார்க்கவும்.",
+  "moneySafetyConfirm": "சரி, சேமி",
+  "moneySafetyUndo": "ரத்து செய்",
+  "moneySafetySafeNote": "குடும்ப சேமிப்பு பாதுகாப்பாக உள்ளது",
+  "moneySafetyReserveNote": "தொழில் பட்ஜெட்டை விட அதிகம் — ஒருமுறை சரிபார்க்கவும்",
+  "themeLight": "லைட்",
+  "themeDark": "டார்க்",
+  "themeHighContrast": "வெயிலில் தெளிவு",
+  "entryForkTitle": "உங்கள் தொழில் நிலை",
+  "entryStartNew": "புதிதாகத் தொடங்கு",
+  "entryAlreadyRunning": "ஏற்கனவே நடக்கிறது",
+  "chooseLanguage": "உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்",
+  "closeLabel": "மூடு",
+  "businessBudgetLeft": "மீதமுள்ள தொழில் பட்ஜெட்",
+  "homeSavingsSafe": "பாதுகாப்பு",
+  "homeSavingsLabel": "குடும்ப சேமிப்பு",
+  "todaysStepsTitle": "இன்றைய அடுத்த படிகள்",
+  "todaysStep1": "இன்றைய வாடிக்கையாளர் ஆர்டர்களைப் பார்க்கவும்",
+  "todaysStep2": "இன்றைய விற்பனை & செலவு எழுதவும்",
+  "todaysStep3": "குடும்ப சேமிப்பை தனியாக வைக்கவும்",
+  "todaysStep4": "கடன் பாக்கி உள்ளவர்களுக்கு நினைவூட்டவும்",
+  "moreSteps": "மேலும் காட்டு",
+  "fewerSteps": "குறைவாகக் காட்டு",
+  "displaySettingsTitle": "திரை & பயிற்சி",
+  "navHome": "முகப்பு",
+  "navWork": "வேலை",
+  "navMoney": "பணம்",
+  "navHelp": "உதவி",
+  "navSpeak": "பேசு",
+  "cards": {
+    "f01": {
+      "title": "தொடக்கம்",
+      "desc": "தொழில் வகை, குடும்ப சேமிப்பு பாதுகாப்பு, ₹100 பயிற்சி"
+    },
+    "f02": {
+      "title": "தேவை சோதனை",
+      "desc": "விதிமுறைகள், உள்ளூர் விலை, 7-நாள் சோதனை"
+    },
+    "f03": {
+      "title": "என் பணம்",
+      "desc": "உண்மை லாபம், கையில் ரொக்கம், மணி நேர வருமானம்"
+    },
+    "f04": {
+      "title": "தினசரி வேலை",
+      "desc": "விற்பனை எழுது, கடன் கணக்கு, நாளைய வேலை"
+    },
+    "f05": {
+      "title": "பில் படி",
+      "desc": "பில் படி, அரசு திட்டங்கள், தொழில் சுருக்கம்"
+    },
+    "connect": {
+      "title": "உள்ளூர் உதவி",
+      "desc": "வழிகாட்டி, SHG, CSC, வங்கி உதவி"
+    }
+  },
+  "flows": {
+    "f01": {
+      "businessStageHeading": "தொழில் வகை",
+      "firewallHeading": "குடும்ப சேமிப்பு பாதுகாப்பு",
+      "consentsHeading": "தனியுரிமை & போன் PIN",
+      "confirmBtn": "விவரங்களைச் சேமி",
+      "confirmedBtn": "விவரங்கள் சேமிக்கப்பட்டன ✓",
+      "practiceHeading": "₹100 பயிற்சி & கீபேட்"
+    },
+    "f02": {
+      "complianceHeading": "விற்பனைக்கு முன் விதிகள்",
+      "acknowledgeBtn": "விதிகள் புரிந்தன",
+      "acknowledgedBtn": "விதிகள் சரிபார்க்கப்பட்டன ✓",
+      "competitorsHeading": "அருகிலுள்ள விலைகள் & திறன்",
+      "addCompetitorBtn": "+ உள்ளூர் விலையை சேர்",
+      "pilotHeading": "7-நாள் சிறிய சோதனை",
+      "launchPilotBtn": "7-நாள் சோதனையைத் தொடங்கு",
+      "evidenceHeading": "உண்மையான வாடிக்கையாளர் ஆர்டர்கள்"
+    },
+    "f03": {
+      "inputsHeading": "லாபம் & செலவு சரிபார்",
+      "profitLabel": "நிகர லாபம்",
+      "cashLabel": "கையில் ரொக்கம்",
+      "hourlyPayLabel": "மணி நேர வருமானம்",
+      "shockBtn": "பொருட்கள் விலை +20%",
+      "teachBackHeading": "சிறு கேள்வி (விருப்பம்)"
+    },
+    "f04": {
+      "compilerHeading": "விற்பனை / செலவு எழுதுக",
+      "parseBtn": "விவரம் பார்",
+      "recordMicBtn": "பேசவும்",
+      "uploadAudioBtn": "ஆடியோ கோப்பு",
+      "udhaarHeading": "வரவேண்டிய பணம் (கடன்)",
+      "shoppingHeading": "இன்று வாங்க வேண்டியவை",
+      "planRepairHeading": "நாளைய 3 முக்கிய வேலைகள்"
+    },
+    "f05": {
+      "docScanHeading": "பில் அல்லது கடிதம் படி",
+      "schemesHeading": "உங்களுக்கான அரசு திட்டங்கள்",
+      "businessPackHeading": "என் தொழில் சுருக்கம்",
+      "downloadPdfBtn": "PDF சேமி",
+      "connectHeading": "உள்ளூர் உதவி படிகள்"
+    }
+  }
+}

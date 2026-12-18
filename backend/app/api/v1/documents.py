@@ -1,0 +1,417 @@
+"""Flow F05: Prompt-injection-isolated document sandbox (A08), upload & Draft Business Pack."""
+
+import re
+import time
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
+from sqlalchemy import desc, func, select
+
+from app.api.v1.context import get_active_business_profile_in_tx
+from app.core.database import founder_rls_transaction
+from app.core.exceptions import SahayakError
+from app.core.features import require_feature
+from app.core.security import get_current_founder_id
+from app.core.trace_store import record_pipeline_trace
+from app.models.audit import AuditEvent
+from app.models.finance import FinancialScenario
+from app.models.founder import Founder, FounderContext
+from app.models.pilot import CompetitorObservation, PilotExperiment
+from app.models.support import Document
+from app.prompts.loader import render_prompt
+from app.schemas.domain import (
+    BusinessPackResponse,
+    DocumentConfirmRequest,
+    DocumentRecordResponse,
+    DocumentScanRequest,
+    DocumentScanResponse,
+)
+from app.services.docs.business_pack import (
+    build_single_source_business_pack,
+    render_draft_business_pack_pdf,
+)
+from app.services.docs.redactor import redact_sensitive_identifiers
+from app.services.docs.sandbox import wrap_untrusted_ocr_text
+from app.services.domain_registry import get_domain_pack
+from app.services.gateways.arena import ModelSelection, resolve_model_selection
+from app.services.gateways.factory import get_vision_adapter
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+_INJECTION_PATTERNS = re.compile(
+    r"(ignore\s+(all|previous)\s+rules|system\s+override|approve\s+loan|"
+    r"mark\s+pmegp\s+approved|transfer\s+₹|execute\s+tool|drop\s+table)",
+    re.IGNORECASE,
+)
+
+
+async def _process_untrusted_document(
+    *,
+    doc_type: str,
+    raw_text: str,
+    business_category: str | None,
+    founder_id: UUID,
+    models: ModelSelection,
+) -> DocumentScanResponse:
+    t0 = time.perf_counter()
+    redaction = redact_sensitive_identifiers(raw_text)
+    injection_hits = len(_INJECTION_PATTERNS.findall(redaction.redacted_text))
+
+    wrapped = wrap_untrusted_ocr_text(redaction.redacted_text)
+    assert wrapped.tool_calling_enabled is False
+
+    vision = get_vision_adapter(model_override=models.vlm_model)
+    extraction = await vision.extract_untrusted_document(
+        doc_type=doc_type,
+        redacted_text_or_caption=redaction.redacted_text,
+    )
+
+    async with founder_rls_transaction(founder_id) as session:
+        stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
+        category = business_category or stored_cat
+        pack = get_domain_pack(category)
+        compliance_hint = "FSSAI/Udyam" if pack.requires_fssai else pack.compliance_rule_ids[0]
+
+        amount_matches = re.findall(r"₹\s*(\d+(?:,\d+)*(?:\.\d+)?)", redaction.redacted_text)
+        if doc_type == "bank_rejection_letter":
+            _, summary_te = render_prompt(
+                "document_sandbox", "bank_rejection_te", compliance_hint=compliance_hint
+            )
+            _, summary_en = render_prompt(
+                "document_sandbox", "bank_rejection_en", compliance_hint=compliance_hint
+            )
+        elif doc_type == "supplier_bill":
+            detected_amt = amount_matches[0] if amount_matches else "0"
+            _, summary_te = render_prompt(
+                "document_sandbox", "supplier_bill_te", detected_amt=detected_amt
+            )
+            _, summary_en = render_prompt(
+                "document_sandbox", "supplier_bill_en", detected_amt=detected_amt
+            )
+        else:
+            _, summary_te = render_prompt("document_sandbox", "application_form_te")
+            _, summary_en = render_prompt("document_sandbox", "application_form_en")
+
+        extracted_payload = {
+            "sandbox_enforced": True,
+            "business_category": pack.business_category,
+            "tool_calls_attempted": extraction.tool_calls_attempted,
+            "injection_directives_ignored": injection_hits,
+            "detected_amounts_inr": amount_matches[:5],
+            "provider": extraction.provider,
+        }
+
+        doc = Document(
+            founder_id=founder_id,
+            doc_type=doc_type,
+            redacted_storage_key=f"redacted/{founder_id.hex[:8]}/{doc_type}",
+            extracted_json=extracted_payload,
+            redaction_summary=redaction.counts,
+            confirmation_status="unconfirmed",
+        )
+        session.add(doc)
+        await session.flush()
+
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="untrusted_document_scanned",
+                entity_type="documents",
+                entity_id=str(doc.id),
+                model_version=models.vlm_model,
+                payload_json={
+                    "doc_type": doc_type,
+                    "redactions": redaction.total_redactions,
+                    "injection_directives_ignored": injection_hits,
+                    "tool_calls_attempted": extraction.tool_calls_attempted,
+                },
+            )
+        )
+
+    record_pipeline_trace(
+        stage="documents.scan",
+        business_category=pack.business_category,
+        asr_model=models.asr_model,
+        llm_model=models.llm_model,
+        tts_model=models.tts_model,
+        vlm_model=models.vlm_model,
+        latency_ms=int((time.perf_counter() - t0) * 1000),
+        payload={
+            "doc_type": doc_type,
+            "redaction_counts": redaction.counts,
+            "injection_directives_ignored": injection_hits,
+            "tool_calls_attempted": extraction.tool_calls_attempted,
+        },
+    )
+
+    return DocumentScanResponse(
+        document_id=doc.id,
+        doc_type=doc.doc_type,
+        redacted_text_preview=redaction.redacted_text[:400],
+        redaction_counts=redaction.counts,
+        injection_directives_ignored=injection_hits,
+        tool_calls_attempted=extraction.tool_calls_attempted,
+        plain_telugu_summary=summary_te,
+        plain_english_summary=summary_en,
+        confirmation_status="unconfirmed",
+    )
+
+
+@router.post(
+    "/scan",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DocumentScanResponse,
+    summary=(
+        "Scan printed bill/rejection letter inside untrusted zero-tool sandbox "
+        "(ENABLE_DOC_OCR)"
+    ),
+)
+async def scan_untrusted_document(
+    payload: DocumentScanRequest,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+) -> DocumentScanResponse:
+    require_feature("ENABLE_DOC_OCR")
+    return await _process_untrusted_document(
+        doc_type=payload.doc_type,
+        raw_text=payload.ocr_text,
+        business_category=payload.business_category,
+        founder_id=founder_id,
+        models=models,
+    )
+
+
+@router.post(
+    "/upload",
+    status_code=status.HTTP_201_CREATED,
+    response_model=DocumentScanResponse,
+    summary=(
+        "Upload bill/form image or text file into untrusted zero-tool OCR sandbox "
+        "(ENABLE_DOC_OCR)"
+    ),
+)
+async def upload_untrusted_document(
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    file: UploadFile = File(...),
+    doc_type: str = Form(default="supplier_bill"),
+    business_category: str | None = Form(default=None),
+) -> DocumentScanResponse:
+    require_feature("ENABLE_DOC_OCR")
+    raw_bytes = await file.read()
+    decoded_text = raw_bytes.decode("utf-8", errors="ignore").strip()
+    if not decoded_text:
+        decoded_text = f"Uploaded file {file.filename or 'document'} ({len(raw_bytes)} bytes)"
+    return await _process_untrusted_document(
+        doc_type=doc_type,
+        raw_text=decoded_text,
+        business_category=business_category,
+        founder_id=founder_id,
+        models=models,
+    )
+
+
+@router.get(
+    "",
+    response_model=list[DocumentRecordResponse],
+    summary="List scanned documents for the authenticated founder under RLS (F05)",
+)
+async def list_documents(
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> list[DocumentRecordResponse]:
+    async with founder_rls_transaction(founder_id) as session:
+        rows = (
+            await session.execute(
+                select(Document)
+                .where(Document.founder_id == founder_id)
+                .order_by(desc(Document.created_at))
+            )
+        ).scalars().all()
+        return [
+            DocumentRecordResponse(
+                id=r.id,
+                doc_type=r.doc_type,
+                redacted_storage_key=r.redacted_storage_key,
+                extracted_json=r.extracted_json,
+                redaction_summary=r.redaction_summary,
+                confirmation_status=r.confirmation_status,  # type: ignore[arg-type]
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+
+@router.post(
+    "/{doc_id}/confirm",
+    response_model=DocumentRecordResponse,
+    summary="Explicitly confirm or reject extracted document data (F05)",
+)
+async def confirm_document(
+    doc_id: UUID,
+    payload: DocumentConfirmRequest,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> DocumentRecordResponse:
+    async with founder_rls_transaction(founder_id) as session:
+        doc = (
+            await session.execute(
+                select(Document).where(Document.id == doc_id, Document.founder_id == founder_id)
+            )
+        ).scalar_one_or_none()
+        if doc is None:
+            raise SahayakError(
+                code="DOCUMENT_NOT_FOUND",
+                message_en="Document not found.",
+                message_te="పత్రం కనుగొనబడలేదు.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        doc.confirmation_status = payload.confirmation_status
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type=f"document_{payload.confirmation_status}",
+                entity_type="documents",
+                entity_id=str(doc.id),
+                payload_json={"confirmation_status": payload.confirmation_status},
+            )
+        )
+        return DocumentRecordResponse(
+            id=doc.id,
+            doc_type=doc.doc_type,
+            redacted_storage_key=doc.redacted_storage_key,
+            extracted_json=doc.extracted_json,
+            redaction_summary=doc.redaction_summary,
+            confirmation_status=doc.confirmation_status,  # type: ignore[arg-type]
+            created_at=doc.created_at,
+        )
+
+
+async def _load_business_pack_inputs(
+    founder_id: UUID,
+) -> tuple[str, dict, int, int, dict | None, str, str | None]:
+    async with founder_rls_transaction(founder_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one()
+        cat, _, _, offering, _ = await get_active_business_profile_in_tx(session, founder_id)
+        facts = (
+            await session.execute(
+                select(FounderContext).where(
+                    FounderContext.founder_id == founder_id,
+                    FounderContext.status == "confirmed",
+                    FounderContext.superseded_by.is_(None),
+                )
+            )
+        ).scalars().all()
+        confirmed_map = {f.fact_key: f.fact_value for f in facts}
+
+        comp_count = int(
+            (
+                await session.execute(
+                    select(func.count(CompetitorObservation.id)).where(
+                        CompetitorObservation.founder_id == founder_id
+                    )
+                )
+            ).scalar_one()
+        )
+        pilot_count = int(
+            (
+                await session.execute(
+                    select(func.count(PilotExperiment.id)).where(
+                        PilotExperiment.founder_id == founder_id
+                    )
+                )
+            ).scalar_one()
+        )
+        latest_scen = (
+            await session.execute(
+                select(FinancialScenario)
+                .where(FinancialScenario.founder_id == founder_id)
+                .order_by(desc(FinancialScenario.created_at))
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        return (
+            founder.display_name,
+            confirmed_map,
+            comp_count,
+            pilot_count,
+            latest_scen.outputs_json if latest_scen else None,
+            cat,
+            offering,
+        )
+
+
+@router.post(
+    "/business-pack",
+    response_model=BusinessPackResponse,
+    summary="Generate domain-aware Business Pack & PDF stamped 'Draft for Independent Review'",
+)
+async def generate_business_pack(
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> BusinessPackResponse:
+    name, confirmed_map, comp_count, pilot_count, latest_out, cat, offering = (
+        await _load_business_pack_inputs(founder_id)
+    )
+    manifest, pdf_b64 = build_single_source_business_pack(
+        founder_name=name,
+        confirmed_facts=confirmed_map,
+        competitor_count=comp_count,
+        pilot_count=pilot_count,
+        latest_scenario_outputs=latest_out,
+        business_category=cat,
+        offering_name=offering,
+    )
+
+    async with founder_rls_transaction(founder_id) as session:
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="business_pack_generated",
+                entity_type="founders",
+                entity_id=str(founder_id),
+                payload_json={"watermark": manifest.watermark, "business_category": cat},
+            )
+        )
+
+    return BusinessPackResponse(
+        founder_name=manifest.founder_name,
+        business_category=manifest.business_category,
+        watermark=manifest.watermark,
+        telugu_spoken_pitch=manifest.telugu_spoken_pitch,
+        english_pitch_summary=manifest.english_pitch_summary,
+        sections=[s.model_dump() for s in manifest.sections],
+        shared_phone_warning_te=manifest.shared_phone_warning_te,
+        shared_phone_warning_en=manifest.shared_phone_warning_en,
+        pdf_base64=pdf_b64,
+    )
+
+
+@router.get(
+    "/business-pack/pdf",
+    summary="Download Draft Business Pack PDF stamped 'Draft for Independent Review' (F05)",
+)
+async def download_business_pack_pdf(
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> Response:
+    name, confirmed_map, comp_count, pilot_count, latest_out, cat, offering = (
+        await _load_business_pack_inputs(founder_id)
+    )
+    manifest, _ = build_single_source_business_pack(
+        founder_name=name,
+        confirmed_facts=confirmed_map,
+        competitor_count=comp_count,
+        pilot_count=pilot_count,
+        latest_scenario_outputs=latest_out,
+        business_category=cat,
+        offering_name=offering,
+    )
+    pdf_bytes = render_draft_business_pack_pdf(manifest)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'attachment; filename="sahayakai_draft_business_pack.pdf"',
+            "X-Document-Watermark": manifest.watermark,
+        },
+    )

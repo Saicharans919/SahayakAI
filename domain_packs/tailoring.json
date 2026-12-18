@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0.0",
+  "business_category": "tailoring",
+  "economic_archetype": "make_to_order",
+  "unit_label": "garment",
+  "offer_card_type": "rate_card",
+  "requires_fssai": false,
+  "compliance_rule_ids": [
+    "PM_VISHWAKARMA_2023",
+    "UDYAM_MICRO_2025",
+    "GST_TRIAGE_CGST",
+    "PMMY_MUDRA",
+    "PMEGP_KVIC_STATUS"
+  ],
+  "display_names": {
+    "en": "Home Tailoring & Boutique",
+    "te": "ఇంటి టైలరింగ్ & బొటిక్",
+    "hi": "सिलाई व बुटीक",
+    "kn": "ಮನೆ ಟೈಲರಿಂಗ್ ಮತ್ತು ಬೊಟಿಕ್",
+    "ta": "வீட்டு தையல் & பொட்டிக்",
+    "ml": "വീട്ടു തയ്യലും ബൊട്ടീക്കും"
+  },
+  "unit_labels": {
+    "en": "garment",
+    "te": "వస్త్రం",
+    "hi": "कपड़ा",
+    "kn": "ಉಡುಪು",
+    "ta": "ஆடை",
+    "ml": "വസ്ത്രം"
+  },
+  "default_offering_name": {
+    "en": "Blouse & Kurti Stitching",
+    "te": "బ్లౌజ్ & కుర్తీ కుట్టడం",
+    "hi": "ब्लाउज व कुर्ती सिलाई",
+    "kn": "ಬ್ಲೌಸ್ ಮತ್ತು ಕುರ್ತಿ ಹೊಲಿಗೆ",
+    "ta": "பிளவுஸ் & குர்த்தி தையல்",
+    "ml": "ബ്ലൗസും കുർത്തിയും തയ്യൽ"
+  },
+  "input_cost_labels": {
+    "en": "Lining, Thread & Trim per Garment",
+    "te": "ఒక వస్త్రానికి లైనింగ్, దారం & బటన్ల ఖర్చు",
+    "hi": "प्रति कपड़ा अस्तर, धागा व सामान खर्च",
+    "kn": "ಪ್ರತಿ ಉಡುಪಿಗೆ ಲೈನಿಂಗ್, ದಾರ ಮತ್ತು ಬಟನ್ ವೆಚ್ಚ",
+    "ta": "ஒரு ஆடைக்கு லைனிங், நூல் & பட்டன் செலவு",
+    "ml": "ഒരു വസ്ത്രത്തിന് ലൈനിംഗ്, നൂൽ, ബട്ടൺ ചെലവ്"
+  },
+  "skill_chips": [
+    { "id": "blouse_stitching", "en": "Blouse Stitching", "te": "బ్లౌజ్ కుట్టుపని", "hi": "ब्लाउज सिलाई", "kn": "ಬ್ಲೌಸ್ ಹೊಲಿಗೆ", "ta": "பிளவுஸ் தையல்", "ml": "ബ്ലൗസ് തയ്യൽ" },
+    { "id": "alterations", "en": "Alterations & Pico", "te": "ఆల్టరేషన్స్ & పీకో", "hi": "ऑल्टरेशन व पिको", "kn": "ಆಲ್ಟರೇಷನ್ ಮತ್ತು ಪಿಕೋ", "ta": "ஆல்டரேஷன் & பீக்கோ", "ml": "ആൾട്ടറേഷനും പീക്കോയും" },
+    { "id": "kurti_sets", "en": "Kurti & Ethnic Sets", "te": "కుర్తీ & డ్రెస్ సెట్స్", "hi": "कुर्ती व सूट सेट", "kn": "ಕುರ್ತಿ ಮತ್ತು ಡ್ರೆಸ್ ಸೆಟ್", "ta": "குர்த்தி & சுடிதார்", "ml": "കുർത്തിയും ചുരിദാറും" }
+  ],
+  "equipment_chips": [
+    { "id": "sewing_machine", "en": "Sewing Machine", "te": "కుట్టు మిషన్", "hi": "सिलाई मशीन", "kn": "ಹೊಲಿಗೆ ಯಂತ್ರ", "ta": "தையல் இயந்திரம்", "ml": "തയ്യൽ മെഷീൻ" },
+    { "id": "overlock", "en": "Overlock / Pico", "te": "ఓవర్‌లాక్ / పీకో", "hi": "ओवरलॉक / पिको", "kn": "ಓವರ್‌ಲಾಕ್ / ಪಿಕೋ", "ta": "ஓவர்லாக் / பீக்கோ", "ml": "ഓവർലോക്ക് / പീക്കോ" },
+    { "id": "steam_iron", "en": "Steam Iron", "te": "స్టీమ్ ఐరన్", "hi": "स्टीम आयरन", "kn": "ಸ್ಟೀಮ್ ಐರನ್", "ta": "ஸ்டீம் அயர்ன்", "ml": "സ്റ്റീം അയൺ" },
+    { "id": "cutting_table", "en": "Cutting Scissors & Table", "te": "కటింగ్ టేబుల్ & కత్తెర", "hi": "कटिंग कैंची व टेबल", "kn": "ಕಟಿಂಗ್ ಟೇಬಲ್ ಮತ್ತು ಕತ್ತರಿ", "ta": "கட்டிங் கத்தரி & மேசை", "ml": "കട്ടിംഗ് ടേബിളും കത്രികയും" }
+  ],
+  "starter_options": [
+    {
+      "option_code": "BLOUSE_DAILY_STITCHING",
+      "title_en": "Custom Blouse & Lining Stitching",
+      "title_te": "కస్టమ్ బ్లౌజ్ & లైనింగ్ కుట్టుపని",
+      "title_hi": "कस्टम ब्लाउज व अस्तर सिलाई",
+      "title_kn": "ಕಸ್ಟಮ್ ಬ್ಲೌಸ್ ಮತ್ತು ಲೈನಿಂಗ್ ಹೊಲಿಗೆ",
+      "title_ta": "கஸ்டம் பிளவுஸ் & லைனிங் தையல்",
+      "title_ml": "കസ്റ്റം ബ്ലൗസും ലൈനിംഗ് തയ്യലും",
+      "preferred_startup_inr": "1600.00",
+      "preferred_hours": "4.00",
+      "units_per_hour": 1,
+      "price_multiplier": "1.00",
+      "min_price_inr": "350.00",
+      "compliance_note_en": "Eligible for PM Vishwakarma (Darzi/Tailor) tool-kit & Udyam free registration.",
+      "compliance_note_te": "PM విశ్వకర్మ (టైలర్/దర్జీ) టూల్‌కిట్ & ఉచిత Udyam నమోదుకు అర్హత."
+    },
+    {
+      "option_code": "EXPRESS_ALTERATIONS_PICO",
+      "title_en": "Same-Day Alterations, Fall & Pico",
+      "title_te": "అదే రోజు ఆల్టరేషన్స్, ఫాల్ & పీకో",
+      "title_hi": "उसी दिन ऑल्टरेशन, फॉल व पिको",
+      "title_kn": "ಅದೇ ದಿನದ ಆಲ್ಟರೇಷನ್, ಫಾಲ್ ಮತ್ತು ಪಿಕೋ",
+      "title_ta": "அதே நாள் ஆல்டரேஷன், ஃபால் & பீக்கோ",
+      "title_ml": "അന്നേദിവസം ആൾട്ടറേഷൻ, ഫാൾ, പീക്കോ",
+      "preferred_startup_inr": "900.00",
+      "preferred_hours": "3.00",
+      "units_per_hour": 3,
+      "price_multiplier": "0.35",
+      "min_price_inr": "80.00",
+      "compliance_note_en": "Check PM Vishwakarma & Udyam MSME registration for micro-credit access.",
+      "compliance_note_te": "రుణ సహాయం కోసం PM విశ్వకర్మ మరియు Udyam నమోదు పరిశీలించండి."
+    },
+    {
+      "option_code": "FESTIVE_KURTI_SETS",
+      "title_en": "Made-to-Order Kurti & School Uniforms",
+      "title_te": "ఆర్డర్ ప్రకారం కుర్తీలు & స్కూల్ యూనిఫారాలు",
+      "title_hi": "ऑर्डर पर कुर्ती व स्कूल यूनिफॉर्म सिलाई",
+      "title_kn": "ಆರ್ಡರ್ ಪ್ರಕಾರ ಕುರ್ತಿ ಮತ್ತು ಶಾಲಾ ಸಮವಸ್ತ್ರ",
+      "title_ta": "ஆர்டர் படி குர்த்தி & பள்ளி சீருடை தையல்",
+      "title_ml": "ഓർഡർ അനുസരിച്ച് കുർത്തിയും സ്കൂൾ യൂണിഫോമും",
+      "preferred_startup_inr": "2800.00",
+      "preferred_hours": "5.00",
+      "units_per_hour": 1,
+      "price_multiplier": "1.25",
+      "min_price_inr": "450.00",
+      "compliance_note_en": "Track aggregate turnover for GST triage; Udyam free registration supported.",
+      "compliance_note_te": "GST పరిమితి కోసం టర్నోవర్ గమనించండి; ఉచిత Udyam నమోదు ఉపయోగకరం."
+    }
+  ],
+  "default_economics": {
+    "selling_price_per_unit_inr": "350.00",
+    "direct_cost_per_unit_inr": "90.00",
+    "daily_units": 4,
+    "founder_hours_per_day": "5.00",
+    "fixed_daily_overhead_inr": "40.00",
+    "wastage_percent": "2.00"
+  },
+  "sample_voice_utterance": "4 blouses stitched ₹350 each paid, ₹360 lining and thread bought",
+  "prompt_hints": "Home tailoring / garment stitching business. Use garment/piece units, fabric/lining/thread BOM, PM Vishwakarma Darzi scheme, and rate cards. Never mention FSSAI or food.",
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+}

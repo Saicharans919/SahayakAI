@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0.0",
+  "business_category": "retail_vending",
+  "economic_archetype": "buy_resell",
+  "unit_label": "unit",
+  "offer_card_type": "catalogue",
+  "requires_fssai": false,
+  "compliance_rule_ids": [
+    "PM_SVANIDHI_2020",
+    "SHOP_ESTABLISHMENT_TRIAGE",
+    "UDYAM_MICRO_2025",
+    "GST_TRIAGE_CGST",
+    "PMMY_MUDRA",
+    "PMEGP_KVIC_STATUS"
+  ],
+  "display_names": {
+    "en": "Kirana, Retail & Street Vending",
+    "te": "కిరాణా, రిటైల్ & వీధి వ్యాపారం",
+    "hi": "किराना, रिटेल व ठेला व्यापार",
+    "kn": "ಕಿರಾಣಿ, ಚಿಲ್ಲರೆ ಮತ್ತು ಬೀದಿ ವ್ಯಾಪಾರ",
+    "ta": "மளிகை, சில்லறை & தெரு வியாபாரம்",
+    "ml": "പലചരക്ക്, റീട്ടെയിൽ & തെരുവ് കച്ചവടം"
+  },
+  "unit_labels": {
+    "en": "unit",
+    "te": "వస్తువు",
+    "hi": "सामान",
+    "kn": "ವಸ್ತು",
+    "ta": "பொருள்",
+    "ml": "ഇനം"
+  },
+  "default_offering_name": {
+    "en": "Daily Essential Pack",
+    "te": "రోజువారీ నిత్యావసర ప్యాక్",
+    "hi": "रोज़मर्रा किराना पैक",
+    "kn": "ದೈನಂದಿನ ಅಗತ್ಯ ವಸ್ತುಗಳ ಪ್ಯಾಕ್",
+    "ta": "தினசரி அத்தியாவசிய பொருட்கள்",
+    "ml": "നിത്യോപയോഗ സാധന പായ്ക്ക്"
+  },
+  "input_cost_labels": {
+    "en": "Wholesale Purchase Cost per Unit",
+    "te": "ఒక వస్తువు హోల్‌సేల్ కొనుగోలు ధర",
+    "hi": "प्रति वस्तु थोक खरीद मूल्य",
+    "kn": "ಪ್ರತಿ ವಸ್ತುವಿನ ಸಗಟು ಖರೀದಿ ಬೆಲೆ",
+    "ta": "ஒரு பொருளின் மொத்த கொள்முதல் விலை",
+    "ml": "ഒരു ഇനത്തിന്റെ മൊത്തവില"
+  },
+  "skill_chips": [
+    { "id": "kirana_staples", "en": "Kirana & Staples", "te": "కిరాణా & సరుకులు", "hi": "किराना व राशन", "kn": "ಕಿರಾಣಿ ಮತ್ತು ಧಾನ್ಯ", "ta": "மளிகை பொருட்கள்", "ml": "പലചരക്ക്" },
+    { "id": "street_cart", "en": "Street / Mobile Cart", "te": "వీధి బండి వ్యాపారం", "hi": "ठेला / फेरी व्यापार", "kn": "ಬೀದಿ ಬಂಡಿ ವ್ಯಾಪಾರ", "ta": "தள்ளுவண்டி வியாபாரம்", "ml": "തെരുവ് വണ്ടി കച്ചവടം" },
+    { "id": "seasonal_goods", "en": "Bangles & Seasonal Items", "te": "గాజులు & సీజనల్ వస్తువులు", "hi": "चूड़ियां व मौसमी सामान", "kn": "ಬಳೆ ಮತ್ತು ಸೀಸನಲ್ ವಸ್ತು", "ta": "வளையல் & சீசன் பொருள்", "ml": "വളകളും സീസൺ ഇനങ്ങളും" }
+  ],
+  "equipment_chips": [
+    { "id": "weigh_scale", "en": "Digital Weighing Scale", "te": "డిజిటల్ తూకం యంత్రం", "hi": "डिजिटल कांटा", "kn": "ಡಿಜಿಟಲ್ ತೂಕದ ಯಂತ್ರ", "ta": "டிஜிட்டல் எடை மெஷின்", "ml": "ഡിജിറ്റൽ ത്രാസ്" },
+    { "id": "upi_qr", "en": "UPI QR Standee", "te": "UPI QR బోర్డు", "hi": "यूपीआई क्यूआर स्टैंड", "kn": "ಯುಪಿಐ ಕ್ಯೂಆರ್ ಬೋರ್ಡ್", "ta": "யுபிஐ க்யூஆர்", "ml": "യുപിഐ ക്യുആർ" },
+    { "id": "display_rack", "en": "Display Rack / Cart", "te": "షెల్ఫ్ / బండి", "hi": "रैक / ठेला", "kn": "ರ್ಯಾಕ್ / ಬಂಡಿ", "ta": "அலமாரி / வண்டி", "ml": "റാക്ക് / വണ്ടി" }
+  ],
+  "starter_options": [
+    {
+      "option_code": "NEIGHBOURHOOD_KIRANA",
+      "title_en": "Neighbourhood Kirana Essentials & Udhaar Ledger",
+      "title_te": "పక్కింటి కిరాణా & ఉధార్ ఖాతా",
+      "title_hi": "मोहल्ला किराना व उधार बही",
+      "title_kn": "ನೆರೆಹೊರೆ ಕಿರಾಣಿ ಮತ್ತು ಉಧಾರ್ ಲೆಕ್ಕ",
+      "title_ta": "அருகிலுள்ள மளிகை & கடன் கணக்கு",
+      "title_ml": "അയൽപക്ക പലചരക്കും കടം കണക്കും",
+      "preferred_startup_inr": "3500.00",
+      "preferred_hours": "6.00",
+      "units_per_hour": 6,
+      "price_multiplier": "1.00",
+      "min_price_inr": "120.00",
+      "compliance_note_en": "Check Shop & Establishment registration for fixed shops; GST goods threshold is ₹40L intrastate.",
+      "compliance_note_te": "షాపు ఉంటే షాప్ & ఎస్టాబ్లిష్‌మెంట్ నమోదు చూడండి; వస్తువులకు GST పరిమితి ₹40 లక్షలు."
+    },
+    {
+      "option_code": "MOBILE_VENDING_CART",
+      "title_en": "Evening Street / Mobile Vending Stall",
+      "title_te": "సాయంత్రం వీధి వ్యాపార స్టాల్",
+      "title_hi": "शाम का ठेला / स्टॉल व्यापार",
+      "title_kn": "ಸಂಜೆಯ ಬೀದಿ ವ್ಯಾಪಾರ ಸ್ಟಾಲ್",
+      "title_ta": "மாலை தெரு வியாபார ஸ்டால்",
+      "title_ml": "വൈകുന്നേരത്തെ തെരുവ് കച്ചവട സ്റ്റാൾ",
+      "preferred_startup_inr": "2200.00",
+      "preferred_hours": "4.00",
+      "units_per_hour": 7,
+      "price_multiplier": "0.85",
+      "min_price_inr": "80.00",
+      "compliance_note_en": "Eligible for PM SVANidhi ₹10k/₹20k/₹50k working capital with municipal vending ID.",
+      "compliance_note_te": "మునిసిపల్ వెండింగ్ కార్డు ఉంటే PM స్వనిధి ₹10k/₹20k/₹50k లోన్‌కు అర్హత."
+    },
+    {
+      "option_code": "FESTIVAL_HOME_CATALOGUE",
+      "title_en": "WhatsApp Catalogue for Household Goods",
+      "title_te": "ఇంటి వస్తువుల WhatsApp కేటలాగ్",
+      "title_hi": "घरेलू सामान का व्हाट्सएप कैटलॉग",
+      "title_kn": "ಮನೆ ವಸ್ತುಗಳ ವಾಟ್ಸಾಪ್ ಕ್ಯಾಟಲಾಗ್",
+      "title_ta": "வீட்டு பொருட்கள் வாட்ஸ்அப் பட்டியல்",
+      "title_ml": "വീട്ടുസാധനങ്ങളുടെ വാട്സാപ്പ് കാറ്റലോഗ്",
+      "preferred_startup_inr": "1800.00",
+      "preferred_hours": "3.00",
+      "units_per_hour": 4,
+      "price_multiplier": "1.10",
+      "min_price_inr": "150.00",
+      "compliance_note_en": "Udyam MSME registration is free online; watch working-capital turnover & spoilage.",
+      "compliance_note_te": "Udyam నమోదు ఉచితం; హోల్‌సేల్ స్టాక్ టర్నోవర్ & వృధాను గమనించండి."
+    }
+  ],
+  "default_economics": {
+    "selling_price_per_unit_inr": "120.00",
+    "direct_cost_per_unit_inr": "95.00",
+    "daily_units": 25,
+    "founder_hours_per_day": "8.00",
+    "fixed_daily_overhead_inr": "100.00",
+    "wastage_percent": "3.00"
+  },
+  "sample_voice_utterance": "25 packets sold ₹120 each paid, ₹2000 wholesale stock bought",
+  "prompt_hints": "Kirana / retail / street vending buy-and-resell shop. Track wholesale cost, spoilage/wastage, working capital turnover, supplier credit, Udhaar receivables, PM SVANidhi & Shop Act. Never mention FSSAI tiffins.",
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+}

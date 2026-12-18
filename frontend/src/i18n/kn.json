@@ -1,0 +1,123 @@
+{
+  "appTitle": "ಸಹಾಯಕ್ AI",
+  "appSubtitle": "ನಿಮ್ಮ ದೈನಂದಿನ ವ್ಯಾಪಾರ ಸಹಾಯಕ",
+  "homeGreeting": "ನಮಸ್ಕಾರ! ಇಂದು ಏನು ಮಾಡೋಣ?",
+  "backHome": "ಹಿಂದಕ್ಕೆ",
+  "silentModeOn": "ಧ್ವನಿ ಬಂದ್",
+  "silentModeOff": "ಧ್ವನಿ ಚಾಲೂ",
+  "slowReplay": "ನಿಧಾನವಾಗಿ ಕೇಳಿ",
+  "repeatAudio": "ಕೇಳಿ",
+  "practiceMode": "₹100 ಅಭ್ಯಾಸ",
+  "practiceBannerTitle": "ಅಭ್ಯಾಸ ಮೋಡ್ — ನಿಜವಾದ ಹಣ ಸುರಕ್ಷಿತ",
+  "practiceBannerExit": "ಅಭ್ಯಾಸ ನಿಲ್ಲಿಸಿ",
+  "privacyHideAmounts": "ಹಣ ಮರೆಮಾಡಿ",
+  "privacyShowAmounts": "ಹಣ ತೋರಿಸಿ",
+  "privacyLockNow": "ಸ್ಕ್ರೀನ್ ಲಾಕ್",
+  "privacyLogoutPurge": "ಅಳಿಸಿ & ಹೊರಬನ್ನಿ",
+  "privacyLockedNotice": "ಭದ್ರತೆಗಾಗಿ ಸ್ಕ್ರೀನ್ ಲಾಕ್ ಆಗಿದೆ. ಮುಂದುವರೆಯಲು ಅನ್‌ಲಾಕ್ ಒತ್ತಿರಿ.",
+  "privacyUnlock": "ಅನ್‌ಲಾಕ್",
+  "pendingSync": "ಉಳಿಸಲು ಬಾಕಿ",
+  "flushSyncBtn": "ಈಗ ಉಳಿಸಿ",
+  "moneySafetyDemoBtn": "ಮೊತ್ತ ಬರೆಯಿರಿ",
+  "moneySafetyTitle": "ಮೊತ್ತವನ್ನು ಖಚಿತಪಡಿಸಿ",
+  "moneySafetyReadback": "ಉಳಿಸುವ ಮೊತ್ತ",
+  "moneySafetyEditNotice": "ಮೊತ್ತ ಬದಲಾಗಿದೆ. ಉಳಿಸುವ ಮುನ್ನ ಒಮ್ಮೆ ಪರಿಶೀಲಿಸಿ.",
+  "moneySafetyConfirm": "ಸರಿ, ಉಳಿಸಿ",
+  "moneySafetyUndo": "ರದ್ದು ಮಾಡಿ",
+  "moneySafetySafeNote": "ಮನೆ ಉಳಿತಾಯ ಸುರಕ್ಷಿತವಾಗಿದೆ",
+  "moneySafetyReserveNote": "ವ್ಯಾಪಾರ ಬಜೆಟ್‌ಗಿಂತ ಹೆಚ್ಚು — ಒಮ್ಮೆ ಪರಿಶೀಲಿಸಿ",
+  "themeLight": "ಲೈಟ್",
+  "themeDark": "ಡಾರ್ಕ್",
+  "themeHighContrast": "ಬಿಸಿಲಿನಲ್ಲಿ ಸ್ಪಷ್ಟ",
+  "entryForkTitle": "ನಿಮ್ಮ ವ್ಯಾಪಾರದ ಹಂತ",
+  "entryStartNew": "ಹೊಸದಾಗಿ ಪ್ರಾರಂಭ",
+  "entryAlreadyRunning": "ಈಗಾಗಲೇ ನಡೆಯುತ್ತಿದೆ",
+  "chooseLanguage": "ನಿಮ್ಮ ಭಾಷೆ ಆರಿಸಿ",
+  "closeLabel": "ಮುಚ್ಚಿ",
+  "businessBudgetLeft": "ಉಳಿದ ವ್ಯಾಪಾರ ಬಜೆಟ್",
+  "homeSavingsSafe": "ಸುರಕ್ಷಿತ",
+  "homeSavingsLabel": "ಮನೆ ಉಳಿತಾಯ",
+  "todaysStepsTitle": "ಇಂದಿನ ಮುಂದಿನ ಕೆಲಸಗಳು",
+  "todaysStep1": "ಇಂದಿನ ಗ್ರಾಹಕ ಆರ್ಡರ್ ನೋಡಿ",
+  "todaysStep2": "ಇಂದಿನ ಮಾರಾಟ ಮತ್ತು ಖರ್ಚು ಬರೆಯಿರಿ",
+  "todaysStep3": "ಮನೆ ಉಳಿತಾಯ ಪ್ರತ್ಯೇಕವಾಗಿ ಇಡಿ",
+  "todaysStep4": "ಉಧಾರ್ ಬಾಕಿ ಇರುವವರಿಗೆ ನೆನಪಿಸಿ",
+  "moreSteps": "ಹೆಚ್ಚು ತೋರಿಸಿ",
+  "fewerSteps": "ಕಡಿಮೆ ತೋರಿಸಿ",
+  "displaySettingsTitle": "ಸ್ಕ್ರೀನ್ & ಅಭ್ಯಾಸ",
+  "navHome": "ಹೋಮ್",
+  "navWork": "ಕೆಲಸ",
+  "navMoney": "ಹಣ",
+  "navHelp": "ಸಹಾಯ",
+  "navSpeak": "ಮಾತನಾಡಿ",
+  "cards": {
+    "f01": {
+      "title": "ಪ್ರಾರಂಭ",
+      "desc": "ಕೆಲಸ ಆರಿಸಿ, ಮನೆ ಹಣ ರಕ್ಷಿಸಿ, ₹100 ಅಭ್ಯಾಸ"
+    },
+    "f02": {
+      "title": "ಬೇಡಿಕೆ ಪರೀಕ್ಷೆ",
+      "desc": "ನಿಯಮಗಳು, ಸ್ಥಳೀಯ ಬೆಲೆ, 7-ದಿನ ಪರೀಕ್ಷೆ"
+    },
+    "f03": {
+      "title": "ನನ್ನ ಹಣ",
+      "desc": "ನಿಜವಾದ ಲಾಭ, ಕೈಯಲ್ಲಿ ನಗದು, ಗಂಟೆಯ ಗಳಿಕೆ"
+    },
+    "f04": {
+      "title": "ದೈನಂದಿನ ಕೆಲಸ",
+      "desc": "ಮಾರಾಟ-ಖರ್ಚು ಬರೆಯಿರಿ, ಉಧಾರ್, ನಾಳಿನ ಕೆಲಸ"
+    },
+    "f05": {
+      "title": "ಬಿಲ್ ಓದಿ",
+      "desc": "ಬಿಲ್ ಓದಿ, ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು, ವ್ಯಾಪಾರ ಸಾರಾಂಶ"
+    },
+    "connect": {
+      "title": "ಸ್ಥಳೀಯ ಸಹಾಯ",
+      "desc": "ಮೆಂಟರ್, SHG, CSC, ಬ್ಯಾಂಕ್ ಸಹಾಯ"
+    }
+  },
+  "flows": {
+    "f01": {
+      "businessStageHeading": "ವ್ಯವಹಾರ ವಿಭಾಗ",
+      "firewallHeading": "ಮನೆ ಉಳಿತಾಯ ರಕ್ಷಣೆ",
+      "consentsHeading": "ಗೌಪ್ಯತೆ ಮತ್ತು ಫೋನ್ PIN",
+      "confirmBtn": "ನನ್ನ ವಿವರ ಉಳಿಸಿ",
+      "confirmedBtn": "ವಿವರ ಉಳಿಸಲಾಗಿದೆ ✓",
+      "practiceHeading": "₹100 ಅಭ್ಯಾಸ ಮತ್ತು ಕೀಪ್ಯಾಡ್"
+    },
+    "f02": {
+      "complianceHeading": "ಮಾರಾಟದ ಮುನ್ನ ನಿಯಮಗಳು",
+      "acknowledgeBtn": "ನಿಯಮಗಳು ಅರ್ಥವಾಗಿವೆ",
+      "acknowledgedBtn": "ನಿಯಮ ಪರಿಶೀಲಿಸಲಾಗಿದೆ ✓",
+      "competitorsHeading": "ಹತ್ತಿರದ ಬೆಲೆಗಳು ಮತ್ತು ದಿನದ ಮಿತಿ",
+      "addCompetitorBtn": "+ ಹತ್ತಿರದ ಬೆಲೆ ಸೇರಿಸಿ",
+      "pilotHeading": "7-ದಿನದ ಸಣ್ಣ ಪರೀಕ್ಷೆ",
+      "launchPilotBtn": "7-ದಿನ ಪರೀಕ್ಷೆ ಆರಂಭಿಸಿ",
+      "evidenceHeading": "ನಿಜವಾದ ಗ್ರಾಹಕ ಆರ್ಡರ್‌ಗಳು"
+    },
+    "f03": {
+      "inputsHeading": "ಲಾಭ ಮತ್ತು ಖರ್ಚು ಪರಿಶೀಲಿಸಿ",
+      "profitLabel": "ನಿವ್ವಳ ಲಾಭ",
+      "cashLabel": "ಕೈಯಲ್ಲಿ ನಗದು",
+      "hourlyPayLabel": "ಗಂಟೆಯ ಗಳಿಕೆ",
+      "shockBtn": "ಸಾಮಗ್ರಿ ಬೆಲೆ +20%",
+      "teachBackHeading": "ಸಣ್ಣ ಪ್ರಶ್ನೆ (ಐಚ್ಛಿಕ)"
+    },
+    "f04": {
+      "compilerHeading": "ಮಾರಾಟ / ಖರ್ಚು ಬರೆಯಿರಿ",
+      "parseBtn": "ವಿವರ ಪರಿಶೀಲಿಸಿ",
+      "recordMicBtn": "ಮಾತನಾಡಿ",
+      "uploadAudioBtn": "ಆಡಿಯೋ ಫೈಲ್",
+      "udhaarHeading": "ಬರಬೇಕಾದ ಹಣ (ಉಧಾರ್)",
+      "shoppingHeading": "ಇಂದು ಖರೀದಿಸಬೇಕಾದದ್ದು",
+      "planRepairHeading": "ನಾಳಿನ 3 ಮುಖ್ಯ ಕೆಲಸಗಳು"
+    },
+    "f05": {
+      "docScanHeading": "ಬಿಲ್ ಅಥವಾ ಪತ್ರ ಓದಿ",
+      "schemesHeading": "ನಿಮಗಾಗಿ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು",
+      "businessPackHeading": "ನನ್ನ ವ್ಯಾಪಾರ ಸಾರಾಂಶ",
+      "downloadPdfBtn": "PDF ಉಳಿಸಿ",
+      "connectHeading": "ಸ್ಥಳೀಯ ಸಹಾಯದ ಹಂತಗಳು"
+    }
+  }
+}

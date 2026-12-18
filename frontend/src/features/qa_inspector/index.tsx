@@ -1,0 +1,280 @@
+import { Bug, Copy, Cpu, RefreshCw, Trash2, UserCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import {
+  apiClient,
+  getActiveArenaHeaders,
+  setActiveArenaHeaders,
+  type ArenaHeadersState,
+  type BootstrapConfigResponse,
+  type QaPersonaResetResponse,
+} from "../../api/client";
+
+interface QaInspectorProps {
+  bootstrap: BootstrapConfigResponse | null;
+  activeCategory: string;
+  activeLanguage: string;
+  onPersonaActivated: (resetResult: QaPersonaResetResponse) => void;
+  onArenaChanged?: (next: ArenaHeadersState) => void;
+  onClose: () => void;
+}
+
+export function QaInspectorShell({
+  bootstrap,
+  activeCategory,
+  activeLanguage,
+  onPersonaActivated,
+  onArenaChanged,
+  onClose,
+}: QaInspectorProps) {
+  const [arena, setArena] = useState<ArenaHeadersState>(() => getActiveArenaHeaders());
+  const [traces, setTraces] = useState<Array<Record<string, unknown>>>([]);
+  const [statusMessage, setStatusMessage] = useState("");
+  const [copiedBug, setCopiedBug] = useState(false);
+  const [busyPersona, setBusyPersona] = useState<string | null>(null);
+
+  async function refreshTraces() {
+    try {
+      const items = await apiClient.getQaTraces(25);
+      setTraces(items);
+    } catch {
+      setTraces([]);
+    }
+  }
+
+  useEffect(() => {
+    void refreshTraces();
+  }, []);
+
+  function updateArenaField(field: keyof ArenaHeadersState, val: string) {
+    const next = { ...arena, [field]: val };
+    setArena(next);
+    setActiveArenaHeaders(next);
+    onArenaChanged?.(next);
+    setStatusMessage(`Updated ${field} → ${val}`);
+  }
+
+  async function handleResetPersona(persona: "lakshmi" | "anitha" | "ramesh") {
+    setBusyPersona(persona);
+    try {
+      const res = await apiClient.resetQaPersona({ persona });
+      onPersonaActivated(res);
+      setStatusMessage(
+        `Reset & signed in as ${res.display_name} (${res.business_category} / ${res.economic_archetype})`,
+      );
+      await refreshTraces();
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error ? err.message : `Failed to reset persona ${persona}`,
+      );
+    } finally {
+      setBusyPersona(null);
+    }
+  }
+
+  async function handleCopyBugReport() {
+    const report = {
+      generated_at: new Date().toISOString(),
+      app_env: bootstrap?.app_env ?? "development",
+      active_category: activeCategory,
+      active_language: activeLanguage,
+      arena_models: arena,
+      slices: bootstrap?.slices ?? {},
+      domains_enabled: bootstrap?.domains_enabled ?? {},
+      recent_traces: traces.slice(0, 10),
+    };
+    const jsonText = JSON.stringify(report, null, 2);
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(jsonText);
+    }
+    setCopiedBug(true);
+    setTimeout(() => setCopiedBug(false), 2000);
+  }
+
+  const catalog = bootstrap?.arena_catalog ?? {
+    asr: [{ id: "mock", label: "Mock ASR (CI / Zero Cost)" }],
+    llm: [{ id: "mock", label: "Mock LLM (CI / Zero Cost)" }],
+    tts: [{ id: "mock", label: "Mock TTS (CI / Zero Cost)" }],
+    vlm: [{ id: "mock", label: "Mock VLM (CI / Zero Cost)" }],
+  };
+
+  return (
+    <div data-testid="qa-inspector-view" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
+        <div className="flex items-center gap-2">
+          <Bug className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <div>
+            <h2 className="text-lg font-extrabold text-ink">/qa Inspector & Model Arena</h2>
+            <p className="text-xs text-inkMuted">
+              Gated to non-production (`APP_ENV={bootstrap?.app_env ?? "development"}`). Runtime
+              model headers, 1-click persona reset, and raw trace inspection.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-testid="qa-copy-bug-report"
+            onClick={() => void handleCopyBugReport()}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primaryInk"
+          >
+            <Copy className="h-4 w-4" aria-hidden="true" />
+            <span>{copiedBug ? "Copied Bug JSON ✓" : "Copy Bug Report JSON"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[40px] rounded-xl border border-borderSubtle bg-surface px-3 py-1.5 text-xs font-bold text-ink"
+          >
+            Back to App
+          </button>
+        </div>
+      </div>
+
+      {statusMessage && (
+        <div
+          role="status"
+          data-testid="qa-status-banner"
+          className="rounded-xl border border-primary bg-surfaceRaised px-3 py-2 text-xs font-bold text-primary"
+        >
+          {statusMessage}
+        </div>
+      )}
+
+      {/* 1. 1-Click Demo Persona Reset */}
+      <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+        <div className="flex items-center gap-2">
+          <UserCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <h3 className="text-sm font-extrabold text-ink">1-Click Demo Persona Reset & Sign-In</h3>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {(
+            [
+              ["lakshmi", "Lakshmi — Home Food", "food · make_to_order · te-IN"],
+              ["anitha", "Anitha — Home Tailoring", "tailoring · make_to_order · kn-IN"],
+              ["ramesh", "Ramesh — Kirana / Retail", "retail_vending · buy_resell · hi-IN"],
+            ] as const
+          ).map(([key, title, meta]) => (
+            <button
+              key={key}
+              type="button"
+              data-testid={`qa-reset-${key}`}
+              disabled={busyPersona !== null}
+              onClick={() => void handleResetPersona(key)}
+              className="flex min-h-[56px] flex-col items-start justify-center rounded-xl border-2 border-borderSubtle bg-surface p-3 text-left hover:border-primary disabled:opacity-50"
+            >
+              <span className="text-xs font-extrabold text-ink">{title}</span>
+              <span className="text-[11px] text-inkMuted">{meta}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 2. Runtime Swappable Model Arena Dropdowns */}
+      <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+        <div className="flex items-center gap-2">
+          <Cpu className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <h3 className="text-sm font-extrabold text-ink">
+            Swappable Model Arena (X-ASR-Model / X-LLM-Model / X-TTS-Model / X-VLM-Model)
+          </h3>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {(
+            [
+              ["asrModel", "ASR / Voice Slot (X-ASR-Model)", catalog.asr ?? []],
+              ["llmModel", "LLM Orchestrator Slot (X-LLM-Model)", catalog.llm ?? []],
+              ["ttsModel", "TTS Playback Slot (X-TTS-Model)", catalog.tts ?? []],
+              ["vlmModel", "Vision OCR Slot (X-VLM-Model)", catalog.vlm ?? []],
+            ] as const
+          ).map(([field, label, options]) => (
+            <label key={field} className="block space-y-1 text-xs font-bold text-ink">
+              <span>{label}</span>
+              <select
+                data-testid={`qa-select-${field}`}
+                value={arena[field]}
+                onChange={(e) => updateArenaField(field, e.target.value)}
+                className="min-h-[44px] w-full rounded-xl border border-borderSubtle bg-surface px-3 py-2 text-xs font-semibold text-ink"
+              >
+                {options.map((opt) => (
+                  <option key={opt.id} value={opt.id ?? ""}>
+                    {opt.label ?? opt.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Feature Flags & Domain Registry Snapshot */}
+      {bootstrap && (
+        <section className="space-y-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4 text-xs">
+          <h3 className="text-sm font-extrabold text-ink">Feature Flags & Enabled Domains</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(bootstrap.slices).map(([k, enabled]) => (
+              <span
+                key={k}
+                className={`rounded-full px-2.5 py-1 font-bold ${
+                  enabled
+                    ? "bg-primary text-primaryInk"
+                    : "border border-danger text-danger"
+                }`}
+              >
+                {k}: {enabled ? "ON" : "OFF"}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 4. Raw Pipeline Trace Viewer */}
+      <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-ink">
+            Raw Pipeline Trace Viewer ({traces.length})
+          </h3>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              data-testid="qa-refresh-traces"
+              onClick={() => void refreshTraces()}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-borderSubtle bg-surface px-2.5 py-1 text-xs font-bold text-ink"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void apiClient.clearQaTraces().then(() => setTraces([]));
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-danger bg-surface px-2.5 py-1 text-xs font-bold text-danger"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+
+        {traces.length === 0 ? (
+          <p className="text-xs text-inkMuted">
+            No traces recorded yet. Run What-If, Voice Draft, Policy Screen, or Document Scan to
+            capture live traces.
+          </p>
+        ) : (
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {traces.map((tr) => (
+              <pre
+                key={String(tr.trace_id)}
+                data-testid="qa-trace-item"
+                className="overflow-x-auto rounded-xl border border-borderSubtle bg-surface p-2.5 text-[11px] text-ink"
+              >
+                {JSON.stringify(tr, null, 2)}
+              </pre>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

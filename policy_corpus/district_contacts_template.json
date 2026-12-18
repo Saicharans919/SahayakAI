@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.1.0",
+  "instructions": "Official national/state institutional portals are verified. QA 2 adds local municipal desk phone numbers only after direct verification (never seed fabricated phone numbers).",
+  "required_categories": ["mentor", "shg", "csc", "dic", "bank_bc"],
+  "contacts": [
+    {
+      "category": "mentor",
+      "name": "WE-Hub / Local Micro-Enterprise Mentor Desk",
+      "district": "Hyderabad",
+      "state": "Telangana",
+      "contact_channel": "WE-Hub Women Entrepreneurship Desk",
+      "address_or_portal": "https://wehub.telangana.gov.in/",
+      "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
+      "verification_status": "official_portal_verified",
+      "verified_at": "2026-12-17T00:00:00Z",
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+    },
+    {
+      "category": "shg",
+      "name": "MEPMA / SERP Urban Women SHG Federation Desk",
+      "district": "Hyderabad",
+      "state": "Telangana",
+      "contact_channel": "Municipal Ward SHG Resource Centre",
+      "address_or_portal": "https://tmepma.cgg.gov.in/",
+      "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
+      "verification_status": "official_portal_verified",
+      "verified_at": "2026-12-17T00:00:00Z",
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+    },
+    {
+      "category": "csc",
+      "name": "Digital Seva Common Service Centre (CSC)",
+      "district": "Hyderabad",
+      "state": "Telangana",
+      "contact_channel": "Official CSC Locator Portal",
+      "address_or_portal": "https://locator.csccloud.in/",
+      "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
+      "verification_status": "official_portal_verified",
+      "verified_at": "2026-12-17T00:00:00Z",
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+    },
+    {
+      "category": "dic",
+      "name": "District Industries Centre (DIC) — MSME Helpdesk",
+      "district": "Hyderabad",
+      "state": "Telangana",
+      "contact_channel": "TS-iPASS / MoMSME Portal",
+      "address_or_portal": "https://udyamregistration.gov.in/",
+      "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
+      "verification_status": "official_portal_verified",
+      "verified_at": "2026-12-17T00:00:00Z",
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+    },
+    {
+      "category": "bank_bc",
+      "name": "JanSamarth / Public Sector Bank BC Micro-Credit Desk",
+      "district": "Hyderabad",
+      "state": "Telangana",
+      "contact_channel": "JanSamarth PMMY Helpdesk",
+      "address_or_portal": "https://www.jansamarth.in/",
+      "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
+      "verification_status": "official_portal_verified",
+      "verified_at": "2026-12-17T00:00:00Z",
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+    }
+  ]
+}

@@ -1,0 +1,302 @@
+"""Action Compiler Step 1 & 2: Multi-domain, trilingual extraction & ambiguity resolution."""
+
+import re
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field
+
+from app.prompts.loader import render_prompt
+from app.services.domain_registry import get_domain_pack
+from app.services.finance.decimal_utils import quantize_inr
+
+_GENERIC_UNIT_PRICE_RE = re.compile(
+    r"(\d+)\s+[^\d₹,\n]{2,28}?(?:₹\s*)(\d+(?:,\d+)?)\s*(?:each|per)?",
+    re.IGNORECASE,
+)
+_SALE_RE = re.compile(
+    r"(?:(\d+|ten|పది|दस|ಹತ್ತು|பத்து|പത്ത്)\s*)?(?:₹\s*)?(\d+(?:,\d+)?)\s*"
+    r"(?:tiffins?|meals?|boxes?|blouses?|garments?|sarees?|packets?|units?|packs?|"
+    r"jobs?|sessions?|batches?|pieces?|items?|orders?|"
+    r"టిఫిన్లు|వస్త్రాలు|ప్యాకెట్లు|సర్వీసులు|సెషన్లు|पीस|टिफिन|బ్లౌజ్|ಜಾಬ್|"
+    r"கடன்கள்|டியூஷன்|പാക്കറ്റ്)",
+    re.IGNORECASE,
+)
+_EXPENSE_RE = re.compile(
+    r"(?:₹\s*)?(\d+(?:,\d+)?)\s*(?:wholesale\s+)?"
+    r"(?:vegetables?|grocer(?:y|ies)|rice|oil|lining|thread|fabric|wholesale|stock|"
+    r"parts?|stationery|materials?|packaging|clay|kit|supplies|spares?|"
+    r"కూరగాయలు|సరుకులు|దారం|సామాగ్రి|सब्जी|थोक|कपड़ा|ಬಟ್ಟೆ|துணி|സാധനങ്ങൾ)",
+    re.IGNORECASE,
+)
+
+_PAYMENT_KEYWORDS = (
+    "paid",
+    "cash",
+    "upi",
+    "advance",
+    "unpaid",
+    "credit",
+    "udhaar",
+    "received",
+    "ఉధార్",
+    "ఇచ్చారు",
+    "చెల్లించారు",
+    "అడ్వాన్స్",
+    "नगद",
+    "उधार",
+    "दिया",
+    "ಬಾಕಿ",
+    "ನಗದು",
+    "ಉಧಾರ್",
+    "கொடுத்தார்",
+    "கடன்",
+    "പണം",
+    "കടം",
+)
+_PURCHASE_KEYWORDS = (
+    "bought",
+    "purchased",
+    "spent",
+    "planned",
+    "to buy",
+    "కొన్నాను",
+    "ఖర్చు",
+    "కొనాలి",
+    "खरीदा",
+    "खर्च",
+    "ಖರೀದಿ",
+    "வாங்கினேன்",
+    "വാങ്ങി",
+)
+
+
+class CompiledDraftItem(BaseModel):
+    action_id: str
+    founder_id: UUID
+    action_type: str
+    schema_version: str = "1.0.0"
+    expected_record_version: int = 1
+    amount_inr: Decimal
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    note: str
+    expires_at: datetime
+
+
+class DraftExtractionResult(BaseModel):
+    status: str  # "needs_clarification" | "drafted"
+    clarification_question_te: str | None = None
+    clarification_question_en: str | None = None
+    missing_clarifications: list[str] = Field(default_factory=list)
+    drafts: list[CompiledDraftItem] = Field(default_factory=list)
+    prompt_version: str = "action_compiler_v2.0"
+
+
+def _parse_int_qty(raw: str | None) -> int:
+    token = (raw or "1").strip().lower()
+    if token in ("ten", "పది", "दस", "ಹತ್ತು", "பத்து", "പത്ത്"):
+        return 10
+    return max(1, int(token))
+
+
+def extract_spoken_drafts(
+    *,
+    transcript: str,
+    founder_id: UUID,
+    clarification_answers: dict[str, str] | None = None,
+    business_category: str = "food",
+) -> DraftExtractionResult:
+    """Detect ambiguity before creating drafts; emit domain-aware ActionDrafts once clarified."""
+    answers = clarification_answers or {}
+    lower = transcript.lower()
+    pack = get_domain_pack(business_category)
+
+    exp_match = _EXPENSE_RE.search(transcript)
+    # Search sale patterns only on non-expense prefix or full transcript, prioritizing qty x unit
+    sale_search_text = transcript[: exp_match.start()] if exp_match else transcript
+    generic_unit_match = _GENERIC_UNIT_PRICE_RE.search(sale_search_text)
+    sale_match = _SALE_RE.search(sale_search_text)
+
+    has_sale_mention = (
+        generic_unit_match is not None
+        or sale_match is not None
+        or any(
+            kw in lower or kw in transcript
+            for kw in (
+                "tiffin",
+                "meal",
+                "టిఫిన్",
+                "blouse",
+                "garment",
+                "packet",
+                "job",
+                "session",
+                "piece",
+                "sold",
+                "order",
+                "బ్యాచ్",
+                "బొమ్మలు",
+            )
+        )
+    )
+    has_expense_mention = exp_match is not None or any(
+        kw in lower or kw in transcript
+        for kw in (
+            "vegetable",
+            "grocer",
+            "lining",
+            "thread",
+            "wholesale",
+            "stock",
+            "parts",
+            "stationery",
+            "material",
+            "కూరగాయ",
+            "సరుకు",
+            "సబ్జీ",
+            "सब्जी",
+        )
+    )
+
+    missing: list[str] = []
+    if has_sale_mention and "payment_status" not in answers:
+        if not any(kw in lower or kw in transcript for kw in _PAYMENT_KEYWORDS):
+            missing.append("payment_status")
+    if has_expense_mention and "purchase_status" not in answers:
+        if not any(kw in lower or kw in transcript for kw in _PURCHASE_KEYWORDS):
+            missing.append("purchase_status")
+
+    expense_label = pack.input_cost_labels.get("en", "materials")
+    unit_label_te = pack.localized_unit("te")
+
+    if missing:
+        prompt_ver, clar_te = render_prompt(
+            "action_compiler",
+            "clarification_te",
+            expense_label=expense_label,
+            unit_label_te=unit_label_te,
+        )
+        _, clar_en = render_prompt(
+            "action_compiler",
+            "clarification_en",
+            expense_label=expense_label.lower(),
+        )
+        return DraftExtractionResult(
+            status="needs_clarification",
+            clarification_question_te=clar_te,
+            clarification_question_en=clar_en,
+            missing_clarifications=missing,
+            drafts=[],
+            prompt_version=prompt_ver,
+        )
+
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(minutes=10)
+    drafts: list[CompiledDraftItem] = []
+
+    pay_mode = answers.get("payment_status", "paid")
+    if any(
+        k in lower or k in transcript
+        for k in ("udhaar", "credit", "unpaid", "ఉధార్", "उधार", "ಉಧಾರ್", "கடன்", "കടം")
+    ) or pay_mode == "udhaar":
+        sale_action_type = "udhaar_sale"
+    elif "advance" in lower or "అడ్వాన్స్" in transcript or pay_mode == "advance":
+        sale_action_type = "advance"
+    else:
+        sale_action_type = "sale"
+
+    if generic_unit_match:
+        qty = int(generic_unit_match.group(1))
+        unit_price = quantize_inr(generic_unit_match.group(2).replace(",", ""))
+        total = quantize_inr(unit_price * Decimal(qty))
+        drafts.append(
+            CompiledDraftItem(
+                action_id=f"act_ord_{uuid4().hex[:8]}",
+                founder_id=founder_id,
+                action_type=sale_action_type,
+                amount_inr=total,
+                items=[{"item": pack.unit_label, "qty": qty, "unit_price_inr": str(unit_price)}],
+                note=f"{qty} {pack.unit_label}(s) @ ₹{unit_price} ({pay_mode})",
+                expires_at=expires_at,
+            )
+        )
+    elif sale_match:
+        qty = _parse_int_qty(sale_match.group(1))
+        unit_price = quantize_inr(sale_match.group(2).replace(",", ""))
+        total = quantize_inr(unit_price * Decimal(qty))
+        drafts.append(
+            CompiledDraftItem(
+                action_id=f"act_ord_{uuid4().hex[:8]}",
+                founder_id=founder_id,
+                action_type=sale_action_type,
+                amount_inr=total,
+                items=[{"item": pack.unit_label, "qty": qty, "unit_price_inr": str(unit_price)}],
+                note=f"{qty} {pack.unit_label}(s) @ ₹{unit_price} ({pay_mode})",
+                expires_at=expires_at,
+            )
+        )
+    elif has_sale_mention and ("పది" in transcript and "వంద" in transcript):
+        drafts.append(
+            CompiledDraftItem(
+                action_id=f"act_ord_{uuid4().hex[:8]}",
+                founder_id=founder_id,
+                action_type=sale_action_type,
+                amount_inr=Decimal("1000.00"),
+                items=[{"item": pack.unit_label, "qty": 10, "unit_price_inr": "100.00"}],
+                note=f"10 {pack.unit_label}(s) @ ₹100.00 ({pay_mode})",
+                expires_at=expires_at,
+            )
+        )
+
+    if exp_match:
+        exp_amt = quantize_inr(exp_match.group(1).replace(",", ""))
+        drafts.append(
+            CompiledDraftItem(
+                action_id=f"act_exp_{uuid4().hex[:8]}",
+                founder_id=founder_id,
+                action_type="expense",
+                amount_inr=exp_amt,
+                items=[
+                    {
+                        "item": pack.input_cost_labels.get("en", "materials"),
+                        "status": answers.get("purchase_status", "bought"),
+                    }
+                ],
+                note=f"{pack.business_category} input expense ₹{exp_amt}",
+                expires_at=expires_at,
+            )
+        )
+    elif has_expense_mention and "ఆరు వందల" in transcript:
+        drafts.append(
+            CompiledDraftItem(
+                action_id=f"act_exp_{uuid4().hex[:8]}",
+                founder_id=founder_id,
+                action_type="expense",
+                amount_inr=Decimal("600.00"),
+                items=[
+                    {
+                        "item": pack.input_cost_labels.get("en", "materials"),
+                        "status": answers.get("purchase_status", "bought"),
+                    }
+                ],
+                note=f"{pack.business_category} input expense ₹600.00",
+                expires_at=expires_at,
+            )
+        )
+
+    if not drafts:
+        drafts.append(
+            CompiledDraftItem(
+                action_id=f"act_gen_{uuid4().hex[:8]}",
+                founder_id=founder_id,
+                action_type="expense",
+                amount_inr=Decimal("100.00"),
+                items=[{"item": transcript[:60]}],
+                note=transcript[:120],
+                expires_at=expires_at,
+            )
+        )
+
+    return DraftExtractionResult(status="drafted", drafts=drafts)

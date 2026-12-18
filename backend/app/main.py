@@ -1,0 +1,90 @@
+"""SahayakAI FastAPI entrypoint — Feature-Flagged Modular Monolith (zero multi-agent loops)."""
+
+from datetime import UTC, datetime
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.router import v1_router
+from app.core.config import get_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.features import get_feature_flags
+from app.prompts.loader import load_prompt_file
+from app.schemas.common import AdapterStatus, HealthResponse
+from app.services.domain_registry import get_domain_registry
+from app.services.gateways.factory import (
+    get_llm_gateway,
+    get_speech_adapter,
+    get_tts_adapter,
+    get_vision_adapter,
+)
+
+_PROMPT_BUNDLES = (
+    "action_compiler",
+    "document_sandbox",
+    "finance_narrator",
+    "plan_repair",
+    "policy_explainer",
+    "business_pack",
+    "pilot_kit",
+)
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+
+    # Startup validation of Ring 2 declarative packs, flags & prompts
+    flags = get_feature_flags()
+    registry = get_domain_registry()
+    for bundle in _PROMPT_BUNDLES:
+        load_prompt_file(bundle)
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        description=(
+            "SahayakAI Backend API — Feature-flagged, 5-language multi-domain Modular Monolith "
+            "with pure-Python 3-archetype Decimal finance, auditable policy triage, and "
+            "swappable Model Arena gateways."
+        ),
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    register_exception_handlers(app)
+    app.include_router(v1_router)
+
+    @app.get("/health", response_model=HealthResponse, tags=["health"])
+    async def health_check() -> HealthResponse:
+        current_flags = get_feature_flags()
+        enabled_domains = [
+            cat for cat in sorted(registry.keys()) if current_flags.is_domain_enabled(cat)
+        ]
+        flat_features = (
+            flags.as_flat_dict() if current_flags is flags else current_flags.as_flat_dict()
+        )
+        return HealthResponse(
+            status="ok",
+            version=settings.app_version,
+            environment=settings.app_env,
+            enabled_domains=enabled_domains,
+            features=flat_features,
+            adapters=AdapterStatus(
+                asr=get_speech_adapter(settings).provider_name,
+                tts=get_tts_adapter(settings).provider_name,
+                llm=get_llm_gateway(settings).provider_name,
+                vlm=get_vision_adapter(settings).provider_name,
+            ),
+            timestamp=datetime.now(UTC),
+        )
+
+    return app
+
+
+app = create_app()

@@ -1,0 +1,256 @@
+"""Single-source domain-aware Founder Business Pack generator & Draft DPR PDF builder (F05)."""
+
+import base64
+from decimal import Decimal
+from typing import Any
+
+from fpdf import FPDF
+from pydantic import BaseModel, Field
+
+from app.prompts.loader import render_prompt
+from app.services.domain_registry import get_domain_pack
+
+DRAFT_WATERMARK = "Draft for Independent Review"
+
+
+class BusinessPackSection(BaseModel):
+    heading: str
+    body_en: str
+    body_te: str
+
+
+class BusinessPackManifest(BaseModel):
+    founder_name: str
+    business_category: str = "food"
+    watermark: str = DRAFT_WATERMARK
+    telugu_spoken_pitch: str
+    english_pitch_summary: str
+    sections: list[BusinessPackSection] = Field(default_factory=list)
+    includes_shared_phone_warning: bool = True
+    shared_phone_warning_te: str = (
+        "షేర్డ్ ఫోన్ హెచ్చరిక: ఈ PDF ని డౌన్‌లోడ్ చేసిన తర్వాత ఇతరులతో ఫోన్ పంచుకునే ముందు "
+        "ఫైల్‌ను సురక్షితంగా తొలగించండి."
+    )
+    shared_phone_warning_en: str = (
+        "Shared-phone warning: Remove downloaded PDF copies before handing a shared phone "
+        "to another person."
+    )
+
+
+class _DraftBusinessPackPDF(FPDF):
+    def header(self) -> None:
+        self.set_font("Helvetica", "B", 11)
+        self.set_text_color(180, 83, 9)
+        self.cell(
+            0,
+            8,
+            f"SAHAYAKAI BUSINESS PACK  |  {DRAFT_WATERMARK.upper()}",
+            border="B",
+            new_x="LMARGIN",
+            new_y="NEXT",
+            align="C",
+        )
+        self.ln(3)
+
+    def footer(self) -> None:
+        self.set_y(-15)
+        self.set_font("Helvetica", "I", 9)
+        self.set_text_color(100, 100, 100)
+        self.cell(
+            0,
+            10,
+            f"{DRAFT_WATERMARK}  |  Page {self.page_no()}  |  No loan/profit guaranteed",
+            align="C",
+        )
+
+
+def _ascii_safe(text: str) -> str:
+    return (
+        text.replace("₹", "Rs. ")
+        .replace("—", "-")
+        .replace("–", "-")
+        .encode("latin-1", errors="ignore")
+        .decode("latin-1")
+    )
+
+
+def render_draft_business_pack_pdf(manifest: BusinessPackManifest) -> bytes:
+    """Render an auditable single-source Draft DPR PDF stamped 'Draft for Independent Review'."""
+    pdf = _DraftBusinessPackPDF()
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.add_page()
+
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_text_color(15, 118, 110)
+    pdf.cell(
+        0,
+        10,
+        _ascii_safe(f"Founder Business Pack: {manifest.founder_name}"),
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
+
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_text_color(185, 28, 28)
+    pdf.cell(
+        0,
+        8,
+        f"STATUS STAMP: {manifest.watermark}  |  CATEGORY: {manifest.business_category.upper()}",
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
+    pdf.ln(2)
+
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.set_text_color(24, 32, 38)
+    pdf.cell(0, 8, "1. Spoken Pitch Summary", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 10)
+    pdf.multi_cell(0, 6, _ascii_safe(manifest.english_pitch_summary))
+    pdf.ln(3)
+
+    for idx, section in enumerate(manifest.sections, start=2):
+        pdf.set_font("Helvetica", "B", 12)
+        pdf.set_text_color(24, 32, 38)
+        pdf.cell(0, 8, _ascii_safe(f"{idx}. {section.heading}"), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("Helvetica", "", 10)
+        pdf.multi_cell(0, 6, _ascii_safe(section.body_en))
+        pdf.ln(2)
+
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "I", 9)
+    pdf.set_text_color(120, 53, 15)
+    pdf.multi_cell(0, 5, _ascii_safe(manifest.shared_phone_warning_en))
+
+    return bytes(pdf.output())
+
+
+def build_single_source_business_pack(
+    *,
+    founder_name: str,
+    confirmed_facts: dict[str, Any],
+    competitor_count: int,
+    pilot_count: int,
+    latest_scenario_outputs: dict[str, Any] | None,
+    business_category: str = "food",
+    offering_name: str | None = None,
+) -> tuple[BusinessPackManifest, str]:
+    """Assemble Business Pack strictly from confirmed founder records + base64 Draft DPR PDF."""
+    pack = get_domain_pack(business_category)
+    resolved_offering = offering_name or pack.localized_offering("en")
+
+    fw = confirmed_facts.get("capital_firewall") or {}
+    savings = str(fw.get("total_savings_inr", "Not confirmed yet"))
+    reserve = str(fw.get("household_reserve_inr", "Not confirmed yet"))
+    biz_limit = str(fw.get("business_limit_inr", "Not confirmed yet"))
+
+    compliance = confirmed_facts.get("pre_activity_compliance_checked") or {}
+    if pack.requires_fssai:
+        primary_tier = str(compliance.get("fssai_tier", "Pending FSSAI pre-activity check"))
+        compliance_summary_en = f"FSSAI: {primary_tier}"
+        compliance_summary_te = f"FSSAI నిబంధనలు ({primary_tier})"
+    else:
+        primary_tier = str(
+            compliance.get("primary_rule_tier")
+            or f"Domain rules checked ({', '.join(pack.compliance_rule_ids[:2])})"
+        )
+        compliance_summary_en = f"Compliance Triage: {primary_tier}"
+        compliance_summary_te = f"వ్యాపార నిబంధనలు ({primary_tier})"
+
+    gst_tier = str(compliance.get("gst_tier", "Pending GST triage"))
+
+    profit_str = (
+        str(latest_scenario_outputs.get("actual_profit_inr", "Not simulated yet"))
+        if latest_scenario_outputs
+        else "Not simulated yet"
+    )
+    shock_str = (
+        str(latest_scenario_outputs.get("shocked_plus_20_profit_inr", "Not simulated yet"))
+        if latest_scenario_outputs
+        else "Not simulated yet"
+    )
+
+    _, pitch_te = render_prompt(
+        "business_pack",
+        "pitch_te",
+        founder_name=founder_name,
+        domain_name_te=pack.localized_name("te"),
+        offering_name=resolved_offering,
+        reserve=reserve,
+        biz_limit=biz_limit,
+        compliance_summary_te=compliance_summary_te,
+        pilot_count=pilot_count,
+    )
+    _, pitch_en = render_prompt(
+        "business_pack",
+        "pitch_en",
+        founder_name=founder_name,
+        domain_name_en=pack.localized_name("en"),
+        offering_name=resolved_offering,
+        reserve=reserve,
+        savings=savings,
+        biz_limit=biz_limit,
+        compliance_summary_en=compliance_summary_en,
+        competitor_count=competitor_count,
+        pilot_count=pilot_count,
+    )
+    _, comp_sec_en = render_prompt(
+        "business_pack",
+        "compliance_section_en",
+        compliance_summary_en=compliance_summary_en,
+        gst_tier=gst_tier,
+    )
+    _, comp_sec_te = render_prompt(
+        "business_pack",
+        "compliance_section_te",
+        compliance_summary_te=compliance_summary_te,
+        gst_tier=gst_tier,
+    )
+
+    sections = [
+        BusinessPackSection(
+            heading="Household Capital Firewall (Confirmed Facts)",
+            body_en=(
+                f"Total Savings: Rs. {savings} | Protected Household Reserve: Rs. {reserve} | "
+                f"Safe Business Limit: Rs. {biz_limit}."
+            ),
+            body_te=(
+                f"మొత్తం పొదుపు: ₹{savings} | ఇంటి రక్షణ: ₹{reserve} | "
+                f"వ్యాపార పరిమితి: ₹{biz_limit}."
+            ),
+        ),
+        BusinessPackSection(
+            heading="Pre-Activity Compliance & Scheme Triage",
+            body_en=comp_sec_en,
+            body_te=comp_sec_te,
+        ),
+        BusinessPackSection(
+            heading="Deterministic Unit Economics & Validation Proof",
+            body_en=(
+                f"Archetype: {pack.economic_archetype} ({pack.unit_label}) | "
+                f"Local Competitor Observations: {competitor_count} | "
+                f"7-Day Pilots: {pilot_count} | "
+                f"Latest Daily Net Profit (Decimal): Rs. {profit_str} | "
+                f"Profit under +20% Input Cost Shock: Rs. {shock_str}."
+            ),
+            body_te=(
+                f"వ్యాపార నమూనా: {pack.economic_archetype} ({pack.localized_unit('te')}) | "
+                f"స్థానిక పోటీ విశ్లేషణలు: {competitor_count} | 7-రోజుల పైలట్లు: {pilot_count} | "
+                f"తాజా రోజువారీ లాభం: ₹{profit_str} | +20% ఖర్చు పెరుగుదల తర్వాత లాభం: ₹{shock_str}."
+            ),
+        ),
+    ]
+
+    manifest = BusinessPackManifest(
+        founder_name=founder_name,
+        business_category=pack.business_category,
+        watermark=DRAFT_WATERMARK,
+        telugu_spoken_pitch=pitch_te,
+        english_pitch_summary=pitch_en,
+        sections=sections,
+    )
+    pdf_bytes = render_draft_business_pack_pdf(manifest)
+    return manifest, base64.b64encode(pdf_bytes).decode("ascii")
+
+
+def _unused_decimal_import_guard() -> Decimal:
+    return Decimal("0.00")

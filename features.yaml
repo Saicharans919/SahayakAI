@@ -1,0 +1,17 @@
+schema_version: "1.0.0"
+
+slices:
+  ENABLE_UDHAAR: true
+  ENABLE_STOREFRONT: true
+  ENABLE_DOC_OCR: true
+  ENABLE_TEACH_BACK: true
+  ENABLE_OFFLINE_SYNC: true
+
+domains:
+  food: true
+  tailoring: true
+  retail_vending: true
+  care_repair: true
+  tuition: true
+  crafts: true
+  custom: true

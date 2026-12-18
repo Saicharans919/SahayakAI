@@ -1,0 +1,123 @@
+{
+  "appTitle": "SahayakAI",
+  "appSubtitle": "Your everyday business helper",
+  "homeGreeting": "Namaskaram — what shall we do today?",
+  "backHome": "Back",
+  "silentModeOn": "Sound Off",
+  "silentModeOff": "Voice On",
+  "slowReplay": "Slow Voice",
+  "repeatAudio": "Listen",
+  "practiceMode": "₹100 Practice",
+  "practiceBannerTitle": "Practice Mode — Real money is safe",
+  "practiceBannerExit": "Exit Practice",
+  "privacyHideAmounts": "Hide Money",
+  "privacyShowAmounts": "Show Money",
+  "privacyLockNow": "Lock Screen",
+  "privacyLogoutPurge": "Clear & Exit",
+  "privacyLockedNotice": "Screen is locked for privacy. Tap Unlock to continue.",
+  "privacyUnlock": "Unlock",
+  "pendingSync": "Waiting to save",
+  "flushSyncBtn": "Save Now",
+  "moneySafetyDemoBtn": "Record Amount",
+  "moneySafetyTitle": "Check & Save Amount",
+  "moneySafetyReadback": "Amount to save",
+  "moneySafetyEditNotice": "Amount updated. Check the number below before saving.",
+  "moneySafetyConfirm": "Confirm & Save",
+  "moneySafetyUndo": "Cancel",
+  "moneySafetySafeNote": "Home savings stays safe",
+  "moneySafetyReserveNote": "Above business budget — double check before saving",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "themeHighContrast": "Sunlight",
+  "entryForkTitle": "Your Business Stage",
+  "entryStartNew": "Starting New",
+  "entryAlreadyRunning": "Already Running",
+  "chooseLanguage": "Choose Your Language",
+  "closeLabel": "Close",
+  "businessBudgetLeft": "Business Budget Left",
+  "homeSavingsSafe": "Safe",
+  "homeSavingsLabel": "Home Savings",
+  "todaysStepsTitle": "Today's Next Steps",
+  "todaysStep1": "Check today's customer orders",
+  "todaysStep2": "Write down today's sales & expenses",
+  "todaysStep3": "Keep home savings separate",
+  "todaysStep4": "Remind customers with pending Udhaar",
+  "moreSteps": "Show more",
+  "fewerSteps": "Show less",
+  "displaySettingsTitle": "Display & Practice",
+  "navHome": "Home",
+  "navWork": "Work",
+  "navMoney": "Money",
+  "navHelp": "Help",
+  "navSpeak": "Speak",
+  "cards": {
+    "f01": {
+      "title": "Start",
+      "desc": "Pick your work, protect home savings, try ₹100 practice"
+    },
+    "f02": {
+      "title": "Check Demand",
+      "desc": "Basic rules, nearby prices, 7-day trial"
+    },
+    "f03": {
+      "title": "My Money",
+      "desc": "Real profit, cash in hand, hourly pay"
+    },
+    "f04": {
+      "title": "Daily Work",
+      "desc": "Record sale or expense, who owes me, tomorrow's plan"
+    },
+    "f05": {
+      "title": "Read a Bill",
+      "desc": "Read bills, government schemes, simple summary"
+    },
+    "connect": {
+      "title": "Local Help",
+      "desc": "Mentor, SHG, CSC, Bank help nearby"
+    }
+  },
+  "flows": {
+    "f01": {
+      "businessStageHeading": "Type of Work",
+      "firewallHeading": "Protect Home Savings",
+      "consentsHeading": "Privacy & Phone PIN",
+      "confirmBtn": "Save My Details",
+      "confirmedBtn": "Details Saved ✓",
+      "practiceHeading": "₹100 Practice & Keypad"
+    },
+    "f02": {
+      "complianceHeading": "Rules Before Selling",
+      "acknowledgeBtn": "I Understand These Rules",
+      "acknowledgedBtn": "Rules Checked ✓",
+      "competitorsHeading": "Nearby Prices & Daily Limit",
+      "addCompetitorBtn": "+ Add Nearby Price",
+      "pilotHeading": "7-Day Small Trial",
+      "launchPilotBtn": "Start 7-Day Trial",
+      "evidenceHeading": "Real Paid Orders"
+    },
+    "f03": {
+      "inputsHeading": "Check Profit & Costs",
+      "profitLabel": "Real Profit",
+      "cashLabel": "Cash in Hand",
+      "hourlyPayLabel": "Hourly Pay",
+      "shockBtn": "Material Cost +20%",
+      "teachBackHeading": "Quick Check (Optional)"
+    },
+    "f04": {
+      "compilerHeading": "Record Sale or Expense",
+      "parseBtn": "Check Entry",
+      "recordMicBtn": "Speak Now",
+      "uploadAudioBtn": "Audio File",
+      "udhaarHeading": "Who Owes Me (Udhaar)",
+      "shoppingHeading": "What to Buy Today",
+      "planRepairHeading": "Tomorrow's 3 Steps"
+    },
+    "f05": {
+      "docScanHeading": "Read a Bill or Letter",
+      "schemesHeading": "Government Schemes for You",
+      "businessPackHeading": "My Business Summary",
+      "downloadPdfBtn": "Save PDF Copy",
+      "connectHeading": "Local Help Steps"
+    }
+  }
+}

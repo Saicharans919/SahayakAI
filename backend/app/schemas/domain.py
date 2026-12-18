@@ -1,0 +1,1038 @@
+"""Strict Pydantic v2 domain contracts for Multi-Domain Flows F01-F05, Udhaar, Sync, & QA."""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from app.services.domain_registry.models import BusinessCategory, EconomicArchetype, OfferCardType
+from app.services.policy.evaluator import PolicyEvaluationResult
+
+SupportedLanguageCode = Literal[
+    "te",
+    "en",
+    "hi",
+    "kn",
+    "ta",
+    "ml",
+    "te-IN",
+    "en-IN",
+    "hi-IN",
+    "kn-IN",
+    "ta-IN",
+    "ml-IN",
+]
+
+SpeechInputLanguageHint = Literal[
+    "unknown",
+    "te-IN",
+    "en-IN",
+    "hi-IN",
+    "kn-IN",
+    "ta-IN",
+    "ml-IN",
+]
+
+EntryMode = Literal["start_new", "already_running"]
+
+# --- Auth & Shared-Phone PIN Lock (F01) ---
+
+
+class AuthRegisterRequest(BaseModel):
+    phone: str = Field(min_length=10, max_length=15)
+    display_name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=6, max_length=128)
+    preferred_language: SupportedLanguageCode = "te"
+    pin: str | None = Field(default=None, pattern=r"^\d{4,6}$")
+
+
+class AuthLoginRequest(BaseModel):
+    phone: str = Field(min_length=10, max_length=15)
+    password: str = Field(min_length=6, max_length=128)
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    founder_id: UUID
+    display_name: str
+    preferred_language: SupportedLanguageCode
+    practice_mode_enabled: bool = False
+
+
+class FounderProfileResponse(BaseModel):
+    id: UUID
+    display_name: str
+    preferred_language: SupportedLanguageCode
+    has_pin: bool
+    pin_failed_attempts: int
+    pin_locked_until: datetime | None = None
+    inactivity_timeout_sec: int
+    practice_mode_enabled: bool
+
+
+class FounderPreferencesRequest(BaseModel):
+    preferred_language: SupportedLanguageCode | None = None
+    inactivity_timeout_sec: int | None = Field(default=None, ge=30, le=3600)
+    practice_mode_enabled: bool | None = None
+
+
+class PinSetRequest(BaseModel):
+    pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class PinVerifyRequest(BaseModel):
+    pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class PinVerifyResponse(BaseModel):
+    verified: bool
+    remaining_attempts: int
+    locked_until: datetime | None = None
+
+
+class PinRecoverRequest(BaseModel):
+    password: str = Field(min_length=6, max_length=128)
+    new_pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class LogoutResponse(BaseModel):
+    logged_out: bool = True
+    purge_local_cache_required: bool = True
+
+
+# --- Consents (DPDP-aligned, F01 & F05) ---
+
+ConsentPurpose = Literal[
+    "voice_transcription",
+    "business_analytics",
+    "referral_sharing",
+    "document_processing",
+]
+
+
+class ConsentUpdateRequest(BaseModel):
+    purpose: ConsentPurpose
+    policy_version: str = Field(min_length=1, max_length=40, default="2025-11-13")
+    action: Literal["grant", "withdraw", "request_deletion"]
+
+
+class ConsentRecordResponse(BaseModel):
+    id: UUID
+    purpose: str
+    policy_version: str
+    status: Literal["granted", "withdrawn", "deletion_requested"]
+    granted_at: datetime
+    withdrawn_at: datetime | None = None
+
+
+class ConsentListResponse(BaseModel):
+    dpdp_notice: str = (
+        "DPDP-aligned privacy controls for transparent consent and withdrawal; "
+        "not a legal certification."
+    )
+    consents: list[ConsentRecordResponse]
+
+
+# --- Founder Context, Dynamic Business Profile & Household Capital Firewall (F01) ---
+
+ContextFactStatus = Literal["confirmed", "proposed", "inferred", "expired", "disputed"]
+
+
+class FounderContextUpsertRequest(BaseModel):
+    fact_key: str = Field(min_length=2, max_length=80)
+    fact_value: dict[str, Any]
+    status: ContextFactStatus = "confirmed"
+    provenance: str = Field(min_length=2, max_length=60)
+    source_ref: str | None = Field(default=None, max_length=120)
+    business_category: BusinessCategory | None = None
+    economic_archetype: EconomicArchetype | None = None
+    unit_label: str | None = Field(default=None, max_length=40)
+    offering_name: str | None = Field(default=None, max_length=160)
+    entry_mode: EntryMode | None = None
+
+
+class FounderContextResponse(BaseModel):
+    id: UUID
+    fact_key: str
+    fact_value: dict[str, Any]
+    status: ContextFactStatus
+    provenance: str
+    source_ref: str | None = None
+    business_category: str = "food"
+    economic_archetype: str = "make_to_order"
+    unit_label: str = "meal"
+    offering_name: str | None = None
+    entry_mode: str = "start_new"
+    version: int
+    superseded_by: UUID | None = None
+    updated_at: datetime
+
+
+class BusinessProfileUpsertRequest(BaseModel):
+    business_category: BusinessCategory = "food"
+    entry_mode: EntryMode = "start_new"
+    offering_name: str | None = Field(default=None, max_length=160)
+    unit_label: str | None = Field(default=None, max_length=40)
+    daily_hours: Decimal = Field(default=Decimal("4"), gt=Decimal("0"), le=Decimal("16"))
+    skills: list[str] = Field(default_factory=list)
+    equipment: list[str] = Field(default_factory=list)
+    status: ContextFactStatus = "confirmed"
+    provenance: str = Field(default="founder_onboarding", min_length=2, max_length=60)
+
+
+class BusinessProfileResponse(BaseModel):
+    business_category: BusinessCategory
+    economic_archetype: EconomicArchetype
+    unit_label: str
+    offering_name: str
+    entry_mode: EntryMode
+    offer_card_type: OfferCardType
+    requires_fssai: bool
+    daily_hours: Decimal
+    skills: list[str] = Field(default_factory=list)
+    equipment: list[str] = Field(default_factory=list)
+    status: ContextFactStatus = "confirmed"
+    version: int = 1
+
+
+class CapitalFirewallRequest(BaseModel):
+    total_savings_inr: Decimal = Field(ge=Decimal("0"))
+    household_reserve_inr: Decimal = Field(ge=Decimal("0"))
+
+
+class CapitalFirewallResponse(BaseModel):
+    total_savings_inr: Decimal
+    household_reserve_inr: Decimal
+    business_limit_inr: Decimal
+    reserve_protected: bool = True
+
+
+class CapitalFirewallStatusResponse(CapitalFirewallResponse):
+    spent_so_far_inr: Decimal
+    remaining_limit_inr: Decimal
+    exceeds_business_limit: bool
+    over_limit_by_inr: Decimal
+
+
+# --- Pre-Activity Compliance, Competitors & 7-Day Pilot (F02) ---
+
+
+class ComplianceCheckRequest(BaseModel):
+    business_category: BusinessCategory | None = None
+    annual_turnover_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    kind_of_business: str | None = Field(default=None, max_length=80)
+    daily_meal_capacity: int | None = Field(default=None, ge=1, le=5000)
+    sales_channel: (
+        Literal[
+            "direct_neighbourhood",
+            "whatsapp_pickup",
+            "delivery_aggregator",
+            "mixed",
+        ]
+        | None
+    ) = None
+    uses_delivery_aggregator: bool | None = None
+    interstate_supply: bool | None = False
+    trade_category: str | None = Field(default=None, max_length=60)
+    applicant_age_years: int | None = Field(default=None, ge=14, le=100)
+    is_urban_street_vendor: bool | None = None
+    has_vending_certificate_or_lor: bool | None = None
+    has_physical_commercial_shop: bool | None = None
+    employee_count: int | None = Field(default=None, ge=0, le=500)
+    plant_machinery_investment_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    acknowledge_compliance: bool = False
+
+
+class ComplianceCheckResponse(BaseModel):
+    business_category: BusinessCategory = "food"
+    requires_fssai: bool = True
+    fssai: PolicyEvaluationResult | None = None
+    gst: PolicyEvaluationResult
+    domain_evaluations: list[PolicyEvaluationResult] = Field(default_factory=list)
+    can_proceed_to_paid_sales: bool
+    acknowledged: bool
+    alert_te: str
+    alert_en: str
+
+
+class CompetitorObservationRequest(BaseModel):
+    competitor_label: str = Field(min_length=1, max_length=120)
+    item_name: str = Field(min_length=1, max_length=120)
+    observed_price_inr: Decimal = Field(gt=Decimal("0"))
+    service_radius_km: Decimal = Field(gt=Decimal("0"))
+    reachable_customers: int = Field(ge=1)
+    daily_capacity_bound: int = Field(ge=1)
+
+
+class CompetitorObservationResponse(BaseModel):
+    id: UUID
+    competitor_label: str
+    item_name: str
+    observed_price_inr: Decimal
+    service_radius_km: Decimal
+    reachable_customers: int
+    daily_capacity_bound: int
+    observed_at: datetime
+
+
+class BottomUpDemandRangeResponse(BaseModel):
+    observation_count: int
+    min_observed_price_inr: Decimal | None = None
+    median_observed_price_inr: Decimal | None = None
+    max_observed_price_inr: Decimal | None = None
+    conservative_weekly_orders: int
+    realistic_weekly_orders: int
+    daily_capacity_cap: int
+    note_en: str
+    note_te: str
+
+
+class OpportunityOptionsRequest(BaseModel):
+    business_category: BusinessCategory | None = None
+    daily_hours_available: Decimal = Field(gt=Decimal("0"), le=Decimal("16"))
+    business_limit_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+
+
+class HomeFoodOptionItem(BaseModel):
+    option_code: str
+    title_en: str
+    title_te: str
+    estimated_startup_inr: Decimal
+    daily_hours_required: Decimal
+    max_daily_meals: int
+    suggested_price_inr: Decimal
+    compliance_note_te: str
+    compliance_note_en: str
+
+
+class OpportunityOptionsResponse(BaseModel):
+    business_category: BusinessCategory = "food"
+    unit_label: str = "meal"
+    business_limit_inr: Decimal
+    daily_hours_available: Decimal
+    options: list[HomeFoodOptionItem]
+
+
+class PilotExperimentCreateRequest(BaseModel):
+    business_category: BusinessCategory | None = None
+    option_title: str = Field(min_length=2, max_length=160)
+    duration_days: int = Field(default=7, ge=3, le=14)
+    spend_cap_inr: Decimal = Field(gt=Decimal("0"))
+    item_price_inr: Decimal = Field(gt=Decimal("0"))
+    accepts_paid_orders: bool = True
+    menu_items_te: list[str] = Field(min_length=1, max_length=8)
+
+
+class PilotExperimentResponse(BaseModel):
+    id: UUID
+    option_title: str
+    duration_days: int
+    spend_cap_inr: Decimal
+    stop_rule_json: dict[str, Any]
+    menu_card_payload: dict[str, Any]
+    outreach_script_te: str
+    survey_payload: dict[str, Any]
+    status: str
+    created_at: datetime
+
+
+class PilotEvidenceRequest(BaseModel):
+    pilot_id: UUID
+    response_uid: str = Field(min_length=1, max_length=120)
+    relationship_tag: Literal["family", "friend", "neighbour", "stranger"] | None = None
+    offered_price_inr: Decimal = Field(ge=Decimal("0"))
+    amount_received_inr: Decimal = Field(ge=Decimal("0"))
+    payment_status: Literal["unpaid", "partial", "paid"]
+    fulfilment_status: Literal["pending", "fulfilled", "cancelled"]
+    refund_status: Literal["none", "refunded"] = "none"
+    evidence_source: Literal["self_reported", "corroborated"] = "self_reported"
+
+
+class PilotEvidenceRecordResponse(BaseModel):
+    id: UUID | None = None
+    pilot_id: UUID
+    response_uid: str
+    is_duplicate: bool = False
+    excluded_as_refund: bool = False
+    family_or_friend_flagged: bool = False
+
+
+class PilotEvidenceScoreResponse(BaseModel):
+    pilot_id: UUID
+    total_unique_responses: int
+    casual_or_unpaid_replies: int
+    family_or_friend_replies: int
+    refunded_or_cancelled_excluded: int
+    fulfilled_paid_orders: int
+    non_family_fulfilled_paid_orders: int
+    validated_revenue_inr: Decimal
+    evidence_tier: Literal["weak", "emerging", "validated"]
+    spend_recommendation: Literal["do_not_spend_more", "run_small_test", "proceed_within_limit"]
+    family_bias_warning: bool
+    summary_te: str
+    summary_en: str
+
+
+# --- Pure-Python Decimal 3-Archetype Finance Engine & Adaptive Teach-Back (F03) ---
+
+
+class WhatIfRequest(BaseModel):
+    scenario_name: str = Field(default="Daily Unit Economics What-If", max_length=160)
+    scenario_type: str = Field(default="what_if", max_length=40)
+    business_category: BusinessCategory | None = None
+    economic_archetype: EconomicArchetype | None = None
+    unit_label: str | None = Field(default=None, max_length=40)
+    offering_name: str | None = Field(default=None, max_length=160)
+    entry_mode: EntryMode | None = None
+    selling_price_per_meal_inr: Decimal = Field(gt=Decimal("0"))
+    ingredient_cost_per_meal_inr: Decimal = Field(ge=Decimal("0"))
+    daily_meals: int = Field(ge=1)
+    founder_hours_per_day: Decimal = Field(ge=Decimal("0"))
+    hours_per_unit: Decimal = Field(gt=Decimal("0"), default=Decimal("0.50"))
+    fixed_daily_overhead_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    wastage_percent: Decimal = Field(ge=Decimal("0"), le=Decimal("100"), default=Decimal("0"))
+    ingredient_cost_shock_percent: Decimal = Field(default=Decimal("0"))
+    cancelled_orders: int = Field(ge=0, default=0)
+    ingredients_already_purchased: bool = False
+    recoverable_ingredient_value_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    customer_advances_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    credit_sales_unpaid_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    supplier_credit_payable_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    owner_draw_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    proposed_monthly_emi_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    candidate_llm_explanation: str | None = None
+
+
+class WhatIfResponse(BaseModel):
+    scenario_id: UUID
+    business_category: BusinessCategory = "food"
+    economic_archetype: EconomicArchetype = "make_to_order"
+    unit_label: str = "meal"
+    fulfilled_meals: int
+    fulfilled_units: int = 0
+    effective_unit_ingredient_cost_inr: Decimal
+    unit_contribution_margin_inr: Decimal
+    gross_margin_percent: Decimal | None = None
+    revenue_inr: Decimal
+    ingredient_cost_inr: Decimal
+    wastage_cost_inr: Decimal
+    committed_cancellation_loss_inr: Decimal
+    total_operating_cost_inr: Decimal
+    actual_profit_inr: Decimal
+    cash_on_hand_inr: Decimal
+    customer_advances_liability_inr: Decimal
+    credit_receivables_inr: Decimal
+    supplier_credit_payable_inr: Decimal = Decimal("0.00")
+    owner_draw_inr: Decimal
+    working_capital_needed_inr: Decimal
+    working_capital_turnover: Decimal | None = None
+    exceeds_business_limit: bool
+    break_even_meals: int | None = None
+    break_even_units: int | None = None
+    break_even_achievable: bool
+    hourly_earnings_inr: Decimal | None = None
+    zero_hour_guard_triggered: bool
+    max_daily_units_by_hours: int | None = None
+    capacity_cap_exceeded: bool = False
+    imputed_founder_labour_cost_inr: Decimal
+    profit_after_founder_labour_inr: Decimal
+    shocked_plus_20_unit_cost_inr: Decimal
+    shocked_plus_20_profit_inr: Decimal
+    high_debt_risk: bool
+    proposed_monthly_emi_inr: Decimal
+    estimated_monthly_profit_inr: Decimal
+    cancellation_mode: str
+    llm_math_replaced: bool = False
+    explanation_te: str
+    explanation_en: str
+    teach_back_prompt_te: str | None = None
+    teach_back_prompt_en: str | None = None
+
+
+class TeachBackRequest(BaseModel):
+    scenario_id: UUID | None = None
+    business_category: BusinessCategory | None = None
+    action: Literal["answer", "skip", "explain_simpler"]
+    selected_option: str | None = None
+
+
+class TeachBackResponse(BaseModel):
+    understood: bool
+    blocked: bool = False
+    can_continue: bool = True
+    explanation_te: str
+    explanation_en: str
+
+
+class FinancialScenarioSummary(BaseModel):
+    id: UUID
+    scenario_name: str
+    scenario_type: str
+    business_category: str = "food"
+    economic_archetype: str = "make_to_order"
+    unit_label: str = "meal"
+    offering_name: str | None = None
+    entry_mode: str = "start_new"
+    outputs_json: dict[str, Any]
+    engine_version: str
+    created_at: datetime
+
+
+# --- Spoken Business Action Compiler (F01 + F04) ---
+
+
+class TranscribeRequest(BaseModel):
+    audio_text_stub: str = ""
+    language_hint: SpeechInputLanguageHint = "te-IN"
+    simulate_outage: bool = False
+
+
+class TranscribeResponse(BaseModel):
+    transcript: str | None = None
+    confidence: float | None = None
+    language_code: str = "te-IN"
+    detected_numbers: list[dict[str, Any]] = Field(default_factory=list)
+    requires_readback_confirmation: bool = True
+    fallback_required: bool = False
+    fallback_mode: Literal["none", "keypad"] = "none"
+    provider: str
+    message_te: str
+    message_en: str
+
+
+class TTSSynthesizeRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+    language_code: SupportedLanguageCode = "te-IN"
+    slow_mode: bool = False
+
+
+class TTSSynthesizeResponse(BaseModel):
+    audio_base64: str
+    mime_type: str = "audio/wav"
+    language_code: str
+    char_count: int
+    provider: str
+    slow_mode: bool = False
+
+
+class ActionDraftRequest(BaseModel):
+    transcript: str = Field(min_length=1)
+    language_code: SupportedLanguageCode = "te-IN"
+    business_category: BusinessCategory | None = None
+    practice_mode: bool = False
+    clarification_answers: dict[str, str] = Field(default_factory=dict)
+
+
+class ActionDraftResponse(BaseModel):
+    status: Literal["needs_clarification", "drafted"]
+    clarification_question_te: str | None = None
+    clarification_question_en: str | None = None
+    missing_clarifications: list[str] = Field(default_factory=list)
+    drafts: list[dict[str, Any]] = Field(default_factory=list)
+    practice_mode: bool = False
+
+
+class ActionRejectRequest(BaseModel):
+    action_id: str = Field(min_length=1, max_length=120)
+    reason: str = Field(default="founder_rejected", max_length=200)
+
+
+class ActionRejectResponse(BaseModel):
+    action_id: str
+    rejected: bool = True
+    database_modified: bool = False
+    message_te: str
+    message_en: str
+
+
+ActionType = Literal[
+    "sale",
+    "expense",
+    "advance",
+    "owner_draw",
+    "order_cancel",
+    "udhaar_sale",
+]
+
+
+class ActionPreviewRequest(BaseModel):
+    action_id: str = Field(min_length=1, max_length=120)
+    action_type: ActionType
+    amount_inr: Decimal = Field(ge=Decimal("0"))
+    expected_record_version: int = Field(ge=0, default=1)
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    practice_mode: bool = False
+    counterparty_label: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=240)
+
+
+class BoundPreviewResponse(BaseModel):
+    action_id: str
+    action_type: str
+    amount_inr: Decimal
+    expected_record_version: int
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    preview_hash: str
+    expires_at: datetime
+    practice_mode: bool = False
+    capital_reserve_warning: bool = False
+    over_limit_by_inr: Decimal = Decimal("0.00")
+    blocks_recording: bool = False
+    warning_te: str | None = None
+    warning_en: str | None = None
+    readback_te: str
+    readback_en: str
+
+
+class ActionCommitRequest(BaseModel):
+    operation_id: str = Field(min_length=8, max_length=120)
+    action_id: str = Field(min_length=1, max_length=120)
+    action_type: ActionType
+    amount_inr: Decimal = Field(ge=Decimal("0"))
+    expected_record_version: int = Field(ge=0, default=1)
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    expires_at: datetime
+    preview_hash: str = Field(min_length=32, max_length=128)
+    practice_mode: bool = False
+    counterparty_label: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=240)
+
+
+class ActionCommitResponse(BaseModel):
+    committed: bool
+    deduplicated: bool = False
+    practice_mode: bool = False
+    transaction_id: UUID | None = None
+    operation_id: str
+    amount_inr: Decimal
+    capital_reserve_warning: bool = False
+    over_limit_by_inr: Decimal = Decimal("0.00")
+    blocks_recording: bool = False
+    warning_te: str | None = None
+    warning_en: str | None = None
+    receipt_te: str
+    receipt_en: str
+
+
+class ActionReverseRequest(BaseModel):
+    original_txn_id: UUID
+    operation_id: str = Field(min_length=8, max_length=120)
+    reason: str = Field(min_length=2, max_length=240)
+
+
+class ActionReverseResponse(BaseModel):
+    reversal_txn_id: UUID
+    reverses_txn_id: UUID
+    amount_inr: Decimal
+    receipt_te: str
+    receipt_en: str
+
+
+# --- Daily Ops, Inventory, Udhaar, Plan Repair & Dynamic Storefront (F04) ---
+
+
+class InventoryUpsertRequest(BaseModel):
+    ingredient_name: str = Field(min_length=1, max_length=120)
+    unit: str = Field(min_length=1, max_length=30)
+    stock_on_hand: Decimal = Field(ge=Decimal("0"))
+    per_meal_qty: Decimal = Field(ge=Decimal("0"))
+    unit_cost_inr: Decimal = Field(ge=Decimal("0"))
+
+
+class InventoryStockResponse(BaseModel):
+    id: UUID
+    ingredient_name: str
+    unit: str
+    stock_on_hand: Decimal
+    per_meal_qty: Decimal
+    unit_cost_inr: Decimal
+    record_version: int
+
+
+class OrderCreateRequest(BaseModel):
+    customer_label: str = Field(min_length=1, max_length=120)
+    items: list[dict[str, Any]] = Field(min_length=1)
+    total_amount_inr: Decimal = Field(ge=Decimal("0"))
+    advance_paid_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    business_category: BusinessCategory = "food"
+    unit_label: str = Field(default="meal", max_length=40)
+    amount_paid_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    udhaar_due_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
+    udhaar_due_date: date | None = None
+    customer_phone_hint: str | None = Field(default=None, max_length=32)
+    status: Literal["draft", "confirmed", "fulfilled"] = "confirmed"
+    scheduled_for: date | None = None
+
+
+class OrderResponse(BaseModel):
+    id: UUID
+    customer_label: str
+    items: list[dict[str, Any]]
+    total_amount_inr: Decimal
+    advance_paid_inr: Decimal
+    business_category: str = "food"
+    unit_label: str = "meal"
+    amount_paid_inr: Decimal = Decimal("0.00")
+    udhaar_due_inr: Decimal = Decimal("0.00")
+    udhaar_due_date: date | None = None
+    status: Literal["draft", "confirmed", "fulfilled", "cancelled", "refunded"]
+    record_version: int
+    scheduled_for: date | None = None
+
+
+class UdhaarRecordRequest(BaseModel):
+    operation_id: str = Field(min_length=8, max_length=120)
+    customer_label: str = Field(min_length=1, max_length=120)
+    amount_inr: Decimal = Field(gt=Decimal("0"))
+    order_id: UUID | None = None
+    note: str | None = Field(default=None, max_length=240)
+
+
+class UdhaarSettleRequest(BaseModel):
+    operation_id: str = Field(min_length=8, max_length=120)
+    amount_inr: Decimal = Field(gt=Decimal("0"))
+    note: str | None = Field(default=None, max_length=240)
+
+
+class UdhaarEntryItem(BaseModel):
+    txn_id: UUID
+    customer_label: str
+    original_amount_inr: Decimal
+    settled_amount_inr: Decimal
+    outstanding_inr: Decimal
+    created_at: datetime
+    whatsapp_reminder_text: str
+
+
+class UdhaarSummaryResponse(BaseModel):
+    total_owed_to_me_inr: Decimal
+    open_accounts_count: int
+    entries: list[UdhaarEntryItem] = Field(default_factory=list)
+
+
+class DailyActionItem(BaseModel):
+    id: UUID
+    action_date: date
+    rank: int = Field(ge=1, le=3)
+    title_te: str
+    title_en: str
+    trigger_event: str | None = None
+    status: Literal["pending", "done", "replaced"]
+
+
+class OrderCancelRequest(BaseModel):
+    expected_record_version: int = Field(ge=1)
+    total_planned_meals: int = Field(ge=1, default=10)
+    cancelled_meals: int = Field(ge=1, default=4)
+    selling_price_per_meal_inr: Decimal = Field(gt=Decimal("0"), default=Decimal("100.00"))
+    ingredient_cost_per_meal_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("70.00"))
+    ingredients_already_purchased: bool = True
+    refund_advance: bool = False
+
+
+class OrderCancelResponse(BaseModel):
+    order_id: UUID
+    new_status: str
+    record_version: int
+    cancellation_mode: str
+    updated_profit_or_loss_inr: Decimal
+    committed_cancellation_loss_inr: Decimal
+    plan_repair_actions: list[DailyActionItem]
+
+
+class ShoppingListItem(BaseModel):
+    ingredient_name: str
+    unit: str
+    required_qty: Decimal
+    stock_on_hand: Decimal
+    to_buy_qty: Decimal
+    estimated_cost_inr: Decimal
+
+
+class ShoppingListResponse(BaseModel):
+    confirmed_meals: int
+    total_estimated_cost_inr: Decimal
+    items: list[ShoppingListItem]
+
+
+class CustomerMessageRequest(BaseModel):
+    customer_name: str = Field(min_length=1, max_length=120)
+    qty: int = Field(ge=1, default=1)
+    amount_inr: Decimal = Field(ge=Decimal("0"))
+    business_category: BusinessCategory = "food"
+    message_type: Literal["order_confirmed", "advance_receipt", "pickup_ready"] = "order_confirmed"
+
+
+class CustomerMessageResponse(BaseModel):
+    message_te: str
+    message_en: str
+
+
+class PlanRepairRequest(BaseModel):
+    trigger_event: Literal[
+        "order_cancellation_post_shop",
+        "order_cancellation_pre_shop",
+        "cost_shock_20",
+        "referral_unresolved",
+    ]
+    target_date: date | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
+class StorefrontMenuItem(BaseModel):
+    name_te: str
+    name_en: str
+    price_inr: Decimal = Field(gt=Decimal("0"))
+
+
+class StorefrontPublishRequest(BaseModel):
+    slug: str = Field(min_length=3, max_length=80)
+    kitchen_title_te: str = Field(min_length=2, max_length=160)
+    business_category: BusinessCategory = "food"
+    offer_card_type: OfferCardType = "menu"
+    unit_label: str = "meal"
+    items: list[StorefrontMenuItem] = Field(min_length=1, max_length=12)
+    preorder_cutoff_te: str = "రాత్రి 8 గంటల లోపు ఆర్డర్ చేయండి"
+    hygiene_note_te: str = "తాజాగా ఇంట్లో వండినది · FSSAI ప్రాథమిక నమోదు తనిఖీ"
+
+
+class StorefrontPublicResponse(BaseModel):
+    slug: str
+    founder_display_name: str
+    kitchen_title_te: str
+    business_category: str = "food"
+    offer_card_type: str = "menu"
+    unit_label: str = "meal"
+    items: list[StorefrontMenuItem]
+    preorder_cutoff_te: str
+    hygiene_note_te: str
+
+
+# --- Untrusted Documents & Business Pack PDF (F05) ---
+
+
+class DocumentScanRequest(BaseModel):
+    doc_type: Literal["supplier_bill", "application_form", "bank_rejection_letter"]
+    ocr_text: str = Field(min_length=1)
+    business_category: BusinessCategory | None = None
+
+
+class DocumentScanResponse(BaseModel):
+    document_id: UUID
+    doc_type: str
+    redacted_text_preview: str
+    redaction_counts: dict[str, int]
+    injection_directives_ignored: int = 0
+    tool_calls_attempted: int = 0
+    plain_telugu_summary: str
+    plain_english_summary: str
+    confirmation_status: Literal["unconfirmed", "confirmed", "rejected"] = "unconfirmed"
+
+
+class DocumentConfirmRequest(BaseModel):
+    confirmation_status: Literal["confirmed", "rejected"]
+
+
+class DocumentRecordResponse(BaseModel):
+    id: UUID
+    doc_type: str
+    redacted_storage_key: str
+    extracted_json: dict[str, Any]
+    redaction_summary: dict[str, int]
+    confirmation_status: Literal["unconfirmed", "confirmed", "rejected"]
+    created_at: datetime
+
+
+class BusinessPackResponse(BaseModel):
+    founder_name: str
+    business_category: str = "food"
+    watermark: str
+    telugu_spoken_pitch: str
+    english_pitch_summary: str
+    sections: list[dict[str, Any]]
+    shared_phone_warning_te: str
+    shared_phone_warning_en: str
+    pdf_base64: str
+
+
+# --- Auditable Policy Rules & Post-Rule RAG Screening (F02 & F05) ---
+
+
+class PolicyRuleSummary(BaseModel):
+    rule_code: str
+    scheme_name: str
+    authority: str
+    document_id: str
+    source_url: str
+    effective_from: date
+    retrieved_at: datetime
+    status: Literal["active", "paused", "superseded"]
+    applicable_categories: list[str] = Field(default_factory=list)
+    guardrail: str
+    fallback_rule_codes: list[str] = Field(default_factory=list)
+
+
+class PolicyEvaluateRequest(BaseModel):
+    rule_code: str = Field(min_length=3, max_length=64)
+    business_category: BusinessCategory | None = None
+    facts: dict[str, Any] = Field(default_factory=dict)
+    as_of: date | None = None
+
+
+class PolicyEvaluateResponse(BaseModel):
+    evaluation: PolicyEvaluationResult
+
+
+class PolicyScreenAllRequest(BaseModel):
+    business_category: BusinessCategory | None = None
+    facts: dict[str, Any] = Field(default_factory=dict)
+    as_of: date | None = None
+
+
+class PolicyScreenedItem(BaseModel):
+    evaluation: PolicyEvaluationResult
+    cited_explanation_te: str
+    cited_explanation_en: str
+    citations: list[str]
+
+
+class PolicyScreenAllResponse(BaseModel):
+    business_category: str = "food"
+    evaluated_as_of: date
+    pmegp_paused_alert: bool
+    items: list[PolicyScreenedItem]
+
+
+# --- SahayakAI Connect Verified Directory & 7-Step Referrals (F05) ---
+
+ReferralLifecycleStatus = Literal[
+    "prepared",
+    "consent_confirmed",
+    "shared",
+    "scheduled",
+    "visited",
+    "outcome_logged",
+    "closed",
+]
+
+
+class SupportResourceResponse(BaseModel):
+    id: UUID
+    category: Literal["mentor", "shg", "csc", "dic", "bank_bc"]
+    name: str
+    district: str
+    state: str
+    contact_channel: str
+    address_or_portal: str
+    verified_at: datetime
+    verified_by: str
+    is_active: bool
+
+
+class ReferralCreateRequest(BaseModel):
+    resource_id: UUID
+    fallback_resource_id: UUID | None = None
+    summary_payload: dict[str, Any]
+    questions_te: list[str] = Field(default_factory=list)
+
+
+class ReferralTransitionRequest(BaseModel):
+    target_status: ReferralLifecycleStatus
+    resolved: bool | None = None
+    outcome_notes: str | None = Field(default=None, max_length=500)
+
+
+class ReferralResponse(BaseModel):
+    id: UUID
+    resource: SupportResourceResponse
+    fallback_resource: SupportResourceResponse | None = None
+    consent_id: UUID | None = None
+    status: ReferralLifecycleStatus
+    summary_payload: dict[str, Any]
+    questions_te: list[str]
+    outcome_notes: str | None = None
+    fallback_surfaced: bool = False
+
+
+# --- Idempotent Offline Sync (F04) ---
+
+
+class OfflineOperationItem(BaseModel):
+    operation_id: str = Field(min_length=8, max_length=120)
+    action_type: ActionType
+    expected_record_version: int = Field(ge=0, default=1)
+    preview_hash: str = Field(min_length=32, max_length=128)
+    expires_at: datetime | None = None
+    payload: dict[str, Any]
+    client_created_at: datetime
+
+
+class OfflineSyncBatchRequest(BaseModel):
+    operations: list[OfflineOperationItem] = Field(min_length=1, max_length=100)
+    atomic_batch: bool = False
+
+
+class OfflineSyncItemResult(BaseModel):
+    operation_id: str
+    status: Literal["committed", "deduplicated", "conflict", "rejected"]
+    reason: str | None = None
+
+
+class OfflineSyncBatchResponse(BaseModel):
+    results: list[OfflineSyncItemResult]
+    batch_rolled_back: bool = False
+
+
+# --- Telemetry & Cost Summary ---
+
+
+class TelemetryEventCreateRequest(BaseModel):
+    layer: Literal["asr", "tts", "llm", "vlm", "rag", "api"]
+    provider: str = Field(min_length=1, max_length=64)
+    latency_ms: int = Field(ge=0)
+    session_id: str | None = None
+    units_consumed: dict[str, Any] = Field(default_factory=dict)
+    estimated_cost_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0.0000"))
+    retry_count: int = Field(ge=0, default=0)
+
+
+class TelemetrySummaryResponse(BaseModel):
+    total_events: int
+    p50_latency_ms: float | None = None
+    p95_latency_ms: float | None = None
+    estimated_total_cost_inr: Decimal = Decimal("0.0000")
+    pii_scrubbing_active: bool = True
+    by_layer: dict[str, int] = Field(default_factory=dict)
+
+
+# --- Bootstrap Config & Gated QA Inspector ---
+
+
+class BootstrapConfigResponse(BaseModel):
+    app_env: str
+    qa_enabled: bool
+    slices: dict[str, bool]
+    domains_enabled: dict[str, bool]
+    domain_packs: list[dict[str, Any]]
+    supported_languages: list[dict[str, str]]
+    arena_catalog: dict[str, list[dict[str, str]]]
+    active_models: dict[str, str]
+
+
+class QaPersonaResetRequest(BaseModel):
+    persona: Literal["lakshmi", "anitha", "ramesh"]
+
+
+class QaPersonaResetResponse(BaseModel):
+    persona: str
+    founder_id: UUID
+    display_name: str
+    phone: str
+    business_category: str
+    economic_archetype: str
+    entry_mode: str
+    preferred_language: str
+    access_token: str

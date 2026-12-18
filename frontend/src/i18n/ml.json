@@ -1,0 +1,123 @@
+{
+  "appTitle": "സഹായക് AI",
+  "appSubtitle": "നിങ്ങളുടെ ദൈനംദിന ബിസിനസ് സഹായി",
+  "homeGreeting": "നമസ്കാരം! ഇന്ന് എന്ത് ചെയ്യാം?",
+  "backHome": "തിരികെ",
+  "silentModeOn": "ശബ്ദം ഓഫ്",
+  "silentModeOff": "ശബ്ദം ഓൺ",
+  "slowReplay": "പതുക്കെ കേൾക്കുക",
+  "repeatAudio": "കേൾക്കുക",
+  "practiceMode": "₹100 പരിശീലനം",
+  "practiceBannerTitle": "പരിശീലന മോഡ് — യഥാർത്ഥ പണം സുരക്ഷിതം",
+  "practiceBannerExit": "പരിശീലനം നിർത്തുക",
+  "privacyHideAmounts": "പണം മറയ്ക്കുക",
+  "privacyShowAmounts": "പണം കാണിക്കുക",
+  "privacyLockNow": "സ്ക്രീൻ ലോക്ക്",
+  "privacyLogoutPurge": "മായ്ച്ച് പുറത്തുകടക്കുക",
+  "privacyLockedNotice": "സുരക്ഷയ്ക്കായി സ്ക്രീൻ ലോക്ക് ചെയ്തിരിക്കുന്നു. തുടരാൻ അൺലോക്ക് അമർത്തുക.",
+  "privacyUnlock": "അൺലോക്ക്",
+  "pendingSync": "സേവ് ബാക്കി",
+  "flushSyncBtn": "ഇപ്പോൾ സേവ് ചെയ്യുക",
+  "moneySafetyDemoBtn": "തുക എഴുതുക",
+  "moneySafetyTitle": "തുക പരിശോധിക്കുക",
+  "moneySafetyReadback": "സേവ് ചെയ്യുന്ന തുക",
+  "moneySafetyEditNotice": "തുക മാറ്റിയിട്ടുണ്ട്. സേവ് ചെയ്യുന്നതിന് മുമ്പ് പരിശോധിക്കുക.",
+  "moneySafetyConfirm": "ശരി, സേവ് ചെയ്യുക",
+  "moneySafetyUndo": "റദ്ദാക്കുക",
+  "moneySafetySafeNote": "വീട്ടിലെ സമ്പാദ്യം സുരക്ഷിതമാണ്",
+  "moneySafetyReserveNote": "ബിസിനസ് ബജറ്റിനേക്കാൾ കൂടുതൽ — ഒരിക്കൽ കൂടി പരിശോധിക്കുക",
+  "themeLight": "ലൈറ്റ്",
+  "themeDark": "ഡാർക്ക്",
+  "themeHighContrast": "വെയിലിൽ വ്യക്തം",
+  "entryForkTitle": "നിങ്ങളുടെ ബിസിനസ് ഘട്ടം",
+  "entryStartNew": "പുതുതായി തുടങ്ങുക",
+  "entryAlreadyRunning": "ഇപ്പോൾ നടത്തുന്നുണ്ട്",
+  "chooseLanguage": "നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക",
+  "closeLabel": "അടയ്ക്കുക",
+  "businessBudgetLeft": "ബാക്കിയുള്ള ബിസിനസ് ബജറ്റ്",
+  "homeSavingsSafe": "സുരക്ഷിതം",
+  "homeSavingsLabel": "വീട്ടിലെ സമ്പാദ്യം",
+  "todaysStepsTitle": "ഇന്നത്തെ അടുത്ത കാര്യങ്ങൾ",
+  "todaysStep1": "ഇന്നത്തെ കസ്റ്റമർ ഓർഡറുകൾ നോക്കുക",
+  "todaysStep2": "ഇന്നത്തെ വിൽപ്പനയും ചെലവും എഴുതുക",
+  "todaysStep3": "വീട്ടിലെ സമ്പാദ്യം വേറെ സൂക്ഷിക്കുക",
+  "todaysStep4": "ബാക്കി പണം തരാനുള്ളവരെ ഓർമ്മിപ്പിക്കുക",
+  "moreSteps": "കൂടുതൽ കാണുക",
+  "fewerSteps": "കുറച്ച് കാണുക",
+  "displaySettingsTitle": "സ്ക്രീനും പരിശീലനവും",
+  "navHome": "ഹോം",
+  "navWork": "ജോലി",
+  "navMoney": "പണം",
+  "navHelp": "സഹായം",
+  "navSpeak": "സംസാരിക്കുക",
+  "cards": {
+    "f01": {
+      "title": "തുടക്കം",
+      "desc": "ജോലി തിരഞ്ഞെടുക്കുക, സമ്പാദ്യം സംരക്ഷിക്കുക, ₹100 പരിശീലനം"
+    },
+    "f02": {
+      "title": "ഡിമാൻഡ് പരിശോധന",
+      "desc": "നിയമങ്ങൾ, അടുത്തുള്ള വിലകൾ, 7-ദിവസ പരീക്ഷണം"
+    },
+    "f03": {
+      "title": "എന്റെ പണം",
+      "desc": "യഥാർത്ഥ ലാഭം, കയ്യിലെ പണം, മണിക്കൂർ വരുമാനം"
+    },
+    "f04": {
+      "title": "ദൈനംദിന ജോലി",
+      "desc": "വിൽപ്പന എഴുതുക, ബാക്കി പണം, നാളത്തെ കാര്യങ്ങൾ"
+    },
+    "f05": {
+      "title": "ബിൽ വായിക്കുക",
+      "desc": "ബിൽ വായിക്കുക, സർക്കാർ പദ്ധതികൾ, ബിസിനസ് സംഗ്രഹം"
+    },
+    "connect": {
+      "title": "പ്രാദേശിക സഹായം",
+      "desc": "മെന്റർ, SHG, CSC, ബാങ്ക് സഹായം"
+    }
+  },
+  "flows": {
+    "f01": {
+      "businessStageHeading": "ബിസിനസ് വിഭാഗം",
+      "firewallHeading": "വീട്ടിലെ സമ്പാദ്യ സുരക്ഷ",
+      "consentsHeading": "സ്വകാര്യതയും ഫോൺ PIN-ഉം",
+      "confirmBtn": "എന്റെ വിവരങ്ങൾ സേവ് ചെയ്യുക",
+      "confirmedBtn": "വിവരങ്ങൾ സേവ് ചെയ്തു ✓",
+      "practiceHeading": "₹100 പരിശീലനവും കീപാഡും"
+    },
+    "f02": {
+      "complianceHeading": "വിൽപ്പനയ്ക്ക് മുമ്പുള്ള നിയമങ്ങൾ",
+      "acknowledgeBtn": "നിയമങ്ങൾ മനസ്സിലായി",
+      "acknowledgedBtn": "നിയമങ്ങൾ പരിശോധിച്ചു ✓",
+      "competitorsHeading": "അടുത്തുള്ള വിലകളും ശേഷിയും",
+      "addCompetitorBtn": "+ അടുത്തുള്ള വില ചേർക്കുക",
+      "pilotHeading": "7-ദിവസ ചെറിയ പരീക്ഷണം",
+      "launchPilotBtn": "7-ദിവസ പരീക്ഷണം തുടങ്ങുക",
+      "evidenceHeading": "യഥാർത്ഥ കസ്റ്റമർ ഓർഡറുകൾ"
+    },
+    "f03": {
+      "inputsHeading": "ലാഭവും ചെലവും പരിശോധിക്കുക",
+      "profitLabel": "യഥാർത്ഥ ലാഭം",
+      "cashLabel": "കയ്യിലുള്ള പണം",
+      "hourlyPayLabel": "മണിക്കൂർ വരുമാനം",
+      "shockBtn": "സാധനങ്ങളുടെ വില +20%",
+      "teachBackHeading": "ചെറിയ ചോദ്യം (നിർബന്ധമല്ല)"
+    },
+    "f04": {
+      "compilerHeading": "വിൽപ്പന / ചെലവ് എഴുതുക",
+      "parseBtn": "വിവരങ്ങൾ നോക്കുക",
+      "recordMicBtn": "സംസാരിക്കുക",
+      "uploadAudioBtn": "ഓഡിയോ ഫയൽ",
+      "udhaarHeading": "ലഭിക്കാനുള്ള പണം (ഉധാർ)",
+      "shoppingHeading": "ഇന്ന് വാങ്ങേണ്ട സാധനങ്ങൾ",
+      "planRepairHeading": "നാളത്തെ 3 പ്രധാന കാര്യങ്ങൾ"
+    },
+    "f05": {
+      "docScanHeading": "ബിൽ അല്ലെങ്കിൽ കത്ത് വായിക്കുക",
+      "schemesHeading": "നിങ്ങൾക്കുള്ള സർക്കാർ പദ്ധതികൾ",
+      "businessPackHeading": "എന്റെ ബിസിനസ് സംഗ്രഹം",
+      "downloadPdfBtn": "PDF സേവ് ചെയ്യുക",
+      "connectHeading": "പ്രാദേശിക സഹായ ഘട്ടങ്ങൾ"
+    }
+  }
+}

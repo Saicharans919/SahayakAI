@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.0.0",
+  "business_category": "care_repair",
+  "economic_archetype": "service_time",
+  "unit_label": "job",
+  "offer_card_type": "rate_card",
+  "requires_fssai": false,
+  "compliance_rule_ids": [
+    "PM_VISHWAKARMA_2023",
+    "SHOP_ESTABLISHMENT_TRIAGE",
+    "UDYAM_MICRO_2025",
+    "GST_TRIAGE_CGST",
+    "PMMY_MUDRA",
+    "PMEGP_KVIC_STATUS"
+  ],
+  "display_names": {
+    "en": "Home Care, Beauty & Repair Services",
+    "te": "సేవలు, బ్యూటీ & రిపేర్ పనులు",
+    "hi": "सेवा, ब्यूटी व मरम्मत कार्य",
+    "kn": "ಸೇವೆ, ಬ್ಯೂಟಿ ಮತ್ತು ದುರಸ್ತಿ",
+    "ta": "சேவை, பியூட்டி & பழுதுபார்ப்பு",
+    "ml": "സേവനങ്ങൾ, ബ്യൂട്ടി & റിപ്പയർ"
+  },
+  "unit_labels": {
+    "en": "job",
+    "te": "సర్వీస్",
+    "hi": "सेवा/जॉब",
+    "kn": "ಸೇವೆ",
+    "ta": "சேவை",
+    "ml": "സർവീസ്"
+  },
+  "default_offering_name": {
+    "en": "Home Service Visit",
+    "te": "ఇంటి వద్ద సర్వీస్ విజిట్",
+    "hi": "होम सर्विस विज़िट",
+    "kn": "ಮನೆ ಸೇವೆ ಭೇಟಿ",
+    "ta": "வீட்டு சேவை வருகை",
+    "ml": "ഹോം സർവീസ് വിസിറ്റ്"
+  },
+  "input_cost_labels": {
+    "en": "Consumables & Spare Parts per Job",
+    "te": "ఒక సర్వీస్‌కు సామాగ్రి & స్పేర్ పార్ట్స్ ఖర్చు",
+    "hi": "प्रति जॉब सामग्री व स्पेयर पार्ट खर्च",
+    "kn": "ಪ್ರತಿ ಸೇವೆಗೆ ಸಾಮಗ್ರಿ ಮತ್ತು ಬಿಡಿಭಾಗ ವೆಚ್ಚ",
+    "ta": "ஒரு சேவைக்கு உதிரிபாகம் & பொருள் செலவு",
+    "ml": "ഒരു സർവീസിനുള്ള സാമഗ്രികളും സ്പെയർ ചെലവും"
+  },
+  "skill_chips": [
+    { "id": "appliance_repair", "en": "Appliance / Mobile Repair", "te": "మొబైల్ / ఉపకరణాల రిపేర్", "hi": "मोबाइल / उपकरण मरम्मत", "kn": "ಉಪಕರಣ ದುರಸ್ತಿ", "ta": "உபகரண பழுதுபார்ப்பு", "ml": "ഉപകരണ റിപ്പയർ" },
+    { "id": "beauty_parlour", "en": "Home Beauty & Mehendi", "te": "బ్యూటీ & మెహందీ సేవలు", "hi": "ब्यूटी व मेहंदी सेवा", "kn": "ಬ್ಯೂಟಿ ಮತ್ತು ಮೆಹಂದಿ", "ta": "பியூட்டி & மருதாணி", "ml": "ബ്യൂട്ടി & മൈലാഞ്ചി" },
+    { "id": "elder_child_care", "en": "Home Care & Cleaning", "te": "హోమ్ కేర్ సేవలు", "hi": "होम केयर सेवा", "kn": "ಹೋಮ್ ಕೇರ್ ಸೇವೆ", "ta": "ஹோம் கேர் சேவை", "ml": "ഹോം കെയർ സർവീസ്" }
+  ],
+  "equipment_chips": [
+    { "id": "tool_kit", "en": "Repair Tool Kit", "te": "రిపేర్ టూల్ కిట్", "hi": "रिपेयर टूल किट", "kn": "ರಿಪೇರಿ ಟೂಲ್ ಕಿಟ್", "ta": "பழுதுபார்க்கும் கருவிகள்", "ml": "റിപ്പയർ ടൂൾ കിറ്റ്" },
+    { "id": "service_bag", "en": "Service Consumables Kit", "te": "సర్వీస్ కిట్ బ్యాగ్", "hi": "सर्विस किट बैग", "kn": "ಸರ್ವೀಸ್ ಕಿಟ್ ಬ್ಯಾಗ್", "ta": "சேவை கிட் பை", "ml": "സർവീസ് കിറ്റ് ബാഗ്" }
+  ],
+  "starter_options": [
+    {
+      "option_code": "DOORSTEP_SERVICE_SLOTS",
+      "title_en": "Scheduled Doorstep Service Slots",
+      "title_te": "బుకింగ్ ద్వారా ఇంటి వద్ద సర్వీస్ స్లాట్లు",
+      "title_hi": "बुकिंग द्वारा होम सर्विस स्लॉट",
+      "title_kn": "ಬುಕಿಂಗ್ ಮೂಲಕ ಮನೆ ಸೇವೆ ಸ್ಲಾಟ್",
+      "title_ta": "முன்பதிவு வீட்டு சேவை நேரம்",
+      "title_ml": "ബുക്കിംഗ് വഴി ഹോം സർവീസ് സ്ലോട്ടുകൾ",
+      "preferred_startup_inr": "1500.00",
+      "preferred_hours": "4.00",
+      "units_per_hour": 1,
+      "price_multiplier": "1.00",
+      "min_price_inr": "300.00",
+      "compliance_note_en": "Eligible trades may check PM Vishwakarma tool-kit & Udyam free registration.",
+      "compliance_note_te": "అర్హమైన వృత్తులకు PM విశ్వకర్మ & ఉచిత Udyam నమోదు అందుబాటులో ఉంది."
+    },
+    {
+      "option_code": "WEEKEND_HOME_VISITS",
+      "title_en": "Weekend Express Repair & Care Visits",
+      "title_te": "వారాంతపు ఎక్స్‌ప్రెస్ రిపేర్ & కేర్ విజిట్స్",
+      "title_hi": "वीकेंड एक्सप्रेस मरम्मत व केयर",
+      "title_kn": "ವಾರಾಂತ್ಯ ಎಕ್ಸ್‌ಪ್ರೆಸ್ ದುರಸ್ತಿ ಭೇಟಿ",
+      "title_ta": "வார இறுதி விரைவு சேவை",
+      "title_ml": "വാരാന്ത്യ എക്സ്പ്രസ് റിപ്പയർ സന്ദർശനം",
+      "preferred_startup_inr": "1200.00",
+      "preferred_hours": "3.00",
+      "units_per_hour": 1,
+      "price_multiplier": "0.90",
+      "min_price_inr": "250.00",
+      "compliance_note_en": "Pure service-time model: cap daily jobs strictly by travel + work hours.",
+      "compliance_note_te": "ప్రయాణ & పని గంటలను బట్టి రోజువారీ సర్వీసులను పరిమితం చేయండి."
+    },
+    {
+      "option_code": "MONTHLY_MAINTENANCE_PASS",
+      "title_en": "Monthly Neighbourhood Maintenance Visits",
+      "title_te": "నెలవారీ పక్కింటి మెయింటెనెన్స్ సేవలు",
+      "title_hi": "मासिक मोहल्ला मेंटेनेंस सेवा",
+      "title_kn": "ಮಾಸಿಕ ನೆರೆಹೊರೆ ನಿರ್ವಹಣೆ ಸೇವೆ",
+      "title_ta": "மாதாந்திர பராமரிப்பு சேவை",
+      "title_ml": "പ്രതിമാസ പരിപാലന സേവനം",
+      "preferred_startup_inr": "2000.00",
+      "preferred_hours": "5.00",
+      "units_per_hour": 1,
+      "price_multiplier": "1.20",
+      "min_price_inr": "400.00",
+      "compliance_note_en": "Shop & Establishment triage applies only if opening a physical clinic/shop.",
+      "compliance_note_te": "ప్రత్యేక షాపు/కేంద్రం పెడితే మాత్రమే షాప్ & ఎస్టాబ్లిష్‌మెంట్ నమోదు అవసరం."
+    }
+  ],
+  "default_economics": {
+    "selling_price_per_unit_inr": "300.00",
+    "direct_cost_per_unit_inr": "50.00",
+    "daily_units": 4,
+    "founder_hours_per_day": "5.00",
+    "fixed_daily_overhead_inr": "60.00",
+    "wastage_percent": "0.00"
+  },
+  "sample_voice_utterance": "4 repair jobs ₹300 each paid, ₹200 spare parts bought",
+  "prompt_hints": "Service-time care, beauty, or repair enterprise. Focus on jobs per day, travel + service hours capacity cap, hourly earnings, consumables, and PM Vishwakarma. Never mention FSSAI or food.",
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+}

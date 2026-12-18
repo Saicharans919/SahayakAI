@@ -1,0 +1,123 @@
+{
+  "appTitle": "సహాయక్ AI",
+  "appSubtitle": "మీ రోజువారీ వ్యాపార సహాయకుడు",
+  "homeGreeting": "నమస్కారం! ఈ రోజు ఏమి చేద్దాం?",
+  "backHome": "వెనక్కి",
+  "silentModeOn": "శబ్దం బంద్",
+  "silentModeOff": "మాట విను",
+  "slowReplay": "నెమ్మదిగా విను",
+  "repeatAudio": "వినండి",
+  "practiceMode": "₹100 అభ్యాసం",
+  "practiceBannerTitle": "అభ్యాస మోడ్ — అసలు డబ్బు సురక్షితం",
+  "practiceBannerExit": "అభ్యాసం ఆపు",
+  "privacyHideAmounts": "డబ్బు దాచు",
+  "privacyShowAmounts": "డబ్బు చూపు",
+  "privacyLockNow": "స్క్రీన్ లాక్",
+  "privacyLogoutPurge": "క్లియర్ & బయటకు",
+  "privacyLockedNotice": "భద్రత కోసం స్క్రీన్ లాక్ అయింది. కొనసాగడానికి అన్‌లాక్ నొక్కండి.",
+  "privacyUnlock": "అన్‌లాక్",
+  "pendingSync": "సేవ్ వేచి ఉంది",
+  "flushSyncBtn": "ఇప్పుడు సేవ్ చేయి",
+  "moneySafetyDemoBtn": "మొత్తం రాయండి",
+  "moneySafetyTitle": "మొత్తాన్ని సరిచూసుకోండి",
+  "moneySafetyReadback": "సేవ్ చేసే మొత్తం",
+  "moneySafetyEditNotice": "మొత్తం మారింది. సేవ్ చేసే ముందు ఒకసారి సరిచూసుకోండి.",
+  "moneySafetyConfirm": "సరే, సేవ్ చేయండి",
+  "moneySafetyUndo": "రద్దు చేయండి",
+  "moneySafetySafeNote": "ఇంటి పొదుపు సురక్షితంగా ఉంది",
+  "moneySafetyReserveNote": "వ్యాపార బడ్జెట్ కంటే ఎక్కువ — ఒకసారి సరిచూసుకోండి",
+  "themeLight": "లైట్",
+  "themeDark": "డార్క్",
+  "themeHighContrast": "ఎండలో స్పష్టం",
+  "entryForkTitle": "మీ వ్యాపార దశ",
+  "entryStartNew": "కొత్తగా ప్రారంభం",
+  "entryAlreadyRunning": "ఇప్పటికే నడుస్తోంది",
+  "chooseLanguage": "మీ భాషను ఎంచుకోండి",
+  "closeLabel": "మూసివేయి",
+  "businessBudgetLeft": "మిగిలిన వ్యాపార బడ్జెట్",
+  "homeSavingsSafe": "సురక్షితం",
+  "homeSavingsLabel": "ఇంటి పొదుపు",
+  "todaysStepsTitle": "ఈ రోజు తదుపరి పనులు",
+  "todaysStep1": "ఈ రోజు కస్టమర్ ఆర్డర్లు చూడండి",
+  "todaysStep2": "ఈ రోజు అమ్మకాలు & ఖర్చులు రాయండి",
+  "todaysStep3": "ఇంటి పొదుపును విడిగా ఉంచండి",
+  "todaysStep4": "ఉధార్ బాకీ ఉన్నవారికి గుర్తు చేయండి",
+  "moreSteps": "మరిన్ని చూపు",
+  "fewerSteps": "తక్కువ చూపు",
+  "displaySettingsTitle": "స్క్రీన్ & అభ్యాసం",
+  "navHome": "హోమ్",
+  "navWork": "పని",
+  "navMoney": "డబ్బు",
+  "navHelp": "సహాయం",
+  "navSpeak": "మాట్లాడు",
+  "cards": {
+    "f01": {
+      "title": "ప్రారంభం",
+      "desc": "వ్యాపార రకం, ఇంటి డబ్బు రక్షణ, ₹100 అభ్యాసం"
+    },
+    "f02": {
+      "title": "డిమాండ్ పరీక్ష",
+      "desc": "నిబంధనలు, దగ్గరి ధరలు, 7-రోజుల పరీక్ష"
+    },
+    "f03": {
+      "title": "డబ్బు రక్షణ",
+      "desc": "నికర లాభం, చేతిలో నగదు, గంటకు సంపాదన"
+    },
+    "f04": {
+      "title": "రోజువారీ పని",
+      "desc": "అమ్మకాలు రాయండి, ఉధార్ ఖాతా, రేపటి పనులు"
+    },
+    "f05": {
+      "title": "పత్రాలు & పథకాలు",
+      "desc": "బిల్లు చదవండి, ప్రభుత్వ పథకాలు, వ్యాపార వివరం"
+    },
+    "connect": {
+      "title": "స్థానిక సహాయం",
+      "desc": "మెంటార్, SHG, CSC, బ్యాంక్ సహాయం"
+    }
+  },
+  "flows": {
+    "f01": {
+      "businessStageHeading": "వ్యాపార రకం",
+      "firewallHeading": "ఇంటి పొదుపు రక్షణ",
+      "consentsHeading": "గోప్యత & ఫోన్ PIN",
+      "confirmBtn": "నా వివరాలు సేవ్ చేయండి",
+      "confirmedBtn": "వివరాలు సేవ్ అయ్యాయి ✓",
+      "practiceHeading": "₹100 అభ్యాసం & కీప్యాడ్"
+    },
+    "f02": {
+      "complianceHeading": "అమ్మకాల ముందు నిబంధనలు",
+      "acknowledgeBtn": "నిబంధనలు అర్థమయ్యాయి",
+      "acknowledgedBtn": "నిబంధనలు చూశాను ✓",
+      "competitorsHeading": "దగ్గరి ధరలు & రోజువారీ పరిమితి",
+      "addCompetitorBtn": "+ దగ్గరి ధర జోడించండి",
+      "pilotHeading": "7-రోజుల చిన్న పరీక్ష",
+      "launchPilotBtn": "7-రోజుల పరీక్ష ప్రారంభించండి",
+      "evidenceHeading": "నిజమైన కస్టమర్ ఆర్డర్లు"
+    },
+    "f03": {
+      "inputsHeading": "లాభం & ఖర్చు లెక్క చూడండి",
+      "profitLabel": "నికర లాభం",
+      "cashLabel": "చేతిలో నగదు",
+      "hourlyPayLabel": "గంటకు సంపాదన",
+      "shockBtn": "సరుకుల ధర +20%",
+      "teachBackHeading": "చిన్న అవగాహన ప్రశ్న (ఐచ్ఛికం)"
+    },
+    "f04": {
+      "compilerHeading": "అమ్మకం / ఖర్చు రాయండి",
+      "parseBtn": "వివరం చూడండి",
+      "recordMicBtn": "మాట్లాడండి",
+      "uploadAudioBtn": "ఆడియో ఫైల్",
+      "udhaarHeading": "ఉధార్ ఖాతా (రావలసిన డబ్బు)",
+      "shoppingHeading": "ఈ రోజు కొనాల్సిన సరుకులు",
+      "planRepairHeading": "రేపటి 3 ముఖ్య పనులు"
+    },
+    "f05": {
+      "docScanHeading": "బిల్లు లేదా లెటర్ చదవండి",
+      "schemesHeading": "మీ కోసం ప్రభుత్వ పథకాలు",
+      "businessPackHeading": "నా వ్యాపార వివరం",
+      "downloadPdfBtn": "PDF సేవ్ చేయండి",
+      "connectHeading": "స్థానిక సహాయ దశలు"
+    }
+  }
+}

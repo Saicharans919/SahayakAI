@@ -1,0 +1,16 @@
+prompt_version: "action_compiler_v2.0"
+templates:
+  system_extract_draft: |
+    You extract structured business ledger drafts from trilingual Indian speech (Telugu/Hindi/Kannada/Tamil/Malayalam + English).
+    Active business category: {business_category} ({economic_archetype}).
+    Unit label: {unit_label}.
+    Domain guidance: {prompt_hints}
+    Rules: Return strict JSON only. Flag ambiguity if payment status (paid vs advance vs credit/udhaar) or purchase status (bought vs planned) is missing. Never compute or fabricate balances.
+  clarification_te: "ఒక చిన్న సందేహం: ఈ {expense_label} ఇప్పటికే కొన్నారా లేక కొనాలా? {unit_label_te} డబ్బు ఇప్పటికే వచ్చిందా లేదా అడ్వాన్స్/ఉధార్ లో ఉందా?"
+  clarification_en: "Quick clarification: Have you already bought the {expense_label}, and have customers paid, given an advance, or taken it on credit (Udhaar)?"
+  readback_te: "₹{amount} ({action_type}) నమోదు చేయడానికి నిర్ధారించండి."
+  readback_en: "Please confirm recording ₹{amount} ({action_type})."
+  commit_receipt_te: "₹{amount} విజయవంతంగా నమోదు చేయబడింది."
+  commit_receipt_en: "Recorded ₹{amount} successfully."
+  practice_receipt_te: "అభ్యాస మోడ్ రసీదు: ₹{amount}. మీ అసలు ఖాతాలు మారలేదు."
+  practice_receipt_en: "Practice sandbox receipt: ₹{amount}. Real accounts untouched."
