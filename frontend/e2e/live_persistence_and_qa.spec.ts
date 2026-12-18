@@ -1,10 +1,35 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Live Persistence, /qa Inspector, 5-Language Switcher & A21 Domain Routing", () => {
+  test("strictly blocks /qa when bootstrap.qa_enabled is false", async ({ page }) => {
+    await page.route("**/v1/config/bootstrap", async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          app_env: "production",
+          qa_enabled: false,
+          slices: {},
+          domains_enabled: {},
+          domain_packs: [],
+          supported_languages: [],
+          arena_catalog: { asr: [], llm: [], tts: [], vlm: [] },
+          active_models: {},
+        },
+      });
+    });
+
+    await page.goto("/qa");
+    await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
+  });
+
   test("1-click /qa persona reset, Model Arena headers, page.reload() persistence, and zero FSSAI for Anitha", async ({
     page,
     request,
   }) => {
+    test.skip(
+      process.env.RUN_MUTATING_QA_E2E !== "1",
+      "Set RUN_MUTATING_QA_E2E=1 to run mutating persona-reset E2E.",
+    );
     const apiBase = process.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
     let backendReachable = false;
     try {

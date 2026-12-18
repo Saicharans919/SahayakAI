@@ -9,11 +9,14 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   apiClient,
+  type DailyActionItem,
   type DomainPackConfig,
+  type OrderResponse,
+  type ShoppingListResponse,
   type UdhaarEntryItem,
 } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
@@ -60,7 +63,7 @@ export function F04OperateShell({
   language,
   silentMode = false,
   authToken,
-  founderName = "Lakshmi",
+  founderName = "",
   domainPack,
   sliceFlags,
   onPendingSyncChange,
@@ -70,7 +73,6 @@ export function F04OperateShell({
   const session = useSession();
   const task = useTask();
   const voice = useVoice();
-  const isTe = language === "te";
   const isFood = domainPack.business_category === "food";
   const unitLabel = domainPack.unit_labels[language] ?? domainPack.unit_label;
 
@@ -90,75 +92,140 @@ export function F04OperateShell({
   const [showStorefront, setShowStorefront] = useState(false);
   const [offlineSavedId, setOfflineSavedId] = useState<string | null>(null);
   const [syncFlushStatus, setSyncFlushStatus] = useState("");
+  const [opsError, setOpsError] = useState<string | null>(null);
 
+  // Udhaar state
   const [udhaarEntries, setUdhaarEntries] = useState<UdhaarEntryItem[]>([]);
   const [udhaarTotal, setUdhaarTotal] = useState("0.00");
   const [udhaarCustomer, setUdhaarCustomer] = useState("");
   const [udhaarAmount, setUdhaarAmount] = useState("300");
+  const [settleInputs, setSettleInputs] = useState<Record<string, string>>({});
+  const [udhaarError, setUdhaarError] = useState<string | null>(null);
   const [copiedReminderId, setCopiedReminderId] = useState<string | null>(null);
 
-  const [stock, setStock] = useState<StockRow[]>(
-    isFood
-      ? [
-          { name: isTe ? "బియ్యం" : "Rice", unit: "kg", perUnit: 0.25, stockOnHand: 1.0, unitCost: 60 },
-          { name: isTe ? "కూరగాయలు" : "Vegetables", unit: "kg", perUnit: 0.2, stockOnHand: 0.5, unitCost: 80 },
-          { name: isTe ? "పప్పు" : "Dal", unit: "kg", perUnit: 0.1, stockOnHand: 0.4, unitCost: 140 },
-        ]
-      : [
-          {
-            name:
-              domainPack.input_cost_labels[language] ??
-              domainPack.input_cost_labels.en ??
-              "Materials",
-            unit: "unit",
-            perUnit: 1.0,
-            stockOnHand: 2.0,
-            unitCost: Number(domainPack.default_economics.direct_cost_per_unit_inr || 50),
-          },
-        ],
+  // Live Orders state
+  const [orders, setOrders] = useState<OrderResponse[]>([]);
+  const [orderCustomer, setOrderCustomer] = useState("");
+  const [orderQty, setOrderQty] = useState("1");
+  const [orderTotal, setOrderTotal] = useState(
+    String(Number(domainPack.default_economics.selling_price_per_unit_inr || 100)),
   );
+  const [orderAdvance, setOrderAdvance] = useState("0");
+
+  // Live Inventory & Shopping List state
+  const [stock, setStock] = useState<StockRow[]>(() =>
+    authToken
+      ? []
+      : isFood
+        ? [
+            { name: t.flows.f04.foodStockRice, unit: "kg", perUnit: 0.25, stockOnHand: 1.0, unitCost: 60 },
+            { name: t.flows.f04.foodStockVeg, unit: "kg", perUnit: 0.2, stockOnHand: 0.5, unitCost: 80 },
+            { name: t.flows.f04.foodStockDal, unit: "kg", perUnit: 0.1, stockOnHand: 0.4, unitCost: 140 },
+          ]
+        : [
+            {
+              name:
+                domainPack.input_cost_labels[language] ??
+                domainPack.input_cost_labels.en ??
+                t.flows.f04.stockHeading,
+              unit: "unit",
+              perUnit: 1.0,
+              stockOnHand: 2.0,
+              unitCost: Number(domainPack.default_economics.direct_cost_per_unit_inr || 50),
+            },
+          ],
+  );
+  const [serverShoppingList, setServerShoppingList] = useState<ShoppingListResponse | null>(null);
+  const [stockNameInput, setStockNameInput] = useState("");
+  const [stockQtyInput, setStockQtyInput] = useState("");
+  const [stockPerUnitInput, setStockPerUnitInput] = useState("");
+  const [stockCostInput, setStockCostInput] = useState("");
+
+  // Live Daily Actions state
+  const [dailyActions, setDailyActions] = useState<DailyActionItem[]>([]);
 
   useEffect(() => {
     setVoiceInput(domainPack.sample_voice_utterance);
   }, [domainPack]);
 
-  useEffect(() => {
-    if (!authToken) return;
-    void apiClient
-      .listInventory(authToken)
-      .then((rows) => {
-        if (rows.length > 0) {
-          setStock(
-            rows.map((r) => ({
-              name: r.ingredient_name,
-              unit: r.unit,
-              perUnit: Number(r.per_meal_qty),
-              stockOnHand: Number(r.stock_on_hand),
-              unitCost: Number(r.unit_cost_inr),
-            })),
-          );
-        }
-      })
-      .catch(() => {});
-
-    if (udhaarEnabled) {
-      void refreshUdhaar();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authToken, udhaarEnabled]);
-
-  async function refreshUdhaar() {
+  const refreshUdhaar = useCallback(async () => {
     if (!authToken || !udhaarEnabled) return;
     try {
       const res = await apiClient.getUdhaarSummary(authToken);
       setUdhaarEntries(res.entries ?? []);
       setUdhaarTotal(res.total_owed_to_me_inr);
     } catch {
-      // Ignore if offline or feature disabled
+      // Leave current state untouched if offline
     }
-  }
+  }, [authToken, udhaarEnabled]);
 
-  const shoppingList = useMemo(
+  const refreshOrders = useCallback(async () => {
+    if (!authToken) return;
+    try {
+      const rows = await apiClient.listOrders(authToken);
+      setOrders(rows);
+    } catch {
+      // Non-blocking
+    }
+  }, [authToken]);
+
+  const refreshInventoryAndShopping = useCallback(
+    async (overrideMeals?: number) => {
+      if (!authToken) return;
+      try {
+        const [invRows, shopRes] = await Promise.all([
+          apiClient.listInventory(authToken),
+          apiClient.getShoppingList(authToken, overrideMeals ?? confirmedUnits),
+        ]);
+        setStock(
+          invRows.map((r) => ({
+            name: r.ingredient_name,
+            unit: r.unit,
+            perUnit: Number(r.per_meal_qty),
+            stockOnHand: Number(r.stock_on_hand),
+            unitCost: Number(r.unit_cost_inr),
+          })),
+        );
+        if (shopRes && Array.isArray(shopRes.items)) {
+          setServerShoppingList(shopRes);
+        } else {
+          setServerShoppingList(null);
+        }
+      } catch {
+        // Non-blocking
+      }
+    },
+    [authToken, confirmedUnits],
+  );
+
+  const refreshDailyActions = useCallback(async () => {
+    if (!authToken) return;
+    try {
+      const items = await apiClient.getDailyActions(authToken);
+      setDailyActions(items);
+    } catch {
+      // Non-blocking
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    if (!authToken) return;
+    void refreshInventoryAndShopping();
+    void refreshOrders();
+    void refreshDailyActions();
+    if (udhaarEnabled) {
+      void refreshUdhaar();
+    }
+  }, [
+    authToken,
+    udhaarEnabled,
+    refreshInventoryAndShopping,
+    refreshOrders,
+    refreshDailyActions,
+    refreshUdhaar,
+  ]);
+
+  const guestShoppingList = useMemo(
     () =>
       stock.map((row) => {
         const required = Number((confirmedUnits * row.perUnit).toFixed(2));
@@ -169,28 +236,16 @@ export function F04OperateShell({
     [confirmedUnits, stock],
   );
 
-  const tomorrowActions = cancelledPostShop
+  const guestTomorrowActions = cancelledPostShop
     ? [
-        isTe
-          ? `1. మిగిలిన 4 ${unitLabel} సరుకులను ప్రత్యేక ఆఫర్‌గా అమ్మి ₹100 నష్టాన్ని తగ్గించండి.`
-          : `1. Sell extra stock from 4 cancelled ${unitLabel}s as a small offer to save ₹100.`,
-        isTe
-          ? `2. రేపటి ${unitLabel} ఆర్డర్లకు సరుకులు కొనే ముందే అడ్వాన్స్ తీసుకోండి.`
-          : `2. Ask for a small advance before buying stock for tomorrow's ${unitLabel}s.`,
-        isTe
-          ? "3. ఇంట్లో మిగిలిన సరుకులు చూసుకుని మాత్రమే రేపు కొత్తవి కొనండి."
-          : "3. Check stock already at home before buying tomorrow's items.",
+        interpolate(t.flows.f04.repairPostStep1, { unit: unitLabel }),
+        interpolate(t.flows.f04.repairPostStep2, { unit: unitLabel }),
+        t.flows.f04.repairPostStep3,
       ]
     : [
-        isTe
-          ? `1. రేపటి ${confirmedUnits} ${unitLabel} ఆర్డర్ల సమయాన్ని WhatsApp లో నిర్ధారించండి.`
-          : `1. Confirm delivery times for tomorrow's ${confirmedUnits} ${unitLabel} orders on WhatsApp.`,
-        isTe
-          ? "2. ఇంట్లో ఉన్న స్టాక్ పోను మిగిలిన సరుకులు మాత్రమే కొనండి."
-          : "2. Buy only the extra materials you need.",
-        isTe
-          ? "3. సాయంత్రం అమ్మకాలు, ఖర్చులు & ఉధార్‌ను ఇక్కడ నమోదు చేయండి."
-          : "3. Write down today's sales, expenses, and Udhaar before closing.",
+        interpolate(t.flows.f04.repairNormalStep1, { units: confirmedUnits, unit: unitLabel }),
+        t.flows.f04.repairNormalStep2,
+        t.flows.f04.repairNormalStep3,
       ];
 
   async function handleParseVoice() {
@@ -204,7 +259,7 @@ export function F04OperateShell({
       const draftRes = await apiClient.draftAction(
         {
           transcript: voiceInput,
-          language_code: toBcp47Language(language) as "te-IN",
+          language_code: toBcp47Language(language),
           business_category: domainPack.business_category,
           practice_mode: false,
         },
@@ -273,7 +328,7 @@ export function F04OperateShell({
       const draftRes = await apiClient.draftAction(
         {
           transcript: voiceInput,
-          language_code: toBcp47Language(language) as "te-IN",
+          language_code: toBcp47Language(language),
           business_category: domainPack.business_category,
           practice_mode: false,
           clarification_answers: { payment_status: "paid", purchase_status: "bought" },
@@ -379,6 +434,7 @@ export function F04OperateShell({
 
   async function handleAddUdhaar() {
     if (!authToken || !udhaarCustomer.trim()) return;
+    setUdhaarError(null);
     try {
       await apiClient.recordUdhaar(
         {
@@ -391,26 +447,156 @@ export function F04OperateShell({
       setUdhaarCustomer("");
       await refreshUdhaar();
     } catch {
-      // Ignore error
+      setUdhaarError(t.flows.f04.actionError);
     }
   }
 
   async function handleSettleUdhaar(entry: UdhaarEntryItem) {
-    if (!authToken || Number(entry.outstanding_inr) <= 0) return;
+    if (!authToken) return;
+    setUdhaarError(null);
+    const maxAmt = Number(entry.outstanding_inr);
+    const raw = settleInputs[entry.txn_id] ?? entry.outstanding_inr;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > maxAmt) {
+      setUdhaarError(interpolate(t.flows.f04.invalidSettleAmount, { max: entry.outstanding_inr }));
+      return;
+    }
     try {
       await apiClient.settleUdhaar(
         entry.txn_id,
         {
           operation_id: `op_settle_${Date.now()}`,
-          amount_inr: entry.outstanding_inr,
+          amount_inr: parsed.toFixed(2),
         },
         authToken,
       );
+      setSettleInputs((prev) => {
+        const next = { ...prev };
+        delete next[entry.txn_id];
+        return next;
+      });
       await refreshUdhaar();
     } catch {
-      // Ignore error
+      setUdhaarError(t.flows.f04.actionError);
     }
   }
+
+  async function handleCreateOrder() {
+    if (!authToken || !orderCustomer.trim()) return;
+    setOpsError(null);
+    try {
+      const qtyNum = Math.max(1, Number(orderQty) || 1);
+      await apiClient.createOrder(
+        {
+          customer_label: orderCustomer.trim(),
+          items: [
+            {
+              name: domainPack.default_offering_name[language] ?? domainPack.unit_label,
+              qty: qtyNum,
+            },
+          ],
+          total_amount_inr: String(Math.max(0, Number(orderTotal) || 0)),
+          advance_paid_inr: String(Math.max(0, Number(orderAdvance) || 0)),
+          amount_paid_inr: String(Math.max(0, Number(orderAdvance) || 0)),
+          udhaar_due_inr: "0",
+          business_category: domainPack.business_category,
+          unit_label: domainPack.unit_label,
+          status: "confirmed",
+        },
+        authToken,
+      );
+      setOrderCustomer("");
+      await Promise.all([refreshOrders(), refreshInventoryAndShopping(), refreshUdhaar()]);
+    } catch {
+      setOpsError(t.flows.f04.actionError);
+    }
+  }
+
+  async function handleCancelOrder(order: OrderResponse) {
+    if (!authToken) return;
+    setOpsError(null);
+    try {
+      const res = await apiClient.cancelOrder(
+        order.id,
+        {
+          expected_record_version: order.record_version,
+          total_planned_meals: Math.max(1, confirmedUnits),
+          cancelled_meals: 1,
+          selling_price_per_meal_inr: domainPack.default_economics.selling_price_per_unit_inr,
+          ingredient_cost_per_meal_inr: domainPack.default_economics.direct_cost_per_unit_inr,
+          ingredients_already_purchased: true,
+          refund_advance: false,
+        },
+        authToken,
+      );
+      setDailyActions(res.plan_repair_actions);
+      await Promise.all([refreshOrders(), refreshInventoryAndShopping()]);
+    } catch {
+      setOpsError(t.flows.f04.actionError);
+    }
+  }
+
+  async function handleSaveStock() {
+    if (!authToken || !stockNameInput.trim()) return;
+    setOpsError(null);
+    try {
+      await apiClient.upsertInventory(
+        {
+          ingredient_name: stockNameInput.trim(),
+          unit: "kg",
+          stock_on_hand: String(Math.max(0, Number(stockQtyInput) || 0)),
+          per_meal_qty: String(Math.max(0, Number(stockPerUnitInput) || 0.25)),
+          unit_cost_inr: String(Math.max(0, Number(stockCostInput) || 50)),
+        },
+        authToken,
+      );
+      setStockNameInput("");
+      setStockQtyInput("");
+      setStockPerUnitInput("");
+      setStockCostInput("");
+      await refreshInventoryAndShopping();
+    } catch {
+      setOpsError(t.flows.f04.actionError);
+    }
+  }
+
+  async function handleTriggerPlanRepair() {
+    const next = !cancelledPostShop;
+    const nextUnits = next ? 6 : 10;
+    setCancelledPostShop(next);
+    setConfirmedUnits(nextUnits);
+
+    if (!authToken) {
+      setStock((prev) =>
+        prev.map((row) => ({
+          ...row,
+          stockOnHand: Number((row.stockOnHand + (next ? 0.5 : -0.5)).toFixed(2)),
+        })),
+      );
+      return;
+    }
+
+    setOpsError(null);
+    try {
+      const updated = await apiClient.triggerPlanRepair(
+        {
+          trigger_event: next ? "order_cancellation_post_shop" : "order_cancellation_pre_shop",
+          context: {
+            cancelled_orders: 4,
+            loss_inr: "100.00",
+            business_category: domainPack.business_category,
+          },
+        },
+        authToken,
+      );
+      setDailyActions(updated);
+      await refreshInventoryAndShopping(nextUnits);
+    } catch {
+      setOpsError(t.flows.f04.actionError);
+    }
+  }
+
+  const displayName = founderName || t.appTitle;
 
   return (
     <div className="space-y-4" data-testid="f04-flow">
@@ -428,28 +614,32 @@ export function F04OperateShell({
           >
             <Store className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              {showStorefront
-                ? isTe
-                  ? "కార్డ్ మూసివేయి"
-                  : "Hide Offer Card"
-                : isTe
-                  ? "నా షేర్ కార్డ్"
-                  : "Share Offer Card"}
+              {showStorefront ? t.flows.f04.hideOfferCard : t.flows.f04.showOfferCard}
             </span>
           </button>
         )}
       </div>
 
+      {opsError && (
+        <div
+          role="alert"
+          className="rounded-xl border-2 border-danger bg-dangerSoft px-3.5 py-2.5 text-sm font-bold text-dangerInk"
+        >
+          {opsError}
+        </div>
+      )}
+
       {storefrontEnabled && showStorefront && (
         <PublicStorefrontShell
+          t={t}
           language={language}
           authToken={authToken}
           domainPack={domainPack}
-          founderName={founderName}
+          founderName={displayName}
         />
       )}
 
-      {/* 1. Record Sale or Expense (Voice / Keypad) */}
+      {/* 1. Record Sale or Expense (Unified EntryEditor path) */}
       <section className="space-y-3 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -561,11 +751,7 @@ export function F04OperateShell({
           >
             <p>
               {clarificationText ||
-                pickLocalized(language, {
-                  te: `ఒక చిన్న ప్రశ్న: ఈ ${unitLabel} డబ్బు ఇప్పటికే వచ్చిందా? సరుకులు కొన్నారా?`,
-                  hi: `छोटा सवाल: क्या सामान खरीद लिया और क्या ग्राहक से पैसा मिल गया?`,
-                  en: `Quick check: Did you already buy the materials, and did the customer pay now?`,
-                })}
+                interpolate(t.flows.f04.clarifyQuestion, { unit: unitLabel })}
             </p>
             <div className="flex flex-wrap gap-2">
               <button
@@ -574,11 +760,7 @@ export function F04OperateShell({
                 onClick={() => void handleClarifyConfirm()}
                 className="min-h-[48px] flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk"
               >
-                {pickLocalized(language, {
-                  te: "అవును, కొన్నాను & డబ్బు వచ్చింది",
-                  hi: "हाँ, खरीदा और पैसा मिला",
-                  en: "Yes — Bought & Paid",
-                })}
+                {t.flows.f04.clarifyConfirmBtn}
               </button>
               <button
                 type="button"
@@ -625,7 +807,99 @@ export function F04OperateShell({
         )}
       </section>
 
-      {/* Who Owes Me (Udhaar) */}
+      {/* 2. Customer Orders + Cancel (when authenticated) */}
+      {authToken && (
+        <section
+          data-testid="f04-orders-card"
+          className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
+        >
+          <h3 className="text-base font-bold text-ink">{t.flows.f04.ordersHeading}</h3>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <input
+              type="text"
+              data-testid="f04-order-customer-input"
+              placeholder={t.flows.f04.orderCustomerPlaceholder}
+              aria-label={t.flows.f04.orderCustomerPlaceholder}
+              value={orderCustomer}
+              onChange={(e) => setOrderCustomer(e.target.value)}
+              className="min-h-[48px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-ink"
+            />
+            <input
+              type="number"
+              min="1"
+              placeholder={t.flows.f04.orderQtyPlaceholder}
+              aria-label={t.flows.f04.orderQtyPlaceholder}
+              value={orderQty}
+              onChange={(e) => setOrderQty(e.target.value)}
+              className="min-h-[48px] w-20 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
+            />
+            <input
+              type="number"
+              min="0"
+              placeholder={t.flows.f04.orderTotalPlaceholder}
+              aria-label={t.flows.f04.orderTotalPlaceholder}
+              value={orderTotal}
+              onChange={(e) => setOrderTotal(e.target.value)}
+              className="min-h-[48px] w-24 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
+            />
+            <input
+              type="number"
+              min="0"
+              placeholder={t.flows.f04.orderAdvancePlaceholder}
+              aria-label={t.flows.f04.orderAdvancePlaceholder}
+              value={orderAdvance}
+              onChange={(e) => setOrderAdvance(e.target.value)}
+              className="min-h-[48px] w-24 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
+            />
+            <button
+              type="button"
+              data-testid="f04-create-order-btn"
+              onClick={() => void handleCreateOrder()}
+              className="min-h-[48px] rounded-xl bg-primary px-4 py-2 font-bold text-primaryInk"
+            >
+              {t.flows.f04.addOrderBtn}
+            </button>
+          </div>
+
+          {orders.length === 0 ? (
+            <p className="text-sm text-inkMuted">{t.flows.f04.noOrdersYet}</p>
+          ) : (
+            <div className="space-y-2">
+              {orders.map((order) => (
+                <div
+                  key={order.id}
+                  data-testid="f04-order-row"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold tabular-nums text-ink">
+                      {order.customer_label} — ₹{order.total_amount_inr}
+                    </div>
+                    <div className="text-xs text-inkMuted">
+                      {interpolate(t.flows.f04.orderStatusLabel, { status: order.status })}
+                      {Number(order.advance_paid_inr) > 0
+                        ? ` · ${interpolate(t.flows.f04.orderAdvanceLabel, { amount: order.advance_paid_inr })}`
+                        : ""}
+                    </div>
+                  </div>
+                  {(order.status === "confirmed" || order.status === "draft") && (
+                    <button
+                      type="button"
+                      data-testid={`f04-cancel-order-${order.id}`}
+                      onClick={() => void handleCancelOrder(order)}
+                      className="min-h-[44px] rounded-xl border border-danger bg-dangerSoft px-3 py-1.5 text-sm font-bold text-dangerInk"
+                    >
+                      {t.flows.f04.cancelOrderBtn}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 3. Who Owes Me (Udhaar) */}
       {udhaarEnabled && (
         <section
           data-testid="udhaar-tracker-card"
@@ -646,15 +920,22 @@ export function F04OperateShell({
               data-amount="true"
               className="rounded-full bg-practiceBg px-3.5 py-1 text-sm font-extrabold tabular-nums text-practiceInk"
             >
-              ₹{udhaarTotal} {isTe ? "బాకీ" : "Due"}
+              ₹{udhaarTotal} {t.flows.f04.dueBadge}
             </span>
           </div>
+
+          {udhaarError && (
+            <p role="alert" className="text-sm font-bold text-danger">
+              {udhaarError}
+            </p>
+          )}
 
           {authToken && (
             <div className="flex flex-wrap gap-2 text-sm">
               <input
                 type="text"
-                placeholder={isTe ? "కస్టమర్ పేరు" : "Customer name"}
+                placeholder={t.flows.f04.customerNamePlaceholder}
+                aria-label={t.flows.f04.customerNamePlaceholder}
                 data-testid="udhaar-customer-input"
                 value={udhaarCustomer}
                 onChange={(e) => setUdhaarCustomer(e.target.value)}
@@ -663,6 +944,7 @@ export function F04OperateShell({
               <input
                 type="number"
                 placeholder="₹"
+                aria-label={t.entries.amountLabel}
                 data-testid="udhaar-amount-input"
                 value={udhaarAmount}
                 onChange={(e) => setUdhaarAmount(e.target.value)}
@@ -674,7 +956,7 @@ export function F04OperateShell({
                 onClick={() => void handleAddUdhaar()}
                 className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 font-bold text-primaryInk"
               >
-                {isTe ? "+ బాకీ రాయి" : "+ Add Due"}
+                {t.flows.f04.addDueBtn}
               </button>
             </div>
           )}
@@ -685,18 +967,30 @@ export function F04OperateShell({
                 <div
                   key={entry.txn_id}
                   data-testid="udhaar-entry-row"
-                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm"
+                  className="space-y-2.5 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm"
                 >
-                  <div className="min-w-0">
-                    <div className="font-bold tabular-nums text-ink">
-                      {entry.customer_label} — ₹{entry.outstanding_inr}
-                    </div>
-                    <div className="text-sm tabular-nums text-inkMuted">
-                      {isTe ? "మొత్తం" : "Total"} ₹{entry.original_amount_inr} ·{" "}
-                      {isTe ? "వచ్చినది" : "Paid"} ₹{entry.settled_amount_inr}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold tabular-nums text-ink">
+                        {entry.customer_label} — ₹{entry.outstanding_inr}
+                      </div>
+                      <div className="text-sm tabular-nums text-inkMuted">
+                        {t.flows.f04.udhaarTotalLabel} ₹{entry.original_amount_inr} ·{" "}
+                        {t.flows.f04.udhaarPaidLabel} ₹{entry.settled_amount_inr}
+                      </div>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+
+                  {/* Copy-only polite reminder preview (never auto-sent) */}
+                  <div
+                    data-testid={`udhaar-reminder-preview-${entry.txn_id}`}
+                    className="rounded-xl border border-borderSubtle bg-surfaceRaised p-2.5 text-xs text-inkMuted"
+                  >
+                    <p className="font-bold text-ink">{t.flows.f04.copyOnlyReminderNote}</p>
+                    <p className="mt-1">{entry.whatsapp_reminder_text}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -710,69 +1004,170 @@ export function F04OperateShell({
                       <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
                       <span>
                         {copiedReminderId === entry.txn_id
-                          ? "Copied ✓"
-                          : isTe
-                            ? "WhatsApp గుర్తు"
-                            : "WhatsApp Reminder"}
+                          ? t.flows.f04.copiedBtn
+                          : t.flows.f04.whatsappReminderBtn}
                       </span>
                     </button>
+
                     {Number(entry.outstanding_inr) > 0 && (
-                      <button
-                        type="button"
-                        data-testid={`udhaar-settle-${entry.txn_id}`}
-                        onClick={() => void handleSettleUdhaar(entry)}
-                        className="min-h-[44px] rounded-xl bg-primary px-3.5 py-2 font-bold text-primaryInk"
-                      >
-                        {isTe ? "డబ్బు వచ్చింది" : "Mark Paid"}
-                      </button>
+                      <>
+                        <input
+                          type="number"
+                          min="1"
+                          max={entry.outstanding_inr}
+                          data-testid={`udhaar-settle-amount-${entry.txn_id}`}
+                          aria-label={t.flows.f04.settleAmountLabel}
+                          placeholder={t.flows.f04.settleAmountLabel}
+                          value={settleInputs[entry.txn_id] ?? entry.outstanding_inr}
+                          onChange={(e) =>
+                            setSettleInputs((prev) => ({
+                              ...prev,
+                              [entry.txn_id]: e.target.value,
+                            }))
+                          }
+                          className="min-h-[44px] w-24 rounded-xl border border-borderSubtle bg-surfaceRaised px-2.5 py-2 tabular-nums text-ink"
+                        />
+                        <button
+                          type="button"
+                          data-testid={`udhaar-settle-${entry.txn_id}`}
+                          onClick={() => void handleSettleUdhaar(entry)}
+                          className="min-h-[44px] rounded-xl bg-primary px-3.5 py-2 font-bold text-primaryInk"
+                        >
+                          {t.flows.f04.markPaidBtn}
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-inkMuted">
-              {isTe ? "ప్రస్తుతం బాకీ ఏమీ లేదు." : "No pending Udhaar dues right now."}
-            </p>
+            <p className="text-sm text-inkMuted">{t.flows.f04.noUdhaarPending}</p>
           )}
         </section>
       )}
 
-      {/* What to Buy Today */}
+      {/* 4. What to Buy Today (Inventory + Shopping List) */}
       <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
             <ShoppingBasket className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
           </span>
           <h3 className="text-base font-bold text-ink">
-            {t.flows.f04.shoppingHeading} ({confirmedUnits} {unitLabel})
+            {t.flows.f04.shoppingHeading} (
+            {authToken && serverShoppingList
+              ? serverShoppingList.confirmed_meals
+              : confirmedUnits}{" "}
+            {unitLabel})
           </h3>
         </div>
-        <div className="space-y-2.5">
-          {shoppingList.map((item) => (
-            <div
-              key={item.name}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 text-sm"
+
+        {authToken && (
+          <div data-testid="f04-inventory-form" className="flex flex-wrap gap-2 text-sm">
+            <input
+              type="text"
+              placeholder={t.flows.f04.stockNamePlaceholder}
+              aria-label={t.flows.f04.stockNamePlaceholder}
+              value={stockNameInput}
+              onChange={(e) => setStockNameInput(e.target.value)}
+              className="min-h-[44px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-ink"
+            />
+            <input
+              type="number"
+              min="0"
+              placeholder={t.flows.f04.stockQtyPlaceholder}
+              aria-label={t.flows.f04.stockQtyPlaceholder}
+              value={stockQtyInput}
+              onChange={(e) => setStockQtyInput(e.target.value)}
+              className="min-h-[44px] w-20 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
+            />
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              placeholder={t.flows.f04.stockPerUnitPlaceholder}
+              aria-label={t.flows.f04.stockPerUnitPlaceholder}
+              value={stockPerUnitInput}
+              onChange={(e) => setStockPerUnitInput(e.target.value)}
+              className="min-h-[44px] w-24 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
+            />
+            <input
+              type="number"
+              min="0"
+              placeholder={t.flows.f04.stockCostPlaceholder}
+              aria-label={t.flows.f04.stockCostPlaceholder}
+              value={stockCostInput}
+              onChange={(e) => setStockCostInput(e.target.value)}
+              className="min-h-[44px] w-20 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
+            />
+            <button
+              type="button"
+              data-testid="f04-save-stock-btn"
+              onClick={() => void handleSaveStock()}
+              className="min-h-[44px] rounded-xl bg-primary px-3.5 py-2 font-bold text-primaryInk"
             >
-              <div className="min-w-0">
-                <div className="font-bold text-ink">{item.name}</div>
-                <div className="tabular-nums text-inkMuted">
-                  {isTe ? "కావాల్సింది" : "Need"} {item.required} {item.unit} −{" "}
-                  {isTe ? "ఉన్నది" : "Have"} {item.stockOnHand} {item.unit}
+              {t.flows.f04.saveStockBtn}
+            </button>
+          </div>
+        )}
+
+        {authToken ? (
+          serverShoppingList && Array.isArray(serverShoppingList.items) && serverShoppingList.items.length > 0 ? (
+            <div className="space-y-2.5">
+              {serverShoppingList.items.map((item) => (
+                <div
+                  key={item.ingredient_name}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-ink">{item.ingredient_name}</div>
+                    <div className="tabular-nums text-inkMuted">
+                      {t.flows.f04.needLabel} {item.required_qty} {item.unit} −{" "}
+                      {t.flows.f04.haveLabel} {item.stock_on_hand} {item.unit}
+                    </div>
+                  </div>
+                  <div className="text-right tabular-nums">
+                    <div className="font-extrabold text-primary">
+                      {t.flows.f04.buyLabel} {item.to_buy_qty} {item.unit}
+                    </div>
+                    <div className="text-inkMuted">~₹{item.estimated_cost_inr}</div>
+                  </div>
                 </div>
-              </div>
-              <div className="text-right tabular-nums">
-                <div className="font-extrabold text-primary">
-                  {isTe ? "కొను" : "Buy"} {item.toBuy} {item.unit}
-                </div>
-                <div className="text-inkMuted">~₹{item.cost}</div>
+              ))}
+              <div className="text-right text-sm font-bold tabular-nums text-primary">
+                {t.flows.f04.shoppingTotalLabel}: ₹{serverShoppingList.total_estimated_cost_inr}
               </div>
             </div>
-          ))}
-        </div>
+          ) : (
+            <p className="text-sm text-inkMuted">{t.flows.f04.shoppingEmpty}</p>
+          )
+        ) : (
+          <div className="space-y-2.5">
+            {guestShoppingList.map((item) => (
+              <div
+                key={item.name}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="font-bold text-ink">{item.name}</div>
+                  <div className="tabular-nums text-inkMuted">
+                    {t.flows.f04.needLabel} {item.required} {item.unit} −{" "}
+                    {t.flows.f04.haveLabel} {item.stockOnHand} {item.unit}
+                  </div>
+                </div>
+                <div className="text-right tabular-nums">
+                  <div className="font-extrabold text-primary">
+                    {t.flows.f04.buyLabel} {item.toBuy} {item.unit}
+                  </div>
+                  <div className="text-inkMuted">~₹{item.cost}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* Tomorrow's 3 Steps */}
+      {/* 5. Tomorrow's 3 Steps (Dated Daily Actions & Plan Repair) */}
       <section
         data-testid="plan-repair-card"
         className="space-y-3 rounded-2xl border border-accent bg-surfaceRaised p-4"
@@ -791,56 +1186,47 @@ export function F04OperateShell({
           <button
             type="button"
             data-testid="trigger-cancel-plan-repair"
-            onClick={() => {
-              const next = !cancelledPostShop;
-              setCancelledPostShop(next);
-              setConfirmedUnits(next ? 6 : 10);
-              setStock((prev) =>
-                prev.map((row) => ({
-                  ...row,
-                  stockOnHand: Number((row.stockOnHand + (next ? 0.5 : -0.5)).toFixed(2)),
-                })),
-              );
-              if (authToken) {
-                void apiClient
-                  .triggerPlanRepair(
-                    {
-                      trigger_event: next
-                        ? "order_cancellation_post_shop"
-                        : "order_cancellation_pre_shop",
-                      context: {
-                        cancelled_orders: 4,
-                        loss_inr: "100.00",
-                        business_category: domainPack.business_category,
-                      },
-                    },
-                    authToken,
-                  )
-                  .catch(() => {});
-              }
-            }}
+            onClick={() => void handleTriggerPlanRepair()}
             className="min-h-[48px] rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accentInk"
           >
-            {cancelledPostShop
-              ? isTe
-                ? "సాధారణ ప్లాన్"
-                : "Back to Normal Plan"
-              : isTe
-                ? "4 ఆర్డర్లు రద్దయితే?"
-                : "If 4 Orders Cancel"}
+            {cancelledPostShop ? t.flows.f04.normalPlanBtn : t.flows.f04.cancelPlanBtn}
           </button>
         </div>
 
-        <ul className="space-y-2.5 text-sm">
-          {tomorrowActions.map((line) => (
-            <li
-              key={line}
-              className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 font-semibold text-ink"
-            >
-              {line}
-            </li>
-          ))}
-        </ul>
+        {authToken ? (
+          dailyActions.length > 0 ? (
+            <ul className="space-y-2.5 text-sm">
+              {dailyActions.map((item) => (
+                <li
+                  key={item.id}
+                  className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 font-semibold text-ink"
+                >
+                  <div className="text-xs font-bold text-inkMuted">{item.action_date}</div>
+                  <div>
+                    {item.rank}.{" "}
+                    {pickLocalized(language, {
+                      te: item.title_te,
+                      en: item.title_en,
+                    })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-inkMuted">{t.flows.f04.noDailyActions}</p>
+          )
+        ) : (
+          <ul className="space-y-2.5 text-sm">
+            {guestTomorrowActions.map((line) => (
+              <li
+                key={line}
+                className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 font-semibold text-ink"
+              >
+                {line}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

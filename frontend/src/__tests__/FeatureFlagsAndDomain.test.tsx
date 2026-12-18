@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
+import { apiClient, type BootstrapConfigResponse } from "../api/client";
 import { App } from "../App";
 import { getTranslations, LANGUAGE_META } from "../i18n";
 
@@ -88,13 +89,48 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(screen.queryByTestId("doc-sandbox-card")).not.toBeInTheDocument();
   });
 
-  it("renders gated /qa Inspector route with 1-click persona reset & Model Arena dropdowns", () => {
+  it("strictly gates /qa Inspector on bootstrap.qa_enabled === true", async () => {
+    const spy = vi.spyOn(apiClient, "getBootstrap").mockResolvedValueOnce({
+      app_env: "production",
+      qa_enabled: false,
+      slices: {},
+      domains_enabled: {},
+      domain_packs: [],
+      supported_languages: [],
+      arena_catalog: { asr: [], llm: [], tts: [], vlm: [] },
+      active_models: {},
+    } as unknown as BootstrapConfigResponse);
+
+    const { unmount } = render(<App initialPath="/qa" />);
+    expect(screen.queryByTestId("qa-inspector-view")).not.toBeInTheDocument();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    expect(screen.queryByTestId("qa-inspector-view")).not.toBeInTheDocument();
+    unmount();
+
+    vi.spyOn(apiClient, "getBootstrap").mockResolvedValueOnce({
+      app_env: "development",
+      qa_enabled: true,
+      slices: {
+        ENABLE_UDHAAR: true,
+        ENABLE_STOREFRONT: true,
+        ENABLE_DOC_OCR: true,
+        ENABLE_TEACH_BACK: true,
+        ENABLE_OFFLINE_SYNC: true,
+      },
+      domains_enabled: {},
+      domain_packs: [],
+      supported_languages: [],
+      arena_catalog: { asr: [], llm: [], tts: [], vlm: [] },
+      active_models: {},
+    } as unknown as BootstrapConfigResponse);
+
     render(<App initialPath="/qa" />);
-    expect(screen.getByTestId("qa-inspector-view")).toBeInTheDocument();
+    expect(await screen.findByTestId("qa-inspector-view")).toBeInTheDocument();
     expect(screen.getByTestId("qa-reset-lakshmi")).toBeInTheDocument();
     expect(screen.getByTestId("qa-reset-anitha")).toBeInTheDocument();
     expect(screen.getByTestId("qa-reset-ramesh")).toBeInTheDocument();
     expect(screen.getByTestId("qa-select-asrModel")).toBeInTheDocument();
     expect(screen.getByTestId("qa-copy-bug-report")).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 });

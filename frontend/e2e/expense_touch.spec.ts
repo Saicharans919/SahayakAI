@@ -140,6 +140,12 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
       if (path === "/v1/ops/udhaar") {
         return route.fulfill({ status: 200, json: { entries: [], total_owed_to_me_inr: "0.00" } });
       }
+      if (path === "/v1/ops/shopping-list") {
+        return route.fulfill({
+          status: 200,
+          json: { confirmed_meals: 0, total_estimated_cost_inr: "0.00", items: [] },
+        });
+      }
       if (path === "/v1/compiler/draft") {
         return route.fulfill({
           status: 200,

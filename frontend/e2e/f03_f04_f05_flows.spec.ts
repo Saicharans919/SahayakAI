@@ -9,6 +9,7 @@ for (const width of [320, 375] as const) {
 
     await page.setViewportSize({ width, height: 812 });
     await page.goto("/");
+    await page.getByTestId("start-select-te").click();
 
     // --- F03 Protect Money ---
     await page.getByTestId("simple-card-f03").locator("button").first().click();
@@ -21,19 +22,19 @@ for (const width of [320, 375] as const) {
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(1);
 
-    // --- F04 Operate & Repair ---
+    // --- F04 Operate & Repair (unified EntryEditor path) ---
     await page.getByTestId("back-home-btn").click();
     await page.getByTestId("simple-card-f04").locator("button").first().click();
     await expect(page.getByTestId("f04-flow")).toBeVisible();
     await page.getByTestId("compiler-parse-voice").click();
     await expect(page.getByTestId("compiler-ambiguity-box")).toBeVisible();
     await page.getByTestId("compiler-clarify-confirm").click();
-    await page.getByTestId("compiler-commit-btn").click();
-    await expect(page.getByTestId("compiler-committed-receipt")).toBeVisible();
+    await expect(page.getByTestId("entry-editor")).toBeVisible();
     await page.getByTestId("compiler-save-offline").click();
     await expect(page.getByTestId("offline-draft-saved-banner")).toBeVisible();
     await page.getByTestId("toggle-storefront-preview").click();
     await expect(page.getByTestId("public-storefront-card")).toBeVisible();
+    await expect(page.getByTestId("storefront-owner-confirm")).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(1);

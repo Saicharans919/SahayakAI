@@ -8,12 +8,14 @@ import {
   MicOff,
   Shield,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { apiClient, type DomainPackConfig } from "../../api/client";
+import { ApiError, apiClient, type DomainPackConfig } from "../../api/client";
+import { useSession } from "../../app/SessionProvider";
 import { ListenPill } from "../../components/ListenPill";
-import type { Language, TranslationBundle } from "../../i18n";
+import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
 import { speakText } from "../../i18n/audioHelper";
+import { interpolate } from "../../i18n/localize";
 
 export interface FounderOnboardingState {
   businessCategory: DomainPackConfig["business_category"];
@@ -47,23 +49,13 @@ interface F01UnderstandProps {
 
 const HOUR_CHOICES = [2, 3, 4, 5, 6, 8] as const;
 
-const CONSENT_ITEMS = [
-  {
-    key: "voice_transcription",
-    te: "వాయిస్ రికార్డింగ్ అనుమతి",
-    en: "Allow voice notes",
-  },
-  {
-    key: "business_analytics",
-    te: "లాభం & ఖర్చు లెక్కలు సేవ్ చేయి",
-    en: "Save profit & expense numbers",
-  },
-  {
-    key: "referral_sharing",
-    te: "స్థానిక మెంటార్/SHG తో సమాచారం పంచుకో",
-    en: "Share summary with local mentor / SHG",
-  },
-] as const;
+type ConsentPurposeKey =
+  | "voice_transcription"
+  | "business_analytics"
+  | "referral_sharing"
+  | "document_processing";
+
+type SaveStepState = "idle" | "saving" | "saved" | "error" | "protected";
 
 export function F01UnderstandShell({
   t,
@@ -80,37 +72,89 @@ export function F01UnderstandShell({
   onOpenExpenseSafety,
   onCaptionUpdate,
 }: F01UnderstandProps) {
-  const [consents, setConsents] = useState<Record<string, boolean>>({
+  const session = useSession();
+
+  const [consents, setConsents] = useState<Record<ConsentPurposeKey, boolean>>({
     voice_transcription: true,
     business_analytics: true,
     referral_sharing: false,
+    document_processing: false,
   });
   const [asrOutageMode, setAsrOutageMode] = useState(false);
   const [reserveTestTriggered, setReserveTestTriggered] = useState(false);
   const [pinSaved, setPinSaved] = useState(false);
   const [syncNotice, setSyncNotice] = useState("");
+  const [profileSaveState, setProfileSaveState] = useState<SaveStepState>("idle");
+  const [reserveSaveState, setReserveSaveState] = useState<SaveStepState>("idle");
+  const [previewLimitInr, setPreviewLimitInr] = useState<number | null>(null);
+  const [previewVerified, setPreviewVerified] = useState(false);
+  const previewSeqRef = useRef(0);
 
-  const isTe = language === "te";
+  const visibleDomainPacks = domainPacks.filter(
+    (pack) => session.bootstrap?.domains_enabled?.[pack.business_category] !== false,
+  );
+
+  const displayBusinessLimit =
+    previewVerified && previewLimitInr !== null ? previewLimitInr : onboarding.businessLimitInr;
+
   const formatMoney = (val: number) => (hideAmounts ? "₹ ••••" : `₹${val.toLocaleString("en-IN")}`);
 
+  const consentItems: ReadonlyArray<{ key: ConsentPurposeKey; label: string }> = [
+    { key: "voice_transcription", label: t.preferences.consentVoice },
+    { key: "business_analytics", label: t.preferences.consentAnalytics },
+    { key: "referral_sharing", label: t.preferences.consentReferral },
+    { key: "document_processing", label: t.preferences.consentDocuments },
+  ];
+
+  // Hydrate consents when authenticated
   useEffect(() => {
     if (!authToken) return;
+    let active = true;
     void apiClient
       .listConsents(authToken)
       .then((res) => {
-        const next: Record<string, boolean> = { ...consents };
+        if (!active) return;
+        const next: Record<ConsentPurposeKey, boolean> = {
+          voice_transcription: true,
+          business_analytics: true,
+          referral_sharing: false,
+          document_processing: false,
+        };
         const seen = new Set<string>();
         for (const row of res.consents) {
-          if (!seen.has(row.purpose)) {
+          if (!seen.has(row.purpose) && row.purpose in next) {
             seen.add(row.purpose);
-            next[row.purpose] = row.status === "granted";
+            next[row.purpose as ConsentPurposeKey] = row.status === "granted";
           }
         }
         setConsents(next);
       })
       .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      active = false;
+    };
   }, [authToken]);
+
+  // Live POST /v1/context/capital-firewall/preview before saving
+  useEffect(() => {
+    const seq = ++previewSeqRef.current;
+    setPreviewVerified(false);
+    void apiClient
+      .previewCapitalFirewall({
+        total_savings_inr: String(onboarding.totalSavingsInr),
+        household_reserve_inr: String(onboarding.householdReserveInr),
+      })
+      .then((res) => {
+        if (seq !== previewSeqRef.current) return;
+        setPreviewLimitInr(Number(res.business_limit_inr));
+        setPreviewVerified(true);
+      })
+      .catch(() => {
+        if (seq !== previewSeqRef.current) return;
+        setPreviewVerified(false);
+        setPreviewLimitInr(null);
+      });
+  }, [onboarding.totalSavingsInr, onboarding.householdReserveInr]);
 
   function toggleChip(list: string[], item: string): string[] {
     return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
@@ -120,6 +164,8 @@ export function F01UnderstandShell({
     const safeSavings = Math.max(0, totalSavingsInr);
     const safeReserve = Math.max(0, Math.min(householdReserveInr, safeSavings));
     const businessLimitInr = Math.max(0, safeSavings - safeReserve);
+    setReserveSaveState("idle");
+    setSyncNotice("");
     onUpdateOnboarding({
       ...onboarding,
       totalSavingsInr: safeSavings,
@@ -128,41 +174,91 @@ export function F01UnderstandShell({
     });
   }
 
-  async function handleConfirmContextLive() {
-    onUpdateOnboarding({ ...onboarding, confirmed: true });
-    const msg = isTe
-      ? `మీ వివరాలు సేవ్ అయ్యాయి. వ్యాపార బడ్జెట్ ₹${onboarding.businessLimitInr}.`
-      : `Details saved. Safe business budget: ₹${onboarding.businessLimitInr}.`;
-    onCaptionUpdate(msg);
-    speakText(msg, { language, silentMode });
-
-    if (authToken) {
-      try {
-        await apiClient.saveBusinessProfile(
-          {
-            business_category: onboarding.businessCategory,
-            entry_mode: onboarding.entryMode,
-            offering_name: onboarding.offeringName,
-            unit_label: onboarding.unitLabel,
-            daily_hours: String(onboarding.dailyHours),
-            skills: onboarding.skills,
-            equipment: onboarding.equipment,
-            status: "confirmed",
-            provenance: "founder_onboarding",
-          },
-          authToken,
-        );
-        await apiClient.saveCapitalFirewall(
-          {
-            total_savings_inr: String(onboarding.totalSavingsInr),
-            household_reserve_inr: String(onboarding.householdReserveInr),
-          },
-          authToken,
-        );
-        setSyncNotice(isTe ? "మీ వివరాలు సురక్షితంగా సేవ్ అయ్యాయి ✓" : "Saved safely ✓");
-      } catch (err) {
-        setSyncNotice(err instanceof Error ? err.message : "Saved on this phone");
+  async function saveProfileOnly(): Promise<SaveStepState> {
+    if (!authToken) return "saved";
+    setProfileSaveState("saving");
+    try {
+      await apiClient.saveBusinessProfile(
+        {
+          business_category: onboarding.businessCategory,
+          entry_mode: onboarding.entryMode,
+          offering_name: onboarding.offeringName,
+          unit_label: onboarding.unitLabel,
+          daily_hours: String(onboarding.dailyHours),
+          skills: onboarding.skills,
+          equipment: onboarding.equipment,
+          status: "confirmed",
+          provenance: "founder_onboarding",
+        },
+        authToken,
+      );
+      setProfileSaveState("saved");
+      return "saved";
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 409 || err.code === "CONFIRMED_FACT_PROTECTED")) {
+        setProfileSaveState("protected");
+        return "protected";
       }
+      setProfileSaveState("error");
+      return "error";
+    }
+  }
+
+  async function saveReserveOnly(): Promise<SaveStepState> {
+    if (!authToken) return "saved";
+    setReserveSaveState("saving");
+    try {
+      const saved = await apiClient.saveCapitalFirewall(
+        {
+          total_savings_inr: String(onboarding.totalSavingsInr),
+          household_reserve_inr: String(onboarding.householdReserveInr),
+        },
+        authToken,
+      );
+      setPreviewLimitInr(Number(saved.business_limit_inr));
+      setPreviewVerified(true);
+      await session.refreshCapitalFirewall();
+      setReserveSaveState("saved");
+      return "saved";
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 409 || err.code === "CONFIRMED_FACT_PROTECTED")) {
+        setReserveSaveState("protected");
+        return "protected";
+      }
+      setReserveSaveState("error");
+      return "error";
+    }
+  }
+
+  async function handleConfirmContextLive() {
+    setSyncNotice("");
+    const limitForVoice = displayBusinessLimit;
+    const msg = interpolate(t.flows.f01.savedVoice, { amount: limitForVoice });
+
+    if (!authToken) {
+      onUpdateOnboarding({ ...onboarding, businessLimitInr: limitForVoice, confirmed: true });
+      onCaptionUpdate(msg);
+      speakText(msg, { language, silentMode });
+      setSyncNotice(t.flows.f01.savedLocalOnly);
+      return;
+    }
+
+    const profileRes = await saveProfileOnly();
+    const reserveRes = await saveReserveOnly();
+
+    if (profileRes === "saved" && reserveRes === "saved") {
+      onUpdateOnboarding({ ...onboarding, businessLimitInr: limitForVoice, confirmed: true });
+      onCaptionUpdate(msg);
+      speakText(msg, { language, silentMode });
+      setSyncNotice(t.flows.f01.savedSafely);
+    } else if (profileRes === "protected" || reserveRes === "protected") {
+      setSyncNotice(t.flows.f01.a20ProtectedAlert);
+    } else if (profileRes === "saved" && reserveRes !== "saved") {
+      setSyncNotice(t.flows.f01.partialProfileOnly);
+    } else if (profileRes !== "saved" && reserveRes === "saved") {
+      setSyncNotice(t.flows.f01.partialReserveOnly);
+    } else {
+      setSyncNotice(t.flows.f01.saveFailed);
     }
   }
 
@@ -173,7 +269,7 @@ export function F01UnderstandShell({
       try {
         await apiClient.transcribeSpeech({
           audio_text_stub: activePack.sample_voice_utterance,
-          language_hint: "te-IN",
+          language_hint: toBcp47Language(language),
           simulate_outage: true,
         });
       } catch {
@@ -182,10 +278,7 @@ export function F01UnderstandShell({
     }
   }
 
-  async function handleConsentToggle(
-    purpose: "voice_transcription" | "business_analytics" | "referral_sharing",
-    checked: boolean,
-  ) {
+  async function handleConsentToggle(purpose: ConsentPurposeKey, checked: boolean) {
     setConsents((prev) => ({ ...prev, [purpose]: checked }));
     if (authToken) {
       try {
@@ -193,21 +286,25 @@ export function F01UnderstandShell({
           { purpose, action: checked ? "grant" : "withdraw", policy_version: "2025-11-13" },
           authToken,
         );
+        await session.refreshConsents();
       } catch {
-        // Ignore offline errors
+        setConsents((prev) => ({ ...prev, [purpose]: !checked }));
       }
     }
   }
 
   async function handleSetPin() {
-    setPinSaved(true);
     if (authToken) {
       try {
         await apiClient.setPin("2468", authToken);
-        setSyncNotice(isTe ? "4-అంకెల PIN సేవ్ అయింది ✓" : "4-digit PIN saved ✓");
+        setPinSaved(true);
+        session.setHasPin(true);
+        setSyncNotice(t.flows.f01.pinSavedNotice);
       } catch {
-        // Keep local indicator
+        setSyncNotice(t.flows.f01.pinErrorNotice);
       }
+    } else {
+      setPinSaved(true);
     }
   }
 
@@ -216,9 +313,16 @@ export function F01UnderstandShell({
       ? Math.round((onboarding.householdReserveInr / onboarding.totalSavingsInr) * 100)
       : 0;
 
-  const firewallVoiceText = isTe
-    ? `మీ మొత్తం పొదుపు ${onboarding.totalSavingsInr} రూపాయలు. ఇంటి పొదుపు ${onboarding.householdReserveInr} రూపాయలు సురక్షితం. వ్యాపార బడ్జెట్ ${onboarding.businessLimitInr} రూపాయలు.`
-    : `Total savings ₹${onboarding.totalSavingsInr}, home savings ₹${onboarding.householdReserveInr} safe, business budget ₹${onboarding.businessLimitInr}.`;
+  const firewallVoiceText = interpolate(t.flows.f01.firewallVoice, {
+    savings: onboarding.totalSavingsInr,
+    reserve: onboarding.householdReserveInr,
+    limit: displayBusinessLimit,
+  });
+
+  const hasPartialFailure =
+    (profileSaveState === "saved" && reserveSaveState === "error") ||
+    (profileSaveState === "error" && reserveSaveState === "saved");
+  const hasA20Protected = profileSaveState === "protected" || reserveSaveState === "protected";
 
   return (
     <div className="space-y-4" data-testid="f01-flow">
@@ -274,8 +378,8 @@ export function F01UnderstandShell({
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Business categories">
-          {domainPacks.map((pack) => {
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t.a11y.businessCategories}>
+          {visibleDomainPacks.map((pack) => {
             const selected = onboarding.businessCategory === pack.business_category;
             const label =
               pack.display_names[language] ?? pack.display_names.en ?? pack.business_category;
@@ -304,11 +408,7 @@ export function F01UnderstandShell({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-ink">{t.cards.f01.title}</h2>
-            <p className="text-base text-inkMuted">
-              {isTe
-                ? "టైప్ చేయకుండా ట్యాప్ చేసి మీ వివరాలను ఎంచుకోండి."
-                : "Tap your choices below — no typing needed."}
-            </p>
+            <p className="text-base text-inkMuted">{t.flows.f01.tapHint}</p>
           </div>
           <ListenPill
             text={firewallVoiceText}
@@ -323,9 +423,7 @@ export function F01UnderstandShell({
 
         {/* Skills */}
         <div className="space-y-2">
-          <p className="text-sm font-bold text-inkMuted">
-            {isTe ? "మీ పని నైపుణ్యాలు" : "Your Skills"}
-          </p>
+          <p className="text-sm font-bold text-inkMuted">{t.flows.f01.skillsLabel}</p>
           <div className="flex flex-wrap gap-2">
             {activePack.skill_chips.map((opt) => {
               const id = opt.id ?? "";
@@ -358,9 +456,7 @@ export function F01UnderstandShell({
 
         {/* Daily Hours */}
         <div className="space-y-2">
-          <p className="text-sm font-bold text-inkMuted">
-            {isTe ? "రోజుకు పని చేసే గంటలు" : "Hours Available Each Day"}
-          </p>
+          <p className="text-sm font-bold text-inkMuted">{t.flows.f01.dailyHoursLabel}</p>
           <div className="flex flex-wrap gap-2">
             {HOUR_CHOICES.map((hrs) => (
               <button
@@ -375,7 +471,7 @@ export function F01UnderstandShell({
                     : "border-borderSubtle bg-surfaceSubtle text-ink"
                 }`}
               >
-                {hrs} {isTe ? "గం" : "hr"}
+                {hrs} {t.flows.f01.hourUnit}
               </button>
             ))}
           </div>
@@ -383,9 +479,7 @@ export function F01UnderstandShell({
 
         {/* Equipment */}
         <div className="space-y-2">
-          <p className="text-sm font-bold text-inkMuted">
-            {isTe ? "మీ దగ్గర ఉన్న సాధనాలు" : "Tools You Have"}
-          </p>
+          <p className="text-sm font-bold text-inkMuted">{t.flows.f01.toolsLabel}</p>
           <div className="flex flex-wrap gap-2">
             {activePack.equipment_chips.map((eq) => {
               const id = eq.id ?? "";
@@ -439,17 +533,13 @@ export function F01UnderstandShell({
           />
         </div>
 
-        <p className="text-base text-inkMuted">
-          {isTe
-            ? "ముందు ఇంటి ఖర్చులకు డబ్బు పక్కన పెట్టండి. మిగిలినది మాత్రమే వ్యాపారానికి వాడండి."
-            : "Set aside home savings first. Use only the extra money for business."}
-        </p>
+        <p className="text-base text-inkMuted">{t.flows.f01.firewallHint}</p>
 
         <div className="space-y-3">
           <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-inkMuted">
-                {isTe ? "మొత్తం పొదుపు" : "Total Savings"}
+                {t.flows.f01.totalSavingsLabel}
               </span>
               <span
                 data-testid="fw-savings"
@@ -490,7 +580,7 @@ export function F01UnderstandShell({
           <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold text-inkMuted">
-                {isTe ? "ఇంటి పొదుపు (సురక్షితం)" : "Home Savings (Safe)"}
+                {t.flows.f01.homeSavingsSafeLabel}
               </span>
               <span
                 data-testid="fw-reserve"
@@ -529,18 +619,28 @@ export function F01UnderstandShell({
           </div>
 
           <div className="rounded-xl border-2 border-primary bg-primarySoft p-4">
-            <div className="text-sm font-bold text-primary">
-              {isTe ? "వ్యాపార బడ్జెట్" : "Safe Business Budget"}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-primary">
+                {t.flows.f01.businessBudgetLabel}
+              </div>
+              {previewVerified && (
+                <span
+                  data-testid="f01-preview-verified"
+                  className="rounded-full bg-surfaceRaised px-2.5 py-0.5 text-xs font-bold text-primary"
+                >
+                  {t.flows.f01.previewVerified}
+                </span>
+              )}
             </div>
             <div
               data-testid="fw-business-limit"
               data-amount="true"
               className="mt-1 text-3xl font-extrabold tabular-nums text-primary"
             >
-              {formatMoney(onboarding.businessLimitInr)}
+              {formatMoney(displayBusinessLimit)}
             </div>
-            <div className="mt-1 text-sm font-medium text-inkMuted tabular-nums">
-              {reservePercent}% {isTe ? "ఇంటికి సురక్షితం" : "kept safe for home"}
+            <div className="mt-1 text-sm font-medium tabular-nums text-inkMuted">
+              {interpolate(t.flows.f01.reservePercentNote, { percent: reservePercent })}
             </div>
           </div>
         </div>
@@ -549,8 +649,9 @@ export function F01UnderstandShell({
           <button
             type="button"
             data-testid="confirm-onboarding-btn"
+            disabled={profileSaveState === "saving" || reserveSaveState === "saving"}
             onClick={() => void handleConfirmContextLive()}
-            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-base font-bold text-primaryInk hover:bg-primaryHover"
+            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-base font-bold text-primaryInk hover:bg-primaryHover disabled:opacity-50"
           >
             <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>
@@ -568,11 +669,65 @@ export function F01UnderstandShell({
             className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-accent bg-practiceBg px-4 py-3 text-sm font-bold text-practiceInk"
           >
             <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{isTe ? "₹4,500 ఖర్చు హెచ్చరిక చూడండి" : "Check ₹4,500 Budget Alert"}</span>
+            <span>{t.flows.f01.reserveAlertBtn}</span>
           </button>
         </div>
 
-        {syncNotice && (
+        {hasA20Protected && (
+          <div
+            role="alert"
+            data-testid="f01-a20-protected-alert"
+            className="space-y-2 rounded-xl border-2 border-danger bg-dangerSoft p-3.5 text-sm font-bold text-dangerInk"
+          >
+            <p>{t.flows.f01.a20ProtectedAlert}</p>
+            <button
+              type="button"
+              data-testid="f01-retry-profile-btn"
+              onClick={() => void saveProfileOnly()}
+              className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+            >
+              {t.flows.f01.retryConfirmedBtn}
+            </button>
+          </div>
+        )}
+
+        {hasPartialFailure && (
+          <div
+            role="alert"
+            data-testid="f01-partial-error"
+            className="space-y-2 rounded-xl border-2 border-accent bg-practiceBg p-3.5 text-sm font-bold text-practiceInk"
+          >
+            <p>
+              {profileSaveState === "error"
+                ? t.flows.f01.partialReserveOnly
+                : t.flows.f01.partialProfileOnly}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {profileSaveState === "error" && (
+                <button
+                  type="button"
+                  data-testid="f01-retry-profile-btn"
+                  onClick={() => void saveProfileOnly()}
+                  className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+                >
+                  {t.flows.f01.retryProfileBtn}
+                </button>
+              )}
+              {reserveSaveState === "error" && (
+                <button
+                  type="button"
+                  data-testid="f01-retry-reserve-btn"
+                  onClick={() => void saveReserveOnly()}
+                  className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+                >
+                  {t.flows.f01.retryReserveBtn}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {syncNotice && !hasA20Protected && !hasPartialFailure && (
           <div role="status" data-testid="f01-sync-notice" className="text-sm font-bold text-primary">
             {syncNotice}
           </div>
@@ -584,9 +739,7 @@ export function F01UnderstandShell({
             data-testid="a02-nonblocking-notice"
             className="rounded-xl border border-accent bg-practiceBg p-3.5 text-sm font-semibold text-practiceInk"
           >
-            {isTe
-              ? `గమనిక: ₹4,500 మీ ₹${onboarding.businessLimitInr} వ్యాపార బడ్జెట్ కంటే ఎక్కువ. అయినా నిజమైన ఖర్చు అయితే మీరు సేవ్ చేయవచ్చు.`
-              : `Note: ₹4,500 is above your ₹${onboarding.businessLimitInr} business budget. We alert you, never block real expenses.`}
+            {interpolate(t.flows.f01.reserveAlertNote, { limit: displayBusinessLimit })}
           </div>
         )}
       </section>
@@ -609,17 +762,13 @@ export function F01UnderstandShell({
           onClick={onStartPractice100}
           className="min-h-[52px] w-full rounded-2xl bg-accent px-4 py-3.5 text-base font-bold text-accentInk"
         >
-          {isTe ? "₹100 అభ్యాస ఎంట్రీ ప్రయత్నించండి" : "Try ₹100 Practice Entry"}
+          {t.flows.f01.practice100Btn}
         </button>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <MicOff className="h-5 w-5 shrink-0 text-inkMuted" aria-hidden="true" />
-            <span className="text-sm font-semibold text-ink">
-              {isTe
-                ? "వాయిస్ పని చేయకపోతే కీప్యాడ్ వాడండి"
-                : "If voice doesn't work, use the keypad"}
-            </span>
+            <span className="text-sm font-semibold text-ink">{t.flows.f01.keypadFallbackLabel}</span>
           </div>
           <button
             type="button"
@@ -627,13 +776,7 @@ export function F01UnderstandShell({
             onClick={() => void handleToggleAsrOutage()}
             className="min-h-[44px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
           >
-            {asrOutageMode
-              ? isTe
-                ? "వాయిస్ ఆన్"
-                : "Use Voice"
-              : isTe
-                ? "కీప్యాడ్ మోడ్"
-                : "Try Keypad Mode"}
+            {asrOutageMode ? t.flows.f01.useVoiceBtn : t.flows.f01.tryKeypadBtn}
           </button>
         </div>
 
@@ -643,17 +786,13 @@ export function F01UnderstandShell({
             data-testid="asr-outage-keypad-banner"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-primarySoft p-3.5 text-sm font-semibold text-ink"
           >
-            <span>
-              {isTe
-                ? "వాయిస్ తాత్కాలికంగా అందుబాటులో లేదు — కీప్యాడ్‌తో సులభంగా కొనసాగండి."
-                : "Voice is offline right now — continue easily using the number keypad."}
-            </span>
+            <span>{t.flows.f01.asrOutageBanner}</span>
             <button
               type="button"
               onClick={() => onOpenExpenseSafety("1500")}
               className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
             >
-              {isTe ? "కీప్యాడ్ తెరువు" : "Open Keypad"}
+              {t.flows.f01.openKeypadBtn}
             </button>
           </div>
         )}
@@ -667,23 +806,20 @@ export function F01UnderstandShell({
           </span>
           <h3 className="text-base font-bold text-ink">{t.flows.f01.consentsHeading}</h3>
         </div>
-        <p className="text-sm text-inkMuted">
-          {isTe
-            ? "మీరు ఎప్పుడైనా ఈ అనుమతులను ఆన్ లేదా ఆఫ్ చేయవచ్చు."
-            : "Turn these permissions on or off anytime you wish."}
-        </p>
+        <p className="text-sm text-inkMuted">{t.flows.f01.consentsHint}</p>
 
         <div className="space-y-2.5">
-          {CONSENT_ITEMS.map((item) => (
+          {consentItems.map((item) => (
             <div
               key={item.key}
               className="flex items-center justify-between gap-3 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3"
             >
               <label htmlFor={`consent-${item.key}`} className="text-sm font-semibold text-ink">
-                {isTe ? item.te : item.en}
+                {item.label}
               </label>
               <Switch.Root
                 id={`consent-${item.key}`}
+                data-testid={`f01-consent-${item.key}`}
                 checked={Boolean(consents[item.key])}
                 onCheckedChange={(checked) => void handleConsentToggle(item.key, checked)}
                 className="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border border-borderSubtle bg-surfaceRaised data-[state=checked]:bg-primary"
@@ -700,13 +836,7 @@ export function F01UnderstandShell({
           onClick={() => void handleSetPin()}
           className="min-h-[52px] w-full rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-bold text-primary"
         >
-          {pinSaved
-            ? isTe
-              ? "4-అంకెల ఫోన్ PIN సిద్ధంగా ఉంది ✓"
-              : "4-Digit Phone PIN Active ✓"
-            : isTe
-              ? "4-అంకెల ఫోన్ PIN సెట్ చేయండి"
-              : "Set 4-Digit Phone PIN"}
+          {pinSaved ? t.flows.f01.pinActiveBtn : t.flows.f01.pinSetBtn}
         </button>
       </section>
     </div>

@@ -10,6 +10,42 @@ import {
   type QaPersonaResetResponse,
 } from "../../api/client";
 
+const FORBIDDEN_TRACE_KEYS = new Set([
+  "transcript",
+  "note",
+  "items",
+  "filename",
+  "counterparty_label",
+  "customer_name",
+  "display_name",
+  "ocr_text",
+  "drafts",
+  "phone",
+  "password",
+  "access_token",
+  "pin",
+  "household_reserve_inr",
+  "total_savings_inr",
+]);
+
+export function scrubTracePayload(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubTracePayload(item));
+  }
+  if (value && typeof value === "object") {
+    const clean: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (FORBIDDEN_TRACE_KEYS.has(key.toLowerCase())) {
+        clean[key] = "[REDACTED]";
+      } else {
+        clean[key] = scrubTracePayload(val);
+      }
+    }
+    return clean;
+  }
+  return value;
+}
+
 interface QaInspectorProps {
   bootstrap: BootstrapConfigResponse | null;
   activeCategory: string;
@@ -36,7 +72,7 @@ export function QaInspectorShell({
   async function refreshTraces() {
     try {
       const items = await apiClient.getQaTraces(25);
-      setTraces(items);
+      setTraces(items.map((item) => scrubTracePayload(item) as Record<string, unknown>));
     } catch {
       setTraces([]);
     }
@@ -81,7 +117,7 @@ export function QaInspectorShell({
       arena_models: arena,
       slices: bootstrap?.slices ?? {},
       domains_enabled: bootstrap?.domains_enabled ?? {},
-      recent_traces: traces.slice(0, 10),
+      recent_traces: traces.slice(0, 10).map((tr) => scrubTracePayload(tr)),
     };
     const jsonText = JSON.stringify(report, null, 2);
     if (navigator.clipboard) {
@@ -107,7 +143,7 @@ export function QaInspectorShell({
             <h2 className="text-lg font-extrabold text-ink">/qa Inspector & Model Arena</h2>
             <p className="text-xs text-inkMuted">
               Gated to non-production (`APP_ENV={bootstrap?.app_env ?? "development"}`). Runtime
-              model headers, 1-click persona reset, and raw trace inspection.
+              model headers, 1-click persona reset, and PII-redacted trace inspection.
             </p>
           </div>
         </div>
@@ -228,11 +264,11 @@ export function QaInspectorShell({
         </section>
       )}
 
-      {/* 4. Raw Pipeline Trace Viewer */}
+      {/* 4. PII-Redacted Pipeline Trace Viewer */}
       <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-extrabold text-ink">
-            Raw Pipeline Trace Viewer ({traces.length})
+            Pipeline Trace Viewer ({traces.length})
           </h3>
           <div className="flex gap-2">
             <button
@@ -270,7 +306,7 @@ export function QaInspectorShell({
                 data-testid="qa-trace-item"
                 className="overflow-x-auto rounded-xl border border-borderSubtle bg-surface p-2.5 text-[11px] text-ink"
               >
-                {JSON.stringify(tr, null, 2)}
+                {JSON.stringify(scrubTracePayload(tr), null, 2)}
               </pre>
             ))}
           </div>

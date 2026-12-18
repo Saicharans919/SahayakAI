@@ -1,62 +1,109 @@
-import { ClipboardCopy, Globe, Store } from "lucide-react";
+import { CheckCircle2, ClipboardCopy, Globe, Store } from "lucide-react";
 import { useState } from "react";
 
 import { apiClient, type DomainPackConfig, type StorefrontPublicResponse } from "../../api/client";
-import type { Language } from "../../i18n";
+import { getTranslations, type Language, type TranslationBundle } from "../../i18n";
+import { interpolate, pickLocalized } from "../../i18n/localize";
 
 interface StorefrontProps {
+  t?: TranslationBundle;
   language?: Language;
   authToken?: string | null;
   domainPack: DomainPackConfig;
   founderName?: string;
 }
 
-const CARD_TITLES: Record<string, string> = {
-  menu: "Shareable Menu Card",
-  rate_card: "Shareable Rate Card",
-  catalogue: "Shareable Price List",
-  batch_card: "Shareable Batch Card",
-};
+const PRIVATE_KEYS = new Set([
+  "household_reserve_inr",
+  "total_savings_inr",
+  "phone",
+  "password",
+  "pin",
+]);
+
+function hasPrivateField(obj: unknown): boolean {
+  if (!obj || typeof obj !== "object") return false;
+  if (Array.isArray(obj)) return obj.some(hasPrivateField);
+  for (const [key, val] of Object.entries(obj)) {
+    if (PRIVATE_KEYS.has(key)) return true;
+    if (hasPrivateField(val)) return true;
+  }
+  return false;
+}
 
 export function PublicStorefrontShell({
+  t: providedT,
   language = "te",
   authToken = null,
   domainPack,
-  founderName = "Lakshmi",
+  founderName = "",
 }: StorefrontProps) {
-  const isTe = language === "te";
+  const t = providedT ?? getTranslations(language);
   const isFood = domainPack.business_category === "food";
   const basePrice = Number(domainPack.default_economics.selling_price_per_unit_inr || 100);
-  const offeringEn = domainPack.default_offering_name.en ?? "Standard Offer";
+  const offeringEn = domainPack.default_offering_name.en ?? "";
   const offeringTe = domainPack.default_offering_name.te ?? offeringEn;
+  const offeringDisplay =
+    domainPack.default_offering_name[language] ?? offeringEn;
+  const displayName = founderName || t.appTitle;
+  const unitDisplay = domainPack.unit_labels[language] ?? domainPack.unit_label;
 
   const [slug, setSlug] = useState(
-    `${founderName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sahayak"}-${domainPack.business_category}`,
+    `${displayName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sahayak"}-${domainPack.business_category}`,
   );
+  const [ownerConfirmed, setOwnerConfirmed] = useState(false);
   const [published, setPublished] = useState<StorefrontPublicResponse | null>(null);
+  const [verifiedPublic, setVerifiedPublic] = useState<StorefrontPublicResponse | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const items = published?.items ?? [
-    { name_te: offeringTe, name_en: offeringEn, price_inr: String(basePrice) },
-    {
-      name_te: `${offeringTe} (ప్యాక్)`,
-      name_en: `${offeringEn} (Combo)`,
-      price_inr: String(Math.round(basePrice * 1.5)),
-    },
-  ];
+  const items = verifiedPublic?.items ??
+    published?.items ?? [
+      { name_te: offeringTe, name_en: offeringEn, price_inr: String(basePrice) },
+      {
+        name_te: interpolate(t.storefront.comboLabel, { offering: offeringTe }),
+        name_en: interpolate(t.storefront.comboLabel, { offering: offeringEn }),
+        price_inr: String(Math.round(basePrice * 1.5)),
+      },
+    ];
 
-  const cardLabel = CARD_TITLES[domainPack.offer_card_type] ?? "Shareable Offer Card";
+  const cardLabel =
+    domainPack.offer_card_type === "menu"
+      ? t.storefront.cardMenu
+      : domainPack.offer_card_type === "rate_card"
+        ? t.storefront.cardRate
+        : domainPack.offer_card_type === "catalogue"
+          ? t.storefront.cardCatalogue
+          : domainPack.offer_card_type === "batch_card"
+            ? t.storefront.cardBatch
+            : t.storefront.cardDefault;
+
   const titleDisplay =
+    verifiedPublic?.kitchen_title_te ??
     published?.kitchen_title_te ??
-    `${founderName} · ${domainPack.display_names[language] ?? domainPack.display_names.en}`;
-  const shareMessage = `${titleDisplay} — ${offeringEn} ₹${basePrice}/${domainPack.unit_label}. Book before 8 PM on WhatsApp.`;
+    `${displayName} · ${domainPack.display_names[language] ?? domainPack.display_names.en}`;
+
+  const shareMessage = interpolate(t.storefront.shareMessage, {
+    title: titleDisplay,
+    offering: offeringDisplay,
+    price: basePrice,
+    unit: unitDisplay,
+  });
 
   async function handlePublishLive() {
+    setErrorMsg("");
+    setStatusMsg("");
     if (!authToken) {
-      setStatusMsg(isTe ? "లైవ్ లింక్ కోసం ముందు సైన్ ఇన్ చేయండి." : "Sign in first to share a live link.");
+      setErrorMsg(t.storefront.signInFirst);
       return;
     }
+    if (!ownerConfirmed) {
+      setErrorMsg(t.storefront.confirmFirst);
+      return;
+    }
+    setPublishing(true);
     try {
       const resp = await apiClient.publishStorefront(
         {
@@ -70,19 +117,26 @@ export function PublicStorefrontShell({
             name_en: i.name_en,
             price_inr: String(i.price_inr),
           })),
-          preorder_cutoff_te: isFood
-            ? "రాత్రి 8 గంటల లోపు ఆర్డర్ చేయండి"
-            : "ముందస్తు బుకింగ్ కోసం సంప్రదించండి",
-          hygiene_note_te: isFood
-            ? "తాజాగా ఇంట్లో వండినది · FSSAI నమోదు"
-            : "నమ్మకమైన స్థానిక సేవ · స్పష్టమైన ధర",
+          preorder_cutoff_te: isFood ? t.storefront.cutoffFood : t.storefront.cutoffOther,
+          hygiene_note_te: isFood ? t.storefront.noteFood : t.storefront.noteOther,
         },
         authToken,
       );
       setPublished(resp);
-      setStatusMsg(isTe ? `లింక్ సిద్ధమైంది: /${resp.slug}` : `Live link ready: /${resp.slug}`);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Could not publish card");
+
+      // M11: Verify public GET /v1/ops/storefront/{slug} contains zero private/household data
+      const verified = await apiClient.getPublicStorefront(resp.slug);
+      if (hasPrivateField(verified)) {
+        setVerifiedPublic(null);
+        setErrorMsg(t.storefront.publishFailed);
+        return;
+      }
+      setVerifiedPublic(verified);
+      setStatusMsg(interpolate(t.storefront.verifiedLinkLabel, { slug: verified.slug }));
+    } catch {
+      setErrorMsg(t.storefront.publishFailed);
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -99,24 +153,51 @@ export function PublicStorefrontShell({
           <h3 className="text-base font-bold text-ink">
             {titleDisplay} — {cardLabel}
           </h3>
-          <p className="text-sm text-inkMuted">
-            {isTe
-              ? "కస్టమర్లకు మాత్రమే కనిపించే కార్డ్ — మీ వ్యక్తిగత లెక్కలు ఇందులో ఉండవు."
-              : "Customer-only price card — your private money details stay hidden."}
-          </p>
+          <p className="text-sm text-inkMuted">{t.storefront.subtitle}</p>
         </div>
       </div>
+
+      {/* Explicit owner confirmation before public publish */}
+      <label className="flex items-start gap-2.5 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3 text-sm font-medium text-ink">
+        <input
+          type="checkbox"
+          data-testid="storefront-owner-confirm"
+          checked={ownerConfirmed}
+          onChange={(e) => {
+            setOwnerConfirmed(e.target.checked);
+            if (e.target.checked) setErrorMsg("");
+          }}
+          className="mt-1 h-4 w-4 shrink-0"
+        />
+        <span>{t.storefront.ownerConfirmLabel}</span>
+      </label>
+
+      {authToken && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label className="font-bold text-inkMuted" htmlFor="storefront-slug-input">
+            {t.storefront.slugLabel}
+          </label>
+          <input
+            id="storefront-slug-input"
+            data-testid="storefront-slug-input"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            className="min-h-[44px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm text-ink"
+          />
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {authToken && (
           <button
             type="button"
             data-testid="publish-storefront-btn"
+            disabled={!ownerConfirmed || publishing}
             onClick={() => void handlePublishLive()}
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary bg-primarySoft px-3.5 py-2 text-sm font-bold text-primary"
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary bg-primarySoft px-3.5 py-2 text-sm font-bold text-primary disabled:opacity-50"
           >
             <Globe className="h-4 w-4" aria-hidden="true" />
-            <span>{published ? "Updated ✓" : isTe ? "లైవ్ లింక్" : "Publish Link"}</span>
+            <span>{verifiedPublic ? t.storefront.updatedBtn : t.storefront.publishBtn}</span>
           </button>
         )}
         <button
@@ -130,27 +211,24 @@ export function PublicStorefrontShell({
           className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-primaryInk"
         >
           <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
-          <span>{copied ? "Copied ✓" : isTe ? "WhatsApp లో షేర్" : "Copy for WhatsApp"}</span>
+          <span>{copied ? t.storefront.copiedBtn : t.storefront.copyWhatsappBtn}</span>
         </button>
       </div>
 
-      {authToken && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <label className="font-bold text-inkMuted" htmlFor="storefront-slug-input">
-            {isTe ? "పేరు:" : "Link name:"}
-          </label>
-          <input
-            id="storefront-slug-input"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            className="min-h-[44px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm text-ink"
-          />
+      {errorMsg && (
+        <div role="alert" className="text-sm font-bold text-danger">
+          {errorMsg}
         </div>
       )}
 
       {statusMsg && (
-        <div role="status" className="text-sm font-semibold text-primary">
-          {statusMsg}
+        <div
+          role="status"
+          data-testid="storefront-verified-link"
+          className="flex items-center gap-2 rounded-xl border border-primary bg-primarySoft px-3 py-2 text-sm font-bold text-primary"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{statusMsg}</span>
         </div>
       )}
 
@@ -161,7 +239,11 @@ export function PublicStorefrontShell({
             className="flex items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 text-sm"
           >
             <span className="font-bold text-ink">
-              {isTe ? item.name_te : item.name_en} ({domainPack.unit_label})
+              {pickLocalized(language, {
+                te: item.name_te,
+                en: item.name_en,
+              })}{" "}
+              ({unitDisplay})
             </span>
             <span className="shrink-0 font-extrabold tabular-nums text-primary">
               ₹{item.price_inr}

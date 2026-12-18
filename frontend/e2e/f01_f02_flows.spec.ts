@@ -9,6 +9,7 @@ for (const width of [320, 375] as const) {
 
     await page.setViewportSize({ width, height: 812 });
     await page.goto("/");
+    await page.getByTestId("start-select-te").click();
 
     // Open F01 Understand Me (typing-free onboarding)
     await page.getByTestId("simple-card-f01").locator("button").first().click();

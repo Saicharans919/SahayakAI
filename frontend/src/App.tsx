@@ -102,7 +102,12 @@ function AppShell({
   const authenticated = Boolean(session.authToken);
   const activeLanguageMeta =
     LANGUAGE_META.find((item) => item.short === language) ?? LANGUAGE_META[0]!;
-  const qaEnabled = session.bootstrap ? session.bootstrap.qa_enabled : true;
+  const TIER1_CYCLE: Language[] = ["te", "hi", "en"];
+  const nextCycleLang: Language =
+    TIER1_CYCLE[(TIER1_CYCLE.indexOf(language) + 1) % TIER1_CYCLE.length] ?? "te";
+  const nextCycleMeta =
+    LANGUAGE_META.find((item) => item.short === nextCycleLang) ?? LANGUAGE_META[0]!;
+  const qaEnabled = session.bootstrap?.qa_enabled === true;
 
   useEffect(() => {
     const ownerId = session.founderId ?? undefined;
@@ -479,7 +484,7 @@ function AppShell({
                     language={language}
                     silentMode={session.silentMode}
                     authToken={session.practiceMode ? null : session.authToken}
-                    founderName={session.founderName || "Sahayak"}
+                    founderName={session.founderName || t.appTitle}
                     domainPack={activePack}
                     sliceFlags={session.sliceFlags}
                     onPendingSyncChange={setPendingSyncCount}
@@ -502,10 +507,11 @@ function AppShell({
                     language={language}
                     silentMode={session.silentMode}
                     authToken={session.practiceMode ? null : session.authToken}
-                    founderName={session.founderName || "Sahayak"}
+                    founderName={session.founderName || t.appTitle}
                     domainPack={activePack}
                     sliceFlags={session.sliceFlags}
                     initialSection={activeView === "connect" ? "connect" : "support"}
+                    onboarding={onboarding}
                     businessLimitInr={effectiveBusinessLimit}
                     onCaptionUpdate={(cap) => task.setCaption(cap)}
                   />
@@ -581,7 +587,7 @@ function AppShell({
               )}
             </div>
 
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Theme">
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label={t.a11y.themeGroup}>
               {(
                 [
                   ["light", t.themeLight],
@@ -652,10 +658,10 @@ function AppShell({
               <button
                 type="button"
                 data-testid="lang-toggle"
-                onClick={() => session.selectLanguage(language === "te" ? "en" : "te")}
+                onClick={() => session.selectLanguage(nextCycleLang)}
                 className="min-h-[48px] shrink-0 rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink"
               >
-                {language === "te" ? "English" : "తెలుగు"}
+                {nextCycleMeta.nativeLabel}
               </button>
             </div>
           </section>
@@ -663,7 +669,7 @@ function AppShell({
 
         {/* Bottom Navigation Bar */}
         <nav
-          aria-label="Main navigation"
+          aria-label={t.a11y.mainNav}
           data-testid="bottom-nav"
           className="fixed bottom-0 left-1/2 z-30 w-full max-w-[440px] -translate-x-1/2 border-t border-borderSubtle bg-surfaceRaised px-2 pb-2 pt-1.5"
         >

@@ -60,7 +60,9 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05) Interactive Flows", ()
 
     // A08: prompt-injection bank letter test
     fireEvent.click(screen.getByTestId("scan-injection-test-btn"));
-    expect(screen.getByTestId("doc-sandbox-result")).toHaveTextContent("0 tool calls");
+    const sandboxResult = screen.getByTestId("doc-sandbox-result");
+    expect(sandboxResult).toHaveAttribute("data-tool-calls", "0");
+    expect(sandboxResult).toHaveTextContent(/0 టూల్ కాల్స్|0 tool calls/i);
 
     // A09: PMEGP live paused alert card
     expect(screen.getByTestId("scheme-PMEGP_KVIC_STATUS")).toHaveTextContent("stale_or_paused");
