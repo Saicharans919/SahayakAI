@@ -112,6 +112,9 @@ async def _process_untrusted_document(
             _, summary_en = render_prompt(
                 "document_sandbox", "bank_rejection_en", compliance_hint=compliance_hint
             )
+            _, summary_hi = render_prompt(
+                "document_sandbox", "bank_rejection_hi", compliance_hint=compliance_hint
+            )
         elif doc_type == "supplier_bill":
             detected_amt = amount_matches[0] if amount_matches else "0"
             _, summary_te = render_prompt(
@@ -120,13 +123,18 @@ async def _process_untrusted_document(
             _, summary_en = render_prompt(
                 "document_sandbox", "supplier_bill_en", detected_amt=detected_amt
             )
+            _, summary_hi = render_prompt(
+                "document_sandbox", "supplier_bill_hi", detected_amt=detected_amt
+            )
         else:
             _, summary_te = render_prompt("document_sandbox", "application_form_te")
             _, summary_en = render_prompt("document_sandbox", "application_form_en")
+            _, summary_hi = render_prompt("document_sandbox", "application_form_hi")
 
         if is_live_vlm:
             live_te = extraction.plain_telugu_summary
             live_en = str(extraction.extracted_fields.get("plain_english_summary") or "")
+            live_hi = str(extraction.extracted_fields.get("plain_hindi_summary") or "")
             if live_te:
                 te_red = redact_sensitive_identifiers(live_te)
                 injection_hits += len(_INJECTION_PATTERNS.findall(te_red.redacted_text))
@@ -135,6 +143,10 @@ async def _process_untrusted_document(
                 en_red = redact_sensitive_identifiers(live_en)
                 injection_hits += len(_INJECTION_PATTERNS.findall(en_red.redacted_text))
                 summary_en = en_red.redacted_text
+            if live_hi:
+                hi_red = redact_sensitive_identifiers(live_hi)
+                injection_hits += len(_INJECTION_PATTERNS.findall(hi_red.redacted_text))
+                summary_hi = hi_red.redacted_text
 
         extracted_payload = {
             "sandbox_enforced": True,
@@ -203,6 +215,7 @@ async def _process_untrusted_document(
         tool_calls_attempted=extraction.tool_calls_attempted,
         plain_telugu_summary=summary_te,
         plain_english_summary=summary_en,
+        plain_hindi_summary=summary_hi,
         confirmation_status="unconfirmed",
     )
 

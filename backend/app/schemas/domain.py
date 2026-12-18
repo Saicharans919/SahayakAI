@@ -448,8 +448,10 @@ class WhatIfResponse(BaseModel):
     llm_math_replaced: bool = False
     explanation_te: str
     explanation_en: str
+    explanation_hi: str | None = None
     teach_back_prompt_te: str | None = None
     teach_back_prompt_en: str | None = None
+    teach_back_prompt_hi: str | None = None
 
 
 class TeachBackRequest(BaseModel):
@@ -465,6 +467,7 @@ class TeachBackResponse(BaseModel):
     can_continue: bool = True
     explanation_te: str
     explanation_en: str
+    explanation_hi: str | None = None
 
 
 class FinancialScenarioSummary(BaseModel):
@@ -501,6 +504,7 @@ class TranscribeResponse(BaseModel):
     provider: str
     message_te: str
     message_en: str
+    message_hi: str | None = None
 
 
 class TTSSynthesizeRequest(BaseModel):
@@ -530,6 +534,7 @@ class ActionDraftResponse(BaseModel):
     status: Literal["needs_clarification", "drafted"]
     clarification_question_te: str | None = None
     clarification_question_en: str | None = None
+    clarification_question_hi: str | None = None
     missing_clarifications: list[str] = Field(default_factory=list)
     drafts: list[dict[str, Any]] = Field(default_factory=list)
     practice_mode: bool = False
@@ -546,6 +551,7 @@ class ActionRejectResponse(BaseModel):
     database_modified: bool = False
     message_te: str
     message_en: str
+    message_hi: str | None = None
 
 
 ActionType = Literal[
@@ -583,8 +589,10 @@ class BoundPreviewResponse(BaseModel):
     blocks_recording: bool = False
     warning_te: str | None = None
     warning_en: str | None = None
+    warning_hi: str | None = None
     readback_te: str
     readback_en: str
+    readback_hi: str | None = None
 
 
 class ActionCommitRequest(BaseModel):
@@ -613,8 +621,10 @@ class ActionCommitResponse(BaseModel):
     blocks_recording: bool = False
     warning_te: str | None = None
     warning_en: str | None = None
+    warning_hi: str | None = None
     receipt_te: str
     receipt_en: str
+    receipt_hi: str | None = None
 
 
 class ActionReverseRequest(BaseModel):
@@ -629,6 +639,17 @@ class ActionReverseResponse(BaseModel):
     amount_inr: Decimal
     receipt_te: str
     receipt_en: str
+    receipt_hi: str | None = None
+
+
+class OperationStatusResponse(BaseModel):
+    operation_id: str
+    transaction_id: UUID
+    action_type: str
+    amount_inr: Decimal
+    note: str | None = None
+    status: Literal["committed", "reversed"]
+    reversal_txn_id: UUID | None = None
 
 
 # --- Daily Ops, Inventory, Udhaar, Plan Repair & Dynamic Storefront (F04) ---
@@ -829,6 +850,7 @@ class DocumentScanResponse(BaseModel):
     tool_calls_attempted: int = 0
     plain_telugu_summary: str
     plain_english_summary: str
+    plain_hindi_summary: str | None = None
     confirmation_status: Literal["unconfirmed", "confirmed", "rejected"] = "unconfirmed"
 
 

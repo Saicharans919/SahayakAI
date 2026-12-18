@@ -674,6 +674,7 @@ class ConfiguredVisionAdapter:
             '"line_items": [{"item": string, "amount_inr": string}], '
             '"key_issues": [string], '
             '"plain_telugu_summary": string, '
+            '"plain_hindi_summary": string, '
             '"plain_english_summary": string}. '
             "Never include bank account numbers, IFSC, Aadhaar, PAN, or phone numbers.\n\n"
             f"{wrapped.user_payload}"

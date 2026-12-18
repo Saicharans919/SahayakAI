@@ -23,10 +23,27 @@ FORBIDDEN_PII_KEYS = frozenset(
         "pan",
         "bank_account",
         "ifsc",
+        "transcript",
+        "note",
+        "items",
+        "filename",
+        "counterparty_label",
+        "customer_name",
+        "display_name",
+        "ocr_text",
+        "drafts",
     }
 )
 
 TelemetryLayer = Literal["asr", "tts", "llm", "vlm", "rag", "api"]
+
+
+def _scrub_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return scrub_telemetry_payload(value)
+    if isinstance(value, list):
+        return [_scrub_value(item) for item in value]
+    return value
 
 
 def scrub_telemetry_payload(data: dict[str, Any]) -> dict[str, Any]:
@@ -35,10 +52,7 @@ def scrub_telemetry_payload(data: dict[str, Any]) -> dict[str, Any]:
     for key, value in data.items():
         if key.lower() in FORBIDDEN_PII_KEYS:
             continue
-        if isinstance(value, dict):
-            cleaned[key] = scrub_telemetry_payload(value)
-        else:
-            cleaned[key] = value
+        cleaned[key] = _scrub_value(value)
     return cleaned
 
 

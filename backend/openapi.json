@@ -148,6 +148,17 @@
             "title": "Receipt En",
             "type": "string"
           },
+          "receipt_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Hi"
+          },
           "receipt_te": {
             "title": "Receipt Te",
             "type": "string"
@@ -174,6 +185,17 @@
               }
             ],
             "title": "Warning En"
+          },
+          "warning_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Hi"
           },
           "warning_te": {
             "anyOf": [
@@ -274,6 +296,17 @@
               }
             ],
             "title": "Clarification Question En"
+          },
+          "clarification_question_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clarification Question Hi"
           },
           "clarification_question_te": {
             "anyOf": [
@@ -441,6 +474,17 @@
             "title": "Message En",
             "type": "string"
           },
+          "message_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Hi"
+          },
           "message_te": {
             "title": "Message Te",
             "type": "string"
@@ -496,6 +540,17 @@
           "receipt_en": {
             "title": "Receipt En",
             "type": "string"
+          },
+          "receipt_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Hi"
           },
           "receipt_te": {
             "title": "Receipt Te",
@@ -943,6 +998,17 @@
             "title": "Readback En",
             "type": "string"
           },
+          "readback_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readback Hi"
+          },
           "readback_te": {
             "title": "Readback Te",
             "type": "string"
@@ -957,6 +1023,17 @@
               }
             ],
             "title": "Warning En"
+          },
+          "warning_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Hi"
           },
           "warning_te": {
             "anyOf": [
@@ -2116,6 +2193,17 @@
             "title": "Plain English Summary",
             "type": "string"
           },
+          "plain_hindi_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plain Hindi Summary"
+          },
           "plain_telugu_summary": {
             "title": "Plain Telugu Summary",
             "type": "string"
@@ -2969,6 +3057,67 @@
           "status"
         ],
         "title": "OfflineSyncItemResult",
+        "type": "object"
+      },
+      "OperationStatusResponse": {
+        "properties": {
+          "action_type": {
+            "title": "Action Type",
+            "type": "string"
+          },
+          "amount_inr": {
+            "title": "Amount Inr",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "reversal_txn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversal Txn Id"
+          },
+          "status": {
+            "enum": [
+              "committed",
+              "reversed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_id": {
+            "format": "uuid",
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "transaction_id",
+          "action_type",
+          "amount_inr",
+          "status"
+        ],
+        "title": "OperationStatusResponse",
         "type": "object"
       },
       "OpportunityOptionsRequest": {
@@ -4957,6 +5106,17 @@
             "title": "Explanation En",
             "type": "string"
           },
+          "explanation_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation Hi"
+          },
           "explanation_te": {
             "title": "Explanation Te",
             "type": "string"
@@ -5168,6 +5328,17 @@
           "message_en": {
             "title": "Message En",
             "type": "string"
+          },
+          "message_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Hi"
           },
           "message_te": {
             "title": "Message Te",
@@ -5800,6 +5971,17 @@
             "title": "Explanation En",
             "type": "string"
           },
+          "explanation_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation Hi"
+          },
           "explanation_te": {
             "title": "Explanation Te",
             "type": "string"
@@ -5907,6 +6089,17 @@
               }
             ],
             "title": "Teach Back Prompt En"
+          },
+          "teach_back_prompt_hi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teach Back Prompt Hi"
           },
           "teach_back_prompt_te": {
             "anyOf": [
@@ -6496,6 +6689,55 @@
           }
         ],
         "summary": "Extract domain-aware typed drafts & check ambiguity (zero DB writes)",
+        "tags": [
+          "compiler"
+        ]
+      }
+    },
+    "/v1/compiler/operations/{operation_id}": {
+      "get": {
+        "operationId": "get_operation_status_v1_compiler_operations__operation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reconcile committed or reversed transaction by client operation_id (B1)",
         "tags": [
           "compiler"
         ]

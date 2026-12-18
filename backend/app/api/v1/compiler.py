@@ -8,13 +8,14 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
-from sqlalchemy import desc, func, select
+from fastapi import APIRouter, Depends, File, Form, Path, UploadFile, status
+from sqlalchemy import desc, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
 from app.core.config import get_settings
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
+from app.core.ledger import compute_net_expense_spent_inr
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
 from app.models.audit import AuditEvent
@@ -32,6 +33,7 @@ from app.schemas.domain import (
     ActionReverseRequest,
     ActionReverseResponse,
     BoundPreviewResponse,
+    OperationStatusResponse,
     TranscribeRequest,
     TranscribeResponse,
     TTSSynthesizeRequest,
@@ -66,9 +68,9 @@ async def _evaluate_reserve_warning(
     founder_id: UUID,
     action_type: str,
     amount_inr: Decimal,
-) -> tuple[bool, Decimal, str | None, str | None]:
+) -> tuple[bool, Decimal, str | None, str | None, str | None]:
     if action_type != "expense":
-        return False, ZERO, None, None
+        return False, ZERO, None, None, None
 
     fact = (
         await session.execute(
@@ -83,25 +85,17 @@ async def _evaluate_reserve_warning(
         )
     ).scalar_one_or_none()
     if fact is None:
-        return False, ZERO, None, None
+        return False, ZERO, None, None, None
 
     business_limit = quantize_inr(fact.fact_value["business_limit_inr"])
-    spent_raw = (
-        await session.execute(
-            select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-                Transaction.founder_id == founder_id,
-                Transaction.txn_type == "expense",
-            )
-        )
-    ).scalar_one()
-    spent_so_far = quantize_inr(Decimal(str(spent_raw)))
+    spent_so_far = await compute_net_expense_spent_inr(session, founder_id=founder_id)
     impact = check_capital_reserve_impact(
         business_limit=business_limit,
         spent_so_far=spent_so_far,
         proposed_expense=amount_inr,
     )
     if not impact.exceeds_business_limit:
-        return False, ZERO, None, None
+        return False, ZERO, None, None, None
 
     warn_en = (
         f"Capital Reserve Warning: This expense exceeds your ₹{business_limit} business limit "
@@ -111,7 +105,11 @@ async def _evaluate_reserve_warning(
         f"హెచ్చరిక: ఈ ఖర్చు మీ ₹{business_limit} వ్యాపార పరిమితిని "
         f"₹{impact.over_limit_by_inr} మించిపోయింది. అయినప్పటికీ నిజమైన ఖర్చును నమోదు చేయవచ్చు."
     )
-    return True, impact.over_limit_by_inr, warn_te, warn_en
+    warn_hi = (
+        f"चेतावनी: यह खर्च आपकी ₹{business_limit} व्यापार सीमा से "
+        f"₹{impact.over_limit_by_inr} अधिक है। फिर भी आप यह असली खर्च दर्ज कर सकते हैं।"
+    )
+    return True, impact.over_limit_by_inr, warn_te, warn_en, warn_hi
 
 
 @router.post(
@@ -142,10 +140,11 @@ async def transcribe_speech(
             vlm_model=models.vlm_model,
             latency_ms=int((time.perf_counter() - t0) * 1000),
             payload={
-                "transcript": result.transcript,
+                "transcript_len": len(result.transcript or ""),
                 "language_code": result.language_code,
                 "provider": result.provider,
-                "detected_numbers": [n.model_dump() for n in result.detected_numbers],
+                "detected_number_count": len(result.detected_numbers),
+                "status": "ok",
             },
         )
         return TranscribeResponse(
@@ -159,6 +158,7 @@ async def transcribe_speech(
             provider=result.provider,
             message_te="మాట విజయవంతంగా వినబడింది. దయచేసి మొత్తాన్ని సరిచూడండి.",
             message_en="Speech captured cleanly. Please verify the readback amount.",
+            message_hi="आपकी बात स्पष्ट सुनी गई। कृपया राशि की जाँच करें।",
         )
     except RuntimeError:
         return TranscribeResponse(
@@ -172,6 +172,7 @@ async def transcribe_speech(
             provider=adapter.provider_name,
             message_te="వాయిస్ సేవ తాత్కాలికంగా అందుబాటులో లేదు. దయచేసి కీప్యాడ్ ద్వారా నమోదు చేయండి.",
             message_en="Voice service temporarily unavailable. Please use the keypad fallback.",
+            message_hi="आवाज़ सेवा अभी उपलब्ध नहीं है। कृपया कीपैड से राशि दर्ज करें।",
         )
 
 
@@ -205,11 +206,11 @@ async def transcribe_uploaded_audio(
             vlm_model=models.vlm_model,
             latency_ms=int((time.perf_counter() - t0) * 1000),
             payload={
-                "filename": file.filename,
-                "bytes": len(raw_bytes),
+                "byte_count": len(raw_bytes),
                 "language_hint": language_hint,
-                "transcript": result.transcript,
+                "transcript_len": len(result.transcript or ""),
                 "provider": result.provider,
+                "status": "ok",
             },
         )
         return TranscribeResponse(
@@ -223,6 +224,7 @@ async def transcribe_uploaded_audio(
             provider=result.provider,
             message_te="ఆడియో విజయవంతంగా వినబడింది. దయచేసి మొత్తాన్ని సరిచూడండి.",
             message_en="Audio transcribed cleanly. Please verify the readback amount.",
+            message_hi="ऑडियो स्पष्ट सुना गया। कृपया राशि की जाँच करें।",
         )
     except RuntimeError:
         return TranscribeResponse(
@@ -236,6 +238,7 @@ async def transcribe_uploaded_audio(
             provider=adapter.provider_name,
             message_te="వాయిస్ సేవ అందుబాటులో లేదు. కీప్యాడ్ ద్వారా నమోదు చేయండి.",
             message_en="Voice service unavailable. Please use the keypad fallback.",
+            message_hi="आवाज़ सेवा उपलब्ध नहीं है। कृपया कीपैड से राशि दर्ज करें।",
         )
 
 
@@ -324,6 +327,7 @@ async def create_action_draft(
         '"missing_clarifications": ["payment_status" | "purchase_status"], '
         '"clarification_question_te": string | null, '
         '"clarification_question_en": string | null, '
+        '"clarification_question_hi": string | null, '
         '"drafts": [{"action_type": "sale" | "expense" | "advance" | "udhaar_sale", '
         '"amount_inr": "100.00", "items": [{"item": string, "qty": number}], "note": string}]}'
     )
@@ -372,7 +376,6 @@ async def create_action_draft(
             "missing_clarifications": extracted.missing_clarifications,
             "draft_count": len(extracted.drafts),
             "llm_fallback": llm_fallback,
-            "drafts": [d.model_dump(mode="json") for d in extracted.drafts],
         },
     )
 
@@ -380,6 +383,7 @@ async def create_action_draft(
         status=extracted.status,  # type: ignore[arg-type]
         clarification_question_te=extracted.clarification_question_te,
         clarification_question_en=extracted.clarification_question_en,
+        clarification_question_hi=extracted.clarification_question_hi,
         missing_clarifications=extracted.missing_clarifications,
         drafts=[d.model_dump() for d in extracted.drafts],
         practice_mode=payload.practice_mode,
@@ -402,6 +406,7 @@ async def reject_action_draft(
         database_modified=False,
         message_te="డ్రాఫ్ట్ రద్దు చేయబడింది. మీ ఖాతాలు లేదా ఆర్డర్లు ఏవీ మారలేదు.",
         message_en="Draft discarded cleanly. Zero database records were modified.",
+        message_hi="ड्राफ्ट रद्द कर दिया गया। आपके खाते में कोई बदलाव नहीं हुआ।",
     )
 
 
@@ -429,10 +434,10 @@ async def create_bound_preview(
     preview_hash = compute_preview_hash(bound)
 
     if payload.practice_mode:
-        warn, over_by, warn_te, warn_en = False, ZERO, None, None
+        warn, over_by, warn_te, warn_en, warn_hi = False, ZERO, None, None, None
     else:
         async with founder_rls_transaction(founder_id) as session:
-            warn, over_by, warn_te, warn_en = await _evaluate_reserve_warning(
+            warn, over_by, warn_te, warn_en, warn_hi = await _evaluate_reserve_warning(
                 session,
                 founder_id=founder_id,
                 action_type=payload.action_type,
@@ -444,6 +449,9 @@ async def create_bound_preview(
     )
     _, readback_en = render_prompt(
         "action_compiler", "readback_en", amount=amount, action_type=payload.action_type
+    )
+    _, readback_hi = render_prompt(
+        "action_compiler", "readback_hi", amount=amount, action_type=payload.action_type
     )
 
     return BoundPreviewResponse(
@@ -460,8 +468,10 @@ async def create_bound_preview(
         blocks_recording=False,
         warning_te=warn_te,
         warning_en=warn_en,
+        warning_hi=warn_hi,
         readback_te=readback_te,
         readback_en=readback_en,
+        readback_hi=readback_hi,
     )
 
 
@@ -506,6 +516,7 @@ async def commit_bound_action(
     if payload.practice_mode:
         _, p_te = render_prompt("action_compiler", "practice_receipt_te", amount=amount)
         _, p_en = render_prompt("action_compiler", "practice_receipt_en", amount=amount)
+        _, p_hi = render_prompt("action_compiler", "practice_receipt_hi", amount=amount)
         return ActionCommitResponse(
             committed=False,
             deduplicated=False,
@@ -518,6 +529,7 @@ async def commit_bound_action(
             blocks_recording=False,
             receipt_te=p_te,
             receipt_en=p_en,
+            receipt_hi=p_hi,
         )
 
     async with founder_rls_transaction(founder_id) as session:
@@ -531,23 +543,23 @@ async def commit_bound_action(
         ).scalar_one_or_none()
 
         if existing is not None:
+            existing_amt = quantize_inr(existing.amount)
             return ActionCommitResponse(
                 committed=True,
                 deduplicated=True,
                 practice_mode=False,
                 transaction_id=existing.id,
                 operation_id=payload.operation_id,
-                amount_inr=quantize_inr(existing.amount),
+                amount_inr=existing_amt,
                 capital_reserve_warning=False,
                 over_limit_by_inr=ZERO,
                 blocks_recording=False,
-                receipt_te=f"ఈ ఎంట్రీ ఇప్పటికే సేవ్ చేయబడింది: ₹{quantize_inr(existing.amount)}.",
-                receipt_en=(
-                    f"Entry already recorded (deduplicated): ₹{quantize_inr(existing.amount)}."
-                ),
+                receipt_te=f"ఈ ఎంట్రీ ఇప్పటికే సేవ్ చేయబడింది: ₹{existing_amt}.",
+                receipt_en=f"Entry already recorded (deduplicated): ₹{existing_amt}.",
+                receipt_hi=f"यह एंट्री पहले ही दर्ज है: ₹{existing_amt}।",
             )
 
-        warn, over_by, warn_te, warn_en = await _evaluate_reserve_warning(
+        warn, over_by, warn_te, warn_en, warn_hi = await _evaluate_reserve_warning(
             session,
             founder_id=founder_id,
             action_type=payload.action_type,
@@ -589,6 +601,7 @@ async def commit_bound_action(
 
         _, c_te = render_prompt("action_compiler", "commit_receipt_te", amount=amount)
         _, c_en = render_prompt("action_compiler", "commit_receipt_en", amount=amount)
+        _, c_hi = render_prompt("action_compiler", "commit_receipt_hi", amount=amount)
         return ActionCommitResponse(
             committed=True,
             deduplicated=False,
@@ -601,8 +614,10 @@ async def commit_bound_action(
             blocks_recording=False,
             warning_te=warn_te,
             warning_en=warn_en,
+            warning_hi=warn_hi,
             receipt_te=c_te,
             receipt_en=c_en,
+            receipt_hi=c_hi,
         )
 
 
@@ -677,10 +692,69 @@ async def reverse_committed_transaction(
             )
         )
 
+        rev_amt = quantize_inr(original.amount)
         return ActionReverseResponse(
             reversal_txn_id=rev.id,
             reverses_txn_id=original.id,
-            amount_inr=quantize_inr(original.amount),
-            receipt_te=f"₹{quantize_inr(original.amount)} కు లింక్డ్ రివర్సల్ నమోదు చేయబడింది.",
-            receipt_en=f"Linked reversal recorded for ₹{quantize_inr(original.amount)}.",
+            amount_inr=rev_amt,
+            receipt_te=f"₹{rev_amt} కు లింక్డ్ రివర్సల్ నమోదు చేయబడింది.",
+            receipt_en=f"Linked reversal recorded for ₹{rev_amt}.",
+            receipt_hi=f"₹{rev_amt} की लिंक्ड रिवर्सल एंट्री दर्ज हो गई।",
+        )
+
+
+@router.get(
+    "/operations/{operation_id}",
+    response_model=OperationStatusResponse,
+    summary="Reconcile committed or reversed transaction by client operation_id (B1)",
+)
+async def get_operation_status(
+    operation_id: Annotated[str, Path(min_length=1, max_length=64)],
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> OperationStatusResponse:
+    cleaned_op_id = operation_id.strip()
+    if not cleaned_op_id:
+        raise SahayakError(
+            code="INVALID_OPERATION_ID",
+            message_en="operation_id must not be blank.",
+            message_te="operation_id ఖాళీగా ఉండకూడదు.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
+
+    async with founder_rls_transaction(founder_id) as session:
+        txn = (
+            await session.execute(
+                select(Transaction).where(
+                    Transaction.founder_id == founder_id,
+                    Transaction.operation_id == cleaned_op_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if txn is None:
+            raise SahayakError(
+                code="OPERATION_NOT_FOUND",
+                message_en="Operation not found.",
+                message_te="ఈ ఆపరేషన్ కనుగొనబడలేదు.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        rev_id = (
+            await session.execute(
+                select(Transaction.id)
+                .where(
+                    Transaction.founder_id == founder_id,
+                    Transaction.reverses_txn_id == txn.id,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+        return OperationStatusResponse(
+            operation_id=txn.operation_id,
+            transaction_id=txn.id,
+            action_type="udhaar_sale" if txn.is_udhaar else txn.txn_type,
+            amount_inr=quantize_inr(txn.amount),
+            note=txn.note,
+            status="reversed" if rev_id is not None else "committed",
+            reversal_txn_id=rev_id,
         )

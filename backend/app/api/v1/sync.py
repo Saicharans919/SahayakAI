@@ -1,5 +1,6 @@
 """Flow F04: Idempotent offline queue batch sync deduplicating (founder_id, operation_id) (A10)."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -16,7 +17,7 @@ from app.schemas.domain import (
     OfflineSyncBatchResponse,
     OfflineSyncItemResult,
 )
-from app.services.compiler.binding import BoundPreviewPayload, compute_preview_hash
+from app.services.compiler.binding import BoundPreviewPayload, verify_preview_binding
 from app.services.finance.decimal_utils import quantize_inr
 
 router = APIRouter(prefix="/sync", tags=["sync"])
@@ -75,7 +76,7 @@ async def sync_offline_batch(
             items_list = item.payload.get("items", [])
             expires_at = item.expires_at or item.client_created_at
 
-            # Verify cryptographic preview hash matches exact offline payload (reject tampering)
+            # Verify preview hash AND expiration before committing (A01 / B4)
             bound = BoundPreviewPayload(
                 founder_id=founder_id,
                 action_id=action_id,
@@ -85,14 +86,16 @@ async def sync_offline_batch(
                 items=items_list if isinstance(items_list, list) else [],
                 expires_at=expires_at,
             )
-            expected_hash = compute_preview_hash(bound)
-            if expected_hash != item.preview_hash:
+            is_valid, reason = verify_preview_binding(
+                bound, item.preview_hash, now=datetime.now(UTC)
+            )
+            if not is_valid:
                 has_failure = True
                 results.append(
                     OfflineSyncItemResult(
                         operation_id=item.operation_id,
                         status="rejected",
-                        reason="preview_hash_mismatch",
+                        reason=reason,
                     )
                 )
                 continue

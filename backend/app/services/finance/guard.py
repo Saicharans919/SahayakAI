@@ -40,6 +40,24 @@ _UNIT_SINGULAR_TE: dict[str, str] = {
     "piece": "వస్తువు",
 }
 
+_UNIT_PLURALS_HI: dict[str, str] = {
+    "meal": "भोजन के लिए",
+    "garment": "कपड़ों के लिए",
+    "unit": "वस्तुओं के लिए",
+    "job": "सेवाओं के लिए",
+    "session": "सेशन के लिए",
+    "piece": "पीस के लिए",
+}
+
+_UNIT_SINGULAR_HI: dict[str, str] = {
+    "meal": "भोजन",
+    "garment": "कपड़ा",
+    "unit": "वस्तु",
+    "job": "सेवा",
+    "session": "सेशन",
+    "piece": "पीस",
+}
+
 
 def extract_currency_claims(text: str) -> list[Decimal]:
     claims: list[Decimal] = []
@@ -141,3 +159,50 @@ def build_bilingual_finance_explanation(
         f"or a liability until the {out.unit_label} is delivered?"
     )
     return explanation_te, explanation_en, teach_back_q_te, teach_back_q_en
+
+
+def build_hindi_finance_explanation(
+    out: FinanceScenarioOutput,
+) -> tuple[str, str]:
+    """Generate deterministic domain-aware Hindi explanation + optional Teach-Back prompt."""
+    unit_hi = _UNIT_PLURALS_HI.get(out.unit_label, "यूनिट के लिए")
+    unit_single_hi = _UNIT_SINGULAR_HI.get(out.unit_label, "यूनिट")
+
+    profit_word_hi = "लाभ" if out.actual_profit_inr >= Decimal("0") else "नुकसान"
+    profit_abs = abs(out.actual_profit_inr)
+
+    hourly_hi = (
+        "काम के घंटे 0 हैं, इसलिए प्रति घंटे कमाई नहीं जोड़ी गई।"
+        if out.zero_hour_guard_triggered or out.hourly_earnings_inr is None
+        else f"आपकी प्रति घंटे कमाई ₹{out.hourly_earnings_inr} है।"
+    )
+    debt_hi = (
+        f" चेतावनी: ₹{out.proposed_monthly_emi_inr} की मासिक EMI आपके अनुमानित मासिक लाभ "
+        f"₹{out.estimated_monthly_profit_inr} की तुलना में अधिक जोखिम भरी है।"
+        if out.high_debt_risk
+        else ""
+    )
+    capacity_note_hi = (
+        f" दिन के {out.founder_hours_per_day} घंटे के अनुसार क्षमता {out.fulfilled_units} तक सीमित है।"
+        if out.capacity_cap_exceeded
+        else ""
+    )
+    turnover_note_hi = (
+        f" वर्किंग कैपिटल टर्नओवर: {out.working_capital_turnover}x।"
+        if out.working_capital_turnover is not None
+        else ""
+    )
+
+    explanation_hi = (
+        f"{out.fulfilled_units} {unit_hi} आय ₹{out.revenue_inr}, "
+        f"कुल खर्च ₹{out.total_operating_cost_inr}, "
+        f"शुद्ध {profit_word_hi} ₹{profit_abs}। "
+        f"हाथ में नकद ₹{out.cash_on_hand_inr}। {hourly_hi} "
+        f"लागत +20% बढ़ने पर लाभ ₹{out.shocked_plus_20_profit_inr} होगा।"
+        f"{capacity_note_hi}{turnover_note_hi}{debt_hi}"
+    )
+    teach_back_q_hi = (
+        f"छोटी जाँच (ऐच्छिक): क्या ग्राहक का ₹200 एडवांस अभी आपका लाभ है, "
+        f"या {unit_single_hi} देने तक आपकी ज़िम्मेदारी (देनदारी) है?"
+    )
+    return explanation_hi, teach_back_q_hi

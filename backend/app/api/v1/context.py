@@ -5,14 +5,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, select
 
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_domain_enabled
+from app.core.ledger import compute_net_expense_spent_inr
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
-from app.models.finance import Transaction
 from app.models.founder import FounderContext
 from app.schemas.domain import (
     BusinessProfileResponse,
@@ -424,15 +424,7 @@ async def get_capital_firewall_status(
         reserve = quantize_inr(fact.fact_value["household_reserve_inr"])
         limit = quantize_inr(fact.fact_value["business_limit_inr"])
 
-        spent_raw = (
-            await session.execute(
-                select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-                    Transaction.founder_id == founder_id,
-                    Transaction.txn_type == "expense",
-                )
-            )
-        ).scalar_one()
-        spent = quantize_inr(Decimal(str(spent_raw)))
+        spent = await compute_net_expense_spent_inr(session, founder_id=founder_id)
         impact = check_capital_reserve_impact(
             business_limit=limit,
             spent_so_far=spent,

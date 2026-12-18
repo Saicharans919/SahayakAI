@@ -8,9 +8,13 @@ templates:
     Rules: Return strict JSON only. Flag ambiguity if payment status (paid vs advance vs credit/udhaar) or purchase status (bought vs planned) is missing. Never compute or fabricate balances.
   clarification_te: "ఒక చిన్న సందేహం: ఈ {expense_label} ఇప్పటికే కొన్నారా లేక కొనాలా? {unit_label_te} డబ్బు ఇప్పటికే వచ్చిందా లేదా అడ్వాన్స్/ఉధార్ లో ఉందా?"
   clarification_en: "Quick clarification: Have you already bought the {expense_label}, and have customers paid, given an advance, or taken it on credit (Udhaar)?"
+  clarification_hi: "एक छोटा सवाल: क्या आपने {expense_label} पहले ही खरीद लिया है, और क्या ग्राहक ने पूरा भुगतान किया है, एडवांस दिया है, या उधार पर लिया है?"
   readback_te: "₹{amount} ({action_type}) నమోదు చేయడానికి నిర్ధారించండి."
   readback_en: "Please confirm recording ₹{amount} ({action_type})."
+  readback_hi: "₹{amount} ({action_type}) दर्ज करने की पुष्टि करें।"
   commit_receipt_te: "₹{amount} విజయవంతంగా నమోదు చేయబడింది."
   commit_receipt_en: "Recorded ₹{amount} successfully."
+  commit_receipt_hi: "₹{amount} सफलतापूर्वक दर्ज हो गया।"
   practice_receipt_te: "అభ్యాస మోడ్ రసీదు: ₹{amount}. మీ అసలు ఖాతాలు మారలేదు."
   practice_receipt_en: "Practice sandbox receipt: ₹{amount}. Real accounts untouched."
+  practice_receipt_hi: "अभ्यास मोड रसीद: ₹{amount}। आपका असली खाता सुरक्षित है।"

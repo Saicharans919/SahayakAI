@@ -191,6 +191,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/compiler/operations/{operation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconcile committed or reversed transaction by client operation_id (B1) */
+        get: operations["get_operation_status_v1_compiler_operations__operation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/compiler/preview": {
         parameters: {
             query?: never;
@@ -1179,12 +1196,16 @@ export interface components {
             practice_mode: boolean;
             /** Receipt En */
             receipt_en: string;
+            /** Receipt Hi */
+            receipt_hi?: string | null;
             /** Receipt Te */
             receipt_te: string;
             /** Transaction Id */
             transaction_id?: string | null;
             /** Warning En */
             warning_en?: string | null;
+            /** Warning Hi */
+            warning_hi?: string | null;
             /** Warning Te */
             warning_te?: string | null;
         };
@@ -1214,6 +1235,8 @@ export interface components {
         ActionDraftResponse: {
             /** Clarification Question En */
             clarification_question_en?: string | null;
+            /** Clarification Question Hi */
+            clarification_question_hi?: string | null;
             /** Clarification Question Te */
             clarification_question_te?: string | null;
             /** Drafts */
@@ -1284,6 +1307,8 @@ export interface components {
             database_modified: boolean;
             /** Message En */
             message_en: string;
+            /** Message Hi */
+            message_hi?: string | null;
             /** Message Te */
             message_te: string;
             /**
@@ -1310,6 +1335,8 @@ export interface components {
             amount_inr: string;
             /** Receipt En */
             receipt_en: string;
+            /** Receipt Hi */
+            receipt_hi?: string | null;
             /** Receipt Te */
             receipt_te: string;
             /**
@@ -1511,10 +1538,14 @@ export interface components {
             preview_hash: string;
             /** Readback En */
             readback_en: string;
+            /** Readback Hi */
+            readback_hi?: string | null;
             /** Readback Te */
             readback_te: string;
             /** Warning En */
             warning_en?: string | null;
+            /** Warning Hi */
+            warning_hi?: string | null;
             /** Warning Te */
             warning_te?: string | null;
         };
@@ -1958,6 +1989,8 @@ export interface components {
             injection_directives_ignored: number;
             /** Plain English Summary */
             plain_english_summary: string;
+            /** Plain Hindi Summary */
+            plain_hindi_summary?: string | null;
             /** Plain Telugu Summary */
             plain_telugu_summary: string;
             /** Redacted Text Preview */
@@ -2299,6 +2332,29 @@ export interface components {
              * @enum {string}
              */
             status: "committed" | "deduplicated" | "conflict" | "rejected";
+        };
+        /** OperationStatusResponse */
+        OperationStatusResponse: {
+            /** Action Type */
+            action_type: string;
+            /** Amount Inr */
+            amount_inr: string;
+            /** Note */
+            note?: string | null;
+            /** Operation Id */
+            operation_id: string;
+            /** Reversal Txn Id */
+            reversal_txn_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "committed" | "reversed";
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
         };
         /** OpportunityOptionsRequest */
         OpportunityOptionsRequest: {
@@ -3102,6 +3158,8 @@ export interface components {
             can_continue: boolean;
             /** Explanation En */
             explanation_en: string;
+            /** Explanation Hi */
+            explanation_hi?: string | null;
             /** Explanation Te */
             explanation_te: string;
             /** Understood */
@@ -3203,6 +3261,8 @@ export interface components {
             language_code: string;
             /** Message En */
             message_en: string;
+            /** Message Hi */
+            message_hi?: string | null;
             /** Message Te */
             message_te: string;
             /** Provider */
@@ -3420,6 +3480,8 @@ export interface components {
             exceeds_business_limit: boolean;
             /** Explanation En */
             explanation_en: string;
+            /** Explanation Hi */
+            explanation_hi?: string | null;
             /** Explanation Te */
             explanation_te: string;
             /** Fulfilled Meals */
@@ -3470,6 +3532,8 @@ export interface components {
             supplier_credit_payable_inr: string;
             /** Teach Back Prompt En */
             teach_back_prompt_en?: string | null;
+            /** Teach Back Prompt Hi */
+            teach_back_prompt_hi?: string | null;
             /** Teach Back Prompt Te */
             teach_back_prompt_te?: string | null;
             /** Total Operating Cost Inr */
@@ -3815,6 +3879,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_operation_status_v1_compiler_operations__operation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationStatusResponse"];
                 };
             };
             /** @description Validation Error */

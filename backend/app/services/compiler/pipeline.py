@@ -89,6 +89,7 @@ class DraftExtractionResult(BaseModel):
     status: str  # "needs_clarification" | "drafted"
     clarification_question_te: str | None = None
     clarification_question_en: str | None = None
+    clarification_question_hi: str | None = None
     missing_clarifications: list[str] = Field(default_factory=list)
     drafts: list[CompiledDraftItem] = Field(default_factory=list)
     prompt_version: str = "action_compiler_v2.0"
@@ -183,10 +184,16 @@ def extract_spoken_drafts(
             "clarification_en",
             expense_label=expense_label.lower(),
         )
+        _, clar_hi = render_prompt(
+            "action_compiler",
+            "clarification_hi",
+            expense_label=pack.input_cost_labels.get("hi", expense_label),
+        )
         return DraftExtractionResult(
             status="needs_clarification",
             clarification_question_te=clar_te,
             clarification_question_en=clar_en,
+            clarification_question_hi=clar_hi,
             missing_clarifications=missing,
             drafts=[],
             prompt_version=prompt_ver,
@@ -350,6 +357,11 @@ def build_drafts_from_llm_or_fallback(
                 "clarification_en",
                 expense_label=pack.input_cost_labels.get("en", "materials").lower(),
             )
+            _, default_hi = render_prompt(
+                "action_compiler",
+                "clarification_hi",
+                expense_label=pack.input_cost_labels.get("hi", "सामग्री"),
+            )
             return DraftExtractionResult(
                 status="needs_clarification",
                 clarification_question_te=str(
@@ -357,6 +369,9 @@ def build_drafts_from_llm_or_fallback(
                 ),
                 clarification_question_en=str(
                     llm_payload.get("clarification_question_en") or default_en
+                ),
+                clarification_question_hi=str(
+                    llm_payload.get("clarification_question_hi") or default_hi
                 ),
                 missing_clarifications=missing,
                 drafts=[],

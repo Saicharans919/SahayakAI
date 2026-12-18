@@ -29,6 +29,7 @@ from app.services.finance.decimal_utils import quantize_inr
 from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
 from app.services.finance.guard import (
     build_bilingual_finance_explanation,
+    build_hindi_finance_explanation,
     guard_narrative_against_llm_math,
 )
 from app.services.gateways.arena import ModelSelection, resolve_model_selection
@@ -106,6 +107,7 @@ async def run_what_if(
         )
         out = calculate_financial_scenario(fin_input)
         det_te, det_en, tb_te, tb_en = build_bilingual_finance_explanation(out)
+        det_hi, tb_hi = build_hindi_finance_explanation(out)
 
         llm_math_replaced = False
         final_te = det_te
@@ -225,8 +227,10 @@ async def run_what_if(
         llm_math_replaced=llm_math_replaced,
         explanation_te=final_te,
         explanation_en=final_en,
+        explanation_hi=det_hi,
         teach_back_prompt_te=tb_te,
         teach_back_prompt_en=tb_en,
+        teach_back_prompt_hi=tb_hi,
     )
 
 
@@ -245,11 +249,13 @@ async def submit_teach_back(
         pack = get_domain_pack(payload.business_category or stored_cat)
         unit_label = pack.unit_label
         unit_label_te = pack.localized_unit("te")
+        unit_label_hi = pack.localized_unit("hi")
 
         if payload.action == "skip":
             understood = False
             simpler_te = "సరే, మీరు తర్వాత ఎప్పుడైనా దీనిని చూడవచ్చు. కొనసాగండి."
             simpler_en = "No problem — you can continue right away and revisit anytime."
+            simpler_hi = "कोई बात नहीं — आप अभी आगे बढ़ सकते हैं और कभी भी दोबारा देख सकते हैं।"
         elif payload.action == "explain_simpler":
             understood = False
             _, simpler_te = render_prompt(
@@ -257,6 +263,9 @@ async def submit_teach_back(
             )
             _, simpler_en = render_prompt(
                 "finance_narrator", "teach_back_simpler_en", unit_label=unit_label
+            )
+            _, simpler_hi = render_prompt(
+                "finance_narrator", "teach_back_simpler_hi", unit_label_hi=unit_label_hi
             )
         else:
             is_correct = (payload.selected_option or "").strip().lower() == "liability"
@@ -269,12 +278,18 @@ async def submit_teach_back(
                     f"Spot on! Advances only become earned revenue once the "
                     f"{unit_label} is delivered."
                 )
+                simpler_hi = (
+                    f"बिल्कुल सही! {unit_label_hi} देने के बाद ही एडवांस आपकी असली कमाई बनता है।"
+                )
             else:
                 _, simpler_te = render_prompt(
                     "finance_narrator", "teach_back_simpler_te", unit_label_te=unit_label_te
                 )
                 _, simpler_en = render_prompt(
                     "finance_narrator", "teach_back_simpler_en", unit_label=unit_label
+                )
+                _, simpler_hi = render_prompt(
+                    "finance_narrator", "teach_back_simpler_hi", unit_label_hi=unit_label_hi
                 )
 
         session.add(
@@ -297,6 +312,7 @@ async def submit_teach_back(
         can_continue=True,
         explanation_te=simpler_te,
         explanation_en=simpler_en,
+        explanation_hi=simpler_hi,
     )
 
 
