@@ -18,10 +18,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { CapitalFirewallStatusResponse, DomainPackConfig } from "./api/client";
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
+import type { EntryKind } from "./app/taskReducer";
 import { LanguageSheet } from "./components/LanguageSheet";
 import { MoneySafetyModal } from "./components/MoneySafetyModal";
 import { PracticeBanner } from "./components/PracticeBanner";
 import { PrivacyLock } from "./components/PrivacyLock";
+import { SyncStatus } from "./components/SyncStatus";
 import { F01UnderstandShell, type FounderOnboardingState } from "./features/f01_understand";
 import { F02StartShell } from "./features/f02_start";
 import { F03MoneyShell } from "./features/f03_money";
@@ -29,13 +31,15 @@ import { F04OperateShell } from "./features/f04_operate";
 import { F05SupportShell } from "./features/f05_support";
 import { QaInspectorShell } from "./features/qa_inspector";
 import { getTranslations, LANGUAGE_META, type Language } from "./i18n";
-import { repeatLastSpoken, speakText } from "./i18n/audioHelper";
+import { repeatLastSpoken } from "./i18n/audioHelper";
 import { FALLBACK_DOMAIN_PACKS } from "./i18n/domainPacksFallback";
 import { flushPendingOperations, getPendingOperationCount } from "./offline/syncWorker";
 import { AuthScreen } from "./screens/AuthScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { LanguageStart } from "./screens/LanguageStart";
 import { PreferencesScreen } from "./screens/PreferencesScreen";
+import { VoiceDock } from "./voice/VoiceDock";
+import { VoiceProvider, useVoice } from "./voice/VoiceProvider";
 
 export type { ThemeMode };
 
@@ -63,17 +67,26 @@ function AppShell({
   initialPath,
   onboarding,
   setOnboarding,
+  moneyModalOpen,
+  setMoneyModalOpen,
+  lastAmount,
+  setLastAmount,
+  activePack,
 }: {
   initialPath?: string;
   onboarding: FounderOnboardingState;
   setOnboarding: React.Dispatch<React.SetStateAction<FounderOnboardingState>>;
+  moneyModalOpen: boolean;
+  setMoneyModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  lastAmount: string;
+  setLastAmount: React.Dispatch<React.SetStateAction<string>>;
+  activePack: DomainPackConfig;
 }) {
   const session = useSession();
   const task = useTask();
+  const voice = useVoice();
 
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
-  const [moneyModalOpen, setMoneyModalOpen] = useState(false);
-  const [lastAmount, setLastAmount] = useState("1500");
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [completedTasks, setCompletedTasks] = useState<Record<string, boolean>>({});
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -89,22 +102,20 @@ function AppShell({
   const authenticated = Boolean(session.authToken);
   const activeLanguageMeta =
     LANGUAGE_META.find((item) => item.short === language) ?? LANGUAGE_META[0]!;
-  const activePack =
-    session.domainPacks.find((p) => p.business_category === onboarding.businessCategory) ??
-    session.domainPacks[0] ??
-    FALLBACK_DOMAIN_PACKS[0]!;
   const qaEnabled = session.bootstrap ? session.bootstrap.qa_enabled : true;
 
   useEffect(() => {
-    void getPendingOperationCount()
+    const ownerId = session.founderId ?? undefined;
+    void getPendingOperationCount(ownerId)
       .then((count) => setPendingSyncCount(count))
       .catch(() => setPendingSyncCount(0));
-  }, []);
+  }, [session.founderId]);
 
-  // Auto-flush IndexedDB queue when browser comes back online
+  // Auto-flush owner-scoped IndexedDB queue when browser comes back online
   useEffect(() => {
     if (
       !session.authToken ||
+      !session.founderId ||
       session.phase !== "authenticated" ||
       session.practiceMode ||
       session.sliceFlags.ENABLE_OFFLINE_SYNC === false
@@ -112,14 +123,27 @@ function AppShell({
       return;
     }
     const token = session.authToken;
+    const ownerId = session.founderId;
     const handleOnline = () => {
-      void flushPendingOperations(token)
-        .then((res) => setPendingSyncCount(res.remainingCount))
+      void flushPendingOperations(token, ownerId)
+        .then((res) => {
+          setPendingSyncCount(res.remainingCount);
+          if (res.syncedCount > 0) {
+            void session.refreshCapitalFirewall();
+          }
+        })
         .catch(() => {});
     };
     window.addEventListener("online", handleOnline);
     return () => window.removeEventListener("online", handleOnline);
-  }, [session.authToken, session.phase, session.practiceMode, session.sliceFlags.ENABLE_OFFLINE_SYNC]);
+  }, [
+    session,
+    session.authToken,
+    session.founderId,
+    session.phase,
+    session.practiceMode,
+    session.sliceFlags.ENABLE_OFFLINE_SYNC,
+  ]);
 
   function handleSelectCategory(category: DomainPackConfig["business_category"]) {
     const pack = session.domainPacks.find((p) => p.business_category === category);
@@ -196,9 +220,6 @@ function AppShell({
   const effectiveBusinessLimit = session.capitalFirewall?.hydrated
     ? session.capitalFirewall.remainingLimitInr
     : onboarding.businessLimitInr;
-  const effectiveReserve = session.capitalFirewall?.hydrated
-    ? session.capitalFirewall.householdReserveInr
-    : onboarding.householdReserveInr;
 
   const isDevDemoAllowed = session.bootstrap
     ? session.bootstrap.app_env !== "production"
@@ -321,7 +342,15 @@ function AppShell({
               completedTasks={completedTasks}
               showAllTasks={showAllTasks}
               onToggleHideAmounts={session.toggleHideAmounts}
-              onOpenMoneySafety={() => setMoneyModalOpen(true)}
+              onOpenMoneySafety={() => {
+                task.startDraft({
+                  kind: "expense",
+                  item: "",
+                  amountInr: lastAmount,
+                  note: "",
+                });
+                setMoneyModalOpen(true);
+              }}
               onOpenAuth={() => task.navigate("auth")}
               onOpenPreferences={() => task.navigate("preferences")}
               onSelectFlow={(flow) => task.navigate(flow)}
@@ -397,10 +426,22 @@ function AppShell({
                     onStartPractice100={() => {
                       session.setPracticeMode(true);
                       setLastAmount("100");
+                      task.startDraft({
+                        kind: "expense",
+                        item: "",
+                        amountInr: "100",
+                        note: "",
+                      });
                       setMoneyModalOpen(true);
                     }}
                     onOpenExpenseSafety={(amt) => {
                       setLastAmount(amt);
+                      task.startDraft({
+                        kind: "expense",
+                        item: "",
+                        amountInr: amt,
+                        note: "",
+                      });
                       setMoneyModalOpen(true);
                     }}
                     onCaptionUpdate={(cap) => task.setCaption(cap)}
@@ -444,6 +485,12 @@ function AppShell({
                     onPendingSyncChange={setPendingSyncCount}
                     onOpenMoneySafety={(amt) => {
                       setLastAmount(amt);
+                      task.startDraft({
+                        kind: "expense",
+                        item: "",
+                        amountInr: amt,
+                        note: "",
+                      });
                       setMoneyModalOpen(true);
                     }}
                     onCaptionUpdate={(cap) => task.setCaption(cap)}
@@ -465,6 +512,34 @@ function AppShell({
                 )}
               </div>
             )}
+
+          {/* Owner-scoped Offline Queue, Unknown Reconciliation & Last Verified Receipt */}
+          {!locked && session.founderId && (
+            <SyncStatus
+              t={t}
+              language={language}
+              ownerId={session.founderId}
+              authToken={session.authToken}
+              hideAmounts={session.hideAmounts}
+              onPendingCountChange={setPendingSyncCount}
+              onFirewallRefresh={() => void session.refreshCapitalFirewall()}
+              onReopenOperation={(op: {
+                actionType: EntryKind;
+                item: string;
+                amountInr: string;
+                note: string;
+              }) => {
+                setLastAmount(op.amountInr || "0");
+                task.startDraft({
+                  kind: op.actionType,
+                  item: op.item,
+                  amountInr: op.amountInr,
+                  note: op.note,
+                });
+                setMoneyModalOpen(true);
+              }}
+            />
+          )}
 
           {/* Shared-Phone Privacy Controls */}
           <PrivacyLock
@@ -625,11 +700,8 @@ function AppShell({
                 data-testid="nav-speak"
                 aria-label={t.navSpeak}
                 onClick={() => {
-                  task.navigate("f04");
-                  const promptText = `${t.flows.f04.compilerHeading}. ${t.flows.f04.recordMicBtn}`;
-                  task.setCaption(promptText);
-                  if (!session.hideAmounts && !locked) {
-                    speakText(promptText, { language, silentMode: session.silentMode, slowMode: true });
+                  if (!locked) {
+                    voice.openDock();
                   }
                 }}
                 className="flex min-h-[64px] w-full flex-col items-center justify-center gap-0.5 rounded-2xl bg-primary px-1 py-2 text-sm font-bold text-primaryInk shadow-sm transition-colors hover:bg-primaryHover"
@@ -668,6 +740,21 @@ function AppShell({
         </nav>
       </div>
 
+      {/* Single Shared Voice Dock (live Gemini ASR/TTS) */}
+      <VoiceDock
+        onUseKeypad={() => {
+          if (!task.state.draft) {
+            task.startDraft({
+              kind: "expense",
+              item: "",
+              amountInr: lastAmount,
+              note: "",
+            });
+          }
+          setMoneyModalOpen(true);
+        }}
+      />
+
       {/* Big-Button Native-Script Language Picker Bottom Sheet */}
       <LanguageSheet
         open={languageSheetOpen}
@@ -677,27 +764,68 @@ function AppShell({
         onSelectLanguage={(lang) => session.selectLanguage(lang)}
       />
 
-      {/* UPI-Style Money Safety Confirmation Modal */}
+      {/* Unified Money Safety Confirmation Modal (shared EntryEditor) */}
       <MoneySafetyModal
-        key={`${lastAmount}-${moneyModalOpen}`}
         open={moneyModalOpen}
         onOpenChange={setMoneyModalOpen}
         initialAmount={lastAmount}
-        businessLimitInr={effectiveBusinessLimit}
-        householdReserveInr={effectiveReserve}
+        voiceDockOpen={voice.state.open}
         t={t}
-        language={language}
-        silentMode={session.silentMode}
-        hideAmounts={session.hideAmounts || locked}
+        onOpenAuth={() => task.navigate("auth")}
         onConfirm={(val) => {
           setLastAmount(val);
-          const prefix = session.practiceMode ? `${t.practiceMode}: ` : "";
-          task.setCaption(
-            session.hideAmounts ? t.home.summaryVoiceMasked : `${prefix}${t.moneySafetyReadback}: ₹${val}`,
-          );
         }}
       />
     </div>
+  );
+}
+
+function AppWithVoice({
+  initialPath,
+  onboarding,
+  setOnboarding,
+}: {
+  initialPath?: string;
+  onboarding: FounderOnboardingState;
+  setOnboarding: React.Dispatch<React.SetStateAction<FounderOnboardingState>>;
+}) {
+  const session = useSession();
+  const task = useTask();
+  const [moneyModalOpen, setMoneyModalOpen] = useState(false);
+  const [lastAmount, setLastAmount] = useState("1500");
+
+  const activePack =
+    session.domainPacks.find((p) => p.business_category === onboarding.businessCategory) ??
+    session.domainPacks[0] ??
+    FALLBACK_DOMAIN_PACKS[0]!;
+
+  return (
+    <VoiceProvider
+      activeBusinessCategory={activePack.business_category}
+      onOpenEntryModal={() => setMoneyModalOpen(true)}
+      onStartPractice={() => {
+        session.setPracticeMode(true);
+        setLastAmount("100");
+        task.startDraft({
+          kind: "expense",
+          item: "",
+          amountInr: "100",
+          note: "",
+        });
+        setMoneyModalOpen(true);
+      }}
+    >
+      <AppShell
+        initialPath={initialPath}
+        onboarding={onboarding}
+        setOnboarding={setOnboarding}
+        moneyModalOpen={moneyModalOpen}
+        setMoneyModalOpen={setMoneyModalOpen}
+        lastAmount={lastAmount}
+        setLastAmount={setLastAmount}
+        activePack={activePack}
+      />
+    </VoiceProvider>
   );
 }
 
@@ -747,7 +875,7 @@ export function App({ initialSliceFlags, initialPath, initialLanguage }: AppProp
       onProfileHydrated={handleProfileHydrated}
     >
       <TaskProvider>
-        <AppShell
+        <AppWithVoice
           initialPath={initialPath}
           onboarding={onboarding}
           setOnboarding={setOnboarding}

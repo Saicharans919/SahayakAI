@@ -347,7 +347,7 @@ export function SessionProvider({
   }, []);
 
   const lockNow = useCallback(() => {
-    stopSpeaking();
+    stopSpeaking(true);
     setPhase("locked");
   }, []);
 
@@ -405,7 +405,7 @@ export function SessionProvider({
   );
 
   const logoutAndPurge = useCallback(async () => {
-    stopSpeaking();
+    stopSpeaking(true);
     const tokenToLogout = authToken;
     bumpGeneration();
     if (tokenToLogout) {

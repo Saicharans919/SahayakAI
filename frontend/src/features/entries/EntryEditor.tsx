@@ -1,0 +1,710 @@
+import {
+  AlertTriangle,
+  Check,
+  Delete,
+  RefreshCcw,
+  ShieldCheck,
+  WifiOff,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { formatApiError } from "../../api/requestPolicy";
+import { useSession } from "../../app/SessionProvider";
+import { useTask } from "../../app/TaskProvider";
+import type { EntryKind } from "../../app/taskReducer";
+import { ListenPill } from "../../components/ListenPill";
+import type { TranslationBundle } from "../../i18n";
+import { reconcileOperation, enqueueOfflineOperation } from "../../offline/syncWorker";
+import { generateOperationId } from "../../offline/operationId";
+import {
+  ALLOWED_ENTRY_KINDS,
+  normalizeAmountInput,
+  parsePositiveAmountInr,
+  validateDraft,
+} from "./draft";
+import { EntryReceipt } from "./EntryReceipt";
+import {
+  getLocalizedReadback,
+  getLocalizedWarning,
+  isPreviewExpired,
+  isReviewValidForDraft,
+  requestBoundPreview,
+} from "./preview";
+import { createSingleFlightGuard, reverseCommittedEntry, submitBoundEntry } from "./submit";
+
+const KEYPAD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "BACK"] as const;
+
+interface EntryEditorProps {
+  t: TranslationBundle;
+  initialAmount?: string;
+  initialKind?: EntryKind;
+  initialItem?: string;
+  initialNote?: string;
+  autoStartDraft?: boolean;
+  registerVoiceConfirm?: boolean;
+  onCommitted?: (amountInr: string) => void;
+  onOpenAuth?: () => void;
+  onClose?: () => void;
+}
+
+export function EntryEditor({
+  t,
+  initialAmount = "150",
+  initialKind = "expense",
+  initialItem = "",
+  initialNote = "",
+  autoStartDraft = true,
+  registerVoiceConfirm = false,
+  onCommitted,
+  onOpenAuth,
+  onClose,
+}: EntryEditorProps) {
+  const session = useSession();
+  const task = useTask();
+  const language = session.effectiveLanguage;
+  const locked = session.phase === "locked";
+  const hideAmounts = session.hideAmounts || locked;
+
+  const draft = task.state.draft;
+  const review = task.state.review;
+  const receipt = task.state.receipt;
+
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewRefreshTick, setPreviewRefreshTick] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{
+    tone: "info" | "caution" | "danger" | "success";
+    text: string;
+  } | null>(null);
+  const [unknownOpId, setUnknownOpId] = useState<string | null>(null);
+
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const commitGuardRef = useRef(createSingleFlightGuard());
+
+  // Initialize a shared draft when mounted without one
+  useEffect(() => {
+    if (autoStartDraft && !draft && !receipt) {
+      task.startDraft({
+        kind: initialKind,
+        item: initialItem,
+        amountInr: initialAmount,
+        note: initialNote,
+      });
+    }
+  }, [autoStartDraft, draft, receipt, initialKind, initialItem, initialAmount, initialNote, task]);
+
+  // Request a fresh bound preview on every draft revision change (cancelling stale in-flight calls)
+  const draftId = draft?.draftId ?? null;
+  const draftRevision = draft?.revision ?? 0;
+  const draftAmount = draft?.amountInr ?? "";
+  const draftKind = draft?.kind ?? "expense";
+  const draftItem = draft?.item ?? "";
+  const draftNote = draft?.note ?? "";
+
+  useEffect(() => {
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+
+    if (!draft || receipt || locked) {
+      setPreviewLoading(false);
+      return;
+    }
+
+    if (session.practiceMode || !session.authToken) {
+      setPreviewLoading(false);
+      setPreviewError(null);
+      return;
+    }
+
+    const validation = validateDraft(draft);
+    if (!validation.valid) {
+      setPreviewLoading(false);
+      setPreviewError(null);
+      return;
+    }
+
+    // Already have a fresh valid bound preview for this exact revision/generation
+    if (isReviewValidForDraft(review, draft, session.generation)) {
+      setPreviewLoading(false);
+      setPreviewError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
+    const reqGen = session.generation;
+    const token = session.authToken;
+
+    setPreviewLoading(true);
+    setPreviewError(null);
+
+    void requestBoundPreview({
+      draft,
+      token,
+      generation: reqGen,
+      practiceMode: false,
+      signal: controller.signal,
+    })
+      .then((bound) => {
+        if (controller.signal.aborted) return;
+        if (reqGen !== session.generation) return;
+        if (bound) {
+          task.setBoundPreview(bound);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setPreviewError(formatApiError(err, language));
+      })
+      .finally(() => {
+        if (previewAbortRef.current === controller) {
+          previewAbortRef.current = null;
+        }
+        if (!controller.signal.aborted) {
+          setPreviewLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    draftId,
+    draftRevision,
+    draftAmount,
+    draftKind,
+    draftItem,
+    draftNote,
+    session.authToken,
+    session.practiceMode,
+    session.generation,
+    locked,
+    previewRefreshTick,
+  ]);
+
+  const handleEditField = useCallback(
+    (patch: { kind?: EntryKind; item?: string; amountInr?: string; note?: string }) => {
+      setStatusMessage(null);
+      setPreviewError(null);
+      setUnknownOpId(null);
+      // Cancel any in-flight preview immediately before incrementing revision
+      previewAbortRef.current?.abort();
+      previewAbortRef.current = null;
+      if (!task.state.draft) {
+        task.startDraft({
+          kind: patch.kind ?? initialKind,
+          item: patch.item ?? initialItem,
+          amountInr: patch.amountInr ?? initialAmount,
+          note: patch.note ?? initialNote,
+        });
+        return;
+      }
+      task.editDraft(patch);
+    },
+    [task, initialKind, initialItem, initialAmount, initialNote],
+  );
+
+  function handleKeypadKey(key: (typeof KEYPAD_KEYS)[number]) {
+    const current = draft?.amountInr ?? initialAmount;
+    if (key === "C") {
+      handleEditField({ amountInr: "0" });
+      return;
+    }
+    if (key === "BACK") {
+      const next = current.length <= 1 ? "0" : current.slice(0, -1);
+      handleEditField({ amountInr: next });
+      return;
+    }
+    const next = current === "0" ? key : `${current}${key}`.slice(0, 7);
+    handleEditField({ amountInr: normalizeAmountInput(next) });
+  }
+
+  const hasValidPreview = isReviewValidForDraft(review, draft, session.generation);
+  const previewExpired = Boolean(review && isPreviewExpired(review.preview));
+  const positiveAmount = parsePositiveAmountInr(draft?.amountInr);
+  const canConfirm =
+    !submitting &&
+    !locked &&
+    Boolean(draft) &&
+    Boolean(positiveAmount) &&
+    (session.practiceMode || (Boolean(session.authToken) && hasValidPreview && !previewLoading));
+
+  const handleConfirm = useCallback(async () => {
+    if (!draft) return;
+    if (!session.practiceMode && !hasValidPreview) {
+      setStatusMessage({ tone: "caution", text: t.entries.stalePreviewError });
+      return;
+    }
+    setStatusMessage(null);
+    setSubmitting(true);
+    try {
+      const outcome = await submitBoundEntry({
+        guard: commitGuardRef.current,
+        draft,
+        review,
+        phase: session.phase,
+        practiceMode: session.practiceMode,
+        authToken: session.authToken,
+        founderId: session.founderId,
+        generation: session.generation,
+        language,
+      });
+
+      if (!outcome) return; // Concurrent second click ignored by single-flight guard
+
+      if (outcome.kind === "practice_done") {
+        task.setReceipt(outcome.receipt);
+        const cap = hideAmounts
+          ? t.home.summaryVoiceMasked
+          : `${t.practiceMode}: ₹${outcome.receipt.amountInr}`;
+        task.setCaption(cap);
+        onCommitted?.(draft.amountInr);
+        return;
+      }
+
+      if (outcome.kind === "committed") {
+        task.setReceipt(outcome.receipt);
+        const cap = hideAmounts
+          ? t.home.summaryVoiceMasked
+          : `${t.entries.receiptTitle}: ₹${outcome.receipt.amountInr}`;
+        task.setCaption(cap);
+        onCommitted?.(draft.amountInr);
+        void session.refreshCapitalFirewall();
+        return;
+      }
+
+      if (outcome.kind === "queued_offline") {
+        task.dispatch({ type: "SET_DRAFT_STATUS", status: "editing" });
+        setStatusMessage({ tone: "caution", text: t.entries.queuedOfflineNotice });
+        return;
+      }
+
+      if (outcome.kind === "unknown") {
+        setUnknownOpId(outcome.operationId);
+        task.dispatch({ type: "SET_DRAFT_STATUS", status: "unknown" });
+        setStatusMessage({ tone: "caution", text: t.entries.unknownOutcomeNotice });
+        return;
+      }
+
+      // Explicit error: NEVER show a fake receipt!
+      setStatusMessage({ tone: "danger", text: outcome.message });
+      if (outcome.reason === "expired_preview" || outcome.reason === "stale_preview") {
+        task.dispatch({ type: "INVALIDATE_PREVIEW" });
+        setPreviewRefreshTick((n) => n + 1);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }, [draft, review, session, language, t, task, hideAmounts, hasValidPreview, onCommitted]);
+
+  // Register confirm handler so voice "yes, save" uses the exact same single-flight commit path
+  useEffect(() => {
+    if (!registerVoiceConfirm) return;
+    task.registerConfirmHandler(handleConfirm);
+    return () => {
+      task.registerConfirmHandler(null);
+    };
+  }, [registerVoiceConfirm, task, handleConfirm]);
+
+  async function handleSaveOfflineNow() {
+    if (!draft) return;
+    if (session.practiceMode) {
+      setStatusMessage({ tone: "info", text: t.entries.practiceReadyNote });
+      return;
+    }
+    const amt = parsePositiveAmountInr(draft.amountInr);
+    if (!amt) {
+      setStatusMessage({ tone: "caution", text: t.entries.emptyAmountError });
+      return;
+    }
+    const opId = generateOperationId("op");
+    await enqueueOfflineOperation({
+      operation_id: opId,
+      owner_id: session.founderId ?? undefined,
+      action_id: review?.preview.action_id ?? `act_${draft.draftId}_r${draft.revision}`,
+      action_type: draft.kind,
+      expected_record_version: review?.preview.expected_record_version ?? draft.revision,
+      preview_hash: review?.preview.preview_hash ?? "0".repeat(64),
+      expires_at: review?.preview.expires_at ?? null,
+      status: "pending",
+      payload: {
+        action_id: review?.preview.action_id ?? `act_${draft.draftId}_r${draft.revision}`,
+        amount_inr: amt,
+        items: review?.preview.items ?? (draft.item.trim() ? [{ item: draft.item.trim() }] : []),
+        item: draft.item.trim(),
+        note: draft.note.trim() || draft.item.trim(),
+        expires_at: review?.preview.expires_at ?? undefined,
+      },
+    });
+    setStatusMessage({ tone: "caution", text: t.entries.queuedOfflineNotice });
+  }
+
+  async function handleCheckUnknownStatus() {
+    if (!unknownOpId || !session.authToken || !session.founderId) return;
+    const res = await reconcileOperation(unknownOpId, session.authToken, session.founderId);
+    if (res.outcome === "committed" && res.receipt) {
+      setUnknownOpId(null);
+      setStatusMessage(null);
+      task.setReceipt({
+        operationId: res.receipt.operation_id,
+        transactionId: res.receipt.transaction_id,
+        actionType: res.receipt.action_type as EntryKind,
+        amountInr: res.receipt.amount_inr,
+        item: res.receipt.item,
+        note: res.receipt.note,
+        practiceMode: false,
+        status: "committed",
+        recordedAt: res.receipt.recorded_at,
+      });
+      void session.refreshCapitalFirewall();
+    } else if (res.outcome === "reversed" && res.receipt) {
+      setUnknownOpId(null);
+      setStatusMessage(null);
+      task.setReceipt({
+        operationId: res.receipt.operation_id,
+        transactionId: res.receipt.transaction_id,
+        actionType: res.receipt.action_type as EntryKind,
+        amountInr: res.receipt.amount_inr,
+        item: res.receipt.item,
+        note: res.receipt.note,
+        practiceMode: false,
+        status: "reversed",
+        reversalTxnId: res.receipt.reversal_txn_id,
+        recordedAt: res.receipt.recorded_at,
+      });
+      void session.refreshCapitalFirewall();
+    } else if (res.outcome === "not_found") {
+      setUnknownOpId(null);
+      setStatusMessage({ tone: "caution", text: t.sync.needsReviewNotFound });
+      task.dispatch({ type: "INVALIDATE_PREVIEW" });
+      setPreviewRefreshTick((n) => n + 1);
+    }
+  }
+
+  async function handleReverseReceipt() {
+    if (!receipt || !session.authToken) return;
+    const res = await reverseCommittedEntry({
+      receipt,
+      authToken: session.authToken,
+      language,
+    });
+    task.dispatch({ type: "MARK_RECEIPT_REVERSED", reversalTxnId: res.reversalTxnId });
+    task.setCaption(res.message);
+    void session.refreshCapitalFirewall();
+  }
+
+  function handleStartNewEntry() {
+    setStatusMessage(null);
+    setUnknownOpId(null);
+    setPreviewError(null);
+    task.startDraft({ kind: initialKind, item: "", amountInr: "", note: "" });
+  }
+
+  if (receipt) {
+    return (
+      <EntryReceipt
+        receipt={receipt}
+        t={t}
+        language={language}
+        silentMode={session.silentMode}
+        hideAmounts={hideAmounts}
+        onReverse={session.authToken && !receipt.practiceMode ? handleReverseReceipt : undefined}
+        onNewEntry={handleStartNewEntry}
+        onClose={onClose}
+      />
+    );
+  }
+
+  const kindLabel = (kind: EntryKind) => {
+    switch (kind) {
+      case "expense":
+        return t.entries.typeExpense;
+      case "sale":
+        return t.entries.typeSale;
+      case "udhaar_sale":
+        return t.entries.typeUdhaar;
+      case "advance":
+        return t.entries.typeAdvance;
+      case "owner_draw":
+        return t.entries.typeOwnerDraw;
+    }
+  };
+
+  const amountText = draft?.amountInr || "0";
+  const formattedHero = hideAmounts ? "₹ ••••" : `₹${amountText}`;
+  const warningText = review ? getLocalizedWarning(review.preview, language) : null;
+  const effectiveBusinessLimit = session.capitalFirewall?.hydrated
+    ? session.capitalFirewall.remainingLimitInr
+    : 4000;
+  const numericAmt = Number(parsePositiveAmountInr(draft?.amountInr) ?? 0);
+  const localExceeds = !review && numericAmt > effectiveBusinessLimit;
+  const reserveNote =
+    warningText ??
+    (localExceeds ? t.moneySafetyReserveNote : t.moneySafetySafeNote);
+  const readbackLine = hideAmounts
+    ? t.home.summaryVoiceMasked
+    : review
+      ? `${getLocalizedReadback(review.preview, language)} ${warningText ?? ""}`.trim()
+      : `${t.moneySafetyReadback}: ₹${amountText}. ${reserveNote}`;
+
+  return (
+    <div data-testid="entry-editor" className="space-y-4">
+      {/* Action Type Selector */}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Entry type">
+        {ALLOWED_ENTRY_KINDS.map((kind) => {
+          const active = (draft?.kind ?? initialKind) === kind;
+          return (
+            <button
+              key={kind}
+              type="button"
+              data-testid={`entry-type-${kind}`}
+              aria-pressed={active}
+              onClick={() => handleEditField({ kind })}
+              className={`min-h-[48px] rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${
+                active
+                  ? "border-primary bg-primary text-primaryInk"
+                  : "border-borderSubtle bg-surfaceSubtle text-ink hover:border-primary"
+              }`}
+            >
+              {kindLabel(kind)}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Hero Amount + Readback */}
+      <div className="rounded-2xl border border-borderSubtle bg-surfaceSubtle px-4 py-4 text-center">
+        <div className="flex items-center justify-between gap-2">
+          <p id="money-safety-desc" className="text-sm font-medium text-inkMuted">
+            {t.moneySafetyReadback}
+          </p>
+          <ListenPill
+            variant="icon"
+            text={readbackLine}
+            ariaLabel={`${t.repeatAudio}: ${t.moneySafetyTitle}`}
+            language={language}
+            silentMode={session.silentMode}
+            slowMode={true}
+          />
+        </div>
+
+        <div
+          data-testid="money-safety-amount"
+          data-amount="true"
+          aria-label={hideAmounts ? t.home.maskedAriaBudget : `${t.moneySafetyReadback}: ₹${amountText}`}
+          className="mt-1 text-4xl font-extrabold tabular-nums text-ink"
+        >
+          {formattedHero}
+        </div>
+
+        {/* Reserve / Practice Status Pill */}
+        <div
+          className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${
+            warningText || localExceeds
+              ? "bg-practiceBg text-practiceInk"
+              : "bg-primarySoft text-primary"
+          }`}
+        >
+          {warningText || localExceeds ? (
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <span data-testid="entry-reserve-pill">
+            {session.practiceMode ? t.entries.practiceReadyNote : reserveNote}
+          </span>
+        </div>
+      </div>
+
+      {/* Direct Item / Amount / Note fields */}
+      <div className="grid gap-2.5">
+        <label className="block space-y-1 text-sm font-semibold text-ink">
+          <span>{t.entries.itemLabel}</span>
+          <input
+            type="text"
+            data-testid="entry-item-input"
+            value={draft?.item ?? ""}
+            onChange={(e) => handleEditField({ item: e.target.value })}
+            placeholder={t.entries.itemPlaceholder}
+            className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2.5 text-base font-medium text-ink"
+          />
+        </label>
+
+        <label className="block space-y-1 text-sm font-semibold text-ink">
+          <span>{t.entries.amountLabel}</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            data-testid="entry-amount-input"
+            value={draft?.amountInr ?? ""}
+            onChange={(e) => handleEditField({ amountInr: normalizeAmountInput(e.target.value) })}
+            placeholder="0"
+            className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2.5 text-base font-bold tabular-nums text-ink"
+          />
+        </label>
+
+        <label className="block space-y-1 text-sm font-semibold text-ink">
+          <span>{t.entries.noteLabel}</span>
+          <input
+            type="text"
+            data-testid="entry-note-input"
+            value={draft?.note ?? ""}
+            onChange={(e) => handleEditField({ note: e.target.value })}
+            placeholder={t.entries.notePlaceholder}
+            className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2.5 text-base font-medium text-ink"
+          />
+        </label>
+      </div>
+
+      {/* Preview Verification State */}
+      {!session.practiceMode && session.authToken && positiveAmount && (
+        <div
+          role="status"
+          data-testid="entry-preview-status"
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${
+            hasValidPreview
+              ? "border-primary bg-primarySoft text-primary"
+              : previewExpired || previewError
+                ? "border-accent bg-practiceBg text-practiceInk"
+                : "border-borderSubtle bg-surfaceSubtle text-inkMuted"
+          }`}
+        >
+          <span>
+            {previewLoading
+              ? t.entries.checkingPreview
+              : hasValidPreview
+                ? t.entries.previewReady
+                : previewExpired
+                  ? t.entries.previewExpired
+                  : previewError ?? t.entries.checkingPreview}
+          </span>
+          {(previewExpired || previewError) && (
+            <button
+              type="button"
+              data-testid="entry-refresh-preview-btn"
+              onClick={() => setPreviewRefreshTick((n) => n + 1)}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-primary bg-surfaceRaised px-3 py-1 text-xs font-bold text-primary"
+            >
+              <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t.entries.refreshPreview}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {!session.practiceMode && !session.authToken && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent bg-practiceBg px-3.5 py-2.5 text-sm font-semibold text-practiceInk"
+        >
+          <span>{t.entries.signInToSave}</span>
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="min-h-[40px] rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primaryInk"
+            >
+              {t.home.signInCta}
+            </button>
+          )}
+        </div>
+      )}
+
+      {statusMessage && (
+        <div
+          role={statusMessage.tone === "danger" || statusMessage.tone === "caution" ? "alert" : "status"}
+          data-testid="entry-status-notice"
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${
+            statusMessage.tone === "danger"
+              ? "border-danger bg-dangerSoft text-dangerInk"
+              : statusMessage.tone === "caution"
+                ? "border-accent bg-practiceBg text-practiceInk"
+                : statusMessage.tone === "success"
+                  ? "border-primary bg-primarySoft text-primary"
+                  : "border-borderSubtle bg-surfaceSubtle text-ink"
+          }`}
+        >
+          <span>{statusMessage.text}</span>
+          {unknownOpId && (
+            <button
+              type="button"
+              data-testid="entry-check-status-btn"
+              onClick={() => void handleCheckUnknownStatus()}
+              className="min-h-[40px] rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primaryInk"
+            >
+              {t.entries.checkStatusNow}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Tactile Numeric Keypad (56px targets) */}
+      <div className="grid grid-cols-3 gap-2" aria-label="Numeric keypad">
+        {KEYPAD_KEYS.map((key) => {
+          const isAction = key === "C" || key === "BACK";
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => handleKeypadKey(key)}
+              className={`inline-flex min-h-[56px] items-center justify-center rounded-2xl border text-xl font-bold tabular-nums transition-colors ${
+                isAction
+                  ? "border-borderSubtle bg-surfaceSubtle text-inkMuted hover:border-primary hover:text-ink"
+                  : "border-borderSubtle bg-surfaceRaised text-ink hover:bg-surfaceSubtle"
+              }`}
+              aria-label={key === "BACK" ? "Backspace" : key === "C" ? "Clear" : `Digit ${key}`}
+            >
+              {key === "BACK" ? <Delete className="h-5 w-5" aria-hidden="true" /> : key}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Confirm / Save Offline / Cancel */}
+      <div className="flex flex-col gap-2.5 sm:flex-row">
+        <button
+          type="button"
+          data-testid="entry-confirm-btn"
+          disabled={!canConfirm}
+          onClick={() => void handleConfirm()}
+          className="inline-flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover disabled:opacity-50 sm:order-2"
+        >
+          <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+          <span>{submitting ? t.entries.submittingBtn : t.moneySafetyConfirm}</span>
+        </button>
+
+        {onClose && (
+          <button
+            type="button"
+            data-testid="entry-cancel-btn"
+            onClick={() => {
+              previewAbortRef.current?.abort();
+              setStatusMessage(null);
+              onClose();
+            }}
+            className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-2xl border border-borderSubtle bg-surfaceSubtle px-5 py-3.5 text-base font-semibold text-ink sm:order-1"
+          >
+            <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.moneySafetyUndo}</span>
+          </button>
+        )}
+      </div>
+
+      {!session.practiceMode && session.sliceFlags.ENABLE_OFFLINE_SYNC !== false && positiveAmount && (
+        <button
+          type="button"
+          data-testid="entry-save-offline-btn"
+          onClick={() => void handleSaveOfflineNow()}
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
+        >
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t.entries.saveOfflineBtn}</span>
+        </button>
+      )}
+    </div>
+  );
+}

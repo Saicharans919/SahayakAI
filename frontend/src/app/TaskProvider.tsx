@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useReducer, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+  type ReactNode,
+} from "react";
 
 import type { AppViewId } from "./actions";
 import {
@@ -34,6 +42,8 @@ interface TaskContextValue {
   ) => void;
   setBoundPreview: (review: BoundReviewState) => void;
   setReceipt: (receipt: VerifiedReceiptState) => void;
+  registerConfirmHandler: (handler: (() => Promise<void>) | null) => void;
+  invokeConfirmHandler: () => Promise<boolean>;
 }
 
 const TaskContext = createContext<TaskContextValue | null>(null);
@@ -48,6 +58,7 @@ function makeDraftId(): string {
 export function TaskProvider({ children }: { children: ReactNode }) {
   const { language, phase } = useSession();
   const [state, dispatch] = useReducer(taskReducer, INITIAL_TASK_STATE);
+  const confirmHandlerRef = useRef<(() => Promise<void>) | null>(null);
 
   // Immediately clear stale spoken caption whenever language switches (M2)
   useEffect(() => {
@@ -106,6 +117,14 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     (receipt: VerifiedReceiptState) => dispatch({ type: "SET_RECEIPT", receipt }),
     [],
   );
+  const registerConfirmHandler = useCallback((handler: (() => Promise<void>) | null) => {
+    confirmHandlerRef.current = handler;
+  }, []);
+  const invokeConfirmHandler = useCallback(async () => {
+    if (!confirmHandlerRef.current) return false;
+    await confirmHandlerRef.current();
+    return true;
+  }, []);
 
   return (
     <TaskContext.Provider
@@ -121,6 +140,8 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         editDraft,
         setBoundPreview,
         setReceipt,
+        registerConfirmHandler,
+        invokeConfirmHandler,
       }}
     >
       {children}

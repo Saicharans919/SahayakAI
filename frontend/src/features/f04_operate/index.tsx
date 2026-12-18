@@ -1,9 +1,7 @@
 import {
-  CheckCircle2,
   ClipboardCopy,
   ListChecks,
   Mic,
-  RefreshCcw,
   ShoppingBasket,
   Store,
   Upload,
@@ -11,21 +9,29 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   apiClient,
-  type BoundPreviewResponse,
   type DomainPackConfig,
   type UdhaarEntryItem,
 } from "../../api/client";
+import { useSession } from "../../app/SessionProvider";
+import { useTask } from "../../app/TaskProvider";
+import type { EntryKind } from "../../app/taskReducer";
 import { ListenPill } from "../../components/ListenPill";
-import type { Language, TranslationBundle } from "../../i18n";
+import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
+import { interpolate, pickLocalized } from "../../i18n/localize";
 import {
   enqueueOfflineOperation,
   flushPendingOperations,
   getPendingOperationCount,
 } from "../../offline/syncWorker";
+import { useVoice } from "../../voice/VoiceProvider";
+import { parseSpokenAmount } from "../../voice/amounts";
+import { validateServerDraftAgainstUtterance } from "../../voice/interpret";
+import { EntryEditor } from "../entries/EntryEditor";
+import { parsePositiveAmountInr } from "../entries/draft";
 import { PublicStorefrontShell } from "../storefront";
 
 interface F04OperateProps {
@@ -58,9 +64,12 @@ export function F04OperateShell({
   domainPack,
   sliceFlags,
   onPendingSyncChange,
-  onOpenMoneySafety,
+  onOpenMoneySafety: _onOpenMoneySafety,
   onCaptionUpdate,
 }: F04OperateProps) {
+  const session = useSession();
+  const task = useTask();
+  const voice = useVoice();
   const isTe = language === "te";
   const isFood = domainPack.business_category === "food";
   const unitLabel = domainPack.unit_labels[language] ?? domainPack.unit_label;
@@ -70,16 +79,11 @@ export function F04OperateShell({
   const offlineSyncEnabled = sliceFlags.ENABLE_OFFLINE_SYNC !== false;
 
   const [compilerStage, setCompilerStage] = useState<
-    "idle" | "clarify" | "drafted" | "committed" | "reversed" | "rejected"
+    "idle" | "clarify" | "drafted" | "rejected"
   >("idle");
   const [voiceInput, setVoiceInput] = useState(domainPack.sample_voice_utterance);
-  const [activeDrafts, setActiveDrafts] = useState<Array<Record<string, unknown>>>([]);
-  const [livePreview, setLivePreview] = useState<BoundPreviewResponse | null>(null);
-  const [committedTxnId, setCommittedTxnId] = useState<string | null>(null);
+  const [clarificationText, setClarificationText] = useState("");
   const [audioUploadStatus, setAudioUploadStatus] = useState("");
-  const [isRecording, setIsRecording] = useState(false);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
 
   const [confirmedUnits, setConfirmedUnits] = useState(domainPack.default_economics.daily_units || 10);
   const [cancelledPostShop, setCancelledPostShop] = useState(false);
@@ -190,7 +194,9 @@ export function F04OperateShell({
       ];
 
   async function handleParseVoice() {
+    setAudioUploadStatus("");
     if (!authToken) {
+      setClarificationText("");
       setCompilerStage("clarify");
       return;
     }
@@ -198,25 +204,68 @@ export function F04OperateShell({
       const draftRes = await apiClient.draftAction(
         {
           transcript: voiceInput,
-          language_code: "te-IN",
+          language_code: toBcp47Language(language) as "te-IN",
           business_category: domainPack.business_category,
           practice_mode: false,
         },
         authToken,
       );
       if (draftRes.status === "needs_clarification") {
+        setClarificationText(
+          pickLocalized(language, {
+            te: draftRes.clarification_question_te,
+            hi: draftRes.clarification_question_hi,
+            en: draftRes.clarification_question_en ?? "",
+          }),
+        );
         setCompilerStage("clarify");
       } else {
-        setActiveDrafts(draftRes.drafts ?? []);
+        const drafts = draftRes.drafts ?? [];
+        const check = validateServerDraftAgainstUtterance(drafts, voiceInput, language);
+        if (!check.valid || drafts.length === 0) {
+          setAudioUploadStatus(t.voice.fallbackRejectedNotice);
+          setCompilerStage("drafted");
+          task.startDraft({
+            kind: "expense",
+            item: "",
+            amountInr: "",
+            note: voiceInput,
+          });
+          return;
+        }
+        const first = drafts[0]!;
+        const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
+        const kind: EntryKind = allowed.includes(String(first.action_type) as EntryKind)
+          ? (String(first.action_type) as EntryKind)
+          : "expense";
+        const firstItems = Array.isArray(first.items) ? first.items : [];
+        const itemLabel =
+          typeof (firstItems[0] as Record<string, unknown> | undefined)?.item === "string"
+            ? String((firstItems[0] as Record<string, unknown>).item)
+            : "";
+        task.startDraft({
+          kind,
+          item: itemLabel,
+          amountInr: String(first.amount_inr ?? "").replace(/\.00$/, ""),
+          note: String(first.note ?? voiceInput),
+        });
         setCompilerStage("drafted");
       }
     } catch {
+      setClarificationText("");
       setCompilerStage("clarify");
     }
   }
 
   async function handleClarifyConfirm() {
     if (!authToken) {
+      const parsed = parseSpokenAmount(voiceInput, language);
+      task.startDraft({
+        kind: "expense",
+        item: "",
+        amountInr: parsed !== null ? String(parsed) : "",
+        note: voiceInput,
+      });
       setCompilerStage("drafted");
       return;
     }
@@ -224,7 +273,7 @@ export function F04OperateShell({
       const draftRes = await apiClient.draftAction(
         {
           transcript: voiceInput,
-          language_code: "te-IN",
+          language_code: toBcp47Language(language) as "te-IN",
           business_category: domainPack.business_category,
           practice_mode: false,
           clarification_answers: { payment_status: "paid", purchase_status: "bought" },
@@ -232,157 +281,99 @@ export function F04OperateShell({
         authToken,
       );
       const drafts = draftRes.drafts ?? [];
-      setActiveDrafts(drafts);
       const first = drafts[0];
-      if (first) {
-        const prev = await apiClient.previewAction(
-          {
-            action_id: String(first.action_id),
-            action_type: String(first.action_type) as "sale",
-            amount_inr: String(first.amount_inr),
-            expected_record_version: Number(first.expected_record_version ?? 1),
-            practice_mode: false,
-            items: (first.items as Array<{ name: string; quantity: string; unit: string }>) ?? [],
-            note: String(first.note ?? ""),
-          },
-          authToken,
-        );
-        setLivePreview(prev);
+      const check = validateServerDraftAgainstUtterance(drafts, voiceInput, language);
+      if (first && check.valid) {
+        const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
+        const kind: EntryKind = allowed.includes(String(first.action_type) as EntryKind)
+          ? (String(first.action_type) as EntryKind)
+          : "expense";
+        const firstItems = Array.isArray(first.items) ? first.items : [];
+        const itemLabel =
+          typeof (firstItems[0] as Record<string, unknown> | undefined)?.item === "string"
+            ? String((firstItems[0] as Record<string, unknown>).item)
+            : "";
+        task.startDraft({
+          kind,
+          item: itemLabel,
+          amountInr: String(first.amount_inr ?? "").replace(/\.00$/, ""),
+          note: String(first.note ?? voiceInput),
+        });
+      } else {
+        const parsed = parseSpokenAmount(voiceInput, language);
+        task.startDraft({
+          kind: "expense",
+          item: "",
+          amountInr: parsed !== null ? String(parsed) : "",
+          note: voiceInput,
+        });
       }
     } catch {
-      // Fallback to local state
+      const parsed = parseSpokenAmount(voiceInput, language);
+      task.startDraft({
+        kind: "expense",
+        item: "",
+        amountInr: parsed !== null ? String(parsed) : "",
+        note: voiceInput,
+      });
     }
     setCompilerStage("drafted");
   }
 
-  async function handleCommitLive() {
-    if (!authToken || !livePreview) {
-      setCompilerStage("committed");
-      return;
-    }
-    try {
-      const commitRes = await apiClient.commitAction(
-        {
-          operation_id: `op_ui_${Date.now()}`,
-          action_id: livePreview.action_id,
-          action_type: livePreview.action_type as "sale",
-          amount_inr: livePreview.amount_inr,
-          expected_record_version: livePreview.expected_record_version,
-          practice_mode: false,
-          items: livePreview.items,
-          expires_at: livePreview.expires_at,
-          preview_hash: livePreview.preview_hash,
-        },
-        authToken,
-      );
-      setCommittedTxnId(commitRes.transaction_id ?? null);
-    } catch {
-      // Keep local receipt if offline
-    }
-    setCompilerStage("committed");
-  }
-
-  async function handleReverseLive() {
-    if (authToken && committedTxnId) {
-      try {
-        await apiClient.reverseAction(
-          {
-            original_txn_id: committedTxnId,
-            operation_id: `op_rev_${Date.now()}`,
-            reason: "Founder undo via UI",
-          },
-          authToken,
-        );
-      } catch {
-        // Ignore offline errors
-      }
-    }
-    setCompilerStage("reversed");
-  }
-
   async function handleAudioFileChange(file: File | Blob | undefined) {
     if (!file) return;
-    try {
-      const res = await apiClient.transcribeAudioFile(file, "unknown");
-      if (res.transcript) {
-        setVoiceInput(res.transcript);
-      }
-      setAudioUploadStatus(isTe ? "మీ మాట రాయబడింది ✓" : "Voice note ready ✓");
-    } catch {
-      setAudioUploadStatus(isTe ? "కీప్యాడ్‌తో నమోదు చేయవచ్చు." : "You can enter it with the keypad.");
-    }
-  }
-
-  async function handleToggleMicRecording() {
-    if (isRecording && recorderRef.current) {
-      recorderRef.current.stop();
-      setIsRecording(false);
-      return;
-    }
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === "undefined"
-    ) {
-      setAudioUploadStatus(
-        isTe
-          ? "ఈ ఫోన్‌లో మైక్ లేదు — టైప్ చేయండి లేదా ఆడియో ఫైల్ వేయండి."
-          : "Mic unavailable here — type below or pick an audio clip.",
-      );
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      chunksRef.current = [];
-      const rec = new MediaRecorder(stream);
-      rec.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((tr) => tr.stop());
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        void handleAudioFileChange(blob);
-      };
-      recorderRef.current = rec;
-      rec.start();
-      setIsRecording(true);
-      setAudioUploadStatus(isTe ? "రికార్డ్ అవుతోంది... ఆపడానికి మళ్లీ నొక్కండి." : "Listening... tap again to stop.");
-    } catch {
-      setAudioUploadStatus(
-        isTe ? "మైక్ అనుమతి లేదు — కీప్యాడ్ వాడండి." : "Mic permission off — use keypad or audio file.",
-      );
-    }
+    await voice.uploadAudioClip(file);
   }
 
   async function handleSaveOfflineDraft() {
+    const activeDraft = task.state.draft;
+    const rawAmount = activeDraft?.amountInr || parseSpokenAmount(voiceInput, language) || "";
+    const normalizedAmount = parsePositiveAmountInr(rawAmount);
+    if (!normalizedAmount) {
+      setAudioUploadStatus(t.entries.emptyAmountError);
+      return;
+    }
     const rec = await enqueueOfflineOperation({
-      action_type: "expense",
-      expected_record_version: 1,
-      preview_hash: "a".repeat(64),
-      payload: { amount_inr: "600.00", item: "materials", note: "Saved offline" },
+      owner_id: session.founderId ?? undefined,
+      action_id:
+        task.state.review?.preview.action_id ??
+        (activeDraft ? `act_${activeDraft.draftId}_r${activeDraft.revision}` : undefined),
+      action_type: activeDraft?.kind ?? "expense",
+      expected_record_version:
+        task.state.review?.preview.expected_record_version ?? activeDraft?.revision ?? 1,
+      preview_hash: task.state.review?.preview.preview_hash ?? "0".repeat(64),
+      expires_at: task.state.review?.preview.expires_at ?? null,
+      payload: {
+        amount_inr: normalizedAmount,
+        item: activeDraft?.item ?? "",
+        note: activeDraft?.note || voiceInput,
+        expires_at: task.state.review?.preview.expires_at ?? undefined,
+      },
     });
     setOfflineSavedId(rec.operation_id);
-    const count = await getPendingOperationCount();
+    const count = await getPendingOperationCount(session.founderId ?? undefined);
     onPendingSyncChange(count);
   }
 
   async function handleFlushOfflineSync() {
-    if (!authToken) {
-      setSyncFlushStatus(
-        isTe ? "ఆన్‌లైన్ సేవ్ కోసం ముందు సైన్ ఇన్ చేయండి." : "Sign in first to save pending entries online.",
-      );
+    if (!authToken || !session.founderId) {
+      setSyncFlushStatus(t.entries.signInToSave);
       return;
     }
     try {
-      const res = await flushPendingOperations(authToken);
+      const res = await flushPendingOperations(authToken, session.founderId);
       onPendingSyncChange(res.remainingCount);
+      if (res.syncedCount > 0) {
+        void session.refreshCapitalFirewall();
+      }
       setSyncFlushStatus(
-        isTe
-          ? `${res.syncedCount} ఎంట్రీలు సేవ్ అయ్యాయి; ${res.remainingCount} వేచి ఉన్నాయి.`
-          : `Saved ${res.syncedCount} item(s); ${res.remainingCount} waiting.`,
+        interpolate(t.sync.syncedSummary, {
+          synced: res.syncedCount,
+          remaining: res.remainingCount,
+        }),
       );
     } catch (err) {
-      setSyncFlushStatus(err instanceof Error ? err.message : "Could not sync yet");
+      setSyncFlushStatus(err instanceof Error ? err.message : t.entries.invalidPreviewError);
     }
   }
 
@@ -484,15 +475,11 @@ export function F04OperateShell({
           <button
             type="button"
             data-testid="f04-mic-record-btn"
-            onClick={() => void handleToggleMicRecording()}
-            className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold ${
-              isRecording
-                ? "border-danger bg-danger text-primaryInk"
-                : "border-primary bg-primarySoft text-primary"
-            }`}
+            onClick={() => voice.openDock()}
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-primary bg-primarySoft px-3.5 py-2.5 text-sm font-bold text-primary"
           >
             <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{isRecording ? (isTe ? "ఆపండి" : "Stop") : t.flows.f04.recordMicBtn}</span>
+            <span>{t.flows.f04.recordMicBtn}</span>
           </button>
           <label className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink">
             <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -509,7 +496,7 @@ export function F04OperateShell({
 
         <input
           type="text"
-          aria-label="Sale or expense note"
+          aria-label={t.flows.f04.compilerHeading}
           value={voiceInput}
           onChange={(e) => setVoiceInput(e.target.value)}
           className="min-h-[52px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-3 text-base font-medium text-ink"
@@ -537,7 +524,7 @@ export function F04OperateShell({
                 className="inline-flex min-h-[52px] items-center gap-1.5 rounded-2xl border border-borderSubtle bg-surfaceSubtle px-4 py-3 text-sm font-bold text-ink"
               >
                 <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{isTe ? "ఆఫ్‌లైన్ సేవ్" : "Save Offline"}</span>
+                <span>{t.entries.saveOfflineBtn}</span>
               </button>
               <button
                 type="button"
@@ -563,9 +550,7 @@ export function F04OperateShell({
             data-testid="offline-draft-saved-banner"
             className="rounded-xl border border-accent bg-practiceBg p-3.5 text-sm font-bold text-practiceInk"
           >
-            {isTe
-              ? "నెట్‌వర్క్ లేకపోయినా మీ ఎంట్రీ ఫోన్‌లో సురక్షితంగా సేవ్ అయింది."
-              : "Saved safely on this phone — it will sync once internet returns."}
+            {t.entries.queuedOfflineNotice}
           </div>
         )}
 
@@ -575,9 +560,12 @@ export function F04OperateShell({
             className="space-y-3 rounded-xl border-2 border-accent bg-practiceBg p-4 text-sm font-semibold text-practiceInk"
           >
             <p>
-              {isTe
-                ? `ఒక చిన్న ప్రశ్న: ఈ ${unitLabel} డబ్బు ఇప్పటికే వచ్చిందా? సరుకులు కొన్నారా?`
-                : `Quick check: Did you already buy the materials, and did the customer pay now?`}
+              {clarificationText ||
+                pickLocalized(language, {
+                  te: `ఒక చిన్న ప్రశ్న: ఈ ${unitLabel} డబ్బు ఇప్పటికే వచ్చిందా? సరుకులు కొన్నారా?`,
+                  hi: `छोटा सवाल: क्या सामान खरीद लिया और क्या ग्राहक से पैसा मिल गया?`,
+                  en: `Quick check: Did you already buy the materials, and did the customer pay now?`,
+                })}
             </p>
             <div className="flex flex-wrap gap-2">
               <button
@@ -586,16 +574,23 @@ export function F04OperateShell({
                 onClick={() => void handleClarifyConfirm()}
                 className="min-h-[48px] flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk"
               >
-                {isTe ? "అవును, కొన్నాను & డబ్బు వచ్చింది" : "Yes — Bought & Paid"}
+                {pickLocalized(language, {
+                  te: "అవును, కొన్నాను & డబ్బు వచ్చింది",
+                  hi: "हाँ, खरीदा और पैसा मिला",
+                  en: "Yes — Bought & Paid",
+                })}
               </button>
               <button
                 type="button"
                 data-testid="compiler-reject-draft"
-                onClick={() => setCompilerStage("rejected")}
+                onClick={() => {
+                  task.dispatch({ type: "INVALIDATE_PREVIEW" });
+                  setCompilerStage("rejected");
+                }}
                 className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-danger bg-surfaceRaised px-4 py-2.5 text-sm font-bold text-danger"
               >
                 <XCircle className="h-4 w-4" aria-hidden="true" />
-                <span>{isTe ? "వద్దు, రద్దు" : "Cancel"}</span>
+                <span>{t.entries.discardBtn}</span>
               </button>
             </div>
           </div>
@@ -604,72 +599,18 @@ export function F04OperateShell({
         {compilerStage === "drafted" && (
           <div
             data-testid="compiler-draft-cards"
-            className="space-y-3 rounded-xl border border-primary bg-primarySoft p-4 text-sm"
+            className="rounded-2xl border border-primary bg-surfaceSubtle p-3"
           >
-            <div className="font-bold text-ink">
-              {livePreview
-                ? livePreview.readback_en
-                : activeDrafts.length > 0
-                  ? activeDrafts.map((d) => String(d.note)).join(" · ")
-                  : isTe
-                    ? `ఎంట్రీ సిద్ధంగా ఉంది (${unitLabel})`
-                    : `Entry ready to save (${unitLabel})`}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => onOpenMoneySafety(livePreview?.amount_inr ?? "600")}
-                className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2.5 font-bold text-ink"
-              >
-                {isTe ? "మొత్తం మార్చు" : "Change Amount"}
-              </button>
-              <button
-                type="button"
-                data-testid="compiler-commit-btn"
-                onClick={() => void handleCommitLive()}
-                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 font-bold text-primaryInk"
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>{isTe ? "సరే, సేవ్ చేయి" : "Confirm & Save"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCompilerStage("rejected")}
-                className="min-h-[48px] rounded-xl border border-danger bg-surfaceRaised px-3.5 py-2.5 font-bold text-danger"
-              >
-                {isTe ? "రద్దు" : "Cancel"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {compilerStage === "committed" && (
-          <div
-            role="status"
-            data-testid="compiler-committed-receipt"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary bg-primarySoft p-3.5 text-sm font-bold text-primary"
-          >
-            <span>{isTe ? "మీ ఎంట్రీ సేవ్ అయింది ✓" : "Saved to your book ✓"}</span>
-            <button
-              type="button"
-              data-testid="compiler-reverse-btn"
-              onClick={() => void handleReverseLive()}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-danger bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-danger"
-            >
-              <RefreshCcw className="h-4 w-4" aria-hidden="true" />
-              <span>{isTe ? "వెనక్కి తీయి" : "Undo Entry"}</span>
-            </button>
-          </div>
-        )}
-
-        {compilerStage === "reversed" && (
-          <div
-            role="status"
-            className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm font-bold text-ink"
-          >
-            {isTe
-              ? "ఎంట్రీ వెనక్కి తీసుకోబడింది — పాత రికార్డు భద్రంగా ఉంది."
-              : "Entry undone cleanly — original record is kept for safety."}
+            <EntryEditor
+              t={t}
+              initialAmount={task.state.draft?.amountInr ?? ""}
+              initialKind={task.state.draft?.kind ?? "expense"}
+              initialItem={task.state.draft?.item ?? ""}
+              initialNote={task.state.draft?.note ?? voiceInput}
+              autoStartDraft={true}
+              registerVoiceConfirm={true}
+              onClose={() => setCompilerStage("rejected")}
+            />
           </div>
         )}
 
@@ -679,9 +620,7 @@ export function F04OperateShell({
             data-testid="compiler-rejected-notice"
             className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm font-bold text-inkMuted"
           >
-            {isTe
-              ? "ఎంట్రీ రద్దు చేయబడింది — ఏ మార్పూ సేవ్ కాలేదు."
-              : "Cancelled — nothing was saved."}
+            {t.voice.cancelledNotice}
           </div>
         )}
       </section>

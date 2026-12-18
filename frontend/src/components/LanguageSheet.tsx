@@ -65,11 +65,11 @@ export function LanguageSheet({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <Dialog.Overlay className="fixed inset-0 z-[65] bg-black/50" />
         <Dialog.Content
           data-testid="language-bottom-sheet"
           aria-describedby={undefined}
-          className="fixed bottom-0 left-1/2 z-50 max-h-[85dvh] w-full max-w-[440px] -translate-x-1/2 overflow-y-auto rounded-t-3xl border-t border-borderSubtle bg-surfaceRaised px-5 pb-6 pt-4 text-ink shadow-lg"
+          className="fixed bottom-0 left-1/2 z-[70] max-h-[85dvh] w-full max-w-[440px] -translate-x-1/2 overflow-y-auto rounded-t-3xl border-t border-borderSubtle bg-surfaceRaised px-5 pb-6 pt-4 text-ink shadow-lg"
         >
           <div
             className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-borderSubtle"
