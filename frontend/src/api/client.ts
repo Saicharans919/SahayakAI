@@ -32,6 +32,11 @@ export type ActionRejectRequest = components["schemas"]["ActionRejectRequest"];
 export type ActionRejectResponse = components["schemas"]["ActionRejectResponse"];
 export type ActionReverseRequest = components["schemas"]["ActionReverseRequest"];
 export type ActionReverseResponse = components["schemas"]["ActionReverseResponse"];
+export type OperationStatusResponse = components["schemas"]["OperationStatusResponse"];
+export type PinVerifyResponse = components["schemas"]["PinVerifyResponse"];
+export type PinRecoverRequest = components["schemas"]["PinRecoverRequest"];
+export type LogoutResponse = components["schemas"]["LogoutResponse"];
+export type DocumentConfirmRequest = components["schemas"]["DocumentConfirmRequest"];
 export type WhatIfRequest = components["schemas"]["WhatIfRequest"];
 export type WhatIfResponse = components["schemas"]["WhatIfResponse"];
 export type FinancialScenarioSummary = components["schemas"]["FinancialScenarioSummary"];
@@ -128,41 +133,73 @@ export const API_BASE_URL =
 
 const ARENA_STORAGE_KEY = "sahayak_arena_models";
 
-export function getActiveArenaHeaders(): ArenaHeadersState {
+export function getStoredArenaOverrides(): Partial<ArenaHeadersState> | null {
   try {
     const raw = window.localStorage.getItem(ARENA_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<ArenaHeadersState>;
-      return {
-        asrModel: parsed.asrModel || "mock",
-        llmModel: parsed.llmModel || "mock",
-        ttsModel: parsed.ttsModel || "mock",
-        vlmModel: parsed.vlmModel || "mock",
-      };
-    }
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ArenaHeadersState>;
+    const out: Partial<ArenaHeadersState> = {};
+    if (parsed.asrModel && parsed.asrModel !== "default") out.asrModel = parsed.asrModel;
+    if (parsed.llmModel && parsed.llmModel !== "default") out.llmModel = parsed.llmModel;
+    if (parsed.ttsModel && parsed.ttsModel !== "default") out.ttsModel = parsed.ttsModel;
+    if (parsed.vlmModel && parsed.vlmModel !== "default") out.vlmModel = parsed.vlmModel;
+    return Object.keys(out).length > 0 ? out : null;
   } catch {
-    // Ignore storage issues in restricted browsers/jsdom
+    return null;
   }
-  return { asrModel: "mock", llmModel: "mock", ttsModel: "mock", vlmModel: "mock" };
+}
+
+export function getActiveArenaHeaders(): ArenaHeadersState {
+  const overrides = getStoredArenaOverrides();
+  return {
+    asrModel: overrides?.asrModel ?? "default",
+    llmModel: overrides?.llmModel ?? "default",
+    ttsModel: overrides?.ttsModel ?? "default",
+    vlmModel: overrides?.vlmModel ?? "default",
+  };
 }
 
 export function setActiveArenaHeaders(next: ArenaHeadersState): void {
   try {
-    window.localStorage.setItem(ARENA_STORAGE_KEY, JSON.stringify(next));
+    const cleaned: Partial<ArenaHeadersState> = {};
+    if (next.asrModel && next.asrModel !== "default") cleaned.asrModel = next.asrModel;
+    if (next.llmModel && next.llmModel !== "default") cleaned.llmModel = next.llmModel;
+    if (next.ttsModel && next.ttsModel !== "default") cleaned.ttsModel = next.ttsModel;
+    if (next.vlmModel && next.vlmModel !== "default") cleaned.vlmModel = next.vlmModel;
+    if (Object.keys(cleaned).length === 0) {
+      window.localStorage.removeItem(ARENA_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(ARENA_STORAGE_KEY, JSON.stringify(cleaned));
+    }
   } catch {
     // Ignore storage issues
   }
 }
 
-async function requestJson<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
-  const arena = getActiveArenaHeaders();
+export function clearActiveArenaHeaders(): void {
+  try {
+    window.localStorage.removeItem(ARENA_STORAGE_KEY);
+  } catch {
+    // Ignore storage issues
+  }
+}
+
+async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  // M1: NEVER send default X-*-Model: mock headers on normal founder requests.
+  // Only attach overrides explicitly saved from /qa Inspector.
+  const arenaOverrides = getStoredArenaOverrides();
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
   const headers: Record<string, string> = {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
-    "X-ASR-Model": arena.asrModel,
-    "X-LLM-Model": arena.llmModel,
-    "X-TTS-Model": arena.ttsModel,
-    "X-VLM-Model": arena.vlmModel,
+    ...(arenaOverrides?.asrModel ? { "X-ASR-Model": arenaOverrides.asrModel } : {}),
+    ...(arenaOverrides?.llmModel ? { "X-LLM-Model": arenaOverrides.llmModel } : {}),
+    ...(arenaOverrides?.ttsModel ? { "X-TTS-Model": arenaOverrides.ttsModel } : {}),
+    ...(arenaOverrides?.vlmModel ? { "X-VLM-Model": arenaOverrides.vlmModel } : {}),
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
   if (token) {
@@ -171,6 +208,7 @@ async function requestJson<T>(path: string, init?: RequestInit, token?: string):
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
+    signal: signal ?? init?.signal,
     headers,
   });
 
@@ -181,14 +219,16 @@ async function requestJson<T>(path: string, init?: RequestInit, token?: string):
     try {
       const errBody = (await response.json()) as {
         error?: { code?: string; message_en?: string; message_te?: string };
-        detail?: string;
+        detail?: string | Array<{ msg?: string }>;
       };
       if (errBody.error) {
         code = errBody.error.code ?? code;
         msg = errBody.error.message_en ?? msg;
         msgTe = errBody.error.message_te;
-      } else if (errBody.detail) {
+      } else if (typeof errBody.detail === "string") {
         msg = errBody.detail;
+      } else if (Array.isArray(errBody.detail) && errBody.detail[0]?.msg) {
+        msg = errBody.detail[0].msg;
       }
     } catch {
       // Non-JSON error body
@@ -213,19 +253,38 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  getMe: (token: string) => requestJson<FounderProfileResponse>("/v1/auth/me", undefined, token),
-  updatePreferences: (body: FounderPreferencesRequest, token: string) =>
+  getMe: (token: string, signal?: AbortSignal) =>
+    requestJson<FounderProfileResponse>("/v1/auth/me", undefined, token, signal),
+  updatePreferences: (body: FounderPreferencesRequest, token: string, signal?: AbortSignal) =>
     requestJson<FounderProfileResponse>(
       "/v1/auth/preferences",
       { method: "PATCH", body: JSON.stringify(body) },
       token,
+      signal,
     ),
-  setPin: (pin: string, token: string) =>
-    requestJson<{ verified: boolean }>(
+  setPin: (pin: string, token: string, signal?: AbortSignal) =>
+    requestJson<PinVerifyResponse>(
       "/v1/auth/pin/set",
       { method: "POST", body: JSON.stringify({ pin }) },
       token,
+      signal,
     ),
+  verifyPin: (pin: string, token: string, signal?: AbortSignal) =>
+    requestJson<PinVerifyResponse>(
+      "/v1/auth/pin/verify",
+      { method: "POST", body: JSON.stringify({ pin }) },
+      token,
+      signal,
+    ),
+  recoverPin: (body: PinRecoverRequest, token: string, signal?: AbortSignal) =>
+    requestJson<PinVerifyResponse>(
+      "/v1/auth/pin/recover",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+      signal,
+    ),
+  logout: (token: string, signal?: AbortSignal) =>
+    requestJson<LogoutResponse>("/v1/auth/logout", { method: "POST" }, token, signal),
 
   // Context, Business Profile & Capital Firewall (F01)
   getBusinessProfile: (token: string) =>
@@ -303,11 +362,12 @@ export const apiClient = {
     ),
 
   // F03 Finance & Teach-Back
-  runWhatIf: (body: WhatIfRequest, token: string) =>
+  runWhatIf: (body: WhatIfRequest, token: string, signal?: AbortSignal) =>
     requestJson<WhatIfResponse>(
       "/v1/finance/what-if",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
     ),
   listFinancialScenarios: (token: string) =>
     requestJson<FinancialScenarioSummary[]>("/v1/finance/scenarios", undefined, token),
@@ -324,49 +384,71 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  transcribeAudioFile: (file: File | Blob, languageHint = "unknown") => {
+  transcribeAudioFile: (file: File | Blob, languageHint = "unknown", signal?: AbortSignal) => {
     const form = new FormData();
     form.append("file", file, file instanceof File ? file.name : "recording.webm");
     form.append("language_hint", languageHint);
-    return requestJson<TranscribeResponse>("/v1/compiler/transcribe-audio", {
-      method: "POST",
-      body: form,
-    });
+    return requestJson<TranscribeResponse>(
+      "/v1/compiler/transcribe-audio",
+      {
+        method: "POST",
+        body: form,
+      },
+      undefined,
+      signal,
+    );
   },
-  synthesizeTts: (body: TTSSynthesizeRequest) =>
-    requestJson<TTSSynthesizeResponse>("/v1/compiler/tts", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  draftAction: (body: ActionDraftRequest, token: string) =>
+  synthesizeTts: (body: TTSSynthesizeRequest, signal?: AbortSignal) =>
+    requestJson<TTSSynthesizeResponse>(
+      "/v1/compiler/tts",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+      undefined,
+      signal,
+    ),
+  draftAction: (body: ActionDraftRequest, token: string, signal?: AbortSignal) =>
     requestJson<ActionDraftResponse>(
       "/v1/compiler/draft",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
     ),
-  previewAction: (body: ActionPreviewRequest, token: string) =>
+  previewAction: (body: ActionPreviewRequest, token: string, signal?: AbortSignal) =>
     requestJson<BoundPreviewResponse>(
       "/v1/compiler/preview",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
     ),
-  commitAction: (body: ActionCommitRequest, token: string) =>
+  commitAction: (body: ActionCommitRequest, token: string, signal?: AbortSignal) =>
     requestJson<ActionCommitResponse>(
       "/v1/compiler/commit",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
     ),
-  rejectAction: (body: ActionRejectRequest, token: string) =>
+  getOperationStatus: (operationId: string, token: string, signal?: AbortSignal) =>
+    requestJson<OperationStatusResponse>(
+      `/v1/compiler/operations/${encodeURIComponent(operationId)}`,
+      undefined,
+      token,
+      signal,
+    ),
+  rejectAction: (body: ActionRejectRequest, token: string, signal?: AbortSignal) =>
     requestJson<ActionRejectResponse>(
       "/v1/compiler/reject",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
     ),
-  reverseAction: (body: ActionReverseRequest, token: string) =>
+  reverseAction: (body: ActionReverseRequest, token: string, signal?: AbortSignal) =>
     requestJson<ActionReverseResponse>(
       "/v1/compiler/reverse",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
     ),
   listInventory: (token: string) =>
     requestJson<InventoryStockResponse[]>("/v1/ops/inventory", undefined, token),
@@ -461,6 +543,18 @@ export const apiClient = {
   },
   listDocuments: (token: string) =>
     requestJson<DocumentRecordResponse[]>("/v1/documents", undefined, token),
+  confirmDocument: (
+    docId: string,
+    confirmationStatus: DocumentConfirmRequest["confirmation_status"],
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<DocumentRecordResponse>(
+      `/v1/documents/${encodeURIComponent(docId)}/confirm`,
+      { method: "POST", body: JSON.stringify({ confirmation_status: confirmationStatus }) },
+      token,
+      signal,
+    ),
   generateBusinessPack: (token: string) =>
     requestJson<BusinessPackResponse>("/v1/documents/business-pack", { method: "POST" }, token),
   downloadBusinessPackPdf: async (token: string): Promise<Blob> => {

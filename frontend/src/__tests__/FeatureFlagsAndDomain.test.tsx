@@ -6,7 +6,7 @@ import { getTranslations, LANGUAGE_META } from "../i18n";
 
 describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages & /qa", () => {
   it("switches across 5 Indian languages + English cleanly", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     const select = screen.getByTestId("lang-select");
     fireEvent.change(select, { target: { value: "hi" } });
     expect(screen.getByTestId("simple-card-f01")).toHaveTextContent("शुरुआत");
@@ -31,7 +31,7 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
       expect(Object.keys(bundle.flows.f04).sort()).toEqual(baseKeys);
     }
 
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.change(screen.getByTestId("lang-select"), { target: { value: "hi" } });
     fireEvent.click(screen.getByTestId("simple-card-f01").querySelector("button")!);
     expect(screen.getByTestId("f01-domain-heading")).toHaveTextContent("व्यापार श्रेणी");
@@ -43,7 +43,7 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
   });
 
   it("A21: Tailoring domain hides FSSAI & tiffin terminology across F02 and F05", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("simple-card-f01").querySelector("button")!);
     fireEvent.click(screen.getByTestId("domain-pack-tailoring"));
     fireEvent.click(screen.getByTestId("entry-mode-already-running"));
@@ -62,6 +62,7 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
   it("A22: Feature Flag isolation hides Udhaar, Storefront, Teach-Back & Doc OCR cleanly", () => {
     render(
       <App
+        initialLanguage="te"
         initialSliceFlags={{
           ENABLE_UDHAAR: false,
           ENABLE_STOREFRONT: false,

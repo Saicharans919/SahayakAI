@@ -2,9 +2,11 @@ import { deleteDB } from "idb";
 
 import { OFFLINE_DB_NAME, getOfflineDb, resetOfflineDbHandle } from "./db";
 
+export const SAHAYAK_LOGOUT_SIGNAL_KEY = "sahayak_logout_signal";
+
 /**
  * Shared-phone logout hygiene: purges all local sensitive queues, drafts,
- * web storage keys, and PWA runtime caches so the next family member sees zero data.
+ * web storage keys, and PWA runtime caches, and notifies other tabs.
  */
 export async function purgeAllSensitiveCaches(): Promise<void> {
   try {
@@ -22,6 +24,13 @@ export async function purgeAllSensitiveCaches(): Promise<void> {
   }
 
   if (typeof window !== "undefined") {
+    try {
+      // Broadcast logout signal to sibling tabs BEFORE clearing
+      window.localStorage.setItem(SAHAYAK_LOGOUT_SIGNAL_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage access restrictions
+    }
+
     try {
       window.localStorage.clear();
       window.sessionStorage.clear();

@@ -195,6 +195,7 @@ export function QaInspectorShell({
                 onChange={(e) => updateArenaField(field, e.target.value)}
                 className="min-h-[44px] w-full rounded-xl border border-borderSubtle bg-surface px-3 py-2 text-xs font-semibold text-ink"
               >
+                <option value="default">Server Default (.env / Live Gemini)</option>
                 {options.map((opt) => (
                   <option key={opt.id} value={opt.id ?? ""}>
                     {opt.label ?? opt.id}

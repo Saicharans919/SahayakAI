@@ -19,7 +19,7 @@ const FORBIDDEN_HOME_JARGON = [
 
 describe("SahayakAI Mobile-First Low-Literacy Shell", () => {
   it("renders all 6 Telugu Simple Mode cards, Money Summary, Today's Steps, Bottom Nav, and zero QA/jargon chrome", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     expect(screen.getByTestId("simple-card-f01")).toHaveTextContent("ప్రారంభం");
     expect(screen.getByTestId("simple-card-f02")).toHaveTextContent("డిమాండ్ పరీక్ష");
     expect(screen.getByTestId("simple-card-f03")).toHaveTextContent("డబ్బు రక్షణ");
@@ -42,7 +42,7 @@ describe("SahayakAI Mobile-First Low-Literacy Shell", () => {
   });
 
   it("opens big-button Language Bottom Sheet, switches languages, binds html[lang], and toggles ₹100 practice banner", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     expect(document.documentElement.getAttribute("lang")).toBe("te");
 
     fireEvent.click(screen.getByTestId("lang-pill"));
@@ -62,7 +62,7 @@ describe("SahayakAI Mobile-First Low-Literacy Shell", () => {
   });
 
   it("opens UPI-style MoneySafetyModal and updates amount via numeric keypad", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("open-money-safety"));
     expect(screen.getByTestId("money-safety-amount")).toHaveTextContent("₹1500");
 

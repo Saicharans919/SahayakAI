@@ -5,7 +5,7 @@ import { App } from "../App";
 
 describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
   it("completes F01 onboarding without typing, computes ₹4,000 limit, and triggers A17 keypad fallback", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("simple-card-f01").querySelector("button")!);
     expect(screen.getByTestId("f01-flow")).toBeInTheDocument();
     expect(screen.getByTestId("fw-business-limit")).toHaveTextContent("₹4,000");
@@ -19,7 +19,7 @@ describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
   });
 
   it("enforces F02 A05 compliance gate, A09 missing facts, A03 30-family weak flag, and A04 dedup/refund exclusion", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("simple-card-f02").querySelector("button")!);
     expect(screen.getByTestId("f02-flow")).toBeInTheDocument();
 

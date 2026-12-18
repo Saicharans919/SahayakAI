@@ -1,0 +1,159 @@
+import { Languages, Sparkles, Volume2 } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { getTranslations, LANGUAGE_META, type Language } from "../i18n";
+import { playServerTts, speakText } from "../i18n/audioHelper";
+import { preloadAllLanguageFonts } from "../i18n/fontLoader";
+import { interpolate } from "../i18n/localize";
+
+const PRIMARY_LANGS: ReadonlyArray<Language> = ["te", "hi", "en"];
+const BETA_LANGS: ReadonlyArray<Language> = ["kn", "ta", "ml"];
+
+interface LanguageStartProps {
+  onSelectLanguage: (lang: Language) => void;
+  silentMode?: boolean;
+}
+
+/**
+ * First-visit language picker (M2):
+ * - Prominent Telugu, Hindi, and English cards with independent Listen Example (zero mic prompt!)
+ *   and Select buttons.
+ * - Compact "More languages (Beta)" group for Kannada, Tamil, and Malayalam.
+ * - Never writes an implicit language choice to localStorage until the user explicitly taps Select.
+ */
+export function LanguageStart({ onSelectLanguage, silentMode = false }: LanguageStartProps) {
+  const [previewLang, setPreviewLang] = useState<Language>("en");
+  const [playingLang, setPlayingLang] = useState<Language | null>(null);
+  const [caption, setCaption] = useState("");
+  const ui = getTranslations(previewLang);
+
+  useEffect(() => {
+    preloadAllLanguageFonts();
+  }, []);
+
+  async function handleListenExample(lang: Language) {
+    const langBundle = getTranslations(lang);
+    const sentence = langBundle.languageStart.exampleSentence;
+    setPreviewLang(lang);
+    setPlayingLang(lang);
+    setCaption(sentence);
+    try {
+      await playServerTts(sentence, { language: lang, silentMode, slowMode: true });
+    } catch {
+      speakText(sentence, { language: lang, silentMode, slowMode: true });
+    } finally {
+      setPlayingLang((current) => (current === lang ? null : current));
+    }
+  }
+
+  return (
+    <div
+      data-testid="language-start-screen"
+      className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink"
+    >
+      <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-5 bg-canvas px-4 py-6 sm:border-x sm:border-borderSubtle">
+        {/* Brand mark */}
+        <header className="flex items-center gap-3">
+          <span
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primaryInk"
+            aria-hidden="true"
+          >
+            <Sparkles className="h-6 w-6" strokeWidth={2.25} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xl font-extrabold text-ink">SahayakAI</p>
+            <p className="text-sm font-medium text-inkMuted">{ui.appSubtitle}</p>
+          </div>
+        </header>
+
+        <section className="space-y-1.5">
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-ink">
+            <Languages className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
+            <span>{ui.languageStart.title}</span>
+          </h1>
+          <p className="text-base text-inkMuted">{ui.languageStart.subtitle}</p>
+        </section>
+
+        {caption && (
+          <div
+            role="status"
+            data-testid="language-start-caption"
+            className="rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-semibold text-ink"
+          >
+            {caption}
+          </div>
+        )}
+
+        {/* Tier-1 Languages: Telugu, Hindi, English */}
+        <section className="space-y-3" aria-label={ui.languageStart.title}>
+          {PRIMARY_LANGS.map((code) => {
+            const meta = LANGUAGE_META.find((m) => m.short === code)!;
+            const bundle = getTranslations(code);
+            const isPlaying = playingLang === code;
+            return (
+              <article
+                key={code}
+                lang={code}
+                data-testid={`start-card-${code}`}
+                className="flex flex-col gap-3 rounded-2xl border-2 border-borderSubtle bg-surfaceRaised p-4 transition-colors hover:border-primary"
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-2xl font-extrabold text-ink">{meta.nativeLabel}</h2>
+                  <span className="text-sm font-semibold text-inkMuted">{meta.englishLabel}</span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    data-testid={`start-listen-${code}`}
+                    onClick={() => void handleListenExample(code)}
+                    aria-busy={isPlaying}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink transition-colors hover:border-primary"
+                  >
+                    <Volume2 className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                    <span>{bundle.languageStart.listenExample}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid={`start-select-${code}`}
+                    onClick={() => onSelectLanguage(code)}
+                    className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover"
+                  >
+                    {interpolate(bundle.languageStart.selectBtn, { language: meta.nativeLabel })}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+
+        {/* Beta Languages: Kannada, Tamil, Malayalam */}
+        <section
+          aria-label={ui.languageStart.moreLanguages}
+          className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
+        >
+          <h2 className="text-sm font-bold text-inkMuted">{ui.languageStart.moreLanguages}</h2>
+          <div className="grid grid-cols-3 gap-2">
+            {BETA_LANGS.map((code) => {
+              const meta = LANGUAGE_META.find((m) => m.short === code)!;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  lang={code}
+                  data-testid={`start-select-${code}`}
+                  onClick={() => onSelectLanguage(code)}
+                  className="flex min-h-[52px] flex-col items-center justify-center rounded-xl border border-borderSubtle bg-surfaceSubtle px-2 py-2 text-center transition-colors hover:border-primary"
+                >
+                  <span className="text-sm font-bold text-ink">{meta.nativeLabel}</span>
+                  <span className="text-xs font-medium text-inkMuted">{meta.englishLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

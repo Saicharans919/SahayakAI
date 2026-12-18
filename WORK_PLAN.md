@@ -31,8 +31,8 @@ Self-contained handoff plan split into **4 clean, independent build sessions** (
 
 | Session | Focus | Scope | Status | Commit |
 |---|---|---|---|---|
-| **Session 1** | Backend `B1`–`B5` + OpenAPI & TS Schema Sync | `backend/**` + `frontend/src/api/schema.d.ts` | [x] Done | committed |
-| **Session 2** | Frontend Core: Live Gemini Client Fix, Fonts, `en`/`hi`/`te` Start, Auth, Privacy & ₹100 Practice (`M1`–`M3`) | `frontend/**` | [ ] Pending | — |
+| **Session 1** | Backend `B1`–`B5` + OpenAPI & TS Schema Sync | `backend/**` + `frontend/src/api/schema.d.ts` | [x] Done | `9d3ddd9` |
+| **Session 2** | Frontend Core: Live Gemini Client Fix, Fonts, `en`/`hi`/`te` Start, Auth, Privacy & ₹100 Practice (`M1`–`M3`) | `frontend/**` | [x] Done | committed |
 | **Session 3** | Unified Touch + Live Gemini Voice (`₹150 → ₹120`) Expense & Offline Sync (`M4`–`M6`) | `frontend/**` | [ ] Pending | — |
 | **Session 4** | Full `F01–F05` `en`/`hi`/`te` Cleanup, Storefront, `/qa` Gate & Release Matrix (`M7`–`M12`) | `frontend/**` | [ ] Pending | — |
 | **Session 5** | Independent UI/UX & Safety Review (Codex) | Read-only audit + report | [ ] Pending | — |

@@ -38,6 +38,7 @@ for (const vp of VIEWPORTS) {
 
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto("/");
+      await page.getByTestId("start-select-te").click();
 
       await page.getByTestId(`theme-${theme}`).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -82,6 +83,7 @@ for (const lang of INDIC_LANGUAGES) {
 
       await page.setViewportSize({ width, height: 812 });
       await page.goto("/");
+      await page.getByTestId("start-select-te").click();
 
       // Switch language via the big-button Language Bottom Sheet
       await page.getByTestId("lang-pill").click();
@@ -161,8 +163,7 @@ test("English Home screen has zero engineering jargon and zero overflow at 320px
 }) => {
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto("/");
-  await page.getByTestId("lang-pill").click();
-  await page.getByTestId("lang-option-en").click();
+  await page.getByTestId("start-select-en").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
   const homeText = await page.locator("body").innerText();

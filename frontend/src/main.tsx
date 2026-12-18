@@ -1,4 +1,5 @@
 import "@fontsource-variable/anek-telugu";
+import "@fontsource-variable/anek-devanagari";
 import "@fontsource-variable/anek-latin";
 import "./styles/tokens.css";
 

@@ -5,7 +5,7 @@ import { App } from "../App";
 
 describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05) Interactive Flows", () => {
   it("F03 verifies +20% shock (A06), 0-hour guard (A07), pre/post cancellation (A14), and non-blocking Teach-Back (A13)", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("simple-card-f03").querySelector("button")!);
     expect(screen.getByTestId("f03-flow")).toBeInTheDocument();
     expect(screen.getByTestId("f03-actual-profit")).toHaveTextContent("₹300");
@@ -31,7 +31,7 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05) Interactive Flows", ()
   });
 
   it("F04 verifies ambiguity clarification, draft rejection (A18), offline IndexedDB queue (A19), and Plan Repair (A14)", async () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("simple-card-f04").querySelector("button")!);
     expect(screen.getByTestId("f04-flow")).toBeInTheDocument();
 
@@ -54,7 +54,7 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05) Interactive Flows", ()
   });
 
   it("F05 verifies injection sandbox (A08), PMEGP paused card (A09), withdrawn consent block (A11), and backup fallback (A12)", () => {
-    render(<App />);
+    render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("simple-card-f05").querySelector("button")!);
     expect(screen.getByTestId("f05-flow")).toBeInTheDocument();
 
