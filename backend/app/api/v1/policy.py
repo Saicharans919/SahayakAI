@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.database import get_session_factory
+from app.core.rate_limit import rate_limit_dependency
 from app.core.trace_store import record_pipeline_trace
 from app.schemas.domain import (
     PolicyEvaluateRequest,
@@ -84,6 +85,7 @@ async def evaluate_rule(payload: PolicyEvaluateRequest) -> PolicyEvaluateRespons
 
 @router.post(
     "/screen-all",
+    dependencies=[Depends(rate_limit_dependency("policy.screen_all", max_requests=60))],
     response_model=PolicyScreenAllResponse,
     summary="Screen domain-routed schemes strictly BEFORE post-rule RAG (F05, A21)",
 )

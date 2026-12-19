@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { interpretUtterance, validateServerDraftAgainstUtterance } from "../voice/interpret";
 import { INITIAL_VOICE_TURN_STATE, voiceTurnReducer } from "../voice/turnReducer";
-import { downsampleBuffer, encodePcm16Wav, isValidWavHeader } from "../voice/wav";
 
-describe("VoiceTurns — intent interpretation, reducer & WAV encoding (M5)", () => {
+describe("VoiceTurns — intent interpretation & reducer (M5)", () => {
   it("parses create_entry, correction, confirm, and stop/cancel across te/hi/en", () => {
     // Telugu flow: పాలు నూట యాభై -> కాదు, నూట ఇరవై -> అవును, రాయి
     expect(
@@ -118,14 +117,5 @@ describe("VoiceTurns — intent interpretation, reducer & WAV encoding (M5)", ()
     expect(s.transcript).toBe("");
     expect(s.replyText).toBe("");
     expect(s.phase).toBe("idle");
-  });
-
-  it("encodes a valid RIFF/WAVE PCM16 buffer after downsampling", () => {
-    const input = new Float32Array(4800).fill(0.25);
-    const ds = downsampleBuffer(input, 48000, 16000);
-    expect(ds.length).toBe(1600);
-    const wav = encodePcm16Wav(ds, 16000);
-    expect(isValidWavHeader(wav)).toBe(true);
-    expect(wav.byteLength).toBe(44 + ds.length * 2);
   });
 });

@@ -12,4 +12,3 @@ templates:
   application_form_en: "Application form scanned safely with sensitive identifiers redacted."
   application_form_hi: "आवेदन फॉर्म सुरक्षित रूप से पढ़ा गया। सभी निजी नंबर छिपा दिए गए हैं।"
   mock_summary_te: "పత్రం సురక్షితంగా చదవబడింది. వివరాలను నిర్ధారించండి."
-  mock_summary_hi: "दस्तावेज़ सुरक्षित रूप से पढ़ा गया। विवरण की पुष्टि करें।"

@@ -47,19 +47,7 @@
   --tint-clay-bg: #f5e6df;
   --tint-clay-fg: #9a3412;
 
-  /* Backward-compatible semantic aliases */
-  --color-surface: var(--canvas);
-  --color-surface-raised: var(--surface);
-  --color-ink: var(--ink);
-  --color-ink-muted: var(--ink-muted);
-  --color-primary: var(--primary);
-  --color-primary-ink: var(--primary-ink);
-  --color-accent: var(--caution);
-  --color-accent-ink: var(--caution-solid-ink);
-  --color-danger: var(--danger);
-  --color-border: var(--border);
-  --color-practice-bg: var(--caution-soft);
-  --color-practice-ink: var(--caution-ink);
+  /* Backward-compatible semantic aliases removed */
 }
 
 [data-theme="dark"] {
@@ -99,19 +87,6 @@
   --tint-sage-fg: #6ee7b7;
   --tint-clay-bg: #3b2217;
   --tint-clay-fg: #fdba74;
-
-  --color-surface: var(--canvas);
-  --color-surface-raised: var(--surface);
-  --color-ink: var(--ink);
-  --color-ink-muted: var(--ink-muted);
-  --color-primary: var(--primary);
-  --color-primary-ink: var(--primary-ink);
-  --color-accent: var(--caution);
-  --color-accent-ink: var(--caution-solid-ink);
-  --color-danger: var(--danger);
-  --color-border: var(--border);
-  --color-practice-bg: var(--caution-soft);
-  --color-practice-ink: var(--caution-ink);
 }
 
 [data-theme="high-contrast"] {
@@ -151,19 +126,6 @@
   --tint-sage-fg: #ffd60a;
   --tint-clay-bg: #1f1b00;
   --tint-clay-fg: #ffd60a;
-
-  --color-surface: var(--canvas);
-  --color-surface-raised: var(--surface);
-  --color-ink: var(--ink);
-  --color-ink-muted: var(--ink-muted);
-  --color-primary: var(--primary);
-  --color-primary-ink: var(--primary-ink);
-  --color-accent: var(--caution);
-  --color-accent-ink: var(--caution-solid-ink);
-  --color-danger: var(--danger);
-  --color-border: var(--border);
-  --color-practice-bg: var(--caution-soft);
-  --color-practice-ink: var(--caution-ink);
 }
 
 /* ==========================================================================

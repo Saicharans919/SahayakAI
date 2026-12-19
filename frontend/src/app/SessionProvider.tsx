@@ -300,7 +300,11 @@ export function SessionProvider({
           firewall: fw,
         });
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401 && reqGen === generationRef.current) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 401 || err.status === 404) &&
+          reqGen === generationRef.current
+        ) {
           bumpGeneration();
           setAuthToken(null);
           setFounderId(null);

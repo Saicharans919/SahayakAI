@@ -10,7 +10,6 @@ interface ListenPillProps {
   language: Language;
   silentMode: boolean;
   slowMode?: boolean;
-  staticAudioClipPath?: string;
   variant?: "pill" | "icon";
   onSpoken?: (text: string) => void;
   className?: string;
@@ -23,7 +22,6 @@ export function ListenPill({
   language,
   silentMode,
   slowMode = true,
-  staticAudioClipPath,
   variant = "pill",
   onSpoken,
   className = "",
@@ -34,7 +32,6 @@ export function ListenPill({
       language,
       silentMode,
       slowMode,
-      staticAudioClipPath,
     });
   }
 

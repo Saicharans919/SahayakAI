@@ -18,9 +18,8 @@ from app.models.pilot import CompetitorObservation
 from app.models.support import PolicyChunk, SchemeRule, SupportResource
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
-from app.services.finance.guard import build_bilingual_finance_explanation
 from app.services.gateways.factory import get_embedding_adapter
-from app.services.policy.loader import load_policy_corpus
+from app.services.policy.loader import load_district_contacts, load_policy_corpus
 
 DEMO_PASSWORD = "DemoPass123!"
 DEMO_PIN = "2468"
@@ -137,55 +136,6 @@ PERSONAS: dict[str, dict[str, Any]] = {
     },
 }
 
-_DEMO_RESOURCES = (
-    {
-        "category": "csc",
-        "name": "Digital Seva Common Service Centre (CSC)",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "Official CSC Locator Portal",
-        "address_or_portal": "https://locator.csccloud.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "dic",
-        "name": "District Industries Centre (DIC) — MSME Helpdesk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "TS-iPASS / MoMSME Portal",
-        "address_or_portal": "https://udyamregistration.gov.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "shg",
-        "name": "MEPMA / SERP Urban Women SHG Federation Desk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "Municipal Ward SHG Resource Centre",
-        "address_or_portal": "https://tmepma.cgg.gov.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "bank_bc",
-        "name": "JanSamarth / Public Sector Bank BC Micro-Credit Desk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "JanSamarth PMMY Helpdesk",
-        "address_or_portal": "https://www.jansamarth.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "mentor",
-        "name": "WE-Hub / Local Micro-Enterprise Mentor Desk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "WE-Hub Women Entrepreneurship Desk",
-        "address_or_portal": "https://wehub.telangana.gov.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-)
-
-
 async def seed_policy_and_resources_in_session(session: AsyncSession) -> tuple[int, int]:
     """Idempotently upsert all policy_corpus rules (plus PolicyChunk) and support_resources."""
     corpus = load_policy_corpus()
@@ -274,27 +224,29 @@ async def seed_policy_and_resources_in_session(session: AsyncSession) -> tuple[i
         rules_count += 1
 
     now = datetime.now(UTC)
+    contacts_template = load_district_contacts()
     resources_count = 0
-    for item in _DEMO_RESOURCES:
+    for item in contacts_template.contacts:
         existing_res = (
             await session.execute(
                 select(SupportResource).where(
-                    SupportResource.category == item["category"],
-                    SupportResource.name == item["name"],
+                    SupportResource.category == item.category,
+                    SupportResource.district == item.district,
+                    SupportResource.name == item.name,
                 )
             )
         ).scalar_one_or_none()
         if existing_res is None:
             session.add(
                 SupportResource(
-                    category=item["category"],
-                    name=item["name"],
-                    district=item["district"],
-                    state=item["state"],
-                    contact_channel=item["contact_channel"],
-                    address_or_portal=item["address_or_portal"],
-                    verified_at=now,
-                    verified_by=item["verified_by"],
+                    category=item.category,
+                    name=item.name,
+                    district=item.district,
+                    state=item.state,
+                    contact_channel=item.contact_channel,
+                    address_or_portal=item.address_or_portal,
+                    verified_at=item.verified_at or now,
+                    verified_by=item.verified_by,
                     is_active=True,
                 )
             )
@@ -469,7 +421,6 @@ async def seed_or_reset_persona_in_session(
             unit_label=pack.unit_label,
         )
     )
-    build_bilingual_finance_explanation(fin_out)
     session.add(
         FinancialScenario(
             founder_id=founder_id,

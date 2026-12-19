@@ -12,16 +12,21 @@ const BETA_LANGS: ReadonlyArray<Language> = ["kn", "ta", "ml"];
 interface LanguageStartProps {
   onSelectLanguage: (lang: Language) => void;
   silentMode?: boolean;
+  showBetaLanguages?: boolean;
 }
 
 /**
  * First-visit language picker (M2):
  * - Prominent Telugu, Hindi, and English cards with independent Listen Example (zero mic prompt!)
  *   and Select buttons.
- * - Compact "More languages (Beta)" group for Kannada, Tamil, and Malayalam.
+ * - Optional "More languages (Beta)" group gated by ENABLE_BETA_LANGUAGES (default false).
  * - Never writes an implicit language choice to localStorage until the user explicitly taps Select.
  */
-export function LanguageStart({ onSelectLanguage, silentMode = false }: LanguageStartProps) {
+export function LanguageStart({
+  onSelectLanguage,
+  silentMode = false,
+  showBetaLanguages = false,
+}: LanguageStartProps) {
   const [previewLang, setPreviewLang] = useState<Language>("en");
   const [playingLang, setPlayingLang] = useState<Language | null>(null);
   const [caption, setCaption] = useState("");
@@ -128,31 +133,34 @@ export function LanguageStart({ onSelectLanguage, silentMode = false }: Language
           })}
         </section>
 
-        {/* Beta Languages: Kannada, Tamil, Malayalam */}
-        <section
-          aria-label={ui.languageStart.moreLanguages}
-          className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
-        >
-          <h2 className="text-sm font-bold text-inkMuted">{ui.languageStart.moreLanguages}</h2>
-          <div className="grid grid-cols-3 gap-2">
-            {BETA_LANGS.map((code) => {
-              const meta = LANGUAGE_META.find((m) => m.short === code)!;
-              return (
-                <button
-                  key={code}
-                  type="button"
-                  lang={code}
-                  data-testid={`start-select-${code}`}
-                  onClick={() => onSelectLanguage(code)}
-                  className="flex min-h-[52px] flex-col items-center justify-center rounded-xl border border-borderSubtle bg-surfaceSubtle px-2 py-2 text-center transition-colors hover:border-primary"
-                >
-                  <span className="text-sm font-bold text-ink">{meta.nativeLabel}</span>
-                  <span className="text-xs font-medium text-inkMuted">{meta.englishLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        {/* Beta Languages: Kannada, Tamil, Malayalam (gated by ENABLE_BETA_LANGUAGES) */}
+        {showBetaLanguages && (
+          <section
+            data-testid="language-start-beta-section"
+            aria-label={ui.languageStart.moreLanguages}
+            className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
+          >
+            <h2 className="text-sm font-bold text-inkMuted">{ui.languageStart.moreLanguages}</h2>
+            <div className="grid grid-cols-3 gap-2">
+              {BETA_LANGS.map((code) => {
+                const meta = LANGUAGE_META.find((m) => m.short === code)!;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    lang={code}
+                    data-testid={`start-select-${code}`}
+                    onClick={() => onSelectLanguage(code)}
+                    className="flex min-h-[52px] flex-col items-center justify-center rounded-xl border border-borderSubtle bg-surfaceSubtle px-2 py-2 text-center transition-colors hover:border-primary"
+                  >
+                    <span className="text-sm font-bold text-ink">{meta.nativeLabel}</span>
+                    <span className="text-xs font-medium text-inkMuted">{meta.englishLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

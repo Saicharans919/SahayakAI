@@ -1,7 +1,6 @@
 """Single-source domain-aware Founder Business Pack generator & Draft DPR PDF builder (F05)."""
 
 import base64
-from decimal import Decimal
 from typing import Any
 
 from fpdf import FPDF
@@ -250,7 +249,3 @@ def build_single_source_business_pack(
     )
     pdf_bytes = render_draft_business_pack_pdf(manifest)
     return manifest, base64.b64encode(pdf_bytes).decode("ascii")
-
-
-def _unused_decimal_import_guard() -> Decimal:
-    return Decimal("0.00")

@@ -1,9 +1,12 @@
 """Uniform bilingual exception types and FastAPI error handlers."""
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 
 class SahayakError(Exception):
@@ -37,6 +40,22 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "message_en": exc.message_en,
                     "message_te": exc.message_te,
                     "details": exc.details,
+                }
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+        # Runs inside Starlette ExceptionMiddleware (inside CORSMiddleware) so CORS headers persist.
+        logger.exception("Unhandled server exception: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={
+                "error": {
+                    "code": "INTERNAL_SERVER_ERROR",
+                    "message_en": "An unexpected server error occurred. Please retry.",
+                    "message_te": "సర్వర్‌లో అనుకోని లోపం వచ్చింది. మళ్లీ ప్రయత్నించండి.",
+                    "details": {},
                 }
             },
         )

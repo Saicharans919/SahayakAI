@@ -317,7 +317,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Return active feature flags, enabled domain packs, 6 languages, & Model Arena slots */
+        /** Return active feature flags, enabled domain packs, languages, & Model Arena slots */
         get: operations["get_bootstrap_config_v1_config_bootstrap_get"];
         put?: never;
         post?: never;

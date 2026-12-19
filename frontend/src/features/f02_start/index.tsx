@@ -625,52 +625,6 @@ export function F02StartShell({
     }
   }
 
-  async function handleFamilyBatch() {
-    setDuplicateNotice(false);
-    setEvidenceNotice(null);
-    const batch: EvidenceEntry[] = Array.from({ length: 30 }, (_, i) => ({
-      uid: `fam-reply-${i + 1}`,
-      relationship: i % 2 === 0 ? "family" : "friend",
-      amountReceived: 0,
-      paid: false,
-      fulfilled: false,
-      refunded: false,
-    }));
-
-    if (!authToken) {
-      setEvidence(batch);
-      return;
-    }
-
-    if (!pilotId) {
-      setEvidenceNotice(t.flows.f02.evidenceNeedPilot);
-      return;
-    }
-
-    try {
-      for (const entry of batch) {
-        await apiClient.recordPilotEvidence(
-          {
-            pilot_id: pilotId,
-            response_uid: entry.uid,
-            relationship_tag: entry.relationship,
-            offered_price_inr: String(defaultPrice),
-            amount_received_inr: "0",
-            payment_status: "unpaid",
-            fulfilment_status: "pending",
-            refund_status: "none",
-            evidence_source: "self_reported",
-          },
-          authToken,
-        );
-      }
-      const score = await apiClient.getPilotScore(pilotId, authToken);
-      setServerEvidenceScore(score);
-    } catch {
-      setEvidenceNotice(t.flows.f02.pilotStartError);
-    }
-  }
-
   const tierLabel =
     evidenceDisplay.tier === "validated"
       ? t.flows.f02.tierValidated
@@ -1075,15 +1029,6 @@ export function F02StartShell({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            data-testid="sim-30-family-replies"
-            onClick={() => void handleFamilyBatch()}
-            className="min-h-[48px] rounded-xl border border-accent bg-practiceBg px-3.5 py-2.5 text-sm font-bold text-practiceInk"
-          >
-            {t.flows.f02.evidenceFamilyBatchBtn}
-          </button>
-
-          <button
-            type="button"
             data-testid="add-paid-neighbour-order"
             onClick={() =>
               void addEvidenceSafely({
@@ -1098,42 +1043,6 @@ export function F02StartShell({
             className="min-h-[48px] rounded-xl bg-primary px-3.5 py-2.5 text-sm font-bold text-primaryInk"
           >
             {t.flows.f02.evidencePaidBtn}
-          </button>
-
-          <button
-            type="button"
-            data-testid="add-refunded-order"
-            onClick={() =>
-              void addEvidenceSafely({
-                uid: `refund-order-${evidence.length + 1}`,
-                relationship: "stranger",
-                amountReceived: defaultPrice,
-                paid: true,
-                fulfilled: true,
-                refunded: true,
-              })
-            }
-            className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
-          >
-            {t.flows.f02.evidenceRefundBtn}
-          </button>
-
-          <button
-            type="button"
-            data-testid="add-duplicate-order"
-            onClick={() =>
-              void addEvidenceSafely({
-                uid: evidence[0]?.uid ?? "dup-fixed-1",
-                relationship: "neighbour",
-                amountReceived: defaultPrice,
-                paid: true,
-                fulfilled: true,
-                refunded: false,
-              })
-            }
-            className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
-          >
-            {t.flows.f02.evidenceDuplicateBtn}
           </button>
         </div>
 

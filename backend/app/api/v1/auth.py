@@ -8,7 +8,11 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select, text
 
 from app.core.config import get_settings
-from app.core.database import founder_rls_transaction, get_session_factory
+from app.core.database import (
+    ensure_founder_exists_in_tx,
+    founder_rls_transaction,
+    get_session_factory,
+)
 from app.core.exceptions import SahayakError
 from app.core.rls import set_founder_rls
 from app.core.security import (
@@ -171,16 +175,7 @@ async def get_me(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> FounderProfileResponse:
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one_or_none()
-        if founder is None:
-            raise SahayakError(
-                code="FOUNDER_NOT_FOUND",
-                message_en="Founder account not found.",
-                message_te="ఖాతా కనుగొనబడలేదు.",
-                status_code=status.HTTP_404_NOT_FOUND,
-            )
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         return FounderProfileResponse(
             id=founder.id,
             display_name=founder.display_name,
@@ -203,9 +198,7 @@ async def update_preferences(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> FounderProfileResponse:
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         if payload.preferred_language is not None:
             founder.preferred_language = payload.preferred_language
         if payload.inactivity_timeout_sec is not None:
@@ -244,9 +237,7 @@ async def set_pin(
 ) -> PinVerifyResponse:
     settings = get_settings()
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         founder.pin_hash = hash_secret(payload.pin)
         founder.pin_failed_attempts = 0
         founder.pin_locked_until = None
@@ -283,9 +274,7 @@ async def verify_pin(
     response_payload: PinVerifyResponse | None = None
 
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
 
         if founder.pin_hash is None:
             error_to_raise = SahayakError(
@@ -382,9 +371,7 @@ async def recover_pin(
 ) -> PinVerifyResponse:
     settings = get_settings()
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         if not verify_secret(payload.password, founder.password_hash):
             raise SahayakError(
                 code="INVALID_PASSWORD",

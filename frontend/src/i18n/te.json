@@ -21,7 +21,6 @@
   "moneySafetyDemoBtn": "మొత్తం రాయండి",
   "moneySafetyTitle": "మొత్తాన్ని సరిచూసుకోండి",
   "moneySafetyReadback": "సేవ్ చేసే మొత్తం",
-  "moneySafetyEditNotice": "మొత్తం మారింది. సేవ్ చేసే ముందు ఒకసారి సరిచూసుకోండి.",
   "moneySafetyConfirm": "సరే, సేవ్ చేయండి",
   "moneySafetyUndo": "రద్దు చేయండి",
   "moneySafetySafeNote": "ఇంటి పొదుపు సురక్షితంగా ఉంది",
@@ -94,7 +93,6 @@
       "homeSavingsSafeLabel": "ఇంటి పొదుపు (సురక్షితం)",
       "businessBudgetLabel": "వ్యాపార బడ్జెట్",
       "reservePercentNote": "{percent}% ఇంటికి సురక్షితం",
-      "previewChecking": "బడ్జెట్ తనిఖీ అవుతోంది…",
       "previewVerified": "బడ్జెట్ నిర్ధారించబడింది",
       "savedVoice": "మీ వివరాలు సేవ్ అయ్యాయి. వ్యాపార బడ్జెట్ ₹{amount}.",
       "firewallVoice": "మీ మొత్తం పొదుపు {savings} రూపాయలు. ఇంటి పొదుపు {reserve} రూపాయలు సురక్షితం. వ్యాపార బడ్జెట్ {limit} రూపాయలు.",
@@ -285,7 +283,6 @@
       "noOrdersYet": "ఇంకా కస్టమర్ ఆర్డర్లు లేవు.",
       "orderStatusLabel": "స్థితి: {status}",
       "orderAdvanceLabel": "అడ్వాన్స్ ₹{amount}",
-      "orderUdhaarLabel": "బాకీ ₹{amount}",
       "normalPlanBtn": "సాధారణ ప్లాన్",
       "cancelPlanBtn": "4 ఆర్డర్లు రద్దయితే?",
       "repairPostStep1": "1. మిగిలిన 4 {unit} సరుకులను ప్రత్యేక ఆఫర్‌గా అమ్మి ₹100 నష్టాన్ని తగ్గించండి.",
@@ -371,11 +368,7 @@
   },
   "home": {
     "signInCta": "సైన్ ఇన్",
-    "guestBudgetLabel": "మీ బడ్జెట్ చూడటానికి సైన్ ఇన్ చేయండి",
-    "hydratingLabel": "మీ ఖాతా తెరుచుకుంటోంది…",
-    "demoBarTitle": "డెమో ఖాతాతో వెంటనే చూడండి",
     "preferencesBtn": "గోప్యత & PIN",
-    "maskedAmount": "దాచబడింది",
     "maskedAriaBudget": "గోప్యత కోసం వ్యాపార బడ్జెట్ దాచబడింది",
     "maskedAriaSavings": "గోప్యత కోసం ఇంటి పొదుపు దాచబడింది",
     "summaryVoiceMasked": "గోప్యత కోసం మొత్తాలు దాచబడ్డాయి. వినడానికి డబ్బు చూపు నొక్కండి.",
@@ -434,8 +427,7 @@
   },
   "privacy": {
     "unlockGuestBtn": "స్క్రీన్ తెరవండి",
-    "lockOverlayTitle": "స్క్రీన్ లాక్ అయింది",
-    "lockOverlaySubtitle": "గోప్యత కోసం మొత్తాలు మరియు వాయిస్ సందేశాలు దాచబడ్డాయి."
+    "lockOverlayTitle": "స్క్రీన్ లాక్ అయింది"
   },
   "entries": {
     "typeExpense": "ఖర్చు",
@@ -489,7 +481,6 @@
     "useKeypadFallback": "కీప్యాడ్ వాడండి",
     "uploadClipBtn": "ఆడియో ఫైల్",
     "youSaidLabel": "మీరు చెప్పినది",
-    "assistantLabel": "సహాయక్ AI",
     "permissionTitle": "మాట్లాడటానికి మైక్ అనుమతి ఇస్తారా?",
     "permissionBody": "మీ మాట ఈ ఎంట్రీ కోసం మాత్రమే వాడతాం. ఆపగానే లేదా స్క్రీన్ లాక్ అవ్వగానే మైక్ ఆగిపోతుంది.",
     "permissionAllowBtn": "అనుమతించి మాట్లాడండి",
@@ -498,7 +489,6 @@
     "micDenied": "మైక్ అనుమతి బంద్ అయింది. మీరు కీప్యాడ్ వాడవచ్చు.",
     "helpPrompt": "ఉదాహరణకు పాలు నూట యాభై అనండి. మార్చడానికి కాదు నూట ఇరవై అనండి. సేవ్ చేయడానికి అవును రాయి అనండి.",
     "cancelledNotice": "రద్దు అయింది. ఏదీ సేవ్ కాలేదు.",
-    "repeatedNotice": "చివరి సందేశాన్ని మళ్లీ చెబుతున్నాం.",
     "languageSwitched": "భాష {language} కు మారింది.",
     "confirmingNotice": "మీ ఎంట్రీని ఇప్పుడు సేవ్ చేస్తున్నాం.",
     "draftUpdated": "మొత్తం ₹{amount} కు మారింది. సేవ్ చేసే ముందు నిర్ధారించండి.",

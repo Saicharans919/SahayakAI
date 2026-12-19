@@ -14,7 +14,7 @@ from app.models.ops import DailyAction, InventoryStock
 from app.prompts.loader import render_prompt
 from app.schemas.domain import ShoppingListItem
 from app.services.domain_registry import get_domain_pack
-from app.services.finance.decimal_utils import ZERO, quantize_inr
+from app.services.finance.decimal_utils import quantize_inr
 
 
 def compute_stock_aware_shopping_list(
@@ -198,7 +198,3 @@ async def apply_plan_repair_in_tx(
         )
     )
     return created
-
-
-def zero_decimal() -> Decimal:
-    return ZERO

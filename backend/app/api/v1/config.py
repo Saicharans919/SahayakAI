@@ -20,10 +20,13 @@ SUPPORTED_LANGUAGES: list[dict[str, str]] = [
 ]
 
 
+TIER1_LANGUAGE_SHORTS = frozenset({"te", "hi", "en"})
+
+
 @router.get(
     "/bootstrap",
     response_model=BootstrapConfigResponse,
-    summary="Return active feature flags, enabled domain packs, 6 languages, & Model Arena slots",
+    summary="Return active feature flags, enabled domain packs, languages, & Model Arena slots",
 )
 async def get_bootstrap_config() -> BootstrapConfigResponse:
     settings = get_settings()
@@ -35,18 +38,25 @@ async def get_bootstrap_config() -> BootstrapConfigResponse:
         if flags.is_domain_enabled(cat):
             enabled_packs.append(pack.model_dump(mode="json"))
 
+    beta_enabled = flags.is_slice_enabled("ENABLE_BETA_LANGUAGES")
+    active_languages = (
+        SUPPORTED_LANGUAGES
+        if beta_enabled
+        else [lang for lang in SUPPORTED_LANGUAGES if lang["short"] in TIER1_LANGUAGE_SHORTS]
+    )
+
     return BootstrapConfigResponse(
         app_env=settings.app_env,
-        qa_enabled=settings.app_env != "production",
+        qa_enabled=settings.app_env in ("development", "test", "staging"),
         slices=flags.slices.model_dump(),
         domains_enabled=flags.domains.model_dump(),
         domain_packs=enabled_packs,
-        supported_languages=SUPPORTED_LANGUAGES,
+        supported_languages=active_languages,
         arena_catalog=get_arena_catalog(),
         active_models={
-            "asr": settings.asr_model or settings.asr_provider,
-            "llm": settings.llm_model or settings.llm_provider,
-            "tts": settings.tts_model or settings.tts_provider,
-            "vlm": settings.vlm_model or settings.vlm_provider,
+            "asr": settings.resolved_asr_model,
+            "llm": settings.resolved_llm_model,
+            "tts": settings.resolved_tts_model,
+            "vlm": settings.resolved_vlm_model,
         },
     )

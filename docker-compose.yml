@@ -32,15 +32,12 @@ services:
       DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql+asyncpg://sahayak_app:sahayak_app_dev@postgres:5432/sahayakai}
       DATABASE_ADMIN_URL: ${DOCKER_DATABASE_ADMIN_URL:-postgresql+asyncpg://postgres:postgres@postgres:5432/sahayakai}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-in-production-min-32-chars}
-      ASR_PROVIDER: ${ASR_PROVIDER:-mock}
-      TTS_PROVIDER: ${TTS_PROVIDER:-mock}
-      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
-      VLM_PROVIDER: ${VLM_PROVIDER:-mock}
       ASR_MODEL: ${ASR_MODEL:-mock}
       LLM_MODEL: ${LLM_MODEL:-mock}
       TTS_MODEL: ${TTS_MODEL:-mock}
       VLM_MODEL: ${VLM_MODEL:-mock}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-nomic-embed-text}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
       OLLAMA_LIVE: ${OLLAMA_LIVE:-0}

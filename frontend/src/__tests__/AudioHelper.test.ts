@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "../api/client";
 import {
   containsSpokenAmount,
-  getStaticCardAudioPath,
   playServerTts,
   speakText,
   stopSpeaking,
@@ -13,15 +12,6 @@ describe("AudioHelper, TTS Blob URL revocation & privacy masking", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     stopSpeaking(true);
-  });
-
-  it("resolves BCP-47 static card WAV paths across all 6 languages", () => {
-    expect(getStaticCardAudioPath("te", "f01")).toBe("/audio/te-IN/f01.wav");
-    expect(getStaticCardAudioPath("hi", "f02")).toBe("/audio/hi-IN/f02.wav");
-    expect(getStaticCardAudioPath("kn", "f03")).toBe("/audio/kn-IN/f03.wav");
-    expect(getStaticCardAudioPath("ta", "f04")).toBe("/audio/ta-IN/f04.wav");
-    expect(getStaticCardAudioPath("ml", "f05")).toBe("/audio/ml-IN/f05.wav");
-    expect(getStaticCardAudioPath("en", "storefront")).toBe("/audio/en-IN/storefront.wav");
   });
 
   it("supports silent caption mode and slow mode cleanly without browser speechSynthesis", () => {

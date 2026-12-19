@@ -198,11 +198,17 @@ function AppShell({
     );
   }
 
+  const showBetaLanguages = session.sliceFlags.ENABLE_BETA_LANGUAGES === true;
+  const visibleLanguages = showBetaLanguages
+    ? LANGUAGE_META
+    : LANGUAGE_META.filter((item) => item.short === "te" || item.short === "hi" || item.short === "en");
+
   // First visit: show LanguageStart prominently when user has NOT explicitly chosen a language yet
   if (session.language === null && !qaOpen) {
     return (
       <LanguageStart
         silentMode={session.silentMode}
+        showBetaLanguages={showBetaLanguages}
         onSelectLanguage={(lang) => {
           session.selectLanguage(lang, false);
         }}
@@ -228,7 +234,7 @@ function AppShell({
 
   const isDevDemoAllowed = session.bootstrap
     ? session.bootstrap.app_env !== "production"
-    : true;
+    : false;
 
   return (
     <div className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink">
@@ -438,16 +444,6 @@ function AppShell({
                       });
                       setMoneyModalOpen(true);
                     }}
-                    onOpenExpenseSafety={(amt) => {
-                      setLastAmount(amt);
-                      task.startDraft({
-                        kind: "expense",
-                        item: "",
-                        amountInr: amt,
-                        note: "",
-                      });
-                      setMoneyModalOpen(true);
-                    }}
                     onCaptionUpdate={(cap) => task.setCaption(cap)}
                   />
                 )}
@@ -487,16 +483,6 @@ function AppShell({
                     domainPack={activePack}
                     sliceFlags={session.sliceFlags}
                     onPendingSyncChange={setPendingSyncCount}
-                    onOpenMoneySafety={(amt) => {
-                      setLastAmount(amt);
-                      task.startDraft({
-                        kind: "expense",
-                        item: "",
-                        amountInr: amt,
-                        note: "",
-                      });
-                      setMoneyModalOpen(true);
-                    }}
                     onCaptionUpdate={(cap) => task.setCaption(cap)}
                   />
                 )}
@@ -647,7 +633,7 @@ function AppShell({
                 onChange={(e) => session.selectLanguage(e.target.value as Language)}
                 className="min-h-[48px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-semibold text-ink"
               >
-                {LANGUAGE_META.map((item) => (
+                {visibleLanguages.map((item) => (
                   <option key={item.short} value={item.short}>
                     {item.nativeLabel} — {item.englishLabel}
                   </option>
@@ -766,6 +752,7 @@ function AppShell({
         onOpenChange={setLanguageSheetOpen}
         activeLanguage={language}
         t={t}
+        showBetaLanguages={showBetaLanguages}
         onSelectLanguage={(lang) => session.selectLanguage(lang)}
       />
 

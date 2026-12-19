@@ -21,7 +21,6 @@
   "moneySafetyDemoBtn": "Record Amount",
   "moneySafetyTitle": "Check & Save Amount",
   "moneySafetyReadback": "Amount to save",
-  "moneySafetyEditNotice": "Amount updated. Check the number below before saving.",
   "moneySafetyConfirm": "Confirm & Save",
   "moneySafetyUndo": "Cancel",
   "moneySafetySafeNote": "Home savings stays safe",
@@ -94,7 +93,6 @@
       "homeSavingsSafeLabel": "Home Savings (Safe)",
       "businessBudgetLabel": "Safe Business Budget",
       "reservePercentNote": "{percent}% kept safe for home",
-      "previewChecking": "Checking budget safely…",
       "previewVerified": "Budget verified",
       "savedVoice": "Details saved. Safe business budget: ₹{amount}.",
       "firewallVoice": "Total savings ₹{savings}, home savings ₹{reserve} safe, business budget ₹{limit}.",
@@ -285,7 +283,6 @@
       "noOrdersYet": "No customer orders yet.",
       "orderStatusLabel": "Status: {status}",
       "orderAdvanceLabel": "Advance ₹{amount}",
-      "orderUdhaarLabel": "Udhaar ₹{amount}",
       "normalPlanBtn": "Back to Normal Plan",
       "cancelPlanBtn": "If 4 Orders Cancel",
       "repairPostStep1": "1. Sell extra stock from 4 cancelled {unit}s as a small offer to save ₹100.",
@@ -371,11 +368,7 @@
   },
   "home": {
     "signInCta": "Sign In",
-    "guestBudgetLabel": "Sign in to see your budget",
-    "hydratingLabel": "Loading your account…",
-    "demoBarTitle": "Quick demo sign-in",
     "preferencesBtn": "Privacy & PIN",
-    "maskedAmount": "Hidden",
     "maskedAriaBudget": "Business budget hidden for privacy",
     "maskedAriaSavings": "Home savings hidden for privacy",
     "summaryVoiceMasked": "Amounts are hidden for privacy. Tap Show Money to hear them.",
@@ -434,8 +427,7 @@
   },
   "privacy": {
     "unlockGuestBtn": "Unlock Screen",
-    "lockOverlayTitle": "Screen Locked",
-    "lockOverlaySubtitle": "Amounts and voice notes are hidden for privacy."
+    "lockOverlayTitle": "Screen Locked"
   },
   "entries": {
     "typeExpense": "Expense",
@@ -489,7 +481,6 @@
     "useKeypadFallback": "Use Keypad Instead",
     "uploadClipBtn": "Upload Audio",
     "youSaidLabel": "You said",
-    "assistantLabel": "SahayakAI",
     "permissionTitle": "Allow microphone to speak?",
     "permissionBody": "Your voice is used only to understand this entry and stops as soon as you finish or lock the screen.",
     "permissionAllowBtn": "Allow & Speak",
@@ -498,7 +489,6 @@
     "micDenied": "Microphone access is off. You can use the keypad anytime.",
     "helpPrompt": "Say an expense like milk 150, say no 120 to fix it, or say yes save to confirm.",
     "cancelledNotice": "Cancelled. Nothing was saved.",
-    "repeatedNotice": "Repeating the last message.",
     "languageSwitched": "Switched language to {language}.",
     "confirmingNotice": "Confirming and saving your entry now.",
     "draftUpdated": "Updated amount to ₹{amount}. Please confirm before saving.",

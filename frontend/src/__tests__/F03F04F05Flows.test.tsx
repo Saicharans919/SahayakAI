@@ -53,16 +53,18 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05) Interactive Flows", ()
     expect(screen.getByTestId("plan-repair-card")).toHaveTextContent("₹100");
   });
 
-  it("F05 verifies injection sandbox (A08), PMEGP paused card (A09), withdrawn consent block (A11), and backup fallback (A12)", () => {
+  it("F05 hides QA injection harness, scans bills safely, shows PMEGP paused card, consent block (A11), and backup fallback (A12)", () => {
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("simple-card-f05").querySelector("button")!);
     expect(screen.getByTestId("f05-flow")).toBeInTheDocument();
 
-    // A08: prompt-injection bank letter test
-    fireEvent.click(screen.getByTestId("scan-injection-test-btn"));
+    // QA injection button must not appear in citizen F05 screen
+    expect(screen.queryByTestId("scan-injection-test-btn")).not.toBeInTheDocument();
+
+    // Normal bill scan flow works cleanly
+    fireEvent.click(screen.getByTestId("scan-bill-btn"));
     const sandboxResult = screen.getByTestId("doc-sandbox-result");
     expect(sandboxResult).toHaveAttribute("data-tool-calls", "0");
-    expect(sandboxResult).toHaveTextContent(/0 టూల్ కాల్స్|0 tool calls/i);
 
     // A09: PMEGP live paused alert card
     expect(screen.getByTestId("scheme-PMEGP_KVIC_STATUS")).toHaveTextContent("stale_or_paused");

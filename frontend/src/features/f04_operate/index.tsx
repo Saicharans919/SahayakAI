@@ -46,7 +46,6 @@ interface F04OperateProps {
   domainPack: DomainPackConfig;
   sliceFlags: Record<string, boolean>;
   onPendingSyncChange: (count: number) => void;
-  onOpenMoneySafety: (amountInr: string) => void;
   onCaptionUpdate?: (caption: string) => void;
 }
 
@@ -67,7 +66,6 @@ export function F04OperateShell({
   domainPack,
   sliceFlags,
   onPendingSyncChange,
-  onOpenMoneySafety: _onOpenMoneySafety,
   onCaptionUpdate,
 }: F04OperateProps) {
   const session = useSession();

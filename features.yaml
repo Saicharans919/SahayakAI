@@ -6,6 +6,7 @@ slices:
   ENABLE_DOC_OCR: true
   ENABLE_TEACH_BACK: true
   ENABLE_OFFLINE_SYNC: true
+  ENABLE_BETA_LANGUAGES: false
 
 domains:
   food: true

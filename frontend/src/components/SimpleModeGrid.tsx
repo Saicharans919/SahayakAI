@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 
 import type { Language, TranslationBundle } from "../i18n";
-import { getStaticCardAudioPath, speakText } from "../i18n/audioHelper";
+import { speakText } from "../i18n/audioHelper";
 import { ListenPill } from "./ListenPill";
 
 export type FlowCardId = "f01" | "f02" | "f03" | "f04" | "f05" | "connect";
@@ -80,7 +80,6 @@ export function SimpleModeGrid({
                   speakText(spokenText, {
                     language,
                     silentMode,
-                    staticAudioClipPath: getStaticCardAudioPath(language, id),
                   });
                   onSelectFlow(id);
                 }}
@@ -107,7 +106,6 @@ export function SimpleModeGrid({
                   language={language}
                   silentMode={silentMode}
                   slowMode={true}
-                  staticAudioClipPath={getStaticCardAudioPath(language, id)}
                   onSpoken={onCaptionUpdate}
                 />
               </div>

@@ -6,6 +6,7 @@ export const DEFAULT_SLICE_FLAGS: Record<string, boolean> = {
   ENABLE_DOC_OCR: true,
   ENABLE_TEACH_BACK: true,
   ENABLE_OFFLINE_SYNC: true,
+  ENABLE_BETA_LANGUAGES: false,
 };
 
 export const FALLBACK_DOMAIN_PACKS: DomainPackConfig[] = [

@@ -42,21 +42,22 @@ class Settings(BaseSettings):
         "http://localhost:4173,http://127.0.0.1:4173"
     )
 
-    # Swappable speech & model adapters (mock defaults keep local/CI runs zero-cost & deterministic)
-    asr_provider: Literal[
-        "mock", "bhashini", "sarvam", "whisper", "gemini", "gemini_audio", "indic_conformer"
-    ] = "mock"
-    tts_provider: Literal["mock", "bhashini", "sarvam", "cloud", "gemini", "gemini_tts"] = "mock"
-    llm_provider: Literal["mock", "gemini", "openai", "ollama", "sarvam"] = "mock"
-    vlm_provider: Literal["mock", "gemini", "openai", "ollama", "sarvam_vision"] = "mock"
-
-    # Default Model Arena slots
+    # Canonical Model Arena Default Slots (overridable via X-*-Model headers when APP_ENV != production)
     asr_model: str = "mock"
     llm_model: str = "mock"
     tts_model: str = "mock"
     vlm_model: str = "mock"
     embedding_model: str = "nomic-embed-text"
     arena_allow_header_override: bool = True
+
+    # Legacy *_PROVIDER env var compatibility (used only when *_MODEL is unset or "mock")
+    asr_provider: str | None = None
+    tts_provider: str | None = None
+    llm_provider: str | None = None
+    vlm_provider: str | None = None
+
+    # Lightweight per-IP rate limiting for public Guest Mode AI/policy endpoints
+    rate_limit_enabled: bool = True
 
     # Optional external provider credentials
     bhashini_api_key: str = ""
@@ -75,6 +76,32 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @staticmethod
+    def _resolve_slot(model_val: str, legacy_provider: str | None) -> str:
+        clean_model = (model_val or "").strip()
+        if clean_model and clean_model.lower() != "mock":
+            return clean_model
+        clean_legacy = (legacy_provider or "").strip()
+        if clean_legacy and clean_legacy.lower() != "mock":
+            return clean_legacy
+        return clean_model or "mock"
+
+    @property
+    def resolved_asr_model(self) -> str:
+        return self._resolve_slot(self.asr_model, self.asr_provider)
+
+    @property
+    def resolved_llm_model(self) -> str:
+        return self._resolve_slot(self.llm_model, self.llm_provider)
+
+    @property
+    def resolved_tts_model(self) -> str:
+        return self._resolve_slot(self.tts_model, self.tts_provider)
+
+    @property
+    def resolved_vlm_model(self) -> str:
+        return self._resolve_slot(self.vlm_model, self.vlm_provider)
 
     @property
     def header_override_enabled(self) -> bool:

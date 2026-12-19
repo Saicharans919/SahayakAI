@@ -17,11 +17,11 @@ router = APIRouter(prefix="/qa", tags=["qa"])
 
 
 def _ensure_non_prod() -> None:
-    if get_settings().app_env == "production":
+    if get_settings().app_env not in ("development", "test", "staging"):
         raise SahayakError(
             code="QA_INSPECTOR_DISABLED",
-            message_en="QA Inspector routes are disabled in production.",
-            message_te="ప్రొడక్షన్ మోడ్‌లో QA Inspector అందుబాటులో ఉండదు.",
+            message_en="QA Inspector routes are disabled in this environment.",
+            message_te="ఈ మోడ్‌లో QA Inspector అందుబాటులో ఉండదు.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
 

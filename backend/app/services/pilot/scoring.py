@@ -126,21 +126,6 @@ def generate_domain_options(
     return results
 
 
-def generate_home_food_options(
-    *,
-    daily_hours_available: Decimal,
-    business_limit_inr: Decimal,
-    median_observed_price_inr: Decimal | None = None,
-) -> list[HomeFoodOptionItem]:
-    """Backward-compatible wrapper defaulting to food domain pack."""
-    return generate_domain_options(
-        business_category="food",
-        daily_hours_available=daily_hours_available,
-        business_limit_inr=business_limit_inr,
-        median_observed_price_inr=median_observed_price_inr,
-    )
-
-
 def build_seven_day_pilot_kit(
     *,
     option_title: str,

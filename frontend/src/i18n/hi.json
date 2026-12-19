@@ -21,7 +21,6 @@
   "moneySafetyDemoBtn": "रकम लिखें",
   "moneySafetyTitle": "सही रकम जांचें",
   "moneySafetyReadback": "सेव करने की रकम",
-  "moneySafetyEditNotice": "रकम बदली गई है। सेव करने से पहले जांच लें।",
   "moneySafetyConfirm": "सही है, सेव करें",
   "moneySafetyUndo": "रद्द करें",
   "moneySafetySafeNote": "घर की बचत सुरक्षित है",
@@ -94,7 +93,6 @@
       "homeSavingsSafeLabel": "घर की बचत (सुरक्षित)",
       "businessBudgetLabel": "सुरक्षित व्यापार बजट",
       "reservePercentNote": "{percent}% घर के लिए सुरक्षित",
-      "previewChecking": "बजट जाँच रहे हैं…",
       "previewVerified": "बजट सत्यापित हुआ",
       "savedVoice": "विवरण सेव हो गया। सुरक्षित व्यापार बजट ₹{amount}।",
       "firewallVoice": "कुल बचत ₹{savings}, घर की बचत ₹{reserve} सुरक्षित, व्यापार बजट ₹{limit}।",
@@ -285,7 +283,6 @@
       "noOrdersYet": "अभी कोई ग्राहक ऑर्डर नहीं है।",
       "orderStatusLabel": "स्थिति: {status}",
       "orderAdvanceLabel": "एडवांस ₹{amount}",
-      "orderUdhaarLabel": "उधार ₹{amount}",
       "normalPlanBtn": "सामान्य प्लान",
       "cancelPlanBtn": "4 ऑर्डर रद्द हों तो?",
       "repairPostStep1": "1. रद्द हुए 4 {unit} के सामान को छोटे ऑफ़र में बेचकर ₹100 नुकसान घटाएँ।",
@@ -371,11 +368,7 @@
   },
   "home": {
     "signInCta": "साइन इन",
-    "guestBudgetLabel": "अपना बजट देखने के लिए साइन इन करें",
-    "hydratingLabel": "आपका खाता खुल रहा है…",
-    "demoBarTitle": "डेमो खाते से तुरंत देखें",
     "preferencesBtn": "गोपनीयता और PIN",
-    "maskedAmount": "छिपा हुआ",
     "maskedAriaBudget": "गोपनीयता के लिए व्यापार बजट छिपा हुआ है",
     "maskedAriaSavings": "गोपनीयता के लिए घर की बचत छिपी हुई है",
     "summaryVoiceMasked": "गोपनीयता के लिए रकम छिपी हुई है। सुनने के लिए पैसे दिखाएं दबाएं।",
@@ -434,8 +427,7 @@
   },
   "privacy": {
     "unlockGuestBtn": "स्क्रीन खोलें",
-    "lockOverlayTitle": "स्क्रीन लॉक है",
-    "lockOverlaySubtitle": "गोपनीयता के लिए रकम और आवाज़ संदेश छिपे हैं।"
+    "lockOverlayTitle": "स्क्रीन लॉक है"
   },
   "entries": {
     "typeExpense": "खर्च",
@@ -489,7 +481,6 @@
     "useKeypadFallback": "कीपैड इस्तेमाल करें",
     "uploadClipBtn": "ऑडियो फाइल",
     "youSaidLabel": "आपने कहा",
-    "assistantLabel": "सहायक AI",
     "permissionTitle": "बोलने के लिए माइक की अनुमति दें?",
     "permissionBody": "आपकी आवाज़ सिर्फ़ इस एंट्री के लिए ली जाती है। बंद करते ही या स्क्रीन लॉक होने पर माइक बंद हो जाता है।",
     "permissionAllowBtn": "अनुमति दें और बोलें",
@@ -498,7 +489,6 @@
     "micDenied": "माइक की अनुमति बंद है। आप कभी भी कीपैड इस्तेमाल कर सकते हैं।",
     "helpPrompt": "जैसे दूध एक सौ पचास कहें। बदलने के लिए नहीं एक सौ बीस कहें। सेव करने के लिए हाँ लिखो कहें।",
     "cancelledNotice": "रद्द कर दिया गया। कुछ भी सेव नहीं हुआ।",
-    "repeatedNotice": "पिछला संदेश फिर से सुना रहे हैं।",
     "languageSwitched": "भाषा {language} में बदल दी गई।",
     "confirmingNotice": "आपकी एंट्री अभी सेव कर रहे हैं।",
     "draftUpdated": "रकम ₹{amount} कर दी गई है। सेव करने से पहले पुष्टि करें।",

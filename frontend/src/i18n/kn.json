@@ -21,7 +21,6 @@
   "moneySafetyDemoBtn": "ಮೊತ್ತ ಬರೆಯಿರಿ",
   "moneySafetyTitle": "ಮೊತ್ತವನ್ನು ಖಚಿತಪಡಿಸಿ",
   "moneySafetyReadback": "ಉಳಿಸುವ ಮೊತ್ತ",
-  "moneySafetyEditNotice": "ಮೊತ್ತ ಬದಲಾಗಿದೆ. ಉಳಿಸುವ ಮುನ್ನ ಒಮ್ಮೆ ಪರಿಶೀಲಿಸಿ.",
   "moneySafetyConfirm": "ಸರಿ, ಉಳಿಸಿ",
   "moneySafetyUndo": "ರದ್ದು ಮಾಡಿ",
   "moneySafetySafeNote": "ಮನೆ ಉಳಿತಾಯ ಸುರಕ್ಷಿತವಾಗಿದೆ",
@@ -94,7 +93,6 @@
       "homeSavingsSafeLabel": "Home Savings (Safe)",
       "businessBudgetLabel": "Safe Business Budget",
       "reservePercentNote": "{percent}% kept safe for home",
-      "previewChecking": "Checking budget safely…",
       "previewVerified": "Budget verified",
       "savedVoice": "Details saved. Safe business budget: ₹{amount}.",
       "firewallVoice": "Total savings ₹{savings}, home savings ₹{reserve} safe, business budget ₹{limit}.",
@@ -285,7 +283,6 @@
       "noOrdersYet": "No customer orders yet.",
       "orderStatusLabel": "Status: {status}",
       "orderAdvanceLabel": "Advance ₹{amount}",
-      "orderUdhaarLabel": "Udhaar ₹{amount}",
       "normalPlanBtn": "Back to Normal Plan",
       "cancelPlanBtn": "If 4 Orders Cancel",
       "repairPostStep1": "1. Sell extra stock from 4 cancelled {unit}s as a small offer to save ₹100.",
@@ -371,11 +368,7 @@
   },
   "home": {
     "signInCta": "ಸೈನ್ ಇನ್",
-    "guestBudgetLabel": "ನಿಮ್ಮ ಬಜೆಟ್ ನೋಡಲು ಸೈನ್ ಇನ್ ಮಾಡಿ",
-    "hydratingLabel": "ಖಾತೆ ತೆರೆಯುತ್ತಿದೆ…",
-    "demoBarTitle": "ಡೆಮೊ ಖಾತೆ",
     "preferencesBtn": "ಗೌಪ್ಯತೆ ಮತ್ತು PIN",
-    "maskedAmount": "ಮರೆಮಾಡಲಾಗಿದೆ",
     "maskedAriaBudget": "ಗೌಪ್ಯತೆಗಾಗಿ ವ್ಯಾಪಾರ ಬಜೆಟ್ ಮರೆಮಾಡಲಾಗಿದೆ",
     "maskedAriaSavings": "ಗೌಪ್ಯತೆಗಾಗಿ ಮನೆ ಉಳಿತಾಯ ಮರೆಮಾಡಲಾಗಿದೆ",
     "summaryVoiceMasked": "ಮೊತ್ತಗಳು ಮರೆಮಾಡಲ್ಪಟ್ಟಿವೆ.",
@@ -434,8 +427,7 @@
   },
   "privacy": {
     "unlockGuestBtn": "ಸ್ಕ್ರೀನ್ ತೆರೆಯಿರಿ",
-    "lockOverlayTitle": "ಸ್ಕ್ರೀನ್ ಲಾಕ್ ಆಗಿದೆ",
-    "lockOverlaySubtitle": "ಗೌಪ್ಯತೆಗಾಗಿ ಮೊತ್ತಗಳನ್ನು ಮರೆಮಾಡಲಾಗಿದೆ."
+    "lockOverlayTitle": "ಸ್ಕ್ರೀನ್ ಲಾಕ್ ಆಗಿದೆ"
   },
   "entries": {
     "typeExpense": "ಖರ್ಚು",
@@ -489,7 +481,6 @@
     "useKeypadFallback": "ಕೀಪ್ಯಾಡ್ ಬಳಸಿ",
     "uploadClipBtn": "ಆಡಿಯೋ ಫೈಲ್",
     "youSaidLabel": "ನೀವು ಹೇಳಿದ್ದು",
-    "assistantLabel": "ಸಹಾಯಕ್ AI",
     "permissionTitle": "ಮೈಕ್ ಅನುಮತಿ ನೀಡುತ್ತೀರಾ?",
     "permissionBody": "ನಿಮ್ಮ ಧ್ವನಿಯನ್ನು ಈ ನಮೂದಿಗಾಗಿ ಮಾತ್ರ ಬಳಸಲಾಗುತ್ತದೆ.",
     "permissionAllowBtn": "ಅನುಮತಿಸಿ",
@@ -498,7 +489,6 @@
     "micDenied": "ಮೈಕ್ ಅನುಮತಿ ಬಂದ್ ಆಗಿದೆ.",
     "helpPrompt": "ಮೊತ್ತ ಹೇಳಿ, ಬದಲಾಯಿಸಲು ಸಂಖ್ಯೆ ಹೇಳಿ, ಉಳಿಸಲು ಸರಿ ಹೇಳಿ.",
     "cancelledNotice": "ರದ್ದುಮಾಡಲಾಗಿದೆ.",
-    "repeatedNotice": "ಮತ್ತೆ ಹೇಳುತ್ತಿದ್ದೇವೆ.",
     "languageSwitched": "ಭಾಷೆ {language} ಗೆ ಬದಲಾಗಿದೆ.",
     "confirmingNotice": "ಈಗ ಉಳಿಸುತ್ತಿದ್ದೇವೆ.",
     "draftUpdated": "ಮೊತ್ತ ₹{amount} ಆಗಿದೆ.",

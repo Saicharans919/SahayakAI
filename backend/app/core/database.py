@@ -5,6 +5,8 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
+from fastapi import status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -14,6 +16,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
+from app.core.exceptions import SahayakError
 from app.core.rls import set_founder_rls
 
 _engine: AsyncEngine | None = None
@@ -54,10 +57,21 @@ async def dispose_engine() -> None:
         _session_factory = None
 
 
-async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
-    factory = get_session_factory()
-    async with factory() as session:
-        yield session
+async def ensure_founder_exists_in_tx(session: AsyncSession, founder_id: UUID):
+    """Return the authenticated Founder row or raise structured 404 FOUNDER_NOT_FOUND."""
+    from app.models.founder import Founder
+
+    founder = (
+        await session.execute(select(Founder).where(Founder.id == founder_id))
+    ).scalar_one_or_none()
+    if founder is None:
+        raise SahayakError(
+            code="FOUNDER_NOT_FOUND",
+            message_en="Founder account not found.",
+            message_te="ఖాతా కనుగొనబడలేదు.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return founder
 
 
 @asynccontextmanager

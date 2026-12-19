@@ -6,7 +6,6 @@ export interface PlaybackOptions {
   slowMode?: boolean;
   silentMode?: boolean;
   hideAmounts?: boolean;
-  staticAudioClipPath?: string;
 }
 
 const AMOUNT_PATTERN = /(₹|\b\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?\b|[\u0C66-\u0C6F\u0966-\u096F])/;
@@ -80,10 +79,6 @@ export function speakText(text: string, options: PlaybackOptions): string {
     return text;
   }
 
-  if (options.staticAudioClipPath) {
-    tryPlayAudioSrc(options.staticAudioClipPath, options.slowMode ? 0.75 : 1.0);
-  }
-
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     try {
       window.speechSynthesis.cancel();
@@ -149,11 +144,6 @@ export async function playServerTts(
     speakText(text, options);
     return { text, provider: "web-speech-fallback" };
   }
-}
-
-export function getStaticCardAudioPath(language: Language, cardId: string): string {
-  const bcp = toBcp47Language(language);
-  return `/audio/${bcp}/${cardId}.wav`;
 }
 
 export function repeatLastSpoken(slowMode?: boolean): string {

@@ -22,9 +22,9 @@ for (const width of [320, 375] as const) {
     );
     expect(f01Overflow).toBeLessThanOrEqual(1);
 
-    // Trigger A17 ASR outage keypad fallback
-    await page.getByTestId("toggle-asr-outage").click();
-    await expect(page.getByTestId("asr-outage-keypad-banner")).toBeVisible();
+    // QA buttons & hardcoded PIN button are removed from citizen F01
+    await expect(page.getByTestId("toggle-asr-outage")).not.toBeVisible();
+    await expect(page.getByTestId("save-pin-demo-btn")).not.toBeVisible();
 
     // Navigate back and open F02 Start Safely
     await page.getByTestId("back-home-btn").click();
@@ -38,10 +38,10 @@ for (const width of [320, 375] as const) {
     await page.getByTestId("launch-pilot-btn").click();
     await expect(page.getByTestId("a05-compliance-block-alert")).not.toBeVisible();
 
-    // A03 30 family replies flagged weak
-    await page.getByTestId("sim-30-family-replies").click();
-    await expect(page.getByTestId("evidence-tier-badge")).toHaveText(/weak/i);
-    await expect(page.getByTestId("family-bias-warning")).toBeVisible();
+    // QA simulation buttons removed from citizen F02; real paid order remains
+    await expect(page.getByTestId("sim-30-family-replies")).not.toBeVisible();
+    await page.getByTestId("add-paid-neighbour-order").click();
+    await expect(page.getByTestId("ev-paid-count")).toContainText("1");
 
     // Zero horizontal overflow in F02 at 320px / 375px
     const f02Overflow = await page.evaluate(

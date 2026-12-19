@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.ledger import compute_net_expense_spent_inr
+from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
 from app.models.audit import AuditEvent
@@ -114,6 +115,7 @@ async def _evaluate_reserve_warning(
 
 @router.post(
     "/transcribe",
+    dependencies=[Depends(rate_limit_dependency("compiler.transcribe", max_requests=30))],
     response_model=TranscribeResponse,
     summary="Transcribe code-mixed speech with automatic keypad fallback on ASR outage (A17)",
 )
@@ -178,6 +180,7 @@ async def transcribe_speech(
 
 @router.post(
     "/transcribe-audio",
+    dependencies=[Depends(rate_limit_dependency("compiler.transcribe_audio", max_requests=30))],
     response_model=TranscribeResponse,
     summary=(
         "Upload audio file/clip for code-mixed ASR transcription "
@@ -244,6 +247,7 @@ async def transcribe_uploaded_audio(
 
 @router.post(
     "/tts",
+    dependencies=[Depends(rate_limit_dependency("compiler.tts", max_requests=40))],
     response_model=TTSSynthesizeResponse,
     summary="Synthesize regional TTS playback via active Arena adapter (Sarvam/Gemini/BHASHINI)",
 )

@@ -7217,7 +7217,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Return active feature flags, enabled domain packs, 6 languages, & Model Arena slots",
+        "summary": "Return active feature flags, enabled domain packs, languages, & Model Arena slots",
         "tags": [
           "config"
         ]

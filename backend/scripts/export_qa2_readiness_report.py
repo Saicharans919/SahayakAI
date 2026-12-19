@@ -63,8 +63,8 @@ async def generate_report(output_path: Path) -> str:
         "",
         "## 1. Environment & Adapter Configuration (Secrets Redacted)",
         f"- `APP_ENV`: `{settings.app_env}`",
-        f"- Active defaults: `asr={settings.asr_provider}`, `llm={settings.llm_provider}`, "
-        f"`tts={settings.tts_provider}`, `vlm={settings.vlm_provider}`",
+        f"- Active defaults: `asr={settings.resolved_asr_model}`, `llm={settings.resolved_llm_model}`, "
+        f"`tts={settings.resolved_tts_model}`, `vlm={settings.resolved_vlm_model}`",
         f"- Optional key presence: Sarvam=`{bool(settings.sarvam_api_key)}`, "
         f"Gemini=`{bool(settings.gemini_api_key)}`, OpenAI=`{bool(settings.openai_api_key)}`, "
         f"BHASHINI=`{bool(settings.bhashini_api_key)}`",

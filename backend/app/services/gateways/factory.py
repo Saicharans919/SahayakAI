@@ -40,7 +40,7 @@ def get_speech_adapter(
     http_client: httpx.AsyncClient | None = None,
 ) -> SpeechAdapter:
     cfg = settings or get_settings()
-    target = model_override or cfg.asr_model or cfg.asr_provider
+    target = model_override or cfg.resolved_asr_model
     provider, model_name = _extract_provider(target)
     if provider == "mock" and target == "mock":
         return MockSpeechAdapter()
@@ -58,7 +58,7 @@ def get_tts_adapter(
     http_client: httpx.AsyncClient | None = None,
 ) -> TTSAdapter:
     cfg = settings or get_settings()
-    target = model_override or cfg.tts_model or cfg.tts_provider
+    target = model_override or cfg.resolved_tts_model
     provider, model_name = _extract_provider(target)
     if provider == "mock" and target == "mock":
         return MockTTSAdapter()
@@ -76,7 +76,7 @@ def get_llm_gateway(
     http_client: httpx.AsyncClient | None = None,
 ) -> ModelGateway:
     cfg = settings or get_settings()
-    target = model_override or cfg.llm_model or cfg.llm_provider
+    target = model_override or cfg.resolved_llm_model
     provider, model_name = _extract_provider(target)
     if provider == "mock" and target == "mock":
         return MockModelGateway()
@@ -94,7 +94,7 @@ def get_vision_adapter(
     http_client: httpx.AsyncClient | None = None,
 ) -> VisionAdapter:
     cfg = settings or get_settings()
-    target = model_override or cfg.vlm_model or cfg.vlm_provider
+    target = model_override or cfg.resolved_vlm_model
     provider, model_name = _extract_provider(target)
     if provider == "mock" and target == "mock":
         return MockVisionAdapter()

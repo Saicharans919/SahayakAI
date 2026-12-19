@@ -2,11 +2,14 @@
 
 from datetime import UTC, datetime
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.v1.router import v1_router
 from app.core.config import get_settings
+from app.core.exceptions import logger as exceptions_logger
 from app.core.exceptions import register_exception_handlers
 from app.core.features import get_feature_flags
 from app.prompts.loader import load_prompt_file
@@ -34,7 +37,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     # Startup validation of Ring 2 declarative packs, flags & prompts
-    flags = get_feature_flags()
+    get_feature_flags()
     registry = get_domain_registry()
     for bundle in _PROMPT_BUNDLES:
         load_prompt_file(bundle)
@@ -49,6 +52,26 @@ def create_app() -> FastAPI:
         ),
     )
 
+    class _CorsSafeErrorMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: Request, call_next):
+            try:
+                return await call_next(request)
+            except Exception as exc:
+                exceptions_logger.exception("Unhandled server exception: %s", type(exc).__name__)
+                return JSONResponse(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    content={
+                        "error": {
+                            "code": "INTERNAL_SERVER_ERROR",
+                            "message_en": "An unexpected server error occurred. Please retry.",
+                            "message_te": "సర్వర్‌లో అనుకోని లోపం వచ్చింది. మళ్లీ ప్రయత్నించండి.",
+                            "details": {},
+                        }
+                    },
+                )
+
+    # Added BEFORE CORSMiddleware so CORSMiddleware wraps it and adds CORS headers to JSON 500s.
+    app.add_middleware(_CorsSafeErrorMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
@@ -66,9 +89,7 @@ def create_app() -> FastAPI:
         enabled_domains = [
             cat for cat in sorted(registry.keys()) if current_flags.is_domain_enabled(cat)
         ]
-        flat_features = (
-            flags.as_flat_dict() if current_flags is flags else current_flags.as_flat_dict()
-        )
+        flat_features = current_flags.as_flat_dict()
         return HealthResponse(
             status="ok",
             version=settings.app_version,

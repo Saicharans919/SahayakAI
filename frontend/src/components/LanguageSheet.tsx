@@ -13,6 +13,7 @@ interface LanguageSheetProps {
   onOpenChange: (open: boolean) => void;
   activeLanguage: Language;
   t: TranslationBundle;
+  showBetaLanguages?: boolean;
   onSelectLanguage: (lang: Language) => void;
 }
 
@@ -21,6 +22,7 @@ export function LanguageSheet({
   onOpenChange,
   activeLanguage,
   t,
+  showBetaLanguages = false,
   onSelectLanguage,
 }: LanguageSheetProps) {
   useEffect(() => {
@@ -99,12 +101,17 @@ export function LanguageSheet({
             {PRIMARY_LANGS.map((code) => renderOption(code))}
           </div>
 
-          <div className="mt-4 border-t border-borderSubtle pt-3">
-            <p className="mb-2 text-sm font-bold text-inkMuted">{t.languageStart.moreLanguages}</p>
-            <div className="grid grid-cols-3 gap-2">
-              {BETA_LANGS.map((code) => renderOption(code))}
+          {showBetaLanguages && (
+            <div
+              data-testid="language-sheet-beta-section"
+              className="mt-4 border-t border-borderSubtle pt-3"
+            >
+              <p className="mb-2 text-sm font-bold text-inkMuted">{t.languageStart.moreLanguages}</p>
+              <div className="grid grid-cols-3 gap-2">
+                {BETA_LANGS.map((code) => renderOption(code))}
+              </div>
             </div>
-          </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

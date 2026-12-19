@@ -18,6 +18,7 @@ SliceFlagName = Literal[
     "ENABLE_DOC_OCR",
     "ENABLE_TEACH_BACK",
     "ENABLE_OFFLINE_SYNC",
+    "ENABLE_BETA_LANGUAGES",
 ]
 
 
@@ -27,6 +28,7 @@ class SliceFlags(BaseModel):
     ENABLE_DOC_OCR: bool = True
     ENABLE_TEACH_BACK: bool = True
     ENABLE_OFFLINE_SYNC: bool = True
+    ENABLE_BETA_LANGUAGES: bool = False
 
 
 class DomainFlags(BaseModel):

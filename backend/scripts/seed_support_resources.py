@@ -17,58 +17,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # no
 
 from app.core.config import get_settings  # noqa: E402
 from app.models.support import SupportResource  # noqa: E402
+from app.services.policy.loader import load_district_contacts  # noqa: E402
 
-_DEMO_RESOURCES = (
-    {
-        "category": "csc",
-        "name": "Digital Seva Common Service Centre (CSC)",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "Official CSC Locator Portal",
-        "address_or_portal": "https://locator.csccloud.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "dic",
-        "name": "District Industries Centre (DIC) — MSME Helpdesk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "TS-iPASS / MoMSME Portal",
-        "address_or_portal": "https://udyamregistration.gov.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "shg",
-        "name": "MEPMA / SERP Urban Women SHG Federation Desk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "Municipal Ward SHG Resource Centre",
-        "address_or_portal": "https://tmepma.cgg.gov.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "bank_bc",
-        "name": "JanSamarth / Public Sector Bank BC Micro-Credit Desk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "JanSamarth PMMY Helpdesk",
-        "address_or_portal": "https://www.jansamarth.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-    {
-        "category": "mentor",
-        "name": "WE-Hub / Local Food Micro-Enterprise Mentor Desk",
-        "district": "Hyderabad",
-        "state": "Telangana",
-        "contact_channel": "WE-Hub Women Entrepreneurship Desk",
-        "address_or_portal": "https://wehub.telangana.gov.in/",
-        "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
-    },
-)
+_LEGACY_DUPLICATE_MENTOR_NAME = "WE-Hub / Local Food Micro-Enterprise Mentor Desk"
 
 
 async def seed_support_resources() -> int:
     settings = get_settings()
+    contacts_template = load_district_contacts()
     engine = create_async_engine(settings.database_admin_url, echo=False)
     session_factory = async_sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -76,26 +32,39 @@ async def seed_support_resources() -> int:
     count = 0
     async with session_factory() as session:
         async with session.begin():
-            for item in _DEMO_RESOURCES:
+            # Deactivate legacy food-only duplicate mentor entry if previously seeded
+            legacy_rows = (
+                await session.execute(
+                    select(SupportResource).where(
+                        SupportResource.category == "mentor",
+                        SupportResource.name == _LEGACY_DUPLICATE_MENTOR_NAME,
+                    )
+                )
+            ).scalars().all()
+            for legacy in legacy_rows:
+                legacy.is_active = False
+
+            for item in contacts_template.contacts:
                 existing = (
                     await session.execute(
                         select(SupportResource).where(
-                            SupportResource.category == item["category"],
-                            SupportResource.name == item["name"],
+                            SupportResource.category == item.category,
+                            SupportResource.district == item.district,
+                            SupportResource.name == item.name,
                         )
                     )
                 ).scalar_one_or_none()
                 if existing is None:
                     session.add(
                         SupportResource(
-                            category=item["category"],
-                            name=item["name"],
-                            district=item["district"],
-                            state=item["state"],
-                            contact_channel=item["contact_channel"],
-                            address_or_portal=item["address_or_portal"],
-                            verified_at=now,
-                            verified_by=item["verified_by"],
+                            category=item.category,
+                            name=item.name,
+                            district=item.district,
+                            state=item.state,
+                            contact_channel=item.contact_channel,
+                            address_or_portal=item.address_or_portal,
+                            verified_at=item.verified_at or now,
+                            verified_by=item.verified_by,
                             is_active=True,
                         )
                     )

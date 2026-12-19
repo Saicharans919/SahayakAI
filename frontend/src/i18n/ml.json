@@ -21,7 +21,6 @@
   "moneySafetyDemoBtn": "തുക എഴുതുക",
   "moneySafetyTitle": "തുക പരിശോധിക്കുക",
   "moneySafetyReadback": "സേവ് ചെയ്യുന്ന തുക",
-  "moneySafetyEditNotice": "തുക മാറ്റിയിട്ടുണ്ട്. സേവ് ചെയ്യുന്നതിന് മുമ്പ് പരിശോധിക്കുക.",
   "moneySafetyConfirm": "ശരി, സേവ് ചെയ്യുക",
   "moneySafetyUndo": "റദ്ദാക്കുക",
   "moneySafetySafeNote": "വീട്ടിലെ സമ്പാദ്യം സുരക്ഷിതമാണ്",
@@ -94,7 +93,6 @@
       "homeSavingsSafeLabel": "Home Savings (Safe)",
       "businessBudgetLabel": "Safe Business Budget",
       "reservePercentNote": "{percent}% kept safe for home",
-      "previewChecking": "Checking budget safely…",
       "previewVerified": "Budget verified",
       "savedVoice": "Details saved. Safe business budget: ₹{amount}.",
       "firewallVoice": "Total savings ₹{savings}, home savings ₹{reserve} safe, business budget ₹{limit}.",
@@ -285,7 +283,6 @@
       "noOrdersYet": "No customer orders yet.",
       "orderStatusLabel": "Status: {status}",
       "orderAdvanceLabel": "Advance ₹{amount}",
-      "orderUdhaarLabel": "Udhaar ₹{amount}",
       "normalPlanBtn": "Back to Normal Plan",
       "cancelPlanBtn": "If 4 Orders Cancel",
       "repairPostStep1": "1. Sell extra stock from 4 cancelled {unit}s as a small offer to save ₹100.",
@@ -371,11 +368,7 @@
   },
   "home": {
     "signInCta": "സൈൻ ഇൻ",
-    "guestBudgetLabel": "ബജറ്റ് കാണാൻ സൈൻ ഇൻ ചെയ്യുക",
-    "hydratingLabel": "അക്കൗണ്ട് തുറക്കുന്നു…",
-    "demoBarTitle": "ഡെമോ അക്കൗണ്ട്",
     "preferencesBtn": "സ്വകാര്യത & PIN",
-    "maskedAmount": "മറച്ചിരിക്കുന്നു",
     "maskedAriaBudget": "സ്വകാര്യതയ്ക്കായി ബജറ്റ് മറച്ചിരിക്കുന്നു",
     "maskedAriaSavings": "സ്വകാര്യതയ്ക്കായി സമ്പാദ്യം മറച്ചിരിക്കുന്നു",
     "summaryVoiceMasked": "തുകകൾ മറച്ചിരിക്കുന്നു.",
@@ -434,8 +427,7 @@
   },
   "privacy": {
     "unlockGuestBtn": "സ്ക്രീൻ തുറക്കുക",
-    "lockOverlayTitle": "സ്ക്രീൻ ലോക്ക് ചെയ്തിരിക്കുന്നു",
-    "lockOverlaySubtitle": "തുകകൾ മറച്ചിരിക്കുന്നു."
+    "lockOverlayTitle": "സ്ക്രീൻ ലോക്ക് ചെയ്തിരിക്കുന്നു"
   },
   "entries": {
     "typeExpense": "ചെലവ്",
@@ -489,7 +481,6 @@
     "useKeypadFallback": "കീപാഡ് ഉപയോഗിക്കുക",
     "uploadClipBtn": "ഓഡിയോ ഫയൽ",
     "youSaidLabel": "നിങ്ങൾ പറഞ്ഞത്",
-    "assistantLabel": "സഹായക് AI",
     "permissionTitle": "മൈക്ക് അനുമതി നൽകാമോ?",
     "permissionBody": "ഈ എൻട്രിക്ക് വേണ്ടി മാത്രമാണ് ശബ്ദം ഉപയോഗിക്കുന്നത്.",
     "permissionAllowBtn": "അനുവദിക്കുക",
@@ -498,7 +489,6 @@
     "micDenied": "മൈക്ക് അനുമതി ഇല്ല.",
     "helpPrompt": "തുക പറയുക, മാറ്റാൻ സംഖ്യ പറയുക, സേവ് ചെയ്യാൻ ശരി പറയുക.",
     "cancelledNotice": "റദ്ദാക്കി.",
-    "repeatedNotice": "വീണ്ടും പറയുന്നു.",
     "languageSwitched": "ഭാഷ {language} ആക്കി.",
     "confirmingNotice": "ഇപ്പോൾ സേവ് ചെയ്യുന്നു.",
     "draftUpdated": "തുക ₹{amount} ആക്കി.",

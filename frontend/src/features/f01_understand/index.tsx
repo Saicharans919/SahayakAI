@@ -1,11 +1,9 @@
 import * as Switch from "@radix-ui/react-switch";
 import {
-  AlertTriangle,
   Briefcase,
   CheckCircle2,
   FlaskConical,
   KeyRound,
-  MicOff,
   Shield,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiClient, type DomainPackConfig } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
 import { ListenPill } from "../../components/ListenPill";
-import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
+import type { Language, TranslationBundle } from "../../i18n";
 import { speakText } from "../../i18n/audioHelper";
 import { interpolate } from "../../i18n/localize";
 
@@ -43,7 +41,6 @@ interface F01UnderstandProps {
   onUpdateOnboarding: (next: FounderOnboardingState) => void;
   onSelectCategory: (category: DomainPackConfig["business_category"]) => void;
   onStartPractice100: () => void;
-  onOpenExpenseSafety: (amountInr: string) => void;
   onCaptionUpdate: (caption: string) => void;
 }
 
@@ -69,7 +66,6 @@ export function F01UnderstandShell({
   onUpdateOnboarding,
   onSelectCategory,
   onStartPractice100,
-  onOpenExpenseSafety,
   onCaptionUpdate,
 }: F01UnderstandProps) {
   const session = useSession();
@@ -80,9 +76,6 @@ export function F01UnderstandShell({
     referral_sharing: false,
     document_processing: false,
   });
-  const [asrOutageMode, setAsrOutageMode] = useState(false);
-  const [reserveTestTriggered, setReserveTestTriggered] = useState(false);
-  const [pinSaved, setPinSaved] = useState(false);
   const [syncNotice, setSyncNotice] = useState("");
   const [profileSaveState, setProfileSaveState] = useState<SaveStepState>("idle");
   const [reserveSaveState, setReserveSaveState] = useState<SaveStepState>("idle");
@@ -262,22 +255,6 @@ export function F01UnderstandShell({
     }
   }
 
-  async function handleToggleAsrOutage() {
-    const next = !asrOutageMode;
-    setAsrOutageMode(next);
-    if (next) {
-      try {
-        await apiClient.transcribeSpeech({
-          audio_text_stub: activePack.sample_voice_utterance,
-          language_hint: toBcp47Language(language),
-          simulate_outage: true,
-        });
-      } catch {
-        // Fallback UI banner handles offline/jsdom cleanly
-      }
-    }
-  }
-
   async function handleConsentToggle(purpose: ConsentPurposeKey, checked: boolean) {
     setConsents((prev) => ({ ...prev, [purpose]: checked }));
     if (authToken) {
@@ -290,21 +267,6 @@ export function F01UnderstandShell({
       } catch {
         setConsents((prev) => ({ ...prev, [purpose]: !checked }));
       }
-    }
-  }
-
-  async function handleSetPin() {
-    if (authToken) {
-      try {
-        await apiClient.setPin("2468", authToken);
-        setPinSaved(true);
-        session.setHasPin(true);
-        setSyncNotice(t.flows.f01.pinSavedNotice);
-      } catch {
-        setSyncNotice(t.flows.f01.pinErrorNotice);
-      }
-    } else {
-      setPinSaved(true);
     }
   }
 
@@ -658,19 +620,6 @@ export function F01UnderstandShell({
               {onboarding.confirmed ? t.flows.f01.confirmedBtn : t.flows.f01.confirmBtn}
             </span>
           </button>
-
-          <button
-            type="button"
-            data-testid="test-a02-reserve-warning"
-            onClick={() => {
-              setReserveTestTriggered(true);
-              onOpenExpenseSafety("4500");
-            }}
-            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-accent bg-practiceBg px-4 py-3 text-sm font-bold text-practiceInk"
-          >
-            <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{t.flows.f01.reserveAlertBtn}</span>
-          </button>
         </div>
 
         {hasA20Protected && (
@@ -732,16 +681,6 @@ export function F01UnderstandShell({
             {syncNotice}
           </div>
         )}
-
-        {reserveTestTriggered && (
-          <div
-            role="status"
-            data-testid="a02-nonblocking-notice"
-            className="rounded-xl border border-accent bg-practiceBg p-3.5 text-sm font-semibold text-practiceInk"
-          >
-            {interpolate(t.flows.f01.reserveAlertNote, { limit: displayBusinessLimit })}
-          </div>
-        )}
       </section>
 
       {/* ₹100 Practice & Keypad Backup */}
@@ -764,38 +703,6 @@ export function F01UnderstandShell({
         >
           {t.flows.f01.practice100Btn}
         </button>
-
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <MicOff className="h-5 w-5 shrink-0 text-inkMuted" aria-hidden="true" />
-            <span className="text-sm font-semibold text-ink">{t.flows.f01.keypadFallbackLabel}</span>
-          </div>
-          <button
-            type="button"
-            data-testid="toggle-asr-outage"
-            onClick={() => void handleToggleAsrOutage()}
-            className="min-h-[44px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
-          >
-            {asrOutageMode ? t.flows.f01.useVoiceBtn : t.flows.f01.tryKeypadBtn}
-          </button>
-        </div>
-
-        {asrOutageMode && (
-          <div
-            role="status"
-            data-testid="asr-outage-keypad-banner"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-primarySoft p-3.5 text-sm font-semibold text-ink"
-          >
-            <span>{t.flows.f01.asrOutageBanner}</span>
-            <button
-              type="button"
-              onClick={() => onOpenExpenseSafety("1500")}
-              className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
-            >
-              {t.flows.f01.openKeypadBtn}
-            </button>
-          </div>
-        )}
       </section>
 
       {/* Privacy & Shared-Phone PIN */}
@@ -829,15 +736,6 @@ export function F01UnderstandShell({
             </div>
           ))}
         </div>
-
-        <button
-          type="button"
-          data-testid="save-pin-demo-btn"
-          onClick={() => void handleSetPin()}
-          className="min-h-[52px] w-full rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-bold text-primary"
-        >
-          {pinSaved ? t.flows.f01.pinActiveBtn : t.flows.f01.pinSetBtn}
-        </button>
       </section>
     </div>
   );

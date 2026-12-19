@@ -12,9 +12,6 @@ const THEMES = ["light", "dark", "high-contrast"] as const;
 const INDIC_LANGUAGES = [
   { code: "hi", expectedFont: "Anek Devanagari Variable" },
   { code: "te", expectedFont: "Anek Telugu Variable" },
-  { code: "kn", expectedFont: "Anek Kannada Variable" },
-  { code: "ta", expectedFont: "Anek Tamil Variable" },
-  { code: "ml", expectedFont: "Anek Malayalam Variable" },
 ] as const;
 
 const FORBIDDEN_JARGON = [

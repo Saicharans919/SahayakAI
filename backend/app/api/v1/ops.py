@@ -10,7 +10,11 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import desc, select, text
 
 from app.api.v1.context import _upsert_context_fact_in_tx, get_active_business_profile_in_tx
-from app.core.database import founder_rls_transaction, get_session_factory
+from app.core.database import (
+    ensure_founder_exists_in_tx,
+    founder_rls_transaction,
+    get_session_factory,
+)
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
 from app.core.security import get_current_founder_id
@@ -425,9 +429,7 @@ async def get_udhaar_summary(
 ) -> UdhaarSummaryResponse:
     require_feature("ENABLE_UDHAAR")
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         lang = founder.preferred_language
 
         udhaar_txns = (
@@ -496,9 +498,7 @@ async def record_udhaar_credit(
     amt = quantize_inr(payload.amount_inr)
     customer = payload.customer_label.strip()
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         existing = (
             await session.execute(
                 select(Transaction).where(
@@ -575,9 +575,7 @@ async def settle_udhaar_credit(
     settle_amt = quantize_inr(payload.amount_inr)
 
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         orig = (
             await session.execute(
                 select(Transaction).where(
@@ -785,6 +783,7 @@ async def trigger_plan_repair(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> list[DailyActionItem]:
     async with founder_rls_transaction(founder_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
         stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
         ctx = dict(payload.context)
         ctx.setdefault("business_category", stored_cat)
@@ -840,9 +839,7 @@ async def publish_storefront(
     }
 
     async with founder_rls_transaction(founder_id) as session:
-        founder = (
-            await session.execute(select(Founder).where(Founder.id == founder_id))
-        ).scalar_one()
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
         founder.storefront_slug = slug
         await _upsert_context_fact_in_tx(
             session,

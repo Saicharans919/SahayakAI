@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import desc, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
-from app.core.database import founder_rls_transaction
+from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.features import require_domain_enabled, require_feature
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
@@ -49,6 +49,7 @@ async def run_what_if(
 ) -> WhatIfResponse:
     t0 = time.perf_counter()
     async with founder_rls_transaction(founder_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
         stored_cat, stored_arch, stored_unit, stored_offering, stored_entry = (
             await get_active_business_profile_in_tx(session, founder_id)
         )

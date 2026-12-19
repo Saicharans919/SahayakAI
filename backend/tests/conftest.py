@@ -13,7 +13,15 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
 from app.core.database import dispose_engine
+from app.core.rate_limit import reset_rate_limits
 from app.main import create_app
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter_state() -> Any:
+    reset_rate_limits()
+    yield
+    reset_rate_limits()
 
 
 def live_db_enabled() -> bool:

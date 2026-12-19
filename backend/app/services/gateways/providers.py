@@ -816,12 +816,3 @@ class ConfiguredEmbeddingAdapter:
             )
 
         raise ValueError(f"Unsupported embedding provider: {self.provider_name}")
-
-
-_BUILDERS: dict[str, Callable[..., Any]] = {
-    "speech": ConfiguredSpeechAdapter,
-    "tts": ConfiguredTTSAdapter,
-    "llm": ConfiguredModelGateway,
-    "vlm": ConfiguredVisionAdapter,
-    "embedding": ConfiguredEmbeddingAdapter,
-}

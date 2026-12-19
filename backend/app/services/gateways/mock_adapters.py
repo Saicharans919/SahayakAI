@@ -52,7 +52,7 @@ class MockSpeechAdapter:
             language_code=effective_lang,
             confidence=0.92,
             detected_numbers=numbers,
-            requires_readback_confirmation=bool(numbers) or True,
+            requires_readback_confirmation=True,
             provider=self.provider_name,
             audio_duration_sec=max(1.0, len(audio_bytes) / 16000.0),
         )

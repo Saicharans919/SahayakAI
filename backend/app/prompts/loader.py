@@ -21,11 +21,6 @@ def load_prompt_file(name: str) -> dict[str, Any]:
     return data
 
 
-def get_prompt_version(name: str) -> str:
-    data = load_prompt_file(name)
-    return str(data.get("prompt_version", "1.0.0"))
-
-
 def render_prompt(name: str, key: str, **kwargs: Any) -> tuple[str, str]:
     """Return `(prompt_version, formatted_template)` for a named YAML key."""
     data = load_prompt_file(name)

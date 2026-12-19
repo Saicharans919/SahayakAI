@@ -218,15 +218,15 @@ def resolve_model_selection(
     settings = get_settings()
     if not settings.header_override_enabled:
         return ModelSelection(
-            asr_model=settings.asr_model or settings.asr_provider,
-            llm_model=settings.llm_model or settings.llm_provider,
-            tts_model=settings.tts_model or settings.tts_provider,
-            vlm_model=settings.vlm_model or settings.vlm_provider,
+            asr_model=settings.resolved_asr_model,
+            llm_model=settings.resolved_llm_model,
+            tts_model=settings.resolved_tts_model,
+            vlm_model=settings.resolved_vlm_model,
         )
 
     return ModelSelection(
-        asr_model=(x_asr_model or settings.asr_model or settings.asr_provider).strip(),
-        llm_model=(x_llm_model or settings.llm_model or settings.llm_provider).strip(),
-        tts_model=(x_tts_model or settings.tts_model or settings.tts_provider).strip(),
-        vlm_model=(x_vlm_model or settings.vlm_model or settings.vlm_provider).strip(),
+        asr_model=(x_asr_model or settings.resolved_asr_model).strip(),
+        llm_model=(x_llm_model or settings.resolved_llm_model).strip(),
+        tts_model=(x_tts_model or settings.resolved_tts_model).strip(),
+        vlm_model=(x_vlm_model or settings.resolved_vlm_model).strip(),
     )

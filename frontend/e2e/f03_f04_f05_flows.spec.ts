@@ -43,7 +43,8 @@ for (const width of [320, 375] as const) {
     await page.getByTestId("back-home-btn").click();
     await page.getByTestId("simple-card-f05").locator("button").first().click();
     await expect(page.getByTestId("f05-flow")).toBeVisible();
-    await page.getByTestId("scan-injection-test-btn").click();
+    await expect(page.getByTestId("scan-injection-test-btn")).not.toBeVisible();
+    await page.getByTestId("scan-bill-btn").click();
     await expect(page.getByTestId("doc-sandbox-result")).toBeVisible();
     await expect(page.getByTestId("scheme-PMEGP_KVIC_STATUS")).toContainText(/stale_or_paused/i);
     await page.getByTestId("connect-consent-switch").click();

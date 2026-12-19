@@ -48,13 +48,40 @@ class PolicyCorpusSeed(BaseModel):
     rules: list[AuditableRuleSeed] = Field(min_length=1)
 
 
+class DistrictContactSeed(BaseModel):
+    category: str = Field(min_length=2, max_length=64)
+    name: str = Field(min_length=3, max_length=200)
+    district: str = Field(min_length=2, max_length=120)
+    state: str = Field(min_length=2, max_length=120)
+    contact_channel: str = Field(min_length=2, max_length=200)
+    address_or_portal: str = Field(min_length=2, max_length=300)
+    verified_by: str = Field(default="QA2_OFFICIAL_PORTAL_SEED", min_length=2, max_length=120)
+    verified_at: datetime | None = None
+
+
+class DistrictContactsTemplate(BaseModel):
+    schema_version: str
+    contacts: list[DistrictContactSeed] = Field(min_length=1)
+
+
+def _resolve_corpus_file(filename: str, corpus_dir: Path | None = None) -> Path:
+    target_dir = corpus_dir if corpus_dir is not None else get_settings().policy_corpus_dir
+    if not (target_dir / filename).exists():
+        docker_fallback = Path("/policy_corpus")
+        if (docker_fallback / filename).exists():
+            target_dir = docker_fallback
+    return target_dir / filename
+
+
 def load_policy_corpus(corpus_dir: Path | None = None) -> PolicyCorpusSeed:
     """Load and strictly validate policy_corpus/rules_seed.json."""
-    target_dir = corpus_dir if corpus_dir is not None else get_settings().policy_corpus_dir
-    if not (target_dir / "rules_seed.json").exists():
-        docker_fallback = Path("/policy_corpus")
-        if (docker_fallback / "rules_seed.json").exists():
-            target_dir = docker_fallback
-    seed_path = target_dir / "rules_seed.json"
+    seed_path = _resolve_corpus_file("rules_seed.json", corpus_dir)
     raw = json.loads(seed_path.read_text(encoding="utf-8"))
     return PolicyCorpusSeed.model_validate(raw)
+
+
+def load_district_contacts(corpus_dir: Path | None = None) -> DistrictContactsTemplate:
+    """Load and validate policy_corpus/district_contacts_template.json (single source of truth)."""
+    contacts_path = _resolve_corpus_file("district_contacts_template.json", corpus_dir)
+    raw = json.loads(contacts_path.read_text(encoding="utf-8"))
+    return DistrictContactsTemplate.model_validate(raw)

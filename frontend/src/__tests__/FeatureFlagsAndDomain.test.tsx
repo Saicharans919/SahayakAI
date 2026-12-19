@@ -6,8 +6,23 @@ import { App } from "../App";
 import { getTranslations, LANGUAGE_META } from "../i18n";
 
 describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages & /qa", () => {
-  it("switches across 5 Indian languages + English cleanly", () => {
-    render(<App initialLanguage="te" />);
+  it("hides Beta languages (kn, ta, ml) by default and exposes them when ENABLE_BETA_LANGUAGES=true", () => {
+    const { unmount } = render(<App initialLanguage="te" />);
+    const defaultSelect = screen.getByTestId("lang-select") as HTMLSelectElement;
+    const defaultValues = Array.from(defaultSelect.options).map((o) => o.value);
+    expect(defaultValues).toEqual(["te", "hi", "en"]);
+    fireEvent.click(screen.getByTestId("lang-pill"));
+    expect(screen.queryByTestId("lang-option-kn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("lang-option-ta")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("lang-option-ml")).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <App
+        initialLanguage="te"
+        initialSliceFlags={{ ENABLE_BETA_LANGUAGES: true }}
+      />,
+    );
     const select = screen.getByTestId("lang-select");
     fireEvent.change(select, { target: { value: "hi" } });
     expect(screen.getByTestId("simple-card-f01")).toHaveTextContent("शुरुआत");
@@ -32,7 +47,12 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
       expect(Object.keys(bundle.flows.f04).sort()).toEqual(baseKeys);
     }
 
-    render(<App initialLanguage="te" />);
+    render(
+      <App
+        initialLanguage="te"
+        initialSliceFlags={{ ENABLE_BETA_LANGUAGES: true }}
+      />,
+    );
     fireEvent.change(screen.getByTestId("lang-select"), { target: { value: "hi" } });
     fireEvent.click(screen.getByTestId("simple-card-f01").querySelector("button")!);
     expect(screen.getByTestId("f01-domain-heading")).toHaveTextContent("व्यापार श्रेणी");
