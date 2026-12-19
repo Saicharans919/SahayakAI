@@ -149,6 +149,56 @@ def build_plan_repair_tasks(
     ]
 
 
+def build_plan_repair_tasks_hi(
+    trigger_event: str,
+    context: dict[str, Any] | None = None,
+) -> list[str]:
+    """Return tomorrow's top 3 Hindi (Devanagari) domain-aware Plan Repair tasks."""
+    ctx = context or {}
+    cancelled = int(ctx.get("cancelled_orders", 4))
+    loss_inr = str(ctx.get("loss_inr", "100.00"))
+    category = str(ctx.get("business_category", "food"))
+    pack = get_domain_pack(category)
+    unit_plural_hi = pack.localized_unit("hi")
+
+    if trigger_event == "order_cancellation_post_shop":
+        return [
+            render_prompt(
+                "plan_repair",
+                "post_shop_1_hi",
+                cancelled=cancelled,
+                unit_plural_hi=unit_plural_hi,
+                loss_inr=loss_inr,
+            )[1],
+            render_prompt("plan_repair", "post_shop_2_hi", unit_plural_hi=unit_plural_hi)[1],
+            render_prompt("plan_repair", "post_shop_3_hi")[1],
+        ]
+    if trigger_event == "order_cancellation_pre_shop":
+        return [
+            render_prompt("plan_repair", "pre_shop_1_hi", cancelled=cancelled)[1],
+            render_prompt("plan_repair", "pre_shop_2_hi")[1],
+            render_prompt("plan_repair", "pre_shop_3_hi")[1],
+        ]
+    if trigger_event == "cost_shock_20":
+        return [
+            render_prompt("plan_repair", "cost_shock_1_hi")[1],
+            render_prompt("plan_repair", "cost_shock_2_hi")[1],
+            render_prompt("plan_repair", "cost_shock_3_hi")[1],
+        ]
+    if trigger_event == "referral_unresolved":
+        fallback_name = str(ctx.get("fallback_name", "स्थानीय सहायता केंद्र"))
+        return [
+            render_prompt("plan_repair", "referral_1_hi", fallback_name=fallback_name)[1],
+            render_prompt("plan_repair", "referral_2_hi")[1],
+            render_prompt("plan_repair", "referral_3_hi")[1],
+        ]
+    return [
+        render_prompt("plan_repair", "default_1_hi", unit_plural_hi=unit_plural_hi)[1],
+        render_prompt("plan_repair", "default_2_hi")[1],
+        render_prompt("plan_repair", "default_3_hi")[1],
+    ]
+
+
 async def apply_plan_repair_in_tx(
     session: AsyncSession,
     *,

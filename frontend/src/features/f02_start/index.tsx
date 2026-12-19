@@ -75,6 +75,9 @@ export function F02StartShell({
   const [dailyCapacity, setDailyCapacity] = useState<number>(
     domainPack.default_economics.daily_units || 15,
   );
+  const [annualTurnoverInput, setAnnualTurnoverInput] = useState("");
+  const [applicantAgeInput, setApplicantAgeInput] = useState("");
+  const [tradeCategoryInput, setTradeCategoryInput] = useState("");
   const [complianceAcknowledged, setComplianceAcknowledged] = useState(false);
   const [complianceResponse, setComplianceResponse] = useState<ComplianceCheckResponse | null>(
     null,
@@ -257,6 +260,7 @@ export function F02StartShell({
         code: opt.option_code,
         title: pickLocalized(language, {
           te: opt.title_te,
+          hi: opt.title_hi,
           en: opt.title_en,
         }),
         startupInr: Number(opt.estimated_startup_inr),
@@ -435,16 +439,19 @@ export function F02StartShell({
 
     setComplianceChecking(true);
     try {
+      const parsedTurnover = annualTurnoverInput.trim();
+      const parsedAge = Number(applicantAgeInput);
       const res = await apiClient.runComplianceCheck(
         {
           business_category: domainPack.business_category,
-          annual_turnover_inr: "360000",
+          ...(parsedTurnover ? { annual_turnover_inr: parsedTurnover } : {}),
           kind_of_business: domainPack.business_category,
           daily_meal_capacity: dailyCapacity,
           sales_channel: salesChannel,
-          trade_category:
-            domainPack.business_category === "tailoring" ? "darzi" : domainPack.business_category,
-          applicant_age_years: 30,
+          ...(tradeCategoryInput.trim() ? { trade_category: tradeCategoryInput.trim() } : {}),
+          ...(Number.isFinite(parsedAge) && parsedAge >= 14
+            ? { applicant_age_years: parsedAge }
+            : {}),
           is_urban_street_vendor: domainPack.business_category === "retail_vending",
           has_vending_certificate_or_lor: false,
           has_physical_commercial_shop: false,
@@ -459,7 +466,13 @@ export function F02StartShell({
       setComplianceAcknowledged(allowed);
       if (!allowed) {
         setComplianceBlockAlert(true);
-        setComplianceError(pickLocalized(language, { te: res.alert_te, en: res.alert_en }));
+        setComplianceError(
+          pickLocalized(language, {
+            te: res.alert_te,
+            hi: res.alert_hi,
+            en: res.alert_en,
+          }),
+        );
       }
     } catch {
       setComplianceAcknowledged(false);
@@ -717,6 +730,90 @@ export function F02StartShell({
           >
             {t.flows.f02.channelMissing}
           </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="space-y-1 text-xs font-semibold text-inkMuted">
+            <span>
+              {pickLocalized(language, {
+                te: "అంచనా వార్షిక ఆదాయం (₹)",
+                hi: "अनुमानित सालाना कमाई (₹)",
+                en: "Estimated yearly sales (₹)",
+              })}
+            </span>
+            <input
+              type="number"
+              min={0}
+              value={annualTurnoverInput}
+              onChange={(e) => {
+                setAnnualTurnoverInput(e.target.value);
+                setComplianceAcknowledged(false);
+              }}
+              placeholder={pickLocalized(language, {
+                te: "ఉదా: 360000",
+                hi: "उदा: 360000",
+                en: "e.g. 360000",
+              })}
+              data-testid="f02-turnover-input"
+              className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm text-ink tabular-nums"
+            />
+          </label>
+          {(domainPack.business_category === "tailoring" ||
+            domainPack.business_category === "care_repair" ||
+            domainPack.business_category === "crafts") && (
+            <>
+              <label className="space-y-1 text-xs font-semibold text-inkMuted">
+                <span>
+                  {pickLocalized(language, {
+                    te: "దరఖాస్తుదారు వయసు",
+                    hi: "आवेदक की उम्र",
+                    en: "Applicant age (years)",
+                  })}
+                </span>
+                <input
+                  type="number"
+                  min={14}
+                  max={100}
+                  value={applicantAgeInput}
+                  onChange={(e) => {
+                    setApplicantAgeInput(e.target.value);
+                    setComplianceAcknowledged(false);
+                  }}
+                  placeholder={pickLocalized(language, {
+                    te: "ఉదా: 30",
+                    hi: "उदा: 30",
+                    en: "e.g. 30",
+                  })}
+                  data-testid="f02-age-input"
+                  className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm text-ink tabular-nums"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-inkMuted">
+                <span>
+                  {pickLocalized(language, {
+                    te: "సాంప్రదాయ వృత్తి",
+                    hi: "काम / व्यवसाय",
+                    en: "Trade (e.g. darzi, potter)",
+                  })}
+                </span>
+                <input
+                  type="text"
+                  value={tradeCategoryInput}
+                  onChange={(e) => {
+                    setTradeCategoryInput(e.target.value);
+                    setComplianceAcknowledged(false);
+                  }}
+                  placeholder={pickLocalized(language, {
+                    te: "ఉదా: darzi",
+                    hi: "उदा: darzi",
+                    en: "e.g. darzi",
+                  })}
+                  data-testid="f02-trade-input"
+                  className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm text-ink"
+                />
+              </label>
+            </>
+          )}
         </div>
 
         <div className="space-y-2.5">

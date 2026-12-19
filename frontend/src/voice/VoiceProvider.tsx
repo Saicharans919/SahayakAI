@@ -12,7 +12,7 @@ import { apiClient, type DomainPackConfig } from "../api/client";
 import { useSession } from "../app/SessionProvider";
 import { useTask } from "../app/TaskProvider";
 import type { EntryKind } from "../app/taskReducer";
-import { getTranslations, LANGUAGE_META, toBcp47Language } from "../i18n";
+import { getTranslations, LANGUAGE_META, toBcp47Language, type Language } from "../i18n";
 import { interpolate } from "../i18n/localize";
 import { createVoiceCaptureController, type VoiceCaptureController } from "./capture";
 import { interpretUtterance, validateServerDraftAgainstUtterance } from "./interpret";
@@ -100,10 +100,12 @@ export function VoiceProvider({
   }, [stopAllMedia]);
 
   const speakReply = useCallback(
-    async (text: string, maskSensitive = false) => {
+    async (text: string, maskSensitive = false, langOverride?: Language) => {
       // Pause capture before playback so mic never picks up TTS audio
       captureRef.current?.cancel();
-      const safeText = hideAmounts && maskSensitive ? t.voice.maskedVoiceNotice : text;
+      const activeLang = langOverride ?? language;
+      const activeT = langOverride ? getTranslations(langOverride) : t;
+      const safeText = hideAmounts && maskSensitive ? activeT.voice.maskedVoiceNotice : text;
       lastReplyRef.current = safeText;
       task.setCaption(safeText);
       if (session.silentMode || locked) {
@@ -112,15 +114,15 @@ export function VoiceProvider({
       }
       dispatch({ type: "START_SPEAKING", replyText: safeText });
       await playbackRef.current?.speak(safeText, {
-        language,
+        language: activeLang,
         silentMode: session.silentMode,
         hideAmounts,
         locked,
-        slowMode: true,
+        slowMode: false,
       });
       dispatch({ type: "FINISH_SPEAKING" });
     },
-    [hideAmounts, language, locked, session.silentMode, t.voice.maskedVoiceNotice, task],
+    [hideAmounts, language, locked, session.silentMode, t, task],
   );
 
   const processTranscript = useCallback(
@@ -148,7 +150,7 @@ export function VoiceProvider({
           const msg = interpolate(targetT.voice.languageSwitched, {
             language: meta?.nativeLabel ?? intent.language,
           });
-          await speakReply(msg, false);
+          await speakReply(msg, false, intent.language);
           return;
         }
 
@@ -303,6 +305,15 @@ export function VoiceProvider({
     consentGivenRef.current = true;
     playbackRef.current?.stop();
 
+    if (session.authToken && session.phase === "authenticated") {
+      void apiClient
+        .updateConsent(
+          { purpose: "voice_transcription", action: "grant", policy_version: "2025-11-13" },
+          session.authToken,
+        )
+        .catch(() => {});
+    }
+
     if (!captureRef.current?.isSupported()) {
       dispatch({ type: "SET_ERROR", message: t.voice.micUnavailable });
       return;
@@ -314,7 +325,7 @@ export function VoiceProvider({
     } catch {
       dispatch({ type: "SET_ERROR", message: t.voice.micDenied });
     }
-  }, [locked, t.voice.micDenied, t.voice.micUnavailable]);
+  }, [locked, session.authToken, session.phase, t.voice.micDenied, t.voice.micUnavailable]);
 
   const requestMicPermissionAndStart = useCallback(() => {
     if (locked) return;
@@ -342,6 +353,7 @@ export function VoiceProvider({
           file,
           toBcp47Language(language),
           controller.signal,
+          session.authToken ?? undefined,
         );
         if (controller.signal.aborted) return;
         if (res.fallback_required || !res.transcript) {
@@ -359,7 +371,7 @@ export function VoiceProvider({
         }
       }
     },
-    [language, locked, processTranscript, t.voice.micUnavailable, t.voice.statusError],
+    [language, locked, processTranscript, session.authToken, t.voice.micUnavailable, t.voice.statusError],
   );
 
   const stopAndTranscribe = useCallback(async () => {

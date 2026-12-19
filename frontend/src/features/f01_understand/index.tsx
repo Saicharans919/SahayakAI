@@ -6,7 +6,7 @@ import {
   KeyRound,
   Shield,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ApiError, apiClient, type DomainPackConfig } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
@@ -81,7 +81,6 @@ export function F01UnderstandShell({
   const [reserveSaveState, setReserveSaveState] = useState<SaveStepState>("idle");
   const [previewLimitInr, setPreviewLimitInr] = useState<number | null>(null);
   const [previewVerified, setPreviewVerified] = useState(false);
-  const previewSeqRef = useRef(0);
 
   const visibleDomainPacks = domainPacks.filter(
     (pack) => session.bootstrap?.domains_enabled?.[pack.business_category] !== false,
@@ -128,25 +127,11 @@ export function F01UnderstandShell({
     };
   }, [authToken]);
 
-  // Live POST /v1/context/capital-firewall/preview before saving
+  // Compute safe business limit locally on +/- ₹1,000 taps (zero per-tap network round-trip; syncs on Save).
   useEffect(() => {
-    const seq = ++previewSeqRef.current;
-    setPreviewVerified(false);
-    void apiClient
-      .previewCapitalFirewall({
-        total_savings_inr: String(onboarding.totalSavingsInr),
-        household_reserve_inr: String(onboarding.householdReserveInr),
-      })
-      .then((res) => {
-        if (seq !== previewSeqRef.current) return;
-        setPreviewLimitInr(Number(res.business_limit_inr));
-        setPreviewVerified(true);
-      })
-      .catch(() => {
-        if (seq !== previewSeqRef.current) return;
-        setPreviewVerified(false);
-        setPreviewLimitInr(null);
-      });
+    const computed = Math.max(0, onboarding.totalSavingsInr - onboarding.householdReserveInr);
+    setPreviewLimitInr(computed);
+    setPreviewVerified(true);
   }, [onboarding.totalSavingsInr, onboarding.householdReserveInr]);
 
   function toggleChip(list: string[], item: string): string[] {

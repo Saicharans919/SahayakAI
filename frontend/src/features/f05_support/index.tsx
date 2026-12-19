@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -23,9 +23,58 @@ import {
 } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
 import { ListenPill } from "../../components/ListenPill";
-import type { Language, TranslationBundle } from "../../i18n";
+import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
 import { interpolate, pickLocalized } from "../../i18n/localize";
 import type { FounderOnboardingState } from "../f01_understand";
+
+const MAX_OCR_IMAGE_DIM = 1280;
+const TARGET_OCR_BYTES = 300 * 1024;
+
+/** Client-side <canvas> resize + JPEG compression for slow-3G bill/letter uploads (<=300KB). */
+async function compressImageForUpload(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.size <= TARGET_OCR_BYTES) {
+    return file;
+  }
+  if (typeof document === "undefined" || typeof Image === "undefined" || typeof URL === "undefined") {
+    return file;
+  }
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("image_decode_failed"));
+        el.src = objectUrl;
+      });
+      const longest = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      const scale = longest > MAX_OCR_IMAGE_DIM ? MAX_OCR_IMAGE_DIM / longest : 1;
+      const width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+      const height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, width, height);
+
+      for (const quality of [0.82, 0.65, 0.5]) {
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", quality),
+        );
+        if (blob && (blob.size <= TARGET_OCR_BYTES || quality === 0.5)) {
+          const baseName = file.name.replace(/\.[^.]+$/, "") || "document";
+          return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+        }
+      }
+      return file;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return file;
+  }
+}
 
 interface F05SupportProps {
   t: TranslationBundle;
@@ -192,44 +241,68 @@ export function F05SupportShell({
     }
   }, [authToken, serverReferralConsent]);
 
-  const runPolicyScreening = useCallback(() => {
-    const facts: Record<string, unknown> = {
-      business_category: domainPack.business_category,
-      kind_of_business: domainPack.business_category,
-      has_physical_commercial_shop: hasCommercialShop,
-      is_urban_street_vendor: isStreetVendor,
-    };
-    if (onboarding?.dailyHours) {
-      facts.daily_hours = String(onboarding.dailyHours);
-    }
-    if (domainPack.business_category === "food") {
-      facts.daily_meal_capacity = domainPack.default_economics.daily_units;
-    }
-    if (domainPack.business_category === "tailoring") {
-      facts.trade_category = "darzi";
-    }
-    if (annualTurnoverInput.trim()) {
-      facts.annual_turnover_inr = annualTurnoverInput.trim();
-    }
+  const policyAbortRef = useRef<AbortController | null>(null);
 
-    void apiClient
-      .screenAllSchemes({
+  const runPolicyScreening = useCallback(
+    (signal?: AbortSignal) => {
+      const facts: Record<string, unknown> = {
         business_category: domainPack.business_category,
-        facts,
-      })
-      .then((res) => setLiveScreened(res))
-      .catch(() => setLiveScreened(null));
-  }, [
-    annualTurnoverInput,
-    domainPack.business_category,
-    domainPack.default_economics.daily_units,
-    hasCommercialShop,
-    isStreetVendor,
-    onboarding?.dailyHours,
-  ]);
+        kind_of_business: domainPack.business_category,
+        has_physical_commercial_shop: hasCommercialShop,
+        is_urban_street_vendor: isStreetVendor,
+        state: "Telangana",
+      };
+      if (onboarding?.dailyHours) {
+        facts.daily_hours = String(onboarding.dailyHours);
+      }
+      if (domainPack.business_category === "food") {
+        facts.daily_meal_capacity = domainPack.default_economics.daily_units;
+      }
+      if (annualTurnoverInput.trim()) {
+        facts.annual_turnover_inr = annualTurnoverInput.trim();
+      }
 
+      void apiClient
+        .screenAllSchemes(
+          {
+            business_category: domainPack.business_category,
+            language_code: toBcp47Language(language) as "te-IN",
+            facts,
+          },
+          signal,
+        )
+        .then((res) => {
+          if (!signal?.aborted) setLiveScreened(res);
+        })
+        .catch((err) => {
+          if (signal?.aborted) return;
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          setLiveScreened(null);
+        });
+    },
+    [
+      annualTurnoverInput,
+      domainPack.business_category,
+      domainPack.default_economics.daily_units,
+      hasCommercialShop,
+      isStreetVendor,
+      language,
+      onboarding?.dailyHours,
+    ],
+  );
+
+  // Debounce turnover/toggle changes by 400ms and cancel superseded in-flight calls
   useEffect(() => {
-    runPolicyScreening();
+    policyAbortRef.current?.abort();
+    const controller = new AbortController();
+    policyAbortRef.current = controller;
+    const timer = setTimeout(() => {
+      runPolicyScreening(controller.signal);
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [runPolicyScreening]);
 
   // Load verified Connect directory resources
@@ -314,6 +387,7 @@ export function F05SupportShell({
           doc_type: "supplier_bill",
           ocr_text: "Supplier Wholesale Bill — ₹600.00",
           business_category: domainPack.business_category,
+          language_code: toBcp47Language(language) as "te-IN",
         },
         authToken,
       );
@@ -358,21 +432,24 @@ export function F05SupportShell({
     setDocUploading(true);
     setDocScanned(false);
     try {
+      const preparedFile = await compressImageForUpload(file);
       const res = await apiClient.uploadDocumentFile(
-        file,
+        preparedFile,
         docType,
         domainPack.business_category,
         authToken,
+        language,
       );
       setActiveScan(res);
       setDocScanned(true);
       setDocConfirmationStatus(res.confirmation_status);
+      const localizedSummary = pickLocalized(language, {
+        te: res.plain_telugu_summary,
+        hi: res.plain_hindi_summary,
+        en: res.plain_english_summary,
+      });
       setDocResultText(
-        pickLocalized(language, {
-          te: res.plain_telugu_summary,
-          hi: res.plain_hindi_summary,
-          en: res.plain_english_summary,
-        }),
+        res.is_legible === false && res.retry_hint ? res.retry_hint : localizedSummary,
       );
       void apiClient
         .listDocuments(authToken)
@@ -557,6 +634,7 @@ export function F05SupportShell({
         isPaused: item.evaluation.outcome === "stale_or_paused",
         desc: pickLocalized(language, {
           te: item.cited_explanation_te,
+          hi: item.cited_explanation_hi,
           en: item.cited_explanation_en,
         }),
         meta: `${item.evaluation.source_url} · ${item.evaluation.effective_from}`,
@@ -789,6 +867,7 @@ export function F05SupportShell({
             <input
               type="number"
               min="0"
+              data-testid="policy-turnover-input"
               placeholder={t.flows.f05.turnoverPlaceholder}
               aria-label={t.flows.f05.turnoverPlaceholder}
               value={annualTurnoverInput}
@@ -797,7 +876,7 @@ export function F05SupportShell({
             />
             <button
               type="button"
-              onClick={runPolicyScreening}
+              onClick={() => runPolicyScreening()}
               className="min-h-[44px] rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-primaryInk"
             >
               {t.flows.f05.screenSchemesBtn}

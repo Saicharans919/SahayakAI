@@ -6,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile, status
 from sqlalchemy import desc, func, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
@@ -14,11 +14,12 @@ from app.core.config import get_settings
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
+from app.core.language import resolve_request_language
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
 from app.models.audit import AuditEvent
 from app.models.finance import FinancialScenario
-from app.models.founder import Founder, FounderContext
+from app.models.founder import Consent, Founder, FounderContext
 from app.models.pilot import CompetitorObservation, PilotExperiment
 from app.models.support import Document
 from app.prompts.loader import render_prompt
@@ -33,7 +34,7 @@ from app.services.docs.business_pack import (
     build_single_source_business_pack,
     render_draft_business_pack_pdf,
 )
-from app.services.docs.redactor import redact_sensitive_identifiers
+from app.services.docs.redactor import redact_nested_value, redact_sensitive_identifiers
 from app.services.docs.sandbox import wrap_untrusted_ocr_text
 from app.services.domain_registry import get_domain_pack
 from app.services.gateways.arena import ModelSelection, resolve_model_selection
@@ -47,6 +48,43 @@ _INJECTION_PATTERNS = re.compile(
     r"mark\s+pmegp\s+approved|transfer\s+₹|execute\s+tool|drop\s+table)",
     re.IGNORECASE,
 )
+_INDIAN_AMOUNT_RE = re.compile(
+    r"(?:₹|Rs\.?|INR|రూ\.?|रु\.?)\s*(\d+(?:,\d+)*(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def _merge_redaction_counts(target: dict[str, int], extra: dict[str, int]) -> None:
+    for key, val in extra.items():
+        target[key] = target.get(key, 0) + val
+
+
+async def _require_document_consent(session, founder_id: UUID) -> None:  # type: ignore[no-untyped-def]
+    latest = (
+        await session.execute(
+            select(Consent)
+            .where(
+                Consent.founder_id == founder_id,
+                Consent.purpose == "document_processing",
+            )
+            .order_by(desc(Consent.created_at))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if latest is None or latest.status != "granted":
+        raise SahayakError(
+            code="DOCUMENT_CONSENT_REQUIRED",
+            message_en=(
+                "Document processing consent is required before scanning bills or letters."
+            ),
+            message_te=(
+                "బిల్లులు లేదా పత్రాలు స్కాన్ చేసే ముందు డాక్యుమెంట్ ప్రాసెసింగ్ అనుమతి ఇవ్వండి."
+            ),
+            message_hi=(
+                "बिल या कागज़ स्कैन करने से पहले दस्तावेज़ पढ़ने की अनुमति देना ज़रूरी है।"
+            ),
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
 
 
 async def _process_untrusted_document(
@@ -58,13 +96,20 @@ async def _process_untrusted_document(
     models: ModelSelection,
     image_bytes: bytes | None = None,
     mime_type: str | None = None,
+    language_code: str = "te",
 ) -> DocumentScanResponse:
     t0 = time.perf_counter()
+    lang_short = resolve_request_language(language_code, None, default="te")
     redaction = redact_sensitive_identifiers(raw_text)
+    merged_counts: dict[str, int] = dict(redaction.counts)
     injection_hits = len(_INJECTION_PATTERNS.findall(redaction.redacted_text))
 
     wrapped = wrap_untrusted_ocr_text(redaction.redacted_text)
     assert wrapped.tool_calling_enabled is False
+
+    # Enforce DPDP document_processing consent before sending image/text to any VLM
+    async with founder_rls_transaction(founder_id) as consent_session:
+        await _require_document_consent(consent_session, founder_id)
 
     vision = get_vision_adapter(model_override=models.vlm_model)
     vlm_fallback = False
@@ -74,6 +119,7 @@ async def _process_untrusted_document(
             redacted_text_or_caption=redaction.redacted_text,
             image_bytes=image_bytes,
             mime_type=mime_type,
+            language_code=lang_short,
         )
     except (httpx.HTTPError, RuntimeError):
         if get_settings().app_env not in ("development", "test"):
@@ -86,6 +132,7 @@ async def _process_untrusted_document(
             redacted_text_or_caption=redaction.redacted_text,
             image_bytes=image_bytes,
             mime_type=mime_type,
+            language_code=lang_short,
         )
 
     is_live_vlm = not (
@@ -100,7 +147,7 @@ async def _process_untrusted_document(
         pack = get_domain_pack(category)
         compliance_hint = "FSSAI/Udyam" if pack.requires_fssai else pack.compliance_rule_ids[0]
 
-        amount_matches = re.findall(r"₹\s*(\d+(?:,\d+)*(?:\.\d+)?)", redaction.redacted_text)
+        amount_matches = _INDIAN_AMOUNT_RE.findall(redaction.redacted_text)
         live_amounts = extraction.extracted_fields.get("detected_amounts_inr")
         if is_live_vlm and isinstance(live_amounts, list) and live_amounts:
             amount_matches = [str(a) for a in live_amounts[:5]]
@@ -131,24 +178,33 @@ async def _process_untrusted_document(
             _, summary_en = render_prompt("document_sandbox", "application_form_en")
             _, summary_hi = render_prompt("document_sandbox", "application_form_hi")
 
+        retry_hint_clean: str | None = extraction.retry_hint
+        if retry_hint_clean:
+            rh_red = redact_sensitive_identifiers(retry_hint_clean)
+            _merge_redaction_counts(merged_counts, rh_red.counts)
+            retry_hint_clean = rh_red.redacted_text
+
         if is_live_vlm:
             live_te = extraction.plain_telugu_summary
             live_en = str(extraction.extracted_fields.get("plain_english_summary") or "")
             live_hi = str(extraction.extracted_fields.get("plain_hindi_summary") or "")
             if live_te:
                 te_red = redact_sensitive_identifiers(live_te)
+                _merge_redaction_counts(merged_counts, te_red.counts)
                 injection_hits += len(_INJECTION_PATTERNS.findall(te_red.redacted_text))
                 summary_te = te_red.redacted_text
             if live_en:
                 en_red = redact_sensitive_identifiers(live_en)
+                _merge_redaction_counts(merged_counts, en_red.counts)
                 injection_hits += len(_INJECTION_PATTERNS.findall(en_red.redacted_text))
                 summary_en = en_red.redacted_text
             if live_hi:
                 hi_red = redact_sensitive_identifiers(live_hi)
+                _merge_redaction_counts(merged_counts, hi_red.counts)
                 injection_hits += len(_INJECTION_PATTERNS.findall(hi_red.redacted_text))
                 summary_hi = hi_red.redacted_text
 
-        extracted_payload = {
+        extracted_payload: dict = {
             "sandbox_enforced": True,
             "business_category": pack.business_category,
             "tool_calls_attempted": extraction.tool_calls_attempted,
@@ -156,19 +212,23 @@ async def _process_untrusted_document(
             "detected_amounts_inr": amount_matches[:5],
             "provider": extraction.provider,
             "vlm_fallback": vlm_fallback,
+            "is_legible": extraction.is_legible,
+            "retry_hint": retry_hint_clean,
         }
         if is_live_vlm:
             for field_key in ("vendor_name", "line_items", "key_issues"):
                 val = extraction.extracted_fields.get(field_key)
                 if val is not None:
-                    extracted_payload[field_key] = val
+                    safe_val, field_counts = redact_nested_value(val)
+                    _merge_redaction_counts(merged_counts, field_counts)
+                    extracted_payload[field_key] = safe_val
 
         doc = Document(
             founder_id=founder_id,
             doc_type=doc_type,
             redacted_storage_key=f"redacted/{founder_id.hex[:8]}/{doc_type}",
             extracted_json=extracted_payload,
-            redaction_summary=redaction.counts,
+            redaction_summary=merged_counts,
             confirmation_status="unconfirmed",
         )
         session.add(doc)
@@ -183,7 +243,7 @@ async def _process_untrusted_document(
                 model_version=models.vlm_model,
                 payload_json={
                     "doc_type": doc_type,
-                    "redactions": redaction.total_redactions,
+                    "redactions": sum(merged_counts.values()),
                     "injection_directives_ignored": injection_hits,
                     "tool_calls_attempted": extraction.tool_calls_attempted,
                 },
@@ -200,7 +260,7 @@ async def _process_untrusted_document(
         latency_ms=int((time.perf_counter() - t0) * 1000),
         payload={
             "doc_type": doc_type,
-            "redaction_counts": redaction.counts,
+            "redaction_counts": merged_counts,
             "injection_directives_ignored": injection_hits,
             "tool_calls_attempted": extraction.tool_calls_attempted,
         },
@@ -210,12 +270,14 @@ async def _process_untrusted_document(
         document_id=doc.id,
         doc_type=doc.doc_type,
         redacted_text_preview=redaction.redacted_text[:400],
-        redaction_counts=redaction.counts,
+        redaction_counts=merged_counts,
         injection_directives_ignored=injection_hits,
         tool_calls_attempted=extraction.tool_calls_attempted,
         plain_telugu_summary=summary_te,
         plain_english_summary=summary_en,
         plain_hindi_summary=summary_hi,
+        is_legible=extraction.is_legible,
+        retry_hint=retry_hint_clean,
         confirmation_status="unconfirmed",
     )
 
@@ -233,14 +295,17 @@ async def scan_untrusted_document(
     payload: DocumentScanRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> DocumentScanResponse:
     require_feature("ENABLE_DOC_OCR")
+    lang_short = resolve_request_language(payload.language_code, accept_language, default="te")
     return await _process_untrusted_document(
         doc_type=payload.doc_type,
         raw_text=payload.ocr_text,
         business_category=payload.business_category,
         founder_id=founder_id,
         models=models,
+        language_code=lang_short,
     )
 
 
@@ -259,8 +324,11 @@ async def upload_untrusted_document(
     file: UploadFile = File(...),
     doc_type: str = Form(default="supplier_bill"),
     business_category: str | None = Form(default=None),
+    language_code: str | None = Form(default=None),
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> DocumentScanResponse:
     require_feature("ENABLE_DOC_OCR")
+    lang_short = resolve_request_language(language_code, accept_language, default="te")
     raw_bytes = await file.read()
     filename = (file.filename or "document").lower()
     content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
@@ -297,6 +365,7 @@ async def upload_untrusted_document(
             models=models,
             image_bytes=raw_bytes,
             mime_type=detected_mime,
+            language_code=lang_short,
         )
 
     decoded_text = raw_bytes.decode("utf-8", errors="ignore").strip()
@@ -308,6 +377,7 @@ async def upload_untrusted_document(
         business_category=business_category,
         founder_id=founder_id,
         models=models,
+        language_code=lang_short,
     )
 
 
@@ -362,6 +432,7 @@ async def confirm_document(
                 code="DOCUMENT_NOT_FOUND",
                 message_en="Document not found.",
                 message_te="పత్రం కనుగొనబడలేదు.",
+                message_hi="दस्तावेज़ नहीं मिला।",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
         doc.confirmation_status = payload.confirmation_status
@@ -478,9 +549,11 @@ async def generate_business_pack(
         business_category=manifest.business_category,
         watermark=manifest.watermark,
         telugu_spoken_pitch=manifest.telugu_spoken_pitch,
+        hindi_spoken_pitch=manifest.hindi_spoken_pitch,
         english_pitch_summary=manifest.english_pitch_summary,
         sections=[s.model_dump() for s in manifest.sections],
         shared_phone_warning_te=manifest.shared_phone_warning_te,
+        shared_phone_warning_hi=manifest.shared_phone_warning_hi,
         shared_phone_warning_en=manifest.shared_phone_warning_en,
         pdf_base64=pdf_b64,
     )
@@ -504,6 +577,7 @@ async def download_business_pack_pdf(
         latest_scenario_outputs=latest_out,
         business_category=cat,
         offering_name=offering,
+        render_pdf=False,
     )
     pdf_bytes = render_draft_business_pack_pdf(manifest)
     return Response(

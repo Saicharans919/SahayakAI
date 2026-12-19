@@ -1,5 +1,6 @@
 """SahayakAI FastAPI entrypoint — Feature-Flagged Modular Monolith (zero multi-agent loops)."""
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request, status
@@ -21,6 +22,7 @@ from app.services.gateways.factory import (
     get_tts_adapter,
     get_vision_adapter,
 )
+from app.services.gateways.providers import close_shared_http_client, init_shared_http_client
 
 _PROMPT_BUNDLES = (
     "action_compiler",
@@ -42,9 +44,18 @@ def create_app() -> FastAPI:
     for bundle in _PROMPT_BUNDLES:
         load_prompt_file(bundle)
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        init_shared_http_client()
+        try:
+            yield
+        finally:
+            await close_shared_http_client()
+
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
+        lifespan=lifespan,
         description=(
             "SahayakAI Backend API — Feature-flagged, 5-language multi-domain Modular Monolith "
             "with pure-Python 3-archetype Decimal finance, auditable policy triage, and "
@@ -65,6 +76,7 @@ def create_app() -> FastAPI:
                             "code": "INTERNAL_SERVER_ERROR",
                             "message_en": "An unexpected server error occurred. Please retry.",
                             "message_te": "సర్వర్‌లో అనుకోని లోపం వచ్చింది. మళ్లీ ప్రయత్నించండి.",
+                            "message_hi": "सर्वर में अनपेक्षित त्रुटि हुई। कृपया फिर कोशिश करें।",
                             "details": {},
                         }
                     },

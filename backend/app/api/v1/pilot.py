@@ -182,6 +182,10 @@ async def run_pre_activity_compliance_check(
                 "నిబంధనల తనిఖీ అసంపూర్ణంగా ఉంది: డబ్బు తీసుకుని అమ్మే ముందు వార్షిక ఆదాయం, "
                 "వ్యాపార రకం, రోజువారీ భోజనాల సంఖ్య, మరియు అమ్మకపు మార్గాన్ని ఇవ్వండి."
             )
+            alert_hi = (
+                "नियमों की जाँच अधूरी है: पैसे लेकर बिक्री शुरू करने से पहले सालाना कमाई, "
+                "काम का प्रकार, रोज़ाना क्षमता और बिक्री का तरीका बताएं।"
+            )
         elif not acknowledged:
             alert_en = (
                 "FSSAI Basic Registration (₹100/yr) is required before paid food sales. "
@@ -190,6 +194,10 @@ async def run_pre_activity_compliance_check(
             alert_te = (
                 "డబ్బు తీసుకుని ఆహారం అమ్మే ముందు FSSAI ప్రాథమిక నమోదు (₹100/సం) తప్పనిసరి. "
                 "7-రోజుల పైలట్ సిద్ధం చేయడానికి దీనిని నిర్ధారించండి."
+            )
+            alert_hi = (
+                "पैसे लेकर खाने की बिक्री से पहले FSSAI बुनियादी पंजीकरण (₹100/वर्ष) ज़रूरी है। "
+                "7-दिन का ट्रायल तैयार करने के लिए इसे स्वीकार करें।"
             )
         else:
             alert_en = (
@@ -200,9 +208,14 @@ async def run_pre_activity_compliance_check(
                 "ప్రాథమిక నిబంధనల తనిఖీ పూర్తయింది. డబ్బు తీసుకుని ఆర్డర్లు ప్రారంభించే ముందు "
                 "foscos.fssai.gov.in లో FSSAI నమోదు పూర్తి చేయండి."
             )
+            alert_hi = (
+                "शुरुआती नियम जाँच पूरी हुई। पैसे वाले ऑर्डर लेने से पहले "
+                "foscos.fssai.gov.in पर FSSAI पंजीकरण पूरा करें।"
+            )
     else:
         domain_name_en = pack.localized_name("en")
         domain_name_te = pack.localized_name("te")
+        domain_name_hi = pack.localized_name("hi")
         if has_missing:
             alert_en = (
                 f"Compliance triage incomplete for {domain_name_en}: provide estimated annual "
@@ -210,6 +223,9 @@ async def run_pre_activity_compliance_check(
             )
             alert_te = (
                 f"{domain_name_te} నిబంధనల తనిఖీ కోసం వార్షిక టర్నోవర్ మరియు అమ్మకపు వివరాలు ఇవ్వండి."
+            )
+            alert_hi = (
+                f"{domain_name_hi} नियम जाँच के लिए अनुमानित सालाना कमाई और बिक्री का तरीका बताएं।"
             )
         elif not acknowledged:
             alert_en = (
@@ -219,9 +235,13 @@ async def run_pre_activity_compliance_check(
             alert_te = (
                 f"{domain_name_te} నిబంధనలు తనిఖీ చేయబడ్డాయి. 7-రోజుల పైలట్ ప్రారంభించడానికి నిర్ధారించండి."
             )
+            alert_hi = (
+                f"{domain_name_hi} के नियम जाँच लिए गए हैं। 7-दिन का ट्रायल शुरू करने के लिए पुष्टि करें।"
+            )
         else:
             alert_en = f"Pre-activity compliance triage acknowledged for {domain_name_en}."
             alert_te = f"{domain_name_te} కోసం ప్రాథమిక నిబంధనల తనిఖీ నిర్ధారించబడింది."
+            alert_hi = f"{domain_name_hi} के लिए शुरुआती नियम जाँच की पुष्टि हो गई है।"
 
     return ComplianceCheckResponse(
         business_category=pack.business_category,
@@ -233,6 +253,7 @@ async def run_pre_activity_compliance_check(
         acknowledged=acknowledged,
         alert_te=alert_te,
         alert_en=alert_en,
+        alert_hi=alert_hi,
     )
 
 

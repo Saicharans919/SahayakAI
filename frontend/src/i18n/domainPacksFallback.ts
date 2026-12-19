@@ -114,8 +114,9 @@ export const FALLBACK_DOMAIN_PACKS: DomainPackConfig[] = [
     default_offering_name: { en: "Home Service Visit", te: "ఇంటి వద్ద సర్వీస్ విజిట్", hi: "होम सर्विस विज़िट", kn: "ಮನೆ ಸೇವೆ ಭೇಟಿ", ta: "வீட்டு சேவை வருகை", ml: "ഹോം സർവീസ് വിസിറ്റ്" },
     input_cost_labels: { en: "Consumables & Spare Parts per Job", te: "ఒక సర్వీస్‌కు సామాగ్రి & స్పేర్ పార్ట్స్ ఖర్చు", hi: "प्रति काम सामग्री व स्पेयर पार्ट्स खर्च" },
     skill_chips: [
-      { id: "appliance_repair", en: "Appliance / Mobile Repair", te: "మొబైల్ / ఉపకరణాల రిపేర్", hi: "मोबाइल / उपकरण मरम्मत" },
-      { id: "beauty_parlour", en: "Home Beauty & Mehendi", te: "బ్యూటీ & మెహందీ సేవలు", hi: "होम ब्यूटी व मेहंदी" },
+      { id: "barber", en: "Barber / Hair Care", te: "క్షురకుడు / హెయిర్ కేర్", hi: "नाई / हेयर केयर" },
+      { id: "washerman", en: "Washerman / Ironing", te: "చాకలి / ఇస్త్రీ సేవలు", hi: "धोबी / इस्त्री सेवा" },
+      { id: "locksmith", en: "Lock & Key Repair", te: "తాళం & కీ రిపేర్", hi: "ताला-चाबी मरम्मत" },
     ],
     equipment_chips: [
       { id: "tool_kit", en: "Repair Tool Kit", te: "రిపేర్ టూల్ కిట్", hi: "मरम्मत टूल किट" },

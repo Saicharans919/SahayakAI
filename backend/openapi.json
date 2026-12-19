@@ -741,6 +741,59 @@
         "title": "AuthTokenResponse",
         "type": "object"
       },
+      "Body_handle_voice_turn_v1_compiler_voice_turn_post": {
+        "properties": {
+          "active_screen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Screen"
+          },
+          "business_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Category"
+          },
+          "field_schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Schema"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "language_code": {
+            "default": "te",
+            "title": "Language Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_handle_voice_turn_v1_compiler_voice_turn_post",
+        "type": "object"
+      },
       "Body_transcribe_uploaded_audio_v1_compiler_transcribe_audio_post": {
         "properties": {
           "file": {
@@ -784,6 +837,17 @@
             "format": "binary",
             "title": "File",
             "type": "string"
+          },
+          "language_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Code"
           }
         },
         "required": [
@@ -913,6 +977,11 @@
           },
           "note_en": {
             "title": "Note En",
+            "type": "string"
+          },
+          "note_hi": {
+            "default": "",
+            "title": "Note Hi",
             "type": "string"
           },
           "note_te": {
@@ -1075,6 +1144,11 @@
             "title": "Founder Name",
             "type": "string"
           },
+          "hindi_spoken_pitch": {
+            "default": "",
+            "title": "Hindi Spoken Pitch",
+            "type": "string"
+          },
           "pdf_base64": {
             "title": "Pdf Base64",
             "type": "string"
@@ -1089,6 +1163,11 @@
           },
           "shared_phone_warning_en": {
             "title": "Shared Phone Warning En",
+            "type": "string"
+          },
+          "shared_phone_warning_hi": {
+            "default": "",
+            "title": "Shared Phone Warning Hi",
             "type": "string"
           },
           "shared_phone_warning_te": {
@@ -1747,6 +1826,11 @@
             "title": "Alert En",
             "type": "string"
           },
+          "alert_hi": {
+            "default": "",
+            "title": "Alert Hi",
+            "type": "string"
+          },
           "alert_te": {
             "title": "Alert Te",
             "type": "string"
@@ -1978,6 +2062,11 @@
             "title": "Message En",
             "type": "string"
           },
+          "message_hi": {
+            "default": "",
+            "title": "Message Hi",
+            "type": "string"
+          },
           "message_te": {
             "title": "Message Te",
             "type": "string"
@@ -2019,6 +2108,11 @@
           },
           "title_en": {
             "title": "Title En",
+            "type": "string"
+          },
+          "title_hi": {
+            "default": "",
+            "title": "Title Hi",
             "type": "string"
           },
           "title_te": {
@@ -2150,6 +2244,31 @@
             "title": "Doc Type",
             "type": "string"
           },
+          "language_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "te",
+                  "en",
+                  "hi",
+                  "kn",
+                  "ta",
+                  "ml",
+                  "te-IN",
+                  "en-IN",
+                  "hi-IN",
+                  "kn-IN",
+                  "ta-IN",
+                  "ml-IN"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Code"
+          },
           "ocr_text": {
             "minLength": 1,
             "title": "Ocr Text",
@@ -2189,6 +2308,11 @@
             "title": "Injection Directives Ignored",
             "type": "integer"
           },
+          "is_legible": {
+            "default": true,
+            "title": "Is Legible",
+            "type": "boolean"
+          },
           "plain_english_summary": {
             "title": "Plain English Summary",
             "type": "string"
@@ -2218,6 +2342,17 @@
             },
             "title": "Redaction Counts",
             "type": "object"
+          },
+          "retry_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Hint"
           },
           "tool_calls_attempted": {
             "default": 0,
@@ -2747,6 +2882,11 @@
             "title": "Compliance Note En",
             "type": "string"
           },
+          "compliance_note_hi": {
+            "default": "",
+            "title": "Compliance Note Hi",
+            "type": "string"
+          },
           "compliance_note_te": {
             "title": "Compliance Note Te",
             "type": "string"
@@ -2773,6 +2913,11 @@
           },
           "title_en": {
             "title": "Title En",
+            "type": "string"
+          },
+          "title_hi": {
+            "default": "",
+            "title": "Title Hi",
             "type": "string"
           },
           "title_te": {
@@ -3774,6 +3919,11 @@
             "title": "Summary En",
             "type": "string"
           },
+          "summary_hi": {
+            "default": "",
+            "title": "Summary Hi",
+            "type": "string"
+          },
           "summary_te": {
             "title": "Summary Te",
             "type": "string"
@@ -4152,6 +4302,16 @@
             "title": "Guardrail",
             "type": "string"
           },
+          "guardrail_hi": {
+            "default": "",
+            "title": "Guardrail Hi",
+            "type": "string"
+          },
+          "guardrail_te": {
+            "default": "",
+            "title": "Guardrail Te",
+            "type": "string"
+          },
           "matched_tier": {
             "anyOf": [
               {
@@ -4182,6 +4342,11 @@
           },
           "reason_en": {
             "title": "Reason En",
+            "type": "string"
+          },
+          "reason_hi": {
+            "default": "",
+            "title": "Reason Hi",
             "type": "string"
           },
           "reason_te": {
@@ -4332,6 +4497,31 @@
             "additionalProperties": true,
             "title": "Facts",
             "type": "object"
+          },
+          "language_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "te",
+                  "en",
+                  "hi",
+                  "kn",
+                  "ta",
+                  "ml",
+                  "te-IN",
+                  "en-IN",
+                  "hi-IN",
+                  "kn-IN",
+                  "ta-IN",
+                  "ml-IN"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Code"
           }
         },
         "title": "PolicyScreenAllRequest",
@@ -4380,6 +4570,11 @@
           },
           "cited_explanation_en": {
             "title": "Cited Explanation En",
+            "type": "string"
+          },
+          "cited_explanation_hi": {
+            "default": "",
+            "title": "Cited Explanation Hi",
             "type": "string"
           },
           "cited_explanation_te": {
@@ -4485,6 +4680,31 @@
             ],
             "title": "Fallback Resource Id"
           },
+          "language_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "te",
+                  "en",
+                  "hi",
+                  "kn",
+                  "ta",
+                  "ml",
+                  "te-IN",
+                  "en-IN",
+                  "hi-IN",
+                  "kn-IN",
+                  "ta-IN",
+                  "ml-IN"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Code"
+          },
           "questions_te": {
             "items": {
               "type": "string"
@@ -4554,6 +4774,27 @@
               }
             ],
             "title": "Outcome Notes"
+          },
+          "questions_en": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions En",
+            "type": "array"
+          },
+          "questions_hi": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions Hi",
+            "type": "array"
+          },
+          "questions_localized": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions Localized",
+            "type": "array"
           },
           "questions_te": {
             "items": {
@@ -5000,6 +5241,11 @@
           "char_count": {
             "title": "Char Count",
             "type": "integer"
+          },
+          "fallback_to_browser": {
+            "default": false,
+            "title": "Fallback To Browser",
+            "type": "boolean"
           },
           "language_code": {
             "title": "Language Code",
@@ -5582,6 +5828,71 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VoiceTurnResponse": {
+        "properties": {
+          "clarification_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clarification Text"
+          },
+          "drafts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Drafts",
+            "type": "array"
+          },
+          "field_updates": {
+            "additionalProperties": true,
+            "title": "Field Updates",
+            "type": "object"
+          },
+          "intent": {
+            "default": "unknown",
+            "title": "Intent",
+            "type": "string"
+          },
+          "language_code": {
+            "default": "te-IN",
+            "title": "Language Code",
+            "type": "string"
+          },
+          "provider": {
+            "default": "mock",
+            "title": "Provider",
+            "type": "string"
+          },
+          "spoken_confirmation": {
+            "default": "",
+            "title": "Spoken Confirmation",
+            "type": "string"
+          },
+          "status": {
+            "default": "needs_clarification",
+            "enum": [
+              "ready",
+              "needs_clarification",
+              "cancel"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transcript": {
+            "default": "",
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "title": "VoiceTurnResponse",
+        "type": "object"
+      },
       "WhatIfRequest": {
         "properties": {
           "business_category": {
@@ -5749,6 +6060,31 @@
             "default": false,
             "title": "Ingredients Already Purchased",
             "type": "boolean"
+          },
+          "language_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "te",
+                  "en",
+                  "hi",
+                  "kn",
+                  "ta",
+                  "ml",
+                  "te-IN",
+                  "en-IN",
+                  "hi-IN",
+                  "kn-IN",
+                  "ta-IN",
+                  "ml-IN"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Code"
           },
           "offering_name": {
             "anyOf": [
@@ -6588,6 +6924,22 @@
         "parameters": [
           {
             "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-ASR-Model",
             "required": false,
             "schema": {
@@ -6887,6 +7239,22 @@
         "parameters": [
           {
             "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-ASR-Model",
             "required": false,
             "schema": {
@@ -6982,6 +7350,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Transcribe code-mixed speech with automatic keypad fallback on ASR outage (A17)",
         "tags": [
           "compiler"
@@ -6992,6 +7365,22 @@
       "post": {
         "operationId": "transcribe_uploaded_audio_v1_compiler_transcribe_audio_post",
         "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
           {
             "in": "header",
             "name": "X-ASR-Model",
@@ -7089,6 +7478,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Upload audio file/clip for code-mixed ASR transcription (supports language_hint='unknown')",
         "tags": [
           "compiler"
@@ -7099,6 +7493,22 @@
       "post": {
         "operationId": "synthesize_tts_playback_v1_compiler_tts_post",
         "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
           {
             "in": "header",
             "name": "X-ASR-Model",
@@ -7196,7 +7606,135 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Synthesize regional TTS playback via active Arena adapter (Sarvam/Gemini/BHASHINI)",
+        "summary": "Synthesize regional TTS playback with LRU cache & browser fallback on 429/error",
+        "tags": [
+          "compiler"
+        ]
+      }
+    },
+    "/v1/compiler/voice-turn": {
+      "post": {
+        "operationId": "handle_voice_turn_v1_compiler_voice_turn_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-ASR-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Asr-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-LLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Llm-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TTS-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tts-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-VLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Vlm-Model"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_handle_voice_turn_v1_compiler_voice_turn_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceTurnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Single-hop multimodal voice turn (audio -> transcript, intent, drafts, field_updates)",
         "tags": [
           "compiler"
         ]
@@ -7254,6 +7792,24 @@
       },
       "post": {
         "operationId": "create_referral_v1_connect_referrals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -7857,6 +8413,22 @@
         "parameters": [
           {
             "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-ASR-Model",
             "required": false,
             "schema": {
@@ -7967,6 +8539,22 @@
       "post": {
         "operationId": "upload_untrusted_document_v1_documents_upload_post",
         "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
           {
             "in": "header",
             "name": "X-ASR-Model",
@@ -9412,6 +10000,22 @@
       "post": {
         "operationId": "screen_all_schemes_v1_policy_screen_all_post",
         "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
           {
             "in": "header",
             "name": "X-ASR-Model",

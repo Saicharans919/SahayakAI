@@ -136,15 +136,20 @@ PERSONAS: dict[str, dict[str, Any]] = {
     },
 }
 
-async def seed_policy_and_resources_in_session(session: AsyncSession) -> tuple[int, int]:
+async def seed_policy_and_resources_in_session(
+    session: AsyncSession,
+    *,
+    skip_external_embeddings: bool = False,
+) -> tuple[int, int]:
     """Idempotently upsert all policy_corpus rules (plus PolicyChunk) and support_resources."""
+    from app.services.gateways.mock_adapters import compute_deterministic_embedding_768
+
     corpus = load_policy_corpus()
-    embedder = get_embedding_adapter()
+    embedder = None if skip_external_embeddings else get_embedding_adapter()
     rules_count = 0
     for rule in corpus.rules:
         chunk_text = f"{rule.scheme_name}: {rule.clause}. {rule.guardrail}"
         citation_ref = f"{rule.document_id} ({rule.source_url})"
-        emb = await embedder.embed(chunk_text)
 
         existing = (
             await session.execute(select(SchemeRule).where(SchemeRule.rule_code == rule.rule_code))
@@ -207,6 +212,11 @@ async def seed_policy_and_resources_in_session(session: AsyncSession) -> tuple[i
             )
         ).scalar_one_or_none()
         if existing_chunk is None:
+            vec = (
+                compute_deterministic_embedding_768(chunk_text)
+                if embedder is None
+                else (await embedder.embed(chunk_text)).vector
+            )
             session.add(
                 PolicyChunk(
                     rule_id=rule_obj.id,
@@ -214,13 +224,19 @@ async def seed_policy_and_resources_in_session(session: AsyncSession) -> tuple[i
                     content_en=chunk_text,
                     content_te=None,
                     citation_ref=citation_ref,
-                    embedding=emb.vector,
+                    embedding=vec,
                 )
             )
         else:
-            existing_chunk.content_en = chunk_text
             existing_chunk.citation_ref = citation_ref
-            existing_chunk.embedding = emb.vector
+            if existing_chunk.content_en != chunk_text or existing_chunk.embedding is None:
+                vec = (
+                    compute_deterministic_embedding_768(chunk_text)
+                    if embedder is None
+                    else (await embedder.embed(chunk_text)).vector
+                )
+                existing_chunk.content_en = chunk_text
+                existing_chunk.embedding = vec
         rules_count += 1
 
     now = datetime.now(UTC)
@@ -561,7 +577,12 @@ async def seed_or_reset_persona_in_session(
     }
 
 
-async def run_demo_seed(*, persona: str = "all", reset: bool = False) -> dict[str, Any]:
+async def run_demo_seed(
+    *,
+    persona: str = "all",
+    reset: bool = False,
+    skip_external_embeddings: bool = True,
+) -> dict[str, Any]:
     """Run idempotent demo seed using DATABASE_ADMIN_URL (bypasses RLS for multi-persona setup)."""
     settings = get_settings()
     engine = create_async_engine(settings.database_admin_url, echo=False)
@@ -571,7 +592,9 @@ async def run_demo_seed(*, persona: str = "all", reset: bool = False) -> dict[st
     seeded_personas: list[dict[str, Any]] = []
     async with factory() as session:
         async with session.begin():
-            rules_cnt, res_cnt = await seed_policy_and_resources_in_session(session)
+            rules_cnt, res_cnt = await seed_policy_and_resources_in_session(
+                session, skip_external_embeddings=skip_external_embeddings
+            )
             for key in keys:
                 seeded_personas.append(
                     await seed_or_reset_persona_in_session(session, key, reset=reset)

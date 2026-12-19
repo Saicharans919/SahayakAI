@@ -28,12 +28,28 @@ class PolicyEvaluationResult(BaseModel):
     missing_facts: list[str] = Field(default_factory=list)
     reason_en: str
     reason_te: str
+    reason_hi: str = ""
     guardrail: str
+    guardrail_te: str = ""
+    guardrail_hi: str = ""
     source_url: str
     document_id: str
     effective_from: date
     retrieved_at: str
     fallback_rule_codes: list[str] = Field(default_factory=list)
+
+
+_SPECIAL_CATEGORY_STATES = frozenset({"manipur", "mizoram", "nagaland", "tripura"})
+_GST_20L_OPT_OUT_STATES = frozenset(
+    {
+        "telangana",
+        "arunachal pradesh",
+        "meghalaya",
+        "puducherry",
+        "sikkim",
+        "uttarakhand",
+    }
+)
 
 
 def get_rules_for_category(
@@ -68,6 +84,8 @@ def evaluate_policy_rule(
         "rule_code": rule.rule_code,
         "scheme_name": rule.scheme_name,
         "guardrail": rule.guardrail,
+        "guardrail_te": rule.guardrail_te or rule.guardrail,
+        "guardrail_hi": rule.guardrail_hi or rule.guardrail,
         "source_url": str(rule.source_url),
         "document_id": rule.document_id,
         "effective_from": rule.effective_from,
@@ -89,6 +107,9 @@ def evaluate_policy_rule(
             reason_te=(
                 f"'{category}' వ్యాపార విభాగానికి {rule.scheme_name} వర్తించదు."
             ),
+            reason_hi=(
+                f"'{category}' व्यापार श्रेणी के लिए {rule.scheme_name} लागू नहीं है।"
+            ),
         )
 
     # 1. Status & effective-date staleness check (blocks paused PMEGP & superseded rules — A09)
@@ -101,8 +122,12 @@ def evaluate_policy_rule(
                 "Fresh recommendations are blocked pending official verification."
             ),
             reason_te=(
-                f"{rule.scheme_name} ప్రస్తుతం '{rule.status}' స్థితిలో ఉంది. "
+                f"{rule.scheme_name} ప్రస్తుతం తాత్కాలికంగా నిలిపివేయబడింది. "
                 "అధికారిక నిర్ధారణ వచ్చే వరకు కొత్త దరఖాస్తులు సిఫార్సు చేయబడవు."
+            ),
+            reason_hi=(
+                f"{rule.scheme_name} फिलहाल रुकी हुई है। "
+                "सरकारी पुष्टि आने तक नए आवेदन की सलाह नहीं दी जाती।"
             ),
         )
 
@@ -120,6 +145,10 @@ def evaluate_policy_rule(
                 f"{rule.scheme_name} నిబంధన ప్రస్తుత తేదీకి అమలులో లేదు. "
                 "అధికారిక పోర్టల్‌లో నిర్ధారించండి."
             ),
+            reason_hi=(
+                f"{rule.scheme_name} नियम अभी लागू अवधि में नहीं है। "
+                "सरकारी पोर्टल पर जाँच करें।"
+            ),
         )
 
     # 2. Missing required facts check (never fabricate defaults — A09)
@@ -131,7 +160,10 @@ def evaluate_policy_rule(
             missing_facts=missing,
             reason_en=f"Missing required facts to evaluate {rule.rule_code}: {', '.join(missing)}.",
             reason_te=(
-                f"{rule.scheme_name} అర్హతను తనిఖీ చేయడానికి అవసరమైన వివరాలు లేవు: {', '.join(missing)}."
+                f"{rule.scheme_name} అర్హతను తనిఖీ చేయడానికి అదనపు వివరాలు అవసరం: {', '.join(missing)}."
+            ),
+            reason_hi=(
+                f"{rule.scheme_name} पात्रता जाँचने के लिए यह जानकारी चाहिए: {', '.join(missing)}।"
             ),
         )
 
@@ -140,10 +172,16 @@ def evaluate_policy_rule(
         turnover = Decimal(str(facts["annual_turnover_inr"]))
         if turnover <= Decimal("15000000"):
             tier = "Basic Registration (₹100/yr)"
+            tier_te = "ప్రాథమిక నమోదు (₹100/సం)"
+            tier_hi = "बुनियादी पंजीकरण (₹100/वर्ष)"
         elif turnover <= Decimal("500000000"):
             tier = "State Licence"
+            tier_te = "రాష్ట్ర లైసెన్స్"
+            tier_hi = "राज्य लाइसेंस"
         else:
-            tier = "State/Central Licence"
+            tier = "Central Licence"
+            tier_te = "కేంద్ర లైసెన్స్"
+            tier_hi = "केंद्रीय लाइसेंस"
         return PolicyEvaluationResult(
             **base_meta,
             outcome="applicable",
@@ -153,8 +191,12 @@ def evaluate_policy_rule(
                 "Complete registration before starting paid food sales."
             ),
             reason_te=(
-                f"ఆహార అమ్మకాలు ప్రారంభించే ముందు FSSAI తప్పనిసరి: {tier}. "
+                f"ఆహార అమ్మకాలు ప్రారంభించే ముందు FSSAI తప్పనిసరి: {tier_te}. "
                 "డబ్బు తీసుకుని అమ్మకాలు మొదలుపెట్టే ముందు నమోదు చేసుకోండి."
+            ),
+            reason_hi=(
+                f"खाने की बिक्री शुरू करने से पहले FSSAI ज़रूरी है: {tier_hi}। "
+                "पैसे लेकर बिक्री शुरू करने से पहले पंजीकरण पूरा करें।"
             ),
         )
 
@@ -170,6 +212,7 @@ def evaluate_policy_rule(
                 outcome="not_applicable",
                 reason_en="Applicant must be at least 18 years old for PM Vishwakarma.",
                 reason_te="PM విశ్వకర్మకు దరఖాస్తుదారు వయసు కనీసం 18 సంవత్సరాలు ఉండాలి.",
+                reason_hi="पीएम विश्वकर्मा के लिए आवेदक की उम्र कम से कम 18 वर्ष होनी चाहिए।",
             )
         if trade not in eligible_trades:
             return PolicyEvaluationResult(
@@ -180,7 +223,12 @@ def evaluate_policy_rule(
                     "Check Udyam or PMMY instead."
                 ),
                 reason_te=(
-                    f"'{trade}' వృత్తి PM విశ్వకర్మ జాబితాలో లేదు. Udyam లేదా PMMY పరిశీలించండి."
+                    f"'{trade}' వృత్తి PM విశ్వకర్మ 18 సాంప్రదాయ వృత్తుల జాబితాలో లేదు. "
+                    "ఉద్యమ్ లేదా PMMY పరిశీలించండి."
+                ),
+                reason_hi=(
+                    f"'{trade}' काम पीएम विश्वकर्मा के 18 पारंपरिक व्यवसायों में शामिल नहीं है। "
+                    "इसके बजाय उद्यम या PMMY देखें।"
                 ),
             )
         return PolicyEvaluationResult(
@@ -192,8 +240,12 @@ def evaluate_policy_rule(
                 "final verification rests with local body and bank."
             ),
             reason_te=(
-                "PM విశ్వకర్మ కింద ₹15,000 టూల్‌కిట్ & రాయితీ రుణానికి ప్రాథమిక అర్హత ఉంది. "
+                "PM విశ్వకర్మ కింద ₹15,000 టూల్‌కిట్ మరియు 5% వడ్డీ రాయితీ రుణానికి ప్రాథమిక అర్హత ఉంది. "
                 "CSC ద్వారా నమోదు చేయవచ్చు."
+            ),
+            reason_hi=(
+                "पीएम विश्वकर्मा के तहत ₹15,000 टूलकिट और 5% ब्याज पर ऋण के लिए शुरुआती पात्रता है। "
+                "CSC से पंजीकरण करें; अंतिम फैसला स्थानीय निकाय और बैंक का होगा।"
             ),
         )
 
@@ -204,8 +256,16 @@ def evaluate_policy_rule(
             return PolicyEvaluationResult(
                 **base_meta,
                 outcome="not_applicable",
-                reason_en="PM SVANidhi applies only to urban street / mobile vendors.",
-                reason_te="PM స్వనిధి పట్టణ వీధి వ్యాపారులకు మాత్రమే వర్తిస్తుంది.",
+                reason_en=(
+                    "PM SVANidhi applies only to urban, peri-urban, and census-town street / "
+                    "mobile vendors."
+                ),
+                reason_te=(
+                    "PM స్వనిధి పట్టణ మరియు పరిసర ప్రాంత వీధి వ్యాపారులకు మాత్రమే వర్తిస్తుంది."
+                ),
+                reason_hi=(
+                    "पीएम स्वनिधि केवल शहरी और आसपास के कस्बों के रेहड़ी-पटरी विक्रेताओं के लिए है।"
+                ),
             )
         if not has_lor:
             return PolicyEvaluationResult(
@@ -213,23 +273,37 @@ def evaluate_policy_rule(
                 outcome="applicable",
                 matched_tier="Obtain ULB Certificate of Vending / LoR First",
                 reason_en=(
-                    "Urban vendor eligible once ULB Certificate of Vending or Letter of "
-                    "Recommendation (LoR) is issued for ₹10,000 Tranche 1."
+                    "Eligible once ULB Certificate of Vending or Letter of Recommendation (LoR) "
+                    "is issued for restructured ₹15,000 Tranche 1 (plus ₹25,000 / ₹50,000 "
+                    "tranches and ₹30,000 UPI-linked RuPay credit card)."
                 ),
                 reason_te=(
-                    "మునిసిపల్ వెండింగ్ కార్డు లేదా LoR పొందిన తర్వాత ₹10,000 మొదటి విడతకు అర్హత ఉంటుంది."
+                    "మునిసిపల్ వెండింగ్ కార్డు లేదా LoR పొందిన తర్వాత ₹15,000 మొదటి విడత "
+                    "(ఆపై ₹25,000 / ₹50,000 మరియు ₹30,000 UPI రూపే క్రెడిట్ కార్డ్) కు అర్హత ఉంటుంది."
+                ),
+                reason_hi=(
+                    "नगर निकाय से वेंडिंग प्रमाणपत्र या LoR मिलने पर ₹15,000 की पहली किस्त "
+                    "(आगे ₹25,000 / ₹50,000 और ₹30,000 UPI RuPay क्रेडिट कार्ड) के लिए पात्र होंगे।"
                 ),
             )
         return PolicyEvaluationResult(
             **base_meta,
             outcome="applicable",
-            matched_tier="₹10,000 / ₹20,000 / ₹50,000 Tranches (7% Interest Subsidy)",
+            matched_tier=(
+                "₹15,000 / ₹25,000 / ₹50,000 Tranches + ₹30,000 UPI RuPay Card (7% Subsidy)"
+            ),
             reason_en=(
-                "Eligible for PM SVANidhi collateral-free working capital tranches; "
-                "final sanction rests with lending bank."
+                "Eligible for restructured 2025 PM SVANidhi collateral-free working capital "
+                "tranches (₹15,000 / ₹25,000 / ₹50,000) and ₹30,000 UPI-linked RuPay credit card "
+                "across urban and peri-urban/census towns; final sanction rests with lending bank."
             ),
             reason_te=(
-                "PM స్వనిధి వర్కింగ్ క్యాపిటల్ రుణ విడతలకు ప్రాథమిక అర్హత ఉంది."
+                "2025 సవరించిన PM స్వనిధి కింద ₹15,000 / ₹25,000 / ₹50,000 విడతలు మరియు "
+                "₹30,000 UPI రూపే క్రెడిట్ కార్డుకు ప్రాథమిక అర్హత ఉంది. తుది మంజూరు బ్యాంకు నిర్ణయం."
+            ),
+            reason_hi=(
+                "संशोधित 2025 पीएम स्वनिधि के तहत ₹15,000 / ₹25,000 / ₹50,000 की किस्तें "
+                "और ₹30,000 UPI RuPay क्रेडिट कार्ड के लिए शुरुआती पात्रता है। अंतिम मंजूरी बैंक देगा।"
             ),
         )
 
@@ -249,6 +323,10 @@ def evaluate_policy_rule(
                     "ఇంటి నుండే నిర్వహించే చిన్న పనికి సాధారణంగా షాప్ యాక్ట్ అవసరం లేదు; "
                     "ప్రత్యేక షాపు లేదా సిబ్బంది ఉంటే CSC వద్ద తనిఖీ చేయండి."
                 ),
+                reason_hi=(
+                    "घर से चलने वाले छोटे काम के लिए आमतौर पर शॉप एक्ट पंजीकरण नहीं चाहिए; "
+                    "अलग दुकान या कर्मचारी रखने पर CSC में जाँच करें।"
+                ),
             )
         return PolicyEvaluationResult(
             **base_meta,
@@ -260,6 +338,9 @@ def evaluate_policy_rule(
             ),
             reason_te=(
                 "ప్రత్యేక షాపు ఉన్నందున రాష్ట్ర షాప్ & ఎస్టాబ్లిష్‌మెంట్ పోర్టల్‌లో నమోదు చేసుకోండి."
+            ),
+            reason_hi=(
+                "अलग दुकान होने के कारण राज्य शॉप एंड एस्टैब्लिशमेंट पोर्टल पर CSC के माध्यम से पंजीकरण करें।"
             ),
         )
 
@@ -277,8 +358,12 @@ def evaluate_policy_rule(
                     "does not replace sector licences or GST."
                 ),
                 reason_te=(
-                    "MoMSME S.O. 1364(E) ప్రకారం మైక్రో ఎంటర్‌ప్రైజ్‌గా ఉచిత Udyam నమోదుకు "
+                    "MoMSME S.O. 1364(E) ప్రకారం మైక్రో ఎంటర్‌ప్రైజ్‌గా ఉచిత ఉద్యమ్ నమోదుకు "
                     "అర్హత ఉంది. ఇది ఇతర లైసెన్సులు లేదా GST కి ప్రత్యామ్నాయం కాదు."
+                ),
+                reason_hi=(
+                    "MoMSME S.O. 1364(E) के तहत सूक्ष्म उद्यम के रूप में मुफ्त उद्यम पंजीकरण के लिए "
+                    "पात्र हैं। यह अन्य लाइसेंस या GST का विकल्प नहीं है।"
                 ),
             )
         return PolicyEvaluationResult(
@@ -288,16 +373,56 @@ def evaluate_policy_rule(
                 "Exceeds Micro Enterprise thresholds (investment ≤ ₹2.5 Cr & turnover ≤ ₹10 Cr)."
             ),
             reason_te="మైక్రో ఎంటర్‌ప్రైజ్ పరిమితులను మించిపోయింది.",
+            reason_hi="सूक्ष्म उद्यम सीमा (निवेश ≤ ₹2.5 करोड़ और टर्नओवर ≤ ₹10 करोड़) से अधिक है।",
         )
 
     if rule.rule_code == "GST_TRIAGE_CGST":
         turnover = Decimal(str(facts["annual_turnover_inr"]))
         uses_aggregator = bool(facts.get("uses_delivery_aggregator"))
         interstate = bool(facts.get("interstate_supply"))
+        raw_state = str(facts.get("state") or "Telangana").strip()
+        state_key = raw_state.lower()
         is_exclusive_goods = category in ("retail_vending", "crafts")
-        threshold = Decimal("4000000") if is_exclusive_goods else Decimal("2000000")
-        threshold_label = "₹40 lakh" if is_exclusive_goods else "₹20 lakh"
-        threshold_label_te = "₹40 లక్షలు" if is_exclusive_goods else "₹20 లక్షలు"
+
+        if state_key in _SPECIAL_CATEGORY_STATES:
+            threshold = Decimal("1000000")
+            threshold_label = "₹10 lakh"
+            threshold_label_te = "₹10 లక్షలు"
+            threshold_label_hi = "₹10 लाख"
+            state_note_en = f"special-category state ({raw_state})"
+            state_note_te = f"ప్రత్యేక వర్గ రాష్ట్రం ({raw_state})"
+            state_note_hi = f"विशेष श्रेणी राज्य ({raw_state})"
+        elif state_key in _GST_20L_OPT_OUT_STATES:
+            threshold = Decimal("2000000")
+            threshold_label = "₹20 lakh"
+            threshold_label_te = "₹20 లక్షలు"
+            threshold_label_hi = "₹20 लाख"
+            state_note_en = (
+                f"{raw_state} threshold (₹20 lakh for both goods and services under "
+                "CBIC Notification 10/2019-CT)"
+            )
+            state_note_te = (
+                f"{raw_state} పరిమితి (CBIC నోటిఫికేషన్ 10/2019 ప్రకారం సరుకులు & సేవలకు ₹20 లక్షలు)"
+            )
+            state_note_hi = (
+                f"{raw_state} सीमा (CBIC अधिसूचना 10/2019 के तहत वस्तु व सेवा दोनों के लिए ₹20 लाख)"
+            )
+        elif is_exclusive_goods:
+            threshold = Decimal("4000000")
+            threshold_label = "₹40 lakh"
+            threshold_label_te = "₹40 లక్షలు"
+            threshold_label_hi = "₹40 लाख"
+            state_note_en = f"{raw_state} opted-in goods threshold"
+            state_note_te = f"{raw_state} సరుకుల పరిమితి"
+            state_note_hi = f"{raw_state} वस्तु सीमा"
+        else:
+            threshold = Decimal("2000000")
+            threshold_label = "₹20 lakh"
+            threshold_label_te = "₹20 లక్షలు"
+            threshold_label_hi = "₹20 लाख"
+            state_note_en = f"{raw_state} services/mixed threshold"
+            state_note_te = f"{raw_state} సేవల పరిమితి"
+            state_note_hi = f"{raw_state} सेवा सीमा"
 
         if turnover > threshold or interstate:
             return PolicyEvaluationResult(
@@ -305,41 +430,75 @@ def evaluate_policy_rule(
                 outcome="applicable",
                 matched_tier="Mandatory GST Registration Triage (Refer to CA/CSC)",
                 reason_en=(
-                    f"Aggregate turnover exceeds {threshold_label} (or interstate supply applies). "
-                    "Consult a local CA/CSC for GST registration."
+                    f"Aggregate turnover exceeds {threshold_label} ({state_note_en}) "
+                    "or interstate supply applies. Consult a local CA/CSC for GST registration."
                 ),
                 reason_te=(
-                    f"వార్షిక టర్నోవర్ {threshold_label_te} దాటింది (లేదా అంతర్-రాష్ట్ర సరఫరా ఉంది). "
-                    "GST నమోదు కోసం స్థానిక CA లేదా CSC ను సంప్రదించండి."
+                    f"వార్షిక టర్నోవర్ {threshold_label_te} దాటింది ({state_note_te}) "
+                    "లేదా అంతర్-రాష్ట్ర సరఫరా ఉంది. GST నమోదు కోసం స్థానిక CA లేదా CSC ను సంప్రదించండి."
+                ),
+                reason_hi=(
+                    f"सालाना टर्नओवर {threshold_label_hi} से अधिक है ({state_note_hi}) "
+                    "या दूसरे राज्य में बिक्री है। GST पंजीकरण के लिए स्थानीय CA या CSC से मिलें।"
                 ),
             )
-        if uses_aggregator:
+        if uses_aggregator and category == "food":
             return PolicyEvaluationResult(
                 **base_meta,
                 outcome="applicable",
                 matched_tier=(
-                    f"Sec 9(5) Aggregator 5% GST Triage (Counts Toward {threshold_label} Limit)"
+                    f"Sec 9(5) Food Aggregator 5% GST Triage (Counts Toward {threshold_label} Limit)"
                 ),
                 reason_en=(
-                    f"Delivery/aggregator apps handle 5% GST under Sec 9(5) where applicable, "
-                    f"yet app sales still count toward the {threshold_label} aggregate threshold."
+                    "Food delivery aggregators handle 5% GST under Sec 9(5) for restaurant/food "
+                    f"services, yet app sales still count toward the {threshold_label} "
+                    f"{state_note_en}."
                 ),
                 reason_te=(
-                    f"యాప్స్ సెక్షన్ 9(5) కింద 5% GST చెల్లిస్తాయి, కానీ యాప్ అమ్మకాలు కూడా "
+                    "ఆహార డెలివరీ యాప్స్ సెక్షన్ 9(5) కింద 5% GST చెల్లిస్తాయి, కానీ యాప్ అమ్మకాలు కూడా "
                     f"మీ {threshold_label_te} పరిమితిలో లెక్కించబడతాయి."
+                ),
+                reason_hi=(
+                    "फ़ूड डिलीवरी ऐप धारा 9(5) के तहत 5% GST जमा करते हैं, लेकिन ऐप की बिक्री भी "
+                    f"आपकी {threshold_label_hi} सीमा में गिनी जाती है।"
+                ),
+            )
+        if uses_aggregator and is_exclusive_goods:
+            return PolicyEvaluationResult(
+                **base_meta,
+                outcome="applicable",
+                matched_tier=(
+                    f"Online Marketplace Goods GST Triage (CA/CSC Check · {threshold_label} Limit)"
+                ),
+                reason_en=(
+                    "Retail goods sold through e-commerce marketplaces are NOT covered by "
+                    "Sec 9(5) 5% restaurant GST. Check intra-state ECO / Sec 24 obligations "
+                    f"with a local CA/CSC ({state_note_en})."
+                ),
+                reason_te=(
+                    "ఆన్‌లైన్ మార్కెట్‌ప్లేస్ ద్వారా సరుకుల అమ్మకాలకు 5% సెక్షన్ 9(5) నిబంధన వర్తించదు. "
+                    f"స్థానిక CA లేదా CSC వద్ద GST నమోదు నియమాలను తనిఖీ చేసుకోండి ({state_note_te})."
+                ),
+                reason_hi=(
+                    "ऑनलाइन मार्केटप्लेस पर सामान की बिक्री पर धारा 9(5) का 5% नियम लागू नहीं होता। "
+                    f"स्थानीय CA या CSC से ई-कॉमर्स GST नियम जाँचें ({state_note_hi})।"
                 ),
             )
         return PolicyEvaluationResult(
             **base_meta,
             outcome="not_applicable",
-            matched_tier=f"Below {threshold_label} Threshold (Direct Local Operations)",
+            matched_tier=f"Below {threshold_label} Threshold ({raw_state} Local Operations)",
             reason_en=(
-                f"Below {threshold_label} general-state threshold for direct local sales. "
+                f"Below {threshold_label} ({state_note_en}) for direct local sales. "
                 "Track aggregate turnover and review with CA/CSC if sales grow."
             ),
             reason_te=(
-                f"స్థానిక నేరుగా అమ్మకాలకు {threshold_label_te} లోపు GST తప్పనిసరి కాదు. "
+                f"స్థానిక నేరుగా అమ్మకాలకు {threshold_label_te} లోపు ({state_note_te}) GST తప్పనిసరి కాదు. "
                 "అమ్మకాలు పెరిగితే CA/CSC తో తనిఖీ చేసుకోండి."
+            ),
+            reason_hi=(
+                f"सीधी स्थानीय बिक्री के लिए {threshold_label_hi} के भीतर ({state_note_hi}) GST ज़रूरी नहीं है। "
+                "बिक्री बढ़ने पर CA/CSC से सलाह लें।"
             ),
         )
 
@@ -350,6 +509,7 @@ def evaluate_policy_rule(
                 outcome="not_applicable",
                 reason_en="PMMY requires a non-defaulter credit history.",
                 reason_te="PMMY లోన్ కోసం గతంలో బకాయి ఎగవేత (డిఫాల్ట్) ఉండకూడదు.",
+                reason_hi="PMMY ऋण के लिए पुराना कोई डिफ़ॉल्ट (बकाया चूक) नहीं होना चाहिए।",
             )
         requested = Decimal(str(facts["loan_amount_requested_inr"]))
         prior_tarun = bool(facts.get("prior_tarun_repaid"))
@@ -361,6 +521,7 @@ def evaluate_policy_rule(
                     "Requested amount is outside PMMY collateral-free range (₹1 to ₹20 lakh)."
                 ),
                 reason_te="కోరిన మొత్తం PMMY పరిధి (₹20 లక్షల లోపు) లో లేదు.",
+                reason_hi="मांगी गई राशि PMMY सीमा (₹1 से ₹20 लाख) से बाहर है।",
             )
         if requested <= Decimal("50000"):
             tier = "Shishu (≤ ₹50,000)"
@@ -376,13 +537,67 @@ def evaluate_policy_rule(
                 outcome="not_applicable",
                 reason_en="Tarun+ (₹10L–₹20L) requires prior successful Tarun loan repayment.",
                 reason_te="Tarun+ కోసం ముందుగా Tarun లోన్ పూర్తిగా తిరిగి చెల్లించి ఉండాలి.",
+                reason_hi="Tarun+ (₹10–₹20 लाख) के लिए पहले Tarun ऋण पूरा चुका होना चाहिए।",
             )
         return PolicyEvaluationResult(
             **base_meta,
             outcome="applicable",
             matched_tier=tier,
             reason_en=f"Eligible for PMMY {tier} screening. Final terms rest strictly with lender.",
-            reason_te=f"PMMY {tier} వర్గానికి ప్రాథమిక అర్హత ఉంది. తుది మంజూరు బ్యాంకు నిర్ణయంపై ఆధారపడి ఉంటుంది.",
+            reason_te=(
+                f"PMMY {tier} వర్గానికి ప్రాథమిక అర్హత ఉంది. తుది మంజూరు బ్యాంకు నిర్ణయంపై ఆధారపడి ఉంటుంది."
+            ),
+            reason_hi=(
+                f"PMMY {tier} के लिए शुरुआती पात्रता है। अंतिम मंजूरी पूरी तरह बैंक पर निर्भर है।"
+            ),
+        )
+
+    if rule.rule_code == "DPDP_ACT_RULES_2025":
+        purpose = str(facts.get("consent_purpose") or "").strip()
+        consent_status = str(facts.get("consent_status") or "").strip().lower()
+        if consent_status == "granted":
+            return PolicyEvaluationResult(
+                **base_meta,
+                outcome="applicable",
+                matched_tier=f"DPDP Consent Active ({purpose})",
+                reason_en=(
+                    f"DPDP-aligned consent for '{purpose}' is currently granted. "
+                    "You may withdraw consent or request deletion at any time."
+                ),
+                reason_te=(
+                    f"'{purpose}' కోసం మీ అనుమతి ప్రస్తుతం అమలులో ఉంది. "
+                    "మీరు ఎప్పుడైనా అనుమతి రద్దు చేయవచ్చు లేదా తొలగింపు కోరవచ్చు."
+                ),
+                reason_hi=(
+                    f"'{purpose}' के लिए आपकी सहमति अभी चालू है। "
+                    "आप कभी भी सहमति वापस ले सकते हैं या डेटा हटाने का अनुरोध कर सकते हैं।"
+                ),
+            )
+        if consent_status in ("withdrawn", "deletion_requested"):
+            return PolicyEvaluationResult(
+                **base_meta,
+                outcome="not_applicable",
+                matched_tier=f"Processing Blocked ({consent_status})",
+                reason_en=(
+                    f"Processing for '{purpose}' is blocked because consent status is "
+                    f"'{consent_status}'."
+                ),
+                reason_te=(
+                    f"'{purpose}' అనుమతి నిలిపివేయబడినందున ఈ డేటా ప్రాసెసింగ్ ఆపబడింది."
+                ),
+                reason_hi=(
+                    f"'{purpose}' के लिए सहमति वापस होने के कारण डेटा प्रोसेसिंग रोक दी गई है।"
+                ),
+            )
+        return PolicyEvaluationResult(
+            **base_meta,
+            outcome="missing_facts",
+            missing_facts=["consent_status"],
+            reason_en=(
+                f"Explicit consent status (granted/withdrawn) is required for '{purpose}'."
+            ),
+            reason_te=f"'{purpose}' కోసం స్పష్టమైన అనుమతి స్థితి అవసరం.",
+            reason_hi=f"'{purpose}' के लिए स्पष्ट सहमति स्थिति आवश्यक है।",
         )
 
     return PolicyEvaluationResult(
@@ -390,4 +605,5 @@ def evaluate_policy_rule(
         outcome="applicable",
         reason_en=f"{rule.scheme_name} active rule evaluated with provided facts.",
         reason_te=f"{rule.scheme_name} నిబంధన అందించిన వివరాలతో తనిఖీ చేయబడింది.",
+        reason_hi=f"{rule.scheme_name} नियम दिए गए विवरण से जाँचा गया है।",
     )

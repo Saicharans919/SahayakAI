@@ -169,8 +169,9 @@ export async function claimPendingOperations(
       continue;
     }
 
-    // Pre-check expires_at before hitting /v1/sync/batch (B4)
-    if (op.expires_at) {
+    // Pre-check expires_at before hitting /v1/sync/batch (B4); allow placeholder hashes to re-preview
+    const isPlaceholder = op.preview_hash === "0".repeat(64) || !op.preview_hash;
+    if (!isPlaceholder && op.expires_at) {
       const expMs = Date.parse(op.expires_at);
       if (Number.isFinite(expMs) && expMs <= nowMs) {
         await cursor.update({
@@ -235,6 +236,17 @@ function normalizeReceiptFromStatus(
   };
 }
 
+const PLACEHOLDER_HASH = "0".repeat(64);
+
+function isPlaceholderOrMissingHash(hash: string | null | undefined, expiresAt?: string | null): boolean {
+  if (!hash || hash === PLACEHOLDER_HASH) return true;
+  if (expiresAt) {
+    const expMs = Date.parse(expiresAt);
+    if (Number.isFinite(expMs) && expMs <= Date.now()) return true;
+  }
+  return false;
+}
+
 export async function flushPendingOperations(
   token: string,
   ownerId?: string,
@@ -257,12 +269,91 @@ export async function flushPendingOperations(
     };
   }
 
+  // Re-fetch fresh bound preview hashes for offline-queued placeholder entries before committing
+  const db = await getOfflineDb();
+  const readyOps: PendingOperationRecord[] = [];
+  for (const op of claimed) {
+    if (isPlaceholderOrMissingHash(op.preview_hash, op.expires_at)) {
+      const amount = String(op.payload.amount_inr ?? "").trim();
+      if (!amount || Number(amount) <= 0) {
+        await updatePendingOperationStatus(op.operation_id, {
+          status: "needs_review",
+          reason: "missing_amount_for_repreview",
+          claim_id: null,
+          claimed_at: null,
+        });
+        continue;
+      }
+      try {
+        const items = Array.isArray(op.payload.items)
+          ? (op.payload.items as Array<Record<string, unknown>>)
+          : typeof op.payload.item === "string" && op.payload.item.trim()
+            ? [{ item: op.payload.item.trim() }]
+            : [];
+        const fresh = await apiClient.previewAction(
+          {
+            action_id: op.action_id,
+            action_type: op.action_type,
+            amount_inr: amount,
+            expected_record_version: op.expected_record_version,
+            items,
+            practice_mode: false,
+            note: typeof op.payload.note === "string" ? op.payload.note : undefined,
+          },
+          token,
+        );
+        const refreshed: PendingOperationRecord = {
+          ...op,
+          preview_hash: fresh.preview_hash,
+          expires_at: fresh.expires_at,
+          payload: {
+            ...op.payload,
+            action_id: fresh.action_id,
+            expires_at: fresh.expires_at,
+          },
+          updated_at: new Date().toISOString(),
+        };
+        await db.put("pending_operations", refreshed);
+        readyOps.push(refreshed);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          await updatePendingOperationStatus(op.operation_id, {
+            status: "pending",
+            reason: "auth_required",
+            claim_id: null,
+            claimed_at: null,
+          });
+          throw err;
+        }
+        await updatePendingOperationStatus(op.operation_id, {
+          status: "needs_review",
+          reason: "repreview_failed",
+          claim_id: null,
+          claimed_at: null,
+        });
+      }
+    } else {
+      readyOps.push(op);
+    }
+  }
+
+  if (readyOps.length === 0) {
+    emitSyncUpdated();
+    const summary = await getOwnerSyncSummary(ownerId);
+    return {
+      syncedCount: 0,
+      remainingCount: summary.pending.length + summary.unknown.length + summary.needsReview.length,
+      needsReviewCount: summary.needsReview.length,
+      unknownCount: summary.unknown.length,
+    };
+  }
+
   let response: OfflineSyncBatchResponse;
   try {
     response = await apiClient.syncOfflineBatch(
       {
         atomic_batch: false,
-        operations: claimed.map((op) => ({
+        operations: readyOps.map((op) => ({
           operation_id: op.operation_id,
           action_type: op.action_type,
           expected_record_version: op.expected_record_version,
@@ -278,9 +369,8 @@ export async function flushPendingOperations(
       token,
     );
   } catch (err) {
-    const db = await getOfflineDb();
     const isAuthError = err instanceof ApiError && err.status === 401;
-    for (const op of claimed) {
+    for (const op of readyOps) {
       const current = await db.get("pending_operations", op.operation_id);
       if (!current || current.claim_id !== claimId) continue;
       await db.put("pending_operations", {
@@ -305,11 +395,10 @@ export async function flushPendingOperations(
     };
   }
 
-  const db = await getOfflineDb();
   const resultMap = new Map(response.results.map((r) => [r.operation_id, r]));
   let syncedCount = 0;
 
-  for (const op of claimed) {
+  for (const op of readyOps) {
     const res = resultMap.get(op.operation_id);
     if (!res) {
       await updatePendingOperationStatus(op.operation_id, {

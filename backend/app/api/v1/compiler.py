@@ -1,27 +1,36 @@
 """Spoken Business Action Compiler: ASR fallback, audio upload, preview, commit & reversal."""
 
+import hashlib
 import json
 import time
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Path, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Path, UploadFile, status
 from sqlalchemy import desc, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
-from app.core.config import get_settings
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
+from app.core.language import (
+    localize_action_type,
+    native_script_lock_instruction,
+    normalize_bcp47_lang,
+    normalize_short_lang,
+    resolve_request_language,
+    sanitize_tts_text,
+)
 from app.core.ledger import compute_net_expense_spent_inr
 from app.core.rate_limit import rate_limit_dependency
-from app.core.security import get_current_founder_id
+from app.core.security import get_current_founder_id, get_optional_founder_id
 from app.core.trace_store import record_pipeline_trace
 from app.models.audit import AuditEvent
 from app.models.finance import Transaction
-from app.models.founder import FounderContext
+from app.models.founder import Consent, FounderContext
 from app.prompts.loader import render_prompt
 from app.schemas.domain import (
     ActionCommitRequest,
@@ -39,6 +48,7 @@ from app.schemas.domain import (
     TranscribeResponse,
     TTSSynthesizeRequest,
     TTSSynthesizeResponse,
+    VoiceTurnResponse,
 )
 from app.services.compiler.binding import (
     BoundPreviewPayload,
@@ -47,6 +57,7 @@ from app.services.compiler.binding import (
 )
 from app.services.compiler.pipeline import (
     build_drafts_from_llm_or_fallback,
+    extract_spoken_drafts,
 )
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import (
@@ -56,11 +67,71 @@ from app.services.finance.decimal_utils import (
 )
 from app.services.gateways.arena import ModelSelection, resolve_model_selection
 from app.services.gateways.factory import get_llm_gateway, get_speech_adapter, get_tts_adapter
+from app.services.gateways.interfaces import TTSSynthesisResult
 from app.services.gateways.mock_adapters import MockSpeechAdapter, MockTTSAdapter
+from app.services.gateways.providers import ConfiguredModelGateway
 
 router = APIRouter(prefix="/compiler", tags=["compiler"])
 
 _PREVIEW_TTL_MINUTES = 10
+_TTS_CACHE: OrderedDict[tuple[str, bool, str], TTSSynthesisResult] = OrderedDict()
+_TTS_CACHE_MAX = 256
+_CANCEL_WORDS = (
+    "cancel",
+    "stop",
+    "don't save",
+    "dont save",
+    "abort",
+    "రద్దు",
+    "వద్దు",
+    "ఆపు",
+    "मत लिखो",
+    "नहीं लिखना",
+    "रद्द",
+    "रुको",
+    "बंद करो",
+)
+_ALLOWED_VOICE_ACTION_TYPES = frozenset(
+    {"sale", "expense", "advance", "udhaar_sale", "owner_draw", "order_cancel"}
+)
+
+
+def clear_tts_cache() -> None:
+    _TTS_CACHE.clear()
+
+
+async def _require_voice_consent_if_authenticated(founder_id: UUID | None) -> None:
+    if founder_id is None:
+        return
+    async with founder_rls_transaction(founder_id) as session:
+        latest = (
+            await session.execute(
+                select(Consent)
+                .where(
+                    Consent.founder_id == founder_id,
+                    Consent.purpose == "voice_transcription",
+                )
+                .order_by(desc(Consent.created_at))
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if latest is not None and latest.status != "granted":
+            raise SahayakError(
+                code="VOICE_CONSENT_REQUIRED",
+                message_en=(
+                    "Voice transcription consent is withdrawn. Grant 'voice_transcription' "
+                    "consent in Privacy settings before recording."
+                ),
+                message_te=(
+                    "వాయిస్ రికార్డింగ్ అనుమతి నిలిపివేయబడింది. దయచేసి గోప్యతా సెట్టింగ్స్‌లో "
+                    "వాయిస్ అనుమతి ఇవ్వండి."
+                ),
+                message_hi=(
+                    "आवाज़ लिखने की अनुमति बंद है। रिकॉर्ड करने से पहले गोपनीयता सेटिंग्स में "
+                    "आवाज़ की अनुमति चालू करें।"
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
 
 
 async def _evaluate_reserve_warning(
@@ -122,7 +193,14 @@ async def _evaluate_reserve_warning(
 async def transcribe_speech(
     payload: TranscribeRequest,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TranscribeResponse:
+    await _require_voice_consent_if_authenticated(founder_id)
+    effective_hint = normalize_bcp47_lang(
+        None if payload.language_hint == "unknown" else payload.language_hint,
+        default=normalize_bcp47_lang(accept_language, default="te-IN"),
+    )
     t0 = time.perf_counter()
     adapter = (
         MockSpeechAdapter(simulate_outage=True)
@@ -132,7 +210,7 @@ async def transcribe_speech(
     try:
         result = await adapter.transcribe(
             payload.audio_text_stub.encode("utf-8"),
-            language_hint=payload.language_hint,
+            language_hint=effective_hint,
         )
         record_pipeline_trace(
             stage="compiler.transcribe",
@@ -191,14 +269,21 @@ async def transcribe_uploaded_audio(
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     file: UploadFile = File(...),
     language_hint: str = Form(default="unknown"),
+    founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TranscribeResponse:
+    await _require_voice_consent_if_authenticated(founder_id)
+    effective_hint = normalize_bcp47_lang(
+        None if language_hint == "unknown" else language_hint,
+        default=normalize_bcp47_lang(accept_language, default="te-IN"),
+    )
     t0 = time.perf_counter()
     raw_bytes = await file.read()
     adapter = get_speech_adapter(model_override=models.asr_model)
     try:
         result = await adapter.transcribe(
             raw_bytes,
-            language_hint=language_hint,
+            language_hint=effective_hint,
             mime_type=file.content_type or "audio/wav",
         )
         record_pipeline_trace(
@@ -249,30 +334,57 @@ async def transcribe_uploaded_audio(
     "/tts",
     dependencies=[Depends(rate_limit_dependency("compiler.tts", max_requests=40))],
     response_model=TTSSynthesizeResponse,
-    summary="Synthesize regional TTS playback via active Arena adapter (Sarvam/Gemini/BHASHINI)",
+    summary="Synthesize regional TTS playback with LRU cache & browser fallback on 429/error",
 )
 async def synthesize_tts_playback(
     payload: TTSSynthesizeRequest,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TTSSynthesizeResponse:
     t0 = time.perf_counter()
+    norm_lang = normalize_bcp47_lang(
+        payload.language_code,
+        default=normalize_bcp47_lang(accept_language, default="te-IN"),
+    )
+    sanitized_text = sanitize_tts_text(payload.text, norm_lang)
+    cache_key = (
+        norm_lang,
+        bool(payload.slow_mode),
+        hashlib.sha256(sanitized_text.encode("utf-8")).hexdigest(),
+    )
+    cached = _TTS_CACHE.get(cache_key)
+    if cached is not None:
+        _TTS_CACHE.move_to_end(cache_key)
+        return TTSSynthesizeResponse(
+            audio_base64=cached.audio_base64,
+            mime_type=cached.mime_type,
+            language_code=cached.language_code,
+            char_count=cached.char_count,
+            provider=f"cache:{cached.provider}",
+            slow_mode=cached.slow_mode,
+            fallback_to_browser=cached.fallback_to_browser,
+        )
+
     adapter = get_tts_adapter(model_override=models.tts_model)
     fallback_used = False
     try:
         result = await adapter.synthesize(
-            payload.text,
-            language_code=payload.language_code,
+            sanitized_text,
+            language_code=norm_lang,
             slow_mode=payload.slow_mode,
         )
-    except (httpx.HTTPError, RuntimeError):
-        if get_settings().app_env not in ("development", "test"):
-            raise
+    except (httpx.HTTPError, RuntimeError, ValueError):
         fallback_used = True
         result = await MockTTSAdapter(model_tag=f"fallback:{models.tts_model}").synthesize(
-            payload.text,
-            language_code=payload.language_code,
+            sanitized_text,
+            language_code=norm_lang,
             slow_mode=payload.slow_mode,
         )
+    if not fallback_used and result.audio_base64 and not result.fallback_to_browser:
+        _TTS_CACHE[cache_key] = result
+        while len(_TTS_CACHE) > _TTS_CACHE_MAX:
+            _TTS_CACHE.popitem(last=False)
+
     record_pipeline_trace(
         stage="compiler.tts",
         asr_model=models.asr_model,
@@ -286,6 +398,7 @@ async def synthesize_tts_playback(
             "provider": result.provider,
             "char_count": result.char_count,
             "fallback_used": fallback_used,
+            "fallback_to_browser": result.fallback_to_browser,
         },
     )
     return TTSSynthesizeResponse(
@@ -295,6 +408,218 @@ async def synthesize_tts_playback(
         char_count=result.char_count,
         provider=result.provider,
         slow_mode=result.slow_mode,
+        fallback_to_browser=result.fallback_to_browser,
+    )
+
+
+@router.post(
+    "/voice-turn",
+    dependencies=[Depends(rate_limit_dependency("compiler.voice_turn", max_requests=30))],
+    response_model=VoiceTurnResponse,
+    summary="Single-hop multimodal voice turn (audio -> transcript, intent, drafts, field_updates)",
+)
+async def handle_voice_turn(
+    models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    file: UploadFile = File(...),
+    language_code: str = Form(default="te"),
+    active_screen: str | None = Form(default=None),
+    field_schema: str | None = Form(default=None),
+    business_category: str | None = Form(default=None),
+    founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
+) -> VoiceTurnResponse:
+    await _require_voice_consent_if_authenticated(founder_id)
+    t0 = time.perf_counter()
+    lang_short = resolve_request_language(language_code, accept_language, default="te")
+    norm_bcp47 = normalize_bcp47_lang(lang_short)
+    raw_bytes = await file.read()
+    parsed_schema: dict | None = None
+    if field_schema and field_schema.strip():
+        try:
+            loaded = json.loads(field_schema)
+            if isinstance(loaded, dict):
+                parsed_schema = loaded
+        except Exception:
+            parsed_schema = None
+
+    category = business_category or "food"
+    if founder_id is not None and business_category is None:
+        async with founder_rls_transaction(founder_id) as session:
+            stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
+            category = stored_cat
+
+    llm = get_llm_gateway(model_override=models.llm_model)
+    llm_payload: dict | None = None
+    used_provider = models.llm_model
+    if isinstance(llm, ConfiguredModelGateway):
+        try:
+            res = await llm.generate_multimodal_voice_turn(
+                audio_bytes=raw_bytes,
+                mime_type=file.content_type or "audio/webm",
+                language_code=lang_short,
+                business_category=category,
+                active_screen=active_screen,
+                field_schema=parsed_schema,
+            )
+            if not res.structured_payload.get("dry_run") and not res.structured_payload.get(
+                "parse_error"
+            ):
+                llm_payload = res.structured_payload
+                used_provider = res.model_version
+        except (httpx.HTTPError, RuntimeError, ValueError):
+            llm_payload = None
+            used_provider = f"fallback:{models.llm_model}"
+
+    def _msg(te: str, hi: str, en: str) -> str:
+        return te if lang_short == "te" else (hi if lang_short == "hi" else en)
+
+    if llm_payload is not None:
+        transcript = str(llm_payload.get("transcript") or "").strip()
+        raw_status = str(llm_payload.get("status") or "needs_clarification").strip().lower()
+        status_val = (
+            raw_status
+            if raw_status in ("ready", "needs_clarification", "cancel")
+            else "needs_clarification"
+        )
+        intent = str(llm_payload.get("intent") or "unknown").strip()
+        field_updates = (
+            llm_payload.get("field_updates")
+            if isinstance(llm_payload.get("field_updates"), dict)
+            else {}
+        )
+        validated_drafts: list[dict] = []
+        raw_drafts = llm_payload.get("drafts")
+        if status_val != "cancel" and isinstance(raw_drafts, list):
+            for entry in raw_drafts:
+                if not isinstance(entry, dict):
+                    continue
+                act = str(entry.get("action_type") or "expense").strip().lower()
+                if act not in _ALLOWED_VOICE_ACTION_TYPES:
+                    act = "expense"
+                raw_amt = str(entry.get("amount_inr") or "").replace("₹", "").replace(",", "").strip()
+                try:
+                    amt = quantize_inr(raw_amt)
+                except Exception:
+                    continue
+                if amt <= ZERO:
+                    continue
+                validated_drafts.append(
+                    {
+                        "action_type": act,
+                        "amount_inr": str(amt),
+                        "note": str(entry.get("note") or transcript[:120]),
+                    }
+                )
+        if status_val == "ready" and not validated_drafts and not field_updates:
+            status_val = "needs_clarification"
+        clar_text = (
+            str(llm_payload.get("clarification_text"))
+            if llm_payload.get("clarification_text")
+            else (
+                _msg(
+                    "దయచేసి మొత్తం (₹) మరియు వివరాలను మళ్లీ స్పష్టంగా చెప్పండి.",
+                    "कृपया राशि (₹) और विवरण फिर से साफ बताएं।",
+                    "Please say the amount in ₹ and item clearly.",
+                )
+                if status_val == "needs_clarification"
+                else None
+            )
+        )
+        spoken = sanitize_tts_text(
+            str(llm_payload.get("spoken_confirmation") or clar_text or ""),
+            norm_bcp47,
+        )
+        record_pipeline_trace(
+            stage="compiler.voice_turn",
+            business_category=category,
+            asr_model=models.asr_model,
+            llm_model=used_provider,
+            tts_model=models.tts_model,
+            vlm_model=models.vlm_model,
+            latency_ms=int((time.perf_counter() - t0) * 1000),
+            payload={"status": status_val, "draft_count": len(validated_drafts), "lang": lang_short},
+        )
+        return VoiceTurnResponse(
+            transcript=transcript,
+            intent=intent,
+            drafts=validated_drafts,
+            field_updates=field_updates,
+            status=status_val,  # type: ignore[arg-type]
+            clarification_text=clar_text,
+            spoken_confirmation=spoken,
+            language_code=norm_bcp47,
+            provider=used_provider,
+        )
+
+    # Deterministic dry-run / 429 fallback path (never fabricates ₹100.00!)
+    decoded = raw_bytes.decode("utf-8", errors="ignore").strip()
+    lower = decoded.lower()
+    if any(tok in lower or tok in decoded for tok in _CANCEL_WORDS):
+        cancel_msg = _msg(
+            "రద్దు చేయబడింది. ఏదీ సేవ్ కాలేదు.",
+            "रद्द कर दिया गया। कुछ भी सेव नहीं हुआ।",
+            "Cancelled. Nothing was saved.",
+        )
+        return VoiceTurnResponse(
+            transcript=decoded,
+            intent="cancel",
+            drafts=[],
+            field_updates={},
+            status="cancel",
+            clarification_text=None,
+            spoken_confirmation=cancel_msg,
+            language_code=norm_bcp47,
+            provider=used_provider,
+        )
+
+    extracted = extract_spoken_drafts(
+        transcript=decoded,
+        founder_id=founder_id or UUID("00000000-0000-0000-0000-000000000000"),
+        business_category=category,
+    )
+    if extracted.status == "needs_clarification" or not extracted.drafts:
+        clar = _msg(
+            extracted.clarification_question_te or "దయచేసి మొత్తం (₹) మళ్లీ స్పష్టంగా చెప్పండి.",
+            extracted.clarification_question_hi or "कृपया राशि (₹) फिर से साफ बताएं।",
+            extracted.clarification_question_en or "Please say the amount in ₹ clearly.",
+        )
+        return VoiceTurnResponse(
+            transcript=decoded,
+            intent="clarify",
+            drafts=[],
+            field_updates={},
+            status="needs_clarification",
+            clarification_text=clar,
+            spoken_confirmation=clar,
+            language_code=norm_bcp47,
+            provider=used_provider,
+        )
+
+    first = extracted.drafts[0]
+    action_label = localize_action_type(first.action_type, lang_short)
+    spoken_ok = _msg(
+        f"₹{first.amount_inr} {action_label} సిద్ధమైంది. నిర్ధారించాలా?",
+        f"₹{first.amount_inr} {action_label} तैयार है। क्या सेव करें?",
+        f"Ready to record ₹{first.amount_inr} {action_label}. Confirm?",
+    )
+    return VoiceTurnResponse(
+        transcript=decoded,
+        intent=first.action_type,
+        drafts=[
+            {
+                "action_type": d.action_type,
+                "amount_inr": str(d.amount_inr),
+                "items": d.items,
+                "note": d.note,
+            }
+            for d in extracted.drafts
+        ],
+        field_updates={},
+        status="ready",
+        clarification_text=None,
+        spoken_confirmation=spoken_ok,
+        language_code=norm_bcp47,
+        provider=used_provider,
     )
 
 
@@ -307,8 +632,11 @@ async def create_action_draft(
     payload: ActionDraftRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> ActionDraftResponse:
     t0 = time.perf_counter()
+    lang_short = resolve_request_language(payload.language_code, accept_language, default="te")
+    norm_bcp47 = normalize_bcp47_lang(lang_short)
     category = payload.business_category
     if category is None:
         async with founder_rls_transaction(founder_id) as session:
@@ -322,20 +650,59 @@ async def create_action_draft(
         business_category=pack.business_category,
         economic_archetype=pack.economic_archetype,
         unit_label=pack.unit_label,
+        language_code=norm_bcp47,
+        script_lock=native_script_lock_instruction(lang_short),
         prompt_hints=pack.prompt_hints,
     )
     system_prompt = (
         f"{sys_base}\n"
         "Respond with strict JSON only matching this schema:\n"
         '{"status": "drafted" | "needs_clarification", '
-        '"missing_clarifications": ["payment_status" | "purchase_status"], '
+        '"missing_clarifications": ["payment_status" | "purchase_status" | "amount_inr"], '
         '"clarification_question_te": string | null, '
         '"clarification_question_en": string | null, '
         '"clarification_question_hi": string | null, '
-        '"drafts": [{"action_type": "sale" | "expense" | "advance" | "udhaar_sale", '
-        '"amount_inr": "100.00", "items": [{"item": string, "qty": number}], "note": string}]}'
+        '"drafts": [{"action_type": "sale" | "expense" | "advance" | "udhaar_sale" | "owner_draw", '
+        '"amount_inr": "250.00", "items": [{"item": string, "qty": number}], "note": string}]}'
     )
+    draft_schema = {
+        "type": "OBJECT",
+        "properties": {
+            "status": {"type": "STRING", "enum": ["drafted", "needs_clarification"]},
+            "missing_clarifications": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "clarification_question_te": {"type": "STRING", "nullable": True},
+            "clarification_question_en": {"type": "STRING", "nullable": True},
+            "clarification_question_hi": {"type": "STRING", "nullable": True},
+            "drafts": {
+                "type": "ARRAY",
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "action_type": {
+                            "type": "STRING",
+                            "enum": ["sale", "expense", "advance", "udhaar_sale", "owner_draw"],
+                        },
+                        "amount_inr": {"type": "STRING"},
+                        "items": {
+                            "type": "ARRAY",
+                            "items": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "item": {"type": "STRING"},
+                                    "qty": {"type": "NUMBER"},
+                                },
+                            },
+                        },
+                        "note": {"type": "STRING"},
+                    },
+                    "required": ["action_type", "amount_inr"],
+                },
+            },
+        },
+        "required": ["status", "drafts"],
+    }
     user_input = (
+        f"Target language: {norm_bcp47}\n"
         f"Transcript: {payload.transcript}\n"
         f"Clarification answers: {json.dumps(payload.clarification_answers or {})}"
     )
@@ -350,6 +717,7 @@ async def create_action_draft(
             system_prompt=system_prompt,
             user_input=user_input,
             prompt_version=prompt_ver,
+            response_schema=draft_schema,
         )
         llm_payload = llm_res.structured_payload
         llm_model_ver = llm_res.model_version
@@ -449,13 +817,22 @@ async def create_bound_preview(
             )
 
     _, readback_te = render_prompt(
-        "action_compiler", "readback_te", amount=amount, action_type=payload.action_type
+        "action_compiler",
+        "readback_te",
+        amount=amount,
+        action_type=localize_action_type(payload.action_type, "te"),
     )
     _, readback_en = render_prompt(
-        "action_compiler", "readback_en", amount=amount, action_type=payload.action_type
+        "action_compiler",
+        "readback_en",
+        amount=amount,
+        action_type=localize_action_type(payload.action_type, "en"),
     )
     _, readback_hi = render_prompt(
-        "action_compiler", "readback_hi", amount=amount, action_type=payload.action_type
+        "action_compiler",
+        "readback_hi",
+        amount=amount,
+        action_type=localize_action_type(payload.action_type, "hi"),
     )
 
     return BoundPreviewResponse(
@@ -513,6 +890,7 @@ async def commit_bound_action(
             message_te=(
                 "మార్చిన మొత్తానికి కొత్త ప్రివ్యూ నిర్ధారణ అవసరం. దయచేసి మళ్లీ నిర్ధారించండి."
             ),
+            message_hi="बदली गई राशि के लिए नई जाँच और पुष्टि ज़रूरी है। कृपया दोबारा पुष्टि करें।",
             status_code=status.HTTP_409_CONFLICT,
             details={"reason": reason},
         )
@@ -648,6 +1026,7 @@ async def reverse_committed_transaction(
                 code="TRANSACTION_NOT_FOUND",
                 message_en="Original transaction not found for reversal.",
                 message_te="రివర్స్ చేయాల్సిన అసలు ఎంట్రీ కనుగొనబడలేదు.",
+                message_hi="रिवर्स करने के लिए मूल एंट्री नहीं मिली।",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
@@ -664,6 +1043,7 @@ async def reverse_committed_transaction(
                 code="ALREADY_REVERSED",
                 message_en="This transaction already has a linked reversal entry.",
                 message_te="ఈ ఎంట్రీ ఇప్పటికే రివర్స్ చేయబడింది.",
+                message_hi="यह एंट्री पहले ही रिवर्स की जा चुकी है।",
                 status_code=status.HTTP_409_CONFLICT,
             )
 
@@ -722,6 +1102,7 @@ async def get_operation_status(
             code="INVALID_OPERATION_ID",
             message_en="operation_id must not be blank.",
             message_te="operation_id ఖాళీగా ఉండకూడదు.",
+            message_hi="ऑपरेशन आईडी खाली नहीं हो सकती।",
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
 
@@ -739,6 +1120,7 @@ async def get_operation_status(
                 code="OPERATION_NOT_FOUND",
                 message_en="Operation not found.",
                 message_te="ఈ ఆపరేషన్ కనుగొనబడలేదు.",
+                message_hi="यह ऑपरेशन नहीं मिला।",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 

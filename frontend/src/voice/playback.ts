@@ -95,6 +95,17 @@ export function createVoicePlaybackController(): VoicePlaybackController {
         return { spoke: false, provider: "aborted" };
       }
 
+      if (res.fallback_to_browser || !res.audio_base64) {
+        speakText(text, {
+          language: options.language,
+          silentMode: options.silentMode,
+          slowMode: options.slowMode,
+          hideAmounts: options.hideAmounts,
+        });
+        options.onEnd?.();
+        return { spoke: true, provider: "web-speech-fallback" };
+      }
+
       if (
         res.audio_base64 &&
         typeof Audio !== "undefined" &&
@@ -108,7 +119,8 @@ export function createVoicePlaybackController(): VoicePlaybackController {
         await new Promise<void>((resolve) => {
           const audio = new Audio(url);
           activeAudio = audio;
-          audio.playbackRate = options.slowMode ? 0.75 : 1.0;
+          // Server already applies slow pace metadata; avoid double-slowing (0.75 * 0.75).
+          audio.playbackRate = 1.0;
 
           const finish = () => {
             if (activeObjectUrl === url) {

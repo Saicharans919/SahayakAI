@@ -145,6 +145,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
       daily_capacity_cap: 0,
       note_en: "None",
       note_te: "None",
+      note_hi: "None",
     });
     vi.spyOn(apiClient, "getOpportunityOptions").mockResolvedValue({
       business_category: "food",
@@ -171,6 +172,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
       acknowledged: false,
       alert_en: "Incomplete facts",
       alert_te: "అసంపూర్ణం",
+      alert_hi: "जानकारी अधूरी है",
     });
 
     render(<App initialLanguage="hi" />);
@@ -298,6 +300,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
       plain_telugu_summary: "తెలుగు సారాంశం",
       plain_english_summary: "English summary",
       plain_hindi_summary: "सप्लायर बिल ₹600 पढ़ा गया।",
+      is_legible: true,
       confirmation_status: "unconfirmed",
     });
     vi.spyOn(apiClient, "confirmDocument").mockResolvedValue({

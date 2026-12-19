@@ -43,6 +43,7 @@ export function PublicStorefrontShell({
   const basePrice = Number(domainPack.default_economics.selling_price_per_unit_inr || 100);
   const offeringEn = domainPack.default_offering_name.en ?? "";
   const offeringTe = domainPack.default_offering_name.te ?? offeringEn;
+  const offeringHi = domainPack.default_offering_name.hi ?? offeringEn;
   const offeringDisplay =
     domainPack.default_offering_name[language] ?? offeringEn;
   const displayName = founderName || t.appTitle;
@@ -241,6 +242,12 @@ export function PublicStorefrontShell({
             <span className="font-bold text-ink">
               {pickLocalized(language, {
                 te: item.name_te,
+                hi:
+                  item.name_en === offeringEn
+                    ? offeringHi
+                    : item.name_en === interpolate(t.storefront.comboLabel, { offering: offeringEn })
+                      ? interpolate(t.storefront.comboLabel, { offering: offeringHi })
+                      : item.name_en,
                 en: item.name_en,
               })}{" "}
               ({unitDisplay})

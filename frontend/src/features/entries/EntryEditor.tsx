@@ -137,38 +137,41 @@ export function EntryEditor({
     const reqGen = session.generation;
     const token = session.authToken;
 
-    setPreviewLoading(true);
-    setPreviewError(null);
-
-    void requestBoundPreview({
-      draft,
-      token,
-      generation: reqGen,
-      practiceMode: false,
-      signal: controller.signal,
-    })
-      .then((bound) => {
-        if (controller.signal.aborted) return;
-        if (reqGen !== session.generation) return;
-        if (bound) {
-          task.setBoundPreview(bound);
-        }
+    const timer = setTimeout(() => {
+      if (controller.signal.aborted) return;
+      setPreviewLoading(true);
+      setPreviewError(null);
+      void requestBoundPreview({
+        draft,
+        token,
+        generation: reqGen,
+        practiceMode: false,
+        signal: controller.signal,
       })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setPreviewError(formatApiError(err, language));
-      })
-      .finally(() => {
-        if (previewAbortRef.current === controller) {
-          previewAbortRef.current = null;
-        }
-        if (!controller.signal.aborted) {
-          setPreviewLoading(false);
-        }
-      });
+        .then((bound) => {
+          if (controller.signal.aborted) return;
+          if (reqGen !== session.generation) return;
+          if (bound) {
+            task.setBoundPreview(bound);
+          }
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          setPreviewError(formatApiError(err, language));
+        })
+        .finally(() => {
+          if (previewAbortRef.current === controller) {
+            previewAbortRef.current = null;
+          }
+          if (!controller.signal.aborted) {
+            setPreviewLoading(false);
+          }
+        });
+    }, 350);
 
     return () => {
+      clearTimeout(timer);
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -387,14 +390,20 @@ export function EntryEditor({
 
   async function handleReverseReceipt() {
     if (!receipt || !session.authToken) return;
-    const res = await reverseCommittedEntry({
-      receipt,
-      authToken: session.authToken,
-      language,
-    });
-    task.dispatch({ type: "MARK_RECEIPT_REVERSED", reversalTxnId: res.reversalTxnId });
-    task.setCaption(res.message);
-    void session.refreshCapitalFirewall();
+    try {
+      const res = await reverseCommittedEntry({
+        receipt,
+        authToken: session.authToken,
+        language,
+      });
+      task.dispatch({ type: "MARK_RECEIPT_REVERSED", reversalTxnId: res.reversalTxnId });
+      task.setCaption(res.message);
+      void session.refreshCapitalFirewall();
+    } catch (err) {
+      const msg = formatApiError(err, language);
+      setStatusMessage({ tone: "danger", text: msg });
+      task.setCaption(msg);
+    }
   }
 
   function handleStartNewEntry() {

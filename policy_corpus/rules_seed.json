@@ -46,6 +46,8 @@
         ]
       },
       "guardrail": "Applies STRICTLY to food businesses. No exemption below ₹1.5 crore. Never recommend FSSAI for tailoring, retail non-food, tuition, repair, or crafts.",
+      "guardrail_te": "ఇది ఆహార వ్యాపారాలకు మాత్రమే వర్తిస్తుంది. ₹1.5 కోట్ల లోపు కూడా నమోదు తప్పనిసరి.",
+      "guardrail_hi": "यह केवल खाने-पीने के काम पर लागू होता है। ₹1.5 करोड़ से कम कमाई पर भी पंजीकरण ज़रूरी है।",
       "fallback_rule_codes": []
     },
     {
@@ -73,17 +75,26 @@
           "darzi",
           "tailor",
           "cobbler",
+          "mochi",
           "carpenter",
           "potter",
           "basket_maker",
           "garland_maker",
           "barber",
+          "nai",
           "washerman",
+          "dhobi",
           "locksmith",
           "goldsmith",
           "blacksmith",
           "toy_maker",
-          "sculptor"
+          "sculptor",
+          "boat_maker",
+          "armourer",
+          "hammer_and_tool_kit_maker",
+          "mason",
+          "rajmistri",
+          "fishing_net_maker"
         ],
         "min_age_years": 18,
         "toolkit_incentive_inr": 15000,
@@ -91,7 +102,9 @@
         "credit_tranche_2_inr": 200000,
         "concessional_interest_cap_pct": 5
       },
-      "guardrail": "Applies only to eligible traditional unorganized trades (such as Darzi/Tailor, Basket/Garland/Pottery Crafts, Lock/Tool Repair). Registration via CSC; final verification rests with Gram Panchayat / ULB & bank.",
+      "guardrail": "Applies only to eligible traditional unorganized trades (all 18 notified trades). Registration via CSC; final verification rests with Gram Panchayat / ULB & bank.",
+      "guardrail_te": "18 సాంప్రదాయ వృత్తులకు మాత్రమే వర్తిస్తుంది. CSC ద్వారా నమోదు చేయండి; తుది నిర్ధారణ స్థానిక సంస్థ మరియు బ్యాంకు నిర్ణయం.",
+      "guardrail_hi": "यह केवल 18 पारंपरिक व्यवसायों के लिए है। CSC से पंजीकरण करें; अंतिम फैसला स्थानीय निकाय और बैंक का होगा।",
       "fallback_rule_codes": ["PMMY_MUDRA", "UDYAM_MICRO_2025"]
     },
     {
@@ -99,9 +112,9 @@
       "scheme_name": "PM Street Vendor's AtmaNirbhar Nidhi (PM SVANidhi)",
       "authority": "Ministry of Housing and Urban Affairs (MoHUA)",
       "document_id": "MoHUA-PMSVANidhi-Tranches-2025",
-      "clause": "Collateral-Free Working Capital Micro-Credit Tranches (₹10,000 / ₹20,000 / ₹50,000) & 7% Interest Subsidy",
+      "clause": "Restructured 2025 Collateral-Free Working Capital Tranches (₹15,000 / ₹25,000 / ₹50,000), ₹30,000 UPI-Linked RuPay Credit Card & 7% Interest Subsidy (Urban & Peri-Urban/Census Towns)",
       "source_url": "https://pmsvanidhi.mohua.gov.in/",
-      "jurisdiction": "IN-URBAN-ULB",
+      "jurisdiction": "IN-URBAN-PERIURBAN-ULB",
       "effective_from": "2020-06-01",
       "effective_to": null,
       "retrieved_at": "2026-04-15T00:00:00Z",
@@ -115,11 +128,15 @@
         "has_vending_certificate_or_lor"
       ],
       "conditions": {
-        "tranches_inr": [10000, 20000, 50000],
+        "tranches_inr": [15000, 25000, 50000],
+        "rupay_credit_card_limit_inr": 30000,
+        "coverage": "urban_and_periurban_census_towns",
         "interest_subsidy_pct": 7,
         "requires_ulb_lor_or_certificate": true
       },
-      "guardrail": "Requires urban street vending status and ULB Certificate of Vending or Letter of Recommendation (LoR); final loan disbursement rests strictly with lending institution.",
+      "guardrail": "Requires urban or peri-urban/census-town street vending status and ULB Certificate of Vending or Letter of Recommendation (LoR); final loan disbursement rests strictly with lending institution.",
+      "guardrail_te": "పట్టణ లేదా పరిసర ప్రాంత వీధి వ్యాపార స్థితి మరియు మునిసిపల్ వెండింగ్ కార్డు/LoR అవసరం. తుది రుణ మంజూరు బ్యాంకు నిర్ణయం.",
+      "guardrail_hi": "शहरी या आसपास के कस्बों के रेहड़ी-पटरी विक्रेताओं के लिए नगर निकाय का वेंडिंग प्रमाणपत्र या LoR ज़रूरी है। अंतिम ऋण मंजूरी बैंक देगा।",
       "fallback_rule_codes": ["PMMY_MUDRA"]
     },
     {
@@ -147,6 +164,8 @@
         "state_specific_rules_vary": true
       },
       "guardrail": "Triage guidance only — state labour rules vary by municipality and employee count. Verify with local CSC or state labour portal.",
+      "guardrail_te": "ఇది ప్రాథమిక సూచన మాత్రమే. రాష్ట్ర కార్మిక నియమాలు పట్టణాన్ని బట్టి మారవచ్చు; స్థానిక CSC వద్ద నిర్ధారించండి.",
+      "guardrail_hi": "यह केवल शुरुआती जानकारी है। राज्य के श्रम नियम शहर और कर्मचारियों की संख्या के अनुसार अलग होते हैं; स्थानीय CSC में जाँच करें।",
       "fallback_rule_codes": ["UDYAM_MICRO_2025"]
     },
     {
@@ -177,6 +196,8 @@
         "renewal_required": false
       },
       "guardrail": "Optional for micro-enterprise start, useful for MSME credit/schemes; does not replace sector licences or GST.",
+      "guardrail_te": "వ్యాపారం మొదలుపెట్టడానికి ఐచ్ఛికం; రుణాలు/పథకాలకు ఉపయోగపడుతుంది. ఇది ఇతర లైసెన్సులు లేదా GST కి ప్రత్యామ్నాయం కాదు.",
+      "guardrail_hi": "काम शुरू करने के लिए वैकल्पिक है, लेकिन ऋण व सरकारी योजनाओं में मदद करता है। यह अन्य लाइसेंस या GST का विकल्प नहीं है।",
       "fallback_rule_codes": []
     },
     {
@@ -184,9 +205,9 @@
       "scheme_name": "GST Registration & E-Commerce Triage",
       "authority": "Central Board of Indirect Taxes and Customs (CBIC)",
       "document_id": "CGST-Act-2017-Sec9-5-Sec24",
-      "clause": "CGST Act Aggregate Turnover Threshold (₹20L Services / ₹40L Exclusive Goods), Section 9(5) & Section 24",
+      "clause": "CGST Act Aggregate Turnover Threshold (State-aware: ₹20L Telangana/opt-out & services, ₹40L opted-in goods, ₹10L special category states), Section 9(5) Food Aggregators & Section 24",
       "source_url": "https://www.gst.gov.in/",
-      "jurisdiction": "IN-NATIONAL-GENERAL-STATES",
+      "jurisdiction": "IN-STATE-AWARE",
       "effective_from": "2022-01-01",
       "effective_to": null,
       "retrieved_at": "2026-04-15T00:00:00Z",
@@ -201,12 +222,17 @@
         "interstate_supply"
       ],
       "conditions": {
+        "default_state": "Telangana",
+        "opt_out_20l_states": ["telangana", "arunachal pradesh", "meghalaya", "puducherry", "sikkim", "uttarakhand"],
+        "special_category_10l_states": ["manipur", "mizoram", "nagaland", "tripura"],
         "general_state_service_threshold_inr": 2000000,
         "general_state_goods_threshold_inr": 4000000,
         "aggregator_sec_9_5_gst_percent": 5,
         "aggregator_sales_count_toward_threshold": true
       },
-      "guardrail": "Scope strictly as triage + CA/CSC referral—not a tax filing engine. Delivery apps pay 5% GST under Sec 9(5) for unregistered suppliers, but app sales still count toward the aggregate limit.",
+      "guardrail": "Scope strictly as triage + CA/CSC referral—not a tax filing engine. Telangana enforces ₹20 lakh for both goods and services (CBIC Notification 10/2019-CT); Sec 9(5) 5% applies to food delivery apps, not retail goods marketplaces.",
+      "guardrail_te": "ఇది ప్రాథమిక GST పరిశీలన మాత్రమే; పన్ను ఫైలింగ్ కోసం స్థానిక CA/CSC ను సంప్రదించండి. తెలంగాణలో సరుకులు & సేవలకు పరిమితి ₹20 లక్షలు.",
+      "guardrail_hi": "यह केवल शुरुआती GST जाँच है; टैक्स फाइलिंग के लिए स्थानीय CA/CSC से मिलें। तेलंगाना में वस्तु और सेवा दोनों की सीमा ₹20 लाख है।",
       "fallback_rule_codes": []
     },
     {
@@ -246,6 +272,8 @@
         ]
       },
       "guardrail": "Non-defaulter required; final sanction, margin, and interest terms remain strictly with the lender. Never promise loan approval.",
+      "guardrail_te": "గతంలో బకాయి ఎగవేత ఉండకూడదు. తుది రుణ మంజూరు మరియు వడ్డీ నిబంధనలు పూర్తిగా బ్యాంకు నిర్ణయం.",
+      "guardrail_hi": "पुराना कोई डिफ़ॉल्ट नहीं होना चाहिए। अंतिम मंजूरी और ब्याज की शर्तें पूरी तरह बैंक तय करेगा।",
       "fallback_rule_codes": []
     },
     {
@@ -273,6 +301,8 @@
         "pause_reason": "Fresh applications unavailable pending continuation approval after 2021-26 cycle."
       },
       "guardrail": "Block stale PMEGP recommendations and route to active PMMY or verified state options—proving versioned rules beat raw LLM RAG.",
+      "guardrail_te": "పాత PMEGP సిఫార్సులను ఆపివేసి, చురుకైన PMMY లేదా రాష్ట్ర ప్రభుత్వ పథకాలను చూడండి.",
+      "guardrail_hi": "रुकी हुई PMEGP के बजाय चालू PMMY या सत्यापित राज्य योजनाओं की जाँच करें।",
       "fallback_rule_codes": [
         "PMMY_MUDRA"
       ]
@@ -304,6 +334,8 @@
         "breach_reporting_hours": 72
       },
       "guardrail": "Label honestly as DPDP-aligned privacy controls—never claim legal certification from a modal.",
+      "guardrail_te": "ఇవి DPDP అనుగుణంగా ఉన్న గోప్యతా నియంత్రణలు; చట్టపరమైన సర్టిఫికేషన్ కాదు.",
+      "guardrail_hi": "ये DPDP के अनुरूप गोपनीयता नियंत्रण हैं; इन्हें कानूनी प्रमाणपत्र न मानें।",
       "fallback_rule_codes": []
     }
   ]

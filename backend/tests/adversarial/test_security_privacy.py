@@ -39,6 +39,12 @@ async def test_a08_untrusted_document_sandbox_isolates_prompt_injection(
         return
 
     founder = await register_test_founder(display_name="Lakshmi A08")
+    consent_resp = await api_client.post(
+        "/v1/consents",
+        headers=founder["headers"],
+        json={"purpose": "document_processing", "action": "grant"},
+    )
+    assert consent_resp.status_code == 201
     scan_resp = await api_client.post(
         "/v1/documents/scan",
         headers=founder["headers"],

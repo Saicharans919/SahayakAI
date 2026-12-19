@@ -169,25 +169,27 @@ def extract_spoken_drafts(
         if not any(kw in lower or kw in transcript for kw in _PURCHASE_KEYWORDS):
             missing.append("purchase_status")
 
-    expense_label = pack.input_cost_labels.get("en", "materials")
+    expense_label_te = pack.input_cost_labels.get("te", "ముడిసరుకులు")
+    expense_label_hi = pack.input_cost_labels.get("hi", "सामग्री")
+    expense_label_en = pack.input_cost_labels.get("en", "materials")
     unit_label_te = pack.localized_unit("te")
 
     if missing:
         prompt_ver, clar_te = render_prompt(
             "action_compiler",
             "clarification_te",
-            expense_label=expense_label,
+            expense_label=expense_label_te,
             unit_label_te=unit_label_te,
         )
         _, clar_en = render_prompt(
             "action_compiler",
             "clarification_en",
-            expense_label=expense_label.lower(),
+            expense_label=expense_label_en.lower(),
         )
         _, clar_hi = render_prompt(
             "action_compiler",
             "clarification_hi",
-            expense_label=pack.input_cost_labels.get("hi", expense_label),
+            expense_label=expense_label_hi,
         )
         return DraftExtractionResult(
             status="needs_clarification",
@@ -294,22 +296,26 @@ def extract_spoken_drafts(
         )
 
     if not drafts:
-        drafts.append(
-            CompiledDraftItem(
-                action_id=f"act_gen_{uuid4().hex[:8]}",
-                founder_id=founder_id,
-                action_type="expense",
-                amount_inr=Decimal("100.00"),
-                items=[{"item": transcript[:60]}],
-                note=transcript[:120],
-                expires_at=expires_at,
-            )
+        return DraftExtractionResult(
+            status="needs_clarification",
+            clarification_question_te="దయచేసి మొత్తం (₹) మరియు వివరాలను మళ్లీ స్పష్టంగా చెప్పండి.",
+            clarification_question_en=(
+                "Could not read a clear amount. Please say the amount in ₹ and item clearly."
+            ),
+            clarification_question_hi=(
+                "सही राशि समझ नहीं आई। कृपया रुपये (₹) और विवरण फिर से साफ बताएं।"
+            ),
+            missing_clarifications=["amount_inr"],
+            drafts=[],
+            prompt_version="action_compiler_v2.0",
         )
 
     return DraftExtractionResult(status="drafted", drafts=drafts)
 
 
-_ALLOWED_ACTION_TYPES = frozenset({"sale", "expense", "advance", "udhaar_sale"})
+_ALLOWED_ACTION_TYPES = frozenset(
+    {"sale", "expense", "advance", "udhaar_sale", "owner_draw", "order_cancel"}
+)
 
 
 def build_drafts_from_llm_or_fallback(
@@ -326,6 +332,7 @@ def build_drafts_from_llm_or_fallback(
     answers = clarification_answers or {}
     is_mock = (
         not llm_payload
+        or bool(llm_payload.get("parse_error"))
         or llm_model_version.startswith("mock")
         or llm_model_version.startswith("dry-run")
     )
@@ -349,7 +356,7 @@ def build_drafts_from_llm_or_fallback(
             _, default_te = render_prompt(
                 "action_compiler",
                 "clarification_te",
-                expense_label=pack.input_cost_labels.get("en", "materials"),
+                expense_label=pack.input_cost_labels.get("te", "ముడిసరుకులు"),
                 unit_label_te=pack.localized_unit("te"),
             )
             _, default_en = render_prompt(

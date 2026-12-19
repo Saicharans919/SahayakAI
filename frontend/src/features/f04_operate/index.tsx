@@ -9,7 +9,7 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   apiClient,
@@ -19,6 +19,7 @@ import {
   type ShoppingListResponse,
   type UdhaarEntryItem,
 } from "../../api/client";
+import { formatApiError } from "../../api/requestPolicy";
 import { useSession } from "../../app/SessionProvider";
 import { useTask } from "../../app/TaskProvider";
 import type { EntryKind } from "../../app/taskReducer";
@@ -81,7 +82,8 @@ export function F04OperateShell({
   const [compilerStage, setCompilerStage] = useState<
     "idle" | "clarify" | "drafted" | "rejected"
   >("idle");
-  const [voiceInput, setVoiceInput] = useState(domainPack.sample_voice_utterance);
+  const [voiceInput, setVoiceInput] = useState("");
+  const confirmedUnitsRef = useRef(domainPack.default_economics.daily_units || 10);
   const [clarificationText, setClarificationText] = useState("");
   const [audioUploadStatus, setAudioUploadStatus] = useState("");
 
@@ -143,8 +145,12 @@ export function F04OperateShell({
   const [dailyActions, setDailyActions] = useState<DailyActionItem[]>([]);
 
   useEffect(() => {
-    setVoiceInput(domainPack.sample_voice_utterance);
+    setVoiceInput("");
   }, [domainPack]);
+
+  useEffect(() => {
+    confirmedUnitsRef.current = confirmedUnits;
+  }, [confirmedUnits]);
 
   const refreshUdhaar = useCallback(async () => {
     if (!authToken || !udhaarEnabled) return;
@@ -173,7 +179,7 @@ export function F04OperateShell({
       try {
         const [invRows, shopRes] = await Promise.all([
           apiClient.listInventory(authToken),
-          apiClient.getShoppingList(authToken, overrideMeals ?? confirmedUnits),
+          apiClient.getShoppingList(authToken, overrideMeals ?? confirmedUnitsRef.current),
         ]);
         setStock(
           invRows.map((r) => ({
@@ -193,7 +199,7 @@ export function F04OperateShell({
         // Non-blocking
       }
     },
-    [authToken, confirmedUnits],
+    [authToken],
   );
 
   const refreshDailyActions = useCallback(async () => {
@@ -426,7 +432,7 @@ export function F04OperateShell({
         }),
       );
     } catch (err) {
-      setSyncFlushStatus(err instanceof Error ? err.message : t.entries.invalidPreviewError);
+      setSyncFlushStatus(formatApiError(err, language));
     }
   }
 
@@ -687,6 +693,11 @@ export function F04OperateShell({
           aria-label={t.flows.f04.compilerHeading}
           value={voiceInput}
           onChange={(e) => setVoiceInput(e.target.value)}
+          placeholder={pickLocalized(language, {
+            te: "ఉదా: 10 టిఫిన్లు ₹100, కూరగాయలు ₹600",
+            hi: "उदा: 10 टिफिन ₹100, सब्जी ₹600",
+            en: "e.g. 10 meals ₹100 paid, ₹600 vegetables bought",
+          })}
           className="min-h-[52px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-3 text-base font-medium text-ink"
         />
 
@@ -1204,6 +1215,7 @@ export function F04OperateShell({
                     {item.rank}.{" "}
                     {pickLocalized(language, {
                       te: item.title_te,
+                      hi: item.title_hi,
                       en: item.title_en,
                     })}
                   </div>

@@ -210,7 +210,7 @@ function AppShell({
         silentMode={session.silentMode}
         showBetaLanguages={showBetaLanguages}
         onSelectLanguage={(lang) => {
-          session.selectLanguage(lang, false);
+          session.selectLanguage(lang, true);
         }}
       />
     );

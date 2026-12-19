@@ -43,6 +43,7 @@ from app.schemas.domain import (
 )
 from app.services.compiler.plan_repair import (
     apply_plan_repair_in_tx,
+    build_plan_repair_tasks_hi,
     compute_stock_aware_shopping_list,
 )
 from app.services.domain_registry import get_domain_pack
@@ -710,6 +711,7 @@ async def generate_customer_message(
     pack = get_domain_pack(payload.business_category)
     unit_en = pack.unit_label
     unit_te = pack.localized_unit("te")
+    unit_hi = pack.localized_unit("hi")
     amt = quantize_inr(payload.amount_inr)
 
     if payload.message_type == "order_confirmed":
@@ -721,20 +723,41 @@ async def generate_customer_message(
             f"Namaskaram {payload.customer_name}! Your order of {payload.qty} {unit_en}(s) "
             f"(₹{amt}) is confirmed."
         )
+        hi = (
+            f"नमस्ते {payload.customer_name} जी! आपका {payload.qty} {unit_hi} का ऑर्डर "
+            f"(₹{amt}) पक्का हो गया है।"
+        )
     elif payload.message_type == "advance_receipt":
         te = (
             f"ధన్యవాదాలు {payload.customer_name} గారు! మీ ₹{amt} అడ్వాన్స్ అందింది. "
             f"సమయానికి మీ {unit_te} సిద్ధంగా ఉంటుంది."
         )
         en = f"Thank you {payload.customer_name}! Received ₹{amt} advance for your {unit_en}(s)."
+        hi = (
+            f"धन्यवाद {payload.customer_name} जी! आपका ₹{amt} एडवांस मिल गया है। "
+            f"समय पर आपका {unit_hi} तैयार मिलेगा।"
+        )
     else:
         te = (
             f"నమస్కారం {payload.customer_name} గారు! మీ {payload.qty} {unit_te} సిద్ధంగా ఉన్నాయి. "
             "దయచేసి తీసుకువెళ్లండి."
         )
         en = f"Namaskaram {payload.customer_name}! Your {payload.qty} {unit_en}(s) are ready."
+        hi = (
+            f"नमस्ते {payload.customer_name} जी! आपका {payload.qty} {unit_hi} तैयार है। "
+            "कृपया आकर ले जाएँ।"
+        )
 
-    return CustomerMessageResponse(message_te=te, message_en=en)
+    return CustomerMessageResponse(message_te=te, message_en=en, message_hi=hi)
+
+
+def _daily_action_hi_title(trigger_event: str | None, rank: int, category: str) -> str:
+    tasks = build_plan_repair_tasks_hi(
+        trigger_event or "default",
+        {"business_category": category},
+    )
+    idx = max(0, min(len(tasks) - 1, rank - 1))
+    return tasks[idx]
 
 
 @router.get(
@@ -748,6 +771,7 @@ async def get_daily_actions(
 ) -> list[DailyActionItem]:
     target = action_date or (date.today() + timedelta(days=1))
     async with founder_rls_transaction(founder_id) as session:
+        stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
         rows = (
             await session.execute(
                 select(DailyAction)
@@ -766,6 +790,7 @@ async def get_daily_actions(
                 rank=r.rank,
                 title_te=r.title_te,
                 title_en=r.title_en,
+                title_hi=_daily_action_hi_title(r.trigger_event, r.rank, stored_cat),
                 trigger_event=r.trigger_event,
                 status=r.status,  # type: ignore[arg-type]
             )
@@ -794,6 +819,7 @@ async def trigger_plan_repair(
             target_date=payload.target_date,
             context=ctx,
         )
+        hi_tasks = build_plan_repair_tasks_hi(payload.trigger_event, ctx)
         return [
             DailyActionItem(
                 id=a.id,
@@ -801,6 +827,7 @@ async def trigger_plan_repair(
                 rank=a.rank,
                 title_te=a.title_te,
                 title_en=a.title_en,
+                title_hi=hi_tasks[max(0, min(len(hi_tasks) - 1, a.rank - 1))],
                 trigger_event=a.trigger_event,
                 status=a.status,  # type: ignore[arg-type]
             )

@@ -1,6 +1,8 @@
 prompt_version: "business_pack_v2.0"
 templates:
   pitch_te: "నమస్కారం! నా పేరు {founder_name}. నేను {domain_name_te} ({offering_name}) వ్యాపారం నడుపుతున్నాను. మా కుటుంబ పొదుపులో ₹{reserve} రక్షించుకుని, వ్యాపారానికి ₹{biz_limit} పరిమితితో ముందుకెళ్తున్నాను. {compliance_summary_te} తనిఖీ చేసి, {pilot_count} పైలట్ పరీక్షలు మరియు నిజమైన లెక్కలతో వ్యాపారాన్ని పెంచుకోవాలనుకుంటున్నాను."
+  pitch_hi: "नमस्ते! मेरा नाम {founder_name} है। मैं {domain_name_hi} ({offering_name_hi}) का काम करती/करता हूँ। मैंने परिवार की बचत से ₹{reserve} सुरक्षित रखकर व्यापार के लिए ₹{biz_limit} की सीमा तय की है। {compliance_summary_hi} की जाँच करके, {pilot_count} छोटे ट्रायल और असली हिसाब के साथ व्यापार आगे बढ़ा रही/रहा हूँ।"
   pitch_en: "Hello, I am {founder_name}, running a {domain_name_en} ({offering_name}) micro-enterprise. I have protected Rs. {reserve} as household reserve out of Rs. {savings} savings, capping business risk at Rs. {biz_limit}. Compliance status: {compliance_summary_en}. Logged {competitor_count} local observations and {pilot_count} validation pilots."
   compliance_section_en: "{compliance_summary_en} | GST Triage: {gst_tier}. Note: PMEGP fresh applications are currently PAUSED pending continuation approval; active eligible schemes (such as PMMY MUDRA) are screened subject to lender discretion."
-  compliance_section_te: "{compliance_summary_te} | GST ట్రయేజ్: {gst_tier}. గమనిక: PMEGP ప్రస్తుతం PAUSED లో ఉంది; చురుకైన పథకాల అర్హత సంస్థల నిబంధనలకు లోబడి ఉంటుంది."
+  compliance_section_te: "{compliance_summary_te} | GST పరిశీలన: {gst_tier}. గమనిక: PMEGP ప్రస్తుతం నిలిపివేయబడింది; చురుకైన పథకాల అర్హత సంస్థల నిబంధనలకు లోబడి ఉంటుంది."
+  compliance_section_hi: "{compliance_summary_hi} | GST जाँच: {gst_tier}. ध्यान दें: PMEGP के नए आवेदन फिलहाल रुके हुए हैं; चालू योजनाओं (जैसे PMMY मुद्रा) की मंजूरी बैंक के फैसले पर निर्भर करती है।"

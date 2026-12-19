@@ -93,3 +93,12 @@ async def get_current_founder_id(
             detail="Authentication required.",
         )
     return decode_access_token(credentials.credentials)
+
+
+async def get_optional_founder_id(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+) -> UUID | None:
+    """Return authenticated founder UUID if Bearer header is present, else None (Guest Mode)."""
+    if credentials is None or not credentials.credentials:
+        return None
+    return decode_access_token(credentials.credentials)

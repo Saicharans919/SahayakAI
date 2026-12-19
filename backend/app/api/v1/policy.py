@@ -4,9 +4,8 @@ import time
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
-from app.core.database import get_session_factory
 from app.core.rate_limit import rate_limit_dependency
 from app.core.trace_store import record_pipeline_trace
 from app.schemas.domain import (
@@ -23,7 +22,7 @@ from app.services.policy.evaluator import evaluate_policy_rule, get_rules_for_ca
 from app.services.policy.loader import load_policy_corpus
 from app.services.policy.rag_explainer import (
     PostRulePolicyRAGExplainer,
-    retrieve_grounded_chunks,
+    get_static_rule_chunks,
 )
 
 router = APIRouter(prefix="/policy", tags=["policy"])
@@ -92,7 +91,9 @@ async def evaluate_rule(payload: PolicyEvaluateRequest) -> PolicyEvaluateRespons
 async def screen_all_schemes(
     payload: PolicyScreenAllRequest,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> PolicyScreenAllResponse:
+    _ = accept_language
     t0 = time.perf_counter()
     category = payload.business_category or str(payload.facts.get("business_category") or "food")
     pack = get_domain_pack(category)
@@ -115,17 +116,8 @@ async def screen_all_schemes(
             as_of=eval_date,
             business_category=pack.business_category,
         )
-        retrieved_chunks: list[str] = []
-        try:
-            async with get_session_factory()() as rag_session:
-                retrieved_chunks = await retrieve_grounded_chunks(
-                    rag_session,
-                    rule_code=code,
-                    query_text=f"{pack.business_category} {rule.scheme_name}",
-                )
-        except Exception:
-            # Offline/no-DB tests degrade cleanly to static document_id citation
-            retrieved_chunks = []
+        # Zero external embedding calls on routine turnover changes: use cached rule chunks
+        retrieved_chunks = get_static_rule_chunks(code)
         cited = await explainer.explain(evaluation, retrieved_chunks=retrieved_chunks)
         if code == "PMEGP_KVIC_STATUS" and evaluation.outcome == "stale_or_paused":
             pmegp_paused_alert = True
@@ -134,6 +126,7 @@ async def screen_all_schemes(
                 evaluation=evaluation,
                 cited_explanation_te=cited.explanation_te,
                 cited_explanation_en=cited.explanation_en,
+                cited_explanation_hi=cited.explanation_hi,
                 citations=cited.citations,
             )
         )

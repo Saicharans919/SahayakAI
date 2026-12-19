@@ -42,7 +42,10 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05) Interactive Flows", ()
     fireEvent.click(screen.getByTestId("compiler-reject-draft"));
     expect(screen.getByTestId("compiler-rejected-notice")).toBeInTheDocument();
 
-    // A19: save draft to IndexedDB offline queue & increment Pending Sync badge
+    // A19: enter a real amount, save draft to IndexedDB offline queue & increment Pending Sync badge
+    const headingText = screen.getByTestId("f04-compiler-heading").textContent ?? "";
+    const voiceInput = screen.getByLabelText(headingText);
+    fireEvent.change(voiceInput, { target: { value: "పాలు ₹150" } });
     fireEvent.click(screen.getByTestId("compiler-save-offline"));
     await waitFor(() => {
       expect(screen.getByTestId("offline-draft-saved-banner")).toBeInTheDocument();

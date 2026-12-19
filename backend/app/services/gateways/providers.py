@@ -7,19 +7,28 @@ Routing policy:
 - In `staging`/`production` (or `strict_credentials=True`), missing keys raise RuntimeError.
 """
 
+import asyncio
 import base64
+import hashlib
 import io
 import json
 import math
 import os
 import re
 import wave
+from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any
 
 import httpx
 
 from app.core.config import Settings
+from app.core.language import (
+    native_script_lock_instruction,
+    normalize_bcp47_lang,
+    normalize_short_lang,
+    sanitize_tts_text,
+)
 from app.services.docs.sandbox import wrap_untrusted_ocr_text
 from app.services.gateways.interfaces import (
     DetectedNumber,
@@ -52,7 +61,9 @@ def _extract_numbers(text: str) -> list[DetectedNumber]:
 
 
 def _parse_json_dict(raw_text: str, fallback_note: str) -> dict[str, Any]:
-    cleaned = raw_text.strip()
+    cleaned = (raw_text or "").strip()
+    if not cleaned:
+        return {"parse_error": True, "raw_text": "", "note": fallback_note}
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE).strip()
     try:
@@ -61,7 +72,7 @@ def _parse_json_dict(raw_text: str, fallback_note: str) -> dict[str, Any]:
             return parsed
     except Exception:
         pass
-    return {"raw_text": raw_text, "note": fallback_note}
+    return {"parse_error": True, "raw_text": raw_text, "note": fallback_note}
 
 
 def _normalize_768(vec: list[float]) -> list[float]:
@@ -116,6 +127,63 @@ def _should_dry_run(
     return not bool(key_val)
 
 
+_SHARED_HTTP_CLIENT: httpx.AsyncClient | None = None
+_EMBEDDING_CACHE: OrderedDict[tuple[str, str, str], list[float]] = OrderedDict()
+_EMBEDDING_CACHE_MAX = 256
+_RETRYABLE_STATUS_CODES = frozenset({429, 503})
+_MAX_HTTP_RETRIES = 2
+_MAX_RETRY_AFTER_SEC = 2.0
+
+
+def init_shared_http_client() -> httpx.AsyncClient:
+    """Create the shared app-lifespan pooled httpx.AsyncClient."""
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+        _SHARED_HTTP_CLIENT = httpx.AsyncClient(
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=20),
+            timeout=httpx.Timeout(25.0, connect=5.0),
+        )
+    return _SHARED_HTTP_CLIENT
+
+
+async def close_shared_http_client() -> None:
+    """Cleanly close the shared app-lifespan httpx.AsyncClient."""
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is not None and not _SHARED_HTTP_CLIENT.is_closed:
+        await _SHARED_HTTP_CLIENT.aclose()
+    _SHARED_HTTP_CLIENT = None
+
+
+def get_shared_http_client() -> httpx.AsyncClient:
+    """Return the active shared HTTP client, initializing lazily if needed."""
+    return init_shared_http_client()
+
+
+def clear_embedding_cache() -> None:
+    _EMBEDDING_CACHE.clear()
+
+
+def _parse_retry_after(resp: httpx.Response, attempt: int) -> float:
+    raw = resp.headers.get("Retry-After")
+    if raw:
+        try:
+            return min(_MAX_RETRY_AFTER_SEC, max(0.05, float(raw.strip())))
+        except ValueError:
+            pass
+    return min(_MAX_RETRY_AFTER_SEC, 0.4 * (2**attempt))
+
+
+def _gemini_fallback_model(model: str) -> str | None:
+    clean = (model or "").strip()
+    if clean == "gemini-3.8-flash":
+        return "gemini-3.5-flash-lite"
+    if clean == "gemini-3.8-flash-tts":
+        return "gemini-3.8-flash-lite-tts"
+    if clean == "gemini-transcribe-1":
+        return "gemini-3.5-flash-lite"
+    return None
+
+
 async def _post_json(
     client_override: httpx.AsyncClient | None,
     url: str,
@@ -125,20 +193,90 @@ async def _post_json(
     json_body: dict[str, Any] | None = None,
     data: dict[str, Any] | None = None,
     files: dict[str, Any] | None = None,
-    timeout: float = 30.0,
+    timeout: float = 25.0,
 ) -> dict[str, Any]:
-    if client_override is not None:
-        resp = await client_override.post(
-            url, headers=headers, params=params, json=json_body, data=data, files=files
-        )
-        resp.raise_for_status()
-        return dict(resp.json())
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(
-            url, headers=headers, params=params, json=json_body, data=data, files=files
-        )
-        resp.raise_for_status()
-        return dict(resp.json())
+    client = client_override if client_override is not None else get_shared_http_client()
+    last_exc: Exception | None = None
+    for attempt in range(_MAX_HTTP_RETRIES + 1):
+        try:
+            req_kwargs: dict[str, Any] = {
+                "headers": headers,
+                "params": params,
+                "json": json_body,
+                "data": data,
+                "files": files,
+            }
+            if client_override is None:
+                req_kwargs["timeout"] = timeout
+            resp = await client.post(url, **req_kwargs)
+            if resp.status_code in _RETRYABLE_STATUS_CODES and attempt < _MAX_HTTP_RETRIES:
+                await asyncio.sleep(_parse_retry_after(resp, attempt))
+                continue
+            resp.raise_for_status()
+            parsed = resp.json()
+            return dict(parsed) if isinstance(parsed, dict) else {}
+        except httpx.HTTPStatusError as exc:
+            last_exc = exc
+            if (
+                exc.response.status_code in _RETRYABLE_STATUS_CODES
+                and attempt < _MAX_HTTP_RETRIES
+            ):
+                await asyncio.sleep(_parse_retry_after(exc.response, attempt))
+                continue
+            raise
+        except (httpx.TimeoutException, httpx.ConnectError) as exc:
+            last_exc = exc
+            if attempt < _MAX_HTTP_RETRIES:
+                await asyncio.sleep(min(_MAX_RETRY_AFTER_SEC, 0.3 * (2**attempt)))
+                continue
+            raise
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError(f"POST request failed for {url}")
+
+
+async def _post_gemini_with_fallback(
+    client_override: httpx.AsyncClient | None,
+    model: str,
+    api_key: str,
+    json_body: dict[str, Any],
+    *,
+    expect_audio: bool = False,
+) -> tuple[dict[str, Any], str]:
+    """Call Gemini v1beta generateContent with 429/503 retry and automatic Flash->Lite fallback."""
+    candidates_models = [model]
+    fb = _gemini_fallback_model(model)
+    if fb and fb != model:
+        candidates_models.append(fb)
+
+    last_exc: Exception | None = None
+    last_payload: dict[str, Any] = {}
+    last_model = model
+    for idx, active_model in enumerate(candidates_models):
+        last_model = active_model
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{active_model}:generateContent"
+        try:
+            payload = await _post_json(
+                client_override,
+                url,
+                headers={"x-goog-api-key": api_key},
+                json_body=json_body,
+            )
+            last_payload = payload
+            has_content = (
+                bool(_safe_gemini_inline_audio(payload)[0])
+                if expect_audio
+                else bool(_safe_gemini_text(payload).strip())
+            )
+            if has_content or idx == len(candidates_models) - 1:
+                return payload, active_model
+        except (httpx.HTTPError, RuntimeError) as exc:
+            last_exc = exc
+            if idx == len(candidates_models) - 1:
+                raise
+    if last_exc is not None:
+        raise last_exc
+    return last_payload, last_model
 
 
 def _clean_mime(mime_type: str | None, default: str) -> str:
@@ -171,12 +309,38 @@ def _normalize_gemini_model(model_name: str, default: str) -> str:
 
 
 def _safe_gemini_text(payload: dict[str, Any]) -> str:
-    candidates = payload.get("candidates") or []
-    if candidates and isinstance(candidates[0], dict):
-        parts = candidates[0].get("content", {}).get("parts", [])
-        if parts and isinstance(parts[0], dict):
-            return str(parts[0].get("text") or "")
+    candidates = payload.get("candidates")
+    if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict):
+        content = candidates[0].get("content")
+        if isinstance(content, dict):
+            parts = content.get("parts")
+            if isinstance(parts, list) and parts and isinstance(parts[0], dict):
+                return str(parts[0].get("text") or "")
     return ""
+
+
+def _safe_gemini_inline_audio(payload: dict[str, Any]) -> tuple[str, str]:
+    candidates = payload.get("candidates")
+    if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict):
+        content = candidates[0].get("content")
+        if isinstance(content, dict):
+            parts = content.get("parts")
+            if isinstance(parts, list) and parts and isinstance(parts[0], dict):
+                inline = parts[0].get("inlineData")
+                if isinstance(inline, dict):
+                    return str(inline.get("data") or ""), str(
+                        inline.get("mimeType") or "audio/wav"
+                    )
+    return "", "audio/wav"
+
+
+def _safe_choice_content(payload: dict[str, Any]) -> str:
+    choices = payload.get("choices")
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        msg = choices[0].get("message")
+        if isinstance(msg, dict):
+            return str(msg.get("content") or "{}")
+    return "{}"
 
 
 class ConfiguredSpeechAdapter:
@@ -269,6 +433,10 @@ class ConfiguredSpeechAdapter:
 
         if self.provider_name in ("gemini", "gemini_audio"):
             model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
+            effective_hint = normalize_bcp47_lang(
+                None if language_hint == "unknown" else language_hint, default="te-IN"
+            )
+            script_rule = native_script_lock_instruction(effective_hint)
             b64 = base64.b64encode(audio_bytes).decode("ascii")
             clean_audio_mime = _clean_mime(mime_type, "audio/wav")
             body = {
@@ -277,10 +445,10 @@ class ConfiguredSpeechAdapter:
                         "parts": [
                             {
                                 "text": (
-                                    "Transcribe this Indian micro-business voice note verbatim, "
-                                    "preserving mixed Indic+English numbers and currency amounts. "
-                                    "Output only the transcript text. "
-                                    f"Language hint: {language_hint}"
+                                    "Transcribe this Indian micro-business voice note verbatim. "
+                                    f"Locked language: {effective_hint}. {script_rule} "
+                                    "Preserve spoken amounts as standard digits (0-9) and ₹. "
+                                    "Output only the transcript text."
                                 )
                             },
                             {"inlineData": {"mimeType": clean_audio_mime, "data": b64}},
@@ -288,15 +456,10 @@ class ConfiguredSpeechAdapter:
                     }
                 ]
             }
-            payload = await _post_json(
-                self._http_client,
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": api_key},
-                json_body=body,
+            payload, _used_model = await _post_gemini_with_fallback(
+                self._http_client, model, api_key, body
             )
-            return _safe_gemini_text(payload).strip(), (
-                "te-IN" if language_hint == "unknown" else language_hint
-            )
+            return _safe_gemini_text(payload).strip(), effective_hint
 
         if self.provider_name == "whisper":
             model = "whisper-1" if "whisper" in self.model_name else self.model_name
@@ -398,32 +561,54 @@ class ConfiguredTTSAdapter:
 
         if self.provider_name in ("gemini", "gemini_tts"):
             model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash-lite-tts")
-            spoken_prompt = (
-                f"Speak slowly and clearly in {language_code}: {text}"
-                if slow_mode
-                else text
-            )
-            payload = await _post_json(
-                self._http_client,
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": key_val},
-                json_body={
-                    "contents": [{"parts": [{"text": spoken_prompt}]}],
-                    "generationConfig": {
-                        "responseModalities": ["AUDIO"],
-                        "speechConfig": {
-                            "voiceConfig": {
-                                "prebuiltVoiceConfig": {"voiceName": "Kore"},
-                            }
-                        },
+            norm_lang = normalize_bcp47_lang(language_code, default="te-IN")
+            pure_text = sanitize_tts_text(text, norm_lang)
+            gen_config: dict[str, Any] = {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {"voiceName": "Kore"},
                     },
+                    "languageCode": norm_lang,
                 },
-            )
-            candidates = payload.get("candidates") or [{}]
-            parts = candidates[0].get("content", {}).get("parts", [{}])
-            inline = parts[0].get("inlineData", {})
-            raw_b64 = str(inline.get("data", ""))
-            raw_mime = str(inline.get("mimeType") or "audio/wav")
+            }
+            # Put delivery/pace instructions strictly in metadata, NEVER inline in spoken text.
+            speech_body: dict[str, Any] = {
+                "contents": [{"parts": [{"text": pure_text}]}],
+                "generationConfig": gen_config,
+            }
+            if slow_mode:
+                speech_body["speech_metadata"] = {
+                    "speakingRate": 0.84,
+                    "languageCode": norm_lang,
+                    "style": "clear_calm",
+                }
+            try:
+                payload, used_model = await _post_gemini_with_fallback(
+                    self._http_client, model, key_val, speech_body, expect_audio=True
+                )
+            except httpx.HTTPStatusError as exc:
+                # Some v1beta TTS revisions reject optional speech_metadata/languageCode fields with 400.
+                if exc.response.status_code == 400 and (
+                    "speech_metadata" in speech_body or "languageCode" in gen_config.get("speechConfig", {})
+                ):
+                    clean_body = {
+                        "contents": [{"parts": [{"text": pure_text}]}],
+                        "generationConfig": {
+                            "responseModalities": ["AUDIO"],
+                            "speechConfig": {
+                                "voiceConfig": {
+                                    "prebuiltVoiceConfig": {"voiceName": "Kore"},
+                                }
+                            },
+                        },
+                    }
+                    payload, used_model = await _post_gemini_with_fallback(
+                        self._http_client, model, key_val, clean_body, expect_audio=True
+                    )
+                else:
+                    raise
+            raw_b64, raw_mime = _safe_gemini_inline_audio(payload)
             out_mime = _clean_mime(raw_mime, "audio/wav")
             out_b64 = raw_b64
             if raw_b64 and ("pcm" in raw_mime.lower() or "l16" in raw_mime.lower()):
@@ -437,10 +622,11 @@ class ConfiguredTTSAdapter:
             return TTSSynthesisResult(
                 audio_base64=out_b64,
                 mime_type=out_mime,
-                language_code=language_code,
-                char_count=len(text),
-                provider=f"gemini_tts:{model}",
+                language_code=norm_lang,
+                char_count=len(pure_text),
+                provider=f"gemini_tts:{used_model}",
                 slow_mode=slow_mode,
+                fallback_to_browser=not bool(out_b64),
             )
 
         if self.provider_name == "bhashini":
@@ -495,6 +681,7 @@ class ConfiguredModelGateway:
         system_prompt: str,
         user_input: str,
         prompt_version: str = "v1",
+        response_schema: dict[str, Any] | None = None,
     ) -> LLMExtractionResponse:
         if _should_dry_run(
             self.provider_name,
@@ -509,6 +696,7 @@ class ConfiguredModelGateway:
                 system_prompt=system_prompt,
                 user_input=user_input,
                 prompt_version=prompt_version,
+                response_schema=response_schema,
             )
 
         if self.provider_name == "ollama":
@@ -542,14 +730,17 @@ class ConfiguredModelGateway:
 
         if self.provider_name == "gemini":
             model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
-            payload = await _post_json(
+            gen_config: dict[str, Any] = {"responseMimeType": "application/json"}
+            if response_schema:
+                gen_config["responseSchema"] = response_schema
+            payload, used_model = await _post_gemini_with_fallback(
                 self._http_client,
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": key_val},
-                json_body={
+                model,
+                key_val,
+                {
                     "systemInstruction": {"parts": [{"text": system_prompt}]},
                     "contents": [{"role": "user", "parts": [{"text": user_input}]}],
-                    "generationConfig": {"responseMimeType": "application/json"},
+                    "generationConfig": gen_config,
                 },
             )
             content = _safe_gemini_text(payload)
@@ -557,7 +748,7 @@ class ConfiguredModelGateway:
             return LLMExtractionResponse(
                 schema_name=schema_name,
                 structured_payload=_parse_json_dict(content, "gemini_json"),
-                model_version=f"gemini:{model}",
+                model_version=f"gemini:{used_model}",
                 prompt_version=prompt_version,
                 input_tokens=int(usage.get("promptTokenCount", 0) or 0),
                 output_tokens=int(usage.get("candidatesTokenCount", 0) or 0),
@@ -578,8 +769,7 @@ class ConfiguredModelGateway:
                     ],
                 },
             )
-            choices = payload.get("choices") or [{}]
-            content = str(choices[0].get("message", {}).get("content", "{}"))
+            content = _safe_choice_content(payload)
             usage = payload.get("usage", {})
             return LLMExtractionResponse(
                 schema_name=schema_name,
@@ -605,8 +795,7 @@ class ConfiguredModelGateway:
                     ],
                 },
             )
-            choices = payload.get("choices") or [{}]
-            content = str(choices[0].get("message", {}).get("content", "{}"))
+            content = _safe_choice_content(payload)
             usage = payload.get("usage", {})
             return LLMExtractionResponse(
                 schema_name=schema_name,
@@ -618,6 +807,139 @@ class ConfiguredModelGateway:
             )
 
         raise ValueError(f"Unsupported LLM provider: {self.provider_name}")
+
+    async def generate_multimodal_voice_turn(
+        self,
+        *,
+        audio_bytes: bytes,
+        mime_type: str,
+        language_code: str,
+        business_category: str = "food",
+        active_screen: str | None = None,
+        field_schema: dict[str, Any] | None = None,
+        prompt_version: str = "voice_turn_v1",
+    ) -> LLMExtractionResponse:
+        """Execute a SINGLE multimodal Gemini audio->structured-JSON voice turn."""
+        if _should_dry_run(
+            self.provider_name,
+            self.settings,
+            strict_credentials=self.strict_credentials,
+            has_custom_client=self._http_client is not None,
+        ) or self.provider_name != "gemini":
+            return LLMExtractionResponse(
+                schema_name="VoiceTurn",
+                structured_payload={"dry_run": True},
+                model_version=f"dry-run:{self.provider_name}:{self.model_name}",
+                prompt_version=prompt_version,
+            )
+
+        key_val, key_env = _credential_for(self.provider_name, self.settings)
+        _require_credential(self.provider_name, key_val, key_env)
+        model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
+        lang_short = normalize_short_lang(language_code, default="te")
+        norm_bcp47 = normalize_bcp47_lang(lang_short)
+        script_rule = native_script_lock_instruction(lang_short)
+        clean_audio_mime = _clean_mime(mime_type, "audio/webm")
+        schema_str = json.dumps(field_schema or {}, ensure_ascii=False)
+        voice_turn_schema: dict[str, Any] = {
+            "type": "OBJECT",
+            "properties": {
+                "transcript": {"type": "STRING"},
+                "intent": {"type": "STRING"},
+                "status": {
+                    "type": "STRING",
+                    "enum": ["ready", "needs_clarification", "cancel"],
+                },
+                "drafts": {
+                    "type": "ARRAY",
+                    "items": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action_type": {
+                                "type": "STRING",
+                                "enum": [
+                                    "sale",
+                                    "expense",
+                                    "advance",
+                                    "udhaar_sale",
+                                    "owner_draw",
+                                    "order_cancel",
+                                ],
+                            },
+                            "amount_inr": {"type": "STRING"},
+                            "note": {"type": "STRING"},
+                        },
+                        "required": ["action_type", "amount_inr"],
+                    },
+                },
+                "field_updates_json": {"type": "STRING"},
+                "clarification_text": {"type": "STRING", "nullable": True},
+                "spoken_confirmation": {"type": "STRING"},
+            },
+            "required": [
+                "transcript",
+                "intent",
+                "status",
+                "drafts",
+                "spoken_confirmation",
+            ],
+        }
+        prompt = (
+            "Listen to this Indian micro-business voice note and respond in ONE JSON object.\n"
+            f"Locked language: {norm_bcp47}. {script_rule}\n"
+            f"Business category: {business_category}. Active screen: {active_screen or 'home'}.\n"
+            f"Editable screen fields (JSON): {schema_str}\n"
+            "Rules:\n"
+            "- If user says cancel/stop/don't save (e.g. 'मत लिखो', 'వద్దు', 'cancel'), "
+            "set status='cancel', intent='cancel', drafts=[].\n"
+            "- NEVER invent or default an amount like ₹100.00. If no clear amount is spoken, "
+            "set status='needs_clarification', drafts=[], and ask briefly in target language.\n"
+            "- Preserve valid action types including 'owner_draw' and 'udhaar_sale'.\n"
+            "- Put any screen field key/value edits as a JSON object string in field_updates_json.\n"
+            "- Keep spoken_confirmation short, friendly, and 100% pure target script."
+        )
+        b64 = base64.b64encode(audio_bytes).decode("ascii")
+        payload, used_model = await _post_gemini_with_fallback(
+            self._http_client,
+            model,
+            key_val,
+            {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {"text": prompt},
+                            {"inlineData": {"mimeType": clean_audio_mime, "data": b64}},
+                        ],
+                    }
+                ],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "responseSchema": voice_turn_schema,
+                },
+            },
+        )
+        parsed = _parse_json_dict(_safe_gemini_text(payload), "gemini_voice_turn")
+        raw_updates = parsed.get("field_updates_json")
+        if isinstance(raw_updates, str) and raw_updates.strip():
+            try:
+                parsed_updates = json.loads(raw_updates)
+                parsed["field_updates"] = (
+                    parsed_updates if isinstance(parsed_updates, dict) else {}
+                )
+            except Exception:
+                parsed["field_updates"] = {}
+        elif not isinstance(parsed.get("field_updates"), dict):
+            parsed["field_updates"] = {}
+        usage = payload.get("usageMetadata", {})
+        return LLMExtractionResponse(
+            schema_name="VoiceTurn",
+            structured_payload=parsed,
+            model_version=f"gemini:{used_model}",
+            prompt_version=prompt_version,
+            input_tokens=int(usage.get("promptTokenCount", 0) or 0),
+            output_tokens=int(usage.get("candidatesTokenCount", 0) or 0),
+        )
 
 
 class ConfiguredVisionAdapter:
@@ -645,7 +967,9 @@ class ConfiguredVisionAdapter:
         redacted_text_or_caption: str,
         image_bytes: bytes | None = None,
         mime_type: str | None = None,
+        language_code: str = "te",
     ) -> UntrustedDocumentExtraction:
+        lang_short = normalize_short_lang(language_code, default="te")
         if _should_dry_run(
             self.provider_name,
             self.settings,
@@ -659,6 +983,7 @@ class ConfiguredVisionAdapter:
                 redacted_text_or_caption=redacted_text_or_caption,
                 image_bytes=image_bytes,
                 mime_type=mime_type,
+                language_code=lang_short,
             )
 
         key_val, key_env = _credential_for(self.provider_name, self.settings)
@@ -666,20 +991,42 @@ class ConfiguredVisionAdapter:
             _require_credential(self.provider_name, key_val, key_env)
 
         wrapped = wrap_untrusted_ocr_text(redacted_text_or_caption)
+        script_rule = native_script_lock_instruction(lang_short)
         sandbox_prompt = (
             f"{wrapped.system_instruction}\n\n"
             f"Document type: {doc_type}.\n"
-            "Return strict JSON only with keys: "
-            '{"vendor_name": string|null, "detected_amounts_inr": [string], '
-            '"line_items": [{"item": string, "amount_inr": string}], '
-            '"key_issues": [string], '
-            '"plain_telugu_summary": string, '
-            '"plain_hindi_summary": string, '
-            '"plain_english_summary": string}. '
+            f"Active summary language: {normalize_bcp47_lang(lang_short)}. {script_rule}\n"
+            "Write `plain_summary` and `retry_hint` ONLY in the active summary language "
+            "(do NOT waste output generating multiple languages).\n"
+            "If the photo is blurry, dark, cropped, or unreadable, set is_legible=false "
+            "and put a short photo retake tip in retry_hint.\n"
             "Never include bank account numbers, IFSC, Aadhaar, PAN, or phone numbers.\n\n"
             f"{wrapped.user_payload}"
         )
+        ocr_schema: dict[str, Any] = {
+            "type": "OBJECT",
+            "properties": {
+                "vendor_name": {"type": "STRING", "nullable": True},
+                "detected_amounts_inr": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "line_items": {
+                    "type": "ARRAY",
+                    "items": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "item": {"type": "STRING"},
+                            "amount_inr": {"type": "STRING"},
+                        },
+                    },
+                },
+                "key_issues": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "is_legible": {"type": "BOOLEAN"},
+                "retry_hint": {"type": "STRING", "nullable": True},
+                "plain_summary": {"type": "STRING"},
+            },
+            "required": ["is_legible", "plain_summary", "detected_amounts_inr"],
+        }
 
+        used_provider = f"{self.provider_name}:{self.model_name}"
         # A08 invariant: never send `tools` or `function_declarations` to VLM endpoints.
         if self.provider_name == "gemini":
             model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
@@ -693,15 +1040,19 @@ class ConfiguredVisionAdapter:
                         }
                     }
                 )
-            payload = await _post_json(
+            payload, used_model = await _post_gemini_with_fallback(
                 self._http_client,
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": key_val},
-                json_body={
+                model,
+                key_val,
+                {
                     "contents": [{"role": "user", "parts": parts}],
-                    "generationConfig": {"responseMimeType": "application/json"},
+                    "generationConfig": {
+                        "responseMimeType": "application/json",
+                        "responseSchema": ocr_schema,
+                    },
                 },
             )
+            used_provider = f"gemini:{used_model}"
             parsed = _parse_json_dict(_safe_gemini_text(payload), "gemini_vlm")
         elif self.provider_name == "sarvam_vision":
             payload = await _post_json(
@@ -714,8 +1065,7 @@ class ConfiguredVisionAdapter:
                     "messages": [{"role": "user", "content": sandbox_prompt}],
                 },
             )
-            raw = str((payload.get("choices") or [{}])[0].get("message", {}).get("content", "{}"))
-            parsed = _parse_json_dict(raw, "sarvam_vlm")
+            parsed = _parse_json_dict(_safe_choice_content(payload), "sarvam_vlm")
         elif self.provider_name == "openai":
             model = "gpt-4o-mini" if self.model_name == "openai" else self.model_name
             payload = await _post_json(
@@ -728,21 +1078,61 @@ class ConfiguredVisionAdapter:
                     "messages": [{"role": "user", "content": sandbox_prompt}],
                 },
             )
-            raw = str((payload.get("choices") or [{}])[0].get("message", {}).get("content", "{}"))
-            parsed = _parse_json_dict(raw, "openai_vlm")
+            parsed = _parse_json_dict(_safe_choice_content(payload), "openai_vlm")
         else:
             raise ValueError(f"Unsupported VLM provider: {self.provider_name}")
 
-        summary_te = str(
-            parsed.get("plain_telugu_summary")
-            or "పత్రం చదవబడింది. వివరాలను సరిచూసుకోండి."
+        parse_failed = bool(parsed.get("parse_error"))
+        default_summaries = {
+            "te": "పత్రం చదవబడింది. వివరాలను సరిచూసుకోండి.",
+            "hi": "कागज़ पढ़ लिया गया है। कृपया विवरण जाँच लें।",
+            "en": "Document read. Please check the extracted details carefully.",
+        }
+        default_retry = {
+            "te": "ఫోటో స్పష్టంగా లేదు. మంచి వెలుతురులో మళ్లీ ఫోటో తీయండి.",
+            "hi": "फ़ोटो साफ़ नहीं है। अच्छी रोशनी में दोबारा फ़ोटो लें।",
+            "en": "Photo looks blurry or dark. Please retake it in clear light.",
+        }
+        active_summary = str(
+            parsed.get("plain_summary")
+            or parsed.get(
+                {
+                    "te": "plain_telugu_summary",
+                    "hi": "plain_hindi_summary",
+                    "en": "plain_english_summary",
+                }.get(lang_short, "plain_english_summary")
+            )
+            or ("" if parse_failed else default_summaries.get(lang_short, default_summaries["en"]))
         )
+        is_legible = False if parse_failed else bool(parsed.get("is_legible", True))
+        retry_hint = (
+            str(parsed.get("retry_hint"))
+            if parsed.get("retry_hint")
+            else (
+                default_retry.get(lang_short, default_retry["en"])
+                if not is_legible
+                else None
+            )
+        )
+        extracted_fields = {"sandbox_enforced": True, "language_code": lang_short, **parsed}
+        if active_summary:
+            if lang_short == "te":
+                extracted_fields.setdefault("plain_telugu_summary", active_summary)
+            elif lang_short == "hi":
+                extracted_fields.setdefault("plain_hindi_summary", active_summary)
+            else:
+                extracted_fields.setdefault("plain_english_summary", active_summary)
+
         return UntrustedDocumentExtraction(
             doc_type=doc_type,
-            extracted_fields={"sandbox_enforced": True, **parsed},
-            plain_telugu_summary=summary_te,
+            extracted_fields=extracted_fields,
+            plain_telugu_summary=str(
+                extracted_fields.get("plain_telugu_summary") or ""
+            ),
             tool_calls_attempted=0,
-            provider=f"{self.provider_name}:{self.model_name}",
+            provider=used_provider,
+            is_legible=is_legible,
+            retry_hint=retry_hint,
         )
 
 
@@ -796,6 +1186,20 @@ class ConfiguredEmbeddingAdapter:
             model = (
                 self.model_name if "embedding" in self.model_name else "gemini-embedding-001"
             )
+            cache_key = (
+                "gemini",
+                model,
+                hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            )
+            cached = _EMBEDDING_CACHE.get(cache_key)
+            if cached is not None:
+                _EMBEDDING_CACHE.move_to_end(cache_key)
+                return EmbeddingResult(
+                    vector=list(cached),
+                    dimensions=768,
+                    provider="gemini",
+                    model_name=model,
+                )
             payload = await _post_json(
                 self._http_client,
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
@@ -808,6 +1212,9 @@ class ConfiguredEmbeddingAdapter:
             )
             values = list(payload.get("embedding", {}).get("values") or [])
             vec = _normalize_768(values)
+            _EMBEDDING_CACHE[cache_key] = list(vec)
+            while len(_EMBEDDING_CACHE) > _EMBEDDING_CACHE_MAX:
+                _EMBEDDING_CACHE.popitem(last=False)
             return EmbeddingResult(
                 vector=vec,
                 dimensions=768,

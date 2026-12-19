@@ -337,6 +337,11 @@ async def test_b1_b2_b3_b4_b5_live_db_upgrades(
     ).json()
     assert tb["explanation_hi"]
 
+    await api_client.post(
+        "/v1/consents",
+        headers=headers_a,
+        json={"purpose": "document_processing", "action": "grant"},
+    )
     doc = (
         await api_client.post(
             "/v1/documents/scan",

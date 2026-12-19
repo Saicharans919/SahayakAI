@@ -28,6 +28,7 @@ class TTSSynthesisResult(BaseModel):
     char_count: int
     provider: str
     slow_mode: bool = False
+    fallback_to_browser: bool = False
 
 
 class LLMExtractionResponse(BaseModel):
@@ -45,6 +46,8 @@ class UntrustedDocumentExtraction(BaseModel):
     plain_telugu_summary: str
     tool_calls_attempted: int = 0
     provider: str
+    is_legible: bool = True
+    retry_hint: str | None = None
 
 
 class EmbeddingResult(BaseModel):
@@ -88,6 +91,7 @@ class ModelGateway(Protocol):
         system_prompt: str,
         user_input: str,
         prompt_version: str = "v1",
+        response_schema: dict[str, Any] | None = None,
     ) -> LLMExtractionResponse: ...
 
 
@@ -101,6 +105,7 @@ class VisionAdapter(Protocol):
         redacted_text_or_caption: str,
         image_bytes: bytes | None = None,
         mime_type: str | None = None,
+        language_code: str = "te",
     ) -> UntrustedDocumentExtraction: ...
 
 

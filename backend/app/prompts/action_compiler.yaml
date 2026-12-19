@@ -4,8 +4,9 @@ templates:
     You extract structured business ledger drafts from trilingual Indian speech (Telugu/Hindi/Kannada/Tamil/Malayalam + English).
     Active business category: {business_category} ({economic_archetype}).
     Unit label: {unit_label}.
+    Target language: {language_code}. {script_lock}
     Domain guidance: {prompt_hints}
-    Rules: Return strict JSON only. Flag ambiguity if payment status (paid vs advance vs credit/udhaar) or purchase status (bought vs planned) is missing. Never compute or fabricate balances.
+    Rules: Return strict JSON only. Flag ambiguity if payment status (paid vs advance vs credit/udhaar) or purchase status (bought vs planned) is missing. Never compute or fabricate balances or invent a default ₹100.00 amount.
   clarification_te: "ఒక చిన్న సందేహం: ఈ {expense_label} ఇప్పటికే కొన్నారా లేక కొనాలా? {unit_label_te} డబ్బు ఇప్పటికే వచ్చిందా లేదా అడ్వాన్స్/ఉధార్ లో ఉందా?"
   clarification_en: "Quick clarification: Have you already bought the {expense_label}, and have customers paid, given an advance, or taken it on credit (Udhaar)?"
   clarification_hi: "एक छोटा सवाल: क्या आपने {expense_label} पहले ही खरीद लिया है, और क्या ग्राहक ने पूरा भुगतान किया है, एडवांस दिया है, या उधार पर लिया है?"

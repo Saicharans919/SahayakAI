@@ -3,12 +3,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 from sqlalchemy import desc, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
 from app.core.database import founder_rls_transaction, get_session_factory
 from app.core.exceptions import SahayakError
+from app.core.language import resolve_request_language
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
 from app.models.founder import Consent
@@ -76,6 +77,10 @@ async def _require_active_sharing_consent(
                 "సమాచారం పంచుకోవడానికి మీ అనుమతి అవసరం (లేదా రద్దు చేయబడింది). "
                 "అనుమతి ఇచ్చిన తర్వాతే రిఫరల్ పంపబడుతుంది."
             ),
+            message_hi=(
+                "जानकारी साझा करने के लिए आपकी अनुमति ज़रूरी है (या बंद की गई है)। "
+                "अनुमति देने के बाद ही रेफ़रल भेजा जाएगा।"
+            ),
             status_code=status.HTTP_403_FORBIDDEN,
         )
     return latest
@@ -102,6 +107,40 @@ async def list_support_resources(
     return [_resource_to_schema(r) for r in rows]
 
 
+def _build_localized_referral_questions(pack) -> tuple[list[str], list[str], list[str]]:  # type: ignore[no-untyped-def]
+    first_te = (
+        "నా ఇంటి ఆహార వ్యాపారానికి FSSAI ప్రాథమిక నమోదుకు ఏ పత్రాలు కావాలి?"
+        if pack.requires_fssai
+        else f"నా {pack.localized_name('te')} వ్యాపారానికి ({pack.compliance_rule_ids[0]}) ఏ పత్రాలు కావాలి?"
+    )
+    first_hi = (
+        "मेरे घर के खाने के काम के लिए FSSAI बुनियादी पंजीकरण में कौन से कागज़ चाहिए?"
+        if pack.requires_fssai
+        else f"मेरे {pack.localized_name('hi')} काम के लिए ({pack.compliance_rule_ids[0]}) कौन से कागज़ चाहिए?"
+    )
+    first_en = (
+        "Which documents are needed for FSSAI Basic Registration for my home food business?"
+        if pack.requires_fssai
+        else f"Which documents are needed for {pack.localized_name('en')} ({pack.compliance_rule_ids[0]})?"
+    )
+    q_te = [
+        first_te,
+        "PMMY శిశు లోన్ (₹50,000 లోపు) దరఖాస్తు ప్రక్రియ మరియు వడ్డీ నిబంధనలు ఏమిటి?",
+        "మా జిల్లాలో మహిళా స్వయం సహాయక సంఘం (SHG) లేదా DIC సహాయం ఎలా పొందాలి?",
+    ]
+    q_hi = [
+        first_hi,
+        "PMMY शिशु ऋण (₹50,000 तक) के आवेदन की प्रक्रिया और ब्याज की शर्तें क्या हैं?",
+        "हमारे जिले में महिला स्वयं सहायता समूह (SHG) या DIC से मदद कैसे लें?",
+    ]
+    q_en = [
+        first_en,
+        "What is the process and interest terms for a PMMY Shishu loan (up to ₹50,000)?",
+        "How can I get local SHG or DIC assistance in my district?",
+    ]
+    return q_te, q_hi, q_en
+
+
 @router.post(
     "/referrals",
     status_code=status.HTTP_201_CREATED,
@@ -111,7 +150,9 @@ async def list_support_resources(
 async def create_referral(
     payload: ReferralCreateRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> ReferralResponse:
+    lang_short = resolve_request_language(payload.language_code, accept_language, default="te")
     async with founder_rls_transaction(founder_id) as session:
         active_consent = await _require_active_sharing_consent(session, founder_id)
 
@@ -128,6 +169,7 @@ async def create_referral(
                 code="SUPPORT_RESOURCE_NOT_FOUND",
                 message_en="Primary verified support resource not found.",
                 message_te="స్థానిక సహాయ కేంద్రం కనుగొనబడలేదు.",
+                message_hi="स्थानीय सहायता केंद्र नहीं मिला।",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
@@ -157,19 +199,9 @@ async def create_referral(
 
         stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
         pack = get_domain_pack(stored_cat)
-        first_question = (
-            "నా ఇంటి ఆహార వ్యాపారానికి FSSAI ప్రాథమిక నమోదుకు ఏ పత్రాలు కావాలి?"
-            if pack.requires_fssai
-            else (
-                f"నా {pack.localized_name('te')} వ్యాపారానికి "
-                f"({pack.compliance_rule_ids[0]}) ఏ పత్రాలు కావాలి?"
-            )
-        )
-        questions = payload.questions_te or [
-            first_question,
-            "PMMY శిశు లోన్ (₹50,000 లోపు) దరఖాస్తు ప్రక్రియ మరియు వడ్డీ నిబంధనలు ఏమిటి?",
-            "మా జిల్లాలో మహిళా స్వయం సహాయక సంఘం (SHG) లేదా DIC సహాయం ఎలా పొందాలి?",
-        ]
+        q_te, q_hi, q_en = _build_localized_referral_questions(pack)
+        q_localized = q_hi if lang_short == "hi" else (q_en if lang_short == "en" else q_te)
+        questions = payload.questions_te or q_localized
 
         ref = Referral(
             founder_id=founder_id,
@@ -205,6 +237,9 @@ async def create_referral(
             status=ref.status,  # type: ignore[arg-type]
             summary_payload=ref.summary_payload,
             questions_te=ref.questions_te,
+            questions_hi=q_hi,
+            questions_en=q_en,
+            questions_localized=questions,
             outcome_notes=ref.outcome_notes,
             fallback_surfaced=False,
         )
@@ -277,6 +312,7 @@ async def transition_referral(
                 code="REFERRAL_NOT_FOUND",
                 message_en="Referral record not found.",
                 message_te="రిఫరల్ రికార్డు కనుగొనబడలేదు.",
+                message_hi="रेफ़रल रिकॉर्ड नहीं मिला।",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
@@ -290,6 +326,7 @@ async def transition_referral(
                     f"to '{payload.target_status}'."
                 ),
                 message_te="రిఫరల్ దశను వెనక్కి మార్చలేము.",
+                message_hi="रेफ़रल चरण को पीछे नहीं किया जा सकता।",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 

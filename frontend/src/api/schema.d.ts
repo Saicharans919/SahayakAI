@@ -302,8 +302,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Synthesize regional TTS playback via active Arena adapter (Sarvam/Gemini/BHASHINI) */
+        /** Synthesize regional TTS playback with LRU cache & browser fallback on 429/error */
         post: operations["synthesize_tts_playback_v1_compiler_tts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/compiler/voice-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Single-hop multimodal voice turn (audio -> transcript, intent, drafts, field_updates) */
+        post: operations["handle_voice_turn_v1_compiler_voice_turn_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1413,6 +1430,25 @@ export interface components {
              */
             token_type: "bearer";
         };
+        /** Body_handle_voice_turn_v1_compiler_voice_turn_post */
+        Body_handle_voice_turn_v1_compiler_voice_turn_post: {
+            /** Active Screen */
+            active_screen?: string | null;
+            /** Business Category */
+            business_category?: string | null;
+            /** Field Schema */
+            field_schema?: string | null;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Language Code
+             * @default te
+             */
+            language_code: string;
+        };
         /** Body_transcribe_uploaded_audio_v1_compiler_transcribe_audio_post */
         Body_transcribe_uploaded_audio_v1_compiler_transcribe_audio_post: {
             /**
@@ -1440,6 +1476,8 @@ export interface components {
              * Format: binary
              */
             file: string;
+            /** Language Code */
+            language_code?: string | null;
         };
         /** BootstrapConfigResponse */
         BootstrapConfigResponse: {
@@ -1488,6 +1526,11 @@ export interface components {
             min_observed_price_inr?: string | null;
             /** Note En */
             note_en: string;
+            /**
+             * Note Hi
+             * @default
+             */
+            note_hi: string;
             /** Note Te */
             note_te: string;
             /** Observation Count */
@@ -1560,6 +1603,11 @@ export interface components {
             english_pitch_summary: string;
             /** Founder Name */
             founder_name: string;
+            /**
+             * Hindi Spoken Pitch
+             * @default
+             */
+            hindi_spoken_pitch: string;
             /** Pdf Base64 */
             pdf_base64: string;
             /** Sections */
@@ -1568,6 +1616,11 @@ export interface components {
             }[];
             /** Shared Phone Warning En */
             shared_phone_warning_en: string;
+            /**
+             * Shared Phone Warning Hi
+             * @default
+             */
+            shared_phone_warning_hi: string;
             /** Shared Phone Warning Te */
             shared_phone_warning_te: string;
             /** Telugu Spoken Pitch */
@@ -1788,6 +1841,11 @@ export interface components {
             acknowledged: boolean;
             /** Alert En */
             alert_en: string;
+            /**
+             * Alert Hi
+             * @default
+             */
+            alert_hi: string;
             /** Alert Te */
             alert_te: string;
             /**
@@ -1888,6 +1946,11 @@ export interface components {
         CustomerMessageResponse: {
             /** Message En */
             message_en: string;
+            /**
+             * Message Hi
+             * @default
+             */
+            message_hi: string;
             /** Message Te */
             message_te: string;
         };
@@ -1912,6 +1975,11 @@ export interface components {
             status: "pending" | "done" | "replaced";
             /** Title En */
             title_en: string;
+            /**
+             * Title Hi
+             * @default
+             */
+            title_hi: string;
             /** Title Te */
             title_te: string;
             /** Trigger Event */
@@ -1964,6 +2032,8 @@ export interface components {
              * @enum {string}
              */
             doc_type: "supplier_bill" | "application_form" | "bank_rejection_letter";
+            /** Language Code */
+            language_code?: ("te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN") | null;
             /** Ocr Text */
             ocr_text: string;
         };
@@ -1987,6 +2057,11 @@ export interface components {
              * @default 0
              */
             injection_directives_ignored: number;
+            /**
+             * Is Legible
+             * @default true
+             */
+            is_legible: boolean;
             /** Plain English Summary */
             plain_english_summary: string;
             /** Plain Hindi Summary */
@@ -1999,6 +2074,8 @@ export interface components {
             redaction_counts: {
                 [key: string]: number;
             };
+            /** Retry Hint */
+            retry_hint?: string | null;
             /**
              * Tool Calls Attempted
              * @default 0
@@ -2210,6 +2287,11 @@ export interface components {
         HomeFoodOptionItem: {
             /** Compliance Note En */
             compliance_note_en: string;
+            /**
+             * Compliance Note Hi
+             * @default
+             */
+            compliance_note_hi: string;
             /** Compliance Note Te */
             compliance_note_te: string;
             /** Daily Hours Required */
@@ -2224,6 +2306,11 @@ export interface components {
             suggested_price_inr: string;
             /** Title En */
             title_en: string;
+            /**
+             * Title Hi
+             * @default
+             */
+            title_hi: string;
             /** Title Te */
             title_te: string;
         };
@@ -2634,6 +2721,11 @@ export interface components {
             spend_recommendation: "do_not_spend_more" | "run_small_test" | "proceed_within_limit";
             /** Summary En */
             summary_en: string;
+            /**
+             * Summary Hi
+             * @default
+             */
+            summary_hi: string;
             /** Summary Te */
             summary_te: string;
             /** Total Unique Responses */
@@ -2769,6 +2861,16 @@ export interface components {
             fallback_rule_codes?: string[];
             /** Guardrail */
             guardrail: string;
+            /**
+             * Guardrail Hi
+             * @default
+             */
+            guardrail_hi: string;
+            /**
+             * Guardrail Te
+             * @default
+             */
+            guardrail_te: string;
             /** Matched Tier */
             matched_tier?: string | null;
             /** Missing Facts */
@@ -2780,6 +2882,11 @@ export interface components {
             outcome: "applicable" | "not_applicable" | "missing_facts" | "stale_or_paused";
             /** Reason En */
             reason_en: string;
+            /**
+             * Reason Hi
+             * @default
+             */
+            reason_hi: string;
             /** Reason Te */
             reason_te: string;
             /** Retrieved At */
@@ -2835,6 +2942,8 @@ export interface components {
             facts?: {
                 [key: string]: unknown;
             };
+            /** Language Code */
+            language_code?: ("te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN") | null;
         };
         /** PolicyScreenAllResponse */
         PolicyScreenAllResponse: {
@@ -2859,6 +2968,11 @@ export interface components {
             citations: string[];
             /** Cited Explanation En */
             cited_explanation_en: string;
+            /**
+             * Cited Explanation Hi
+             * @default
+             */
+            cited_explanation_hi: string;
             /** Cited Explanation Te */
             cited_explanation_te: string;
             evaluation: components["schemas"]["PolicyEvaluationResult"];
@@ -2899,6 +3013,8 @@ export interface components {
         ReferralCreateRequest: {
             /** Fallback Resource Id */
             fallback_resource_id?: string | null;
+            /** Language Code */
+            language_code?: ("te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN") | null;
             /** Questions Te */
             questions_te?: string[];
             /**
@@ -2928,6 +3044,12 @@ export interface components {
             id: string;
             /** Outcome Notes */
             outcome_notes?: string | null;
+            /** Questions En */
+            questions_en?: string[];
+            /** Questions Hi */
+            questions_hi?: string[];
+            /** Questions Localized */
+            questions_localized?: string[];
             /** Questions Te */
             questions_te: string[];
             resource: components["schemas"]["SupportResourceResponse"];
@@ -3115,6 +3237,11 @@ export interface components {
             audio_base64: string;
             /** Char Count */
             char_count: number;
+            /**
+             * Fallback To Browser
+             * @default false
+             */
+            fallback_to_browser: boolean;
             /** Language Code */
             language_code: string;
             /**
@@ -3342,6 +3469,50 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VoiceTurnResponse */
+        VoiceTurnResponse: {
+            /** Clarification Text */
+            clarification_text?: string | null;
+            /** Drafts */
+            drafts?: {
+                [key: string]: unknown;
+            }[];
+            /** Field Updates */
+            field_updates?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Intent
+             * @default unknown
+             */
+            intent: string;
+            /**
+             * Language Code
+             * @default te-IN
+             */
+            language_code: string;
+            /**
+             * Provider
+             * @default mock
+             */
+            provider: string;
+            /**
+             * Spoken Confirmation
+             * @default
+             */
+            spoken_confirmation: string;
+            /**
+             * Status
+             * @default needs_clarification
+             * @enum {string}
+             */
+            status: "ready" | "needs_clarification" | "cancel";
+            /**
+             * Transcript
+             * @default
+             */
+            transcript: string;
+        };
         /** WhatIfRequest */
         WhatIfRequest: {
             /** Business Category */
@@ -3393,6 +3564,8 @@ export interface components {
              * @default false
              */
             ingredients_already_purchased: boolean;
+            /** Language Code */
+            language_code?: ("te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN") | null;
             /** Offering Name */
             offering_name?: string | null;
             /**
@@ -3858,6 +4031,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "Accept-Language"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;
@@ -4026,6 +4200,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "Accept-Language"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;
@@ -4064,6 +4239,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "Accept-Language"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;
@@ -4102,6 +4278,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "Accept-Language"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;
@@ -4123,6 +4300,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TTSSynthesizeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handle_voice_turn_v1_compiler_voice_turn_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+                "X-ASR-Model"?: string | null;
+                "X-LLM-Model"?: string | null;
+                "X-TTS-Model"?: string | null;
+                "X-VLM-Model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_handle_voice_turn_v1_compiler_voice_turn_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceTurnResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4179,7 +4395,9 @@ export interface operations {
     create_referral_v1_connect_referrals_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -4596,6 +4814,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "Accept-Language"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;
@@ -4634,6 +4853,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "Accept-Language"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;
@@ -5539,6 +5759,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "Accept-Language"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;

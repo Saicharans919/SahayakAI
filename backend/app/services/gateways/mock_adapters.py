@@ -2,8 +2,10 @@
 
 import base64
 import hashlib
+import io
 import math
 import re
+import wave
 
 from app.prompts.loader import render_prompt
 from app.services.docs.sandbox import wrap_untrusted_ocr_text
@@ -58,6 +60,17 @@ class MockSpeechAdapter:
         )
 
 
+def _build_silent_wav(sample_rate: int = 16000, samples: int = 480) -> bytes:
+    """Return a valid minimal RIFF/WAVE silent clip (never a corrupt 12-byte stub)."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(b"\x00\x00" * samples)
+    return buf.getvalue()
+
+
 class MockTTSAdapter:
     provider_name = "mock"
 
@@ -71,7 +84,7 @@ class MockTTSAdapter:
         language_code: str = "te-IN",
         slow_mode: bool = False,
     ) -> TTSSynthesisResult:
-        stub_audio = base64.b64encode(b"RIFF\x24\x00\x00\x00WAVEfmt ").decode("ascii")
+        stub_audio = base64.b64encode(_build_silent_wav()).decode("ascii")
         return TTSSynthesisResult(
             audio_base64=stub_audio,
             mime_type="audio/wav",
@@ -79,6 +92,7 @@ class MockTTSAdapter:
             char_count=len(text),
             provider=self.provider_name,
             slow_mode=slow_mode,
+            fallback_to_browser=True,
         )
 
 
@@ -95,8 +109,9 @@ class MockModelGateway:
         system_prompt: str,
         user_input: str,
         prompt_version: str = "v1",
+        response_schema: dict | None = None,
     ) -> LLMExtractionResponse:
-        _ = system_prompt
+        _ = (system_prompt, response_schema)
         return LLMExtractionResponse(
             schema_name=schema_name,
             structured_payload={
@@ -127,8 +142,9 @@ class MockVisionAdapter:
         redacted_text_or_caption: str,
         image_bytes: bytes | None = None,
         mime_type: str | None = None,
+        language_code: str = "te",
     ) -> UntrustedDocumentExtraction:
-        _ = (image_bytes, mime_type)
+        _ = (image_bytes, mime_type, language_code)
         wrapped = wrap_untrusted_ocr_text(redacted_text_or_caption)
         _, mock_summary = render_prompt("document_sandbox", "mock_summary_te")
         return UntrustedDocumentExtraction(
@@ -140,6 +156,8 @@ class MockVisionAdapter:
             plain_telugu_summary=mock_summary,
             tool_calls_attempted=0,
             provider=self.provider_name,
+            is_legible=True,
+            retry_hint=None,
         )
 
 

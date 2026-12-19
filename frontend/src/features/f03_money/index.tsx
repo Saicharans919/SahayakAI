@@ -16,7 +16,7 @@ import {
   type WhatIfResponse,
 } from "../../api/client";
 import { ListenPill } from "../../components/ListenPill";
-import type { Language, TranslationBundle } from "../../i18n";
+import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
 import { interpolate, pickLocalized } from "../../i18n/localize";
 
 interface F03MoneyProps {
@@ -157,6 +157,7 @@ export function F03MoneyShell({
             owner_draw_inr: String(ownerDrawInr),
             proposed_monthly_emi_inr: "0",
             recoverable_ingredient_value_inr: "0",
+            language_code: toBcp47Language(language) as "te-IN",
           },
           authToken,
           ctrl.signal,

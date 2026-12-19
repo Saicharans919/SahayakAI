@@ -22,6 +22,7 @@ export type TranscribeRequest = components["schemas"]["TranscribeRequest"];
 export type TranscribeResponse = components["schemas"]["TranscribeResponse"];
 export type TTSSynthesizeRequest = components["schemas"]["TTSSynthesizeRequest"];
 export type TTSSynthesizeResponse = components["schemas"]["TTSSynthesizeResponse"];
+export type VoiceTurnResponse = components["schemas"]["VoiceTurnResponse"];
 export type ActionDraftRequest = components["schemas"]["ActionDraftRequest"];
 export type ActionDraftResponse = components["schemas"]["ActionDraftResponse"];
 export type ActionPreviewRequest = components["schemas"]["ActionPreviewRequest"];
@@ -118,13 +119,21 @@ export class ApiError extends Error {
   status: number;
   code: string;
   messageTe?: string;
+  messageHi?: string;
 
-  constructor(message: string, status: number, code = "API_ERROR", messageTe?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code = "API_ERROR",
+    messageTe?: string,
+    messageHi?: string,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.messageTe = messageTe;
+    this.messageHi = messageHi;
   }
 }
 
@@ -184,17 +193,74 @@ export function clearActiveArenaHeaders(): void {
   }
 }
 
+const SHORT_TO_ACCEPT_LANG: Record<string, string> = {
+  te: "te-IN",
+  hi: "hi-IN",
+  en: "en-IN",
+  kn: "kn-IN",
+  ta: "ta-IN",
+  ml: "ml-IN",
+};
+
+function getActiveAcceptLanguage(): string {
+  try {
+    const raw =
+      (typeof window !== "undefined" ? window.localStorage.getItem("sahayak_lang") : null) ||
+      (typeof document !== "undefined" ? document.documentElement.lang : null) ||
+      "te";
+    const short = raw.split("-")[0]?.toLowerCase() || "te";
+    return SHORT_TO_ACCEPT_LANG[short] ?? "te-IN";
+  } catch {
+    return "te-IN";
+  }
+}
+
+function createRequestSignal(
+  externalSignal: AbortSignal | undefined | null,
+  timeoutMs: number,
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    const err =
+      typeof DOMException !== "undefined"
+        ? new DOMException("Request timed out", "TimeoutError")
+        : Object.assign(new Error("Request timed out"), { name: "TimeoutError" });
+    controller.abort(err);
+  }, timeoutMs);
+
+  const onExternalAbort = () => {
+    controller.abort(externalSignal?.reason);
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timer);
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+    },
+  };
+}
+
 async function requestJson<T>(
   path: string,
   init?: RequestInit,
   token?: string,
   signal?: AbortSignal,
+  timeoutMs = 15_000,
 ): Promise<T> {
   // M1: NEVER send default X-*-Model: mock headers on normal founder requests.
   // Only attach overrides explicitly saved from /qa Inspector.
   const arenaOverrides = getStoredArenaOverrides();
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
   const headers: Record<string, string> = {
+    "Accept-Language": getActiveAcceptLanguage(),
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(arenaOverrides?.asrModel ? { "X-ASR-Model": arenaOverrides.asrModel } : {}),
     ...(arenaOverrides?.llmModel ? { "X-LLM-Model": arenaOverrides.llmModel } : {}),
@@ -206,25 +272,33 @@ async function requestJson<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    signal: signal ?? init?.signal,
-    headers,
-  });
+  const combined = createRequestSignal(signal ?? init?.signal, timeoutMs);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      signal: combined.signal,
+      headers,
+    });
+  } finally {
+    combined.cleanup();
+  }
 
   if (!response.ok) {
     let code = "API_ERROR";
     let msg = `API ${path} failed with HTTP ${response.status}`;
     let msgTe: string | undefined;
+    let msgHi: string | undefined;
     try {
       const errBody = (await response.json()) as {
-        error?: { code?: string; message_en?: string; message_te?: string };
+        error?: { code?: string; message_en?: string; message_te?: string; message_hi?: string };
         detail?: string | Array<{ msg?: string }>;
       };
       if (errBody.error) {
         code = errBody.error.code ?? code;
         msg = errBody.error.message_en ?? msg;
         msgTe = errBody.error.message_te;
+        msgHi = errBody.error.message_hi;
       } else if (typeof errBody.detail === "string") {
         msg = errBody.detail;
       } else if (Array.isArray(errBody.detail) && errBody.detail[0]?.msg) {
@@ -233,7 +307,7 @@ async function requestJson<T>(
     } catch {
       // Non-JSON error body
     }
-    throw new ApiError(msg, response.status, code, msgTe);
+    throw new ApiError(msg, response.status, code, msgTe, msgHi);
   }
   return (await response.json()) as T;
 }
@@ -384,7 +458,12 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  transcribeAudioFile: (file: File | Blob, languageHint = "unknown", signal?: AbortSignal) => {
+  transcribeAudioFile: (
+    file: File | Blob,
+    languageHint = "unknown",
+    signal?: AbortSignal,
+    token?: string,
+  ) => {
     const form = new FormData();
     form.append("file", file, file instanceof File ? file.name : "recording.webm");
     form.append("language_hint", languageHint);
@@ -394,10 +473,19 @@ export const apiClient = {
         method: "POST",
         body: form,
       },
-      undefined,
+      token,
       signal,
+      30_000,
     );
   },
+  voiceTurn: (form: FormData, token?: string, signal?: AbortSignal) =>
+    requestJson<VoiceTurnResponse>(
+      "/v1/compiler/voice-turn",
+      { method: "POST", body: form },
+      token,
+      signal,
+      30_000,
+    ),
   synthesizeTts: (body: TTSSynthesizeRequest, signal?: AbortSignal) =>
     requestJson<TTSSynthesizeResponse>(
       "/v1/compiler/tts",
@@ -519,26 +607,45 @@ export const apiClient = {
     requestJson<PolicyRuleSummary[]>(
       `/v1/policy/rules${businessCategory ? `?business_category=${encodeURIComponent(businessCategory)}` : ""}`,
     ),
-  screenAllSchemes: (body: PolicyScreenAllRequest) =>
-    requestJson<PolicyScreenAllResponse>("/v1/policy/screen-all", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  scanDocument: (body: DocumentScanRequest, token: string) =>
+  screenAllSchemes: (body: PolicyScreenAllRequest, signal?: AbortSignal) =>
+    requestJson<PolicyScreenAllResponse>(
+      "/v1/policy/screen-all",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+      undefined,
+      signal,
+    ),
+  scanDocument: (body: DocumentScanRequest, token: string, signal?: AbortSignal) =>
     requestJson<DocumentScanResponse>(
       "/v1/documents/scan",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
+      30_000,
     ),
-  uploadDocumentFile: (file: File, docType: string, businessCategory: string, token: string) => {
+  uploadDocumentFile: (
+    file: File,
+    docType: string,
+    businessCategory: string,
+    token: string,
+    languageCode?: string,
+    signal?: AbortSignal,
+  ) => {
     const form = new FormData();
     form.append("file", file);
     form.append("doc_type", docType);
     form.append("business_category", businessCategory);
+    if (languageCode) {
+      form.append("language_code", languageCode);
+    }
     return requestJson<DocumentScanResponse>(
       "/v1/documents/upload",
       { method: "POST", body: form },
       token,
+      signal,
+      30_000,
     );
   },
   listDocuments: (token: string) =>
@@ -558,13 +665,22 @@ export const apiClient = {
   generateBusinessPack: (token: string) =>
     requestJson<BusinessPackResponse>("/v1/documents/business-pack", { method: "POST" }, token),
   downloadBusinessPackPdf: async (token: string): Promise<Blob> => {
-    const resp = await fetch(`${API_BASE_URL}/v1/documents/business-pack/pdf`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!resp.ok) {
-      throw new ApiError(`PDF download failed (${resp.status})`, resp.status);
+    const combined = createRequestSignal(undefined, 20_000);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/v1/documents/business-pack/pdf`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Accept-Language": getActiveAcceptLanguage(),
+        },
+        signal: combined.signal,
+      });
+      if (!resp.ok) {
+        throw new ApiError(`PDF download failed (${resp.status})`, resp.status);
+      }
+      return await resp.blob();
+    } finally {
+      combined.cleanup();
     }
-    return await resp.blob();
   },
   listSupportResources: () => requestJson<SupportResourceResponse[]>("/v1/connect/resources"),
   listReferrals: (token: string) =>

@@ -16,6 +16,7 @@ class BusinessPackSection(BaseModel):
     heading: str
     body_en: str
     body_te: str
+    body_hi: str = ""
 
 
 class BusinessPackManifest(BaseModel):
@@ -23,12 +24,17 @@ class BusinessPackManifest(BaseModel):
     business_category: str = "food"
     watermark: str = DRAFT_WATERMARK
     telugu_spoken_pitch: str
+    hindi_spoken_pitch: str = ""
     english_pitch_summary: str
     sections: list[BusinessPackSection] = Field(default_factory=list)
     includes_shared_phone_warning: bool = True
     shared_phone_warning_te: str = (
         "షేర్డ్ ఫోన్ హెచ్చరిక: ఈ PDF ని డౌన్‌లోడ్ చేసిన తర్వాత ఇతరులతో ఫోన్ పంచుకునే ముందు "
         "ఫైల్‌ను సురక్షితంగా తొలగించండి."
+    )
+    shared_phone_warning_hi: str = (
+        "साझा फ़ोन चेतावनी: यह PDF डाउनलोड करने के बाद किसी और को फ़ोन देने से पहले "
+        "फ़ाइल को सुरक्षित रूप से हटा दें।"
     )
     shared_phone_warning_en: str = (
         "Shared-phone warning: Remove downloaded PDF copies before handing a shared phone "
@@ -132,10 +138,12 @@ def build_single_source_business_pack(
     latest_scenario_outputs: dict[str, Any] | None,
     business_category: str = "food",
     offering_name: str | None = None,
+    render_pdf: bool = True,
 ) -> tuple[BusinessPackManifest, str]:
-    """Assemble Business Pack strictly from confirmed founder records + base64 Draft DPR PDF."""
+    """Assemble Business Pack strictly from confirmed founder records + optional Draft DPR PDF."""
     pack = get_domain_pack(business_category)
     resolved_offering = offering_name or pack.localized_offering("en")
+    resolved_offering_hi = offering_name or pack.localized_offering("hi")
 
     fw = confirmed_facts.get("capital_firewall") or {}
     savings = str(fw.get("total_savings_inr", "Not confirmed yet"))
@@ -147,6 +155,7 @@ def build_single_source_business_pack(
         primary_tier = str(compliance.get("fssai_tier", "Pending FSSAI pre-activity check"))
         compliance_summary_en = f"FSSAI: {primary_tier}"
         compliance_summary_te = f"FSSAI నిబంధనలు ({primary_tier})"
+        compliance_summary_hi = f"FSSAI नियम ({primary_tier})"
     else:
         primary_tier = str(
             compliance.get("primary_rule_tier")
@@ -154,6 +163,7 @@ def build_single_source_business_pack(
         )
         compliance_summary_en = f"Compliance Triage: {primary_tier}"
         compliance_summary_te = f"వ్యాపార నిబంధనలు ({primary_tier})"
+        compliance_summary_hi = f"व्यापार नियम ({primary_tier})"
 
     gst_tier = str(compliance.get("gst_tier", "Pending GST triage"))
 
@@ -177,6 +187,17 @@ def build_single_source_business_pack(
         reserve=reserve,
         biz_limit=biz_limit,
         compliance_summary_te=compliance_summary_te,
+        pilot_count=pilot_count,
+    )
+    _, pitch_hi = render_prompt(
+        "business_pack",
+        "pitch_hi",
+        founder_name=founder_name,
+        domain_name_hi=pack.localized_name("hi"),
+        offering_name_hi=resolved_offering_hi,
+        reserve=reserve,
+        biz_limit=biz_limit,
+        compliance_summary_hi=compliance_summary_hi,
         pilot_count=pilot_count,
     )
     _, pitch_en = render_prompt(
@@ -204,6 +225,12 @@ def build_single_source_business_pack(
         compliance_summary_te=compliance_summary_te,
         gst_tier=gst_tier,
     )
+    _, comp_sec_hi = render_prompt(
+        "business_pack",
+        "compliance_section_hi",
+        compliance_summary_hi=compliance_summary_hi,
+        gst_tier=gst_tier,
+    )
 
     sections = [
         BusinessPackSection(
@@ -216,11 +243,16 @@ def build_single_source_business_pack(
                 f"మొత్తం పొదుపు: ₹{savings} | ఇంటి రక్షణ: ₹{reserve} | "
                 f"వ్యాపార పరిమితి: ₹{biz_limit}."
             ),
+            body_hi=(
+                f"कुल बचत: ₹{savings} | सुरक्षित घरेलू बचत: ₹{reserve} | "
+                f"व्यापार सीमा: ₹{biz_limit}।"
+            ),
         ),
         BusinessPackSection(
             heading="Pre-Activity Compliance & Scheme Triage",
             body_en=comp_sec_en,
             body_te=comp_sec_te,
+            body_hi=comp_sec_hi,
         ),
         BusinessPackSection(
             heading="Deterministic Unit Economics & Validation Proof",
@@ -236,6 +268,11 @@ def build_single_source_business_pack(
                 f"స్థానిక పోటీ విశ్లేషణలు: {competitor_count} | 7-రోజుల పైలట్లు: {pilot_count} | "
                 f"తాజా రోజువారీ లాభం: ₹{profit_str} | +20% ఖర్చు పెరుగుదల తర్వాత లాభం: ₹{shock_str}."
             ),
+            body_hi=(
+                f"व्यापार मॉडल: {pack.localized_unit('hi')} | "
+                f"स्थानीय बाज़ार जानकारी: {competitor_count} | 7-दिन के ट्रायल: {pilot_count} | "
+                f"ताज़ा रोज़ाना मुनाफ़ा: ₹{profit_str} | +20% लागत बढ़ने पर मुनाफ़ा: ₹{shock_str}।"
+            ),
         ),
     ]
 
@@ -244,8 +281,11 @@ def build_single_source_business_pack(
         business_category=pack.business_category,
         watermark=DRAFT_WATERMARK,
         telugu_spoken_pitch=pitch_te,
+        hindi_spoken_pitch=pitch_hi,
         english_pitch_summary=pitch_en,
         sections=sections,
     )
+    if not render_pdf:
+        return manifest, ""
     pdf_bytes = render_draft_business_pack_pdf(manifest)
     return manifest, base64.b64encode(pdf_bytes).decode("ascii")

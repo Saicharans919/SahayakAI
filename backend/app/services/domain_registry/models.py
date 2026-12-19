@@ -43,6 +43,7 @@ class StarterOptionTemplate(BaseModel):
     min_price_inr: Decimal
     compliance_note_en: str
     compliance_note_te: str
+    compliance_note_hi: str = ""
 
 
 class DefaultEconomics(BaseModel):

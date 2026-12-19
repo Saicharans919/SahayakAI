@@ -45,6 +45,7 @@ describe("AudioHelper, TTS Blob URL revocation & privacy masking", () => {
       char_count: 5,
       provider: "gemini",
       slow_mode: true,
+      fallback_to_browser: false,
     });
     const origAudio = globalThis.Audio;
     const holder: { endedCb: (() => void) | null } = { endedCb: null };

@@ -54,6 +54,7 @@ async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
             code="INVALID_PHONE",
             message_en=str(exc),
             message_te="దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ ఇవ్వండి.",
+            message_hi="कृपया सही 10 अंकों का फ़ोन नंबर दर्ज करें।",
             status_code=status.HTTP_400_BAD_REQUEST,
         ) from exc
 
@@ -71,6 +72,7 @@ async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
                     code="ACCOUNT_EXISTS",
                     message_en="An account with this phone number already exists.",
                     message_te="ఈ ఫోన్ నంబర్‌తో ఖాతా ఇప్పటికే ఉంది.",
+                    message_hi="इस फ़ोन नंबर से खाता पहले से बना हुआ है।",
                     status_code=status.HTTP_409_CONFLICT,
                 )
 
@@ -120,6 +122,7 @@ async def login_founder(payload: AuthLoginRequest) -> AuthTokenResponse:
             code="INVALID_PHONE",
             message_en=str(exc),
             message_te="దయచేసి సరైన 10 అంకెల ఫోన్ నంబర్ ఇవ్వండి.",
+            message_hi="कृपया सही 10 अंकों का फ़ोन नंबर दर्ज करें।",
             status_code=status.HTTP_400_BAD_REQUEST,
         ) from exc
 
@@ -142,6 +145,7 @@ async def login_founder(payload: AuthLoginRequest) -> AuthTokenResponse:
                     code="INVALID_CREDENTIALS",
                     message_en="Invalid phone number or password.",
                     message_te="ఫోన్ నంబర్ లేదా పాస్‌వర్డ్ తప్పుగా ఉంది.",
+                    message_hi="फ़ोन नंबर या पासवर्ड गलत है।",
                     status_code=status.HTTP_401_UNAUTHORIZED,
                 )
 
@@ -281,6 +285,7 @@ async def verify_pin(
                 code="PIN_NOT_SET",
                 message_en="No shared-phone PIN is configured yet.",
                 message_te="ఇంకా ఫోన్ లాక్ పిన్ సెట్ చేయలేదు.",
+                message_hi="अभी तक फ़ोन लॉक पिन सेट नहीं किया गया है।",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         elif founder.pin_locked_until is not None and founder.pin_locked_until > now:
@@ -294,6 +299,10 @@ async def verify_pin(
                 message_te=(
                     f"తప్పు పిన్ ఎక్కువసార్లు నమోదైంది. {remaining_sec} సెకన్ల తర్వాత "
                     "మళ్లీ ప్రయత్నించండి లేదా పిన్ రికవరీ వాడండి."
+                ),
+                message_hi=(
+                    f"गलत पिन कई बार डाला गया। {remaining_sec} सेकंड बाद फिर कोशिश करें "
+                    "या पिन रिकवरी का उपयोग करें।"
                 ),
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 details={"locked_until": founder.pin_locked_until.isoformat()},
@@ -316,6 +325,7 @@ async def verify_pin(
                     code="PIN_LOCKED",
                     message_en="PIN locked due to repeated failed attempts.",
                     message_te="వరుస తప్పు పిన్ ప్రయత్నాల వల్ల లాక్ చేయబడింది.",
+                    message_hi="लगातार गलत पिन डालने के कारण लॉक कर दिया गया है।",
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                     details={"locked_until": founder.pin_locked_until.isoformat()},
                 )
@@ -333,6 +343,7 @@ async def verify_pin(
                     code="PIN_INVALID",
                     message_en=f"Incorrect PIN. {remaining} attempts remaining.",
                     message_te=f"తప్పు పిన్. ఇంకా {remaining} ప్రయత్నాలు మిగిలి ఉన్నాయి.",
+                    message_hi=f"गलत पिन। अभी {remaining} प्रयास बाकी हैं।",
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     details={"remaining_attempts": remaining},
                 )
@@ -377,6 +388,7 @@ async def recover_pin(
                 code="INVALID_PASSWORD",
                 message_en="Account password verification failed for PIN recovery.",
                 message_te="పిన్ రికవరీ కోసం పాస్‌వర్డ్ సరిపోలలేదు.",
+                message_hi="पिन रिकवरी के लिए खाता पासवर्ड मेल नहीं खाया।",
                 status_code=status.HTTP_401_UNAUTHORIZED,
             )
         founder.pin_hash = hash_secret(payload.new_pin)

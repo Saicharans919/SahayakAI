@@ -29,6 +29,15 @@ _CARD_TYPE_LABELS_TE: dict[str, str] = {
 }
 
 
+def _resolve_card_type_label_hi(card_type: str) -> str:
+    return {
+        "menu": "ट्रायल मेनू",
+        "rate_card": "रेट कार्ड",
+        "catalogue": "कैटलॉग कार्ड",
+        "batch_card": "बैच कार्ड",
+    }.get(card_type, "ट्रायल कार्ड")
+
+
 def compute_bottom_up_demand_range(
     observations: Sequence[CompetitorObservation],
     *,
@@ -51,6 +60,10 @@ def compute_bottom_up_demand_range(
             note_te=(
                 "ఇంకా స్థానిక పోటీదారుల ధరలు నమోదు కాలేదు. కనీసం ఒక స్థానిక ధర మరియు "
                 "రోజువారీ సామర్థ్యాన్ని నమోదు చేయండి."
+            ),
+            note_hi=(
+                "अभी तक आस-पास की दुकानों के दाम दर्ज नहीं हुए हैं। अनुमान निकालने के लिए "
+                "कम से कम 1 स्थानीय दाम और रोज़ाना क्षमता दर्ज करें।"
             ),
         )
 
@@ -84,6 +97,10 @@ def compute_bottom_up_demand_range(
             f"మీరు గమనించిన {len(observations)} స్థానిక వివరాల ఆధారంగా లెక్కించబడింది "
             f"(₹{min_price}–₹{max_price}, రోజుకు గరిష్టం {daily_cap} యూనిట్లు)."
         ),
+        note_hi=(
+            f"आपके दर्ज किए {len(observations)} स्थानीय दामों के आधार पर निकाला गया "
+            f"(₹{min_price}–₹{max_price}, रोज़ाना अधिकतम {daily_cap} यूनिट)।"
+        ),
     )
 
 
@@ -115,12 +132,14 @@ def generate_domain_options(
                 option_code=tpl.option_code,
                 title_en=tpl.title_en,
                 title_te=tpl.title_te,
+                title_hi=tpl.title_hi or tpl.title_en,
                 estimated_startup_inr=startup,
                 daily_hours_required=opt_hours,
                 max_daily_meals=max_units,
                 suggested_price_inr=suggested,
                 compliance_note_en=tpl.compliance_note_en,
                 compliance_note_te=tpl.compliance_note_te,
+                compliance_note_hi=tpl.compliance_note_hi or tpl.compliance_note_en,
             )
         )
     return results
@@ -142,8 +161,11 @@ def build_seven_day_pilot_kit(
     joined_items = ", ".join(menu_items_te)
     unit_label = pack.unit_label
     unit_label_te = pack.localized_unit("te")
+    unit_label_hi = pack.localized_unit("hi")
     domain_name_te = pack.localized_name("te")
+    domain_name_hi = pack.localized_name("hi")
     card_type_label = _CARD_TYPE_LABELS_TE.get(pack.offer_card_type, "ట్రయల్ కార్డ్")
+    card_type_label_hi = _resolve_card_type_label_hi(pack.offer_card_type)
 
     stop_rule = {
         "max_test_spend_inr": str(cap),
@@ -157,15 +179,27 @@ def build_seven_day_pilot_kit(
             f"{duration_days} రోజుల్లో కుటుంబం కాని వారి నుండి కనీసం 5 చెల్లించిన ఆర్డర్లు రాకపోతే "
             f"లేదా ఖర్చు ₹{cap} చేరితే ఆఫర్‌ను మార్చండి."
         ),
+        "rule_hi": (
+            f"{duration_days} दिनों में परिवार के बाहर से कम से कम 5 पैसे वाले ऑर्डर न आएँ "
+            f"या खर्च ₹{cap} तक पहुँचे, तो ऑफ़र रोकें या बदलें।"
+        ),
     }
 
     _, card_title_te = render_prompt(
         "pilot_kit", "card_title_te", option_title=option_title, card_type_label=card_type_label
     )
+    _, card_title_hi = render_prompt(
+        "pilot_kit", "card_title_hi", option_title=option_title, card_type_label=card_type_label_hi
+    )
     _, preorder_cutoff_te = render_prompt("pilot_kit", "preorder_cutoff_te")
+    _, preorder_cutoff_hi = render_prompt("pilot_kit", "preorder_cutoff_hi")
     _, badge_te = render_prompt(
         "pilot_kit",
         "hygiene_badge_food_te" if pack.requires_fssai else "hygiene_badge_nonfood_te",
+    )
+    _, badge_hi = render_prompt(
+        "pilot_kit",
+        "hygiene_badge_food_hi" if pack.requires_fssai else "hygiene_badge_nonfood_hi",
     )
     _, whatsapp_te = render_prompt(
         "pilot_kit",
@@ -176,6 +210,15 @@ def build_seven_day_pilot_kit(
         price=price,
         unit_label_te=unit_label_te,
     )
+    _, whatsapp_hi = render_prompt(
+        "pilot_kit",
+        "whatsapp_share_hi",
+        domain_name_hi=domain_name_hi,
+        joined_items=joined_items,
+        option_title=option_title,
+        price=price,
+        unit_label_hi=unit_label_hi,
+    )
     _, outreach_script_te = render_prompt(
         "pilot_kit",
         "outreach_script_te",
@@ -184,17 +227,30 @@ def build_seven_day_pilot_kit(
         unit_label_te=unit_label_te,
         price=price,
     )
+    _, outreach_script_hi = render_prompt(
+        "pilot_kit",
+        "outreach_script_hi",
+        domain_name_hi=domain_name_hi,
+        joined_items=joined_items,
+        unit_label_hi=unit_label_hi,
+        price=price,
+    )
 
     menu_card = {
         "offer_card_type": pack.offer_card_type,
         "business_category": pack.business_category,
         "unit_label": unit_label,
         "title_te": card_title_te,
+        "title_hi": card_title_hi,
         "items_te": menu_items_te,
         "price_inr": str(price),
         "preorder_cutoff_te": preorder_cutoff_te,
+        "preorder_cutoff_hi": preorder_cutoff_hi,
         "hygiene_badge_te": badge_te,
+        "hygiene_badge_hi": badge_hi,
         "whatsapp_share_text_te": whatsapp_te,
+        "whatsapp_share_text_hi": whatsapp_hi,
+        "outreach_script_hi": outreach_script_hi,
     }
 
     survey = {
@@ -204,6 +260,9 @@ def build_seven_day_pilot_kit(
                 "te": render_prompt(
                     "pilot_kit", "survey_q1_te", unit_label_te=unit_label_te, price=price
                 )[1],
+                "hi": render_prompt(
+                    "pilot_kit", "survey_q1_hi", unit_label_hi=unit_label_hi, price=price
+                )[1],
                 "en": render_prompt(
                     "pilot_kit", "survey_q1_en", unit_label=unit_label, price=price
                 )[1],
@@ -211,11 +270,13 @@ def build_seven_day_pilot_kit(
             {
                 "id": "q2_timing",
                 "te": render_prompt("pilot_kit", "survey_q2_te")[1],
+                "hi": render_prompt("pilot_kit", "survey_q2_hi")[1],
                 "en": render_prompt("pilot_kit", "survey_q2_en")[1],
             },
             {
                 "id": "q3_paid_trial",
                 "te": render_prompt("pilot_kit", "survey_q3_te", unit_label_te=unit_label_te)[1],
+                "hi": render_prompt("pilot_kit", "survey_q3_hi", unit_label_hi=unit_label_hi)[1],
                 "en": render_prompt("pilot_kit", "survey_q3_en", unit_label=unit_label)[1],
             },
         ]
@@ -281,6 +342,10 @@ def score_pilot_evidence(
             f"మంచి డిమాండ్ ఉంది: కుటుంబం కాని వారి నుండి {non_family_fulfilled_paid} చెల్లించిన "
             f"ఆర్డర్లు (₹{validated_revenue}) పూర్తయ్యాయి. మీ వ్యాపార పరిమితిలో ముందుకు వెళ్లవచ్చు."
         )
+        summary_hi = (
+            f"मज़बूत मांग है: परिवार के बाहर से {non_family_fulfilled_paid} भुगतान किए गए ऑर्डर "
+            f"(₹{validated_revenue}) पूरे हुए। आप अपनी व्यापार सीमा के भीतर आगे बढ़ सकते हैं।"
+        )
     elif non_family_fulfilled_paid >= 1 or fulfilled_paid >= 3:
         tier = "emerging"
         recommendation = "run_small_test"
@@ -292,6 +357,10 @@ def score_pilot_evidence(
         summary_te = (
             f"ప్రారంభ డిమాండ్ కనిపిస్తోంది: {fulfilled_paid} చెల్లించిన ఆర్డర్లు "
             f"({non_family_fulfilled_paid} బయటి కస్టమర్లు). 5 బయటి ఆర్డర్లు వచ్చే వరకు చిన్న బ్యాచ్‌లే చేయండి."
+        )
+        summary_hi = (
+            f"शुरुआती संकेत हैं: {fulfilled_paid} भुगतान किए गए ऑर्डर "
+            f"({non_family_fulfilled_paid} बाहरी ग्राहक)। 5 बाहरी ऑर्डर पूरे होने तक छोटे बैच ही रखें।"
         )
     else:
         tier = "weak"
@@ -305,6 +374,10 @@ def score_pilot_evidence(
             f"డిమాండ్ ఇంకా బలహీనంగా ఉంది: {casual_or_unpaid} సాధారణ సమాధానాలు ఉన్నాయి కానీ "
             f"చెల్లించిన ఆర్డర్లు {fulfilled_paid} మాత్రమే. నిజమైన డబ్బు చెల్లించిన ఆర్డర్లు వచ్చే వరకు "
             "అదనపు ఖర్చు పెట్టకండి."
+        )
+        summary_hi = (
+            f"अभी मांग कमज़ोर है: {casual_or_unpaid} बिना भुगतान वाले जवाब और केवल "
+            f"{fulfilled_paid} पूरे हुए पेड ऑर्डर हैं। असली पेड ऑर्डर आने तक अतिरिक्त पैसा न लगाएं।"
         )
 
     return PilotEvidenceScoreResponse(
@@ -321,4 +394,5 @@ def score_pilot_evidence(
         family_bias_warning=family_bias_warning,
         summary_te=summary_te,
         summary_en=summary_en,
+        summary_hi=summary_hi,
     )

@@ -13,6 +13,26 @@ from app.prompts.loader import render_prompt
 from app.services.gateways.factory import get_embedding_adapter
 from app.services.gateways.interfaces import EmbeddingAdapter
 from app.services.policy.evaluator import PolicyEvaluationResult
+from app.services.policy.loader import load_policy_corpus
+
+_STATIC_RULE_CHUNKS_CACHE: dict[str, list[str]] | None = None
+
+
+def get_static_rule_chunks(rule_code: str) -> list[str]:
+    """Return in-memory static rule citation chunks (0 DB queries, 0 external embeddings)."""
+    global _STATIC_RULE_CHUNKS_CACHE
+    if _STATIC_RULE_CHUNKS_CACHE is None:
+        corpus = load_policy_corpus()
+        _STATIC_RULE_CHUNKS_CACHE = {
+            r.rule_code: [f"{r.document_id} ({r.source_url}): {r.scheme_name} — {r.clause}"]
+            for r in corpus.rules
+        }
+    return list(_STATIC_RULE_CHUNKS_CACHE.get(rule_code, []))
+
+
+def clear_static_rule_chunks_cache() -> None:
+    global _STATIC_RULE_CHUNKS_CACHE
+    _STATIC_RULE_CHUNKS_CACHE = None
 
 
 class CitedExplanation(BaseModel):
@@ -20,6 +40,7 @@ class CitedExplanation(BaseModel):
     deterministic_outcome: str
     explanation_te: str
     explanation_en: str
+    explanation_hi: str = ""
     citations: list[str] = Field(default_factory=list)
 
 
@@ -62,7 +83,13 @@ class PostRulePolicyRAGExplainer:
             "policy_explainer",
             "cited_te",
             reason_te=evaluation.reason_te,
-            guardrail=evaluation.guardrail,
+            guardrail_te=evaluation.guardrail_te or evaluation.guardrail,
+        )
+        _, exp_hi = render_prompt(
+            "policy_explainer",
+            "cited_hi",
+            reason_hi=evaluation.reason_hi or evaluation.reason_en,
+            guardrail_hi=evaluation.guardrail_hi or evaluation.guardrail,
         )
         _, exp_en = render_prompt(
             "policy_explainer",
@@ -75,5 +102,6 @@ class PostRulePolicyRAGExplainer:
             deterministic_outcome=evaluation.outcome,
             explanation_te=exp_te,
             explanation_en=exp_en,
+            explanation_hi=exp_hi,
             citations=citations,
         )

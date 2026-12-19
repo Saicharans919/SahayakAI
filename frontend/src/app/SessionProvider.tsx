@@ -263,7 +263,17 @@ export function SessionProvider({
         setFounderName(me.display_name);
         setHasPin(me.has_pin);
         setInactivityTimeoutSec(me.inactivity_timeout_sec || 300);
-        if (me.preferred_language && !explicitSessionLangRef.current) {
+        const storedLang = readStoredLang();
+        if (storedLang && explicitSessionLangRef.current) {
+          const serverShort = me.preferred_language
+            ? toShortLanguage(me.preferred_language)
+            : null;
+          if (serverShort !== storedLang) {
+            void apiClient
+              .updatePreferences({ preferred_language: toBcp47Language(storedLang) }, token)
+              .catch(() => {});
+          }
+        } else if (me.preferred_language && !storedLang && !explicitSessionLangRef.current) {
           const prefLang = toShortLanguage(me.preferred_language);
           setLanguage(prefLang);
           try {
@@ -349,13 +359,13 @@ export function SessionProvider({
       } catch {
         // Ignore storage errors
       }
-      if (persistRemote && authToken && phase === "authenticated" && !practiceMode) {
+      if (persistRemote && authToken && phase === "authenticated") {
         void apiClient
           .updatePreferences({ preferred_language: toBcp47Language(lang) }, authToken)
           .catch(() => {});
       }
     },
-    [authToken, phase, practiceMode],
+    [authToken, phase],
   );
 
   const setTheme = useCallback((next: ThemeMode) => {
@@ -392,7 +402,15 @@ export function SessionProvider({
       setCapitalFirewall(null);
       setPracticeMode(false);
       setPhase("authenticated");
-      if (!explicitSessionLangRef.current && res.preferred_language) {
+      const localLang = explicitSessionLangRef.current ? language : readStoredLang();
+      if (localLang) {
+        const serverLang = res.preferred_language ? toShortLanguage(res.preferred_language) : null;
+        if (serverLang !== localLang) {
+          void apiClient
+            .updatePreferences({ preferred_language: toBcp47Language(localLang) }, res.access_token)
+            .catch(() => {});
+        }
+      } else if (res.preferred_language) {
         const prefLang = toShortLanguage(res.preferred_language);
         setLanguage(prefLang);
         try {
@@ -407,7 +425,7 @@ export function SessionProvider({
         // Ignore storage errors
       }
     },
-    [bumpGeneration],
+    [bumpGeneration, language],
   );
 
   const setSessionFromQaReset = useCallback(

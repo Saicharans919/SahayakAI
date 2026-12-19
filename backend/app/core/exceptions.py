@@ -1,4 +1,4 @@
-"""Uniform bilingual exception types and FastAPI error handlers."""
+"""Uniform trilingual exception types and FastAPI error handlers."""
 
 import logging
 from typing import Any
@@ -8,9 +8,12 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
+_DEFAULT_ERROR_HI = "अनुरोध पूरा नहीं हो सका। कृपया फिर कोशिश करें।"
+_DEFAULT_INTERNAL_HI = "सर्वर में अनपेक्षित त्रुटि हुई। कृपया फिर कोशिश करें।"
+
 
 class SahayakError(Exception):
-    """Structured domain exception carrying English and plain-Telugu messages."""
+    """Structured domain exception carrying English, Telugu, and Hindi messages."""
 
     def __init__(
         self,
@@ -18,6 +21,7 @@ class SahayakError(Exception):
         code: str,
         message_en: str,
         message_te: str,
+        message_hi: str | None = None,
         status_code: int = status.HTTP_400_BAD_REQUEST,
         details: dict[str, Any] | None = None,
     ) -> None:
@@ -25,6 +29,7 @@ class SahayakError(Exception):
         self.code = code
         self.message_en = message_en
         self.message_te = message_te
+        self.message_hi = message_hi or _DEFAULT_ERROR_HI
         self.status_code = status_code
         self.details = details or {}
 
@@ -39,6 +44,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "code": exc.code,
                     "message_en": exc.message_en,
                     "message_te": exc.message_te,
+                    "message_hi": exc.message_hi,
                     "details": exc.details,
                 }
             },
@@ -55,6 +61,7 @@ def register_exception_handlers(app: FastAPI) -> None:
                     "code": "INTERNAL_SERVER_ERROR",
                     "message_en": "An unexpected server error occurred. Please retry.",
                     "message_te": "సర్వర్‌లో అనుకోని లోపం వచ్చింది. మళ్లీ ప్రయత్నించండి.",
+                    "message_hi": _DEFAULT_INTERNAL_HI,
                     "details": {},
                 }
             },

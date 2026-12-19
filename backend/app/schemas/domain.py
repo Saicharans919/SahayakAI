@@ -256,6 +256,7 @@ class ComplianceCheckResponse(BaseModel):
     acknowledged: bool
     alert_te: str
     alert_en: str
+    alert_hi: str = ""
 
 
 class CompetitorObservationRequest(BaseModel):
@@ -288,6 +289,7 @@ class BottomUpDemandRangeResponse(BaseModel):
     daily_capacity_cap: int
     note_en: str
     note_te: str
+    note_hi: str = ""
 
 
 class OpportunityOptionsRequest(BaseModel):
@@ -300,12 +302,14 @@ class HomeFoodOptionItem(BaseModel):
     option_code: str
     title_en: str
     title_te: str
+    title_hi: str = ""
     estimated_startup_inr: Decimal
     daily_hours_required: Decimal
     max_daily_meals: int
     suggested_price_inr: Decimal
     compliance_note_te: str
     compliance_note_en: str
+    compliance_note_hi: str = ""
 
 
 class OpportunityOptionsResponse(BaseModel):
@@ -374,6 +378,7 @@ class PilotEvidenceScoreResponse(BaseModel):
     family_bias_warning: bool
     summary_te: str
     summary_en: str
+    summary_hi: str = ""
 
 
 # --- Pure-Python Decimal 3-Archetype Finance Engine & Adaptive Teach-Back (F03) ---
@@ -404,6 +409,7 @@ class WhatIfRequest(BaseModel):
     owner_draw_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
     proposed_monthly_emi_inr: Decimal = Field(ge=Decimal("0"), default=Decimal("0"))
     candidate_llm_explanation: str | None = None
+    language_code: SupportedLanguageCode | None = None
 
 
 class WhatIfResponse(BaseModel):
@@ -520,6 +526,19 @@ class TTSSynthesizeResponse(BaseModel):
     char_count: int
     provider: str
     slow_mode: bool = False
+    fallback_to_browser: bool = False
+
+
+class VoiceTurnResponse(BaseModel):
+    transcript: str = ""
+    intent: str = "unknown"
+    drafts: list[dict[str, Any]] = Field(default_factory=list)
+    field_updates: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["ready", "needs_clarification", "cancel"] = "needs_clarification"
+    clarification_text: str | None = None
+    spoken_confirmation: str = ""
+    language_code: str = "te-IN"
+    provider: str = "mock"
 
 
 class ActionDraftRequest(BaseModel):
@@ -740,6 +759,7 @@ class DailyActionItem(BaseModel):
     rank: int = Field(ge=1, le=3)
     title_te: str
     title_en: str
+    title_hi: str = ""
     trigger_event: str | None = None
     status: Literal["pending", "done", "replaced"]
 
@@ -790,6 +810,7 @@ class CustomerMessageRequest(BaseModel):
 class CustomerMessageResponse(BaseModel):
     message_te: str
     message_en: str
+    message_hi: str = ""
 
 
 class PlanRepairRequest(BaseModel):
@@ -839,6 +860,7 @@ class DocumentScanRequest(BaseModel):
     doc_type: Literal["supplier_bill", "application_form", "bank_rejection_letter"]
     ocr_text: str = Field(min_length=1)
     business_category: BusinessCategory | None = None
+    language_code: SupportedLanguageCode | None = None
 
 
 class DocumentScanResponse(BaseModel):
@@ -851,6 +873,8 @@ class DocumentScanResponse(BaseModel):
     plain_telugu_summary: str
     plain_english_summary: str
     plain_hindi_summary: str | None = None
+    is_legible: bool = True
+    retry_hint: str | None = None
     confirmation_status: Literal["unconfirmed", "confirmed", "rejected"] = "unconfirmed"
 
 
@@ -873,9 +897,11 @@ class BusinessPackResponse(BaseModel):
     business_category: str = "food"
     watermark: str
     telugu_spoken_pitch: str
+    hindi_spoken_pitch: str = ""
     english_pitch_summary: str
     sections: list[dict[str, Any]]
     shared_phone_warning_te: str
+    shared_phone_warning_hi: str = ""
     shared_phone_warning_en: str
     pdf_base64: str
 
@@ -912,12 +938,14 @@ class PolicyScreenAllRequest(BaseModel):
     business_category: BusinessCategory | None = None
     facts: dict[str, Any] = Field(default_factory=dict)
     as_of: date | None = None
+    language_code: SupportedLanguageCode | None = None
 
 
 class PolicyScreenedItem(BaseModel):
     evaluation: PolicyEvaluationResult
     cited_explanation_te: str
     cited_explanation_en: str
+    cited_explanation_hi: str = ""
     citations: list[str]
 
 
@@ -959,6 +987,7 @@ class ReferralCreateRequest(BaseModel):
     fallback_resource_id: UUID | None = None
     summary_payload: dict[str, Any]
     questions_te: list[str] = Field(default_factory=list)
+    language_code: SupportedLanguageCode | None = None
 
 
 class ReferralTransitionRequest(BaseModel):
@@ -975,6 +1004,9 @@ class ReferralResponse(BaseModel):
     status: ReferralLifecycleStatus
     summary_payload: dict[str, Any]
     questions_te: list[str]
+    questions_hi: list[str] = Field(default_factory=list)
+    questions_en: list[str] = Field(default_factory=list)
+    questions_localized: list[str] = Field(default_factory=list)
     outcome_notes: str | None = None
     fallback_surfaced: bool = False
 

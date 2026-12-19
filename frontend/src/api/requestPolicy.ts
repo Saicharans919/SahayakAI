@@ -94,6 +94,9 @@ export function formatApiError(error: unknown, language: Language): string {
     if (language === "te" && error.messageTe) {
       return error.messageTe;
     }
+    if (language === "hi" && error.messageHi) {
+      return error.messageHi;
+    }
     if (error.status === 401) {
       return pickLocalized(language, {
         te: "సైన్ ఇన్ గడువు ముగిసింది. మళ్లీ సైన్ ఇన్ చేయండి.",
@@ -146,7 +149,21 @@ export function formatApiError(error: unknown, language: Language): string {
     return error.message;
   }
 
-  if (error instanceof DOMException && error.name === "AbortError") {
+  const errName =
+    error instanceof Error || (typeof DOMException !== "undefined" && error instanceof DOMException)
+      ? error.name
+      : "";
+  const errMsg = error instanceof Error ? error.message.toLowerCase() : "";
+
+  if (errName === "TimeoutError" || errMsg.includes("timed out") || errMsg.includes("timeout")) {
+    return pickLocalized(language, {
+      te: "నెట్‌వర్క్ నెమ్మదిగా ఉంది. దయచేసి కొద్దిసేపట్లో మళ్లీ ప్రయత్నించండి.",
+      hi: "इंटरनेट धीमा है। कृपया थोड़ी देर में फिर से कोशिश करें।",
+      en: "The connection timed out. Please retry on a stronger signal.",
+    });
+  }
+
+  if (errName === "AbortError") {
     return pickLocalized(language, {
       te: "అభ్యర్థన రద్దయింది.",
       hi: "अनुरोध रोक दिया गया।",
@@ -154,7 +171,13 @@ export function formatApiError(error: unknown, language: Language): string {
     });
   }
 
-  if (error instanceof Error && error.message.toLowerCase().includes("fetch")) {
+  if (
+    errMsg.includes("failed to fetch") ||
+    errMsg.includes("load failed") ||
+    errMsg.includes("networkerror") ||
+    errMsg.includes("network request failed") ||
+    errMsg.includes("fetch")
+  ) {
     return pickLocalized(language, {
       te: "ఇంటర్నెట్ అందుబాటులో లేదు. ఆఫ్‌లైన్ క్యూలో సేవ్ చేసుకోవచ్చు.",
       hi: "इंटरनेट नहीं है। आप ऑफ़लाइन सुरक्षित रख सकते हैं।",
@@ -162,11 +185,9 @@ export function formatApiError(error: unknown, language: Language): string {
     });
   }
 
-  return error instanceof Error
-    ? error.message
-    : pickLocalized(language, {
-        te: "ఏదో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.",
-        hi: "कुछ समस्या हुई। कृपया फिर कोशिश करें।",
-        en: "Something went wrong. Please try again.",
-      });
+  return pickLocalized(language, {
+    te: "ఏదో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.",
+    hi: "कुछ समस्या हुई। कृपया फिर कोशिश करें।",
+    en: "Something went wrong. Please try again.",
+  });
 }

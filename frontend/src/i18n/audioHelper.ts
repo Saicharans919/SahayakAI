@@ -64,7 +64,7 @@ function tryPlayAudioSrc(src: string, rate = 1.0, onDone?: () => void): boolean 
 }
 
 /**
- * Plays spoken regional feedback with slow-speed (0.75x) replay and silent caption mode.
+ * Plays spoken regional feedback with single slow-speed (0.84x) replay and silent caption mode.
  * Respects privacy masking (`hideAmounts`) by suppressing any text containing amounts.
  */
 export function speakText(text: string, options: PlaybackOptions): string {
@@ -84,7 +84,7 @@ export function speakText(text: string, options: PlaybackOptions): string {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = toBcp47Language(options.language);
-      utterance.rate = options.slowMode ? 0.75 : 1.0;
+      utterance.rate = options.slowMode ? 0.84 : 1.0;
       window.speechSynthesis.speak(utterance);
     } catch {
       // Safe silent fallback when TTS engine is unavailable
@@ -122,12 +122,17 @@ export async function playServerTts(
       language_code: toBcp47Language(options.language) as "te-IN",
       slow_mode: Boolean(options.slowMode),
     });
+    if (res.fallback_to_browser || !res.audio_base64) {
+      speakText(text, options);
+      return { text, provider: "web-speech-fallback" };
+    }
+    const clientRate = 1.0;
     if (res.audio_base64) {
       if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
         const blob = base64ToBlob(res.audio_base64, res.mime_type || "audio/wav");
         const url = URL.createObjectURL(blob);
         activeObjectUrl = url;
-        tryPlayAudioSrc(url, options.slowMode ? 0.75 : 1.0, () => {
+        tryPlayAudioSrc(url, clientRate, () => {
           if (activeObjectUrl === url) {
             revokeActiveObjectUrl();
           }
@@ -135,7 +140,7 @@ export async function playServerTts(
       } else {
         tryPlayAudioSrc(
           `data:${res.mime_type};base64,${res.audio_base64}`,
-          options.slowMode ? 0.75 : 1.0,
+          clientRate,
         );
       }
     }

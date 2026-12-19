@@ -22,6 +22,7 @@ def _ensure_non_prod() -> None:
             code="QA_INSPECTOR_DISABLED",
             message_en="QA Inspector routes are disabled in this environment.",
             message_te="ఈ మోడ్‌లో QA Inspector అందుబాటులో ఉండదు.",
+            message_hi="इस मोड में QA Inspector उपलब्ध नहीं है।",
             status_code=status.HTTP_403_FORBIDDEN,
         )
 
@@ -67,7 +68,7 @@ async def get_qa_status() -> dict[str, Any]:
     summary="1-click reset of a demo persona (lakshmi | anitha | ramesh) with fresh JWT",
 )
 async def reset_demo_persona(payload: QaPersonaResetRequest) -> QaPersonaResetResponse:
-    res = await run_demo_seed(persona=payload.persona, reset=True)
+    res = await run_demo_seed(persona=payload.persona, reset=True, skip_external_embeddings=True)
     p = res["personas"][0]
     return QaPersonaResetResponse(
         persona=p["persona"],

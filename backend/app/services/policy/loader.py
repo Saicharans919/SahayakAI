@@ -2,6 +2,7 @@
 
 import json
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
@@ -39,6 +40,8 @@ class AuditableRuleSeed(BaseModel):
     required_facts: list[str] = Field(default_factory=list)
     conditions: dict[str, Any] = Field(default_factory=dict)
     guardrail: str = Field(min_length=5)
+    guardrail_te: str = ""
+    guardrail_hi: str = ""
     fallback_rule_codes: list[str] = Field(default_factory=list)
 
 
@@ -73,11 +76,20 @@ def _resolve_corpus_file(filename: str, corpus_dir: Path | None = None) -> Path:
     return target_dir / filename
 
 
-def load_policy_corpus(corpus_dir: Path | None = None) -> PolicyCorpusSeed:
-    """Load and strictly validate policy_corpus/rules_seed.json."""
-    seed_path = _resolve_corpus_file("rules_seed.json", corpus_dir)
-    raw = json.loads(seed_path.read_text(encoding="utf-8"))
+@lru_cache(maxsize=8)
+def _load_policy_corpus_cached(resolved_path: str) -> PolicyCorpusSeed:
+    raw = json.loads(Path(resolved_path).read_text(encoding="utf-8"))
     return PolicyCorpusSeed.model_validate(raw)
+
+
+def load_policy_corpus(corpus_dir: Path | None = None) -> PolicyCorpusSeed:
+    """Load, strictly validate, and cache policy_corpus/rules_seed.json."""
+    seed_path = _resolve_corpus_file("rules_seed.json", corpus_dir)
+    return _load_policy_corpus_cached(str(seed_path.resolve()))
+
+
+def clear_policy_corpus_cache() -> None:
+    _load_policy_corpus_cached.cache_clear()
 
 
 def load_district_contacts(corpus_dir: Path | None = None) -> DistrictContactsTemplate:
