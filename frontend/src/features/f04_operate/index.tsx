@@ -22,9 +22,10 @@ import {
 import { formatApiError } from "../../api/requestPolicy";
 import { useSession } from "../../app/SessionProvider";
 import { useTask } from "../../app/TaskProvider";
-import type { EntryKind } from "../../app/taskReducer";
+import type { EntryKind, QueuedEntryDraft } from "../../app/taskReducer";
 import { ListenPill } from "../../components/ListenPill";
 import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
+import { formatInr, humanizeOrderStatus } from "../../i18n/humanize";
 import { interpolate, pickLocalized } from "../../i18n/localize";
 import {
   enqueueOfflineOperation,
@@ -34,7 +35,7 @@ import {
 import { useVoice } from "../../voice/VoiceProvider";
 import { parseSpokenAmount } from "../../voice/amounts";
 import { validateServerDraftAgainstUtterance } from "../../voice/interpret";
-import { EntryEditor } from "../entries/EntryEditor";
+import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
 import { parsePositiveAmountInr } from "../entries/draft";
 import { PublicStorefrontShell } from "../storefront";
 
@@ -42,11 +43,13 @@ interface F04OperateProps {
   t: TranslationBundle;
   language: Language;
   silentMode?: boolean;
+  hideAmounts?: boolean;
   authToken: string | null;
   founderName?: string;
   domainPack: DomainPackConfig;
   sliceFlags: Record<string, boolean>;
   onPendingSyncChange: (count: number) => void;
+  onOpenEntryModal?: () => void;
   onCaptionUpdate?: (caption: string) => void;
 }
 
@@ -58,15 +61,51 @@ interface StockRow {
   unitCost: number;
 }
 
+type F04VoiceField = "order_customer" | "order_total" | "udhaar_customer" | "udhaar_amount" | "stock_name";
+
+function pluralizeUnit(unit: string, count: number, lang: Language): string {
+  if (lang === "te") return count === 1 ? unit : `${unit}లు`;
+  if (lang === "hi") return unit;
+  return count === 1 ? unit : unit.endsWith("s") ? unit : `${unit}s`;
+}
+
+function normalizeDraftList(
+  drafts: Array<Record<string, unknown>>,
+  fallbackNote: string,
+): QueuedEntryDraft[] {
+  const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
+  const out: QueuedEntryDraft[] = [];
+  for (const d of drafts) {
+    const kind: EntryKind = allowed.includes(String(d.action_type) as EntryKind)
+      ? (String(d.action_type) as EntryKind)
+      : "expense";
+    const items = Array.isArray(d.items) ? d.items : [];
+    const item =
+      typeof (items[0] as Record<string, unknown> | undefined)?.item === "string"
+        ? String((items[0] as Record<string, unknown>).item)
+        : "";
+    out.push({
+      kind,
+      item,
+      amountInr: String(d.amount_inr ?? "").replace(/\.00$/, ""),
+      note: String(d.note ?? fallbackNote),
+      counterpartyLabel: typeof d.counterparty_label === "string" ? d.counterparty_label : "",
+    });
+  }
+  return out;
+}
+
 export function F04OperateShell({
   t,
   language,
   silentMode = false,
+  hideAmounts = false,
   authToken,
   founderName = "",
   domainPack,
   sliceFlags,
   onPendingSyncChange,
+  onOpenEntryModal,
   onCaptionUpdate,
 }: F04OperateProps) {
   const session = useSession();
@@ -79,9 +118,7 @@ export function F04OperateShell({
   const storefrontEnabled = sliceFlags.ENABLE_STOREFRONT !== false;
   const offlineSyncEnabled = sliceFlags.ENABLE_OFFLINE_SYNC !== false;
 
-  const [compilerStage, setCompilerStage] = useState<
-    "idle" | "clarify" | "drafted" | "rejected"
-  >("idle");
+  const [compilerStage, setCompilerStage] = useState<"idle" | "clarify" | "rejected">("idle");
   const [voiceInput, setVoiceInput] = useState("");
   const confirmedUnitsRef = useRef(domainPack.default_economics.daily_units || 10);
   const [clarificationText, setClarificationText] = useState("");
@@ -141,6 +178,18 @@ export function F04OperateShell({
   const [stockPerUnitInput, setStockPerUnitInput] = useState("");
   const [stockCostInput, setStockCostInput] = useState("");
 
+  // Revision guard for voice-to-field updates on F04
+  const fieldRevsRef = useRef<Record<F04VoiceField, number>>({
+    order_customer: 0,
+    order_total: 0,
+    udhaar_customer: 0,
+    udhaar_amount: 0,
+    stock_name: 0,
+  });
+  const [voiceFilled, setVoiceFilled] = useState<
+    Partial<Record<F04VoiceField, { previousValue: string }>>
+  >({});
+
   // Live Daily Actions state
   const [dailyActions, setDailyActions] = useState<DailyActionItem[]>([]);
 
@@ -151,6 +200,66 @@ export function F04OperateShell({
   useEffect(() => {
     confirmedUnitsRef.current = confirmedUnits;
   }, [confirmedUnits]);
+
+  useRegisterVoiceFields("f04_operate", {
+    screenId: "f04_operate",
+    priority: 10,
+    fields: [
+      { name: "order_customer", label: t.flows.f04.orderCustomerPlaceholder, type: "text" },
+      { name: "order_total", label: t.flows.f04.orderTotalPlaceholder, type: "number" },
+      { name: "udhaar_customer", label: t.flows.f04.customerNamePlaceholder, type: "text" },
+      { name: "udhaar_amount", label: t.entries.amountLabel, type: "number" },
+      { name: "stock_name", label: t.flows.f04.stockNamePlaceholder, type: "text" },
+    ],
+    getFieldRevisions: () => ({ ...fieldRevsRef.current }),
+    applyVoiceUpdates: (updates, baseRevs) => {
+      const applied: string[] = [];
+      const skipped: string[] = [];
+      const applyStr = (
+        field: F04VoiceField,
+        raw: unknown,
+        currentVal: string,
+        setter: (v: string) => void,
+      ) => {
+        if (raw === undefined || raw === null) return;
+        if (fieldRevsRef.current[field] > (baseRevs[field] ?? 0)) {
+          skipped.push(field);
+          return;
+        }
+        setter(String(raw));
+        setVoiceFilled((prev) => ({ ...prev, [field]: { previousValue: currentVal } }));
+        applied.push(field);
+      };
+      applyStr("order_customer", updates.order_customer, orderCustomer, setOrderCustomer);
+      applyStr("order_total", updates.order_total, orderTotal, setOrderTotal);
+      applyStr("udhaar_customer", updates.udhaar_customer, udhaarCustomer, setUdhaarCustomer);
+      applyStr("udhaar_amount", updates.udhaar_amount, udhaarAmount, setUdhaarAmount);
+      applyStr("stock_name", updates.stock_name, stockNameInput, setStockNameInput);
+      return { applied, skipped };
+    },
+  });
+
+  function manualSet(field: F04VoiceField, value: string, setter: (v: string) => void) {
+    fieldRevsRef.current[field] += 1;
+    setVoiceFilled((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    setter(value);
+  }
+
+  function undoField(field: F04VoiceField, setter: (v: string) => void) {
+    const prevVal = voiceFilled[field]?.previousValue;
+    if (prevVal === undefined) return;
+    fieldRevsRef.current[field] += 1;
+    setter(prevVal);
+    setVoiceFilled((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }
 
   const refreshUdhaar = useCallback(async () => {
     if (!authToken || !udhaarEnabled) return;
@@ -252,6 +361,14 @@ export function F04OperateShell({
         t.flows.f04.repairNormalStep3,
       ];
 
+  function openSingleEntrySheet(drafts: QueuedEntryDraft[]) {
+    if (drafts.length > 0) {
+      task.startDraftQueue(drafts, true);
+    }
+    setCompilerStage("idle");
+    onOpenEntryModal?.();
+  }
+
   async function handleParseVoice() {
     setAudioUploadStatus("");
     if (!authToken) {
@@ -279,36 +396,22 @@ export function F04OperateShell({
         );
         setCompilerStage("clarify");
       } else {
-        const drafts = draftRes.drafts ?? [];
-        const check = validateServerDraftAgainstUtterance(drafts, voiceInput, language);
-        if (!check.valid || drafts.length === 0) {
+        const rawDrafts = draftRes.drafts ?? [];
+        const check = validateServerDraftAgainstUtterance(rawDrafts, voiceInput, language);
+        if (!check.valid || rawDrafts.length === 0) {
           setAudioUploadStatus(t.voice.fallbackRejectedNotice);
-          setCompilerStage("drafted");
-          task.startDraft({
-            kind: "expense",
-            item: "",
-            amountInr: "",
-            note: voiceInput,
-          });
+          openSingleEntrySheet([
+            {
+              kind: "expense",
+              item: "",
+              amountInr: "",
+              note: voiceInput,
+              counterpartyLabel: "",
+            },
+          ]);
           return;
         }
-        const first = drafts[0]!;
-        const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
-        const kind: EntryKind = allowed.includes(String(first.action_type) as EntryKind)
-          ? (String(first.action_type) as EntryKind)
-          : "expense";
-        const firstItems = Array.isArray(first.items) ? first.items : [];
-        const itemLabel =
-          typeof (firstItems[0] as Record<string, unknown> | undefined)?.item === "string"
-            ? String((firstItems[0] as Record<string, unknown>).item)
-            : "";
-        task.startDraft({
-          kind,
-          item: itemLabel,
-          amountInr: String(first.amount_inr ?? "").replace(/\.00$/, ""),
-          note: String(first.note ?? voiceInput),
-        });
-        setCompilerStage("drafted");
+        openSingleEntrySheet(normalizeDraftList(rawDrafts, voiceInput));
       }
     } catch {
       setClarificationText("");
@@ -316,18 +419,32 @@ export function F04OperateShell({
     }
   }
 
-  async function handleClarifyConfirm() {
+  async function handleClarifyChoice(
+    choice: "paid_cash" | "udhaar" | "planned",
+  ) {
+    const answers =
+      choice === "paid_cash"
+        ? { payment_status: "paid", purchase_status: "bought" }
+        : choice === "udhaar"
+          ? { payment_status: "credit", purchase_status: "delivered" }
+          : { payment_status: "unpaid", purchase_status: "planned" };
+    const fallbackKind: EntryKind =
+      choice === "paid_cash" ? "expense" : choice === "udhaar" ? "udhaar_sale" : "advance";
+
     if (!authToken) {
       const parsed = parseSpokenAmount(voiceInput, language);
-      task.startDraft({
-        kind: "expense",
-        item: "",
-        amountInr: parsed !== null ? String(parsed) : "",
-        note: voiceInput,
-      });
-      setCompilerStage("drafted");
+      openSingleEntrySheet([
+        {
+          kind: fallbackKind,
+          item: "",
+          amountInr: parsed !== null ? String(parsed) : "",
+          note: voiceInput,
+          counterpartyLabel: "",
+        },
+      ]);
       return;
     }
+
     try {
       const draftRes = await apiClient.draftAction(
         {
@@ -335,48 +452,29 @@ export function F04OperateShell({
           language_code: toBcp47Language(language),
           business_category: domainPack.business_category,
           practice_mode: false,
-          clarification_answers: { payment_status: "paid", purchase_status: "bought" },
+          clarification_answers: answers,
         },
         authToken,
       );
-      const drafts = draftRes.drafts ?? [];
-      const first = drafts[0];
-      const check = validateServerDraftAgainstUtterance(drafts, voiceInput, language);
-      if (first && check.valid) {
-        const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
-        const kind: EntryKind = allowed.includes(String(first.action_type) as EntryKind)
-          ? (String(first.action_type) as EntryKind)
-          : "expense";
-        const firstItems = Array.isArray(first.items) ? first.items : [];
-        const itemLabel =
-          typeof (firstItems[0] as Record<string, unknown> | undefined)?.item === "string"
-            ? String((firstItems[0] as Record<string, unknown>).item)
-            : "";
-        task.startDraft({
-          kind,
-          item: itemLabel,
-          amountInr: String(first.amount_inr ?? "").replace(/\.00$/, ""),
-          note: String(first.note ?? voiceInput),
-        });
-      } else {
-        const parsed = parseSpokenAmount(voiceInput, language);
-        task.startDraft({
-          kind: "expense",
-          item: "",
-          amountInr: parsed !== null ? String(parsed) : "",
-          note: voiceInput,
-        });
+      const rawDrafts = draftRes.drafts ?? [];
+      const check = validateServerDraftAgainstUtterance(rawDrafts, voiceInput, language);
+      if (check.valid && rawDrafts.length > 0) {
+        openSingleEntrySheet(normalizeDraftList(rawDrafts, voiceInput));
+        return;
       }
     } catch {
-      const parsed = parseSpokenAmount(voiceInput, language);
-      task.startDraft({
-        kind: "expense",
+      // Fall through to local draft with user's selected clarification choice
+    }
+    const parsed = parseSpokenAmount(voiceInput, language);
+    openSingleEntrySheet([
+      {
+        kind: fallbackKind,
         item: "",
         amountInr: parsed !== null ? String(parsed) : "",
         note: voiceInput,
-      });
-    }
-    setCompilerStage("drafted");
+        counterpartyLabel: "",
+      },
+    ]);
   }
 
   async function handleAudioFileChange(file: File | Blob | undefined) {
@@ -601,12 +699,14 @@ export function F04OperateShell({
   }
 
   const displayName = founderName || t.appTitle;
+  const activeCount =
+    authToken && serverShoppingList ? serverShoppingList.confirmed_meals : confirmedUnits;
 
   return (
     <div className="space-y-4" data-testid="f04-flow">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-ink">{t.cards.f04.title}</h2>
+          <h1 className="text-lg font-extrabold text-ink">{t.cards.f04.title}</h1>
           <p className="text-sm text-inkMuted">{t.cards.f04.desc}</p>
         </div>
         {storefrontEnabled && (
@@ -643,16 +743,16 @@ export function F04OperateShell({
         />
       )}
 
-      {/* 1. Record Sale or Expense (Unified EntryEditor path) */}
+      {/* 1. Record Sale or Expense (single shared EntryEditor modal — zero duplicate mount) */}
       <section className="space-y-3 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
               <Mic className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
             </span>
-            <h3 className="text-base font-bold text-ink" data-testid="f04-compiler-heading">
+            <h2 className="text-base font-bold text-ink" data-testid="f04-compiler-heading">
               {t.flows.f04.compilerHeading}
-            </h3>
+            </h2>
           </div>
           <ListenPill
             variant="icon"
@@ -660,7 +760,7 @@ export function F04OperateShell({
             ariaLabel={`${t.repeatAudio}: ${t.flows.f04.compilerHeading}`}
             language={language}
             silentMode={silentMode}
-            slowMode={true}
+            hideAmounts={hideAmounts}
             onSpoken={onCaptionUpdate}
           />
         </div>
@@ -670,12 +770,12 @@ export function F04OperateShell({
             type="button"
             data-testid="f04-mic-record-btn"
             onClick={() => voice.openDock()}
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-primary bg-primarySoft px-3.5 py-2.5 text-sm font-bold text-primary"
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-voiceAccent px-3.5 py-2.5 text-sm font-bold text-voiceAccentInk hover:bg-voiceAccentHover"
           >
             <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t.flows.f04.recordMicBtn}</span>
           </button>
-          <label className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink">
+          <label className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink">
             <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t.flows.f04.uploadAudioBtn}</span>
             <input
@@ -688,18 +788,20 @@ export function F04OperateShell({
           </label>
         </div>
 
-        <input
-          type="text"
-          aria-label={t.flows.f04.compilerHeading}
-          value={voiceInput}
-          onChange={(e) => setVoiceInput(e.target.value)}
-          placeholder={pickLocalized(language, {
-            te: "ఉదా: 10 టిఫిన్లు ₹100, కూరగాయలు ₹600",
-            hi: "उदा: 10 टिफिन ₹100, सब्जी ₹600",
-            en: "e.g. 10 meals ₹100 paid, ₹600 vegetables bought",
-          })}
-          className="min-h-[52px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-3 text-base font-medium text-ink"
-        />
+        <label className="block space-y-1 text-sm font-bold text-ink">
+          <span>{t.flows.f04.compilerHeading}</span>
+          <input
+            type="text"
+            value={voiceInput}
+            onChange={(e) => setVoiceInput(e.target.value)}
+            placeholder={pickLocalized(language, {
+              te: "ఉదా: పాలు ₹120 / 5 టిఫిన్లు",
+              hi: "उदा: दूध ₹120 / 5 टिफिन",
+              en: "e.g. Milk ₹120 / 5 meals",
+            })}
+            className="min-h-[52px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-4 py-3 text-base font-medium text-ink"
+          />
+        </label>
 
         {audioUploadStatus && (
           <div className="text-sm font-semibold text-primary">{audioUploadStatus}</div>
@@ -720,7 +822,7 @@ export function F04OperateShell({
                 type="button"
                 data-testid="compiler-save-offline"
                 onClick={() => void handleSaveOfflineDraft()}
-                className="inline-flex min-h-[52px] items-center gap-1.5 rounded-2xl border border-borderSubtle bg-surfaceSubtle px-4 py-3 text-sm font-bold text-ink"
+                className="inline-flex min-h-[52px] items-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-3 text-sm font-bold text-ink"
               >
                 <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t.entries.saveOfflineBtn}</span>
@@ -766,10 +868,26 @@ export function F04OperateShell({
               <button
                 type="button"
                 data-testid="compiler-clarify-confirm"
-                onClick={() => void handleClarifyConfirm()}
-                className="min-h-[48px] flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk"
+                onClick={() => void handleClarifyChoice("paid_cash")}
+                className="min-h-[48px] flex-1 rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-primaryInk"
               >
-                {t.flows.f04.clarifyConfirmBtn}
+                {t.voice.clarifyPaidCash}
+              </button>
+              <button
+                type="button"
+                data-testid="compiler-clarify-udhaar"
+                onClick={() => void handleClarifyChoice("udhaar")}
+                className="min-h-[48px] flex-1 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
+              >
+                {t.voice.clarifyCredit}
+              </button>
+              <button
+                type="button"
+                data-testid="compiler-clarify-planned"
+                onClick={() => void handleClarifyChoice("planned")}
+                className="min-h-[48px] flex-1 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
+              >
+                {t.voice.clarifyPlanned}
               </button>
               <button
                 type="button"
@@ -778,30 +896,12 @@ export function F04OperateShell({
                   task.dispatch({ type: "INVALIDATE_PREVIEW" });
                   setCompilerStage("rejected");
                 }}
-                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-danger bg-surfaceRaised px-4 py-2.5 text-sm font-bold text-danger"
+                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-danger bg-surfaceRaised px-4 py-2 text-sm font-bold text-dangerInk"
               >
                 <XCircle className="h-4 w-4" aria-hidden="true" />
                 <span>{t.entries.discardBtn}</span>
               </button>
             </div>
-          </div>
-        )}
-
-        {compilerStage === "drafted" && (
-          <div
-            data-testid="compiler-draft-cards"
-            className="rounded-2xl border border-primary bg-surfaceSubtle p-3"
-          >
-            <EntryEditor
-              t={t}
-              initialAmount={task.state.draft?.amountInr ?? ""}
-              initialKind={task.state.draft?.kind ?? "expense"}
-              initialItem={task.state.draft?.item ?? ""}
-              initialNote={task.state.draft?.note ?? voiceInput}
-              autoStartDraft={true}
-              registerVoiceConfirm={true}
-              onClose={() => setCompilerStage("rejected")}
-            />
           </div>
         )}
 
@@ -816,58 +916,102 @@ export function F04OperateShell({
         )}
       </section>
 
-      {/* 2. Customer Orders + Cancel (when authenticated) */}
+      {/* 2. Customer Orders + Cancel (with visible <label>s on every input) */}
       {authToken && (
         <section
           data-testid="f04-orders-card"
           className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
         >
-          <h3 className="text-base font-bold text-ink">{t.flows.f04.ordersHeading}</h3>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <input
-              type="text"
-              data-testid="f04-order-customer-input"
-              placeholder={t.flows.f04.orderCustomerPlaceholder}
-              aria-label={t.flows.f04.orderCustomerPlaceholder}
-              value={orderCustomer}
-              onChange={(e) => setOrderCustomer(e.target.value)}
-              className="min-h-[48px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-ink"
-            />
-            <input
-              type="number"
-              min="1"
-              placeholder={t.flows.f04.orderQtyPlaceholder}
-              aria-label={t.flows.f04.orderQtyPlaceholder}
-              value={orderQty}
-              onChange={(e) => setOrderQty(e.target.value)}
-              className="min-h-[48px] w-20 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
-            />
-            <input
-              type="number"
-              min="0"
-              placeholder={t.flows.f04.orderTotalPlaceholder}
-              aria-label={t.flows.f04.orderTotalPlaceholder}
-              value={orderTotal}
-              onChange={(e) => setOrderTotal(e.target.value)}
-              className="min-h-[48px] w-24 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
-            />
-            <input
-              type="number"
-              min="0"
-              placeholder={t.flows.f04.orderAdvancePlaceholder}
-              aria-label={t.flows.f04.orderAdvancePlaceholder}
-              value={orderAdvance}
-              onChange={(e) => setOrderAdvance(e.target.value)}
-              className="min-h-[48px] w-24 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
-            />
-            <button
-              type="button"
-              data-testid="f04-create-order-btn"
-              onClick={() => void handleCreateOrder()}
-              className="min-h-[48px] rounded-xl bg-primary px-4 py-2 font-bold text-primaryInk"
-            >
-              {t.flows.f04.addOrderBtn}
-            </button>
+          <h2 className="text-base font-bold text-ink">{t.flows.f04.ordersHeading}</h2>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="space-y-1 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label htmlFor="f04-order-customer" className="text-sm font-bold text-ink">
+                  {t.flows.f04.orderCustomerPlaceholder}
+                </label>
+                {voiceFilled.order_customer && (
+                  <VoiceFieldBadge
+                    fieldName="order_customer"
+                    label={t.voice.voiceFilledBadge}
+                    undoLabel={t.voice.undoFieldBtn}
+                    onUndo={() => undoField("order_customer", setOrderCustomer)}
+                  />
+                )}
+              </div>
+              <input
+                id="f04-order-customer"
+                type="text"
+                data-testid="f04-order-customer-input"
+                value={orderCustomer}
+                onChange={(e) => manualSet("order_customer", e.target.value, setOrderCustomer)}
+                className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base text-ink ${
+                  voiceFilled.order_customer
+                    ? "border-2 border-primary bg-primarySoft"
+                    : "border-borderStrong bg-surfaceSubtle"
+                }`}
+              />
+            </div>
+
+            <label className="space-y-1 text-sm font-bold text-ink">
+              <span>{t.flows.f04.orderQtyPlaceholder}</span>
+              <input
+                type="number"
+                min="1"
+                value={orderQty}
+                onChange={(e) => setOrderQty(e.target.value)}
+                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
+              />
+            </label>
+
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label htmlFor="f04-order-total" className="text-sm font-bold text-ink">
+                  {t.flows.f04.orderTotalPlaceholder}
+                </label>
+                {voiceFilled.order_total && (
+                  <VoiceFieldBadge
+                    fieldName="order_total"
+                    label={t.voice.voiceFilledBadge}
+                    undoLabel={t.voice.undoFieldBtn}
+                    onUndo={() => undoField("order_total", setOrderTotal)}
+                  />
+                )}
+              </div>
+              <input
+                id="f04-order-total"
+                type="number"
+                min="0"
+                value={orderTotal}
+                onChange={(e) => manualSet("order_total", e.target.value, setOrderTotal)}
+                className={`min-h-[48px] w-full rounded-xl border px-3 py-2 text-base tabular-nums text-ink ${
+                  voiceFilled.order_total
+                    ? "border-2 border-primary bg-primarySoft"
+                    : "border-borderStrong bg-surfaceSubtle"
+                }`}
+              />
+            </div>
+
+            <label className="space-y-1 text-sm font-bold text-ink">
+              <span>{t.flows.f04.orderAdvancePlaceholder}</span>
+              <input
+                type="number"
+                min="0"
+                value={orderAdvance}
+                onChange={(e) => setOrderAdvance(e.target.value)}
+                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
+              />
+            </label>
+
+            <div className="flex items-end">
+              <button
+                type="button"
+                data-testid="f04-create-order-btn"
+                onClick={() => void handleCreateOrder()}
+                className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+              >
+                {t.flows.f04.addOrderBtn}
+              </button>
+            </div>
           </div>
 
           {orders.length === 0 ? (
@@ -882,12 +1026,16 @@ export function F04OperateShell({
                 >
                   <div className="min-w-0">
                     <div className="font-bold tabular-nums text-ink">
-                      {order.customer_label} — ₹{order.total_amount_inr}
+                      {order.customer_label} — {formatInr(order.total_amount_inr, { hideAmounts })}
                     </div>
-                    <div className="text-xs text-inkMuted">
-                      {interpolate(t.flows.f04.orderStatusLabel, { status: order.status })}
-                      {Number(order.advance_paid_inr) > 0
-                        ? ` · ${interpolate(t.flows.f04.orderAdvanceLabel, { amount: order.advance_paid_inr })}`
+                    <div className="text-sm text-inkMuted">
+                      {interpolate(t.flows.f04.orderStatusLabel, {
+                        status: humanizeOrderStatus(order.status, language),
+                      })}
+                      {!hideAmounts && Number(order.advance_paid_inr) > 0
+                        ? ` · ${interpolate(t.flows.f04.orderAdvanceLabel, {
+                            amount: order.advance_paid_inr,
+                          })}`
                         : ""}
                     </div>
                   </div>
@@ -896,7 +1044,7 @@ export function F04OperateShell({
                       type="button"
                       data-testid={`f04-cancel-order-${order.id}`}
                       onClick={() => void handleCancelOrder(order)}
-                      className="min-h-[44px] rounded-xl border border-danger bg-dangerSoft px-3 py-1.5 text-sm font-bold text-dangerInk"
+                      className="min-h-[48px] rounded-xl border border-danger bg-dangerSoft px-3.5 py-2 text-sm font-bold text-dangerInk"
                     >
                       {t.flows.f04.cancelOrderBtn}
                     </button>
@@ -908,14 +1056,14 @@ export function F04OperateShell({
         </section>
       )}
 
-      {/* 3. Who Owes Me (Udhaar) */}
+      {/* 3. Who Owes Me (Udhaar) — full hideAmounts masking & visible <label>s */}
       {udhaarEnabled && (
         <section
           data-testid="udhaar-tracker-card"
           className="space-y-3 rounded-2xl border border-accent bg-surfaceRaised p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2.5 text-base font-bold text-ink">
+            <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
               <span
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 style={{ backgroundColor: "var(--tint-marigold-bg)", color: "var(--tint-marigold-fg)" }}
@@ -923,13 +1071,13 @@ export function F04OperateShell({
                 <Wallet className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
               </span>
               <span>{t.flows.f04.udhaarHeading}</span>
-            </h3>
+            </h2>
             <span
               data-testid="udhaar-total-due"
               data-amount="true"
-              className="rounded-full bg-practiceBg px-3.5 py-1 text-sm font-extrabold tabular-nums text-practiceInk"
+              className="rounded-full border border-accent bg-practiceBg px-3.5 py-1 text-sm font-extrabold tabular-nums text-practiceInk"
             >
-              ₹{udhaarTotal} {t.flows.f04.dueBadge}
+              {formatInr(udhaarTotal, { hideAmounts })} {t.flows.f04.dueBadge}
             </span>
           </div>
 
@@ -940,30 +1088,68 @@ export function F04OperateShell({
           )}
 
           {authToken && (
-            <div className="flex flex-wrap gap-2 text-sm">
-              <input
-                type="text"
-                placeholder={t.flows.f04.customerNamePlaceholder}
-                aria-label={t.flows.f04.customerNamePlaceholder}
-                data-testid="udhaar-customer-input"
-                value={udhaarCustomer}
-                onChange={(e) => setUdhaarCustomer(e.target.value)}
-                className="min-h-[48px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-ink"
-              />
-              <input
-                type="number"
-                placeholder="₹"
-                aria-label={t.entries.amountLabel}
-                data-testid="udhaar-amount-input"
-                value={udhaarAmount}
-                onChange={(e) => setUdhaarAmount(e.target.value)}
-                className="min-h-[48px] w-28 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 tabular-nums text-ink"
-              />
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <label htmlFor="udhaar-cust-field" className="text-sm font-bold text-ink">
+                    {t.flows.f04.customerNamePlaceholder}
+                  </label>
+                  {voiceFilled.udhaar_customer && (
+                    <VoiceFieldBadge
+                      fieldName="udhaar_customer"
+                      label={t.voice.voiceFilledBadge}
+                      undoLabel={t.voice.undoFieldBtn}
+                      onUndo={() => undoField("udhaar_customer", setUdhaarCustomer)}
+                    />
+                  )}
+                </div>
+                <input
+                  id="udhaar-cust-field"
+                  type="text"
+                  data-testid="udhaar-customer-input"
+                  value={udhaarCustomer}
+                  onChange={(e) => manualSet("udhaar_customer", e.target.value, setUdhaarCustomer)}
+                  className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base text-ink ${
+                    voiceFilled.udhaar_customer
+                      ? "border-2 border-primary bg-primarySoft"
+                      : "border-borderStrong bg-surfaceSubtle"
+                  }`}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <label htmlFor="udhaar-amt-field" className="text-sm font-bold text-ink">
+                    {t.entries.amountLabel}
+                  </label>
+                  {voiceFilled.udhaar_amount && (
+                    <VoiceFieldBadge
+                      fieldName="udhaar_amount"
+                      label={t.voice.voiceFilledBadge}
+                      undoLabel={t.voice.undoFieldBtn}
+                      onUndo={() => undoField("udhaar_amount", setUdhaarAmount)}
+                    />
+                  )}
+                </div>
+                <input
+                  id="udhaar-amt-field"
+                  type="number"
+                  data-testid="udhaar-amount-input"
+                  value={udhaarAmount}
+                  onChange={(e) => manualSet("udhaar_amount", e.target.value, setUdhaarAmount)}
+                  className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base tabular-nums text-ink ${
+                    voiceFilled.udhaar_amount
+                      ? "border-2 border-primary bg-primarySoft"
+                      : "border-borderStrong bg-surfaceSubtle"
+                  }`}
+                />
+              </div>
+
               <button
                 type="button"
                 data-testid="udhaar-record-btn"
                 onClick={() => void handleAddUdhaar()}
-                className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 font-bold text-primaryInk"
+                className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk sm:col-span-2"
               >
                 {t.flows.f04.addDueBtn}
               </button>
@@ -978,28 +1164,27 @@ export function F04OperateShell({
                   data-testid="udhaar-entry-row"
                   className="space-y-2.5 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-bold tabular-nums text-ink">
-                        {entry.customer_label} — ₹{entry.outstanding_inr}
-                      </div>
-                      <div className="text-sm tabular-nums text-inkMuted">
-                        {t.flows.f04.udhaarTotalLabel} ₹{entry.original_amount_inr} ·{" "}
-                        {t.flows.f04.udhaarPaidLabel} ₹{entry.settled_amount_inr}
-                      </div>
+                  <div className="min-w-0">
+                    <div className="font-bold tabular-nums text-ink">
+                      {entry.customer_label} — {formatInr(entry.outstanding_inr, { hideAmounts })}
+                    </div>
+                    <div className="text-sm tabular-nums text-inkMuted">
+                      {t.flows.f04.udhaarTotalLabel} {formatInr(entry.original_amount_inr, { hideAmounts })} ·{" "}
+                      {t.flows.f04.udhaarPaidLabel} {formatInr(entry.settled_amount_inr, { hideAmounts })}
                     </div>
                   </div>
 
-                  {/* Copy-only polite reminder preview (never auto-sent) */}
-                  <div
-                    data-testid={`udhaar-reminder-preview-${entry.txn_id}`}
-                    className="rounded-xl border border-borderSubtle bg-surfaceRaised p-2.5 text-xs text-inkMuted"
-                  >
-                    <p className="font-bold text-ink">{t.flows.f04.copyOnlyReminderNote}</p>
-                    <p className="mt-1">{entry.whatsapp_reminder_text}</p>
-                  </div>
+                  {!hideAmounts && (
+                    <div
+                      data-testid={`udhaar-reminder-preview-${entry.txn_id}`}
+                      className="rounded-xl border border-borderSubtle bg-surfaceRaised p-3 text-sm text-inkMuted"
+                    >
+                      <p className="font-bold text-ink">{t.flows.f04.copyOnlyReminderNote}</p>
+                      <p className="mt-1">{entry.whatsapp_reminder_text}</p>
+                    </div>
+                  )}
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-end gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1008,7 +1193,7 @@ export function F04OperateShell({
                         }
                         setCopiedReminderId(entry.txn_id);
                       }}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-borderSubtle bg-surfaceRaised px-3 py-2 font-bold text-ink"
+                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
                     >
                       <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
                       <span>
@@ -1020,27 +1205,28 @@ export function F04OperateShell({
 
                     {Number(entry.outstanding_inr) > 0 && (
                       <>
-                        <input
-                          type="number"
-                          min="1"
-                          max={entry.outstanding_inr}
-                          data-testid={`udhaar-settle-amount-${entry.txn_id}`}
-                          aria-label={t.flows.f04.settleAmountLabel}
-                          placeholder={t.flows.f04.settleAmountLabel}
-                          value={settleInputs[entry.txn_id] ?? entry.outstanding_inr}
-                          onChange={(e) =>
-                            setSettleInputs((prev) => ({
-                              ...prev,
-                              [entry.txn_id]: e.target.value,
-                            }))
-                          }
-                          className="min-h-[44px] w-24 rounded-xl border border-borderSubtle bg-surfaceRaised px-2.5 py-2 tabular-nums text-ink"
-                        />
+                        <label className="space-y-1 text-sm font-bold text-ink">
+                          <span>{t.flows.f04.settleAmountLabel}</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={entry.outstanding_inr}
+                            data-testid={`udhaar-settle-amount-${entry.txn_id}`}
+                            value={settleInputs[entry.txn_id] ?? entry.outstanding_inr}
+                            onChange={(e) =>
+                              setSettleInputs((prev) => ({
+                                ...prev,
+                                [entry.txn_id]: e.target.value,
+                              }))
+                            }
+                            className="min-h-[48px] w-28 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
+                          />
+                        </label>
                         <button
                           type="button"
                           data-testid={`udhaar-settle-${entry.txn_id}`}
                           onClick={() => void handleSettleUdhaar(entry)}
-                          className="min-h-[44px] rounded-xl bg-primary px-3.5 py-2 font-bold text-primaryInk"
+                          className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
                         >
                           {t.flows.f04.markPaidBtn}
                         </button>
@@ -1056,67 +1242,91 @@ export function F04OperateShell({
         </section>
       )}
 
-      {/* 4. What to Buy Today (Inventory + Shopping List) */}
+      {/* 4. What to Buy Today (clean 2-column grid — fixes "Have qty" clipping at 360px!) */}
       <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
             <ShoppingBasket className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
           </span>
-          <h3 className="text-base font-bold text-ink">
-            {t.flows.f04.shoppingHeading} (
-            {authToken && serverShoppingList
-              ? serverShoppingList.confirmed_meals
-              : confirmedUnits}{" "}
-            {unitLabel})
-          </h3>
+          <h2 className="text-base font-bold text-ink">
+            {t.flows.f04.shoppingHeading} ({activeCount}{" "}
+            {pluralizeUnit(unitLabel, activeCount, language)})
+          </h2>
         </div>
 
         {authToken && (
-          <div data-testid="f04-inventory-form" className="flex flex-wrap gap-2 text-sm">
-            <input
-              type="text"
-              placeholder={t.flows.f04.stockNamePlaceholder}
-              aria-label={t.flows.f04.stockNamePlaceholder}
-              value={stockNameInput}
-              onChange={(e) => setStockNameInput(e.target.value)}
-              className="min-h-[44px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-ink"
-            />
-            <input
-              type="number"
-              min="0"
-              placeholder={t.flows.f04.stockQtyPlaceholder}
-              aria-label={t.flows.f04.stockQtyPlaceholder}
-              value={stockQtyInput}
-              onChange={(e) => setStockQtyInput(e.target.value)}
-              className="min-h-[44px] w-20 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
-            />
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder={t.flows.f04.stockPerUnitPlaceholder}
-              aria-label={t.flows.f04.stockPerUnitPlaceholder}
-              value={stockPerUnitInput}
-              onChange={(e) => setStockPerUnitInput(e.target.value)}
-              className="min-h-[44px] w-24 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
-            />
-            <input
-              type="number"
-              min="0"
-              placeholder={t.flows.f04.stockCostPlaceholder}
-              aria-label={t.flows.f04.stockCostPlaceholder}
-              value={stockCostInput}
-              onChange={(e) => setStockCostInput(e.target.value)}
-              className="min-h-[44px] w-20 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 tabular-nums text-ink"
-            />
-            <button
-              type="button"
-              data-testid="f04-save-stock-btn"
-              onClick={() => void handleSaveStock()}
-              className="min-h-[44px] rounded-xl bg-primary px-3.5 py-2 font-bold text-primaryInk"
-            >
-              {t.flows.f04.saveStockBtn}
-            </button>
+          <div data-testid="f04-inventory-form" className="grid grid-cols-2 gap-2.5 text-sm">
+            <div className="col-span-2 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label htmlFor="stock-name-field" className="text-sm font-bold text-ink">
+                  {t.flows.f04.stockNamePlaceholder}
+                </label>
+                {voiceFilled.stock_name && (
+                  <VoiceFieldBadge
+                    fieldName="stock_name"
+                    label={t.voice.voiceFilledBadge}
+                    undoLabel={t.voice.undoFieldBtn}
+                    onUndo={() => undoField("stock_name", setStockNameInput)}
+                  />
+                )}
+              </div>
+              <input
+                id="stock-name-field"
+                type="text"
+                value={stockNameInput}
+                onChange={(e) => manualSet("stock_name", e.target.value, setStockNameInput)}
+                className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base text-ink ${
+                  voiceFilled.stock_name
+                    ? "border-2 border-primary bg-primarySoft"
+                    : "border-borderStrong bg-surfaceSubtle"
+                }`}
+              />
+            </div>
+
+            <label className="space-y-1 text-sm font-bold text-ink">
+              <span>{t.flows.f04.stockQtyPlaceholder}</span>
+              <input
+                type="number"
+                min="0"
+                value={stockQtyInput}
+                onChange={(e) => setStockQtyInput(e.target.value)}
+                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
+              />
+            </label>
+
+            <label className="space-y-1 text-sm font-bold text-ink">
+              <span>{t.flows.f04.stockPerUnitPlaceholder}</span>
+              <input
+                type="number"
+                min="0"
+                step="0.1"
+                value={stockPerUnitInput}
+                onChange={(e) => setStockPerUnitInput(e.target.value)}
+                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
+              />
+            </label>
+
+            <label className="space-y-1 text-sm font-bold text-ink">
+              <span>{t.flows.f04.stockCostPlaceholder}</span>
+              <input
+                type="number"
+                min="0"
+                value={stockCostInput}
+                onChange={(e) => setStockCostInput(e.target.value)}
+                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
+              />
+            </label>
+
+            <div className="flex items-end">
+              <button
+                type="button"
+                data-testid="f04-save-stock-btn"
+                onClick={() => void handleSaveStock()}
+                className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+              >
+                {t.flows.f04.saveStockBtn}
+              </button>
+            </div>
           </div>
         )}
 
@@ -1139,12 +1349,15 @@ export function F04OperateShell({
                     <div className="font-extrabold text-primary">
                       {t.flows.f04.buyLabel} {item.to_buy_qty} {item.unit}
                     </div>
-                    <div className="text-inkMuted">~₹{item.estimated_cost_inr}</div>
+                    <div className="text-inkMuted">
+                      ~{formatInr(item.estimated_cost_inr, { hideAmounts })}
+                    </div>
                   </div>
                 </div>
               ))}
               <div className="text-right text-sm font-bold tabular-nums text-primary">
-                {t.flows.f04.shoppingTotalLabel}: ₹{serverShoppingList.total_estimated_cost_inr}
+                {t.flows.f04.shoppingTotalLabel}:{" "}
+                {formatInr(serverShoppingList.total_estimated_cost_inr, { hideAmounts })}
               </div>
             </div>
           ) : (
@@ -1168,7 +1381,7 @@ export function F04OperateShell({
                   <div className="font-extrabold text-primary">
                     {t.flows.f04.buyLabel} {item.toBuy} {item.unit}
                   </div>
-                  <div className="text-inkMuted">~₹{item.cost}</div>
+                  <div className="text-inkMuted">~{formatInr(item.cost, { hideAmounts })}</div>
                 </div>
               </div>
             ))}
@@ -1176,13 +1389,13 @@ export function F04OperateShell({
         )}
       </section>
 
-      {/* 5. Tomorrow's 3 Steps (Dated Daily Actions & Plan Repair) */}
+      {/* 5. Tomorrow's 3 Steps (Plan Repair) */}
       <section
         data-testid="plan-repair-card"
         className="space-y-3 rounded-2xl border border-accent bg-surfaceRaised p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2.5 text-base font-bold text-ink">
+          <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
             <span
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               style={{ backgroundColor: "var(--tint-ochre-bg)", color: "var(--tint-ochre-fg)" }}
@@ -1190,13 +1403,13 @@ export function F04OperateShell({
               <ListChecks className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
             </span>
             <span>{t.flows.f04.planRepairHeading}</span>
-          </h3>
+          </h2>
 
           <button
             type="button"
             data-testid="trigger-cancel-plan-repair"
             onClick={() => void handleTriggerPlanRepair()}
-            className="min-h-[48px] rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-accentInk"
+            className="min-h-[48px] rounded-xl border border-accent bg-practiceBg px-4 py-2.5 text-sm font-bold text-practiceInk"
           >
             {cancelledPostShop ? t.flows.f04.normalPlanBtn : t.flows.f04.cancelPlanBtn}
           </button>
@@ -1210,7 +1423,7 @@ export function F04OperateShell({
                   key={item.id}
                   className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 font-semibold text-ink"
                 >
-                  <div className="text-xs font-bold text-inkMuted">{item.action_date}</div>
+                  <div className="text-sm font-bold text-inkMuted">{item.action_date}</div>
                   <div>
                     {item.rank}.{" "}
                     {pickLocalized(language, {

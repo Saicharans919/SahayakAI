@@ -22,12 +22,20 @@ export type VoiceIntent =
   | { type: "complex_draft"; transcript: string }
   | { type: "unknown"; transcript: string };
 
+// Explicit hard cancellations ALWAYS abort and NEVER commit, even if confirm verbs or numbers appear.
+const HARD_CANCEL_RE =
+  /(don'?t\s+(?:save|write|record|add)|do\s+not\s+(?:save|write|record|add)|never\s*mind|discard\b|cancel\b|stop\b|abort\b|मत\s*लिखो|मत\s*सेव|नहीं\s*लिखना|नहीं\s*चाहिए|रुको|रद्द|बंद\s*करो|రాయి\s*వద్దు|సేవ్\s*వద్దు|సేవ్\s*చేయొద్దు|వద్దు|ఆపు|ఆపండి|మూసివేయి|రద్దు)/i;
+
 const CORRECTION_PREFIX_RE =
-  /(కాదు|మార్చు|తప్పు|అది కాదు|नहीं|नहिं|गलत|बदलो|बदल|वो नहीं|no\b|not\b|change\b|make it|actually)/i;
+  /(కాదు|మార్చు|తప్పు|అది కాదు|नहीं|नहिं|गलत|बदलो|बदल|वो नहीं|no\b|not\b|change\b|make it|set it|update\b|actually)/i;
+
 const CONFIRM_RE =
   /(అవును|రాయి|సేవ్ చేయి|సరే|నిర్ధారించు|हाँ|हां|लिखो|सेव करो|सही है|पुष्टि|yes\b|save\b|confirm\b|write it|ok save)/i;
+
+// Bare negations evaluated strictly BEFORE CONFIRM_RE so "నहीं" / "no" / "వద్దు" NEVER confirm.
 const STOP_CANCEL_RE =
-  /(ఆపు|వద్దు|రద్దు|ఆపండి|మూసివేయి|रुको|रद्द|बंद करो|मत लिखो|stop\b|cancel\b|never mind|discard\b)/i;
+  /(ఆపు|వద్దు|రద్దు|ఆపండి|మూసివేయి|కాదు|रुको|रद्द|बंद करो|मत लिखो|मत|नहीं|नहिं|stop\b|cancel\b|never mind|discard\b|\bno\b)/i;
+
 const REPEAT_RE = /(మళ్లీ చెప్పు|మళ్ళీ చెప్పు|మళ్లీ విను|फिर से|दोबारा|repeat\b|say again)/i;
 const HELP_RE = /(సహాయం|ఎలా|मदद|कैसे|help\b|what can i say)/i;
 
@@ -55,13 +63,13 @@ function detectLanguageSwitch(text: string): Language | null {
   return null;
 }
 
+const FILLER_WORDS_RE =
+  /(రూపాయలు|రూపాయల|రూ\.?|రాయి|సేవ్|చేయి|మార్చు|పెట్టు|అది|ఇది|ఖర్చు|అమ్మకం|కాదు|అవును|వద్దు|నూట|యాభై|ఇరవై|వంద|వందలు|వందల|ఆరు|రెండు|మూడు|నాలుగు|ఐదు|పది|వెయ్యి|रुपये|रुपए|रु\.?|लिखो|खर्च|बिक्री|बदलो|बदल|करो|कर|दो|वो|यह|इसे|मत|नहीं|नहिं|गलत|हाँ|हां|एक|सौ|पचास|बीस|डेढ़|डेढ|ढाई|सवा|\b(?:make|it|change|set|update|to|amount|the|is|was|please|save|write|record|expense|sale|rupees|rs|inr|for|paid|bought|no|yes|not|actually|don't|dont)\b)/gi;
+
 function inferItemLabel(text: string): string {
   const cleaned = text
     .replace(/[₹,।.!?;:"'()0-9\u0C66-\u0C6F\u0966-\u096F]/g, " ")
-    .replace(
-      /(రూపాయలు|రూపాయల|రాయి|సేవ్|చేయి|ఖర్చు|అమ్మకం|కాదు|అవును|నూట|యాభై|ఇరవై|వంద|వందలు|వందల|ఆరు|రెండు|మూడు|నాలుగు|ఐదు|పది|వెయ్యి|रुपये|रुपए|लिखो|खर्च|बिक्री|नहीं|हाँ|हां|एक|सौ|पचास|बीस|डेढ़|डेढ|ढाई|सवा|save|expense|sale|rupees|rs|for|paid|bought|no|yes|not|actually)/gi,
-      " ",
-    )
+    .replace(FILLER_WORDS_RE, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (!cleaned) return "";
@@ -78,20 +86,29 @@ function looksComplexMultiPart(text: string): boolean {
 
 /**
  * Interprets a spoken utterance in Telugu, Hindi, or English into a deterministic VoiceIntent.
- * Check order matters: Correction ("కాదు, నూట ఇరవై" / "नहीं, एक सौ बीस" / "no, 120") MUST be
- * evaluated BEFORE Stop/Cancel so "no, 120" edits the active draft instead of cancelling it.
+ * Safety order:
+ * 1. Explicit hard cancel ("मत लिखो", "రాయి వద్దు", "don't save", "stop", "cancel") FIRST.
+ * 2. Language switch, help, repeat.
+ * 3. Numeric correction ("no, 120", "కాదు, నూట ఇరవై", "make it 120").
+ * 4. Bare stop/cancel ("no", "नहीं", "వద్దు", "కాదు") strictly BEFORE confirm!
+ * 5. Confirm ("అవును, రాయి", "हाँ, लिखो", "yes, save").
  */
 export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceIntent {
   const text = raw.trim();
   if (!text) return { type: "unknown", transcript: "" };
 
-  // 1. Language switch
+  // 1. Hard cancel ALWAYS wins (never commit on negative confirmations!)
+  if (HARD_CANCEL_RE.test(text)) {
+    return { type: "stop_cancel" };
+  }
+
+  // 2. Language switch
   const switchLang = detectLanguageSwitch(text);
   if (switchLang) {
     return { type: "switch_language", language: switchLang };
   }
 
-  // 2. Help & Repeat
+  // 3. Help & Repeat
   if (HELP_RE.test(text)) {
     return { type: "help" };
   }
@@ -99,7 +116,7 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
     return { type: "repeat" };
   }
 
-  // 3. Correction (checked BEFORE cancel so "no, 120" / "కాదు, నూట ఇరవై" updates amount!)
+  // 4. Correction with explicit numeric value ("no, 120", "కాదు, నూట ఇరవై", "make it 120")
   if (CORRECTION_PREFIX_RE.test(text)) {
     const corrected = parseCorrectedAmount(text, ctx.language);
     if (corrected !== null) {
@@ -112,23 +129,20 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
     }
   }
 
-  // 4. Confirm ("అవును, రాయి", "हाँ, लिखो", "yes, save")
-  if (CONFIRM_RE.test(text)) {
-    // Only treat as confirm if no new amount was spoken in the same sentence
-    const amt = parseSpokenAmount(text, ctx.language);
-    if (amt === null || ctx.hasActiveDraft) {
-      if (amt === null) {
-        return { type: "confirm" };
-      }
-    }
-  }
-
-  // 5. Stop / Cancel
+  // 5. Bare Stop / Cancel strictly BEFORE Confirm so "नहीं" / "no" / "వద్దు" NEVER save!
   if (STOP_CANCEL_RE.test(text)) {
     return { type: "stop_cancel" };
   }
 
-  // 6. Bare amount correction while draft is active
+  // 6. Confirm ("అవును, రాయి", "हाँ, लिखो", "yes, save")
+  if (CONFIRM_RE.test(text)) {
+    const amt = parseSpokenAmount(text, ctx.language);
+    if (amt === null) {
+      return { type: "confirm" };
+    }
+  }
+
+  // 7. Bare amount correction while draft is active
   if (ctx.hasActiveDraft && !looksComplexMultiPart(text)) {
     const bareAmount = parseSpokenAmount(text, ctx.language);
     if (bareAmount !== null && text.split(/\s+/).length <= 4) {
@@ -141,12 +155,12 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
     }
   }
 
-  // 7. Complex multi-part utterance -> server POST /v1/compiler/draft
+  // 8. Complex multi-part utterance -> server POST /v1/compiler/draft
   if (looksComplexMultiPart(text)) {
     return { type: "complex_draft", transcript: text };
   }
 
-  // 8. Simple single entry with spoken amount -> edit shared TaskProvider draft directly
+  // 9. Simple single entry with spoken amount -> edit shared TaskProvider draft directly
   const parsedAmount = parseSpokenAmount(text, ctx.language);
   if (parsedAmount !== null) {
     const kind = detectEntryKind(text);
@@ -160,7 +174,7 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
     };
   }
 
-  // 9. Task aliases from ACTION_REGISTRY
+  // 10. Task aliases from ACTION_REGISTRY
   const matched = matchActionByAlias(text, ctx.language);
   if (matched) {
     if (matched.id === "practice_100") {

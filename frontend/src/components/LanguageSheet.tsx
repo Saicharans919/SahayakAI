@@ -107,7 +107,7 @@ export function LanguageSheet({
               className="mt-4 border-t border-borderSubtle pt-3"
             >
               <p className="mb-2 text-sm font-bold text-inkMuted">{t.languageStart.moreLanguages}</p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {BETA_LANGS.map((code) => renderOption(code))}
               </div>
             </div>

@@ -117,7 +117,9 @@
       "pinSavedNotice": "4-అంకెల PIN సేవ్ అయింది ✓",
       "pinActiveBtn": "4-అంకెల ఫోన్ PIN సిద్ధంగా ఉంది ✓",
       "pinSetBtn": "4-అంకెల ఫోన్ PIN సెట్ చేయండి",
-      "pinErrorNotice": "ఇప్పుడు PIN సేవ్ చేయలేకపోయాము."
+      "pinErrorNotice": "ఇప్పుడు PIN సేవ్ చేయలేకపోయాము.",
+      "savingsInputLabel": "మొత్తం పొదుపు (₹)",
+      "reserveInputLabel": "ఇంటి కోసం దాచిన మొత్తం (₹)"
     },
     "f02": {
       "complianceHeading": "అమ్మకాల ముందు నిబంధనలు",
@@ -236,7 +238,11 @@
       "noSavedScenarios": "ఇంకా సేవ్ చేసిన లెక్కలు లేవు.",
       "localSummary": "{units} {unit} ఆదాయం ₹{revenue}, ఖర్చు ₹{cost}, నికర {profitWord} ₹{profit}. చేతిలో నగదు ₹{cash}.",
       "profitWord": "లాభం",
-      "lossWord": "నష్టం"
+      "lossWord": "నష్టం",
+      "priceLabel": "ఒక్కో {unit} ధర (₹)",
+      "costLabel": "ఒక్కో {unit} ఖర్చు (₹)",
+      "unitsLabel": "ఈ రోజు {unit}లు",
+      "updatingBadge": "లెక్కిస్తోంది…"
     },
     "f04": {
       "compilerHeading": "అమ్మకం / ఖర్చు రాయండి",
@@ -355,7 +361,10 @@
         "UDYAM_MICRO_2025": "చిన్న వ్యాపారానికి ఉచిత ఆన్‌లైన్ నమోదు.",
         "PMMY_MUDRA": "శిశు (₹50,000 వరకు), కిషోర్, తరుణ్ లోన్లు — బ్యాంకు ద్వారా పొందవచ్చు.",
         "PMEGP_KVIC_STATUS": "ప్రస్తుతం నిలిపివేయబడింది — PMMY (MUDRA) ను చూడండి."
-      }
+      },
+      "tabSchemes": "ప్రభుత్వ పథకాలు",
+      "tabLocalHelp": "స్థానిక సహాయం & సారాంశం",
+      "turnoverLabel": "సంవత్సరపు అమ్మకాలు (₹)"
     }
   },
   "languageStart": {
@@ -464,7 +473,12 @@
     "reversedNotice": "లింక్డ్ రివర్సల్ నమోదైంది. అసలు రికార్డు భద్రంగా ఉంది.",
     "emptyAmountError": "₹0 కంటే ఎక్కువ మొత్తాన్ని నమోదు చేయండి.",
     "stalePreviewError": "వివరాలు మారాయి. కొత్త తనిఖీ పూర్తయ్యే వరకు ఆగండి.",
-    "invalidPreviewError": "ఇప్పుడు ఈ ఎంట్రీని సరిచూడలేకపోయాం. మళ్లీ ప్రయత్నించండి."
+    "invalidPreviewError": "ఇప్పుడు ఈ ఎంట్రీని సరిచూడలేకపోయాం. మళ్లీ ప్రయత్నించండి.",
+    "counterpartyLabel": "కస్టమర్ పేరు",
+    "counterpartyPlaceholder": "ఇది ఎవరి కోసం?",
+    "keypadClear": "తుడువు",
+    "keypadBackspace": "చివరి అంకె తొలగించు",
+    "keypadDigit": "అంకె {digit}"
   },
   "voice": {
     "dockTitle": "వాయిస్ సహాయకుడు",
@@ -495,7 +509,24 @@
     "draftStarted": "₹{amount} డ్రాఫ్ట్ సిద్ధం. సరిచూసి అవును రాయి అని చెప్పండి.",
     "previewNotReady": "కొత్త మొత్తం తనిఖీ అయ్యే వరకు ఒక్క క్షణం ఆగండి.",
     "fallbackRejectedNotice": "ఆ ఖచ్చితమైన మొత్తాన్ని నిర్ధారించలేకపోయాం. మళ్లీ స్పష్టంగా చెప్పండి లేదా కీప్యాడ్ వాడండి.",
-    "maskedVoiceNotice": "గోప్యత కోసం మొత్తాలు దాచబడ్డాయి, గట్టిగా చదవం."
+    "maskedVoiceNotice": "గోప్యత కోసం మొత్తాలు దాచబడ్డాయి, గట్టిగా చదవం.",
+    "stopAudioBtn": "మాట ఆపు",
+    "micLevelLabel": "మైక్రోఫోన్ శబ్ద స్థాయి",
+    "micUnblockSteps": "మైక్ అనుమతించడానికి: అడ్రస్ బార్ పక్కన ఉన్న తాళం గుర్తు నొక్కి, అనుమతులలో మైక్రోఫోన్ ఆన్ చేయండి.",
+    "consentWithdrawnNotice": "సెట్టింగ్స్‌లో వాయిస్ అనుమతి ఆఫ్‌లో ఉంది. మాట్లాడటానికి ఆన్ చేయండి లేదా కీప్యాడ్ వాడండి.",
+    "voiceFilledBadge": "మాటతో నింపబడింది",
+    "undoFieldBtn": "రద్దు",
+    "multiDraftReady": "{count} ఎంట్రీలు వచ్చాయి. సేవ్ చేసే ముందు ఒక్కోదాన్ని సరిచూడండి.",
+    "draftQueueProgress": "ఎంట్రీ {current} / {total}",
+    "draftQueuePrev": "ముందుది",
+    "draftQueueNext": "తర్వాతది",
+    "clarifyPromptDefault": "దీన్ని ఎలా రాయాలి?",
+    "clarifyPaidCash": "నగదు చెల్లించాం",
+    "clarifyCredit": "బాకీ / ఉధార్",
+    "clarifyPlanned": "ముందస్తు / ప్లాన్",
+    "fieldsUpdatedNotice": "వివరాలు నింపబడ్డాయి. సేవ్ చేసే ముందు సరిచూడండి.",
+    "partialVoiceApplied": "ఖాళీ బాక్సులు నింపాము. మీరు టైప్ చేసినవి అలాగే ఉంచాము.",
+    "manualEditKeptNotice": "మీరు టైప్ చేసిన వివరాన్ని మార్చకుండా ఉంచాము."
   },
   "sync": {
     "title": "ఆఫ్‌లైన్ క్యూ & స్థితి",
@@ -546,5 +577,34 @@
     "cutoffOther": "ముందస్తు బుకింగ్ కోసం సంప్రదించండి",
     "noteFood": "తాజాగా ఇంట్లో వండినది · FSSAI ప్రాథమిక నమోదు తనిఖీ",
     "noteOther": "నమ్మకమైన స్థానిక సేవ · స్పష్టమైన ధర"
+  },
+  "navMore": "మరిన్ని",
+  "navBill": "బిల్లు",
+  "navSchemes": "పథకాలు",
+  "navSetup": "ప్రారంభం",
+  "navDemand": "డిమాండ్",
+  "navReplay": "మళ్లీ విను",
+  "voiceSpeedTitle": "మాట వేగం",
+  "voiceSpeedNormal": "సాధారణం (1.0×)",
+  "voiceSpeedSlow": "నెమ్మదిగా (0.84×)",
+  "stopAudioBtn": "మాట ఆపు",
+  "bill": {
+    "title": "బిల్లు చదవండి",
+    "stepLabel": "దశ {step} / 3",
+    "privacyPromiseTitle": "గోప్యత హామీ",
+    "privacyPromiseBody": "ఈ బిల్లును సరళంగా వివరించడానికి మాత్రమే చదువుతాము. ఫోటో తీసే ముందు ఆధార్ లేదా బ్యాంక్ నంబర్లు కనిపించకుండా ఉంచండి.",
+    "consentCheck": "ఈ బిల్లును చదవడానికి నాకు అంగీకారం",
+    "takePhotoBtn": "ఫోటో తీయండి",
+    "chooseFileBtn": "ఫైల్ ఎంచుకోండి",
+    "docTypeLabel": "ఇది ఏ రకమైన కాగితం?",
+    "blurryRetryTitle": "ఫోటో స్పష్టంగా లేదు",
+    "blurryRetryBody": "మంచి వెలుతురులో కాగితాన్ని సమంగా ఉంచి మళ్లీ ఫోటో తీయండి.",
+    "retakeBtn": "మళ్లీ ఫోటో తీయండి",
+    "confirmSaveBtn": "నిర్ధారించి సేవ్ చేయండి",
+    "discardBtn": "వద్దు / తొలగించు",
+    "nextStepBtn": "వివరాలు చూడండి",
+    "step1Title": "1. గోప్యత & ఫోటో",
+    "step2Title": "2. సరళమైన వివరణ",
+    "step3Title": "3. నిర్ధారించి సేవ్ చేయండి"
   }
 }

@@ -17,7 +17,9 @@ import {
 } from "../../api/client";
 import { ListenPill } from "../../components/ListenPill";
 import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
+import { formatInr } from "../../i18n/humanize";
 import { interpolate, pickLocalized } from "../../i18n/localize";
+import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
 
 interface F03MoneyProps {
   t: TranslationBundle;
@@ -32,16 +34,7 @@ interface F03MoneyProps {
   onCaptionUpdate: (caption: string) => void;
 }
 
-function formatDecimalString(raw: string | null | undefined, hideAmounts: boolean): string {
-  if (hideAmounts) return "₹ ••••";
-  if (raw === null || raw === undefined || raw === "") return "—";
-  const num = Number(raw);
-  if (!Number.isFinite(num)) return `₹${raw}`;
-  const rounded = raw.replace(/\.00$/, "");
-  const sign = num < 0 ? "-" : "";
-  const absStr = rounded.replace(/^-/, "");
-  return `${sign}₹${absStr}`;
-}
+type EditableMoneyField = "price_per_unit" | "cost_per_unit" | "units_today";
 
 export function F03MoneyShell({
   t,
@@ -73,6 +66,16 @@ export function F03MoneyShell({
   const [ownerDrawInr, setOwnerDrawInr] = useState(150);
   const [supplierCreditInr, setSupplierCreditInr] = useState(0);
 
+  // Voice-to-field revision tracking so in-flight voice updates never clobber manual edits
+  const fieldRevsRef = useRef<Record<EditableMoneyField, number>>({
+    price_per_unit: 0,
+    cost_per_unit: 0,
+    units_today: 0,
+  });
+  const [voiceFilled, setVoiceFilled] = useState<
+    Partial<Record<EditableMoneyField, { previousValue: number }>>
+  >({});
+
   const [liveResult, setLiveResult] = useState<WhatIfResponse | null>(null);
   const [loadingWhatIf, setLoadingWhatIf] = useState(false);
   const [whatIfError, setWhatIfError] = useState<string | null>(null);
@@ -88,6 +91,7 @@ export function F03MoneyShell({
     setPriceInr(Number(domainPack.default_economics.selling_price_per_unit_inr || 100));
     setUnitCostInr(Number(domainPack.default_economics.direct_cost_per_unit_inr || 70));
     setDailyUnits(domainPack.default_economics.daily_units || 10);
+    setVoiceFilled({});
     setLiveResult(null);
     setWhatIfError(null);
   }, [domainPack]);
@@ -108,6 +112,9 @@ export function F03MoneyShell({
   const runServerWhatIf = useCallback(
     async (
       overrides?: {
+        priceOverride?: number;
+        costOverride?: number;
+        unitsOverride?: number;
         shockPct?: string;
         cancelled?: number;
         postShop?: boolean;
@@ -125,6 +132,9 @@ export function F03MoneyShell({
       setWhatIfError(null);
       if (!showSaved) setSavedNotice("");
 
+      const pVal = overrides?.priceOverride ?? priceInr;
+      const cVal = overrides?.costOverride ?? unitCostInr;
+      const uVal = overrides?.unitsOverride ?? dailyUnits;
       const shockVal = overrides?.shockPct ?? (shock20 ? "20" : "0");
       const cancelledVal = overrides?.cancelled ?? cancelledUnits;
       const postShopVal = overrides?.postShop ?? postShopCommitted;
@@ -139,9 +149,9 @@ export function F03MoneyShell({
             business_category: domainPack.business_category,
             economic_archetype: domainPack.economic_archetype,
             unit_label: domainPack.unit_label,
-            selling_price_per_meal_inr: String(priceInr),
-            ingredient_cost_per_meal_inr: String(unitCostInr),
-            daily_meals: dailyUnits,
+            selling_price_per_meal_inr: String(pVal),
+            ingredient_cost_per_meal_inr: String(cVal),
+            daily_meals: uVal,
             founder_hours_per_day: String(hrsVal),
             hours_per_unit: domainPack.economic_archetype === "service_time" ? "1.00" : "0.50",
             wastage_percent: String(domainPack.default_economics.wastage_percent ?? "5"),
@@ -171,8 +181,7 @@ export function F03MoneyShell({
         }
       } catch {
         if (ctrl.signal.aborted) return;
-        // CRITICAL M9 invariant: NEVER fall back to client JS math when authenticated!
-        setLiveResult(null);
+        // CRITICAL invariant: never fabricate client JS math when authenticated
         setWhatIfError(t.flows.f03.calcError);
       } finally {
         if (!ctrl.signal.aborted) {
@@ -187,6 +196,7 @@ export function F03MoneyShell({
       dailyUnits,
       domainPack,
       hours,
+      language,
       loadScenarios,
       ownerDrawInr,
       postShopCommitted,
@@ -199,7 +209,78 @@ export function F03MoneyShell({
     ],
   );
 
-  // Auto-fetch live server Decimal calculation & saved scenarios when authenticated
+  // Register directly editable My Money fields in VoiceFieldContext
+  useRegisterVoiceFields("f03_money", {
+    screenId: "f03_money",
+    priority: 10,
+    fields: [
+      {
+        name: "price_per_unit",
+        label: interpolate(t.flows.f03.priceLabel, { unit: unitLabel }),
+        type: "number",
+      },
+      {
+        name: "cost_per_unit",
+        label: interpolate(t.flows.f03.costLabel, { unit: unitLabel }),
+        type: "number",
+      },
+      {
+        name: "units_today",
+        label: interpolate(t.flows.f03.unitsLabel, { unit: unitLabel }),
+        type: "number",
+      },
+    ],
+    getFieldRevisions: () => ({ ...fieldRevsRef.current }),
+    applyVoiceUpdates: (updates, baseRevs) => {
+      const applied: string[] = [];
+      const skipped: string[] = [];
+      const applyNum = (
+        field: EditableMoneyField,
+        raw: unknown,
+        currentVal: number,
+        setter: (v: number) => void,
+      ) => {
+        if (raw === undefined || raw === null) return;
+        const parsed = Number(String(raw).replace(/[₹,\s]/g, ""));
+        if (!Number.isFinite(parsed) || parsed < 0) return;
+        if (fieldRevsRef.current[field] > (baseRevs[field] ?? 0)) {
+          skipped.push(field);
+          return;
+        }
+        setter(parsed);
+        setVoiceFilled((prev) => ({ ...prev, [field]: { previousValue: currentVal } }));
+        applied.push(field);
+      };
+      applyNum("price_per_unit", updates.price_per_unit, priceInr, setPriceInr);
+      applyNum("cost_per_unit", updates.cost_per_unit, unitCostInr, setUnitCostInr);
+      applyNum("units_today", updates.units_today, dailyUnits, setDailyUnits);
+      return { applied, skipped };
+    },
+  });
+
+  function handleManualChange(field: EditableMoneyField, value: number, setter: (v: number) => void) {
+    fieldRevsRef.current[field] += 1;
+    setVoiceFilled((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    setter(value);
+  }
+
+  function handleUndoVoiceField(field: EditableMoneyField, setter: (v: number) => void) {
+    const prevVal = voiceFilled[field]?.previousValue;
+    if (prevVal === undefined) return;
+    fieldRevsRef.current[field] += 1;
+    setter(prevVal);
+    setVoiceFilled((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }
+
+  // Initial load when authenticated
   useEffect(() => {
     if (!authToken) {
       setLiveResult(null);
@@ -214,6 +295,16 @@ export function F03MoneyShell({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authToken, domainPack.business_category]);
+
+  // Debounce direct input edits cleanly without blanking verified KPIs
+  useEffect(() => {
+    if (!authToken) return;
+    const timer = setTimeout(() => {
+      void runServerWhatIf();
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceInr, unitCostInr, dailyUnits]);
 
   // Guest-only preview calculator (NEVER used when authToken is present)
   const guestCalc = useMemo(() => {
@@ -267,9 +358,6 @@ export function F03MoneyShell({
     unitCostInr,
   ]);
 
-  const fmtGuest = (val: number) =>
-    hideAmounts ? "₹ ••••" : `${val < 0 ? "-" : ""}₹${Math.abs(val).toLocaleString("en-IN")}`;
-
   async function handleTeachBack(
     action: "answer" | "skip" | "explain_simpler",
     selectedOption?: string,
@@ -303,7 +391,7 @@ export function F03MoneyShell({
   }
 
   const isAuth = Boolean(authToken);
-  const showServerError = isAuth && Boolean(whatIfError);
+  const showServerError = isAuth && Boolean(whatIfError) && !liveResult;
   const showServerLoading = isAuth && loadingWhatIf && !liveResult && !whatIfError;
 
   const profitNumeric = isAuth
@@ -311,12 +399,12 @@ export function F03MoneyShell({
     : (guestCalc?.actualProfit ?? 0);
 
   const profitDisplay = isAuth
-    ? formatDecimalString(liveResult?.actual_profit_inr, hideAmounts)
-    : fmtGuest(guestCalc?.actualProfit ?? 0);
+    ? formatInr(liveResult?.actual_profit_inr, { hideAmounts })
+    : formatInr(guestCalc?.actualProfit ?? 0, { hideAmounts });
 
   const cashDisplay = isAuth
-    ? formatDecimalString(liveResult?.cash_on_hand_inr, hideAmounts)
-    : fmtGuest(guestCalc?.cashOnHand ?? 0);
+    ? formatInr(liveResult?.cash_on_hand_inr, { hideAmounts })
+    : formatInr(guestCalc?.cashOnHand ?? 0, { hideAmounts });
 
   const zeroGuardTriggered = isAuth
     ? Boolean(liveResult?.zero_hour_guard_triggered)
@@ -327,26 +415,28 @@ export function F03MoneyShell({
     : isAuth
       ? liveResult?.hourly_earnings_inr === null || liveResult?.hourly_earnings_inr === undefined
         ? t.flows.f03.zeroHours
-        : `${formatDecimalString(liveResult.hourly_earnings_inr, hideAmounts)}${t.flows.f03.perHourSuffix}`
+        : `${formatInr(liveResult.hourly_earnings_inr, { hideAmounts })}${t.flows.f03.perHourSuffix}`
       : guestCalc?.hourlyPay === null || guestCalc?.hourlyPay === undefined
         ? t.flows.f03.zeroHours
-        : `${fmtGuest(guestCalc.hourlyPay)}${t.flows.f03.perHourSuffix}`;
+        : `${formatInr(guestCalc.hourlyPay, { hideAmounts })}${t.flows.f03.perHourSuffix}`;
 
-  const breakdownLine = isAuth
-    ? liveResult
-      ? interpolate(t.flows.f03.salesCostBreakdown, {
-          revenue: liveResult.revenue_inr.replace(/\.00$/, ""),
-          cost: liveResult.total_operating_cost_inr.replace(/\.00$/, ""),
-          unitCost: liveResult.effective_unit_ingredient_cost_inr.replace(/\.00$/, ""),
+  const breakdownLine = hideAmounts
+    ? t.home.summaryVoiceMasked
+    : isAuth
+      ? liveResult
+        ? interpolate(t.flows.f03.salesCostBreakdown, {
+            revenue: liveResult.revenue_inr.replace(/\.00$/, ""),
+            cost: liveResult.total_operating_cost_inr.replace(/\.00$/, ""),
+            unitCost: liveResult.effective_unit_ingredient_cost_inr.replace(/\.00$/, ""),
+            unit: unitLabel,
+          })
+        : ""
+      : interpolate(t.flows.f03.salesCostBreakdown, {
+          revenue: guestCalc?.revenue ?? 0,
+          cost: guestCalc?.totalCost ?? 0,
+          unitCost: guestCalc?.effectiveUnitCost ?? 0,
           unit: unitLabel,
-        })
-      : ""
-    : interpolate(t.flows.f03.salesCostBreakdown, {
-        revenue: guestCalc?.revenue ?? 0,
-        cost: guestCalc?.totalCost ?? 0,
-        unitCost: guestCalc?.effectiveUnitCost ?? 0,
-        unit: unitLabel,
-      });
+        });
 
   const wcCostNum = isAuth
     ? Number(liveResult?.working_capital_needed_inr ?? 0)
@@ -360,8 +450,9 @@ export function F03MoneyShell({
       ? String(guestCalc.turnover)
       : null;
 
-  const spokenSummary =
-    isAuth && liveResult
+  const spokenSummary = hideAmounts
+    ? t.home.summaryVoiceMasked
+    : isAuth && liveResult
       ? pickLocalized(language, {
           te: liveResult.explanation_te,
           hi: liveResult.explanation_hi,
@@ -391,40 +482,26 @@ export function F03MoneyShell({
 
   return (
     <div className="space-y-4" data-testid="f03-flow">
-      {/* Header Card */}
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      {/* Uncrushed 360px Header Row: Title | Listen */}
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+        <div className="flex min-w-0 items-center gap-2.5">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
             <Calculator className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 className="text-lg font-bold text-ink">{t.cards.f03.title}</h2>
+            <h1 className="text-lg font-extrabold text-ink">{t.cards.f03.title}</h1>
             <p className="text-sm text-inkMuted">{t.cards.f03.desc}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {authToken && (
-            <button
-              type="button"
-              data-testid="f03-save-scenario-btn"
-              disabled={loadingWhatIf}
-              onClick={() => void runServerWhatIf(undefined, true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-primaryInk disabled:opacity-50"
-            >
-              <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.flows.f03.saveBtn}</span>
-            </button>
-          )}
-          <ListenPill
-            text={spokenSummary}
-            label={t.repeatAudio}
-            ariaLabel={`${t.repeatAudio}: ${t.cards.f03.title}`}
-            language={language}
-            silentMode={silentMode}
-            slowMode={true}
-            onSpoken={onCaptionUpdate}
-          />
-        </div>
+        <ListenPill
+          variant="icon"
+          text={spokenSummary}
+          ariaLabel={`${t.repeatAudio}: ${t.cards.f03.title}`}
+          language={language}
+          silentMode={silentMode}
+          hideAmounts={hideAmounts}
+          onSpoken={onCaptionUpdate}
+        />
       </div>
 
       {!authToken && (
@@ -443,7 +520,6 @@ export function F03MoneyShell({
         </div>
       )}
 
-      {/* Server Loading / Error States (zero JS float fallback when authenticated) */}
       {showServerLoading && (
         <div
           role="status"
@@ -454,7 +530,7 @@ export function F03MoneyShell({
         </div>
       )}
 
-      {showServerError && (
+      {(showServerError || (isAuth && whatIfError && liveResult)) && (
         <div
           role="alert"
           data-testid="f03-error"
@@ -465,18 +541,25 @@ export function F03MoneyShell({
             type="button"
             data-testid="f03-retry-btn"
             onClick={() => void runServerWhatIf()}
-            className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+            className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
           >
             {t.flows.f03.retryBtn}
           </button>
         </div>
       )}
 
-      {/* Key Numbers: Real Profit, Cash in Hand, Hourly Pay */}
+      {/* Verified KPIs — NEVER blanked during updates */}
       {!showServerLoading && !showServerError && (
         <section className="space-y-3">
           <div className="rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
-            <div className="text-sm font-bold text-primary">{t.flows.f03.profitLabel}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-primary">{t.flows.f03.profitLabel}</div>
+              {loadingWhatIf && (
+                <span className="rounded-full bg-surfaceSubtle px-2.5 py-0.5 text-sm font-semibold text-inkMuted">
+                  {t.flows.f03.updatingBadge}
+                </span>
+              )}
+            </div>
             <div
               data-testid="f03-actual-profit"
               data-amount="true"
@@ -489,7 +572,7 @@ export function F03MoneyShell({
             {breakdownLine && (
               <p className="mt-1 text-sm tabular-nums text-inkMuted">{breakdownLine}</p>
             )}
-            {isAuth && liveResult && (
+            {isAuth && liveResult && !hideAmounts && (
               <p data-testid="f03-server-explanation" className="mt-2 text-sm font-medium text-ink">
                 {spokenSummary}
               </p>
@@ -506,12 +589,14 @@ export function F03MoneyShell({
               >
                 {cashDisplay}
               </div>
-              <p className="mt-1 text-sm tabular-nums text-inkMuted">
-                {interpolate(t.flows.f03.cashBreakdown, {
-                  advance: customerAdvanceInr,
-                  draw: ownerDrawInr,
-                })}
-              </p>
+              {!hideAmounts && (
+                <p className="mt-1 text-sm tabular-nums text-inkMuted">
+                  {interpolate(t.flows.f03.cashBreakdown, {
+                    advance: customerAdvanceInr,
+                    draw: ownerDrawInr,
+                  })}
+                </p>
+              )}
             </div>
 
             <div className="rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
@@ -536,17 +621,128 @@ export function F03MoneyShell({
             <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-semibold tabular-nums text-ink">
               {t.flows.f03.shockPreviewLabel}:{" "}
               <span data-testid="f03-shock-profit" className="text-primary">
-                {formatDecimalString(liveResult.shocked_plus_20_profit_inr, hideAmounts)}
+                {formatInr(liveResult.shocked_plus_20_profit_inr, { hideAmounts })}
               </span>
             </div>
           )}
         </section>
       )}
 
-      {/* Quick Cost & Order Checks */}
-      <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
-        <h3 className="text-base font-bold text-ink">{t.flows.f03.inputsHeading}</h3>
-        <div className="flex flex-wrap gap-2">
+      {/* Editable Price / Cost / Units (Type or Voice) */}
+      <section className="space-y-3 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-ink">{t.flows.f03.inputsHeading}</h2>
+          {authToken && (
+            <button
+              type="button"
+              data-testid="f03-save-scenario-btn"
+              disabled={loadingWhatIf}
+              onClick={() => void runServerWhatIf(undefined, true)}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk disabled:opacity-50"
+            >
+              <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t.flows.f03.saveBtn}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <label htmlFor="f03-price-input" className="text-sm font-bold text-ink">
+                {interpolate(t.flows.f03.priceLabel, { unit: unitLabel })}
+              </label>
+              {voiceFilled.price_per_unit && (
+                <VoiceFieldBadge
+                  fieldName="price_per_unit"
+                  label={t.voice.voiceFilledBadge}
+                  undoLabel={t.voice.undoFieldBtn}
+                  onUndo={() => handleUndoVoiceField("price_per_unit", setPriceInr)}
+                />
+              )}
+            </div>
+            <input
+              id="f03-price-input"
+              type="number"
+              min="0"
+              data-testid="f03-price-input"
+              value={priceInr}
+              onChange={(e) =>
+                handleManualChange("price_per_unit", Math.max(0, Number(e.target.value) || 0), setPriceInr)
+              }
+              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
+                voiceFilled.price_per_unit
+                  ? "border-2 border-primary bg-primarySoft"
+                  : "border-borderStrong bg-surfaceSubtle"
+              }`}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <label htmlFor="f03-cost-input" className="text-sm font-bold text-ink">
+                {interpolate(t.flows.f03.costLabel, { unit: unitLabel })}
+              </label>
+              {voiceFilled.cost_per_unit && (
+                <VoiceFieldBadge
+                  fieldName="cost_per_unit"
+                  label={t.voice.voiceFilledBadge}
+                  undoLabel={t.voice.undoFieldBtn}
+                  onUndo={() => handleUndoVoiceField("cost_per_unit", setUnitCostInr)}
+                />
+              )}
+            </div>
+            <input
+              id="f03-cost-input"
+              type="number"
+              min="0"
+              data-testid="f03-cost-input"
+              value={unitCostInr}
+              onChange={(e) =>
+                handleManualChange("cost_per_unit", Math.max(0, Number(e.target.value) || 0), setUnitCostInr)
+              }
+              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
+                voiceFilled.cost_per_unit
+                  ? "border-2 border-primary bg-primarySoft"
+                  : "border-borderStrong bg-surfaceSubtle"
+              }`}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <label htmlFor="f03-units-input" className="text-sm font-bold text-ink">
+                {interpolate(t.flows.f03.unitsLabel, { unit: unitLabel })}
+              </label>
+              {voiceFilled.units_today && (
+                <VoiceFieldBadge
+                  fieldName="units_today"
+                  label={t.voice.voiceFilledBadge}
+                  undoLabel={t.voice.undoFieldBtn}
+                  onUndo={() => handleUndoVoiceField("units_today", setDailyUnits)}
+                />
+              )}
+            </div>
+            <input
+              id="f03-units-input"
+              type="number"
+              min="0"
+              data-testid="f03-units-input"
+              value={dailyUnits}
+              onChange={(e) =>
+                handleManualChange("units_today", Math.max(0, Math.round(Number(e.target.value) || 0)), setDailyUnits)
+              }
+              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
+                voiceFilled.units_today
+                  ? "border-2 border-primary bg-primarySoft"
+                  : "border-borderStrong bg-surfaceSubtle"
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* Quick Risk Presets (never blank KPIs on tap!) */}
+        <div className="flex flex-wrap gap-2 pt-1">
           <button
             type="button"
             data-testid="toggle-cost-shock-20"
@@ -555,14 +751,13 @@ export function F03MoneyShell({
               const next = !shock20;
               setShock20(next);
               if (authToken) {
-                setLiveResult(null);
                 void runServerWhatIf({ shockPct: next ? "20" : "0" });
               }
             }}
             className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold ${
               shock20
                 ? "border-accent bg-practiceBg text-practiceInk"
-                : "border-borderSubtle bg-surfaceSubtle text-ink"
+                : "border-borderStrong bg-surfaceSubtle text-ink"
             }`}
           >
             <TrendingDown className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -577,14 +772,13 @@ export function F03MoneyShell({
               setPostShopCommitted(false);
               setShock20(false);
               if (authToken) {
-                setLiveResult(null);
                 void runServerWhatIf({ cancelled: 4, postShop: false, shockPct: "0" });
               }
             }}
             className={`min-h-[48px] rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold ${
               cancelledUnits === 4 && !postShopCommitted
                 ? "border-primary bg-primary text-primaryInk"
-                : "border-borderSubtle bg-surfaceSubtle text-ink"
+                : "border-borderStrong bg-surfaceSubtle text-ink"
             }`}
           >
             {t.flows.f03.cancelPreShopBtn}
@@ -598,14 +792,13 @@ export function F03MoneyShell({
               setPostShopCommitted(true);
               setShock20(false);
               if (authToken) {
-                setLiveResult(null);
                 void runServerWhatIf({ cancelled: 4, postShop: true, shockPct: "0" });
               }
             }}
             className={`min-h-[48px] rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold ${
               cancelledUnits === 4 && postShopCommitted
                 ? "border-danger bg-dangerSoft text-dangerInk"
-                : "border-borderSubtle bg-surfaceSubtle text-ink"
+                : "border-borderStrong bg-surfaceSubtle text-ink"
             }`}
           >
             {t.flows.f03.cancelPostShopBtn}
@@ -618,11 +811,10 @@ export function F03MoneyShell({
               const nextHrs = hours === 0 ? dailyHours || 4 : 0;
               setHours(nextHrs);
               if (authToken) {
-                setLiveResult(null);
                 void runServerWhatIf({ hoursOverride: nextHrs });
               }
             }}
-            className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
+            className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
           >
             {hours === 0
               ? interpolate(t.flows.f03.backToHoursBtn, { hours: dailyHours || 4 })
@@ -640,7 +832,6 @@ export function F03MoneyShell({
               setOwnerDrawInr(150);
               setSupplierCreditInr(0);
               if (authToken) {
-                setLiveResult(null);
                 void runServerWhatIf({
                   cancelled: 0,
                   postShop: false,
@@ -650,7 +841,7 @@ export function F03MoneyShell({
                 });
               }
             }}
-            className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-semibold text-inkMuted"
+            className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
           >
             {t.flows.f03.resetBtn}
           </button>
@@ -668,7 +859,7 @@ export function F03MoneyShell({
                   void runServerWhatIf({ supplierCreditOverride: nextCredit });
                 }
               }}
-              className="min-h-[44px] rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2 font-bold tabular-nums text-ink"
+              className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2 font-bold tabular-nums text-ink"
             >
               {supplierCreditInr > 0
                 ? t.flows.f03.supplierCreditOn
@@ -692,82 +883,43 @@ export function F03MoneyShell({
               <span>{t.flows.f03.budgetUsedLabel}</span>
             </span>
             <span className="tabular-nums text-primary">
-              {hideAmounts ? "₹ ••••" : `₹${wcCostNum.toLocaleString("en-IN")}`} /{" "}
-              {hideAmounts ? "₹ ••••" : `₹${businessLimitInr.toLocaleString("en-IN")}`} (
-              {capitalRatioPct}%)
+              {formatInr(wcCostNum, { hideAmounts })} / {formatInr(businessLimitInr, { hideAmounts })} ({capitalRatioPct}%)
             </span>
           </div>
           <div className="h-3.5 w-full overflow-hidden rounded-full bg-surfaceSubtle">
             <div
-              className="h-full rounded-full bg-primary transition-all"
+              className={`h-full rounded-full transition-all ${
+                capitalRatioPct > 90 ? "bg-danger" : "bg-primary"
+              }`}
               style={{ width: `${capitalRatioPct}%` }}
             />
           </div>
-          {profitNumeric < 0 && (
-            <p className="flex items-start gap-2 text-sm font-bold text-danger">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>{t.flows.f03.lossAfterBuyAlert}</span>
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* Saved Scenarios from GET /v1/finance/scenarios */}
-      {authToken && (
-        <section
-          data-testid="f03-saved-scenarios"
-          className="space-y-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4 text-sm"
-        >
-          <h3 className="text-base font-bold text-ink">{t.flows.f03.savedScenariosHeading}</h3>
-          {scenarios.length === 0 ? (
-            <p className="text-inkMuted">{t.flows.f03.noSavedScenarios}</p>
-          ) : (
-            <ul className="space-y-2">
-              {scenarios.slice(0, 5).map((sc) => (
-                <li
-                  key={sc.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2"
-                >
-                  <span className="font-semibold text-ink">{sc.scenario_name}</span>
-                  <span className="font-bold tabular-nums text-primary">
-                    {formatDecimalString(
-                      String(
-                        (sc.outputs_json as Record<string, unknown> | undefined)
-                          ?.actual_profit_inr ?? "",
-                      ),
-                      hideAmounts,
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {/* Quick Optional Check */}
-      {teachBackEnabled && (
-        <section
-          data-testid="teach-back-card"
-          className="space-y-3 rounded-2xl border border-accent bg-surfaceRaised p-4"
-        >
-          <div className="flex items-center gap-2.5">
-            <span
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-              style={{ backgroundColor: "var(--tint-marigold-bg)", color: "var(--tint-marigold-fg)" }}
+          {postShopCommitted && cancelledUnits > 0 && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-danger bg-dangerSoft px-3.5 py-2.5 text-sm font-bold text-dangerInk"
             >
-              <BookOpenCheck className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
-            </span>
-            <h3 className="text-base font-bold text-ink">{t.flows.f03.teachBackHeading}</h3>
-          </div>
-          <p className="text-base font-medium text-ink">{teachBackPromptText}</p>
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t.flows.f03.lossAfterBuyAlert}</span>
+            </div>
+          )}
+        </section>
+      )}
 
+      {/* Optional Teach-Back */}
+      {teachBackEnabled && (
+        <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+          <div className="flex items-center gap-2">
+            <BookOpenCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <h2 className="text-base font-bold text-ink">{t.flows.f03.teachBackHeading}</h2>
+          </div>
+          <p className="text-sm font-medium text-ink">{teachBackPromptText}</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               data-testid="tb-answer-liability"
               onClick={() => void handleTeachBack("answer", "liability")}
-              className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk"
+              className="min-h-[48px] flex-1 rounded-xl border border-primary bg-primarySoft px-3.5 py-2 text-sm font-bold text-primary"
             >
               {t.flows.f03.tbLiabilityBtn}
             </button>
@@ -775,24 +927,22 @@ export function F03MoneyShell({
               type="button"
               data-testid="tb-answer-wrong-profit"
               onClick={() => void handleTeachBack("answer", "profit")}
-              className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink"
+              className="min-h-[48px] flex-1 rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2 text-sm font-bold text-ink"
             >
               {t.flows.f03.tbProfitBtn}
             </button>
             <button
               type="button"
-              data-testid="tb-explain-simpler"
               onClick={() => void handleTeachBack("explain_simpler")}
-              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-2.5 text-sm font-semibold text-ink"
+              className="inline-flex min-h-[48px] items-center gap-1 rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2 text-sm font-bold text-ink"
             >
-              <HelpCircle className="h-4 w-4" aria-hidden="true" />
+              <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.flows.f03.tbSimplerBtn}</span>
             </button>
             <button
               type="button"
-              data-testid="tb-skip"
               onClick={() => void handleTeachBack("skip")}
-              className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-2.5 text-sm font-semibold text-inkMuted"
+              className="min-h-[48px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2 text-sm font-semibold text-inkMuted"
             >
               {t.flows.f03.tbSkipBtn}
             </button>
@@ -802,7 +952,7 @@ export function F03MoneyShell({
             <div
               role="status"
               data-testid="teach-back-feedback"
-              className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm font-semibold text-ink"
+              className="rounded-xl border border-primary bg-primarySoft px-3.5 py-2.5 text-sm font-semibold text-ink"
             >
               {teachBackFeedbackLive ??
                 (teachBackState === "correct"
@@ -812,6 +962,32 @@ export function F03MoneyShell({
                     : t.flows.f03.tbWrongFeedback)}
             </div>
           )}
+        </section>
+      )}
+
+      {/* Saved Scenarios History */}
+      {authToken && scenarios.length > 0 && (
+        <section className="space-y-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+          <h2 className="text-sm font-bold text-inkMuted">{t.flows.f03.savedScenariosHeading}</h2>
+          <ul className="space-y-2">
+            {scenarios.slice(0, 3).map((s) => (
+              <li
+                key={s.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm"
+              >
+                <span className="font-bold text-ink">{s.scenario_name}</span>
+                <span className="font-extrabold tabular-nums text-primary">
+                  {formatInr(
+                    String(
+                      (s.outputs_json as Record<string, unknown> | undefined)?.actual_profit_inr ??
+                        "",
+                    ),
+                    { hideAmounts },
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>

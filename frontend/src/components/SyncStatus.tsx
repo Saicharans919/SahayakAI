@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { EntryKind } from "../app/taskReducer";
 import type { Language, TranslationBundle } from "../i18n";
+import { formatInr, humanizeActionType } from "../i18n/humanize";
 import { interpolate } from "../i18n/localize";
 import { SYNC_UPDATED_EVENT, type PendingOperationRecord, type VerifiedReceiptRecord } from "../offline/db";
 import {
@@ -31,6 +32,7 @@ interface SyncStatusProps {
 
 export function SyncStatus({
   t,
+  language,
   ownerId,
   authToken,
   hideAmounts,
@@ -77,12 +79,7 @@ export function SyncStatus({
     return () => window.removeEventListener(SYNC_UPDATED_EVENT, handler);
   }, [reload]);
 
-  const formatAmt = (raw: unknown) => {
-    if (hideAmounts) return "₹ ••••";
-    const num = Number(raw ?? 0);
-    if (!Number.isFinite(num) || num === 0) return "₹0";
-    return `₹${num.toLocaleString("en-IN")}`;
-  };
+  const formatAmt = (raw: unknown) => formatInr(raw as string | number, { hideAmounts });
 
   async function handleFlush() {
     if (!ownerId || !authToken || busy) return;
@@ -176,7 +173,7 @@ export function SyncStatus({
         {pending.length > 0 && (
           <span
             data-testid="sync-pending-pill"
-            className="rounded-full bg-practiceBg px-3 py-1 text-xs font-bold tabular-nums text-practiceInk"
+            className="rounded-full border border-accent bg-practiceBg px-3 py-1 text-sm font-bold tabular-nums text-practiceInk"
           >
             {interpolate(t.sync.pendingCount, { count: pending.length })}
           </span>
@@ -222,7 +219,7 @@ export function SyncStatus({
                 <span className="min-w-0 truncate font-medium">
                   {typeof op.payload.item === "string" && op.payload.item
                     ? op.payload.item
-                    : op.action_type}
+                    : humanizeActionType(op.action_type, language)}
                 </span>
                 <span className="shrink-0 font-bold tabular-nums">
                   {formatAmt(op.payload.amount_inr)}
@@ -268,7 +265,7 @@ export function SyncStatus({
                   <div className="font-bold tabular-nums text-ink">
                     {formatAmt(op.payload.amount_inr)}
                   </div>
-                  <div className="truncate text-xs text-inkMuted">
+                  <div className="truncate text-sm text-inkMuted">
                     {typeof op.payload.item === "string" && op.payload.item
                       ? op.payload.item
                       : op.action_type}
@@ -321,7 +318,7 @@ export function SyncStatus({
                       : op.action_type}
                   </span>
                 </div>
-                <p className="text-xs font-semibold text-dangerInk">{reasonText(op.reason)}</p>
+                <p className="text-sm font-semibold text-dangerInk">{reasonText(op.reason)}</p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -357,7 +354,7 @@ export function SyncStatus({
           <div className="flex min-w-0 items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-inkMuted">{t.sync.lastReceiptHeading}</div>
+              <div className="text-sm font-semibold text-inkMuted">{t.sync.lastReceiptHeading}</div>
               <div className="truncate font-bold text-ink">
                 {lastReceipt.item || lastReceipt.action_type} ·{" "}
                 {lastReceipt.status === "reversed"

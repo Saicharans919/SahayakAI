@@ -121,7 +121,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               <span>{resetLabel}</span>
             </button>
           </div>
-          <p className="text-xs text-inkMuted">{t.appTitle}</p>
+          <p className="text-sm text-inkMuted">{t.appTitle}</p>
         </div>
       </div>
     );

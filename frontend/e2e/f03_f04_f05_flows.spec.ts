@@ -12,7 +12,7 @@ for (const width of [320, 375] as const) {
     await page.getByTestId("start-select-te").click();
 
     // --- F03 Protect Money ---
-    await page.getByTestId("simple-card-f03").locator("button").first().click();
+    await page.getByTestId("simple-card-f03").click();
     await expect(page.getByTestId("f03-flow")).toBeVisible();
     await page.getByTestId("btn-cancel-4-postshop").click();
     await expect(page.getByTestId("f03-actual-profit")).toContainText("-₹100");
@@ -24,7 +24,7 @@ for (const width of [320, 375] as const) {
 
     // --- F04 Operate & Repair (unified EntryEditor path) ---
     await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-f04").locator("button").first().click();
+    await page.getByTestId("simple-card-f04").click();
     await expect(page.getByTestId("f04-flow")).toBeVisible();
     await page.getByTestId("compiler-parse-voice").click();
     await expect(page.getByTestId("compiler-ambiguity-box")).toBeVisible();
@@ -39,14 +39,20 @@ for (const width of [320, 375] as const) {
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(1);
 
-    // --- F05 Get Support & Connect ---
+    // --- Read a Bill (3-step progressive view) ---
     await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-f05").locator("button").first().click();
-    await expect(page.getByTestId("f05-flow")).toBeVisible();
-    await expect(page.getByTestId("scan-injection-test-btn")).not.toBeVisible();
+    await page.getByTestId("simple-card-bill").click();
+    await expect(page.getByTestId("read-bill-view")).toBeVisible();
     await page.getByTestId("scan-bill-btn").click();
     await expect(page.getByTestId("doc-sandbox-result")).toBeVisible();
-    await expect(page.getByTestId("scheme-PMEGP_KVIC_STATUS")).toContainText(/stale_or_paused/i);
+
+    // --- F05 Schemes & Local Help ---
+    await page.getByTestId("back-home-btn").click();
+    await page.getByTestId("simple-card-f05").click();
+    await expect(page.getByTestId("f05-flow")).toBeVisible();
+    await expect(page.getByTestId("scan-injection-test-btn")).not.toBeVisible();
+    await expect(page.getByTestId("scheme-PMEGP_KVIC_STATUS")).toContainText("నిలిపివేయబడింది");
+    await page.getByTestId("f05-tab-connect").click();
     await page.getByTestId("connect-consent-switch").click();
     await page.getByTestId("advance-referral-btn").click();
     await expect(page.getByTestId("a11-consent-blocked-banner")).toBeVisible();

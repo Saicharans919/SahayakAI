@@ -20,6 +20,7 @@ import {
 } from "../../api/client";
 import { ListenPill } from "../../components/ListenPill";
 import type { Language, TranslationBundle } from "../../i18n";
+import { humanizeEvidenceTier, humanizePolicyOutcome, humanizeRuleName } from "../../i18n/humanize";
 import { interpolate, pickLocalized } from "../../i18n/localize";
 
 interface CompetitorEntry {
@@ -638,13 +639,6 @@ export function F02StartShell({
     }
   }
 
-  const tierLabel =
-    evidenceDisplay.tier === "validated"
-      ? t.flows.f02.tierValidated
-      : evidenceDisplay.tier === "emerging"
-        ? t.flows.f02.tierEmerging
-        : t.flows.f02.tierWeak;
-
   return (
     <div className="space-y-4" data-testid="f02-flow">
       <div className="flex items-start justify-between gap-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
@@ -686,7 +680,10 @@ export function F02StartShell({
             <p className="mt-1 text-sm text-inkMuted">
               {isFood
                 ? t.flows.f02.foodRulesDesc
-                : domainPack.compliance_rule_ids.slice(0, 3).join(", ")}
+                : domainPack.compliance_rule_ids
+                    .slice(0, 3)
+                    .map((code) => humanizeRuleName(code, code, language))
+                    .join(" · ")}
             </p>
           </div>
         </div>
@@ -733,7 +730,7 @@ export function F02StartShell({
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="space-y-1 text-xs font-semibold text-inkMuted">
+          <label className="space-y-1 text-sm font-bold text-ink">
             <span>
               {pickLocalized(language, {
                 te: "అంచనా వార్షిక ఆదాయం (₹)",
@@ -762,7 +759,7 @@ export function F02StartShell({
             domainPack.business_category === "care_repair" ||
             domainPack.business_category === "crafts") && (
             <>
-              <label className="space-y-1 text-xs font-semibold text-inkMuted">
+              <label className="space-y-1 text-sm font-bold text-ink">
                 <span>
                   {pickLocalized(language, {
                     te: "దరఖాస్తుదారు వయసు",
@@ -788,7 +785,7 @@ export function F02StartShell({
                   className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm text-ink tabular-nums"
                 />
               </label>
-              <label className="space-y-1 text-xs font-semibold text-inkMuted">
+              <label className="space-y-1 text-sm font-bold text-ink">
                 <span>
                   {pickLocalized(language, {
                     te: "సాంప్రదాయ వృత్తి",
@@ -822,8 +819,11 @@ export function F02StartShell({
               <div className="font-bold text-ink">
                 FSSAI ·{" "}
                 <span data-testid="fssai-outcome" className="text-primary">
-                  {complianceResponse?.fssai?.outcome ??
-                    (missingFacts ? t.flows.f02.outcomeMissing : t.flows.f02.outcomeApplicable)}
+                  {humanizePolicyOutcome(
+                    complianceResponse?.fssai?.outcome ??
+                      (missingFacts ? "missing_facts" : "applicable"),
+                    language,
+                  )}
                 </span>
               </div>
               <p className="mt-1 text-inkMuted">
@@ -835,10 +835,13 @@ export function F02StartShell({
           ) : (
             <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm">
               <div className="font-bold text-ink">
-                {domainPack.compliance_rule_ids[0]} ·{" "}
+                {humanizeRuleName(domainPack.compliance_rule_ids[0], domainTitle, language)} ·{" "}
                 <span data-testid="domain-primary-rule-outcome" className="text-primary">
-                  {complianceResponse?.domain_evaluations?.[0]?.outcome ??
-                    (missingFacts ? t.flows.f02.outcomeMissing : t.flows.f02.outcomeApplicable)}
+                  {humanizePolicyOutcome(
+                    complianceResponse?.domain_evaluations?.[0]?.outcome ??
+                      (missingFacts ? "missing_facts" : "applicable"),
+                    language,
+                  )}
                 </span>
               </div>
               <p className="mt-1 text-inkMuted">
@@ -857,15 +860,16 @@ export function F02StartShell({
             <div className="font-bold text-ink">
               GST ·{" "}
               <span data-testid="gst-outcome" className="text-primary">
-                {complianceResponse?.gst?.matched_tier ??
-                  (missingFacts
-                    ? t.flows.f02.outcomeMissing
+                {complianceResponse?.gst?.matched_tier
+                  ? humanizePolicyOutcome(complianceResponse.gst.matched_tier, language)
+                  : missingFacts
+                    ? humanizePolicyOutcome("missing_facts", language)
                     : gstAggregatorApplied
                       ? t.flows.f02.gstAggregatorTier
                       : domainPack.business_category === "retail_vending" ||
                           domainPack.business_category === "crafts"
                         ? t.flows.f02.gstBelow40L
-                        : t.flows.f02.gstBelow20L)}
+                        : t.flows.f02.gstBelow20L}
               </span>
             </div>
             <p className="mt-1 text-inkMuted">
@@ -963,32 +967,36 @@ export function F02StartShell({
             type="button"
             data-testid="add-competitor-btn"
             onClick={() => void handleAddCompetitor()}
-            className="min-h-[44px] rounded-xl border border-primary bg-primarySoft px-3.5 py-2 text-sm font-bold text-primary"
+            className="min-h-[48px] rounded-xl border border-primary bg-primarySoft px-4 py-2 text-sm font-bold text-primary"
           >
             {t.flows.f02.addCompetitorBtn}
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="text"
-            value={compNameInput}
-            onChange={(e) => setCompNameInput(e.target.value)}
-            placeholder={t.flows.f02.compNamePlaceholder}
-            aria-label={t.flows.f02.compNamePlaceholder}
-            data-testid="comp-name-input"
-            className="min-h-[48px] flex-1 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm text-ink"
-          />
-          <input
-            type="number"
-            min="1"
-            value={compPriceInput}
-            onChange={(e) => setCompPriceInput(e.target.value)}
-            placeholder={t.flows.f02.compPricePlaceholder}
-            aria-label={t.flows.f02.compPricePlaceholder}
-            data-testid="comp-price-input"
-            className="min-h-[48px] w-28 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm tabular-nums text-ink"
-          />
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <label className="space-y-1 text-sm font-bold text-ink">
+            <span>{t.flows.f02.compNamePlaceholder}</span>
+            <input
+              type="text"
+              value={compNameInput}
+              onChange={(e) => setCompNameInput(e.target.value)}
+              placeholder={t.flows.f02.compNamePlaceholder}
+              data-testid="comp-name-input"
+              className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base text-ink"
+            />
+          </label>
+          <label className="space-y-1 text-sm font-bold text-ink">
+            <span>{t.flows.f02.compPricePlaceholder}</span>
+            <input
+              type="number"
+              min="1"
+              value={compPriceInput}
+              onChange={(e) => setCompPriceInput(e.target.value)}
+              placeholder="0"
+              data-testid="comp-price-input"
+              className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
+            />
+          </label>
         </div>
 
         {!demandDisplay.hasData ? (
@@ -1070,7 +1078,7 @@ export function F02StartShell({
                   }
                   setCopiedMenu(true);
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
+                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
               >
                 <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
                 <span>{copiedMenu ? t.flows.f02.copiedBtn : t.flows.f02.copyWhatsappBtn}</span>
@@ -1081,13 +1089,12 @@ export function F02StartShell({
                 ariaLabel={`${t.repeatAudio}: ${t.flows.f02.pilotHeading}`}
                 language={language}
                 silentMode={silentMode}
-                slowMode={true}
                 onSpoken={onCaptionUpdate}
               />
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
+                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />
                 <span>{t.flows.f02.printBtn}</span>
@@ -1119,7 +1126,7 @@ export function F02StartShell({
                   : "border border-danger bg-dangerSoft text-dangerInk"
             }`}
           >
-            {tierLabel}
+            {humanizeEvidenceTier(evidenceDisplay.tier, language)}
           </span>
         </div>
 

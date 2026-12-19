@@ -1,9 +1,10 @@
-import { Check, Eye, EyeOff, IndianRupee, LogIn, ShieldCheck, Volume2 } from "lucide-react";
+import { ArrowRight, IndianRupee, LogIn, ShieldCheck } from "lucide-react";
 
 import type { CapitalFirewallViewState } from "../app/SessionProvider";
 import { ListenPill } from "../components/ListenPill";
 import { SimpleModeGrid, type FlowCardId } from "../components/SimpleModeGrid";
 import type { Language, TranslationBundle } from "../i18n";
+import { formatInr } from "../i18n/humanize";
 import { interpolate } from "../i18n/localize";
 
 interface HomeScreenProps {
@@ -17,15 +18,9 @@ interface HomeScreenProps {
   capitalFirewall: CapitalFirewallViewState | null;
   fallbackBusinessLimitInr: number;
   fallbackHouseholdReserveInr: number;
-  completedTasks: Record<string, boolean>;
-  showAllTasks: boolean;
-  onToggleHideAmounts: () => void;
   onOpenMoneySafety: () => void;
   onOpenAuth: () => void;
-  onOpenPreferences: () => void;
-  onSelectFlow: (flow: FlowCardId) => void;
-  onToggleTask: (taskId: string) => void;
-  onToggleShowAllTasks: () => void;
+  onSelectFlow: (flow: FlowCardId | "bill") => void;
   onCaptionUpdate: (caption: string) => void;
 }
 
@@ -40,19 +35,11 @@ export function HomeScreen({
   capitalFirewall,
   fallbackBusinessLimitInr,
   fallbackHouseholdReserveInr,
-  completedTasks,
-  showAllTasks,
-  onToggleHideAmounts,
   onOpenMoneySafety,
   onOpenAuth,
-  onOpenPreferences,
   onSelectFlow,
-  onToggleTask,
-  onToggleShowAllTasks,
   onCaptionUpdate,
 }: HomeScreenProps) {
-  // When authenticated and hydrated, show live server remaining_limit_inr (B2 reversal-aware).
-  // While hydrating, avoid flashing stale/seed numbers.
   const businessValue = capitalFirewall?.hydrated
     ? capitalFirewall.remainingLimitInr
     : fallbackBusinessLimitInr;
@@ -63,15 +50,15 @@ export function HomeScreen({
   const formatMoney = (val: number) => {
     if (hideAmounts) return "₹ ••••";
     if (authenticated && hydrating && !capitalFirewall?.hydrated) return "₹ —";
-    return `₹${val.toLocaleString("en-IN")}`;
+    return formatInr(val, { showDecimals: false });
   };
 
   const budgetAriaLabel = hideAmounts
     ? t.home.maskedAriaBudget
-    : `${t.businessBudgetLeft}: ₹${businessValue}`;
+    : `${t.businessBudgetLeft}: ${formatInr(businessValue, { showDecimals: false })}`;
   const savingsAriaLabel = hideAmounts
     ? t.home.maskedAriaSavings
-    : `${t.homeSavingsLabel}: ₹${reserveValue} ${t.homeSavingsSafe}`;
+    : `${t.homeSavingsLabel}: ${formatInr(reserveValue, { showDecimals: false })} ${t.homeSavingsSafe}`;
 
   const summaryVoiceText = hideAmounts
     ? t.home.summaryVoiceMasked
@@ -83,23 +70,15 @@ export function HomeScreen({
         safe: t.homeSavingsSafe,
       });
 
-  const todayTasks = [
-    { id: "task1", text: t.todaysStep1 },
-    { id: "task2", text: t.todaysStep2 },
-    { id: "task3", text: t.todaysStep3 },
-    { id: "task4", text: t.todaysStep4 },
-  ];
-  const visibleTasks = showAllTasks ? todayTasks : todayTasks.slice(0, 3);
-
   return (
-    <>
-      {/* 1. Clean Money Summary Card */}
+    <div className="space-y-4">
+      {/* 1. Today's Safe Budget Card (calm, single Listen button, zero duplicate Hide toggle) */}
       <section
         data-testid="home-money-summary"
         aria-label={budgetAriaLabel}
-        className="rounded-2xl border border-borderSubtle bg-surfaceRaised p-5"
+        className="rounded-2xl border border-borderStrong bg-surfaceRaised p-5"
       >
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-inkMuted">{t.businessBudgetLeft}</p>
             <p
@@ -118,13 +97,12 @@ export function HomeScreen({
             ariaLabel={hideAmounts ? t.home.maskedAriaBudget : `${t.repeatAudio}: ${t.businessBudgetLeft}`}
             language={language}
             silentMode={silentMode}
-            slowMode={true}
+            hideAmounts={hideAmounts}
             onSpoken={onCaptionUpdate}
           />
         </div>
 
-        {/* Protected Home Savings Shield Pill + One-tap Mask */}
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-3">
           <span
             data-testid="home-savings-shield"
             aria-label={savingsAriaLabel}
@@ -135,61 +113,34 @@ export function HomeScreen({
               {t.homeSavingsLabel}: {formatMoney(reserveValue)} {t.homeSavingsSafe}
             </span>
           </span>
-
-          <button
-            type="button"
-            data-testid="summary-mask-toggle"
-            onClick={onToggleHideAmounts}
-            aria-label={hideAmounts ? t.privacyShowAmounts : t.privacyHideAmounts}
-            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full border border-borderSubtle bg-surfaceSubtle px-3 py-1.5 text-sm font-semibold text-ink"
-          >
-            {hideAmounts ? (
-              <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>{hideAmounts ? t.privacyShowAmounts : "••••"}</span>
-          </button>
         </div>
 
-        {/* Quick Record Amount CTA + Auth/Privacy shortcuts */}
         <div className="mt-4 flex flex-col gap-2">
           <button
             type="button"
             data-testid="open-money-safety"
             onClick={onOpenMoneySafety}
-            className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover"
+            className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover"
           >
             <IndianRupee className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
             <span>{t.moneySafetyDemoBtn}</span>
           </button>
 
-          <div className="flex gap-2">
-            {!authenticated && (
-              <button
-                type="button"
-                data-testid="home-signin-btn"
-                onClick={onOpenAuth}
-                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink hover:border-primary"
-              >
-                <LogIn className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span>{t.home.signInCta}</span>
-              </button>
-            )}
+          {!authenticated && (
             <button
               type="button"
-              data-testid="home-preferences-btn"
-              onClick={onOpenPreferences}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink hover:border-primary"
+              data-testid="home-signin-btn"
+              onClick={onOpenAuth}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
             >
-              <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>{t.home.preferencesBtn}</span>
+              <LogIn className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>{t.home.signInCta}</span>
             </button>
-          </div>
+          )}
         </div>
       </section>
 
-      {/* 2. 2×3 Illustrated Action Grid */}
+      {/* 2. Calm 2x2 Primary Task Grid + 3 Compact Shortcuts */}
       <SimpleModeGrid
         t={t}
         language={language}
@@ -199,71 +150,20 @@ export function HomeScreen({
         onCaptionUpdate={onCaptionUpdate}
       />
 
-      {/* 3. Today's Next Step Card */}
-      <section
-        data-testid="todays-next-steps"
-        className="rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-ink">{t.todaysStepsTitle}</h2>
-          <ListenPill
-            variant="icon"
-            text={`${t.todaysStepsTitle}. ${visibleTasks.map((item) => item.text).join(". ")}`}
-            ariaLabel={`${t.repeatAudio}: ${t.todaysStepsTitle}`}
-            language={language}
-            silentMode={silentMode}
-            slowMode={true}
-            onSpoken={onCaptionUpdate}
-          />
-        </div>
-
-        <ul className="mt-3 space-y-2.5">
-          {visibleTasks.map((task) => {
-            const checked = Boolean(completedTasks[task.id]);
-            return (
-              <li key={task.id}>
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={checked}
-                  onClick={() => onToggleTask(task.id)}
-                  className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
-                    checked
-                      ? "border-primary bg-primarySoft text-ink"
-                      : "border-borderSubtle bg-surfaceSubtle text-ink"
-                  }`}
-                >
-                  <span
-                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 ${
-                      checked
-                        ? "border-primary bg-primary text-primaryInk"
-                        : "border-borderSubtle bg-surfaceRaised"
-                    }`}
-                  >
-                    {checked && <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />}
-                  </span>
-                  <span
-                    className={`break-words text-base font-medium ${
-                      checked ? "line-through opacity-75" : ""
-                    }`}
-                  >
-                    {task.text}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-
+      {/* 3. Single Concise Today's Next Step Card */}
+      <section data-testid="todays-next-steps">
         <button
           type="button"
-          onClick={onToggleShowAllTasks}
-          className="mt-3 inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-2 py-1.5 text-sm font-semibold text-primary"
+          onClick={() => onSelectFlow("f04")}
+          className="flex min-h-[64px] w-full items-center justify-between gap-3 rounded-2xl border border-borderSubtle bg-surfaceRaised px-4 py-3.5 text-left transition-colors hover:border-primary"
         >
-          <Volume2 className="sr-only" aria-hidden="true" />
-          <span>{showAllTasks ? t.fewerSteps : t.moreSteps}</span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-primary">{t.todaysStepsTitle}</p>
+            <p className="text-base font-bold text-ink">{t.todaysStep2}</p>
+          </div>
+          <ArrowRight className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
         </button>
       </section>
-    </>
+    </div>
   );
 }

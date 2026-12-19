@@ -1,16 +1,27 @@
-import { Keyboard, Mic, ShieldCheck, Square, Upload, Volume2, X } from "lucide-react";
+import { Keyboard, Loader2, Mic, ShieldCheck, Square, Upload, Volume2, VolumeX, X } from "lucide-react";
 
 import { useSession } from "../app/SessionProvider";
 import { getTranslations } from "../i18n";
+import { useAudioState } from "./audioController";
+import { DEFAULT_MAX_RECORDING_MS } from "./capture";
 import { useVoice } from "./VoiceProvider";
 
 interface VoiceDockProps {
   onUseKeypad?: () => void;
+  modalOpen?: boolean;
 }
 
-export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
+function formatTimer(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const secs = String(totalSec % 60).padStart(2, "0");
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
   const session = useSession();
   const voice = useVoice();
+  const audioState = useAudioState();
   const t = getTranslations(session.effectiveLanguage);
   const { state } = voice;
 
@@ -18,6 +29,8 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
     return null;
   }
 
+  const isSpeaking = audioState.isPlaying || state.phase === "speaking";
+  const isBusy = state.phase === "transcribing" || state.phase === "thinking";
   const phaseLabel = (() => {
     switch (state.phase) {
       case "consent_needed":
@@ -37,33 +50,44 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
     }
   })();
 
+  const levelPct = Math.max(8, Math.round(state.audioLevel * 100));
+
   return (
     <section
       data-testid="voice-dock"
       role="dialog"
       aria-label={t.voice.dockTitle}
-      className="fixed bottom-[76px] left-1/2 z-[60] w-[calc(100%-1rem)] max-w-[424px] -translate-x-1/2 space-y-2 rounded-3xl border-2 border-primary bg-surfaceRaised p-3 text-ink shadow-xl"
+      className={`fixed left-1/2 z-[60] w-[calc(100%-1rem)] max-w-[440px] -translate-x-1/2 overflow-y-auto rounded-3xl border-2 border-voiceAccent bg-surfaceRaised text-ink shadow-xl lg:bottom-6 lg:left-auto lg:right-6 lg:max-h-[80dvh] lg:translate-x-0 lg:space-y-2.5 lg:p-4 ${
+        modalOpen
+          ? "bottom-2 max-h-[calc(40dvh-12px)] space-y-2 p-3"
+          : "bottom-[80px] max-h-[calc(100dvh-152px)] space-y-2.5 p-4"
+      }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
           <span
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
               state.phase === "listening"
-                ? "bg-danger text-primaryInk"
-                : "bg-primarySoft text-primary"
+                ? "bg-danger text-dangerSolidInk"
+                : isSpeaking
+                  ? "bg-primarySoft text-primary"
+                  : "bg-voiceAccent text-voiceAccentInk"
             }`}
           >
-            {state.phase === "speaking" ? (
+            {isSpeaking ? (
               <Volume2 className="h-5 w-5" aria-hidden="true" />
+            ) : isBusy ? (
+              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
             ) : (
               <Mic className="h-5 w-5" aria-hidden="true" />
             )}
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-extrabold text-ink">{t.voice.dockTitle}</h2>
+            <h2 className="truncate text-base font-extrabold text-ink">{t.voice.dockTitle}</h2>
             <p
               data-testid="voice-dock-phase"
-              className="truncate text-xs font-semibold text-inkMuted"
+              aria-live="polite"
+              className="truncate text-sm font-semibold text-inkMuted"
             >
               {phaseLabel}
             </p>
@@ -75,11 +99,36 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
           data-testid="voice-dock-close"
           onClick={voice.closeDock}
           aria-label={t.voice.closeDock}
-          className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full border border-borderSubtle bg-surfaceSubtle text-ink"
+          className="inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full border border-borderStrong bg-surfaceSubtle text-ink"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
+
+      {/* Live Web Audio Level Meter + 30s Safety Timer */}
+      {state.phase === "listening" && (
+        <div className="space-y-1.5 rounded-2xl border border-danger bg-dangerSoft px-3.5 py-2.5">
+          <div className="flex items-center justify-between text-sm font-bold text-dangerInk">
+            <span>{t.voice.statusListening}</span>
+            <span className="tabular-nums">
+              {formatTimer(state.elapsedMs)} / {formatTimer(DEFAULT_MAX_RECORDING_MS)}
+            </span>
+          </div>
+          <div
+            className="h-2.5 w-full overflow-hidden rounded-full bg-surfaceRaised"
+            role="meter"
+            aria-label={t.voice.micLevelLabel}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={levelPct}
+          >
+            <div
+              className="h-full rounded-full bg-danger transition-all duration-100"
+              style={{ width: `${levelPct}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Explicit Mic Permission Explainer BEFORE getUserMedia */}
       {state.phase === "consent_needed" && (
@@ -87,11 +136,11 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
           data-testid="voice-permission-explainer"
           className="space-y-3 rounded-2xl border border-accent bg-practiceBg p-3.5 text-sm text-practiceInk"
         >
-          <div className="flex items-start gap-2">
+          <div className="flex items-start gap-2.5">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="font-bold">{t.voice.permissionTitle}</p>
-              <p className="text-xs font-medium">{t.voice.permissionBody}</p>
+              <p className="text-base font-bold">{t.voice.permissionTitle}</p>
+              <p className="text-sm font-medium">{t.voice.permissionBody}</p>
             </div>
           </div>
           <div className="flex gap-2">
@@ -99,7 +148,7 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
               type="button"
               data-testid="voice-permission-allow"
               onClick={() => void voice.allowMicAndStart()}
-              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-primaryInk"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-voiceAccent px-3.5 py-2 text-sm font-bold text-voiceAccentInk hover:bg-voiceAccentHover"
             >
               <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.voice.permissionAllowBtn}</span>
@@ -108,7 +157,7 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
               type="button"
               data-testid="voice-permission-cancel"
               onClick={voice.closeDock}
-              className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2 text-sm font-semibold text-ink"
+              className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
             >
               {t.voice.permissionCancelBtn}
             </button>
@@ -120,9 +169,9 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
       {state.transcript && (
         <div
           data-testid="voice-transcript-box"
-          className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm"
+          className="rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm"
         >
-          <span className="block text-xs font-semibold text-inkMuted">{t.voice.youSaidLabel}</span>
+          <span className="block text-sm font-semibold text-inkMuted">{t.voice.youSaidLabel}</span>
           <span className="font-bold text-ink">{state.transcript}</span>
         </div>
       )}
@@ -131,9 +180,33 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
         <div
           data-testid="voice-reply-box"
           role="status"
-          className="rounded-xl border border-primary bg-primarySoft px-3 py-2 text-sm font-semibold text-primary"
+          aria-live="polite"
+          className="rounded-xl border border-primary bg-primarySoft px-3.5 py-2.5 text-sm font-semibold text-primary"
         >
           {session.hideAmounts ? t.voice.maskedVoiceNotice : state.replyText}
+        </div>
+      )}
+
+      {/* Interactive Clarification Choices */}
+      {state.clarification && (
+        <div
+          data-testid="voice-clarification-box"
+          className="space-y-2 rounded-2xl border-2 border-accent bg-practiceBg p-3 text-practiceInk"
+        >
+          <p className="text-sm font-bold">{state.clarification.prompt}</p>
+          <div className="flex flex-wrap gap-2">
+            {state.clarification.choices.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                data-testid={`voice-clarify-${choice.id}`}
+                onClick={() => void voice.resolveClarification(choice)}
+                className="min-h-[48px] flex-1 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold text-ink hover:border-primary"
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -141,10 +214,26 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
         <div
           role="alert"
           data-testid="voice-error-box"
-          className="rounded-xl border border-danger bg-dangerSoft px-3 py-2 text-sm font-semibold text-dangerInk"
+          className="space-y-1.5 rounded-xl border border-danger bg-dangerSoft px-3.5 py-2.5 text-sm font-semibold text-dangerInk"
         >
-          {state.errorMessage}
+          <p>{state.errorMessage}</p>
+          {state.micDenied && (
+            <p className="text-sm font-medium">{t.voice.micUnblockSteps}</p>
+          )}
         </div>
+      )}
+
+      {/* Barge-In Stop Audio Button whenever TTS is speaking */}
+      {isSpeaking && (
+        <button
+          type="button"
+          data-testid="voice-stop-audio-btn"
+          onClick={voice.stopAudioPlayback}
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-danger bg-dangerSoft px-4 py-2 text-sm font-bold text-dangerInk"
+        >
+          <VolumeX className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>{t.voice.stopAudioBtn}</span>
+        </button>
       )}
 
       {/* Primary Mic Controls */}
@@ -155,7 +244,7 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
               type="button"
               data-testid="voice-stop-btn"
               onClick={() => void voice.stopAndTranscribe()}
-              className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-danger px-4 py-3 text-base font-bold text-primaryInk"
+              className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-danger px-4 py-3 text-base font-bold text-dangerSolidInk"
             >
               <Square className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{t.voice.tapToStop}</span>
@@ -164,16 +253,16 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
             <button
               type="button"
               data-testid="voice-listen-btn"
-              disabled={state.phase === "transcribing" || state.phase === "thinking"}
+              disabled={isBusy}
               onClick={() => voice.requestMicPermissionAndStart()}
-              className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk disabled:opacity-50"
+              className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-voiceAccent px-4 py-3 text-base font-bold text-voiceAccentInk hover:bg-voiceAccentHover disabled:opacity-50"
             >
               <Mic className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{t.voice.tapToSpeak}</span>
             </button>
           )}
 
-          <label className="inline-flex min-h-[56px] cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 text-sm font-bold text-ink">
+          <label className="inline-flex min-h-[56px] cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-3.5 py-3 text-sm font-bold text-ink">
             <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t.voice.uploadClipBtn}</span>
             <input
@@ -191,7 +280,7 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
         </div>
       )}
 
-      {onUseKeypad && (
+      {onUseKeypad && !modalOpen && (
         <button
           type="button"
           data-testid="voice-keypad-fallback"
@@ -199,7 +288,7 @@ export function VoiceDock({ onUseKeypad }: VoiceDockProps) {
             voice.closeDock();
             onUseKeypad();
           }}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm font-semibold text-ink hover:border-primary"
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink hover:border-primary"
         >
           <Keyboard className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t.voice.useKeypadFallback}</span>

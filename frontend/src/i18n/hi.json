@@ -117,7 +117,9 @@
       "pinSavedNotice": "4-अंकों का PIN सेव हुआ ✓",
       "pinActiveBtn": "4-अंकों का फ़ोन PIN चालू ✓",
       "pinSetBtn": "4-अंकों का फ़ोन PIN सेट करें",
-      "pinErrorNotice": "अभी PIN सेव नहीं हो सका।"
+      "pinErrorNotice": "अभी PIN सेव नहीं हो सका।",
+      "savingsInputLabel": "कुल बचत लिखें (₹)",
+      "reserveInputLabel": "घर की सुरक्षित बचत (₹)"
     },
     "f02": {
       "complianceHeading": "बिक्री से पहले ज़रूरी नियम",
@@ -236,7 +238,11 @@
       "noSavedScenarios": "अभी कोई सेव किया गया हिसाब नहीं है।",
       "localSummary": "{units} {unit} बिक्री ₹{revenue}, खर्च ₹{cost}, शुद्ध {profitWord} ₹{profit}। हाथ में नकद ₹{cash}।",
       "profitWord": "मुनाफा",
-      "lossWord": "नुकसान"
+      "lossWord": "नुकसान",
+      "priceLabel": "एक {unit} का दाम (₹)",
+      "costLabel": "एक {unit} का खर्च (₹)",
+      "unitsLabel": "आज के {unit}",
+      "updatingBadge": "हिसाब हो रहा है…"
     },
     "f04": {
       "compilerHeading": "बिक्री या खर्च लिखें",
@@ -355,7 +361,10 @@
         "UDYAM_MICRO_2025": "छोटे व्यापार के लिए निःशुल्क आधिकारिक पंजीकरण।",
         "PMMY_MUDRA": "शिशु (₹50,000 तक), किशोर व तरुण ऋण — स्थानीय बैंक से।",
         "PMEGP_KVIC_STATUS": "अभी स्थगित — सक्रिय PMMY (MUDRA) विकल्प देखें।"
-      }
+      },
+      "tabSchemes": "सरकारी योजनाएं",
+      "tabLocalHelp": "स्थानीय मदद और सारांश",
+      "turnoverLabel": "सालाना बिक्री (₹)"
     }
   },
   "languageStart": {
@@ -464,7 +473,12 @@
     "reversedNotice": "लिंक्ड रिवर्सल दर्ज हो गया। असली रिकॉर्ड सुरक्षित है।",
     "emptyAmountError": "₹0 से ज़्यादा रकम दर्ज करें।",
     "stalePreviewError": "विवरण बदल गया है। नई जाँच पूरी होने तक रुकें।",
-    "invalidPreviewError": "अभी इस एंट्री की जाँच नहीं हो सकी। फिर कोशिश करें।"
+    "invalidPreviewError": "अभी इस एंट्री की जाँच नहीं हो सकी। फिर कोशिश करें।",
+    "counterpartyLabel": "ग्राहक का नाम",
+    "counterpartyPlaceholder": "यह किसके लिए है?",
+    "keypadClear": "साफ़ करें",
+    "keypadBackspace": "आखिरी अंक हटाएँ",
+    "keypadDigit": "अंक {digit}"
   },
   "voice": {
     "dockTitle": "आवाज़ सहायक",
@@ -495,7 +509,24 @@
     "draftStarted": "₹{amount} का ड्राफ्ट तैयार है। जाँच कर हाँ लिखो बोलें।",
     "previewNotReady": "नई रकम की जाँच पूरी होने तक थोड़ा रुकें।",
     "fallbackRejectedNotice": "सही रकम पक्की नहीं हो सकी। कृपया रकम साफ़ बोलें या कीपैड इस्तेमाल करें।",
-    "maskedVoiceNotice": "गोपनीयता के लिए रकम छिपी हुई है, बोलकर नहीं सुनाई जाएगी।"
+    "maskedVoiceNotice": "गोपनीयता के लिए रकम छिपी हुई है, बोलकर नहीं सुनाई जाएगी।",
+    "stopAudioBtn": "आवाज़ रोकें",
+    "micLevelLabel": "माइक की आवाज़ का स्तर",
+    "micUnblockSteps": "माइक चालू करने के लिए: पते की पट्टी के पास ताले का चिह्न दबाएँ, अनुमतियाँ खोलें और माइक चालू करें।",
+    "consentWithdrawnNotice": "सेटिंग्स में आवाज़ की अनुमति बंद है। बोलने के लिए चालू करें या कीपैड इस्तेमाल करें।",
+    "voiceFilledBadge": "बोलकर भरा गया",
+    "undoFieldBtn": "वापस लें",
+    "multiDraftReady": "{count} प्रविष्टियाँ मिलीं। सेव करने से पहले एक-एक कर जाँचें।",
+    "draftQueueProgress": "प्रविष्टि {current} / {total}",
+    "draftQueuePrev": "पिछली",
+    "draftQueueNext": "अगली",
+    "clarifyPromptDefault": "इसे कैसे लिखें?",
+    "clarifyPaidCash": "नकद दिया",
+    "clarifyCredit": "उधार / बाकी",
+    "clarifyPlanned": "अग्रिम / योजना",
+    "fieldsUpdatedNotice": "जानकारी भर दी गई है। सेव करने से पहले जाँच लें।",
+    "partialVoiceApplied": "बाकी बॉक्स भरे गए। आपके लिखे हुए मान सुरक्षित रखे गए।",
+    "manualEditKeptNotice": "आपके टाइप किए हुए मान सुरक्षित रखे गए।"
   },
   "sync": {
     "title": "ऑफ़लाइन कतार व स्थिति",
@@ -546,5 +577,34 @@
     "cutoffOther": "बुकिंग के लिए पहले संदेश भेजें",
     "noteFood": "ताज़ा घर का खाना · FSSAI बेसिक पंजीकरण जाँचें",
     "noteOther": "भरोसेमंद स्थानीय सेवा · साफ़ दाम"
+  },
+  "navMore": "अधिक",
+  "navBill": "बिल",
+  "navSchemes": "योजनाएं",
+  "navSetup": "शुरुआत",
+  "navDemand": "मांग",
+  "navReplay": "फिर सुनें",
+  "voiceSpeedTitle": "आवाज़ की रफ़्तार",
+  "voiceSpeedNormal": "सामान्य (1.0×)",
+  "voiceSpeedSlow": "धीमी (0.84×)",
+  "stopAudioBtn": "आवाज़ रोकें",
+  "bill": {
+    "title": "बिल पढ़ें",
+    "stepLabel": "चरण {step} / 3",
+    "privacyPromiseTitle": "गोपनीयता वादा",
+    "privacyPromiseBody": "हम यह बिल केवल सरल भाषा में समझाने के लिए पढ़ते हैं। फ़ोटो लेने से पहले आधार या बैंक नंबर ढक लें।",
+    "consentCheck": "मैं अभी यह बिल पढ़ने की अनुमति देता/देती हूँ",
+    "takePhotoBtn": "फ़ोटो लें",
+    "chooseFileBtn": "फ़ाइल चुनें",
+    "docTypeLabel": "यह किस तरह का कागज़ है?",
+    "blurryRetryTitle": "फ़ोटो साफ़ नहीं थी",
+    "blurryRetryBody": "अच्छी रोशनी में कागज़ को सीधा रखकर दोबारा फ़ोटो लें।",
+    "retakeBtn": "दोबारा फ़ोटो लें",
+    "confirmSaveBtn": "पुष्टि करें और सेव करें",
+    "discardBtn": "हटाएँ",
+    "nextStepBtn": "विवरण देखें",
+    "step1Title": "1. गोपनीयता और फ़ोटो",
+    "step2Title": "2. सरल समझ",
+    "step3Title": "3. पुष्टि और सेव"
   }
 }

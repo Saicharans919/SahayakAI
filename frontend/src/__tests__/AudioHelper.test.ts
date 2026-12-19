@@ -63,9 +63,11 @@ describe("AudioHelper, TTS Blob URL revocation & privacy masking", () => {
     globalThis.Audio = FakeAudio as unknown as typeof Audio;
 
     try {
-      await playServerTts("Hello", { language: "en", slowMode: true });
+      const playPromise = playServerTts("Hello", { language: "en", slowMode: true });
+      await new Promise((r) => setTimeout(r, 10));
       expect(createMock).toHaveBeenCalledTimes(1);
       holder.endedCb?.();
+      await playPromise;
       expect(revokeMock).toHaveBeenCalledWith("blob:tts-test-1");
     } finally {
       globalThis.Audio = origAudio;

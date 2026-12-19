@@ -1,7 +1,7 @@
 import { Volume2 } from "lucide-react";
 
 import type { Language } from "../i18n";
-import { speakText } from "../i18n/audioHelper";
+import { audioController } from "../voice/audioController";
 
 interface ListenPillProps {
   text: string;
@@ -9,6 +9,7 @@ interface ListenPillProps {
   ariaLabel: string;
   language: Language;
   silentMode: boolean;
+  hideAmounts?: boolean;
   slowMode?: boolean;
   variant?: "pill" | "icon";
   onSpoken?: (text: string) => void;
@@ -21,16 +22,18 @@ export function ListenPill({
   ariaLabel,
   language,
   silentMode,
-  slowMode = true,
+  hideAmounts = false,
+  slowMode = false,
   variant = "pill",
   onSpoken,
   className = "",
 }: ListenPillProps) {
   function handleClick() {
     onSpoken?.(text);
-    speakText(text, {
+    audioController.speakText(text, {
       language,
       silentMode,
+      hideAmounts,
       slowMode,
     });
   }
@@ -41,9 +44,9 @@ export function ListenPill({
         type="button"
         onClick={handleClick}
         aria-label={ariaLabel}
-        className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-full border border-borderSubtle bg-surfaceSubtle text-primary transition-colors hover:bg-primarySoft ${className}`}
+        className={`inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-full border border-borderStrong bg-surfaceSubtle text-primary transition-colors hover:bg-primarySoft ${className}`}
       >
-        <Volume2 className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden="true" />
+        <Volume2 className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
       </button>
     );
   }
@@ -53,9 +56,9 @@ export function ListenPill({
       type="button"
       onClick={handleClick}
       aria-label={ariaLabel}
-      className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-borderSubtle bg-primarySoft px-3.5 py-2 text-sm font-semibold text-primary transition-colors hover:border-primary ${className}`}
+      className={`inline-flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-borderStrong bg-primarySoft px-4 py-2 text-sm font-bold text-primary transition-colors hover:border-primary ${className}`}
     >
-      <Volume2 className="h-[18px] w-[18px] shrink-0" strokeWidth={2.25} aria-hidden="true" />
+      <Volume2 className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
       {label && <span>{label}</span>}
     </button>
   );

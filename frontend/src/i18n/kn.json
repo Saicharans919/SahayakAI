@@ -117,7 +117,9 @@
       "pinSavedNotice": "4-digit PIN saved ✓",
       "pinActiveBtn": "4-Digit Phone PIN Active ✓",
       "pinSetBtn": "Set 4-Digit Phone PIN",
-      "pinErrorNotice": "Could not save PIN right now."
+      "pinErrorNotice": "Could not save PIN right now.",
+      "savingsInputLabel": "Edit total savings (₹)",
+      "reserveInputLabel": "Edit home savings safe (₹)"
     },
     "f02": {
       "complianceHeading": "ಮಾರಾಟದ ಮುನ್ನ ನಿಯಮಗಳು",
@@ -236,7 +238,11 @@
       "noSavedScenarios": "No saved scenarios yet.",
       "localSummary": "{units} {unit} sales ₹{revenue}, cost ₹{cost}, net {profitWord} ₹{profit}. Cash in hand ₹{cash}.",
       "profitWord": "profit",
-      "lossWord": "loss"
+      "lossWord": "loss",
+      "priceLabel": "Price per {unit} (₹)",
+      "costLabel": "Cost per {unit} (₹)",
+      "unitsLabel": "{unit}s today",
+      "updatingBadge": "Updating…"
     },
     "f04": {
       "compilerHeading": "ಮಾರಾಟ / ಖರ್ಚು ಬರೆಯಿರಿ",
@@ -355,7 +361,10 @@
         "UDYAM_MICRO_2025": "Free official registration for small businesses.",
         "PMMY_MUDRA": "Small business loans starting from ₹50,000 via local banks.",
         "PMEGP_KVIC_STATUS": "Currently paused — check active PMMY (MUDRA) loans instead."
-      }
+      },
+      "tabSchemes": "Govt Schemes",
+      "tabLocalHelp": "Local Contacts & Summary",
+      "turnoverLabel": "Yearly sales (₹)"
     }
   },
   "languageStart": {
@@ -464,7 +473,12 @@
     "reversedNotice": "ಲಿಂಕ್ಡ್ ರಿವರ್ಸಲ್ ದಾಖಲಾಗಿದೆ.",
     "emptyAmountError": "₹0 ಕ್ಕಿಂತ ಹೆಚ್ಚು ಮೊತ್ತ ನಮೂದಿಸಿ.",
     "stalePreviewError": "ವಿವರ ಬದಲಾಗಿದೆ. ಹೊಸ ಪರಿಶೀಲನೆಗಾಗಿ ಕಾಯಿರಿ.",
-    "invalidPreviewError": "ಈಗ ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ."
+    "invalidPreviewError": "ಈಗ ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    "counterpartyLabel": "Customer name",
+    "counterpartyPlaceholder": "Who is this for?",
+    "keypadClear": "Clear",
+    "keypadBackspace": "Delete last digit",
+    "keypadDigit": "Digit {digit}"
   },
   "voice": {
     "dockTitle": "ಧ್ವನಿ ಸಹಾಯಕ",
@@ -495,7 +509,24 @@
     "draftStarted": "₹{amount} ಡ್ರಾಫ್ಟ್ ಸಿದ್ಧ.",
     "previewNotReady": "ಪರಿಶೀಲನೆ ಮುಗಿಯುವವರೆಗೆ ಕಾಯಿರಿ.",
     "fallbackRejectedNotice": "ಮೊತ್ತ ದೃಢಪಡಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
-    "maskedVoiceNotice": "ಮೊತ್ತಗಳು ಮರೆಮಾಡಲ್ಪಟ್ಟಿವೆ."
+    "maskedVoiceNotice": "ಮೊತ್ತಗಳು ಮರೆಮಾಡಲ್ಪಟ್ಟಿವೆ.",
+    "stopAudioBtn": "Stop Audio",
+    "micLevelLabel": "Microphone sound level",
+    "micUnblockSteps": "To allow mic: tap the lock icon next to the web address, pick Permissions, and turn Microphone On.",
+    "consentWithdrawnNotice": "Voice permission is turned off in Settings. Turn it on to speak, or use the keypad.",
+    "voiceFilledBadge": "Voice filled",
+    "undoFieldBtn": "Undo",
+    "multiDraftReady": "Found {count} entries. Check each one before saving.",
+    "draftQueueProgress": "Entry {current} of {total}",
+    "draftQueuePrev": "Previous",
+    "draftQueueNext": "Next",
+    "clarifyPromptDefault": "How should we record this?",
+    "clarifyPaidCash": "Paid cash",
+    "clarifyCredit": "Credit / Udhaar",
+    "clarifyPlanned": "Planned / Advance",
+    "fieldsUpdatedNotice": "Updated the boxes. Please check before saving.",
+    "partialVoiceApplied": "Updated open boxes. Your typed edits were kept safe.",
+    "manualEditKeptNotice": "Kept your typed edit safe."
   },
   "sync": {
     "title": "ಆಫ್‌ಲೈನ್ ಸ್ಥಿತಿ",
@@ -546,5 +577,34 @@
     "cutoffOther": "Message to book ahead",
     "noteFood": "Fresh home-cooked food · Check basic FSSAI registration",
     "noteOther": "Trusted local service · Clear pricing"
+  },
+  "navMore": "More",
+  "navBill": "Read Bill",
+  "navSchemes": "Schemes",
+  "navSetup": "Setup",
+  "navDemand": "Demand",
+  "navReplay": "Replay",
+  "voiceSpeedTitle": "Voice Speed",
+  "voiceSpeedNormal": "Normal (1.0×)",
+  "voiceSpeedSlow": "Slow (0.84×)",
+  "stopAudioBtn": "Stop Audio",
+  "bill": {
+    "title": "Read a Bill",
+    "stepLabel": "Step {step} of 3",
+    "privacyPromiseTitle": "Privacy Promise",
+    "privacyPromiseBody": "We read this bill only to explain it in simple words. Hide personal Aadhaar or bank numbers before taking a photo.",
+    "consentCheck": "I agree to scan this bill now",
+    "takePhotoBtn": "Take Photo",
+    "chooseFileBtn": "Choose File",
+    "docTypeLabel": "What kind of paper is this?",
+    "blurryRetryTitle": "Photo was unclear",
+    "blurryRetryBody": "Please take another photo in brighter light, keeping the paper flat.",
+    "retakeBtn": "Retake Photo",
+    "confirmSaveBtn": "Confirm & Save",
+    "discardBtn": "Discard",
+    "nextStepBtn": "Review Details",
+    "step1Title": "1. Privacy & Photo",
+    "step2Title": "2. Simple Explanation",
+    "step3Title": "3. Confirm & Save"
   }
 }

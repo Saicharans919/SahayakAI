@@ -213,7 +213,7 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
 
     // Close modal & verify F04 mounts the exact same EntryEditor
     await page.getByTestId("entry-cancel-btn").click();
-    await page.getByTestId("simple-card-f04").locator("button").first().click();
+    await page.getByTestId("simple-card-f04").click();
     await page.getByTestId("compiler-parse-voice").click();
     await page.getByTestId("compiler-clarify-confirm").click();
     await expect(page.getByTestId("entry-editor")).toBeVisible();

@@ -20,10 +20,10 @@ import {
 } from "../api/client";
 import type { SessionPhase } from "../api/requestPolicy";
 import { toBcp47Language, toShortLanguage, type Language } from "../i18n";
-import { stopSpeaking } from "../i18n/audioHelper";
 import { DEFAULT_SLICE_FLAGS, FALLBACK_DOMAIN_PACKS } from "../i18n/domainPacksFallback";
 import { ensureLanguageFontLoaded } from "../i18n/fontLoader";
 import { purgeAllSensitiveCaches, SAHAYAK_LOGOUT_SIGNAL_KEY } from "../offline/cachePurge";
+import { audioController } from "../voice/audioController";
 import { useInactivityLock } from "./useInactivityLock";
 
 export type ThemeMode = "light" | "dark" | "high-contrast";
@@ -31,6 +31,9 @@ export type ThemeMode = "light" | "dark" | "high-contrast";
 export const TOKEN_STORAGE_KEY = "sahayak_auth_token";
 export const LANG_STORAGE_KEY = "sahayak_lang";
 export const THEME_STORAGE_KEY = "sahayak_theme";
+export const LOCKED_STORAGE_KEY = "sahayak_session_locked";
+export const HAS_PIN_STORAGE_KEY = "sahayak_has_pin";
+export const SLOW_VOICE_STORAGE_KEY = "sahayak_slow_voice";
 
 export interface CapitalFirewallViewState {
   totalSavingsInr: number;
@@ -54,6 +57,7 @@ export interface SessionContextValue {
   effectiveLanguage: Language;
   theme: ThemeMode;
   silentMode: boolean;
+  slowVoice: boolean;
   practiceMode: boolean;
   hideAmounts: boolean;
   bootstrap: BootstrapConfigResponse | null;
@@ -66,6 +70,8 @@ export interface SessionContextValue {
   setTheme: (next: ThemeMode) => void;
   setSilentMode: (next: boolean) => void;
   toggleSilentMode: () => void;
+  setSlowVoice: (next: boolean) => void;
+  toggleSlowVoice: () => void;
   setPracticeMode: (next: boolean) => void;
   togglePracticeMode: () => void;
   setHideAmounts: (next: boolean) => void;
@@ -90,6 +96,30 @@ function readStoredToken(): string | null {
     return window.localStorage.getItem(TOKEN_STORAGE_KEY);
   } catch {
     return null;
+  }
+}
+
+function readStoredLocked(): boolean {
+  try {
+    return window.localStorage.getItem(LOCKED_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function readStoredHasPin(): boolean {
+  try {
+    return window.localStorage.getItem(HAS_PIN_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function readStoredSlowVoice(): boolean {
+  try {
+    return window.localStorage.getItem(SLOW_VOICE_STORAGE_KEY) === "1";
+  } catch {
+    return false;
   }
 }
 
@@ -138,24 +168,26 @@ export function SessionProvider({
   onProfileHydrated,
 }: SessionProviderProps) {
   const [authToken, setAuthToken] = useState<string | null>(readStoredToken);
-  const [phase, setPhase] = useState<SessionPhase>(() =>
-    readStoredToken() ? "authenticated" : "guest",
-  );
+  // P0 fix: persist locked state across page refreshes so F5 NEVER bypasses PIN!
+  const [phase, setPhase] = useState<SessionPhase>(() => {
+    if (readStoredLocked()) return "locked";
+    return readStoredToken() ? "authenticated" : "guest";
+  });
   const [generation, setGeneration] = useState(1);
   const generationRef = useRef(1);
 
   const [founderId, setFounderId] = useState<string | null>(null);
   const [founderName, setFounderName] = useState("");
-  const [hasPin, setHasPin] = useState(false);
+  const [hasPin, setHasPinState] = useState<boolean>(readStoredHasPin);
   const [inactivityTimeoutSec, setInactivityTimeoutSec] = useState(300);
 
-  // M2: Explicit nullable language on fresh visit (NO implicit localStorage write on mount!)
   const [language, setLanguage] = useState<Language | null>(() =>
     initialLanguage !== undefined ? initialLanguage : readStoredLang(),
   );
   const explicitSessionLangRef = useRef(false);
   const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme);
   const [silentMode, setSilentMode] = useState(false);
+  const [slowVoice, setSlowVoiceState] = useState<boolean>(readStoredSlowVoice);
   const [practiceMode, setPracticeMode] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
 
@@ -173,14 +205,46 @@ export function SessionProvider({
   const onProfileHydratedRef = useRef(onProfileHydrated);
   onProfileHydratedRef.current = onProfileHydrated;
 
+  const setHasPin = useCallback((next: boolean) => {
+    setHasPinState(next);
+    try {
+      if (next) {
+        window.localStorage.setItem(HAS_PIN_STORAGE_KEY, "1");
+      } else {
+        window.localStorage.removeItem(HAS_PIN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setSlowVoice = useCallback((next: boolean) => {
+    setSlowVoiceState(next);
+    try {
+      window.localStorage.setItem(SLOW_VOICE_STORAGE_KEY, next ? "1" : "0");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleSlowVoice = useCallback(() => {
+    setSlowVoiceState((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SLOW_VOICE_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   const bumpGeneration = useCallback(() => {
     generationRef.current += 1;
     setGeneration(generationRef.current);
     return generationRef.current;
   }, []);
 
-  // Sync <html lang="...">, data-theme, and Anek variable fonts.
-  // IMPORTANT: Only write LANG_STORAGE_KEY when the user explicitly selects a language!
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     document.documentElement.setAttribute("lang", effectiveLanguage);
@@ -256,7 +320,6 @@ export function SessionProvider({
           apiClient.getCapitalFirewall(token).catch(() => null),
           apiClient.listConsents(token).catch(() => null),
         ]);
-        // Discard stale responses if user logged out or switched account
         if (reqGen !== generationRef.current) return;
 
         setFounderId(me.id);
@@ -325,6 +388,7 @@ export function SessionProvider({
           setPhase("guest");
           try {
             window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+            window.localStorage.removeItem(LOCKED_STORAGE_KEY);
           } catch {
             // Ignore storage errors
           }
@@ -335,10 +399,10 @@ export function SessionProvider({
         }
       }
     },
-    [],
+    [bumpGeneration, setHasPin],
   );
 
-  // Hydrate when authToken changes
+  // Hydrate ONLY when unlocked and authenticated (never leak/fetch data while PIN-locked!)
   useEffect(() => {
     if (!authToken) {
       setCapitalFirewall(null);
@@ -346,9 +410,13 @@ export function SessionProvider({
       setHydrating(false);
       return;
     }
+    if (phase === "locked") {
+      setHydrating(false);
+      return;
+    }
     const reqGen = generationRef.current;
     void hydrateAccount(authToken, reqGen);
-  }, [authToken, hydrateAccount]);
+  }, [authToken, phase, hydrateAccount]);
 
   const selectLanguage = useCallback(
     (lang: Language, persistRemote = true) => {
@@ -378,15 +446,24 @@ export function SessionProvider({
   }, []);
 
   const lockNow = useCallback(() => {
-    stopSpeaking(true);
+    audioController.stop(true);
+    try {
+      window.localStorage.setItem(LOCKED_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
     setPhase("locked");
   }, []);
 
   const unlockSession = useCallback(() => {
+    try {
+      window.localStorage.removeItem(LOCKED_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setPhase(authToken ? "authenticated" : "guest");
   }, [authToken]);
 
-  // Automatic inactivity lock for authenticated shared-phone sessions
   useInactivityLock({
     enabled: phase === "authenticated" && Boolean(authToken),
     timeoutSec: inactivityTimeoutSec,
@@ -402,6 +479,11 @@ export function SessionProvider({
       setCapitalFirewall(null);
       setPracticeMode(false);
       setPhase("authenticated");
+      try {
+        window.localStorage.removeItem(LOCKED_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
       const localLang = explicitSessionLangRef.current ? language : readStoredLang();
       if (localLang) {
         const serverLang = res.preferred_language ? toShortLanguage(res.preferred_language) : null;
@@ -437,6 +519,11 @@ export function SessionProvider({
       setCapitalFirewall(null);
       setPracticeMode(false);
       setPhase("authenticated");
+      try {
+        window.localStorage.removeItem(LOCKED_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
       if (!explicitSessionLangRef.current && res.preferred_language) {
         const prefLang = toShortLanguage(res.preferred_language);
         setLanguage(prefLang);
@@ -456,7 +543,7 @@ export function SessionProvider({
   );
 
   const logoutAndPurge = useCallback(async () => {
-    stopSpeaking(true);
+    audioController.stop(true);
     const tokenToLogout = authToken;
     bumpGeneration();
     if (tokenToLogout) {
@@ -466,22 +553,22 @@ export function SessionProvider({
     setAuthToken(null);
     setFounderId(null);
     setFounderName("");
-    setHasPin(false);
+    setHasPinState(false);
     setCapitalFirewall(null);
     setConsents([]);
     setPracticeMode(false);
     setPhase("locked");
   }, [authToken, bumpGeneration]);
 
-  // Listen for cross-tab logout signals
   useEffect(() => {
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === SAHAYAK_LOGOUT_SIGNAL_KEY && ev.newValue) {
-        stopSpeaking();
+        audioController.stop(true);
         bumpGeneration();
         setAuthToken(null);
         setFounderId(null);
         setFounderName("");
+        setHasPinState(false);
         setCapitalFirewall(null);
         setConsents([]);
         setPracticeMode(false);
@@ -493,9 +580,9 @@ export function SessionProvider({
   }, [bumpGeneration]);
 
   const refreshAccount = useCallback(async () => {
-    if (!authToken) return;
+    if (!authToken || phase === "locked") return;
     await hydrateAccount(authToken, generationRef.current);
-  }, [authToken, hydrateAccount]);
+  }, [authToken, phase, hydrateAccount]);
 
   return (
     <SessionContext.Provider
@@ -511,6 +598,7 @@ export function SessionProvider({
         effectiveLanguage,
         theme,
         silentMode,
+        slowVoice,
         practiceMode,
         hideAmounts,
         bootstrap,
@@ -523,6 +611,8 @@ export function SessionProvider({
         setTheme,
         setSilentMode,
         toggleSilentMode: () => setSilentMode((prev) => !prev),
+        setSlowVoice,
+        toggleSlowVoice,
         setPracticeMode,
         togglePracticeMode: () => setPracticeMode((prev) => !prev),
         setHideAmounts,

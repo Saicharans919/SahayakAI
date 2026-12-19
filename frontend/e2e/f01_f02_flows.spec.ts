@@ -12,7 +12,7 @@ for (const width of [320, 375] as const) {
     await page.getByTestId("start-select-te").click();
 
     // Open F01 Understand Me (typing-free onboarding)
-    await page.getByTestId("simple-card-f01").locator("button").first().click();
+    await page.getByTestId("simple-card-f01").click();
     await expect(page.getByTestId("f01-flow")).toBeVisible();
     await expect(page.getByTestId("fw-business-limit")).toContainText("₹4,000");
 
@@ -28,7 +28,7 @@ for (const width of [320, 375] as const) {
 
     // Navigate back and open F02 Start Safely
     await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-f02").locator("button").first().click();
+    await page.getByTestId("simple-card-f02").click();
     await expect(page.getByTestId("f02-flow")).toBeVisible();
 
     // A05 compliance block -> acknowledge -> pilot active

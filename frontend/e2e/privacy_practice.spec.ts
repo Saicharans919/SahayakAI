@@ -15,18 +15,20 @@ test.describe("Shared-Phone Privacy & ₹100 Practice Mode", () => {
     const aria = await page.getByTestId("home-business-budget").getAttribute("aria-label");
     expect((aria ?? "").toLowerCase()).toContain("hidden");
 
-    // ₹100 Practice Banner activates cleanly
+    await page.getByTestId("nav-more").click();
+    // ₹100 Practice Banner activates cleanly inside Settings
     await page.getByTestId("practice-toggle").click();
     await expect(page.getByTestId("practice-banner")).toBeVisible();
 
-    // Lock screen hides Home summary cleanly
+    // Lock screen hides Home summary & nav cleanly
     await page.getByTestId("privacy-toggle-lock").click();
     await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
     await expect(page.getByTestId("home-money-summary")).toHaveCount(0);
+    await expect(page.getByTestId("bottom-nav")).toHaveCount(0);
 
-    // Unlock restores Home summary
+    // Unlock restores Settings & nav
     await page.getByTestId("guest-unlock-btn").click();
-    await expect(page.getByTestId("home-money-summary")).toBeVisible();
+    await expect(page.getByTestId("preferences-screen")).toBeVisible();
 
     // Clear & Exit purges localStorage cleanly
     await page.getByTestId("privacy-logout-purge").click();

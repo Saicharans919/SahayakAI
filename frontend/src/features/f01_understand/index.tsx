@@ -1,4 +1,3 @@
-import * as Switch from "@radix-ui/react-switch";
 import {
   Briefcase,
   CheckCircle2,
@@ -6,7 +5,7 @@ import {
   KeyRound,
   Shield,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, apiClient, type DomainPackConfig } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
@@ -14,6 +13,8 @@ import { ListenPill } from "../../components/ListenPill";
 import type { Language, TranslationBundle } from "../../i18n";
 import { speakText } from "../../i18n/audioHelper";
 import { interpolate } from "../../i18n/localize";
+import { formatInr } from "../../i18n/humanize";
+import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
 
 export interface FounderOnboardingState {
   businessCategory: DomainPackConfig["business_category"];
@@ -82,6 +83,79 @@ export function F01UnderstandShell({
   const [previewLimitInr, setPreviewLimitInr] = useState<number | null>(null);
   const [previewVerified, setPreviewVerified] = useState(false);
 
+  const fwRevsRef = useRef<Record<string, number>>({
+    total_savings_inr: 0,
+    household_reserve_inr: 0,
+    daily_hours: 0,
+  });
+  const [fwVoicePrev, setFwVoicePrev] = useState<Record<string, number>>({});
+
+  useRegisterVoiceFields("f01_understand", {
+    screenId: "f01_understand",
+    priority: 10,
+    fields: [
+      { name: "total_savings_inr", label: t.flows.f01.totalSavingsLabel, type: "number" },
+      { name: "household_reserve_inr", label: t.flows.f01.homeSavingsSafeLabel, type: "number" },
+      { name: "daily_hours", label: t.flows.f01.dailyHoursLabel, type: "number" },
+    ],
+    getFieldRevisions: () => ({ ...fwRevsRef.current }),
+    applyVoiceUpdates: (updates, baseRevs) => {
+      const applied: string[] = [];
+      const skipped: string[] = [];
+      let nextSavings = onboarding.totalSavingsInr;
+      let nextReserve = onboarding.householdReserveInr;
+      let nextHours = onboarding.dailyHours;
+
+      if (updates.total_savings_inr !== undefined && updates.total_savings_inr !== null) {
+        if ((fwRevsRef.current.total_savings_inr ?? 0) > (baseRevs.total_savings_inr ?? 0)) {
+          skipped.push("total_savings_inr");
+        } else {
+          const parsed = Number(String(updates.total_savings_inr).replace(/[₹,\s]/g, ""));
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            setFwVoicePrev((p) => ({ ...p, total_savings_inr: onboarding.totalSavingsInr }));
+            nextSavings = parsed;
+            applied.push("total_savings_inr");
+          }
+        }
+      }
+      if (updates.household_reserve_inr !== undefined && updates.household_reserve_inr !== null) {
+        if ((fwRevsRef.current.household_reserve_inr ?? 0) > (baseRevs.household_reserve_inr ?? 0)) {
+          skipped.push("household_reserve_inr");
+        } else {
+          const parsed = Number(String(updates.household_reserve_inr).replace(/[₹,\s]/g, ""));
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            setFwVoicePrev((p) => ({ ...p, household_reserve_inr: onboarding.householdReserveInr }));
+            nextReserve = Math.min(parsed, nextSavings);
+            applied.push("household_reserve_inr");
+          }
+        }
+      }
+      if (updates.daily_hours !== undefined && updates.daily_hours !== null) {
+        if ((fwRevsRef.current.daily_hours ?? 0) > (baseRevs.daily_hours ?? 0)) {
+          skipped.push("daily_hours");
+        } else {
+          const parsed = Number(String(updates.daily_hours).replace(/[^\d.]/g, ""));
+          if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 16) {
+            setFwVoicePrev((p) => ({ ...p, daily_hours: onboarding.dailyHours }));
+            nextHours = parsed;
+            applied.push("daily_hours");
+          }
+        }
+      }
+
+      if (applied.length > 0) {
+        onUpdateOnboarding({
+          ...onboarding,
+          totalSavingsInr: nextSavings,
+          householdReserveInr: nextReserve,
+          businessLimitInr: Math.max(0, nextSavings - nextReserve),
+          dailyHours: nextHours,
+        });
+      }
+      return { applied, skipped };
+    },
+  });
+
   const visibleDomainPacks = domainPacks.filter(
     (pack) => session.bootstrap?.domains_enabled?.[pack.business_category] !== false,
   );
@@ -89,7 +163,7 @@ export function F01UnderstandShell({
   const displayBusinessLimit =
     previewVerified && previewLimitInr !== null ? previewLimitInr : onboarding.businessLimitInr;
 
-  const formatMoney = (val: number) => (hideAmounts ? "₹ ••••" : `₹${val.toLocaleString("en-IN")}`);
+  const formatMoney = (val: number) => formatInr(val, { hideAmounts, showDecimals: false });
 
   const consentItems: ReadonlyArray<{ key: ConsentPurposeKey; label: string }> = [
     { key: "voice_transcription", label: t.preferences.consentVoice },
@@ -211,12 +285,14 @@ export function F01UnderstandShell({
   async function handleConfirmContextLive() {
     setSyncNotice("");
     const limitForVoice = displayBusinessLimit;
-    const msg = interpolate(t.flows.f01.savedVoice, { amount: limitForVoice });
+    const msg = hideAmounts
+      ? t.home.summaryVoiceMasked
+      : interpolate(t.flows.f01.savedVoice, { amount: limitForVoice });
 
     if (!authToken) {
       onUpdateOnboarding({ ...onboarding, businessLimitInr: limitForVoice, confirmed: true });
       onCaptionUpdate(msg);
-      speakText(msg, { language, silentMode });
+      speakText(msg, { language, silentMode, hideAmounts });
       setSyncNotice(t.flows.f01.savedLocalOnly);
       return;
     }
@@ -227,7 +303,7 @@ export function F01UnderstandShell({
     if (profileRes === "saved" && reserveRes === "saved") {
       onUpdateOnboarding({ ...onboarding, businessLimitInr: limitForVoice, confirmed: true });
       onCaptionUpdate(msg);
-      speakText(msg, { language, silentMode });
+      speakText(msg, { language, silentMode, hideAmounts });
       setSyncNotice(t.flows.f01.savedSafely);
     } else if (profileRes === "protected" || reserveRes === "protected") {
       setSyncNotice(t.flows.f01.a20ProtectedAlert);
@@ -260,11 +336,13 @@ export function F01UnderstandShell({
       ? Math.round((onboarding.householdReserveInr / onboarding.totalSavingsInr) * 100)
       : 0;
 
-  const firewallVoiceText = interpolate(t.flows.f01.firewallVoice, {
-    savings: onboarding.totalSavingsInr,
-    reserve: onboarding.householdReserveInr,
-    limit: displayBusinessLimit,
-  });
+  const firewallVoiceText = hideAmounts
+    ? t.home.summaryVoiceMasked
+    : interpolate(t.flows.f01.firewallVoice, {
+        savings: onboarding.totalSavingsInr,
+        reserve: onboarding.householdReserveInr,
+        limit: displayBusinessLimit,
+      });
 
   const hasPartialFailure =
     (profileSaveState === "saved" && reserveSaveState === "error") ||
@@ -363,7 +441,7 @@ export function F01UnderstandShell({
             ariaLabel={`${t.repeatAudio}: ${t.cards.f01.title}`}
             language={language}
             silentMode={silentMode}
-            slowMode={true}
+            hideAmounts={hideAmounts}
             onSpoken={onCaptionUpdate}
           />
         </div>
@@ -475,7 +553,7 @@ export function F01UnderstandShell({
             ariaLabel={`${t.repeatAudio}: ${t.flows.f01.firewallHeading}`}
             language={language}
             silentMode={silentMode}
-            slowMode={true}
+            hideAmounts={hideAmounts}
             onSpoken={onCaptionUpdate}
           />
         </div>
@@ -483,9 +561,9 @@ export function F01UnderstandShell({
         <p className="text-base text-inkMuted">{t.flows.f01.firewallHint}</p>
 
         <div className="space-y-3">
-          <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-inkMuted">
+          <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold text-inkMuted">
                 {t.flows.f01.totalSavingsLabel}
               </span>
               <span
@@ -496,7 +574,49 @@ export function F01UnderstandShell({
                 {formatMoney(onboarding.totalSavingsInr)}
               </span>
             </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="f01-savings-input" className="text-sm font-bold text-ink">
+                {t.flows.f01.savingsInputLabel}
+              </label>
+              {fwVoicePrev.total_savings_inr !== undefined && (
+                <VoiceFieldBadge
+                  fieldName="total_savings_inr"
+                  label={t.voice.voiceFilledBadge}
+                  undoLabel={t.voice.undoFieldBtn}
+                  onUndo={() => {
+                    fwRevsRef.current.total_savings_inr = (fwRevsRef.current.total_savings_inr ?? 0) + 1;
+                    updateSavingsAndReserve(fwVoicePrev.total_savings_inr!, onboarding.householdReserveInr);
+                    setFwVoicePrev((p) => {
+                      const next = { ...p };
+                      delete next.total_savings_inr;
+                      return next;
+                    });
+                  }}
+                />
+              )}
+            </div>
+            <input
+              id="f01-savings-input"
+              type="number"
+              min="0"
+              data-testid="f01-savings-input"
+              value={onboarding.totalSavingsInr}
+              onChange={(e) => {
+                fwRevsRef.current.total_savings_inr = (fwRevsRef.current.total_savings_inr ?? 0) + 1;
+                setFwVoicePrev((p) => {
+                  const next = { ...p };
+                  delete next.total_savings_inr;
+                  return next;
+                });
+                updateSavingsAndReserve(Number(e.target.value) || 0, onboarding.householdReserveInr);
+              }}
+              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
+                fwVoicePrev.total_savings_inr !== undefined
+                  ? "border-2 border-primary bg-primarySoft"
+                  : "border-borderStrong bg-surfaceRaised"
+              }`}
+            />
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -505,7 +625,7 @@ export function F01UnderstandShell({
                     onboarding.householdReserveInr,
                   )
                 }
-                className="min-h-[44px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
+                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
               >
                 -₹1,000
               </button>
@@ -517,16 +637,16 @@ export function F01UnderstandShell({
                     onboarding.householdReserveInr,
                   )
                 }
-                className="min-h-[44px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
+                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
               >
                 +₹1,000
               </button>
             </div>
           </div>
 
-          <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-inkMuted">
+          <div className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold text-inkMuted">
                 {t.flows.f01.homeSavingsSafeLabel}
               </span>
               <span
@@ -537,7 +657,54 @@ export function F01UnderstandShell({
                 {formatMoney(onboarding.householdReserveInr)}
               </span>
             </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="f01-reserve-input" className="text-sm font-bold text-ink">
+                {t.flows.f01.reserveInputLabel}
+              </label>
+              {fwVoicePrev.household_reserve_inr !== undefined && (
+                <VoiceFieldBadge
+                  fieldName="household_reserve_inr"
+                  label={t.voice.voiceFilledBadge}
+                  undoLabel={t.voice.undoFieldBtn}
+                  onUndo={() => {
+                    fwRevsRef.current.household_reserve_inr =
+                      (fwRevsRef.current.household_reserve_inr ?? 0) + 1;
+                    updateSavingsAndReserve(
+                      onboarding.totalSavingsInr,
+                      fwVoicePrev.household_reserve_inr!,
+                    );
+                    setFwVoicePrev((p) => {
+                      const next = { ...p };
+                      delete next.household_reserve_inr;
+                      return next;
+                    });
+                  }}
+                />
+              )}
+            </div>
+            <input
+              id="f01-reserve-input"
+              type="number"
+              min="0"
+              data-testid="f01-reserve-input"
+              value={onboarding.householdReserveInr}
+              onChange={(e) => {
+                fwRevsRef.current.household_reserve_inr =
+                  (fwRevsRef.current.household_reserve_inr ?? 0) + 1;
+                setFwVoicePrev((p) => {
+                  const next = { ...p };
+                  delete next.household_reserve_inr;
+                  return next;
+                });
+                updateSavingsAndReserve(onboarding.totalSavingsInr, Number(e.target.value) || 0);
+              }}
+              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
+                fwVoicePrev.household_reserve_inr !== undefined
+                  ? "border-2 border-primary bg-primarySoft"
+                  : "border-borderStrong bg-surfaceRaised"
+              }`}
+            />
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -546,7 +713,7 @@ export function F01UnderstandShell({
                     Math.max(0, onboarding.householdReserveInr - 1000),
                   )
                 }
-                className="min-h-[44px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
+                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
               >
                 -₹1,000
               </button>
@@ -558,7 +725,7 @@ export function F01UnderstandShell({
                     onboarding.householdReserveInr + 1000,
                   )
                 }
-                className="min-h-[44px] rounded-xl border border-borderSubtle bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
+                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold tabular-nums text-ink"
               >
                 +₹1,000
               </button>
@@ -618,7 +785,7 @@ export function F01UnderstandShell({
               type="button"
               data-testid="f01-retry-profile-btn"
               onClick={() => void saveProfileOnly()}
-              className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+              className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
             >
               {t.flows.f01.retryConfirmedBtn}
             </button>
@@ -642,7 +809,7 @@ export function F01UnderstandShell({
                   type="button"
                   data-testid="f01-retry-profile-btn"
                   onClick={() => void saveProfileOnly()}
-                  className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+                  className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
                 >
                   {t.flows.f01.retryProfileBtn}
                 </button>
@@ -652,7 +819,7 @@ export function F01UnderstandShell({
                   type="button"
                   data-testid="f01-retry-reserve-btn"
                   onClick={() => void saveReserveOnly()}
-                  className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
+                  className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
                 >
                   {t.flows.f01.retryReserveBtn}
                 </button>
@@ -702,23 +869,24 @@ export function F01UnderstandShell({
 
         <div className="space-y-2.5">
           {consentItems.map((item) => (
-            <div
-              key={item.key}
-              className="flex items-center justify-between gap-3 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3"
-            >
-              <label htmlFor={`consent-${item.key}`} className="text-sm font-semibold text-ink">
-                {item.label}
-              </label>
-              <Switch.Root
-                id={`consent-${item.key}`}
-                data-testid={`f01-consent-${item.key}`}
-                checked={Boolean(consents[item.key])}
-                onCheckedChange={(checked) => void handleConsentToggle(item.key, checked)}
-                className="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border border-borderSubtle bg-surfaceRaised data-[state=checked]:bg-primary"
-              >
-                <Switch.Thumb className="block h-6 w-6 translate-x-1 rounded-full bg-ink transition-transform data-[state=checked]:translate-x-7 data-[state=checked]:bg-primaryInk" />
-              </Switch.Root>
-            </div>
+          <button
+            key={item.key}
+            type="button"
+            data-testid={`f01-consent-${item.key}`}
+            role="switch"
+            aria-checked={Boolean(consents[item.key])}
+            onClick={() => void handleConsentToggle(item.key, !consents[item.key])}
+            className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-sm font-bold ${
+              consents[item.key]
+                ? "border-primary bg-primarySoft text-ink"
+                : "border-borderStrong bg-surfaceSubtle text-inkMuted"
+            }`}
+          >
+            <span>{item.label}</span>
+            <span className={consents[item.key] ? "text-primary" : "text-inkMuted"}>
+              {consents[item.key] ? t.preferences.consentGranted : t.preferences.consentWithdrawn}
+            </span>
+          </button>
           ))}
         </div>
       </section>

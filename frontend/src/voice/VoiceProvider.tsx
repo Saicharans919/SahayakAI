@@ -11,13 +11,24 @@ import {
 import { apiClient, type DomainPackConfig } from "../api/client";
 import { useSession } from "../app/SessionProvider";
 import { useTask } from "../app/TaskProvider";
-import type { EntryKind } from "../app/taskReducer";
+import type { EntryKind, QueuedEntryDraft } from "../app/taskReducer";
 import { getTranslations, LANGUAGE_META, toBcp47Language, type Language } from "../i18n";
 import { interpolate } from "../i18n/localize";
-import { createVoiceCaptureController, type VoiceCaptureController } from "./capture";
+import { audioController } from "./audioController";
+import {
+  createVoiceCaptureController,
+  DEFAULT_MAX_RECORDING_MS,
+  getAudioFilenameForMime,
+  type VoiceCaptureController,
+} from "./capture";
 import { interpretUtterance, validateServerDraftAgainstUtterance } from "./interpret";
-import { createVoicePlaybackController, type VoicePlaybackController } from "./playback";
-import { INITIAL_VOICE_TURN_STATE, voiceTurnReducer, type VoiceTurnState } from "./turnReducer";
+import {
+  INITIAL_VOICE_TURN_STATE,
+  voiceTurnReducer,
+  type VoiceClarificationChoice,
+  type VoiceTurnState,
+} from "./turnReducer";
+import { useVoiceFieldContext } from "./VoiceFieldContext";
 
 interface VoiceContextValue {
   state: VoiceTurnState;
@@ -26,8 +37,10 @@ interface VoiceContextValue {
   requestMicPermissionAndStart: () => void;
   allowMicAndStart: () => Promise<void>;
   stopAndTranscribe: () => Promise<void>;
+  stopAudioPlayback: () => void;
   uploadAudioClip: (file: File | Blob) => Promise<void>;
   processTranscript: (transcript: string) => Promise<void>;
+  resolveClarification: (choice: VoiceClarificationChoice) => Promise<void>;
   cancelActiveTurn: () => void;
 }
 
@@ -40,6 +53,30 @@ interface VoiceProviderProps {
   onStartPractice?: () => void;
 }
 
+function normalizeServerDrafts(
+  drafts: Array<Record<string, unknown>>,
+  fallbackNote: string,
+): QueuedEntryDraft[] {
+  const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
+  const out: QueuedEntryDraft[] = [];
+  for (const d of drafts) {
+    const rawKind = String(d.action_type ?? "expense");
+    const kind: EntryKind = allowed.includes(rawKind as EntryKind) ? (rawKind as EntryKind) : "expense";
+    const amountInr = String(d.amount_inr ?? "").replace(/\.00$/, "");
+    if (!amountInr) continue;
+    const note = String(d.note ?? fallbackNote);
+    const items = Array.isArray(d.items) ? d.items : [];
+    const item =
+      typeof (items[0] as Record<string, unknown> | undefined)?.item === "string"
+        ? String((items[0] as Record<string, unknown>).item)
+        : "";
+    const counterpartyLabel =
+      typeof d.counterparty_label === "string" ? d.counterparty_label : "";
+    out.push({ kind, item, amountInr, note, counterpartyLabel });
+  }
+  return out;
+}
+
 export function VoiceProvider({
   children,
   activeBusinessCategory = "food",
@@ -48,6 +85,7 @@ export function VoiceProvider({
 }: VoiceProviderProps) {
   const session = useSession();
   const task = useTask();
+  const voiceFields = useVoiceFieldContext();
   const language = session.effectiveLanguage;
   const t = getTranslations(language);
   const locked = session.phase === "locked";
@@ -56,23 +94,30 @@ export function VoiceProvider({
   const [state, dispatch] = useReducer(voiceTurnReducer, INITIAL_VOICE_TURN_STATE);
 
   const captureRef = useRef<VoiceCaptureController | null>(null);
-  const playbackRef = useRef<VoicePlaybackController | null>(null);
   const consentGivenRef = useRef(false);
   const lastReplyRef = useRef("");
   const asrAbortRef = useRef<AbortController | null>(null);
+  const stopAndTranscribeRef = useRef<() => Promise<void>>(async () => {});
 
   if (!captureRef.current) {
     captureRef.current = createVoiceCaptureController();
   }
-  if (!playbackRef.current) {
-    playbackRef.current = createVoicePlaybackController();
-  }
+
+  // Sync voice consent from authenticated server consent records when present
+  const voiceConsentWithdrawn = session.consents.some(
+    (c) => c.purpose === "voice_transcription" && c.status !== "granted",
+  );
+
+  const stopAudioPlayback = useCallback(() => {
+    audioController.stop(false);
+    dispatch({ type: "FINISH_SPEAKING" });
+  }, []);
 
   const stopAllMedia = useCallback(() => {
     asrAbortRef.current?.abort();
     asrAbortRef.current = null;
     captureRef.current?.cancel();
-    playbackRef.current?.stop();
+    audioController.stop(false);
   }, []);
 
   // Release mic & TTS on privacy lock
@@ -84,12 +129,14 @@ export function VoiceProvider({
     }
   }, [locked, stopAllMedia]);
 
-  // Release mic tracks cleanly when app is backgrounded or unmounted
+  // On phone call / backgrounding: pause TTS cleanly and finalize any active recording instead of dropping it
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.hidden && captureRef.current?.isCapturing()) {
-        captureRef.current.cancel();
-        dispatch({ type: "RESET_IDLE" });
+      if (document.hidden) {
+        audioController.stop(false);
+        if (captureRef.current?.isCapturing()) {
+          void stopAndTranscribeRef.current();
+        }
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
@@ -99,9 +146,36 @@ export function VoiceProvider({
     };
   }, [stopAllMedia]);
 
+  const buildClarificationChoices = useCallback(
+    (lang: Language): VoiceClarificationChoice[] => {
+      const b = getTranslations(lang);
+      return [
+        {
+          id: "paid_cash",
+          label: b.voice.clarifyPaidCash,
+          answers: { payment_status: "paid", purchase_status: "bought" },
+          kind: "expense",
+        },
+        {
+          id: "udhaar_credit",
+          label: b.voice.clarifyCredit,
+          answers: { payment_status: "credit", purchase_status: "delivered" },
+          kind: "udhaar_sale",
+        },
+        {
+          id: "planned",
+          label: b.voice.clarifyPlanned,
+          answers: { payment_status: "unpaid", purchase_status: "planned" },
+          kind: "advance",
+        },
+      ];
+    },
+    [],
+  );
+
   const speakReply = useCallback(
     async (text: string, maskSensitive = false, langOverride?: Language) => {
-      // Pause capture before playback so mic never picks up TTS audio
+      // Stop capture before playback so mic never hears TTS
       captureRef.current?.cancel();
       const activeLang = langOverride ?? language;
       const activeT = langOverride ? getTranslations(langOverride) : t;
@@ -113,16 +187,16 @@ export function VoiceProvider({
         return;
       }
       dispatch({ type: "START_SPEAKING", replyText: safeText });
-      await playbackRef.current?.speak(safeText, {
+      await audioController.playServerTts(safeText, {
         language: activeLang,
         silentMode: session.silentMode,
         hideAmounts,
         locked,
-        slowMode: false,
+        slowMode: session.slowVoice,
       });
       dispatch({ type: "FINISH_SPEAKING" });
     },
-    [hideAmounts, language, locked, session.silentMode, t, task],
+    [hideAmounts, language, locked, session.silentMode, session.slowVoice, t, task],
   );
 
   const processTranscript = useCallback(
@@ -136,10 +210,15 @@ export function VoiceProvider({
       dispatch({ type: "SET_TRANSCRIPT", transcript: cleaned });
       dispatch({ type: "START_THINKING" });
 
+      const activeDraftSnapshot = task.state.draft;
+      const baseDraftRevisions = activeDraftSnapshot
+        ? { ...activeDraftSnapshot.fieldRevisions }
+        : undefined;
+
       const intent = interpretUtterance(cleaned, {
         language,
-        hasActiveDraft: Boolean(task.state.draft),
-        draftKind: task.state.draft?.kind,
+        hasActiveDraft: Boolean(activeDraftSnapshot),
+        draftKind: activeDraftSnapshot?.kind,
       });
 
       switch (intent.type) {
@@ -167,6 +246,7 @@ export function VoiceProvider({
 
         case "stop_cancel": {
           stopAllMedia();
+          dispatch({ type: "CLEAR_CLARIFICATION" });
           task.dispatch({ type: "INVALIDATE_PREVIEW" });
           await speakReply(t.voice.cancelledNotice, false);
           return;
@@ -186,16 +266,20 @@ export function VoiceProvider({
 
         case "correction": {
           if (task.state.draft) {
-            task.editDraft({
-              amountInr: intent.amountInr,
-              ...(intent.item ? { item: intent.item } : {}),
-            });
+            task.editDraft(
+              {
+                amountInr: intent.amountInr,
+                ...(intent.item ? { item: intent.item } : {}),
+              },
+              { source: "voice", baseFieldRevisions: baseDraftRevisions },
+            );
           } else {
             task.startDraft({
               kind: "expense",
               item: intent.item ?? "",
               amountInr: intent.amountInr,
               note: cleaned,
+              voiceFilled: true,
             });
           }
           onOpenEntryModal?.();
@@ -224,6 +308,7 @@ export function VoiceProvider({
             item: intent.item,
             amountInr: intent.amountInr,
             note: intent.note,
+            voiceFilled: true,
           });
           onOpenEntryModal?.();
           const msg = interpolate(t.voice.draftStarted, { amount: intent.amountInr });
@@ -246,34 +331,43 @@ export function VoiceProvider({
               },
               session.authToken,
             );
-            const drafts = res.drafts ?? [];
-            const check = validateServerDraftAgainstUtterance(drafts, cleaned, language);
-            if (!check.valid || drafts.length === 0) {
+            if (res.status === "needs_clarification") {
+              const prompt =
+                (language === "te"
+                  ? res.clarification_question_te
+                  : language === "hi"
+                    ? res.clarification_question_hi
+                    : res.clarification_question_en) || t.voice.clarifyPromptDefault;
+              dispatch({
+                type: "SET_CLARIFICATION",
+                clarification: {
+                  prompt,
+                  transcript: cleaned,
+                  choices: buildClarificationChoices(language),
+                },
+                replyText: prompt,
+              });
+              task.setCaption(prompt);
+              return;
+            }
+            const rawDrafts = res.drafts ?? [];
+            const check = validateServerDraftAgainstUtterance(rawDrafts, cleaned, language);
+            if (!check.valid || rawDrafts.length === 0) {
               await speakReply(t.voice.fallbackRejectedNotice, false);
               return;
             }
-            const first = drafts[0]!;
-            const rawKind = String(first.action_type ?? "expense");
-            const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
-            const kind: EntryKind = allowed.includes(rawKind as EntryKind)
-              ? (rawKind as EntryKind)
-              : "expense";
-            const amount = String(first.amount_inr ?? "").replace(/\.00$/, "");
-            const note = String(first.note ?? cleaned);
-            const firstItems = Array.isArray(first.items) ? first.items : [];
-            const itemName =
-              typeof (firstItems[0] as Record<string, unknown> | undefined)?.item === "string"
-                ? String((firstItems[0] as Record<string, unknown>).item)
-                : "";
-
-            task.startDraft({
-              kind,
-              item: itemName,
-              amountInr: amount,
-              note,
-            });
+            const normalized = normalizeServerDrafts(rawDrafts, cleaned);
+            if (normalized.length === 0) {
+              await speakReply(t.voice.fallbackRejectedNotice, false);
+              return;
+            }
+            task.startDraftQueue(normalized, true);
             onOpenEntryModal?.();
-            await speakReply(interpolate(t.voice.draftStarted, { amount }), true);
+            const msg =
+              normalized.length > 1
+                ? interpolate(t.voice.multiDraftReady, { count: normalized.length })
+                : interpolate(t.voice.draftStarted, { amount: normalized[0]!.amountInr });
+            await speakReply(msg, true);
             return;
           } catch {
             dispatch({ type: "SET_ERROR", message: t.voice.fallbackRejectedNotice });
@@ -288,6 +382,7 @@ export function VoiceProvider({
     },
     [
       activeBusinessCategory,
+      buildClarificationChoices,
       hideAmounts,
       language,
       onOpenEntryModal,
@@ -300,10 +395,252 @@ export function VoiceProvider({
     ],
   );
 
+  const resolveClarification = useCallback(
+    async (choice: VoiceClarificationChoice) => {
+      const clar = state.clarification;
+      if (!clar) return;
+      dispatch({ type: "CLEAR_CLARIFICATION" });
+      dispatch({ type: "START_THINKING" });
+
+      if (session.authToken && !session.practiceMode) {
+        try {
+          const res = await apiClient.draftAction(
+            {
+              transcript: clar.transcript,
+              language_code: toBcp47Language(language) as "te-IN",
+              business_category: activeBusinessCategory,
+              practice_mode: false,
+              clarification_answers: choice.answers,
+            },
+            session.authToken,
+          );
+          const rawDrafts = res.drafts ?? [];
+          const normalized = normalizeServerDrafts(rawDrafts, clar.transcript);
+          if (normalized.length > 0) {
+            task.startDraftQueue(normalized, true);
+            onOpenEntryModal?.();
+            await speakReply(
+              interpolate(t.voice.draftStarted, { amount: normalized[0]!.amountInr }),
+              true,
+            );
+            return;
+          }
+        } catch {
+          // Fall through to local draft start with user's chosen kind
+        }
+      }
+
+      task.startDraft({
+        kind: choice.kind ?? "expense",
+        item: "",
+        amountInr: "",
+        note: clar.transcript,
+        voiceFilled: true,
+      });
+      onOpenEntryModal?.();
+      dispatch({ type: "RESET_IDLE" });
+    },
+    [
+      activeBusinessCategory,
+      language,
+      onOpenEntryModal,
+      session.authToken,
+      session.practiceMode,
+      speakReply,
+      state.clarification,
+      t.voice.draftStarted,
+      task,
+    ],
+  );
+
+  const uploadAudioClip = useCallback(
+    async (file: File | Blob) => {
+      if (locked) return;
+      captureRef.current?.cancel();
+      audioController.stop(false);
+      asrAbortRef.current?.abort();
+      const controller = new AbortController();
+      asrAbortRef.current = controller;
+
+      // Snapshot active target & field revisions BEFORE network call so manual edits win!
+      const targetSnapshot = voiceFields?.getActiveTarget() ?? null;
+      const baseFieldRevisions = targetSnapshot ? { ...targetSnapshot.getFieldRevisions() } : {};
+      const activeScreenId = targetSnapshot?.screenId ?? null;
+      const fieldSchemaPayload = targetSnapshot
+        ? Object.fromEntries(
+            targetSnapshot.fields.map((f) => [
+              f.name,
+              { label: f.label, type: f.type, ...(f.enumValues ? { enum: f.enumValues } : {}) },
+            ]),
+          )
+        : null;
+
+      dispatch({ type: "OPEN_DOCK" });
+      dispatch({ type: "START_TRANSCRIBING" });
+
+      try {
+        const form = new FormData();
+        const filename =
+          file instanceof File ? file.name : getAudioFilenameForMime(file.type || "audio/webm");
+        form.append("file", file, filename);
+        form.append("language_code", language);
+        form.append("business_category", activeBusinessCategory);
+        if (activeScreenId) {
+          form.append("active_screen", activeScreenId);
+        }
+        if (fieldSchemaPayload) {
+          form.append("field_schema", JSON.stringify(fieldSchemaPayload));
+        }
+
+        const vtRes = await apiClient.voiceTurn(
+          form,
+          session.authToken ?? undefined,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+
+        if (vtRes.transcript) {
+          dispatch({ type: "SET_TRANSCRIPT", transcript: vtRes.transcript });
+        }
+
+        if (vtRes.status === "cancel") {
+          task.dispatch({ type: "INVALIDATE_PREVIEW" });
+          await speakReply(vtRes.spoken_confirmation || t.voice.cancelledNotice, false);
+          return;
+        }
+
+        const fieldUpdates =
+          vtRes.field_updates && typeof vtRes.field_updates === "object"
+            ? (vtRes.field_updates as Record<string, unknown>)
+            : {};
+
+        if (targetSnapshot && Object.keys(fieldUpdates).length > 0) {
+          const { applied, skipped } = targetSnapshot.applyVoiceUpdates(
+            fieldUpdates,
+            baseFieldRevisions,
+          );
+          if (applied.length > 0) {
+            const summary =
+              skipped.length > 0
+                ? t.voice.partialVoiceApplied
+                : vtRes.spoken_confirmation || t.voice.fieldsUpdatedNotice;
+            await speakReply(summary, true);
+            return;
+          }
+          if (skipped.length > 0) {
+            await speakReply(t.voice.manualEditKeptNotice, false);
+            return;
+          }
+        }
+
+        if (vtRes.status === "needs_clarification") {
+          const prompt = vtRes.clarification_text || t.voice.clarifyPromptDefault;
+          dispatch({
+            type: "SET_CLARIFICATION",
+            clarification: {
+              prompt,
+              transcript: vtRes.transcript || "",
+              choices: buildClarificationChoices(language),
+            },
+            replyText: prompt,
+          });
+          task.setCaption(prompt);
+          return;
+        }
+
+        const serverDrafts = normalizeServerDrafts(
+          (vtRes.drafts ?? []) as Array<Record<string, unknown>>,
+          vtRes.transcript || "",
+        );
+        if (serverDrafts.length > 0) {
+          const currentDraft = task.state.draft;
+          const userEditedWhileWaiting =
+            currentDraft &&
+            activeScreenId === "entry_sheet" &&
+            Object.entries(baseFieldRevisions).some(
+              ([k, rev]) => (currentDraft.fieldRevisions[k] ?? 0) > rev,
+            );
+          if (userEditedWhileWaiting) {
+            await speakReply(t.voice.manualEditKeptNotice, false);
+            return;
+          }
+          task.startDraftQueue(serverDrafts, true);
+          onOpenEntryModal?.();
+          const msg =
+            serverDrafts.length > 1
+              ? interpolate(t.voice.multiDraftReady, { count: serverDrafts.length })
+              : vtRes.spoken_confirmation ||
+                interpolate(t.voice.draftStarted, { amount: serverDrafts[0]!.amountInr });
+          await speakReply(msg, true);
+          return;
+        }
+
+        if (vtRes.transcript) {
+          await processTranscript(vtRes.transcript);
+          return;
+        }
+        dispatch({ type: "SET_ERROR", message: t.voice.statusError });
+      } catch {
+        if (controller.signal.aborted) return;
+        // Fallback cleanly to legacy transcribeAudioFile + processTranscript
+        try {
+          const res = await apiClient.transcribeAudioFile(
+            file,
+            toBcp47Language(language),
+            controller.signal,
+            session.authToken ?? undefined,
+          );
+          if (controller.signal.aborted) return;
+          if (res.fallback_required || !res.transcript) {
+            dispatch({ type: "SET_ERROR", message: t.voice.micUnavailable });
+            return;
+          }
+          await processTranscript(res.transcript);
+        } catch {
+          if (!controller.signal.aborted) {
+            dispatch({ type: "SET_ERROR", message: t.voice.statusError });
+          }
+        }
+      } finally {
+        if (asrAbortRef.current === controller) {
+          asrAbortRef.current = null;
+        }
+      }
+    },
+    [
+      activeBusinessCategory,
+      buildClarificationChoices,
+      language,
+      locked,
+      onOpenEntryModal,
+      processTranscript,
+      session.authToken,
+      speakReply,
+      t,
+      task,
+      voiceFields,
+    ],
+  );
+
+  const stopAndTranscribe = useCallback(async () => {
+    const blob = await captureRef.current?.stop();
+    if (!blob) {
+      dispatch({ type: "RESET_IDLE" });
+      return;
+    }
+    await uploadAudioClip(blob);
+  }, [uploadAudioClip]);
+
+  stopAndTranscribeRef.current = stopAndTranscribe;
+
   const allowMicAndStart = useCallback(async () => {
     if (locked) return;
+    if (voiceConsentWithdrawn) {
+      dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice });
+      return;
+    }
     consentGivenRef.current = true;
-    playbackRef.current?.stop();
+    audioController.stop(false);
 
     if (session.authToken && session.phase === "authenticated") {
       void apiClient
@@ -320,16 +657,32 @@ export function VoiceProvider({
     }
 
     try {
-      await captureRef.current.start();
+      await captureRef.current.start({
+        maxDurationMs: DEFAULT_MAX_RECORDING_MS,
+        onLevel: (level) => dispatch({ type: "SET_AUDIO_LEVEL", level }),
+        onElapsedMs: (elapsedMs) => dispatch({ type: "SET_ELAPSED_MS", elapsedMs }),
+        onAutoStop: () => {
+          void stopAndTranscribeRef.current();
+        },
+      });
       dispatch({ type: "START_LISTENING" });
     } catch {
-      dispatch({ type: "SET_ERROR", message: t.voice.micDenied });
+      dispatch({ type: "SET_ERROR", message: t.voice.micDenied, micDenied: true });
     }
-  }, [locked, session.authToken, session.phase, t.voice.micDenied, t.voice.micUnavailable]);
+  }, [
+    locked,
+    session.authToken,
+    session.phase,
+    t.voice.consentWithdrawnNotice,
+    t.voice.micDenied,
+    t.voice.micUnavailable,
+    voiceConsentWithdrawn,
+  ]);
 
   const requestMicPermissionAndStart = useCallback(() => {
     if (locked) return;
-    playbackRef.current?.stop();
+    // Barge-in: tapping Speak immediately stops ongoing AI speech!
+    audioController.stop(false);
     if (!consentGivenRef.current) {
       dispatch({ type: "REQUEST_CONSENT" });
       return;
@@ -337,54 +690,9 @@ export function VoiceProvider({
     void allowMicAndStart();
   }, [locked, allowMicAndStart]);
 
-  const uploadAudioClip = useCallback(
-    async (file: File | Blob) => {
-      if (locked) return;
-      captureRef.current?.cancel();
-      playbackRef.current?.stop();
-      asrAbortRef.current?.abort();
-      const controller = new AbortController();
-      asrAbortRef.current = controller;
-
-      dispatch({ type: "OPEN_DOCK" });
-      dispatch({ type: "START_TRANSCRIBING" });
-      try {
-        const res = await apiClient.transcribeAudioFile(
-          file,
-          toBcp47Language(language),
-          controller.signal,
-          session.authToken ?? undefined,
-        );
-        if (controller.signal.aborted) return;
-        if (res.fallback_required || !res.transcript) {
-          dispatch({ type: "SET_ERROR", message: t.voice.micUnavailable });
-          return;
-        }
-        await processTranscript(res.transcript);
-      } catch {
-        if (!controller.signal.aborted) {
-          dispatch({ type: "SET_ERROR", message: t.voice.statusError });
-        }
-      } finally {
-        if (asrAbortRef.current === controller) {
-          asrAbortRef.current = null;
-        }
-      }
-    },
-    [language, locked, processTranscript, session.authToken, t.voice.micUnavailable, t.voice.statusError],
-  );
-
-  const stopAndTranscribe = useCallback(async () => {
-    const blob = await captureRef.current?.stop();
-    if (!blob) {
-      dispatch({ type: "RESET_IDLE" });
-      return;
-    }
-    await uploadAudioClip(blob);
-  }, [uploadAudioClip]);
-
   const openDock = useCallback(() => {
     if (locked) return;
+    audioController.stop(false);
     dispatch({ type: "OPEN_DOCK" });
     if (!consentGivenRef.current) {
       dispatch({ type: "REQUEST_CONSENT" });
@@ -410,8 +718,10 @@ export function VoiceProvider({
         requestMicPermissionAndStart,
         allowMicAndStart,
         stopAndTranscribe,
+        stopAudioPlayback,
         uploadAudioClip,
         processTranscript,
+        resolveClarification,
         cancelActiveTurn,
       }}
     >

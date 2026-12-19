@@ -2,7 +2,20 @@ import type { DomainPackConfig } from "../api/client";
 import type { FlowCardId } from "../components/SimpleModeGrid";
 import type { Language } from "../i18n";
 
-export type AppViewId = "home" | FlowCardId | "auth" | "preferences";
+export type AppViewId = "home" | FlowCardId | "bill" | "auth" | "preferences";
+
+export const VALID_APP_VIEWS: ReadonlyArray<AppViewId> = [
+  "home",
+  "f01",
+  "f02",
+  "f03",
+  "f04",
+  "f05",
+  "bill",
+  "connect",
+  "auth",
+  "preferences",
+];
 
 export interface ActionDefinition {
   id: AppViewId | "record_entry" | "practice_100";
@@ -14,7 +27,7 @@ export interface ActionDefinition {
 }
 
 /**
- * Typed Action Registry for all 6 Simple Mode tasks plus secondary actions.
+ * Typed Action Registry for all tasks plus secondary actions.
  * Keeps IDs, flag guards, domain guards, and voice aliases in one source of truth.
  */
 export const ACTION_REGISTRY: ReadonlyArray<ActionDefinition> = [
@@ -59,13 +72,22 @@ export const ACTION_REGISTRY: ReadonlyArray<ActionDefinition> = [
     },
   },
   {
+    id: "bill",
+    group: "primary",
+    voiceAliases: {
+      te: ["బిల్లు చదువు", "బిల్లు", "లెటర్", "ఫోటో"],
+      hi: ["बिल पढ़ें", "बिल", "कागज़", "फोटो"],
+      en: ["read a bill", "read bill", "scan bill", "bill", "document"],
+    },
+  },
+  {
     id: "f05",
     cardId: "f05",
     group: "primary",
     voiceAliases: {
-      te: ["పత్రాలు", "బిల్లు", "పథకాలు", "లెటర్"],
-      hi: ["बिल पढ़ें", "बिल", "योजनाएं", "कागज़"],
-      en: ["read a bill", "bill", "document", "schemes", "pdf"],
+      te: ["పథకాలు", "ప్రభుత్వ పథకాలు", "పత్రాలు"],
+      hi: ["योजनाएं", "सरकारी योजनाएं"],
+      en: ["schemes", "govt schemes", "government schemes", "policy"],
     },
   },
   {
@@ -109,9 +131,9 @@ export const ACTION_REGISTRY: ReadonlyArray<ActionDefinition> = [
     id: "preferences",
     group: "secondary",
     voiceAliases: {
-      te: ["సెట్టింగులు", "గోప్యత", "పిన్"],
-      hi: ["सेटिंग्स", "गोपनीयता", "पिन"],
-      en: ["settings", "preferences", "privacy", "pin"],
+      te: ["సెట్టింగులు", "గోప్యత", "పిన్", "మరిన్ని"],
+      hi: ["सेटिंग्स", "गोपनीयता", "पिन", "अधिक"],
+      en: ["settings", "preferences", "privacy", "pin", "more"],
     },
   },
 ];

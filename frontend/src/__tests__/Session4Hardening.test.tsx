@@ -111,7 +111,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
       .mockRejectedValueOnce(new Error("Network down"));
 
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("simple-card-f01").querySelector("button")!);
+    fireEvent.click(screen.getByTestId("simple-card-f01"));
     expect(await screen.findByTestId("f01-preview-verified")).toBeInTheDocument();
 
     // First confirm: profile succeeds, reserve fails -> partial error with retry reserve button
@@ -176,7 +176,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     });
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("simple-card-f02").querySelector("button")!);
+    fireEvent.click(screen.getByTestId("simple-card-f02"));
     expect(await screen.findByTestId("comp-empty-state")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("acknowledge-compliance-btn"));
@@ -193,7 +193,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     vi.spyOn(apiClient, "runWhatIf").mockRejectedValueOnce(new Error("Server down"));
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("simple-card-f03").querySelector("button")!);
+    fireEvent.click(screen.getByTestId("simple-card-f03"));
     expect(await screen.findByTestId("f03-error")).toBeInTheDocument();
     expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
 
@@ -265,8 +265,10 @@ describe("Session 4 Hardening (M7-M11)", () => {
     vi.spyOn(apiClient, "listReferrals").mockResolvedValue([]);
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("simple-card-f05").querySelector("button")!);
-    expect(await screen.findByTestId("doc-consent-gate")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("simple-card-bill"));
+    expect(await screen.findByTestId("read-bill-view")).toBeInTheDocument();
+    const consentBox = screen.getByTestId("grant-doc-consent-btn");
+    expect(consentBox).toHaveAttribute("aria-checked", "false");
 
     vi.spyOn(apiClient, "updateConsent").mockResolvedValue({
       id: "c2",
@@ -287,8 +289,8 @@ describe("Session 4 Hardening (M7-M11)", () => {
         },
       ],
     });
-    fireEvent.click(screen.getByTestId("grant-doc-consent-btn"));
-    expect(await screen.findByTestId("scan-bill-btn")).toBeInTheDocument();
+    fireEvent.click(consentBox);
+    await waitFor(() => expect(screen.getByTestId("scan-bill-btn")).toBeEnabled());
 
     vi.spyOn(apiClient, "scanDocument").mockResolvedValue({
       document_id: "doc-123",
@@ -317,9 +319,10 @@ describe("Session 4 Hardening (M7-M11)", () => {
     expect(await screen.findByTestId("doc-sandbox-result")).toHaveTextContent(
       "सप्लायर बिल ₹600 पढ़ा गया।",
     );
+    fireEvent.click(screen.getByTestId("bill-next-step-btn"));
     fireEvent.click(screen.getByTestId("doc-confirm-btn"));
     await waitFor(() =>
-      expect(screen.getByTestId("doc-confirmation-status")).toHaveTextContent("पुष्ट"),
+      expect(screen.getByTestId("doc-confirmation-status")).toHaveTextContent("पुष्टि"),
     );
   });
 

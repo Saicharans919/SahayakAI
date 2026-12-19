@@ -465,7 +465,14 @@ export const apiClient = {
     token?: string,
   ) => {
     const form = new FormData();
-    form.append("file", file, file instanceof File ? file.name : "recording.webm");
+    const fallbackName = (() => {
+      const mime = (file.type || "").toLowerCase();
+      if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")) return "recording.mp4";
+      if (mime.includes("ogg")) return "recording.ogg";
+      if (mime.includes("wav")) return "recording.wav";
+      return "recording.webm";
+    })();
+    form.append("file", file, file instanceof File ? file.name : fallbackName);
     form.append("language_hint", languageHint);
     return requestJson<TranscribeResponse>(
       "/v1/compiler/transcribe-audio",

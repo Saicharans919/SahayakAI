@@ -3,6 +3,19 @@ import type { AppViewId } from "./actions";
 
 export type EntryKind = "expense" | "sale" | "advance" | "owner_draw" | "udhaar_sale";
 
+export interface VoiceFieldChange {
+  previousValue: string;
+  newValue: string;
+}
+
+export interface QueuedEntryDraft {
+  kind: EntryKind;
+  item: string;
+  amountInr: string;
+  note: string;
+  counterpartyLabel: string;
+}
+
 export interface EntryDraft {
   draftId: string;
   revision: number;
@@ -12,6 +25,8 @@ export interface EntryDraft {
   note: string;
   counterpartyLabel: string;
   status: "editing" | "previewing" | "ready" | "submitting" | "committed" | "unknown" | "needs_review";
+  fieldRevisions: Record<string, number>;
+  voiceFilledFields: Record<string, VoiceFieldChange>;
 }
 
 export interface BoundReviewState {
@@ -39,6 +54,8 @@ export interface TaskState {
   view: AppViewId;
   backStack: AppViewId[];
   draft: EntryDraft | null;
+  draftQueue: QueuedEntryDraft[];
+  draftQueueIndex: number;
   review: BoundReviewState | null;
   receipt: VerifiedReceiptState | null;
   caption: string;
@@ -57,11 +74,24 @@ export type TaskAction =
       amountInr?: string;
       note?: string;
       counterpartyLabel?: string;
+      voiceFilled?: boolean;
     }
+  | {
+      type: "START_DRAFT_QUEUE";
+      draftId: string;
+      drafts: QueuedEntryDraft[];
+      voiceFilled?: boolean;
+    }
+  | { type: "SELECT_QUEUED_DRAFT"; index: number; draftId: string }
+  | { type: "DISCARD_QUEUED_DRAFT"; draftId: string }
   | {
       type: "EDIT_DRAFT";
       patch: Partial<Pick<EntryDraft, "kind" | "item" | "amountInr" | "note" | "counterpartyLabel">>;
+      source?: "manual" | "voice";
+      baseFieldRevisions?: Record<string, number>;
     }
+  | { type: "UNDO_VOICE_FIELD"; field: keyof QueuedEntryDraft }
+  | { type: "RESTORE_DRAFT"; draft: EntryDraft }
   | { type: "SET_DRAFT_STATUS"; status: EntryDraft["status"] }
   | { type: "SET_BOUND_PREVIEW"; review: BoundReviewState }
   | { type: "INVALIDATE_PREVIEW" }
@@ -76,16 +106,53 @@ export const INITIAL_TASK_STATE: TaskState = {
   view: "home",
   backStack: [],
   draft: null,
+  draftQueue: [],
+  draftQueueIndex: 0,
   review: null,
   receipt: null,
   caption: "",
   captionKey: null,
 };
 
+const DRAFT_FIELDS: ReadonlyArray<keyof QueuedEntryDraft> = [
+  "kind",
+  "item",
+  "amountInr",
+  "note",
+  "counterpartyLabel",
+];
+
+function makeInitialDraft(
+  draftId: string,
+  init: Partial<QueuedEntryDraft>,
+  voiceFilled = false,
+): EntryDraft {
+  const voiceFilledFields: Record<string, VoiceFieldChange> = {};
+  if (voiceFilled) {
+    for (const f of DRAFT_FIELDS) {
+      const val = String(init[f] ?? "");
+      if (val && f !== "kind") {
+        voiceFilledFields[f] = { previousValue: "", newValue: val };
+      }
+    }
+  }
+  return {
+    draftId,
+    revision: 1,
+    kind: init.kind ?? "expense",
+    item: init.item ?? "",
+    amountInr: init.amountInr ?? "",
+    note: init.note ?? "",
+    counterpartyLabel: init.counterpartyLabel ?? "",
+    status: "editing",
+    fieldRevisions: { kind: 0, item: 0, amountInr: 0, note: 0, counterpartyLabel: 0 },
+    voiceFilledFields,
+  };
+}
+
 /**
- * Pure reducer owning view navigation, revisioned drafts, bound previews, verified receipts,
- * and spoken captions. Every edit to a draft IMMEDIATELY increments revision and invalidates
- * any prior SHA-256 bound preview (A01).
+ * Pure reducer owning view navigation, revisioned drafts, multi-draft queues,
+ * voice-vs-manual field revision guards, bound previews, verified receipts, and captions.
  */
 export function taskReducer(state: TaskState, action: TaskAction): TaskState {
   switch (action.type) {
@@ -95,12 +162,14 @@ export function taskReducer(state: TaskState, action: TaskAction): TaskState {
         ...state,
         view: action.view,
         backStack: [...state.backStack, state.view],
+        caption: "",
+        captionKey: null,
       };
     }
 
     case "GO_BACK": {
       if (state.backStack.length === 0) {
-        return { ...state, view: "home" };
+        return { ...state, view: "home", caption: "", captionKey: null };
       }
       const nextStack = state.backStack.slice(0, -1);
       const prevView = state.backStack[state.backStack.length - 1] ?? "home";
@@ -108,6 +177,8 @@ export function taskReducer(state: TaskState, action: TaskAction): TaskState {
         ...state,
         view: prevView,
         backStack: nextStack,
+        caption: "",
+        captionKey: null,
       };
     }
 
@@ -116,22 +187,67 @@ export function taskReducer(state: TaskState, action: TaskAction): TaskState {
         ...state,
         view: "home",
         backStack: [],
+        caption: "",
+        captionKey: null,
       };
     }
 
     case "START_DRAFT": {
+      const nextDraft = makeInitialDraft(action.draftId, action, Boolean(action.voiceFilled));
       return {
         ...state,
-        draft: {
-          draftId: action.draftId,
-          revision: 1,
-          kind: action.kind ?? "expense",
-          item: action.item ?? "",
-          amountInr: action.amountInr ?? "",
-          note: action.note ?? "",
-          counterpartyLabel: action.counterpartyLabel ?? "",
-          status: "editing",
-        },
+        draft: nextDraft,
+        draftQueue: [],
+        draftQueueIndex: 0,
+        review: null,
+        receipt: null,
+      };
+    }
+
+    case "START_DRAFT_QUEUE": {
+      if (!action.drafts || action.drafts.length === 0) return state;
+      const first = action.drafts[0]!;
+      return {
+        ...state,
+        draft: makeInitialDraft(action.draftId, first, Boolean(action.voiceFilled)),
+        draftQueue: action.drafts,
+        draftQueueIndex: 0,
+        review: null,
+        receipt: null,
+      };
+    }
+
+    case "SELECT_QUEUED_DRAFT": {
+      const target = state.draftQueue[action.index];
+      if (!target) return state;
+      return {
+        ...state,
+        draft: makeInitialDraft(action.draftId, target, true),
+        draftQueueIndex: action.index,
+        review: null,
+        receipt: null,
+      };
+    }
+
+    case "DISCARD_QUEUED_DRAFT": {
+      if (state.draftQueue.length <= 1) {
+        return {
+          ...state,
+          draft: null,
+          draftQueue: [],
+          draftQueueIndex: 0,
+          review: null,
+          receipt: null,
+        };
+      }
+      const nextQueue = state.draftQueue.filter((_, idx) => idx !== state.draftQueueIndex);
+      const nextIdx = Math.min(state.draftQueueIndex, nextQueue.length - 1);
+      const nextItem = nextQueue[nextIdx]!;
+      return {
+        ...state,
+        draft: makeInitialDraft(action.draftId, nextItem, true),
+        draftQueue: nextQueue,
+        draftQueueIndex: nextIdx,
         review: null,
         receipt: null,
       };
@@ -139,17 +255,105 @@ export function taskReducer(state: TaskState, action: TaskAction): TaskState {
 
     case "EDIT_DRAFT": {
       if (!state.draft) return state;
+      const source = action.source ?? "manual";
+      const nextFieldRevs = { ...state.draft.fieldRevisions };
+      const nextVoiceFilled = { ...state.draft.voiceFilledFields };
+      const appliedPatch: Partial<QueuedEntryDraft> = {};
+      let changed = false;
+
+      for (const field of DRAFT_FIELDS) {
+        if (!(field in action.patch)) continue;
+        const incoming = action.patch[field];
+        if (incoming === undefined) continue;
+        const currentVal = String(state.draft[field] ?? "");
+        const nextVal = String(incoming);
+
+        // Revision guard: never let an in-flight voice update overwrite a manually edited field
+        if (source === "voice" && action.baseFieldRevisions) {
+          const baseRev = action.baseFieldRevisions[field] ?? 0;
+          const currentRev = state.draft.fieldRevisions[field] ?? 0;
+          if (currentRev > baseRev) {
+            continue;
+          }
+        }
+
+        if (source === "manual") {
+          nextFieldRevs[field] = (nextFieldRevs[field] ?? 0) + 1;
+          delete nextVoiceFilled[field];
+        } else if (nextVal !== currentVal) {
+          nextVoiceFilled[field] = {
+            previousValue: currentVal,
+            newValue: nextVal,
+          };
+        }
+
+        (appliedPatch as Record<string, string>)[field] = nextVal;
+        changed = true;
+      }
+
+      if (!changed) return state;
+
+      const updatedDraft: EntryDraft = {
+        ...state.draft,
+        ...appliedPatch,
+        revision: state.draft.revision + 1,
+        status: "editing",
+        fieldRevisions: nextFieldRevs,
+        voiceFilledFields: nextVoiceFilled,
+      };
+
+      const nextQueue = [...state.draftQueue];
+      if (nextQueue[state.draftQueueIndex]) {
+        nextQueue[state.draftQueueIndex] = {
+          kind: updatedDraft.kind,
+          item: updatedDraft.item,
+          amountInr: updatedDraft.amountInr,
+          note: updatedDraft.note,
+          counterpartyLabel: updatedDraft.counterpartyLabel,
+        };
+      }
+
+      return {
+        ...state,
+        draft: updatedDraft,
+        draftQueue: nextQueue,
+        // Invalidate previous preview_hash immediately on every edit
+        review: null,
+        receipt: null,
+      };
+    }
+
+    case "UNDO_VOICE_FIELD": {
+      if (!state.draft) return state;
+      const change = state.draft.voiceFilledFields[action.field];
+      if (!change) return state;
+      const nextVoiceFilled = { ...state.draft.voiceFilledFields };
+      delete nextVoiceFilled[action.field];
+      const nextFieldRevs = {
+        ...state.draft.fieldRevisions,
+        [action.field]: (state.draft.fieldRevisions[action.field] ?? 0) + 1,
+      };
       return {
         ...state,
         draft: {
           ...state.draft,
-          ...action.patch,
+          [action.field]: change.previousValue,
           revision: state.draft.revision + 1,
           status: "editing",
+          fieldRevisions: nextFieldRevs,
+          voiceFilledFields: nextVoiceFilled,
         },
-        // Invalidate previous preview_hash immediately on every edit
         review: null,
         receipt: null,
+      };
+    }
+
+    case "RESTORE_DRAFT": {
+      if (state.draft || state.receipt) return state;
+      return {
+        ...state,
+        draft: action.draft,
+        review: null,
       };
     }
 
@@ -166,7 +370,6 @@ export function taskReducer(state: TaskState, action: TaskAction): TaskState {
 
     case "SET_BOUND_PREVIEW": {
       if (!state.draft) return state;
-      // Reject stale async previews whose draftId or revision no longer matches
       if (
         action.review.draftId !== state.draft.draftId ||
         action.review.revision !== state.draft.revision
@@ -221,6 +424,8 @@ export function taskReducer(state: TaskState, action: TaskAction): TaskState {
       return {
         ...state,
         draft: null,
+        draftQueue: [],
+        draftQueueIndex: 0,
         review: null,
         receipt: null,
       };

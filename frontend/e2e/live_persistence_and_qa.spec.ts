@@ -60,28 +60,29 @@ test.describe("Live Persistence, /qa Inspector, 5-Language Switcher & A21 Domain
     await expect(page.getByTestId("active-session-badge")).toContainText("tailoring");
 
     // 3. Open F01, adjust Capital Firewall & save, then reload and verify persistence
-    await page.getByTestId("simple-card-f01").locator("button").first().click();
+    await page.getByTestId("simple-card-f01").click();
     await expect(page.getByTestId("fw-business-limit")).toContainText("₹6,000");
     await page.getByTestId("confirm-onboarding-btn").click();
     await expect(page.getByTestId("f01-sync-notice")).toBeVisible();
 
     await page.reload();
-    await page.getByTestId("simple-card-f01").locator("button").first().click();
+    await page.getByTestId("simple-card-f01").click();
     await expect(page.getByTestId("fw-business-limit")).toContainText("₹6,000");
     await page.getByTestId("back-home-btn").click();
 
     // 4. A21: Verify Anitha (Tailoring) never gets FSSAI in F05
-    await page.getByTestId("simple-card-f05").locator("button").first().click();
+    await page.getByTestId("simple-card-f05").click();
     await expect(page.getByTestId("scheme-PM_VISHWAKARMA_2023")).toBeVisible();
     await expect(page.getByTestId("scheme-FSSAI_REG_2026")).toHaveCount(0);
     await page.getByTestId("back-home-btn").click();
 
     // 5. Verify F04 Udhaar tracker loads live seeded balance for Anitha (₹700)
-    await page.getByTestId("simple-card-f04").locator("button").first().click();
+    await page.getByTestId("simple-card-f04").click();
     await expect(page.getByTestId("udhaar-total-due")).toContainText("₹700");
 
-    // 6. Check 5-language selector & zero horizontal overflow
-    await page.getByTestId("lang-select").selectOption("hi");
+    // 6. Check language selector via Language Bottom Sheet & zero horizontal overflow
+    await page.getByTestId("lang-pill").click();
+    await page.getByTestId("lang-option-hi").click();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );

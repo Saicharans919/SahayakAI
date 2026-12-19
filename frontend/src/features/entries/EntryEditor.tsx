@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Delete,
   RefreshCcw,
   ShieldCheck,
@@ -12,11 +14,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatApiError } from "../../api/requestPolicy";
 import { useSession } from "../../app/SessionProvider";
 import { useTask } from "../../app/TaskProvider";
-import type { EntryKind } from "../../app/taskReducer";
+import type { EntryKind, QueuedEntryDraft } from "../../app/taskReducer";
 import { ListenPill } from "../../components/ListenPill";
 import type { TranslationBundle } from "../../i18n";
-import { reconcileOperation, enqueueOfflineOperation } from "../../offline/syncWorker";
+import { formatInr, humanizeActionType } from "../../i18n/humanize";
+import { interpolate } from "../../i18n/localize";
 import { generateOperationId } from "../../offline/operationId";
+import { enqueueOfflineOperation, reconcileOperation } from "../../offline/syncWorker";
+import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
 import {
   ALLOWED_ENTRY_KINDS,
   normalizeAmountInput,
@@ -67,6 +72,8 @@ export function EntryEditor({
   const hideAmounts = session.hideAmounts || locked;
 
   const draft = task.state.draft;
+  const draftQueue = task.state.draftQueue;
+  const draftQueueIndex = task.state.draftQueueIndex;
   const review = task.state.review;
   const receipt = task.state.receipt;
 
@@ -83,7 +90,6 @@ export function EntryEditor({
   const previewAbortRef = useRef<AbortController | null>(null);
   const commitGuardRef = useRef(createSingleFlightGuard());
 
-  // Initialize a shared draft when mounted without one
   useEffect(() => {
     if (autoStartDraft && !draft && !receipt) {
       task.startDraft({
@@ -95,7 +101,85 @@ export function EntryEditor({
     }
   }, [autoStartDraft, draft, receipt, initialKind, initialItem, initialAmount, initialNote, task]);
 
-  // Request a fresh bound preview on every draft revision change (cancelling stale in-flight calls)
+  // Register Entry Sheet fields in VoiceFieldContext with higher modal priority (20)
+  useRegisterVoiceFields(
+    "entry_sheet",
+    registerVoiceConfirm && !receipt
+      ? {
+          screenId: "entry_sheet",
+          priority: 20,
+          fields: [
+            {
+              name: "kind",
+              label: t.entries.typeExpense,
+              type: "enum",
+              enumValues: [...ALLOWED_ENTRY_KINDS],
+            },
+            { name: "item", label: t.entries.itemLabel, type: "text" },
+            { name: "amount_inr", label: t.entries.amountLabel, type: "number" },
+            { name: "counterparty_label", label: t.entries.counterpartyLabel, type: "text" },
+            { name: "note", label: t.entries.noteLabel, type: "text" },
+          ],
+          getFieldRevisions: () => ({
+            kind: task.state.draft?.fieldRevisions.kind ?? 0,
+            item: task.state.draft?.fieldRevisions.item ?? 0,
+            amount_inr: task.state.draft?.fieldRevisions.amountInr ?? 0,
+            counterparty_label: task.state.draft?.fieldRevisions.counterpartyLabel ?? 0,
+            note: task.state.draft?.fieldRevisions.note ?? 0,
+          }),
+          applyVoiceUpdates: (updates, baseRevs) => {
+            const applied: string[] = [];
+            const skipped: string[] = [];
+            const patch: Partial<QueuedEntryDraft> = {};
+            const mappedBase: Record<string, number> = {
+              kind: baseRevs.kind ?? 0,
+              item: baseRevs.item ?? 0,
+              amountInr: baseRevs.amount_inr ?? baseRevs.amountInr ?? 0,
+              counterpartyLabel: baseRevs.counterparty_label ?? baseRevs.counterpartyLabel ?? 0,
+              note: baseRevs.note ?? 0,
+            };
+            const fieldMap: Array<[string, keyof QueuedEntryDraft]> = [
+              ["kind", "kind"],
+              ["item", "item"],
+              ["amount_inr", "amountInr"],
+              ["amountInr", "amountInr"],
+              ["counterparty_label", "counterpartyLabel"],
+              ["counterpartyLabel", "counterpartyLabel"],
+              ["note", "note"],
+            ];
+            for (const [extKey, localKey] of fieldMap) {
+              if (!(extKey in updates) || updates[extKey] === undefined || updates[extKey] === null) {
+                continue;
+              }
+              const curRev = task.state.draft?.fieldRevisions[localKey] ?? 0;
+              const bRev = mappedBase[localKey] ?? 0;
+              if (curRev > bRev) {
+                skipped.push(localKey);
+                continue;
+              }
+              const val = String(updates[extKey]);
+              if (localKey === "kind") {
+                if (ALLOWED_ENTRY_KINDS.includes(val as EntryKind)) {
+                  patch.kind = val as EntryKind;
+                  applied.push(localKey);
+                }
+              } else if (localKey === "amountInr") {
+                patch.amountInr = normalizeAmountInput(val);
+                applied.push(localKey);
+              } else {
+                patch[localKey] = val;
+                applied.push(localKey);
+              }
+            }
+            if (applied.length > 0) {
+              task.editDraft(patch, { source: "voice", baseFieldRevisions: mappedBase });
+            }
+            return { applied, skipped };
+          },
+        }
+      : null,
+  );
+
   const draftId = draft?.draftId ?? null;
   const draftRevision = draft?.revision ?? 0;
   const draftAmount = draft?.amountInr ?? "";
@@ -125,7 +209,6 @@ export function EntryEditor({
       return;
     }
 
-    // Already have a fresh valid bound preview for this exact revision/generation
     if (isReviewValidForDraft(review, draft, session.generation)) {
       setPreviewLoading(false);
       setPreviewError(null);
@@ -190,11 +273,10 @@ export function EntryEditor({
   ]);
 
   const handleEditField = useCallback(
-    (patch: { kind?: EntryKind; item?: string; amountInr?: string; note?: string }) => {
+    (patch: Partial<QueuedEntryDraft>) => {
       setStatusMessage(null);
       setPreviewError(null);
       setUnknownOpId(null);
-      // Cancel any in-flight preview immediately before incrementing revision
       previewAbortRef.current?.abort();
       previewAbortRef.current = null;
       if (!task.state.draft) {
@@ -203,10 +285,11 @@ export function EntryEditor({
           item: patch.item ?? initialItem,
           amountInr: patch.amountInr ?? initialAmount,
           note: patch.note ?? initialNote,
+          counterpartyLabel: patch.counterpartyLabel ?? "",
         });
         return;
       }
-      task.editDraft(patch);
+      task.editDraft(patch, { source: "manual" });
     },
     [task, initialKind, initialItem, initialAmount, initialNote],
   );
@@ -257,13 +340,13 @@ export function EntryEditor({
         language,
       });
 
-      if (!outcome) return; // Concurrent second click ignored by single-flight guard
+      if (!outcome) return;
 
       if (outcome.kind === "practice_done") {
         task.setReceipt(outcome.receipt);
         const cap = hideAmounts
           ? t.home.summaryVoiceMasked
-          : `${t.practiceMode}: ₹${outcome.receipt.amountInr}`;
+          : `${t.practiceMode}: ${formatInr(outcome.receipt.amountInr)}`;
         task.setCaption(cap);
         onCommitted?.(draft.amountInr);
         return;
@@ -273,7 +356,7 @@ export function EntryEditor({
         task.setReceipt(outcome.receipt);
         const cap = hideAmounts
           ? t.home.summaryVoiceMasked
-          : `${t.entries.receiptTitle}: ₹${outcome.receipt.amountInr}`;
+          : `${t.entries.receiptTitle}: ${formatInr(outcome.receipt.amountInr)}`;
         task.setCaption(cap);
         onCommitted?.(draft.amountInr);
         void session.refreshCapitalFirewall();
@@ -293,7 +376,6 @@ export function EntryEditor({
         return;
       }
 
-      // Explicit error: NEVER show a fake receipt!
       setStatusMessage({ tone: "danger", text: outcome.message });
       if (outcome.reason === "expired_preview" || outcome.reason === "stale_preview") {
         task.dispatch({ type: "INVALIDATE_PREVIEW" });
@@ -304,7 +386,6 @@ export function EntryEditor({
     }
   }, [draft, review, session, language, t, task, hideAmounts, hasValidPreview, onCommitted]);
 
-  // Register confirm handler so voice "yes, save" uses the exact same single-flight commit path
   useEffect(() => {
     if (!registerVoiceConfirm) return;
     task.registerConfirmHandler(handleConfirm);
@@ -340,6 +421,7 @@ export function EntryEditor({
         items: review?.preview.items ?? (draft.item.trim() ? [{ item: draft.item.trim() }] : []),
         item: draft.item.trim(),
         note: draft.note.trim() || draft.item.trim(),
+        counterparty_label: draft.counterpartyLabel.trim() || undefined,
         expires_at: review?.preview.expires_at ?? undefined,
       },
     });
@@ -410,6 +492,10 @@ export function EntryEditor({
     setStatusMessage(null);
     setUnknownOpId(null);
     setPreviewError(null);
+    if (draftQueue.length > 1 && draftQueueIndex < draftQueue.length - 1) {
+      task.selectQueuedDraft(draftQueueIndex + 1);
+      return;
+    }
     task.startDraft({ kind: initialKind, item: "", amountInr: "", note: "" });
   }
 
@@ -428,23 +514,8 @@ export function EntryEditor({
     );
   }
 
-  const kindLabel = (kind: EntryKind) => {
-    switch (kind) {
-      case "expense":
-        return t.entries.typeExpense;
-      case "sale":
-        return t.entries.typeSale;
-      case "udhaar_sale":
-        return t.entries.typeUdhaar;
-      case "advance":
-        return t.entries.typeAdvance;
-      case "owner_draw":
-        return t.entries.typeOwnerDraw;
-    }
-  };
-
   const amountText = draft?.amountInr || "0";
-  const formattedHero = hideAmounts ? "₹ ••••" : `₹${amountText}`;
+  const formattedHero = hideAmounts ? "₹ ••••" : formatInr(amountText, { showDecimals: false });
   const warningText = review ? getLocalizedWarning(review.preview, language) : null;
   const effectiveBusinessLimit = session.capitalFirewall?.hydrated
     ? session.capitalFirewall.remainingLimitInr
@@ -452,20 +523,60 @@ export function EntryEditor({
   const numericAmt = Number(parsePositiveAmountInr(draft?.amountInr) ?? 0);
   const localExceeds = !review && numericAmt > effectiveBusinessLimit;
   const reserveNote =
-    warningText ??
-    (localExceeds ? t.moneySafetyReserveNote : t.moneySafetySafeNote);
+    warningText ?? (localExceeds ? t.moneySafetyReserveNote : t.moneySafetySafeNote);
   const readbackLine = hideAmounts
     ? t.home.summaryVoiceMasked
     : review
       ? `${getLocalizedReadback(review.preview, language)} ${warningText ?? ""}`.trim()
-      : `${t.moneySafetyReadback}: ₹${amountText}. ${reserveNote}`;
+      : `${t.moneySafetyReadback}: ${formatInr(amountText)}. ${reserveNote}`;
+
+  const activeKind = draft?.kind ?? initialKind;
+  const showCounterparty = activeKind === "udhaar_sale" || activeKind === "advance";
+  const vf = draft?.voiceFilledFields ?? {};
 
   return (
     <div data-testid="entry-editor" className="space-y-4">
+      {/* Multi-draft Queue Stepper (never silently drops drafts[1..N]) */}
+      {draftQueue.length > 1 && (
+        <div
+          data-testid="draft-queue-stepper"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary bg-primarySoft px-3 py-2"
+        >
+          <span className="text-sm font-bold text-primary">
+            {interpolate(t.voice.draftQueueProgress, {
+              current: draftQueueIndex + 1,
+              total: draftQueue.length,
+            })}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="draft-queue-prev"
+              disabled={draftQueueIndex <= 0}
+              onClick={() => task.selectQueuedDraft(draftQueueIndex - 1)}
+              className="inline-flex min-h-[48px] items-center gap-1 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-1.5 text-sm font-bold text-ink disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <span>{t.voice.draftQueuePrev}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="draft-queue-next"
+              disabled={draftQueueIndex >= draftQueue.length - 1}
+              onClick={() => task.selectQueuedDraft(draftQueueIndex + 1)}
+              className="inline-flex min-h-[48px] items-center gap-1 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-1.5 text-sm font-bold text-ink disabled:opacity-40"
+            >
+              <span>{t.voice.draftQueueNext}</span>
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Action Type Selector */}
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Entry type">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t.moneySafetyTitle}>
         {ALLOWED_ENTRY_KINDS.map((kind) => {
-          const active = (draft?.kind ?? initialKind) === kind;
+          const active = activeKind === kind;
           return (
             <button
               key={kind}
@@ -476,19 +587,19 @@ export function EntryEditor({
               className={`min-h-[48px] rounded-xl border px-3 py-2 text-sm font-bold transition-colors ${
                 active
                   ? "border-primary bg-primary text-primaryInk"
-                  : "border-borderSubtle bg-surfaceSubtle text-ink hover:border-primary"
+                  : "border-borderStrong bg-surfaceSubtle text-ink hover:border-primary"
               }`}
             >
-              {kindLabel(kind)}
+              {humanizeActionType(kind, language)}
             </button>
           );
         })}
       </div>
 
       {/* Hero Amount + Readback */}
-      <div className="rounded-2xl border border-borderSubtle bg-surfaceSubtle px-4 py-4 text-center">
+      <div className="rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-4 text-center">
         <div className="flex items-center justify-between gap-2">
-          <p id="money-safety-desc" className="text-sm font-medium text-inkMuted">
+          <p id="money-safety-desc" className="text-sm font-semibold text-inkMuted">
             {t.moneySafetyReadback}
           </p>
           <ListenPill
@@ -497,20 +608,24 @@ export function EntryEditor({
             ariaLabel={`${t.repeatAudio}: ${t.moneySafetyTitle}`}
             language={language}
             silentMode={session.silentMode}
-            slowMode={true}
+            hideAmounts={hideAmounts}
+            slowMode={session.slowVoice}
           />
         </div>
 
         <div
           data-testid="money-safety-amount"
           data-amount="true"
-          aria-label={hideAmounts ? t.home.maskedAriaBudget : `${t.moneySafetyReadback}: ₹${amountText}`}
+          aria-label={
+            hideAmounts
+              ? t.home.maskedAriaBudget
+              : `${t.moneySafetyReadback}: ${formatInr(amountText)}`
+          }
           className="mt-1 text-4xl font-extrabold tabular-nums text-ink"
         >
           {formattedHero}
         </div>
 
-        {/* Reserve / Practice Status Pill */}
         <div
           className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${
             warningText || localExceeds
@@ -529,44 +644,122 @@ export function EntryEditor({
         </div>
       </div>
 
-      {/* Direct Item / Amount / Note fields */}
-      <div className="grid gap-2.5">
-        <label className="block space-y-1 text-sm font-semibold text-ink">
-          <span>{t.entries.itemLabel}</span>
+      {/* Editable Fields with Voice-Filled highlight & 1-tap Undo */}
+      <div className="grid gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="entry-item-field" className="text-sm font-bold text-ink">
+              {t.entries.itemLabel}
+            </label>
+            {vf.item && (
+              <VoiceFieldBadge
+                fieldName="item"
+                label={t.voice.voiceFilledBadge}
+                undoLabel={t.voice.undoFieldBtn}
+                onUndo={() => task.undoVoiceField("item")}
+              />
+            )}
+          </div>
           <input
+            id="entry-item-field"
             type="text"
             data-testid="entry-item-input"
             value={draft?.item ?? ""}
             onChange={(e) => handleEditField({ item: e.target.value })}
             placeholder={t.entries.itemPlaceholder}
-            className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2.5 text-base font-medium text-ink"
+            className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2.5 text-base font-medium text-ink ${
+              vf.item ? "border-2 border-primary bg-primarySoft" : "border-borderStrong bg-surfaceRaised"
+            }`}
           />
-        </label>
+        </div>
 
-        <label className="block space-y-1 text-sm font-semibold text-ink">
-          <span>{t.entries.amountLabel}</span>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="entry-amount-field" className="text-sm font-bold text-ink">
+              {t.entries.amountLabel}
+            </label>
+            {vf.amountInr && (
+              <VoiceFieldBadge
+                fieldName="amountInr"
+                label={t.voice.voiceFilledBadge}
+                undoLabel={t.voice.undoFieldBtn}
+                onUndo={() => task.undoVoiceField("amountInr")}
+              />
+            )}
+          </div>
           <input
+            id="entry-amount-field"
             type="text"
             inputMode="decimal"
             data-testid="entry-amount-input"
             value={draft?.amountInr ?? ""}
             onChange={(e) => handleEditField({ amountInr: normalizeAmountInput(e.target.value) })}
             placeholder="0"
-            className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2.5 text-base font-bold tabular-nums text-ink"
+            className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2.5 text-base font-bold tabular-nums text-ink ${
+              vf.amountInr
+                ? "border-2 border-primary bg-primarySoft"
+                : "border-borderStrong bg-surfaceRaised"
+            }`}
           />
-        </label>
+        </div>
 
-        <label className="block space-y-1 text-sm font-semibold text-ink">
-          <span>{t.entries.noteLabel}</span>
+        {showCounterparty && (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="entry-counterparty-field" className="text-sm font-bold text-ink">
+                {t.entries.counterpartyLabel}
+              </label>
+              {vf.counterpartyLabel && (
+                <VoiceFieldBadge
+                  fieldName="counterpartyLabel"
+                  label={t.voice.voiceFilledBadge}
+                  undoLabel={t.voice.undoFieldBtn}
+                  onUndo={() => task.undoVoiceField("counterpartyLabel")}
+                />
+              )}
+            </div>
+            <input
+              id="entry-counterparty-field"
+              type="text"
+              data-testid="entry-counterparty-input"
+              value={draft?.counterpartyLabel ?? ""}
+              onChange={(e) => handleEditField({ counterpartyLabel: e.target.value })}
+              placeholder={t.entries.counterpartyPlaceholder}
+              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2.5 text-base font-medium text-ink ${
+                vf.counterpartyLabel
+                  ? "border-2 border-primary bg-primarySoft"
+                  : "border-borderStrong bg-surfaceRaised"
+              }`}
+            />
+          </div>
+        )}
+
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="entry-note-field" className="text-sm font-bold text-ink">
+              {t.entries.noteLabel}
+            </label>
+            {vf.note && (
+              <VoiceFieldBadge
+                fieldName="note"
+                label={t.voice.voiceFilledBadge}
+                undoLabel={t.voice.undoFieldBtn}
+                onUndo={() => task.undoVoiceField("note")}
+              />
+            )}
+          </div>
           <input
+            id="entry-note-field"
             type="text"
             data-testid="entry-note-input"
             value={draft?.note ?? ""}
             onChange={(e) => handleEditField({ note: e.target.value })}
             placeholder={t.entries.notePlaceholder}
-            className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceRaised px-3.5 py-2.5 text-base font-medium text-ink"
+            className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2.5 text-base font-medium text-ink ${
+              vf.note ? "border-2 border-primary bg-primarySoft" : "border-borderStrong bg-surfaceRaised"
+            }`}
           />
-        </label>
+        </div>
       </div>
 
       {/* Preview Verification State */}
@@ -579,7 +772,7 @@ export function EntryEditor({
               ? "border-primary bg-primarySoft text-primary"
               : previewExpired || previewError
                 ? "border-accent bg-practiceBg text-practiceInk"
-                : "border-borderSubtle bg-surfaceSubtle text-inkMuted"
+                : "border-borderStrong bg-surfaceSubtle text-inkMuted"
           }`}
         >
           <span>
@@ -596,9 +789,9 @@ export function EntryEditor({
               type="button"
               data-testid="entry-refresh-preview-btn"
               onClick={() => setPreviewRefreshTick((n) => n + 1)}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-primary bg-surfaceRaised px-3 py-1 text-xs font-bold text-primary"
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-primary bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-primary"
             >
-              <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCcw className="h-4 w-4" aria-hidden="true" />
               <span>{t.entries.refreshPreview}</span>
             </button>
           )}
@@ -615,7 +808,7 @@ export function EntryEditor({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="min-h-[40px] rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primaryInk"
+              className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
             >
               {t.home.signInCta}
             </button>
@@ -634,7 +827,7 @@ export function EntryEditor({
                 ? "border-accent bg-practiceBg text-practiceInk"
                 : statusMessage.tone === "success"
                   ? "border-primary bg-primarySoft text-primary"
-                  : "border-borderSubtle bg-surfaceSubtle text-ink"
+                  : "border-borderStrong bg-surfaceSubtle text-ink"
           }`}
         >
           <span>{statusMessage.text}</span>
@@ -643,7 +836,7 @@ export function EntryEditor({
               type="button"
               data-testid="entry-check-status-btn"
               onClick={() => void handleCheckUnknownStatus()}
-              className="min-h-[40px] rounded-lg bg-primary px-3 py-1 text-xs font-bold text-primaryInk"
+              className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
             >
               {t.entries.checkStatusNow}
             </button>
@@ -651,8 +844,8 @@ export function EntryEditor({
         </div>
       )}
 
-      {/* Tactile Numeric Keypad (56px targets) */}
-      <div className="grid grid-cols-3 gap-2" aria-label="Numeric keypad">
+      {/* Tactile Numeric Keypad (56px targets, localized aria-labels) */}
+      <div className="grid grid-cols-3 gap-2" aria-label={t.entries.amountLabel}>
         {KEYPAD_KEYS.map((key) => {
           const isAction = key === "C" || key === "BACK";
           return (
@@ -662,10 +855,16 @@ export function EntryEditor({
               onClick={() => handleKeypadKey(key)}
               className={`inline-flex min-h-[56px] items-center justify-center rounded-2xl border text-xl font-bold tabular-nums transition-colors ${
                 isAction
-                  ? "border-borderSubtle bg-surfaceSubtle text-inkMuted hover:border-primary hover:text-ink"
-                  : "border-borderSubtle bg-surfaceRaised text-ink hover:bg-surfaceSubtle"
+                  ? "border-borderStrong bg-surfaceSubtle text-ink hover:border-primary"
+                  : "border-borderStrong bg-surfaceRaised text-ink hover:bg-surfaceSubtle"
               }`}
-              aria-label={key === "BACK" ? "Backspace" : key === "C" ? "Clear" : `Digit ${key}`}
+              aria-label={
+                key === "BACK"
+                  ? t.entries.keypadBackspace
+                  : key === "C"
+                    ? t.entries.keypadClear
+                    : interpolate(t.entries.keypadDigit, { digit: key })
+              }
             >
               {key === "BACK" ? <Delete className="h-5 w-5" aria-hidden="true" /> : key}
             </button>
@@ -673,14 +872,14 @@ export function EntryEditor({
         })}
       </div>
 
-      {/* Confirm / Save Offline / Cancel */}
+      {/* Confirm / Cancel / Save Offline */}
       <div className="flex flex-col gap-2.5 sm:flex-row">
         <button
           type="button"
           data-testid="entry-confirm-btn"
           disabled={!canConfirm}
           onClick={() => void handleConfirm()}
-          className="inline-flex min-h-[54px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover disabled:opacity-50 sm:order-2"
+          className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover disabled:opacity-50 sm:order-2"
         >
           <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
           <span>{submitting ? t.entries.submittingBtn : t.moneySafetyConfirm}</span>
@@ -695,7 +894,7 @@ export function EntryEditor({
               setStatusMessage(null);
               onClose();
             }}
-            className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-2xl border border-borderSubtle bg-surfaceSubtle px-5 py-3.5 text-base font-semibold text-ink sm:order-1"
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-5 py-3 text-base font-bold text-ink sm:order-1"
           >
             <X className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t.moneySafetyUndo}</span>
@@ -703,12 +902,12 @@ export function EntryEditor({
         )}
       </div>
 
-      {!session.practiceMode && session.sliceFlags.ENABLE_OFFLINE_SYNC !== false && positiveAmount && (
+      {!session.practiceMode && session.sliceFlags.ENABLE_OFFLINE_SYNC !== false && (
         <button
           type="button"
           data-testid="entry-save-offline-btn"
           onClick={() => void handleSaveOfflineNow()}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
         >
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t.entries.saveOfflineBtn}</span>

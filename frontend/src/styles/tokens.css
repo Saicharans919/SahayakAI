@@ -3,105 +3,122 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   SahayakAI Design System — Warm Indian Paper & Earthy Trust
-   Zero purple/indigo SaaS gradients · Zero glassmorphism · Crisp 4.5:1+ contrast
+   SahayakAI Design System — Option A: Seva Paper & Deep Teal
+   Civic warmth, high-legibility ledger surfaces, WCAG AA/AAA verified pairs
+   Zero neon/purple gradients · Zero glassmorphism · Zero decorative clutter
    ========================================================================== */
 
 :root,
 [data-theme="light"] {
-  --canvas: #faf7f2;
-  --backdrop: #efeae2;
+  --canvas: #faf8f3;
+  --backdrop: #f0ece3;
   --surface: #ffffff;
-  --surface-subtle: #f3efe8;
-  --border: #e5ddd2;
-  --ink: #1c1917;
-  --ink-muted: #57534e;
+  --surface-subtle: #f0ece3;
+  --border: #d4cfc4;
+  --border-strong: #737d7a;
+  --ink: #171c1b;
+  --ink-muted: #4a5552;
 
-  --primary: #15663e;
-  --primary-hover: #105232;
-  --primary-soft: #e8f5ee;
+  --primary: #0e5e56;
+  --primary-hover: #0a4a44;
+  --primary-soft: #e4f2f0;
   --primary-ink: #ffffff;
 
-  --caution: #b45309;
-  --caution-soft: #fef3c7;
-  --caution-ink: #78350f;
+  /* Reserved strictly for Voice / Mic trigger so it is unmistakable everywhere */
+  --voice-accent: #a83b19;
+  --voice-accent-hover: #8c2f12;
+  --voice-accent-ink: #ffffff;
+
+  --caution: #8a4a00;
+  --caution-soft: #fdf1d6;
+  --caution-ink: #6e3b00;
   --caution-solid-ink: #ffffff;
 
-  --danger: #b91c1c;
-  --danger-soft: #fee2e2;
-  --danger-ink: #991b1b;
+  --danger: #a91d22;
+  --danger-soft: #fdecec;
+  --danger-ink: #8e1419;
+  --danger-solid-ink: #ffffff;
 
-  --focus-ring: #15663e;
+  --focus-ring: #0e5e56;
 
-  /* Tile icon tints (warm earthy palette — zero purple/indigo) */
-  --tint-green-bg: #e8f5ee;
-  --tint-green-fg: #15663e;
-  --tint-marigold-bg: #fef3c7;
-  --tint-marigold-fg: #b45309;
-  --tint-terracotta-bg: #fee2e2;
-  --tint-terracotta-fg: #b91c1c;
-  --tint-ochre-bg: #f6ead6;
-  --tint-ochre-fg: #854d0e;
-  --tint-sage-bg: #e6f0e9;
-  --tint-sage-fg: #1f5c3a;
-  --tint-clay-bg: #f5e6df;
-  --tint-clay-fg: #9a3412;
-
-  /* Backward-compatible semantic aliases removed */
+  /* Earthy civic tile icon tints (zero purple/indigo) */
+  --tint-green-bg: #e4f2f0;
+  --tint-green-fg: #0e5e56;
+  --tint-marigold-bg: #fdf1d6;
+  --tint-marigold-fg: #6e3b00;
+  --tint-terracotta-bg: #fbeae4;
+  --tint-terracotta-fg: #8c2f12;
+  --tint-ochre-bg: #f4ece0;
+  --tint-ochre-fg: #6b4108;
+  --tint-sage-bg: #e6f0ec;
+  --tint-sage-fg: #135247;
+  --tint-clay-bg: #f5eae6;
+  --tint-clay-fg: #8c2f12;
 }
 
 [data-theme="dark"] {
-  --canvas: #161412;
-  --backdrop: #0d0c0b;
-  --surface: #221f1c;
-  --surface-subtle: #2c2824;
-  --border: #3d3730;
-  --ink: #f7f4ef;
-  --ink-muted: #c8c1b6;
+  --canvas: #121716;
+  --backdrop: #0b0f0e;
+  --surface: #1b2220;
+  --surface-subtle: #242d2b;
+  --border: #3f4b48;
+  --border-strong: #879490;
+  --ink: #f5f7f6;
+  --ink-muted: #c2ccc9;
 
-  --primary: #34c77b;
-  --primary-hover: #29b36b;
-  --primary-soft: #143322;
-  --primary-ink: #071e12;
+  --primary: #4bd1c0;
+  --primary-hover: #36bfae;
+  --primary-soft: #10322e;
+  --primary-ink: #071f1c;
 
-  --caution: #f59e0b;
-  --caution-soft: #3a2608;
-  --caution-ink: #fde68a;
-  --caution-solid-ink: #1c1204;
+  --voice-accent: #f07a56;
+  --voice-accent-hover: #e26741;
+  --voice-accent-ink: #1c0a04;
+
+  --caution: #f5b841;
+  --caution-soft: #3b2806;
+  --caution-ink: #fde5a8;
+  --caution-solid-ink: #1c1202;
 
   --danger: #f87171;
-  --danger-soft: #3d1818;
+  --danger-soft: #3b1517;
   --danger-ink: #fecaca;
+  --danger-solid-ink: #1f0707;
 
-  --focus-ring: #34c77b;
+  --focus-ring: #4bd1c0;
 
-  --tint-green-bg: #143322;
-  --tint-green-fg: #5ae098;
-  --tint-marigold-bg: #3a2608;
-  --tint-marigold-fg: #fbbf24;
-  --tint-terracotta-bg: #3d1818;
-  --tint-terracotta-fg: #fca5a5;
-  --tint-ochre-bg: #362912;
-  --tint-ochre-fg: #facc15;
-  --tint-sage-bg: #183024;
-  --tint-sage-fg: #6ee7b7;
-  --tint-clay-bg: #3b2217;
-  --tint-clay-fg: #fdba74;
+  --tint-green-bg: #10322e;
+  --tint-green-fg: #6de3d4;
+  --tint-marigold-bg: #3b2806;
+  --tint-marigold-fg: #fde5a8;
+  --tint-terracotta-bg: #3c1e15;
+  --tint-terracotta-fg: #fca98f;
+  --tint-ochre-bg: #352911;
+  --tint-ochre-fg: #f7d27c;
+  --tint-sage-bg: #13302b;
+  --tint-sage-fg: #7de8d8;
+  --tint-clay-bg: #3c2019;
+  --tint-clay-fg: #fdb59d;
 }
 
 [data-theme="high-contrast"] {
   --canvas: #000000;
   --backdrop: #000000;
   --surface: #000000;
-  --surface-subtle: #121212;
+  --surface-subtle: #141414;
   --border: #ffffff;
+  --border-strong: #ffffff;
   --ink: #ffffff;
   --ink-muted: #ffffff;
 
   --primary: #ffd60a;
   --primary-hover: #ffe14d;
-  --primary-soft: #1f1b00;
+  --primary-soft: #262100;
   --primary-ink: #000000;
+
+  --voice-accent: #ff9f1c;
+  --voice-accent-hover: #ffb347;
+  --voice-accent-ink: #000000;
 
   --caution: #ffd60a;
   --caution-soft: #ffd60a;
@@ -109,23 +126,24 @@
   --caution-solid-ink: #000000;
 
   --danger: #ff6b6b;
-  --danger-soft: #2e0000;
+  --danger-soft: #330000;
   --danger-ink: #ffffff;
+  --danger-solid-ink: #000000;
 
   --focus-ring: #ffd60a;
 
-  --tint-green-bg: #1f1b00;
+  --tint-green-bg: #262100;
   --tint-green-fg: #ffd60a;
-  --tint-marigold-bg: #1f1b00;
+  --tint-marigold-bg: #262100;
   --tint-marigold-fg: #ffd60a;
-  --tint-terracotta-bg: #2e0000;
-  --tint-terracotta-fg: #ff6b6b;
-  --tint-ochre-bg: #1f1b00;
+  --tint-terracotta-bg: #2e1800;
+  --tint-terracotta-fg: #ff9f1c;
+  --tint-ochre-bg: #262100;
   --tint-ochre-fg: #ffd60a;
-  --tint-sage-bg: #1f1b00;
+  --tint-sage-bg: #262100;
   --tint-sage-fg: #ffd60a;
-  --tint-clay-bg: #1f1b00;
-  --tint-clay-fg: #ffd60a;
+  --tint-clay-bg: #2e1800;
+  --tint-clay-fg: #ff9f1c;
 }
 
 /* ==========================================================================
@@ -206,7 +224,8 @@ body {
   color: var(--ink);
   font-family: var(--font-active);
   font-size: 16px;
-  line-height: 1.6;
+  line-height: 1.65;
+  letter-spacing: 0;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -297,7 +316,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Browser surfaces themed from palette */
 ::selection {
   background-color: var(--primary-soft);
   color: var(--ink);

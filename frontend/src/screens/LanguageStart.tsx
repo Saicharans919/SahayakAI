@@ -1,5 +1,7 @@
-import { Languages, Sparkles, Volume2 } from "lucide-react";
+import { Languages, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
+
+import { BrandMark } from "../components/BrandMark";
 
 import { getTranslations, LANGUAGE_META, type Language } from "../i18n";
 import { playServerTts, speakText } from "../i18n/audioHelper";
@@ -59,12 +61,7 @@ export function LanguageStart({
       <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-5 bg-canvas px-4 py-6 sm:border-x sm:border-borderSubtle">
         {/* Brand mark */}
         <header className="flex items-center gap-3">
-          <span
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary text-primaryInk"
-            aria-hidden="true"
-          >
-            <Sparkles className="h-6 w-6" strokeWidth={2.25} />
-          </span>
+          <BrandMark size="md" />
           <div className="min-w-0">
             <p className="text-xl font-extrabold text-ink">SahayakAI</p>
             <p className="text-sm font-medium text-inkMuted">{ui.appSubtitle}</p>
@@ -154,7 +151,7 @@ export function LanguageStart({
                     className="flex min-h-[52px] flex-col items-center justify-center rounded-xl border border-borderSubtle bg-surfaceSubtle px-2 py-2 text-center transition-colors hover:border-primary"
                   >
                     <span className="text-sm font-bold text-ink">{meta.nativeLabel}</span>
-                    <span className="text-xs font-medium text-inkMuted">{meta.englishLabel}</span>
+                    <span className="text-sm font-medium text-inkMuted">{meta.englishLabel}</span>
                   </button>
                 );
               })}

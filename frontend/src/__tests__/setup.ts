@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
 import "fake-indexeddb/auto";
+import { afterEach } from "vitest";
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -40,4 +41,17 @@ if (typeof window !== "undefined") {
       writable: true,
     });
   }
+  Object.defineProperty(window, "scrollTo", {
+    value: () => {},
+    configurable: true,
+    writable: true,
+  });
 }
+
+afterEach(() => {
+  if (typeof window !== "undefined") {
+    window.location.hash = "";
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  }
+});

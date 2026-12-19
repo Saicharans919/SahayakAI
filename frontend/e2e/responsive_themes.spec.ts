@@ -37,14 +37,29 @@ for (const vp of VIEWPORTS) {
       await page.goto("/");
       await page.getByTestId("start-select-te").click();
 
+      // Open Settings to toggle theme & practice mode (consolidated out of page bottoms)
+      const isDesktop = vp.width >= 1024;
+      if (isDesktop) {
+        await expect(page.getByTestId("desktop-sidebar-nav")).toBeVisible();
+        await page.getByTestId("desktop-nav-preferences").click();
+      } else {
+        await page.getByTestId("nav-more").click();
+      }
       await page.getByTestId(`theme-${theme}`).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.getByTestId("practice-toggle").click();
+      await expect(page.getByTestId("practice-banner")).toBeVisible();
+      await page.getByTestId("back-home-btn").click();
 
-      // All 6 Simple Mode cards, Money Summary, Today's Steps, Bottom Nav must render cleanly
+      // Home cards, Money Summary, Next Step & responsive nav render cleanly
       await expect(page.getByTestId("home-money-summary")).toBeVisible();
       await expect(page.getByTestId("todays-next-steps")).toBeVisible();
-      await expect(page.getByTestId("bottom-nav")).toBeVisible();
-      for (const id of ["f01", "f02", "f03", "f04", "f05", "connect"]) {
+      if (isDesktop) {
+        await expect(page.getByTestId("desktop-sidebar-nav")).toBeVisible();
+      } else {
+        await expect(page.getByTestId("bottom-nav")).toBeVisible();
+      }
+      for (const id of ["f01", "f02", "f03", "f04", "f05", "bill", "connect"]) {
         await expect(page.getByTestId(`simple-card-${id}`)).toBeVisible();
       }
 
@@ -56,10 +71,6 @@ for (const vp of VIEWPORTS) {
         () => document.documentElement.scrollWidth - window.innerWidth,
       );
       expect(overflow).toBeLessThanOrEqual(1);
-
-      // Verify Practice Mode banner & UPI-style Money Safety keypad modal work cleanly
-      await page.getByTestId("practice-toggle").click();
-      await expect(page.getByTestId("practice-banner")).toBeVisible();
 
       await page.getByTestId("open-money-safety").click();
       await expect(page.getByTestId("money-safety-amount")).toBeVisible();
@@ -94,7 +105,7 @@ for (const lang of INDIC_LANGUAGES) {
       // Assert Indic typography rules: Anek font family, 0px letter-spacing, >= 1.6 line-height, >= 16px body
       const typo = await page.evaluate(() => {
         const bodyStyle = getComputedStyle(document.body);
-        const h2 = document.querySelector("[data-testid='simple-card-f01'] h2");
+        const h2 = document.querySelector("[data-testid='simple-card-f01']");
         const h2Style = h2 ? getComputedStyle(h2) : null;
         const bodyFontSize = parseFloat(bodyStyle.fontSize);
         const bodyLineHeight = parseFloat(bodyStyle.lineHeight);
@@ -125,7 +136,7 @@ for (const lang of INDIC_LANGUAGES) {
       const clippedElements = await page.evaluate(() => {
         const targets = Array.from(
           document.querySelectorAll(
-            "[data-testid^='simple-card-'] h2, [data-testid='home-money-summary'] button, [data-testid='bottom-nav'] button",
+            "[data-testid^='simple-card-'], [data-testid='home-money-summary'] button, [data-testid='bottom-nav'] button",
           ),
         );
         return targets

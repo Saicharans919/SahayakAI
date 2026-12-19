@@ -14,12 +14,10 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     expect(screen.getByTestId("start-card-en")).toBeInTheDocument();
     expect(window.localStorage.getItem("sahayak_lang")).toBeNull();
 
-    // Listening to an example works without forcing selection or mic access
     fireEvent.click(screen.getByTestId("start-listen-hi"));
     expect(screen.getByTestId("language-start-caption")).toBeInTheDocument();
     expect(window.localStorage.getItem("sahayak_lang")).toBeNull();
 
-    // Selecting Hindi persists preference and opens Hindi Home screen
     fireEvent.click(screen.getByTestId("start-select-hi"));
     expect(window.localStorage.getItem("sahayak_lang")).toBe("hi");
     expect(document.documentElement.getAttribute("lang")).toBe("hi");
@@ -37,17 +35,19 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     expect(screen.getByTestId("home-savings-shield").getAttribute("aria-label")).toMatch(/hidden/i);
   });
 
-  it("locks screen, hides Home summary, and unlocks cleanly", () => {
+  it("locks screen from Settings, hides header/nav/Home summary, and unlocks cleanly", () => {
     render(<App initialLanguage="en" />);
+    fireEvent.click(screen.getByTestId("nav-more"));
     fireEvent.click(screen.getByTestId("privacy-toggle-lock"));
     expect(screen.getByTestId("privacy-lock-banner")).toBeInTheDocument();
     expect(screen.queryByTestId("home-money-summary")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("bottom-nav")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("guest-unlock-btn"));
-    expect(screen.getByTestId("home-money-summary")).toBeInTheDocument();
+    expect(screen.getByTestId("bottom-nav")).toBeInTheDocument();
   });
 
-  it("purges localStorage and IndexedDB on Clear & Exit", async () => {
+  it("purges localStorage and IndexedDB on Clear & Exit inside Settings", async () => {
     window.localStorage.setItem("sahayak_lang", "te");
     await enqueueOfflineOperation({
       action_type: "expense",
@@ -58,6 +58,7 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     expect(await getPendingOperationCount()).toBeGreaterThanOrEqual(1);
 
     render(<App initialLanguage="te" />);
+    fireEvent.click(screen.getByTestId("nav-more"));
     fireEvent.click(screen.getByTestId("privacy-logout-purge"));
 
     await waitFor(async () => {
