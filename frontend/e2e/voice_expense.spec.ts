@@ -70,6 +70,9 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
       if (path === "/v1/consents") {
         return route.fulfill({ status: 200, json: { consents: [] } });
       }
+      if (path === "/v1/compiler/voice-turn") {
+        return route.fulfill({ status: 501, json: { error: { code: "NOT_MOCKED" } } });
+      }
       if (path === "/v1/compiler/transcribe-audio") {
         const transcript = asrQueue.shift() ?? "stop";
         return route.fulfill({

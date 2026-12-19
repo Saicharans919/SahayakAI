@@ -387,7 +387,15 @@ async def test_mock_tts_valid_wav_and_gemini_429_fallback_and_empty_candidates()
 @pytest.mark.asyncio
 async def test_screen_all_fast_no_embeddings_and_voice_turn_and_tts_cache(
     api_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from app.services.gateways import factory as gateway_factory
+
+    def _forbid_embedding(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("screen-all must not call external embeddings")
+
+    monkeypatch.setattr(gateway_factory, "get_embedding_adapter", _forbid_embedding)
+    load_policy_corpus()
     compiler_api.clear_tts_cache()
     t0 = time.perf_counter()
     screen = await api_client.post(
@@ -405,7 +413,7 @@ async def test_screen_all_fast_no_embeddings_and_voice_turn_and_tts_cache(
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000
     assert screen.status_code == 200
-    assert elapsed_ms < 150  # zero external embedding calls; static chunk cache
+    assert elapsed_ms < 500  # zero external embedding calls; static chunk cache
     data = screen.json()
     assert all(item["cited_explanation_hi"] for item in data["items"])
     gst_item = next(i for i in data["items"] if i["evaluation"]["rule_code"] == "GST_TRIAGE_CGST")

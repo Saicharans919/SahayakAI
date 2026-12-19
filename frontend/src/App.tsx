@@ -140,11 +140,11 @@ function AppShell({
     window.addEventListener("online", handleOnline);
     return () => window.removeEventListener("online", handleOnline);
   }, [
-    session,
     session.authToken,
     session.founderId,
     session.phase,
     session.practiceMode,
+    session.refreshCapitalFirewall,
     session.sliceFlags.ENABLE_OFFLINE_SYNC,
   ]);
 

@@ -58,6 +58,7 @@ from app.services.compiler.binding import (
 from app.services.compiler.pipeline import (
     build_drafts_from_llm_or_fallback,
     extract_spoken_drafts,
+    is_cancel_utterance,
 )
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import (
@@ -76,21 +77,6 @@ router = APIRouter(prefix="/compiler", tags=["compiler"])
 _PREVIEW_TTL_MINUTES = 10
 _TTS_CACHE: OrderedDict[tuple[str, bool, str], TTSSynthesisResult] = OrderedDict()
 _TTS_CACHE_MAX = 256
-_CANCEL_WORDS = (
-    "cancel",
-    "stop",
-    "don't save",
-    "dont save",
-    "abort",
-    "రద్దు",
-    "వద్దు",
-    "ఆపు",
-    "मत लिखो",
-    "नहीं लिखना",
-    "रद्द",
-    "रुको",
-    "बंद करो",
-)
 _ALLOWED_VOICE_ACTION_TYPES = frozenset(
     {"sale", "expense", "advance", "udhaar_sale", "owner_draw", "order_cancel"}
 )
@@ -98,6 +84,11 @@ _ALLOWED_VOICE_ACTION_TYPES = frozenset(
 
 def clear_tts_cache() -> None:
     _TTS_CACHE.clear()
+
+
+def get_tts_cache_stats() -> dict[str, int]:
+    """Return current in-memory TTS LRU cache occupancy for /qa preflight."""
+    return {"entries": len(_TTS_CACHE), "max_entries": _TTS_CACHE_MAX}
 
 
 async def _require_voice_consent_if_authenticated(founder_id: UUID | None) -> None:
@@ -553,8 +544,7 @@ async def handle_voice_turn(
 
     # Deterministic dry-run / 429 fallback path (never fabricates ₹100.00!)
     decoded = raw_bytes.decode("utf-8", errors="ignore").strip()
-    lower = decoded.lower()
-    if any(tok in lower or tok in decoded for tok in _CANCEL_WORDS):
+    if is_cancel_utterance(decoded):
         cancel_msg = _msg(
             "రద్దు చేయబడింది. ఏదీ సేవ్ కాలేదు.",
             "रद्द कर दिया गया। कुछ भी सेव नहीं हुआ।",

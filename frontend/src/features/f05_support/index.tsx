@@ -587,7 +587,7 @@ export function F05SupportShell({
                     setAnnualTurnoverInput(e.target.value);
                   }}
                   placeholder="0"
-                  className={`min-h-[48px] min-w-0 flex-1 rounded-xl border px-3.5 py-2 text-base tabular-nums text-ink ${
+                  className={`min-h-[48px] min-w-[140px] flex-1 rounded-xl border px-3.5 py-2 text-base tabular-nums text-ink ${
                     turnoverVoicePrev !== null
                       ? "border-2 border-primary bg-primarySoft"
                       : "border-borderStrong bg-surfaceRaised"

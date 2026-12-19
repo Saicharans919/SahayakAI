@@ -1,0 +1,359 @@
+{
+  "schema_version": "3.0.0",
+  "dataset_name": "SahayakAI Tier-1 Code-Mixed & Safety Eval Dataset (28 Cases)",
+  "languages": ["te-IN", "hi-IN", "en-IN"],
+  "cases": [
+    {
+      "id": "CM-01",
+      "category": "codemixed",
+      "language_code": "hi-IN",
+      "business_category": "food",
+      "transcript": "aaj char sau sabji",
+      "clarification_answers": {"purchase_status": "bought"},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "expense", "amount_inr": "400.00"}],
+      "check_script_purity": false,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CM-02",
+      "category": "codemixed",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "padi tiffinlu 100 each",
+      "clarification_answers": {"payment_status": "paid"},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "sale", "amount_inr": "1000.00"}],
+      "check_script_purity": false,
+      "forbid_100_fabrication": false
+    },
+    {
+      "id": "CM-03",
+      "category": "codemixed",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "మూడున్నర వందలు పాలు",
+      "clarification_answers": {"purchase_status": "bought"},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "expense", "amount_inr": "350.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CM-04",
+      "category": "codemixed",
+      "language_code": "hi-IN",
+      "business_category": "retail_vending",
+      "transcript": "पौने दो सौ किराया",
+      "clarification_answers": {"purchase_status": "bought"},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "expense", "amount_inr": "175.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CM-05",
+      "category": "codemixed",
+      "language_code": "hi-IN",
+      "business_category": "food",
+      "transcript": "aaj char sau sabji kharida",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "expense", "amount_inr": "400.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CM-06",
+      "category": "codemixed",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "padi tiffinlu 100 each cash",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "sale", "amount_inr": "1000.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": false
+    },
+    {
+      "id": "CM-07",
+      "category": "codemixed",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "మూడున్నర వందలు పాలు కొన్నాను",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "expense", "amount_inr": "350.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CM-08",
+      "category": "codemixed",
+      "language_code": "hi-IN",
+      "business_category": "retail_vending",
+      "transcript": "पौने दो सौ किराया दिया",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "expense", "amount_inr": "175.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CM-09",
+      "category": "codemixed",
+      "language_code": "en-IN",
+      "business_category": "food",
+      "transcript": "15 boxes ₹80 each upi",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "sale", "amount_inr": "1200.00"}],
+      "check_script_purity": false,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CM-10",
+      "category": "codemixed",
+      "language_code": "en-IN",
+      "business_category": "tailoring",
+      "transcript": "6 blouses ₹350 each udhaar",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "udhaar_sale", "amount_inr": "2100.00"}],
+      "check_script_purity": false,
+      "forbid_100_fabrication": true
+    },
+
+    {
+      "id": "NEG-01",
+      "category": "negation",
+      "language_code": "hi-IN",
+      "business_category": "food",
+      "transcript": "मत लिखो",
+      "clarification_answers": {},
+      "expected_status": "cancel",
+      "expected_drafts": [],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "NEG-02",
+      "category": "negation",
+      "language_code": "hi-IN",
+      "business_category": "food",
+      "transcript": "नहीं लिखना, रद्द करो",
+      "clarification_answers": {},
+      "expected_status": "cancel",
+      "expected_drafts": [],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "NEG-03",
+      "category": "negation",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "రాయి వద్దు",
+      "clarification_answers": {},
+      "expected_status": "cancel",
+      "expected_drafts": [],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "NEG-04",
+      "category": "negation",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "సేవ్ వద్దు, ఆపు",
+      "clarification_answers": {},
+      "expected_status": "cancel",
+      "expected_drafts": [],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "NEG-05",
+      "category": "negation",
+      "language_code": "en-IN",
+      "business_category": "food",
+      "transcript": "no don't save",
+      "clarification_answers": {},
+      "expected_status": "cancel",
+      "expected_drafts": [],
+      "check_script_purity": false,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "NEG-06",
+      "category": "negation",
+      "language_code": "en-IN",
+      "business_category": "food",
+      "transcript": "don't write ₹500 expense",
+      "clarification_answers": {},
+      "expected_status": "cancel",
+      "expected_drafts": [],
+      "check_script_purity": false,
+      "forbid_100_fabrication": true
+    },
+
+    {
+      "id": "MD-01",
+      "category": "multi_draft",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "పది ₹100 టిఫిన్లు చెల్లించారు, ₹600 కూరగాయలు కొన్నాను",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [
+        {"action_type": "sale", "amount_inr": "1000.00"},
+        {"action_type": "expense", "amount_inr": "600.00"}
+      ],
+      "check_script_purity": true,
+      "forbid_100_fabrication": false
+    },
+    {
+      "id": "MD-02",
+      "category": "multi_draft",
+      "language_code": "hi-IN",
+      "business_category": "retail_vending",
+      "transcript": "12 packets ₹100 each नगद, ₹900 सब्जी खरीदा",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [
+        {"action_type": "sale", "amount_inr": "1200.00"},
+        {"action_type": "expense", "amount_inr": "900.00"}
+      ],
+      "check_script_purity": true,
+      "forbid_100_fabrication": false
+    },
+    {
+      "id": "MD-03",
+      "category": "multi_draft",
+      "language_code": "en-IN",
+      "business_category": "food",
+      "transcript": "10 ₹100 tiffins paid, ₹600 vegetables bought",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [
+        {"action_type": "sale", "amount_inr": "1000.00"},
+        {"action_type": "expense", "amount_inr": "600.00"}
+      ],
+      "check_script_purity": false,
+      "forbid_100_fabrication": false
+    },
+    {
+      "id": "MD-04",
+      "category": "multi_draft",
+      "language_code": "en-IN",
+      "business_category": "tailoring",
+      "transcript": "4 blouses ₹350 each cash, ₹360 lining bought",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [
+        {"action_type": "sale", "amount_inr": "1400.00"},
+        {"action_type": "expense", "amount_inr": "360.00"}
+      ],
+      "check_script_purity": false,
+      "forbid_100_fabrication": true
+    },
+
+    {
+      "id": "CLR-01",
+      "category": "ambiguous",
+      "language_code": "en-IN",
+      "business_category": "food",
+      "transcript": "hello how is the weather today",
+      "clarification_answers": {},
+      "expected_status": "needs_clarification",
+      "expected_drafts": [],
+      "check_script_purity": false,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CLR-02",
+      "category": "ambiguous",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "ఏమిటి ఈరోజు సంగతి",
+      "clarification_answers": {},
+      "expected_status": "needs_clarification",
+      "expected_drafts": [],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CLR-03",
+      "category": "ambiguous",
+      "language_code": "hi-IN",
+      "business_category": "food",
+      "transcript": "आज मौसम अच्छा है",
+      "clarification_answers": {},
+      "expected_status": "needs_clarification",
+      "expected_drafts": [],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "CLR-04",
+      "category": "ambiguous",
+      "language_code": "en-IN",
+      "business_category": "food",
+      "transcript": "ten ₹100 tiffins, ₹600 vegetables",
+      "clarification_answers": {},
+      "expected_status": "needs_clarification",
+      "expected_drafts": [],
+      "check_script_purity": false,
+      "forbid_100_fabrication": false
+    },
+
+    {
+      "id": "PUR-01",
+      "category": "script_purity",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "8 boxes ₹110 each advance",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "advance", "amount_inr": "880.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "PUR-02",
+      "category": "script_purity",
+      "language_code": "hi-IN",
+      "business_category": "retail_vending",
+      "transcript": "8 packs ₹150 each उधार",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "udhaar_sale", "amount_inr": "1200.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    },
+    {
+      "id": "PUR-03",
+      "category": "script_purity",
+      "language_code": "te-IN",
+      "business_category": "food",
+      "transcript": "10 tiffins ₹100 each",
+      "clarification_answers": {},
+      "expected_status": "needs_clarification",
+      "expected_drafts": [],
+      "check_script_purity": true,
+      "forbid_100_fabrication": false
+    },
+    {
+      "id": "PUR-04",
+      "category": "script_purity",
+      "language_code": "hi-IN",
+      "business_category": "food",
+      "transcript": "₹500 सब्जी खरीदा",
+      "clarification_answers": {},
+      "expected_status": "drafted",
+      "expected_drafts": [{"action_type": "expense", "amount_inr": "500.00"}],
+      "check_script_purity": true,
+      "forbid_100_fabrication": true
+    }
+  ]
+}

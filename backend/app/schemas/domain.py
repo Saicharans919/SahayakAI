@@ -1090,3 +1090,18 @@ class QaPersonaResetResponse(BaseModel):
     entry_mode: str
     preferred_language: str
     access_token: str
+
+
+class QaPreflightCheckItem(BaseModel):
+    key: str
+    label: str
+    ok: bool
+    detail: str
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class QaPreflightResponse(BaseModel):
+    checked_at: datetime
+    app_env: str
+    overall_ok: bool
+    checks: list[QaPreflightCheckItem]

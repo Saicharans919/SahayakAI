@@ -26,12 +26,14 @@ for (const width of [320, 375] as const) {
     await page.getByTestId("back-home-btn").click();
     await page.getByTestId("simple-card-f04").click();
     await expect(page.getByTestId("f04-flow")).toBeVisible();
+    await page.getByTestId("f04-voice-input").fill("10 ₹100 tiffins, ₹600 vegetables");
     await page.getByTestId("compiler-parse-voice").click();
     await expect(page.getByTestId("compiler-ambiguity-box")).toBeVisible();
     await page.getByTestId("compiler-clarify-confirm").click();
     await expect(page.getByTestId("entry-editor")).toBeVisible();
-    await page.getByTestId("compiler-save-offline").click();
-    await expect(page.getByTestId("offline-draft-saved-banner")).toBeVisible();
+    await page.getByTestId("entry-save-offline-btn").click();
+    await expect(page.getByTestId("entry-status-notice")).toBeVisible();
+    await page.getByTestId("entry-cancel-btn").click();
     await page.getByTestId("toggle-storefront-preview").click();
     await expect(page.getByTestId("public-storefront-card")).toBeVisible();
     await expect(page.getByTestId("storefront-owner-confirm")).toBeVisible();

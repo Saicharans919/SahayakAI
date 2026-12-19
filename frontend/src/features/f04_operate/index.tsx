@@ -792,6 +792,7 @@ export function F04OperateShell({
           <span>{t.flows.f04.compilerHeading}</span>
           <input
             type="text"
+            data-testid="f04-voice-input"
             value={voiceInput}
             onChange={(e) => setVoiceInput(e.target.value)}
             placeholder={pickLocalized(language, {

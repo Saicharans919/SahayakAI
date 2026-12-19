@@ -11,6 +11,7 @@ from app.core.rate_limit import reset_rate_limits
 from app.core.security import create_access_token
 from app.main import create_app
 from app.services.policy.loader import load_district_contacts
+from tests.conftest import live_db_enabled, postgres_reachable
 
 
 @pytest.mark.asyncio
@@ -37,6 +38,8 @@ async def test_unhandled_exception_preserves_cors_headers() -> None:
 
 @pytest.mark.asyncio
 async def test_orphaned_founder_token_returns_404_not_500(api_client: AsyncClient) -> None:
+    if not live_db_enabled() and not postgres_reachable():
+        pytest.skip("Postgres (:5432) is not running and RUN_LIVE_DB_TESTS!=1.")
     orphan_token = create_access_token(uuid4())
     headers = {"Authorization": f"Bearer {orphan_token}"}
     for method, path, kwargs in (

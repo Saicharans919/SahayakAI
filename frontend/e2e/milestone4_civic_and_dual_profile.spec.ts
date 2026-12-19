@@ -1,0 +1,780 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const RAW_ENUM_RE =
+  /\b(applicable|not_applicable|udhaar_sale|bank_bc|stale_or_paused|owner_draw|missing_facts)\b/;
+
+interface MockApiOptions {
+  language?: "te" | "hi" | "en";
+  hasPin?: boolean;
+  qaEnabled?: boolean;
+  isOffline?: () => boolean;
+  onCommit?: (body: Record<string, unknown>) => void;
+  onPreview?: (body: Record<string, unknown>) => void;
+  onSyncBatch?: (body: Record<string, unknown>) => void;
+  voiceTurnHandler?: (route: import("@playwright/test").Route) => Promise<void>;
+}
+
+async function setupMockApi(page: Page, opts: MockApiOptions = {}) {
+  const lang = opts.language ?? "en";
+  const bcp47 = lang === "te" ? "te-IN" : lang === "hi" ? "hi-IN" : "en-IN";
+  let previewSeq = 0;
+
+  await page.route("**/v1/**", async (route) => {
+    if (opts.isOffline?.()) {
+      return route.abort("internetdisconnected");
+    }
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+
+    if (path === "/v1/config/bootstrap") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          app_env: "development",
+          qa_enabled: Boolean(opts.qaEnabled),
+          slices: {
+            ENABLE_OFFLINE_SYNC: true,
+            ENABLE_UDHAAR: true,
+            ENABLE_STOREFRONT: true,
+            ENABLE_TEACH_BACK: true,
+            ENABLE_BETA_LANGUAGES: false,
+          },
+          domains_enabled: { food: true, tailoring: true, retail_vending: true },
+          domain_packs: [],
+          supported_languages: [
+            { code: "te-IN", short: "te", label: "తెలుగు", english: "Telugu" },
+            { code: "hi-IN", short: "hi", label: "हिन्दी", english: "Hindi" },
+            { code: "en-IN", short: "en", label: "English", english: "English" },
+          ],
+          arena_catalog: {
+            asr: [{ id: "mock", label: "Mock ASR" }],
+            llm: [{ id: "mock", label: "Mock LLM" }],
+            tts: [{ id: "mock", label: "Mock TTS" }],
+            vlm: [{ id: "mock", label: "Mock VLM" }],
+          },
+          active_models: { asr: "mock", llm: "mock", tts: "mock", vlm: "mock" },
+        },
+      });
+    }
+
+    if (path === "/v1/auth/me") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          id: "founder_m4",
+          phone_e164: "+919000000001",
+          display_name: "Lakshmi",
+          preferred_language: bcp47,
+          has_pin: opts.hasPin ?? true,
+          inactivity_timeout_sec: 300,
+        },
+      });
+    }
+
+    if (path === "/v1/auth/pin/verify" || path === "/v1/auth/unlock-pin") {
+      const body = req.postDataJSON() as { pin?: string };
+      if (body.pin === "2468") {
+        return route.fulfill({
+          status: 200,
+          json: {
+            verified: true,
+            unlocked: true,
+            attempts_remaining: 5,
+            locked_out: false,
+            locked_until: null,
+          },
+        });
+      }
+      return route.fulfill({
+        status: 403,
+        json: {
+          error: {
+            code: "INVALID_PIN",
+            message_en: "Wrong PIN",
+            message_te: "తప్పు PIN",
+            message_hi: "गलत पिन",
+          },
+        },
+      });
+    }
+
+    if (path === "/v1/auth/preferences") {
+      return route.fulfill({ status: 200, json: { updated: true } });
+    }
+
+    if (path === "/v1/context/business-profile") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          business_category: "food",
+          entry_mode: "already_running",
+          unit_label: "meal",
+          offering_name: "Tiffin",
+          daily_hours: "4",
+          skills: ["tiffins"],
+          equipment: ["gas_stove"],
+          status: "confirmed",
+          economic_archetype: "make_to_order",
+          offer_card_type: "menu",
+          requires_fssai: true,
+          version: 1,
+        },
+      });
+    }
+
+    if (path === "/v1/context/capital-firewall") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          total_savings_inr: "10000.00",
+          household_reserve_inr: "6000.00",
+          business_limit_inr: "4000.00",
+          spent_so_far_inr: "0.00",
+          remaining_limit_inr: "4000.00",
+          exceeds_business_limit: false,
+        },
+      });
+    }
+
+    if (path === "/v1/consents") {
+      if (req.method() === "POST") {
+        return route.fulfill({
+          status: 200,
+          json: {
+            id: "consent_1",
+            purpose: "document_processing",
+            status: "granted",
+            policy_version: "2025-11-13",
+            created_at: new Date().toISOString(),
+          },
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        json: {
+          consents: [
+            {
+              id: "c_doc",
+              purpose: "document_processing",
+              status: "granted",
+              policy_version: "2025-11-13",
+              created_at: new Date().toISOString(),
+            },
+            {
+              id: "c_voice",
+              purpose: "voice_transcription",
+              status: "granted",
+              policy_version: "2025-11-13",
+              created_at: new Date().toISOString(),
+            },
+          ],
+        },
+      });
+    }
+
+    if (path === "/v1/finance/what-if") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          scenario_id: "scen_1",
+          revenue_inr: "1000.00",
+          total_operating_cost_inr: "700.00",
+          effective_unit_ingredient_cost_inr: "70.00",
+          actual_profit_inr: "300.00",
+          cash_on_hand_inr: "350.00",
+          hourly_earnings_inr: "75.00",
+          shocked_plus_20_profit_inr: "160.00",
+          zero_hour_guard_triggered: false,
+          working_capital_needed_inr: "700.00",
+          working_capital_turnover: null,
+          explanation_te: "ఈరోజు నికర లాభం ₹300.",
+          explanation_hi: "आज का शुद्ध लाभ ₹300 है।",
+          explanation_en: "Today's real profit is ₹300.",
+          teach_back_prompt_te: "అడ్వాన్స్ లాభమా?",
+          teach_back_prompt_hi: "क्या एडवांस मुनाफा है?",
+          teach_back_prompt_en: "Is customer advance profit?",
+        },
+      });
+    }
+
+    if (path === "/v1/finance/scenarios") {
+      return route.fulfill({ status: 200, json: [] });
+    }
+
+    if (path === "/v1/ops/udhaar") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          total_outstanding_inr: "300.00",
+          entries: [
+            {
+              transaction_id: "ud_1",
+              counterparty_label: "Raju Garu",
+              amount_inr: "300.00",
+              settled_inr: "0.00",
+              remaining_inr: "300.00",
+              created_at: new Date().toISOString(),
+            },
+          ],
+        },
+      });
+    }
+
+    if (path === "/v1/ops/orders" || path === "/v1/ops/inventory" || path === "/v1/ops/daily-actions") {
+      return route.fulfill({ status: 200, json: [] });
+    }
+
+    if (path === "/v1/policy/screen-all") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          business_category: "food",
+          evaluated_as_of: "2026-06-01",
+          pmegp_paused_alert: true,
+          items: [
+            {
+              evaluation: {
+                rule_code: "FSSAI_REG_2026",
+                scheme_name: "FSSAI Basic Registration",
+                outcome: "applicable",
+                matched_tier: "Basic Registration",
+                reason_te: "చిన్న ఆహార వ్యాపారానికి ప్రాథమిక నమోదు అవసరం.",
+                reason_hi: "छोटे खाने के काम के लिए बुनियादी रजिस्ट्रेशन ज़रूरी है।",
+                reason_en: "Basic registration applies to small home food businesses.",
+                missing_facts: [],
+                citations: ["FSSAI 2026"],
+              },
+              cited_explanation_te: "చిన్న ఆహార వ్యాపారానికి ప్రాథమిక నమోదు అవసరం.",
+              cited_explanation_hi: "छोटे खाने के काम के लिए बुनियादी रजिस्ट्रेशन ज़रूरी है।",
+              cited_explanation_en: "Basic registration applies to small home food businesses.",
+              citations: ["FSSAI 2026"],
+            },
+          ],
+        },
+      });
+    }
+
+    if (path === "/v1/connect/resources") {
+      return route.fulfill({
+        status: 200,
+        json: [
+          {
+            id: "res_1",
+            category: "bank_bc",
+            name: "Hyderabad Bank Mitra Desk",
+            district: "Hyderabad",
+            state: "Telangana",
+            contact_channel: "Visit local CSC",
+            address_or_portal: "https://example.org",
+            verified_at: new Date().toISOString(),
+            verified_by: "QA2",
+            is_active: true,
+          },
+        ],
+      });
+    }
+
+    if (path === "/v1/connect/referrals" || path === "/v1/documents") {
+      return route.fulfill({ status: 200, json: [] });
+    }
+
+    if (path === "/v1/compiler/voice-turn" && opts.voiceTurnHandler) {
+      return opts.voiceTurnHandler(route);
+    }
+
+    if (path === "/v1/compiler/tts") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          audio_base64: "",
+          mime_type: "audio/wav",
+          language_code: bcp47,
+          char_count: 10,
+          provider: "mock",
+          slow_mode: false,
+          fallback_to_browser: true,
+        },
+      });
+    }
+
+    if (path === "/v1/compiler/preview") {
+      previewSeq += 1;
+      const body = req.postDataJSON() as Record<string, unknown>;
+      opts.onPreview?.(body);
+      const hashChar = String(previewSeq % 9 || 1);
+      return route.fulfill({
+        status: 200,
+        json: {
+          action_id: body.action_id,
+          action_type: body.action_type,
+          amount_inr: String(body.amount_inr),
+          expected_record_version: body.expected_record_version,
+          items: body.items ?? [],
+          preview_hash: hashChar.repeat(64),
+          expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+          practice_mode: false,
+          capital_reserve_warning: false,
+          over_limit_by_inr: "0.00",
+          blocks_recording: false,
+          readback_te: `₹${body.amount_inr}`,
+          readback_en: `₹${body.amount_inr}`,
+          readback_hi: `₹${body.amount_inr}`,
+        },
+      });
+    }
+
+    if (path === "/v1/compiler/commit") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      opts.onCommit?.(body);
+      return route.fulfill({
+        status: 200,
+        json: {
+          committed: true,
+          deduplicated: false,
+          practice_mode: false,
+          transaction_id: "txn-m4-commit",
+          operation_id: body.operation_id,
+          amount_inr: String(body.amount_inr),
+          capital_reserve_warning: false,
+          over_limit_by_inr: "0.00",
+          blocks_recording: false,
+          receipt_te: "సేవ్ అయింది",
+          receipt_hi: "सेव हुआ",
+          receipt_en: "Saved",
+        },
+      });
+    }
+
+    if (path === "/v1/sync/batch") {
+      const body = req.postDataJSON() as {
+        operations: Array<{ operation_id: string; preview_hash: string; payload: { amount_inr?: string } }>;
+      };
+      opts.onSyncBatch?.(body as unknown as Record<string, unknown>);
+      return route.fulfill({
+        status: 200,
+        json: {
+          batch_rolled_back: false,
+          results: body.operations.map((op) => ({
+            operation_id: op.operation_id,
+            status: op.preview_hash === "0".repeat(64) ? "rejected" : "committed",
+            reason: op.preview_hash === "0".repeat(64) ? "invalid_preview_hash" : null,
+          })),
+        },
+      });
+    }
+
+    if (path.startsWith("/v1/compiler/operations/")) {
+      const opId = decodeURIComponent(path.split("/").pop() ?? "");
+      return route.fulfill({
+        status: 200,
+        json: {
+          operation_id: opId,
+          transaction_id: "txn-offline-250",
+          action_type: "expense",
+          amount_inr: "250.00",
+          note: "Vegetables",
+          status: "committed",
+          reversal_txn_id: null,
+        },
+      });
+    }
+
+    if (path === "/v1/qa/preflight") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          checked_at: new Date().toISOString(),
+          app_env: "development",
+          overall_ok: true,
+          checks: [
+            { key: "database", label: "Database & Seeded Personas", ok: true, detail: "3/3 personas", meta: {} },
+            { key: "gemini_models", label: "Gemini v1beta Model Slots", ok: true, detail: "Key present", meta: { gemini_key_present: true } },
+            { key: "policy_corpus", label: "Policy Corpus & Rules Sanity", ok: true, detail: "GST ₹20L OK", meta: {} },
+            { key: "tts_cache", label: "TTS Cache & Browser Fallback", ok: true, detail: "LRU ready", meta: {} },
+          ],
+        },
+      });
+    }
+
+    if (path === "/v1/qa/traces") {
+      return route.fulfill({ status: 200, json: [] });
+    }
+
+    if (path === "/v1/qa/reset-persona") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          persona: "lakshmi",
+          founder_id: "founder_m4",
+          display_name: "Lakshmi (Home Food)",
+          phone: "9000000001",
+          business_category: "food",
+          economic_archetype: "make_to_order",
+          entry_mode: "start_new",
+          preferred_language: "te-IN",
+          access_token: "tok_reset_lakshmi",
+        },
+      });
+    }
+
+    return route.fulfill({ status: 200, json: [] });
+  });
+}
+
+async function assertCivicAccessibilityGate(page: Page, contextLabel: string) {
+  await page.evaluate(() => document.fonts.ready);
+
+  // 1. Zero horizontal overflow
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow, `${contextLabel}: horizontal overflow`).toBeLessThanOrEqual(1);
+
+  // 2. Zero raw English enum strings leaked to DOM
+  const bodyText = await page.locator("body").innerText();
+  const enumMatch = bodyText.match(RAW_ENUM_RE);
+  expect(enumMatch, `${contextLabel}: leaked raw enum token`).toBeNull();
+
+  // 3. Every visible interactive control >= 48×48px (0.5px subpixel tolerance)
+  const smallControls = await page.evaluate(() => {
+    const selector =
+      'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="switch"], [role="checkbox"], [role="tab"]';
+    const els = Array.from(document.querySelectorAll<HTMLElement>(selector));
+    const offenders: Array<{ tag: string; text: string; testId: string; w: number; h: number }> = [];
+    for (const el of els) {
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity) === 0) {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      if (el.closest("[aria-hidden='true']")) continue;
+      if (rect.width < 47.5 || rect.height < 47.5) {
+        offenders.push({
+          tag: el.tagName.toLowerCase(),
+          text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 40),
+          testId: el.getAttribute("data-testid") || "",
+          w: Math.round(rect.width * 10) / 10,
+          h: Math.round(rect.height * 10) / 10,
+        });
+      }
+    }
+    return offenders;
+  });
+  expect(smallControls, `${contextLabel}: controls smaller than 48x48px`).toEqual([]);
+
+  // 4. @axe-core/playwright WCAG 2.0/2.1 AA — 0 serious or critical violations
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  const severe = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(
+    severe.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      help: v.help,
+      nodes: v.nodes.slice(0, 3).map((n) => n.target.join(" ")),
+    })),
+    `${contextLabel}: serious/critical axe-core violations`,
+  ).toEqual([]);
+}
+
+const MATRIX = [
+  { width: 360, height: 800, label: "360x800", theme: "light", lang: "te" },
+  { width: 360, height: 800, label: "360x800", theme: "dark", lang: "hi" },
+  { width: 360, height: 800, label: "360x800", theme: "high-contrast", lang: "en" },
+  { width: 1440, height: 900, label: "1440x900", theme: "light", lang: "en" },
+  { width: 1440, height: 900, label: "1440x900", theme: "dark", lang: "te" },
+  { width: 1440, height: 900, label: "1440x900", theme: "high-contrast", lang: "hi" },
+] as const;
+
+for (const cfg of MATRIX) {
+  test(`Civic A11y & Layout Gate: ${cfg.label} / ${cfg.theme} / ${cfg.lang}`, async ({ page }) => {
+    await setupMockApi(page, { language: cfg.lang });
+    await page.addInitScript(
+      ({ lang, theme }) => {
+        window.localStorage.setItem("sahayak_auth_token", "tok_m4");
+        window.localStorage.setItem("sahayak_lang", lang);
+        window.localStorage.setItem("sahayak_theme", theme);
+      },
+      { lang: cfg.lang, theme: cfg.theme },
+    );
+
+    await page.setViewportSize({ width: cfg.width, height: cfg.height });
+    await page.goto("/");
+    await expect(page.getByTestId("home-money-summary")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", cfg.theme);
+    await expect(page.locator("html")).toHaveAttribute("lang", cfg.lang);
+
+    const isDesktop = cfg.width >= 1024;
+
+    // 1. Home
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/home`);
+
+    // 2. Daily Work (f04)
+    if (isDesktop) {
+      await page.getByTestId("desktop-nav-f04").click();
+    } else {
+      await page.getByTestId("nav-work").click();
+    }
+    await expect(page.getByTestId("f04-flow")).toBeVisible();
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/f04`);
+
+    // 3. My Money (f03)
+    if (isDesktop) {
+      await page.getByTestId("desktop-nav-f03").click();
+    } else {
+      await page.getByTestId("nav-money").click();
+    }
+    await expect(page.getByTestId("f03-flow")).toBeVisible();
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/f03`);
+
+    // 4. Read a Bill
+    await page.getByTestId("back-home-btn").click();
+    await page.getByTestId("simple-card-bill").click();
+    await expect(page.getByTestId("read-bill-view")).toBeVisible();
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/bill`);
+
+    // 5. Schemes / Help (f05)
+    await page.getByTestId("back-home-btn").click();
+    await page.getByTestId("simple-card-f05").click();
+    await expect(page.getByTestId("f05-flow")).toBeVisible();
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/f05`);
+
+    // 6. Settings (preferences)
+    if (isDesktop) {
+      await page.getByTestId("desktop-nav-preferences").click();
+    } else {
+      await page.getByTestId("nav-more").click();
+    }
+    await expect(page.getByTestId("preferences-screen")).toBeVisible();
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/preferences`);
+  });
+}
+
+test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapping 360px dock", async ({
+  page,
+}) => {
+  let commitCount = 0;
+  const voiceQueue = [
+    {
+      transcript: "price 150",
+      intent: "edit_fields",
+      status: "ready",
+      drafts: [],
+      field_updates: { price_per_unit: "150" },
+      clarification_text: null,
+      spoken_confirmation: "Updated price to ₹150",
+      language_code: "en-IN",
+      provider: "mock-e2e",
+    },
+    {
+      transcript: "मत लिखो",
+      intent: "cancel",
+      status: "cancel",
+      drafts: [],
+      field_updates: {},
+      clarification_text: null,
+      spoken_confirmation: "रद्द कर दिया गया। कुछ भी सेव नहीं हुआ।",
+      language_code: "hi-IN",
+      provider: "mock-e2e",
+    },
+    {
+      transcript: "రాయి వద్దు",
+      intent: "cancel",
+      status: "cancel",
+      drafts: [],
+      field_updates: {},
+      clarification_text: null,
+      spoken_confirmation: "రద్దు చేయబడింది. ఏదీ సేవ్ కాలేదు.",
+      language_code: "te-IN",
+      provider: "mock-e2e",
+    },
+    {
+      transcript: "don't save",
+      intent: "cancel",
+      status: "cancel",
+      drafts: [],
+      field_updates: {},
+      clarification_text: null,
+      spoken_confirmation: "Cancelled. Nothing was saved.",
+      language_code: "en-IN",
+      provider: "mock-e2e",
+    },
+  ];
+
+  await setupMockApi(page, {
+    language: "en",
+    onCommit: () => {
+      commitCount += 1;
+    },
+    voiceTurnHandler: async (route) => {
+      const next = voiceQueue.shift() ?? voiceQueue[voiceQueue.length - 1];
+      return route.fulfill({ status: 200, json: next });
+    },
+  });
+
+  await page.addInitScript(() => {
+    window.localStorage.setItem("sahayak_auth_token", "tok_m4_voice");
+    window.localStorage.setItem("sahayak_lang", "en");
+  });
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+
+  // 1. My Money: manual typing + voice-to-field badge + 1-tap Undo
+  await page.getByTestId("nav-money").click();
+  await expect(page.getByTestId("f03-flow")).toBeVisible();
+  await page.getByTestId("f03-price-input").fill("120");
+  await page.getByTestId("f03-units-input").fill("12");
+  await expect(page.getByTestId("f03-price-input")).toHaveValue("120");
+  await expect(page.getByTestId("f03-units-input")).toHaveValue("12");
+
+  await page.getByTestId("nav-speak").click();
+  await expect(page.getByTestId("voice-dock")).toBeVisible();
+  if (await page.getByTestId("voice-permission-allow").isVisible()) {
+    await page.getByTestId("voice-permission-allow").click();
+  }
+  await expect(page.getByTestId("voice-dock-upload")).toBeAttached();
+  await page.getByTestId("voice-dock-upload").setInputFiles({
+    name: "price.wav",
+    mimeType: "audio/wav",
+    buffer: Buffer.from("RIFF0000WAVE"),
+  });
+  await expect(page.getByTestId("f03-price-input")).toHaveValue("150");
+  await expect(page.getByTestId("voice-filled-badge-price_per_unit")).toBeVisible();
+  await page.getByTestId("undo-voice-field-price_per_unit").click();
+  await expect(page.getByTestId("f03-price-input")).toHaveValue("120");
+
+  // 2. Entry Sheet + Voice Dock at 360x800: no overlap & negative phrases NEVER commit
+  await page.getByTestId("voice-dock-close").click();
+  await page.getByTestId("back-home-btn").click();
+  await page.getByTestId("nav-speak").click();
+  await expect(page.getByTestId("voice-dock")).toBeVisible();
+  await page.getByTestId("open-money-safety").click();
+  await expect(page.getByTestId("money-safety-modal")).toBeVisible();
+  await page.getByTestId("entry-item-input").fill("Milk");
+  await page.getByTestId("entry-amount-input").fill("180");
+
+  const modalBox = await page.getByTestId("money-safety-modal").boundingBox();
+  const dockBox = await page.getByTestId("voice-dock").boundingBox();
+  expect(modalBox).not.toBeNull();
+  expect(dockBox).not.toBeNull();
+  expect(modalBox!.y + modalBox!.height).toBeLessThanOrEqual(dockBox!.y + 2);
+
+  for (const label of ["hi_cancel", "te_cancel", "en_cancel"]) {
+    await page.getByTestId("voice-dock-upload").setInputFiles({
+      name: `${label}.wav`,
+      mimeType: "audio/wav",
+      buffer: Buffer.from("RIFF0000WAVE"),
+    });
+    await page.waitForTimeout(150);
+    await expect(page.getByTestId("entry-receipt")).toHaveCount(0);
+  }
+  expect(commitCount).toBe(0);
+});
+
+test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, and real offline recovery refreshes preview hash", async ({
+  page,
+  context,
+}) => {
+  const previewCalls: Array<Record<string, unknown>> = [];
+  const syncBatches: Array<{ operations: Array<{ preview_hash: string }> }> = [];
+  let simulatedOffline = false;
+
+  await setupMockApi(page, {
+    language: "en",
+    hasPin: true,
+    isOffline: () => simulatedOffline,
+    onPreview: (b) => previewCalls.push(b),
+    onSyncBatch: (b) =>
+      syncBatches.push(b as unknown as { operations: Array<{ preview_hash: string }> }),
+  });
+
+  await page.addInitScript(() => {
+    window.localStorage.setItem("sahayak_auth_token", "tok_m4_priv");
+    window.localStorage.setItem("sahayak_lang", "en");
+  });
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await expect(page.getByTestId("home-money-summary")).toBeVisible();
+
+  // 1. Lock session & reload -> PIN gate strictly hides header/nav/modals
+  await page.getByTestId("nav-more").click();
+  await page.getByTestId("privacy-toggle-lock").click();
+  await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
+  await expect(page.getByTestId("lang-pill")).toHaveCount(0);
+  await expect(page.getByTestId("header-privacy-toggle")).toHaveCount(0);
+  await expect(page.getByTestId("bottom-nav")).toHaveCount(0);
+  await expect(page.getByTestId("money-safety-modal")).toHaveCount(0);
+
+  // Unlock via PIN 2468 (restores the active Settings screen, then return Home)
+  await page.getByTestId("pin-unlock-input").fill("2468");
+  await page.getByTestId("pin-unlock-submit").click();
+  await expect(page.getByTestId("preferences-screen")).toBeVisible();
+  await page.getByTestId("back-home-btn").click();
+  await expect(page.getByTestId("home-money-summary")).toBeVisible();
+
+  // 2. hideAmounts masks values across Home, Money, and Daily Work
+  await page.getByTestId("header-privacy-toggle").click();
+  await expect(page.getByTestId("home-business-budget")).toContainText("₹ ••••");
+
+  await page.getByTestId("nav-money").click();
+  await expect(page.getByTestId("f03-flow")).toBeVisible();
+  expect(await page.getByTestId("f03-flow").innerText()).not.toContain("₹300");
+
+  await page.getByTestId("nav-work").click();
+  await expect(page.getByTestId("f04-flow")).toBeVisible();
+  expect(await page.getByTestId("f04-flow").innerText()).not.toContain("₹300");
+
+  // Disable hideAmounts and go Home for offline recovery test
+  await page.getByTestId("header-privacy-toggle").click();
+  await page.getByTestId("nav-home").click();
+
+  // 3. Real offline toggle -> queue entry -> reload -> go online -> sync refreshes placeholder hash
+  const previewCountBeforeOffline = previewCalls.length;
+  simulatedOffline = true;
+  await context.setOffline(true);
+  await page.getByTestId("open-money-safety").click();
+  await page.getByTestId("entry-item-input").fill("Vegetables");
+  await page.getByTestId("entry-amount-input").fill("250");
+  await page.getByTestId("entry-save-offline-btn").click();
+  await page.getByTestId("entry-cancel-btn").click();
+  await expect(page.getByTestId("sync-pending-section")).toBeVisible();
+
+  simulatedOffline = false;
+  await context.setOffline(false);
+  // Browser `online` event auto-flushes pending queue & refreshes placeholder preview hash
+  await expect(page.getByTestId("sync-last-receipt")).toContainText("₹250");
+  expect(previewCalls.length).toBeGreaterThan(previewCountBeforeOffline);
+  expect(syncBatches.length).toBeGreaterThanOrEqual(1);
+  expect(syncBatches[0]!.operations[0]!.preview_hash).not.toBe("0".repeat(64));
+  expect(syncBatches[0]!.operations[0]!.preview_hash).toHaveLength(64);
+  // Verify verified receipt persists cleanly across reload
+  await page.reload();
+  await expect(page.getByTestId("sync-last-receipt")).toContainText("₹250");
+});
+
+test("/qa Demo Health Preflight card renders checks and resets demo state", async ({ page }) => {
+  await setupMockApi(page, { qaEnabled: true, language: "en" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/qa");
+
+  await expect(page.getByTestId("qa-preflight-card")).toBeVisible();
+  await expect(page.getByTestId("qa-preflight-overall")).toContainText("READY");
+  for (const key of ["database", "gemini_models", "policy_corpus", "tts_cache"]) {
+    await expect(page.getByTestId(`qa-preflight-item-${key}`)).toBeVisible();
+  }
+
+  await page.getByTestId("qa-run-preflight-btn").click();
+  await expect(page.getByTestId("qa-preflight-overall")).toContainText("READY");
+
+  await page.getByTestId("qa-reset-demo-state-btn").click();
+  await expect(page.getByTestId("qa-status-banner")).toContainText(/Demo state reset/i);
+});

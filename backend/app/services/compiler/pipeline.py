@@ -12,13 +12,61 @@ from app.prompts.loader import render_prompt
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import quantize_inr
 
+_CANCEL_PATTERNS = (
+    # English
+    "don't save",
+    "dont save",
+    "do not save",
+    "don't write",
+    "dont write",
+    "do not write",
+    "never mind",
+    "cancel",
+    "stop",
+    "abort",
+    "discard",
+    # Telugu (native + romanized)
+    "రాయి వద్దు",
+    "సేవ్ వద్దు",
+    "సేవ్ చేయొద్దు",
+    "వద్దు",
+    "రద్దు",
+    "ఆపు",
+    "ఆపండి",
+    "rayi vaddu",
+    "save vaddu",
+    "vaddu",
+    # Hindi (native + romanized)
+    "मत लिखो",
+    "मत सेव",
+    "नहीं लिखना",
+    "नहीं चाहिए",
+    "रद्द",
+    "रुको",
+    "बंद करो",
+    "mat likho",
+    "nahi likhna",
+    "nahi chahiye",
+)
+
+
+def is_cancel_utterance(text: str) -> bool:
+    """Return True if the utterance explicitly cancels or rejects saving."""
+    lower = (text or "").strip().lower()
+    if not lower:
+        return False
+    return any(tok in lower or tok in text for tok in _CANCEL_PATTERNS)
+
+
 _GENERIC_UNIT_PRICE_RE = re.compile(
-    r"(\d+)\s+[^\d₹,\n]{2,28}?(?:₹\s*)(\d+(?:,\d+)?)\s*(?:each|per)?",
+    r"(\d+|ten|పది|दस|padi|aidu|ఐదు|moodu|మూడు|nalugu|నాలుగు|rendu|రెండు|హತ್ತು|பத்து|പത്ത്)\s+"
+    r"[^\d₹,\n]{2,28}?(?:₹\s*)?(\d+(?:,\d+)?)\s*(?:each|per)?",
     re.IGNORECASE,
 )
 _SALE_RE = re.compile(
-    r"(?:(\d+|ten|పది|दस|ಹತ್ತು|பத்து|പത്ത്)\s*)?(?:₹\s*)?(\d+(?:,\d+)?)\s*"
-    r"(?:tiffins?|meals?|boxes?|blouses?|garments?|sarees?|packets?|units?|packs?|"
+    r"(?:(\d+|ten|పది|दस|padi|aidu|ఐదు|moodu|మూడు|nalugu|నాలుగు|rendu|రెండు|హತ್ತು|பத்து|പത്ത്)\s*)?"
+    r"(?:₹\s*)?(\d+(?:,\d+)?)\s*"
+    r"(?:tiffins?|tiffinlu|meals?|boxes?|blouses?|garments?|sarees?|packets?|units?|packs?|"
     r"jobs?|sessions?|batches?|pieces?|items?|orders?|"
     r"టిఫిన్లు|వస్త్రాలు|ప్యాకెట్లు|సర్వీసులు|సెషన్లు|पीस|टिफिन|బ్లౌజ్|ಜಾಬ್|"
     r"கடன்கள்|டியூஷன்|പാക്കറ്റ്)",
@@ -27,9 +75,53 @@ _SALE_RE = re.compile(
 _EXPENSE_RE = re.compile(
     r"(?:₹\s*)?(\d+(?:,\d+)?)\s*(?:wholesale\s+)?"
     r"(?:vegetables?|grocer(?:y|ies)|rice|oil|lining|thread|fabric|wholesale|stock|"
-    r"parts?|stationery|materials?|packaging|clay|kit|supplies|spares?|"
-    r"కూరగాయలు|సరుకులు|దారం|సామాగ్రి|सब्जी|थोक|कपड़ा|ಬಟ್ಟೆ|துணி|സാധനങ്ങൾ)",
+    r"parts?|stationery|materials?|packaging|clay|kit|supplies|spares?|milk|rent|sabji|doodh|kiraya|"
+    r"కూరగాయలు|సరుకులు|దారం|సామాగ్రి|పాలు|सब्जी|थोक|कपड़ा|दूध|किराया|ಬಟ್ಟೆ|துணி|സാധനങ്ങൾ)",
     re.IGNORECASE,
+)
+
+_SPOKEN_AMOUNT_PHRASES: tuple[tuple[str, Decimal], ...] = (
+    # Telugu compounds
+    ("మూడున్నర వందలు", Decimal("350.00")),
+    ("మూడున్నర వందల", Decimal("350.00")),
+    ("రెండున్నర వందలు", Decimal("250.00")),
+    ("రెండున్నర వందల", Decimal("250.00")),
+    ("వందన్నర", Decimal("150.00")),
+    ("నూట యాభై", Decimal("150.00")),
+    ("నూట ఇరవై", Decimal("120.00")),
+    ("ఆరు వందల", Decimal("600.00")),
+    ("ఆరు వందలు", Decimal("600.00")),
+    ("ఐదు వందల", Decimal("500.00")),
+    ("ఐదు వందలు", Decimal("500.00")),
+    ("నాలుగు వందల", Decimal("400.00")),
+    ("నాలుగు వందలు", Decimal("400.00")),
+    ("మూడు వందల", Decimal("300.00")),
+    ("మూడు వందలు", Decimal("300.00")),
+    ("రెండు వందల", Decimal("200.00")),
+    ("రెండు వందలు", Decimal("200.00")),
+    # Hindi compounds
+    ("पौने दो सौ", Decimal("175.00")),
+    ("सवा सौ", Decimal("125.00")),
+    ("डेढ़ सौ", Decimal("150.00")),
+    ("डेढ सौ", Decimal("150.00")),
+    ("ढाई सौ", Decimal("250.00")),
+    ("साढ़े तीन सौ", Decimal("350.00")),
+    ("छह सौ", Decimal("600.00")),
+    ("पाँच सौ", Decimal("500.00")),
+    ("पांच सौ", Decimal("500.00")),
+    ("चार सौ", Decimal("400.00")),
+    ("तीन सौ", Decimal("300.00")),
+    ("दो सौ", Decimal("200.00")),
+    # Romanized Hinglish / Tenglish
+    ("paanch sau", Decimal("500.00")),
+    ("panch sau", Decimal("500.00")),
+    ("chaar sau", Decimal("400.00")),
+    ("char sau", Decimal("400.00")),
+    ("teen sau", Decimal("300.00")),
+    ("dedh sau", Decimal("150.00")),
+    ("dhai sau", Decimal("250.00")),
+    ("do sau", Decimal("200.00")),
+    ("ek sau", Decimal("100.00")),
 )
 
 _PAYMENT_KEYWORDS = (
@@ -41,6 +133,8 @@ _PAYMENT_KEYWORDS = (
     "credit",
     "udhaar",
     "received",
+    "becha",
+    "mila",
     "ఉధార్",
     "ఇచ్చారు",
     "చెల్లించారు",
@@ -62,11 +156,15 @@ _PURCHASE_KEYWORDS = (
     "spent",
     "planned",
     "to buy",
+    "kharida",
+    "diya",
+    "liya",
     "కొన్నాను",
     "ఖర్చు",
     "కొనాలి",
     "खरीदा",
     "खर्च",
+    "दिया",
     "ಖರೀದಿ",
     "வாங்கினேன்",
     "വാങ്ങി",
@@ -97,9 +195,25 @@ class DraftExtractionResult(BaseModel):
 
 def _parse_int_qty(raw: str | None) -> int:
     token = (raw or "1").strip().lower()
-    if token in ("ten", "పది", "दस", "ಹತ್ತು", "பத்து", "പത്ത്"):
+    if token in ("ten", "పది", "padi", "दस", "ಹತ್ತು", "பத்து", "പത്ത്"):
         return 10
+    if token in ("five", "ఐదు", "aidu"):
+        return 5
+    if token in ("four", "నాలుగు", "nalugu"):
+        return 4
+    if token in ("three", "మూడు", "moodu"):
+        return 3
+    if token in ("two", "రెండు", "rendu"):
+        return 2
     return max(1, int(token))
+
+
+def _match_spoken_amount(transcript: str) -> Decimal | None:
+    lower = transcript.lower()
+    for phrase, amount in _SPOKEN_AMOUNT_PHRASES:
+        if phrase in lower or phrase in transcript:
+            return amount
+    return None
 
 
 def extract_spoken_drafts(
@@ -127,6 +241,7 @@ def extract_spoken_drafts(
             kw in lower or kw in transcript
             for kw in (
                 "tiffin",
+                "tiffinlu",
                 "meal",
                 "టిఫిన్",
                 "blouse",
@@ -154,10 +269,18 @@ def extract_spoken_drafts(
             "parts",
             "stationery",
             "material",
+            "sabji",
+            "doodh",
+            "milk",
+            "kiraya",
+            "rent",
             "కూరగాయ",
             "సరుకు",
             "సబ్జీ",
+            "పాలు",
             "सब्जी",
+            "दूध",
+            "किराया",
         )
     )
 
@@ -217,7 +340,7 @@ def extract_spoken_drafts(
         sale_action_type = "sale"
 
     if generic_unit_match:
-        qty = int(generic_unit_match.group(1))
+        qty = _parse_int_qty(generic_unit_match.group(1))
         unit_price = quantize_inr(generic_unit_match.group(2).replace(",", ""))
         total = quantize_inr(unit_price * Decimal(qty))
         drafts.append(
@@ -277,23 +400,25 @@ def extract_spoken_drafts(
                 expires_at=expires_at,
             )
         )
-    elif has_expense_mention and "ఆరు వందల" in transcript:
-        drafts.append(
-            CompiledDraftItem(
-                action_id=f"act_exp_{uuid4().hex[:8]}",
-                founder_id=founder_id,
-                action_type="expense",
-                amount_inr=Decimal("600.00"),
-                items=[
-                    {
-                        "item": pack.input_cost_labels.get("en", "materials"),
-                        "status": answers.get("purchase_status", "bought"),
-                    }
-                ],
-                note=f"{pack.business_category} input expense ₹600.00",
-                expires_at=expires_at,
+    elif has_expense_mention:
+        spoken_exp_amt = _match_spoken_amount(transcript)
+        if spoken_exp_amt is not None:
+            drafts.append(
+                CompiledDraftItem(
+                    action_id=f"act_exp_{uuid4().hex[:8]}",
+                    founder_id=founder_id,
+                    action_type="expense",
+                    amount_inr=spoken_exp_amt,
+                    items=[
+                        {
+                            "item": pack.input_cost_labels.get("en", "materials"),
+                            "status": answers.get("purchase_status", "bought"),
+                        }
+                    ],
+                    note=f"{pack.business_category} input expense ₹{spoken_exp_amt}",
+                    expires_at=expires_at,
+                )
             )
-        )
 
     if not drafts:
         return DraftExtractionResult(

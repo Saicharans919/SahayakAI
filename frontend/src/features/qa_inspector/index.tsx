@@ -1,5 +1,5 @@
-import { Bug, Copy, Cpu, RefreshCw, Trash2, UserCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Activity, Bug, CheckCircle2, Copy, Cpu, RefreshCw, RotateCcw, Trash2, UserCheck, XCircle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   apiClient,
@@ -9,7 +9,9 @@ import {
   type BootstrapConfigResponse,
   type DomainPackConfig,
   type QaPersonaResetResponse,
+  type QaPreflightResponse,
 } from "../../api/client";
+import { purgeAllSensitiveCaches } from "../../offline/cachePurge";
 
 const FORBIDDEN_TRACE_KEYS = new Set([
   "transcript",
@@ -70,6 +72,22 @@ export function QaInspectorShell({
   const [copiedBug, setCopiedBug] = useState(false);
   const [busyPersona, setBusyPersona] = useState<string | null>(null);
   const [checkResult, setCheckResult] = useState<string>("");
+  const [preflight, setPreflight] = useState<QaPreflightResponse | null>(null);
+  const [preflightLoading, setPreflightLoading] = useState(false);
+  const [preflightError, setPreflightError] = useState<string | null>(null);
+
+  const runPreflight = useCallback(async () => {
+    setPreflightLoading(true);
+    setPreflightError(null);
+    try {
+      const res = await apiClient.getQaPreflight();
+      setPreflight(res);
+    } catch (err) {
+      setPreflightError(err instanceof Error ? err.message : "Preflight check failed.");
+    } finally {
+      setPreflightLoading(false);
+    }
+  }, []);
 
   async function refreshTraces() {
     try {
@@ -82,7 +100,33 @@ export function QaInspectorShell({
 
   useEffect(() => {
     void refreshTraces();
-  }, []);
+    void runPreflight();
+  }, [runPreflight]);
+
+  async function handleResetDemoState() {
+    setBusyPersona("demo_reset");
+    try {
+      await purgeAllSensitiveCaches();
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("sahayak_lang", activeLanguage || "te");
+      }
+      try {
+        const res = await apiClient.resetQaPersona({ persona: "lakshmi" });
+        onPersonaActivated(res);
+        setStatusMessage(
+          `Demo state reset: local caches cleared & re-seeded ${res.display_name}.`,
+        );
+      } catch {
+        setStatusMessage(
+          "Local stale tokens/drafts cleared; DB unreachable so persona re-seed was skipped.",
+        );
+      }
+      await runPreflight();
+      await refreshTraces();
+    } finally {
+      setBusyPersona(null);
+    }
+  }
 
   function updateArenaField(field: keyof ArenaHeadersState, val: string) {
     const next = { ...arena, [field]: val };
@@ -219,6 +263,96 @@ export function QaInspectorShell({
           {statusMessage}
         </div>
       )}
+
+      {/* 0. Demo Health Preflight Card */}
+      <section
+        data-testid="qa-preflight-card"
+        className="space-y-3 rounded-2xl border-2 border-borderStrong bg-surfaceRaised p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <h3 className="text-sm font-extrabold text-ink">Demo Health Preflight</h3>
+            {preflight && (
+              <span
+                data-testid="qa-preflight-overall"
+                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                  preflight.overall_ok
+                    ? "bg-primarySoft text-primary"
+                    : "bg-dangerSoft text-dangerInk"
+                }`}
+              >
+                {preflight.overall_ok ? "READY" : "CHECK FAILED"}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid="qa-run-preflight-btn"
+              disabled={preflightLoading}
+              onClick={() => void runPreflight()}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primaryInk disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${preflightLoading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>{preflightLoading ? "Checking..." : "Run Preflight Check"}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="qa-reset-demo-state-btn"
+              disabled={busyPersona !== null}
+              onClick={() => void handleResetDemoState()}
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-danger bg-dangerSoft px-3.5 py-2 text-xs font-bold text-dangerInk disabled:opacity-50"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>Reset Demo State</span>
+            </button>
+          </div>
+        </div>
+
+        {preflightError && (
+          <div role="alert" className="rounded-xl border border-danger bg-dangerSoft px-3 py-2 text-xs font-bold text-dangerInk">
+            {preflightError}
+          </div>
+        )}
+
+        {preflight && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {preflight.checks.map((item) => (
+              <div
+                key={item.key}
+                data-testid={`qa-preflight-item-${item.key}`}
+                className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
+                  item.ok
+                    ? "border-primary bg-primarySoft/40"
+                    : "border-danger bg-dangerSoft/60"
+                }`}
+              >
+                {item.ok ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                ) : (
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-dangerInk" aria-hidden="true" />
+                )}
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-extrabold text-ink">{item.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        item.ok
+                          ? "bg-primary text-primaryInk"
+                          : "bg-danger text-dangerSolidInk"
+                      }`}
+                    >
+                      {item.ok ? "PASS" : "FAIL"}
+                    </span>
+                  </div>
+                  <p className="break-words text-inkMuted">{item.detail}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* 1. 1-Click Demo Persona Reset */}
       <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">

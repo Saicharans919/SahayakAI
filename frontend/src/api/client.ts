@@ -83,6 +83,8 @@ export type ReferralTransitionRequest = components["schemas"]["ReferralTransitio
 export type TelemetrySummaryResponse = components["schemas"]["TelemetrySummaryResponse"];
 export type QaPersonaResetRequest = components["schemas"]["QaPersonaResetRequest"];
 export type QaPersonaResetResponse = components["schemas"]["QaPersonaResetResponse"];
+export type QaPreflightCheckItem = components["schemas"]["QaPreflightCheckItem"];
+export type QaPreflightResponse = components["schemas"]["QaPreflightResponse"];
 
 export interface DomainPackConfig {
   business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
@@ -708,6 +710,7 @@ export const apiClient = {
 
   // Gated /qa Inspector
   getQaStatus: () => requestJson<Record<string, unknown>>("/v1/qa/status"),
+  getQaPreflight: () => requestJson<QaPreflightResponse>("/v1/qa/preflight"),
   resetQaPersona: (body: QaPersonaResetRequest) =>
     requestJson<QaPersonaResetResponse>("/v1/qa/reset-persona", {
       method: "POST",

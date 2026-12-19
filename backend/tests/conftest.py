@@ -2,8 +2,10 @@
 
 import os
 import random
+import socket
 from collections.abc import AsyncGenerator, Callable, Coroutine
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 import pytest
@@ -26,6 +28,18 @@ def _reset_rate_limiter_state() -> Any:
 
 def live_db_enabled() -> bool:
     return os.getenv("RUN_LIVE_DB_TESTS", "0") == "1"
+
+
+def postgres_reachable(timeout_sec: float = 0.25) -> bool:
+    """Return True if the configured Postgres host:port accepts a TCP connection."""
+    parsed = urlparse(get_settings().database_url.replace("+asyncpg", ""))
+    host = parsed.hostname or "localhost"
+    port = parsed.port or 5432
+    try:
+        with socket.create_connection((host, port), timeout=timeout_sec):
+            return True
+    except OSError:
+        return False
 
 
 @pytest.fixture(scope="session", autouse=True)

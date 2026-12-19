@@ -1016,6 +1016,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/qa/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live hackathon demo health preflight (dev/staging only) */
+        get: operations["get_qa_preflight_v1_qa_preflight_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/qa/reset-persona": {
         parameters: {
             query?: never;
@@ -3008,6 +3025,35 @@ export interface components {
             phone: string;
             /** Preferred Language */
             preferred_language: string;
+        };
+        /** QaPreflightCheckItem */
+        QaPreflightCheckItem: {
+            /** Detail */
+            detail: string;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Meta */
+            meta?: {
+                [key: string]: unknown;
+            };
+            /** Ok */
+            ok: boolean;
+        };
+        /** QaPreflightResponse */
+        QaPreflightResponse: {
+            /** App Env */
+            app_env: string;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Checks */
+            checks: components["schemas"]["QaPreflightCheckItem"][];
+            /** Overall Ok */
+            overall_ok: boolean;
         };
         /** ReferralCreateRequest */
         ReferralCreateRequest: {
@@ -5790,6 +5836,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_qa_preflight_v1_qa_preflight_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QaPreflightResponse"];
                 };
             };
         };

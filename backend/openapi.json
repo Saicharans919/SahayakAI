@@ -4666,6 +4666,71 @@
         "title": "QaPersonaResetResponse",
         "type": "object"
       },
+      "QaPreflightCheckItem": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "title": "Meta",
+            "type": "object"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "ok",
+          "detail"
+        ],
+        "title": "QaPreflightCheckItem",
+        "type": "object"
+      },
+      "QaPreflightResponse": {
+        "properties": {
+          "app_env": {
+            "title": "App Env",
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/QaPreflightCheckItem"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "overall_ok": {
+            "title": "Overall Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked_at",
+          "app_env",
+          "overall_ok",
+          "checks"
+        ],
+        "title": "QaPreflightResponse",
+        "type": "object"
+      },
       "ReferralCreateRequest": {
         "properties": {
           "fallback_resource_id": {
@@ -10116,6 +10181,27 @@
         "summary": "Screen domain-routed schemes strictly BEFORE post-rule RAG (F05, A21)",
         "tags": [
           "policy"
+        ]
+      }
+    },
+    "/v1/qa/preflight": {
+      "get": {
+        "operationId": "get_qa_preflight_v1_qa_preflight_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaPreflightResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live hackathon demo health preflight (dev/staging only)",
+        "tags": [
+          "qa"
         ]
       }
     },
