@@ -29,6 +29,8 @@ def test_policy_corpus_seed_contains_all_9_verified_2026_rules() -> None:
         "PMMY_MUDRA",
         "PMEGP_KVIC_STATUS",
         "DPDP_ACT_RULES_2025",
+        "DAY_NRLM_SHG_CREDIT",
+        "RSETI_FREE_TRAINING",
     }
     for rule in corpus.rules:
         assert rule.source_url

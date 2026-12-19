@@ -1,7 +1,6 @@
 import {
   Compass,
   IndianRupee,
-  Mic,
   Pencil,
   ReceiptText,
   ShieldCheck,
@@ -45,7 +44,6 @@ interface MyBusinessViewProps {
   onOpenMoneySafety: () => void;
   onPendingSyncChange: (count: number) => void;
   onAskCoFounder: () => void;
-  onOpenVoiceDock: () => void;
   onCaptionUpdate: (caption: string) => void;
 }
 
@@ -71,7 +69,6 @@ export function MyBusinessView({
   onOpenMoneySafety,
   onPendingSyncChange,
   onAskCoFounder,
-  onOpenVoiceDock,
   onCaptionUpdate,
 }: MyBusinessViewProps) {
   const mb = t.myBusiness;
@@ -100,29 +97,19 @@ export function MyBusinessView({
   const fmt = (val: number) => formatInr(val, { hideAmounts, showDecimals: false });
 
   return (
-    <div data-testid="my-business-view" className="space-y-4">
+    <div data-testid="my-business-view" className="min-w-0 max-w-full space-y-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <h1 className="text-2xl font-extrabold text-ink">{mb.title}</h1>
           <p className="text-sm text-inkMuted">{mb.subtitle}</p>
         </div>
-        <button
-          type="button"
-          data-testid="nav-speak"
-          onClick={onOpenVoiceDock}
-          aria-label={t.navSpeak}
-          className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-2xl bg-voiceAccent px-4 py-2 text-sm font-bold text-voiceAccentInk transition-colors hover:bg-voiceAccentHover"
-        >
-          <Mic className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-          <span>{t.navSpeak}</span>
-        </button>
       </div>
 
       {/* 4 Clean Sub-Tabs (all >= 48px) */}
       <div
         role="tablist"
         aria-label={mb.title}
-        className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+        className="grid min-w-0 max-w-full grid-cols-2 gap-2 sm:grid-cols-4"
       >
         {tabs.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
@@ -134,14 +121,14 @@ export function MyBusinessView({
               aria-selected={active}
               data-testid={`biz-tab-${id}`}
               onClick={() => setActiveTab(id)}
-              className={`flex min-h-[52px] items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-center text-sm font-bold transition-colors ${
+              className={`flex min-h-[52px] min-w-[48px] flex-wrap items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-center text-sm font-bold transition-colors ${
                 active
                   ? "border-primary bg-primarySoft text-primary"
                   : "border-borderStrong bg-surfaceRaised text-ink hover:border-primary"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-              <span className="leading-tight">{label}</span>
+              <span className="min-w-0 max-w-full break-words leading-tight">{label}</span>
             </button>
           );
         })}
@@ -322,7 +309,7 @@ export function MyBusinessView({
                     <p className="text-inkMuted" data-amount="true">
                       {hideAmounts
                         ? "₹ ••••"
-                        : `${chk.unitsPerDay} × ${fmt(chk.sellingPriceInr)} (cost ${fmt(chk.unitCostInr)})`}
+                        : `${chk.unitsPerDay} × ${fmt(chk.sellingPriceInr)} (${language === "te" ? "ఖర్చు" : language === "hi" ? "लागत" : "cost"} ${fmt(chk.unitCostInr)})`}
                     </p>
                   </div>
                   <p data-amount="true" className="text-xl font-extrabold tabular-nums text-primary">
@@ -388,3 +375,4 @@ export function MyBusinessView({
     </div>
   );
 }
+

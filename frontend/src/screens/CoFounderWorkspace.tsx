@@ -11,10 +11,13 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   apiClient,
+  type CoFounderActiveBusinessInput,
+  type CoFounderHistoryTurn,
   type CoFounderContextInput,
   type CoFounderSchemeMatch,
   type CoFounderTurnResponse,
 } from "../api/client";
+import { COFOUNDER_STAGES, validPin } from "../app/coFounderStore";
 import type {
   ApprovedBusinessPlan,
   ApprovedLedgerEntry,
@@ -24,6 +27,8 @@ import type {
 import type { CapitalFirewallViewState } from "../app/SessionProvider";
 import {
   CoFounderProposalCard,
+  profitInputsChanged,
+  type VerifiedProfitView,
   type EditedBusinessApproval,
   type EditedMoneyApproval,
   type EditedProfitApproval,
@@ -38,11 +43,17 @@ import { getAudioFilenameForMime, pickSupportedMime } from "../voice/capture";
 export interface CoFounderTurnEntry {
   turn: CoFounderTurnResponse;
   userText: string;
+  requestBusiness?: CoFounderActiveBusinessInput;
   status: "pending" | "saving" | "approved" | "cancelled";
   savedMessage?: string;
+  verifiedProfit?: VerifiedProfitView;
 }
 
 interface CoFounderWorkspaceProps {
+  compactVoiceOnly?: boolean;
+  voiceAllowed?: boolean;
+  onAnswerReady?: () => void;
+  onResolvedContext?: (res: CoFounderTurnResponse) => void;
   t: TranslationBundle;
   language: Language;
   silentMode: boolean;
@@ -56,6 +67,7 @@ interface CoFounderWorkspaceProps {
   dailyHours: number;
   capitalFirewall: CapitalFirewallViewState | null;
   fallbackBusinessLimitInr: number;
+  fallbackTotalSavingsInr?: number;
   fallbackHouseholdReserveInr: number;
   savedState: CoFounderSavedState;
   turns: CoFounderTurnEntry[];
@@ -77,7 +89,19 @@ function makeOpId(): string {
   return `cf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+// Never forward government identifiers into prompt history, local previews or a PDF.
+export function redactFounderText(value: string): string {
+  return value.replace(/\b[A-Z]{5}[0-9]{4}[A-Z]\b/gi, "••••")
+    .replace(/\b[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, "••••");
+}
+export function coFounderHistory(turns: CoFounderTurnEntry[]): CoFounderHistoryTurn[] {
+  return turns.slice(-3).flatMap(({turn, userText, savedMessage, verifiedProfit}): CoFounderHistoryTurn[] => [
+    { role: "user", text: redactFounderText(userText).slice(0, 1000) },
+    { role: "assistant", text: redactFounderText(verifiedProfit?.originalDetailsMatch === false && savedMessage ? savedMessage : turn.assistant_reply).slice(0, 1000), intent: turn.intent, stage: turn.workflow_stage },
+  ]).slice(-6);
+}
 export function CoFounderWorkspace({
+  compactVoiceOnly = false, voiceAllowed = true, onAnswerReady, onResolvedContext,
   t,
   language,
   silentMode,
@@ -91,6 +115,7 @@ export function CoFounderWorkspace({
   dailyHours,
   capitalFirewall,
   fallbackBusinessLimitInr,
+  fallbackTotalSavingsInr,
   fallbackHouseholdReserveInr,
   savedState,
   turns,
@@ -110,14 +135,24 @@ export function CoFounderWorkspace({
   const [recording, setRecording] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const submittingRef = useRef(false);
+  const requestingMicRef = useRef(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  const voicePermitted = useRef(voiceAllowed);
+  voicePermitted.current = voiceAllowed;
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
+      requestRef.current?.abort();
+      // Discard an unfinished recording on navigation, privacy lock or logout.
+      if (recorderRef.current) { recorderRef.current.onstop = null; recorderRef.current.ondataavailable = null; }
       try {
         recorderRef.current?.stop();
       } catch {
@@ -126,6 +161,19 @@ export function CoFounderWorkspace({
       streamRef.current?.getTracks().forEach((tr) => tr.stop());
     };
   }, []);
+
+  useEffect(() => {
+    if (!voiceAllowed) {
+      if (recorderRef.current) {
+        recorderRef.current.onstop = null; recorderRef.current.ondataavailable = null;
+        try { recorderRef.current.stop(); } catch { /* already stopped */ }
+        recorderRef.current = null;
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null;
+      setRecording(false);
+      requestRef.current?.abort();
+    }
+  }, [voiceAllowed]);
 
   useEffect(() => {
     if (turns.length > 0 && typeof feedEndRef.current?.scrollIntoView === "function") {
@@ -137,11 +185,10 @@ export function CoFounderWorkspace({
     }
   }, [turns.length]);
 
-  const activeBudgetInr = savedState.approvedPlan
-    ? savedState.approvedPlan.businessLimitInr
-    : capitalFirewall?.hydrated
-      ? capitalFirewall.remainingLimitInr
-      : fallbackBusinessLimitInr;
+  // Send the approved cap, not the remaining amount. The backend ledger
+  // accounts for committed spending independently.
+  const activeBudgetInr = savedState.approvedPlan?.businessLimitInr ?? fallbackBusinessLimitInr;
+  const availableBudgetInr = capitalFirewall?.hydrated ? capitalFirewall.remainingLimitInr : activeBudgetInr;
   const activeReserveInr = savedState.approvedPlan
     ? savedState.approvedPlan.householdReserveInr
     : capitalFirewall?.hydrated
@@ -149,24 +196,58 @@ export function CoFounderWorkspace({
       : fallbackHouseholdReserveInr;
   const hasApprovedBusiness = Boolean(savedState.approvedPlan || capitalFirewall?.hydrated);
   const displayName = savedState.approvedPlan?.offeringName || offeringName;
-  const stageNumber = savedState.entries.length > 0 ? 4 : savedState.profitChecks.length > 0 ? 3 : hasApprovedBusiness ? 2 : 1;
+  const stageNumber = Math.max(1, COFOUNDER_STAGES.indexOf(savedState.currentStage) + 1);
+  const lastGuide = turns.slice().reverse().map((entry) => entry.turn.proposal?.playbook_guide).find(Boolean);
+  const useGuide = lastGuide && (!savedState.approvedPlan || lastGuide.business_title === displayName);
+  const guide = useGuide ? lastGuide : undefined;
+  const latestProfit = savedState.profitChecks.find((check) => check.businessTitle
+    ? check.businessTitle === displayName
+    : Boolean(savedState.approvedPlan && check.approvedAt >= savedState.approvedPlan.approvedAt));
+  const guideProfit = guide?.verified_profit_plan;
+  const history = coFounderHistory(turns);
+  const activeBusiness: CoFounderActiveBusinessInput = {
+    business_key: guide?.business_key ?? null,
+    title: redactFounderText(guide?.business_title || displayName || "").slice(0, 160) || null,
+    business_category: (savedState.approvedPlan?.businessCategory ?? guideProfit?.business_category ?? businessCategory) as CoFounderActiveBusinessInput["business_category"],
+    startup_budget_inr: String(Math.max(0, activeBudgetInr)), safe_reserve_inr: String(Math.max(0, activeReserveInr)),
+    total_savings_inr: savedState.approvedPlan?.totalSavingsInr ?? fallbackTotalSavingsInr ?? null,
+    pincode: validPin(savedState.pincode) ? savedState.pincode : null, state: savedState.state, area_type: savedState.areaType,
+    current_stage: savedState.currentStage, completed_stages: savedState.completedStages,
+    pricing_snapshot: latestProfit ? {
+      selling_price_per_unit_inr: latestProfit.sellingPriceInr, unit_cost_inr: latestProfit.unitCostInr,
+      units_per_day: latestProfit.unitsPerDay, daily_profit_inr: latestProfit.actualProfitInr,
+      unit_label: savedState.approvedPlan?.unitLabel,
+    } : guideProfit ? {
+      selling_price_per_unit_inr: guideProfit.selling_price_per_unit_inr, unit_cost_inr: guideProfit.unit_cost_inr,
+      units_per_day: guideProfit.units_per_day, daily_profit_inr: guideProfit.actual_profit_inr,
+      monthly_profit_inr: guide?.estimated_monthly_profit_inr, unit_label: guideProfit.unit_label,
+    } : null,
+  };
 
   const contextPayload: CoFounderContextInput = {
     business_category: (savedState.approvedPlan?.businessCategory ?? businessCategory) as CoFounderContextInput["business_category"],
-    offering_name: displayName,
+    offering_name: activeBusiness.title || undefined,
     business_limit_inr: String(Math.max(0, activeBudgetInr)),
     household_reserve_inr: String(Math.max(0, activeReserveInr)),
+    total_savings_inr: activeBusiness.total_savings_inr != null ? String(activeBusiness.total_savings_inr) : undefined,
     daily_hours: String(dailyHours || 4),
-    state: "Telangana",
+    ...(savedState.state ? {state: savedState.state} : {}),
+    area_type: savedState.areaType,
+    pincode: activeBusiness.pincode,
     stage_step: stageNumber,
   };
 
   function handleTurnSuccess(res: CoFounderTurnResponse, userText: string) {
-    onTurnsChange((prev) => [
-      ...prev,
+    if (!mounted.current) return;
+    onResolvedContext?.(res);
+    onTurnsChange((prev) => prev.some((entry) => entry.turn.turn_id === res.turn_id) ? prev : [
+      ...prev.map((entry): CoFounderTurnEntry =>
+        res.intent === "cancel" && entry.status === "pending" && entry.turn.proposal?.intent === "record_money"
+          ? {...entry, status: "cancelled"} : entry),
       {
         turn: res,
-        userText,
+        userText: redactFounderText(userText),
+        requestBusiness: activeBusiness,
         status: res.intent === "cancel" ? "cancelled" : "pending",
       },
     ]);
@@ -178,112 +259,115 @@ export function CoFounderWorkspace({
     } else {
       onCaptionUpdate(t.home.summaryVoiceMasked);
     }
+    onAnswerReady?.();
+  }
+
+  function beginRequest() {
+    if (submittingRef.current || !mounted.current) return null;
+    submittingRef.current = true;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setErrorMsg(null); setBusy(true);
+    return controller;
+  }
+
+  function finishRequest(controller: AbortController) {
+    if (requestRef.current !== controller) return;
+    requestRef.current = null;
+    submittingRef.current = false;
+    if (mounted.current) setBusy(false);
   }
 
   async function submitText(rawText: string) {
-    const clean = rawText.trim();
-    if (!clean || busy) return;
-    setErrorMsg(null);
-    setBusy(true);
+    const clean = redactFounderText(rawText.trim()).slice(0, 1000);
+    if (!clean || recording || requestingMicRef.current) return;
+    const controller = beginRequest();
+    if (!controller) return;
     setInputText("");
     try {
       const res = await apiClient.coFounderTurn(
-        {
-          message: clean,
-          language_code: language,
-          founder_context: contextPayload,
-        },
-        practiceMode ? undefined : authToken ?? undefined,
+        {message: clean, language_code: language, founder_context: contextPayload, history, active_business: activeBusiness},
+        practiceMode ? undefined : authToken ?? undefined, controller.signal,
       );
-      handleTurnSuccess(res, clean);
+      if (!controller.signal.aborted) handleTurnSuccess(res, clean);
     } catch {
-      setErrorMsg(cf.voiceError);
-    } finally {
-      setBusy(false);
-    }
+      if (mounted.current && !controller.signal.aborted) { setErrorMsg(cf.voiceError); setInputText(clean); }
+    } finally { finishRequest(controller); }
   }
 
   async function submitAudioBlob(blob: Blob) {
-    setErrorMsg(null);
-    setBusy(true);
+    if (!voicePermitted.current) { setErrorMsg(cf.voiceError); return; }
+    if (!blob.size) { setErrorMsg(cf.voiceError); return; }
+    const controller = beginRequest();
+    if (!controller) return;
     try {
       const form = new FormData();
-      const filename = getAudioFilenameForMime(blob.type || "audio/webm");
-      form.append("file", blob, filename);
+      form.append("file", blob, getAudioFilenameForMime(blob.type || "audio/webm"));
       form.append("language_code", language);
       form.append("founder_context_json", JSON.stringify(contextPayload));
-      const res = await apiClient.coFounderVoiceTurn(
-        form,
-        practiceMode ? undefined : authToken ?? undefined,
-      );
-      handleTurnSuccess(res, res.transcript || cf.speakBtn);
+      form.append("history_json", JSON.stringify(history));
+      form.append("active_business_json", JSON.stringify(activeBusiness));
+      const res = await apiClient.coFounderVoiceTurn(form, practiceMode ? undefined : authToken ?? undefined, controller.signal);
+      if (!controller.signal.aborted) handleTurnSuccess(res, res.transcript || cf.speakBtn);
     } catch {
-      setErrorMsg(cf.voiceError);
-    } finally {
-      setBusy(false);
-    }
+      if (mounted.current && !controller.signal.aborted) setErrorMsg(cf.voiceError);
+    } finally { finishRequest(controller); }
   }
 
   async function toggleSpeak() {
-    if (recording) {
-      recorderRef.current?.stop();
-      setRecording(false);
+    if (recorderRef.current?.state === "recording") {
+      recorderRef.current.stop();
       return;
     }
+    if (busy || submittingRef.current || requestingMicRef.current || recording) return;
     audioController.stop();
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === "undefined"
-    ) {
-      setErrorMsg(cf.voiceError);
-      return;
+    if (!voiceAllowed || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setErrorMsg(cf.voiceError); return;
     }
+    requestingMicRef.current = true;
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      if (!mounted.current || !voicePermitted.current) { stream.getTracks().forEach((tr) => tr.stop()); return; }
       streamRef.current = stream;
-      const mimeType = pickSupportedMime();
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
-      chunksRef.current = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      const mime = pickSupportedMime();
+      const rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+      rec.onerror = () => {
+        rec.onstop = null; stream?.getTracks().forEach((tr) => tr.stop());
+        recorderRef.current = null; streamRef.current = null;
+        if (mounted.current) { setRecording(false); setErrorMsg(cf.voiceError); }
       };
-      recorder.onstop = () => {
-        stream.getTracks().forEach((tr) => tr.stop());
-        streamRef.current = null;
-        const outBlob = new Blob(chunksRef.current, { type: mimeType || "audio/webm" });
-        chunksRef.current = [];
-        if (outBlob.size > 0) {
-          void submitAudioBlob(outBlob);
-        }
+      rec.onstop = () => {
+        stream?.getTracks().forEach((tr) => tr.stop()); streamRef.current = null; recorderRef.current = null;
+        if (!mounted.current) return;
+        setRecording(false);
+        void submitAudioBlob(new Blob(chunks, {type: rec.mimeType || chunks[0]?.type || "audio/webm"}));
       };
-      recorderRef.current = recorder;
-      recorder.start();
-      setErrorMsg(null);
-      setRecording(true);
+      recorderRef.current = rec; rec.start(); setErrorMsg(null); setRecording(true);
     } catch {
-      setErrorMsg(cf.voiceError);
-      setRecording(false);
-    }
+      stream?.getTracks().forEach((tr) => tr.stop()); streamRef.current = null; recorderRef.current = null;
+      if (mounted.current) { setErrorMsg(cf.voiceError); setRecording(false); }
+    } finally { requestingMicRef.current = false; }
   }
 
   function updateTurnStatus(
     turnId: string,
     status: CoFounderTurnEntry["status"],
     savedMessage?: string,
+    verifiedProfit?: VerifiedProfitView,
   ) {
     onTurnsChange((prev) =>
       prev.map((item) =>
-        item.turn.turn_id === turnId ? { ...item, status, savedMessage } : item,
+        item.turn.turn_id === turnId ? { ...item, status, savedMessage, verifiedProfit } : item,
       ),
     );
   }
 
   async function handleApproveBusiness(turnId: string, data: EditedBusinessApproval) {
     updateTurnStatus(turnId, "saving");
-    const limitInr = Math.max(0, data.totalSavingsInr - data.householdReserveInr);
+    const limitInr = Math.max(0, Number(data.totalSavingsInr) - Number(data.householdReserveInr));
     try {
       const res = await apiClient.coFounderApply(
         {
@@ -292,12 +376,12 @@ export function CoFounderWorkspace({
           practice_mode: practiceMode,
           business_setup: {
             business_category: data.option.business_category,
-            offering_name: data.offeringName,
-            unit_label: data.option.unit_label,
+            offering_name: redactFounderText(data.offeringName),
+            unit_label: redactFounderText(data.option.unit_label),
             entry_mode: "start_new",
             daily_hours: String(dailyHours || 4),
-            total_savings_inr: String(data.totalSavingsInr),
-            household_reserve_inr: String(data.householdReserveInr),
+            total_savings_inr: data.totalSavingsInr,
+            household_reserve_inr: data.householdReserveInr,
             skills: [],
             equipment: [],
           },
@@ -306,8 +390,8 @@ export function CoFounderWorkspace({
       );
       onBusinessApproved({
         businessCategory: data.option.business_category,
-        offeringName: data.offeringName,
-        unitLabel: data.option.unit_label,
+        offeringName: redactFounderText(data.offeringName),
+        unitLabel: redactFounderText(data.option.unit_label),
         startupCostInr: Number(data.option.startup_cost_inr),
         totalSavingsInr: Number(res.total_savings_inr ?? data.totalSavingsInr),
         householdReserveInr: Number(res.household_reserve_inr ?? data.householdReserveInr),
@@ -320,14 +404,15 @@ export function CoFounderWorkspace({
       });
       updateTurnStatus(turnId, "approved", res.message || cf.savedToBusiness);
     } catch {
+      if (authenticated && !practiceMode) { updateTurnStatus(turnId, "pending"); setErrorMsg(cf.voiceError); return; }
       // Save gracefully on-device if offline in Guest/demo mode
       onBusinessApproved({
         businessCategory: data.option.business_category,
-        offeringName: data.offeringName,
-        unitLabel: data.option.unit_label,
+        offeringName: redactFounderText(data.offeringName),
+        unitLabel: redactFounderText(data.option.unit_label),
         startupCostInr: Number(data.option.startup_cost_inr),
-        totalSavingsInr: data.totalSavingsInr,
-        householdReserveInr: data.householdReserveInr,
+        totalSavingsInr: Number(data.totalSavingsInr),
+        householdReserveInr: Number(data.householdReserveInr),
         businessLimitInr: limitInr,
         expectedDailyProfitMinInr: Number(data.option.expected_daily_profit_min_inr),
         expectedDailyProfitMaxInr: Number(data.option.expected_daily_profit_max_inr),
@@ -341,7 +426,7 @@ export function CoFounderWorkspace({
 
   async function handleApproveProfit(turnId: string, data: EditedProfitApproval) {
     updateTurnStatus(turnId, "saving");
-    const localProfit = (data.sellingPriceInr - data.unitCostInr) * data.unitsPerDay;
+    setErrorMsg(null);
     try {
       const res = await apiClient.coFounderApply(
         {
@@ -349,12 +434,12 @@ export function CoFounderWorkspace({
           language_code: language,
           practice_mode: practiceMode,
           profit_plan: {
-            scenario_name: data.plan.scenario_name,
+            scenario_name: redactFounderText(data.plan.scenario_name),
             business_category: data.plan.business_category,
             economic_archetype: data.plan.economic_archetype,
             unit_label: data.plan.unit_label,
-            selling_price_per_unit_inr: String(data.sellingPriceInr),
-            unit_cost_inr: String(data.unitCostInr),
+            selling_price_per_unit_inr: data.sellingPriceInr,
+            unit_cost_inr: data.unitCostInr,
             units_per_day: data.unitsPerDay,
             founder_hours_per_day: String(data.plan.founder_hours_per_day ?? dailyHours ?? 4),
             fixed_daily_overhead_inr: String(data.plan.fixed_daily_overhead_inr ?? 0),
@@ -363,42 +448,46 @@ export function CoFounderWorkspace({
         },
         practiceMode ? undefined : authToken ?? undefined,
       );
+      const rawProfit = res.actual_profit_inr;
+      const actualProfitInr = typeof rawProfit === "number" ? rawProfit
+        : typeof rawProfit === "string" && rawProfit.trim() ? Number(rawProfit) : NaN;
+      if (!res.applied || res.apply_type !== "profit_plan" || !Number.isFinite(actualProfitInr)) {
+        throw new Error("Verified daily profit was not returned");
+      }
+      const originalDetailsMatch = !profitInputsChanged(data.plan, data.sellingPriceInr, data.unitCostInr, data.unitsPerDay)
+        && data.plan.actual_profit_inr != null && String(data.plan.actual_profit_inr).trim() !== ""
+        && Number(data.plan.actual_profit_inr) === actualProfitInr;
       onProfitApproved({
+        businessTitle: redactFounderText(displayName),
         id: res.scenario_id ?? makeOpId(),
-        scenarioName: data.plan.scenario_name,
-        sellingPriceInr: data.sellingPriceInr,
-        unitCostInr: data.unitCostInr,
+        scenarioName: redactFounderText(data.plan.scenario_name),
+        sellingPriceInr: Number(data.sellingPriceInr),
+        unitCostInr: Number(data.unitCostInr),
         unitsPerDay: data.unitsPerDay,
-        actualProfitInr: Number(res.actual_profit_inr ?? localProfit),
-        cashOnHandInr: Number(data.plan.cash_on_hand_inr),
-        hourlyEarningsInr:
-          data.plan.hourly_earnings_inr !== null && data.plan.hourly_earnings_inr !== undefined
-            ? Number(data.plan.hourly_earnings_inr)
-            : null,
-        shockedPlus20ProfitInr: Number(data.plan.shocked_plus_20_profit_inr),
-        explanation: data.plan.explanation,
+        actualProfitInr,
+        ...(originalDetailsMatch ? {
+          cashOnHandInr: Number(data.plan.cash_on_hand_inr),
+          hourlyEarningsInr: data.plan.hourly_earnings_inr == null ? null : Number(data.plan.hourly_earnings_inr),
+          shockedPlus20ProfitInr: Number(data.plan.shocked_plus_20_profit_inr),
+          explanation: redactFounderText(data.plan.explanation),
+        } : {}),
         approvedAt: new Date().toISOString(),
       });
-      updateTurnStatus(turnId, "approved", res.message || cf.savedToBusiness);
+      updateTurnStatus(turnId, "approved", res.message || cf.savedToBusiness, {dailyProfitInr: actualProfitInr, originalDetailsMatch});
     } catch {
-      onProfitApproved({
-        id: makeOpId(),
-        scenarioName: data.plan.scenario_name,
-        sellingPriceInr: data.sellingPriceInr,
-        unitCostInr: data.unitCostInr,
-        unitsPerDay: data.unitsPerDay,
-        actualProfitInr: localProfit,
-        cashOnHandInr: Number(data.plan.cash_on_hand_inr),
-        hourlyEarningsInr: null,
-        shockedPlus20ProfitInr: Number(data.plan.shocked_plus_20_profit_inr),
-        explanation: data.plan.explanation,
-        approvedAt: new Date().toISOString(),
-      });
-      updateTurnStatus(turnId, "approved", cf.savedToBusiness);
+      // Do not substitute gross margin or mark this saved on an API failure.
+      updateTurnStatus(turnId, "pending");
+      setErrorMsg(language === "te"
+        ? "రోజువారీ లాభాన్ని నిర్ధారించలేకపోయాం. ఇక్కడ సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి."
+        : language === "hi" ? "रोज़ का मुनाफ़ा सत्यापित नहीं हुआ। यहाँ सेव नहीं हुआ। फिर कोशिश करें।"
+        : "Daily profit could not be verified. Nothing was saved here. Try again.");
     }
   }
 
+  const approvingMoney = useRef(new Set<string>());
   async function handleApproveMoney(turnId: string, data: EditedMoneyApproval) {
+    if (approvingMoney.current.has(turnId) || !turns.some((entry) => entry.turn.turn_id === turnId && entry.status === "pending")) return;
+    approvingMoney.current.add(turnId);
     updateTurnStatus(turnId, "saving");
     let previewHash = data.draft.preview_hash ?? undefined;
     let expiresAt = data.draft.expires_at ?? undefined;
@@ -411,11 +500,11 @@ export function CoFounderWorkspace({
           {
             action_id: data.draft.action_id,
             action_type: data.actionType === "order_cancel" ? "order_cancel" : data.actionType,
-            amount_inr: String(data.amountInr),
+            amount_inr: data.amountInr,
             expected_record_version: data.draft.expected_record_version ?? 1,
-            items: data.item ? [{ item: data.item }] : [],
+            items: data.item ? [{ item: redactFounderText(data.item) }] : [],
             practice_mode: practiceMode,
-            note: data.item || data.draft.note,
+            note: redactFounderText(data.draft.note || data.item),
           },
           token,
         );
@@ -429,13 +518,13 @@ export function CoFounderWorkspace({
           language_code: language,
           practice_mode: practiceMode,
           money_entry: {
-            operation_id: makeOpId(),
+            operation_id: `cofounder-${turnId}`,
             action_id: data.draft.action_id,
             action_type: data.actionType,
-            amount_inr: String(data.amountInr),
-            item: data.item,
-            note: data.draft.note || data.item,
-            counterparty_label: data.draft.counterparty_label || undefined,
+            amount_inr: data.amountInr,
+            item: redactFounderText(data.item),
+            note: redactFounderText(data.draft.note || data.item),
+            counterparty_label: data.draft.counterparty_label ? redactFounderText(data.draft.counterparty_label) : undefined,
             expected_record_version: data.draft.expected_record_version ?? 1,
             expires_at: expiresAt,
             preview_hash: previewHash,
@@ -444,12 +533,12 @@ export function CoFounderWorkspace({
         token ?? undefined,
       );
       onMoneyApproved({
-        id: res.transaction_id ?? makeOpId(),
+        id: res.transaction_id ?? `cofounder-${turnId}`,
         actionType: data.actionType,
         localizedActionLabel: humanizeActionType(data.actionType, language),
-        amountInr: data.amountInr,
-        item: data.item,
-        note: data.draft.note || data.item,
+        amountInr: Number(data.amountInr),
+        item: redactFounderText(data.item),
+        note: redactFounderText(data.draft.note || data.item),
         persistedRemotely: res.persisted_remotely,
         approvedAt: new Date().toISOString(),
       });
@@ -457,6 +546,8 @@ export function CoFounderWorkspace({
     } catch {
       updateTurnStatus(turnId, "pending");
       setErrorMsg(t.entries.invalidPreviewError);
+    } finally {
+      approvingMoney.current.delete(turnId);
     }
   }
 
@@ -470,13 +561,25 @@ export function CoFounderWorkspace({
   const contextStripText = hasApprovedBusiness
     ? interpolate(cf.contextStripTemplate, {
         name: displayName,
-        budget: formatInr(activeBudgetInr, { hideAmounts, showDecimals: false }),
+        budget: formatInr(availableBudgetInr, { hideAmounts, showDecimals: false }),
         stage: String(stageNumber),
       })
     : cf.welcomeFresh;
 
   const lastTurn = turns[turns.length - 1];
 
+  if (compactVoiceOnly) return (
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <button type="button" data-testid="nav-speak" disabled={busy} aria-pressed={recording}
+        aria-label={recording ? cf.stopRecordingBtn : t.navSpeak} onClick={() => void toggleSpeak()}
+        className="inline-flex min-h-[52px] min-w-[52px] items-center gap-2 rounded-2xl bg-voiceAccent px-4 text-sm font-bold text-voiceAccentInk disabled:opacity-60">
+        {recording ? <Square aria-hidden="true" size={20}/> : <Mic aria-hidden="true" size={20}/>}
+        {recording ? cf.stopRecordingBtn : t.navSpeak}
+      </button>
+      {busy && <span role="status">{cf.thinking}</span>}
+      {errorMsg && <span role="alert" className="text-dangerInk">{errorMsg}</span>}
+    </div>
+  );
   return (
     <div data-testid="cofounder-workspace" className="flex flex-col gap-4 pb-28 lg:pb-6">
       {/* 1. Calm Co-Founder Context Strip */}
@@ -529,15 +632,17 @@ export function CoFounderWorkspace({
       {/* 3. Fluid Proposal Feed */}
       <div className="space-y-4">
         {turns.map((item) => {
+          const superseded = item.verifiedProfit?.originalDetailsMatch === false;
+          const displayReply = superseded ? item.savedMessage || cf.savedToBusiness : item.turn.assistant_reply;
           const replyVoiceText = hideAmounts
             ? t.home.summaryVoiceMasked
-            : item.turn.spoken_reply || item.turn.assistant_reply;
+            : superseded ? displayReply : item.turn.spoken_reply || displayReply;
           return (
             <article key={item.turn.turn_id} className="space-y-2.5">
               {/* Compact Founder Prompt Echo */}
               <div className="flex justify-end">
                 <p className="max-w-[88%] rounded-2xl rounded-br-sm border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-semibold text-ink">
-                  {item.userText}
+                  {hideAmounts ? t.home.summaryVoiceMasked : item.userText}
                 </p>
               </div>
 
@@ -547,7 +652,7 @@ export function CoFounderWorkspace({
                   data-testid="cofounder-assistant-reply"
                   className="min-w-0 flex-1 break-words text-base font-semibold leading-relaxed text-ink"
                 >
-                  {item.turn.assistant_reply}
+                  {hideAmounts ? t.home.summaryVoiceMasked : displayReply}
                 </p>
                 <ListenPill
                   variant="icon"
@@ -570,7 +675,10 @@ export function CoFounderWorkspace({
                   language={language}
                   hideAmounts={hideAmounts}
                   status={item.status}
+                  authToken={practiceMode ? undefined : authToken ?? undefined}
+                  requestBusiness={item.requestBusiness}
                   savedMessage={item.savedMessage}
+                  verifiedProfit={item.verifiedProfit}
                   onApproveBusiness={(data) => handleApproveBusiness(item.turn.turn_id, data)}
                   onApproveProfit={(data) => handleApproveProfit(item.turn.turn_id, data)}
                   onApproveMoney={(data) => handleApproveMoney(item.turn.turn_id, data)}
@@ -712,3 +820,4 @@ export function CoFounderWorkspace({
     </div>
   );
 }
+

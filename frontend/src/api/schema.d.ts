@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/document-pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download an in-memory, non-persisting preparation sheet */
+        post: operations["handle_cofounder_document_pdf_v1_cofounder_document_pdf_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/turn": {
         parameters: {
             query?: never;
@@ -1500,6 +1517,8 @@ export interface components {
         };
         /** Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post */
         Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post: {
+            /** Active Business Json */
+            active_business_json?: string | null;
             /**
              * File
              * Format: binary
@@ -1507,6 +1526,8 @@ export interface components {
             file: string;
             /** Founder Context Json */
             founder_context_json?: string | null;
+            /** History Json */
+            history_json?: string | null;
             /**
              * Language Code
              * @default te
@@ -1839,6 +1860,36 @@ export interface components {
             /** Total Savings Inr */
             total_savings_inr: string;
         };
+        /** CoFounderActiveBusinessInput */
+        CoFounderActiveBusinessInput: {
+            /** Area Type */
+            area_type?: ("metro" | "rural_aspirational") | null;
+            /** Business Category */
+            business_category?: ("food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom") | null;
+            /** Business Key */
+            business_key?: string | null;
+            /** Completed Stages */
+            completed_stages?: ("S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN")[];
+            /**
+             * Current Stage
+             * @default S1_IDEA_SETUP
+             * @enum {string}
+             */
+            current_stage: "S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN";
+            /** Pincode */
+            pincode?: string | null;
+            pricing_snapshot?: components["schemas"]["CoFounderPricingSnapshot"] | null;
+            /** Safe Reserve Inr */
+            safe_reserve_inr?: number | string | null;
+            /** Startup Budget Inr */
+            startup_budget_inr?: number | string | null;
+            /** State */
+            state?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Total Savings Inr */
+            total_savings_inr?: number | string | null;
+        };
         /** CoFounderApplyRequest */
         CoFounderApplyRequest: {
             /**
@@ -1994,6 +2045,8 @@ export interface components {
         };
         /** CoFounderContextInput */
         CoFounderContextInput: {
+            /** Area Type */
+            area_type?: ("metro" | "rural_aspirational") | null;
             /** Business Category */
             business_category?: ("food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom") | null;
             /** Business Limit Inr */
@@ -2007,6 +2060,8 @@ export interface components {
             household_reserve_inr?: number | string | null;
             /** Offering Name */
             offering_name?: string | null;
+            /** Pincode */
+            pincode?: string | null;
             /**
              * Stage Step
              * @default 1
@@ -2019,6 +2074,221 @@ export interface components {
             state: string;
             /** Total Savings Inr */
             total_savings_inr?: number | string | null;
+        };
+        /** CoFounderDocumentPacketProposal */
+        CoFounderDocumentPacketProposal: {
+            /**
+             * Area Type
+             * @default metro
+             * @enum {string}
+             */
+            area_type: "metro" | "rural_aspirational";
+            /**
+             * Business Category
+             * @default custom
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /** Business Title */
+            business_title: string;
+            /** Checklist Items */
+            checklist_items?: string[];
+            /**
+             * Counter Script
+             * @default
+             */
+            counter_script: string;
+            /** Daily Profit Inr */
+            daily_profit_inr?: string | null;
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "loan_project_note" | "registration_prep_kit";
+            /** Monthly Profit Inr */
+            monthly_profit_inr?: string | null;
+            /**
+             * Nearest Office Summary
+             * @default
+             */
+            nearest_office_summary: string;
+            /**
+             * Official Portal Label
+             * @default
+             */
+            official_portal_label: string;
+            /**
+             * Official Portal Url
+             * @default
+             */
+            official_portal_url: string;
+            /** Pincode */
+            pincode?: string | null;
+            /**
+             * Privacy Notice
+             * @default
+             */
+            privacy_notice: string;
+            /** Safe Monthly Emi Inr */
+            safe_monthly_emi_inr?: string | null;
+            /**
+             * Safe Reserve Inr
+             * @default 0.00
+             */
+            safe_reserve_inr: string;
+            /**
+             * Scam Warning
+             * @default
+             */
+            scam_warning: string;
+            /** Selling Price Inr */
+            selling_price_inr?: string | null;
+            /**
+             * Startup Budget Inr
+             * @default 0.00
+             */
+            startup_budget_inr: string;
+            /**
+             * State
+             * @default Telangana
+             */
+            state: string;
+            /** Subtitle */
+            subtitle: string;
+            /** Title */
+            title: string;
+            /** Unit Cost Inr */
+            unit_cost_inr?: string | null;
+            /** Units Per Day */
+            units_per_day?: number | null;
+        };
+        /** CoFounderDocumentPdfRequest */
+        CoFounderDocumentPdfRequest: {
+            /** Area Type */
+            area_type?: ("metro" | "rural_aspirational") | null;
+            /**
+             * Business Category
+             * @default custom
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /** Business Key */
+            business_key?: string | null;
+            /** Business Title */
+            business_title: string;
+            /** Counter Script */
+            counter_script?: string | null;
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "loan_project_note" | "registration_prep_kit";
+            /**
+             * Founder Name
+             * @default Micro-Entrepreneur
+             */
+            founder_name: string;
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN";
+            /** Pincode */
+            pincode?: string | null;
+            /**
+             * Safe Reserve Inr
+             * @default 6000
+             */
+            safe_reserve_inr: number | string;
+            /** Scheme Focus */
+            scheme_focus?: string | null;
+            /** Selling Price Per Unit Inr */
+            selling_price_per_unit_inr?: number | string | null;
+            /**
+             * Startup Budget Inr
+             * @default 4000
+             */
+            startup_budget_inr: number | string;
+            /**
+             * State
+             * @default Telangana
+             */
+            state: string;
+            /** Total Savings Inr */
+            total_savings_inr?: number | string | null;
+            /** Unit Cost Inr */
+            unit_cost_inr?: number | string | null;
+            /**
+             * Unit Label
+             * @default unit
+             */
+            unit_label: string;
+            /** Units Per Day */
+            units_per_day?: number | null;
+        };
+        /** CoFounderFeeTier */
+        CoFounderFeeTier: {
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Price Range Inr */
+            price_range_inr: string;
+            /** Suggested Price Inr */
+            suggested_price_inr: string;
+            /** Suggested Unit Cost Inr */
+            suggested_unit_cost_inr: string;
+            /**
+             * Suggested Units
+             * @default 10
+             */
+            suggested_units: number;
+            /** Tier Name */
+            tier_name: string;
+        };
+        /** CoFounderHistoryTurn */
+        CoFounderHistoryTurn: {
+            /** Intent */
+            intent?: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Stage */
+            stage?: ("S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN") | null;
+            /** Text */
+            text: string;
+        };
+        /** CoFounderLocalOffice */
+        CoFounderLocalOffice: {
+            /** Address */
+            address: string;
+            /** Google Maps Url */
+            google_maps_url: string;
+            /** Name */
+            name: string;
+            /**
+             * Office Type
+             * @enum {string}
+             */
+            office_type: "dic" | "lead_bank" | "csc_meeseva" | "municipal" | "rseti" | "bank_mitra" | "block_office";
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /** Portal Url */
+            portal_url?: string | null;
+            /**
+             * Purpose Match
+             * @default
+             */
+            purpose_match: string;
+            /** Role Label */
+            role_label: string;
         };
         /** CoFounderMoneyApply */
         CoFounderMoneyApply: {
@@ -2098,6 +2368,94 @@ export interface components {
             preview_hash?: string | null;
             /** Warning Text */
             warning_text?: string | null;
+        };
+        /** CoFounderOfficeLocatorProposal */
+        CoFounderOfficeLocatorProposal: {
+            /**
+             * Area Guidance
+             * @default
+             */
+            area_guidance: string;
+            /**
+             * Area Type
+             * @default metro
+             * @enum {string}
+             */
+            area_type: "metro" | "rural_aspirational";
+            /**
+             * Counter Script
+             * @default
+             */
+            counter_script: string;
+            /** District */
+            district: string;
+            /** Documents To Carry */
+            documents_to_carry?: string[];
+            /** Gst Threshold Note */
+            gst_threshold_note: string;
+            /** Locality */
+            locality: string;
+            /** Offices */
+            offices?: components["schemas"]["CoFounderLocalOffice"][];
+            /** Official Portals */
+            official_portals?: components["schemas"]["CoFounderPortalLink"][];
+            /** Pincode */
+            pincode: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "curated_verified" | "india_post_api" | "postal_prefix_fallback";
+            /** State */
+            state: string;
+        };
+        /** CoFounderPlaybookGuide */
+        CoFounderPlaybookGuide: {
+            /** Business Key */
+            business_key: string;
+            /** Business Title */
+            business_title: string;
+            /** Compliance Notes */
+            compliance_notes?: string[];
+            /** Customer Acquisition Steps */
+            customer_acquisition_steps?: string[];
+            /**
+             * Estimated Monthly Profit Inr
+             * @default 0.00
+             */
+            estimated_monthly_profit_inr: string;
+            /** Fee Tiers */
+            fee_tiers?: components["schemas"]["CoFounderFeeTier"][];
+            /**
+             * Marketing Script
+             * @default
+             */
+            marketing_script: string;
+            /** Quick Actions */
+            quick_actions?: string[];
+            verified_profit_plan?: components["schemas"]["CoFounderProfitProposal"] | null;
+        };
+        /** CoFounderPortalLink */
+        CoFounderPortalLink: {
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /** CoFounderPricingSnapshot */
+        CoFounderPricingSnapshot: {
+            /** Daily Profit Inr */
+            daily_profit_inr?: number | string | null;
+            /** Monthly Profit Inr */
+            monthly_profit_inr?: number | string | null;
+            /** Selling Price Per Unit Inr */
+            selling_price_per_unit_inr?: number | string | null;
+            /** Unit Cost Inr */
+            unit_cost_inr?: number | string | null;
+            /** Unit Label */
+            unit_label?: string | null;
+            /** Units Per Day */
+            units_per_day?: number | null;
         };
         /** CoFounderProfitApply */
         CoFounderProfitApply: {
@@ -2224,13 +2582,16 @@ export interface components {
             can_approve: boolean;
             /** Clarify Options */
             clarify_options?: components["schemas"]["CoFounderClarifyOption"][];
+            document_packet?: components["schemas"]["CoFounderDocumentPacketProposal"] | null;
             /**
              * Intent
              * @enum {string}
              */
-            intent: "explore_business" | "plan_profit" | "record_money" | "check_schemes" | "scan_bill" | "clarify" | "cancel";
+            intent: "explore_business" | "plan_profit" | "record_money" | "check_schemes" | "scan_bill" | "business_playbook_guide" | "locate_office" | "generate_document" | "clarify" | "cancel";
             /** Money Drafts */
             money_drafts?: components["schemas"]["CoFounderMoneyDraftProposal"][];
+            office_locator?: components["schemas"]["CoFounderOfficeLocatorProposal"] | null;
+            playbook_guide?: components["schemas"]["CoFounderPlaybookGuide"] | null;
             profit_plan?: components["schemas"]["CoFounderProfitProposal"] | null;
             /** Proposal Id */
             proposal_id: string;
@@ -2263,7 +2624,10 @@ export interface components {
         };
         /** CoFounderTurnRequest */
         CoFounderTurnRequest: {
+            active_business?: components["schemas"]["CoFounderActiveBusinessInput"] | null;
             founder_context?: components["schemas"]["CoFounderContextInput"] | null;
+            /** History */
+            history?: components["schemas"]["CoFounderHistoryTurn"][];
             /**
              * Language Code
              * @default te
@@ -2277,11 +2641,13 @@ export interface components {
         CoFounderTurnResponse: {
             /** Assistant Reply */
             assistant_reply: string;
+            /** Completed Stages */
+            completed_stages?: ("S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN")[];
             /**
              * Intent
              * @enum {string}
              */
-            intent: "explore_business" | "plan_profit" | "record_money" | "check_schemes" | "scan_bill" | "clarify" | "cancel";
+            intent: "explore_business" | "plan_profit" | "record_money" | "check_schemes" | "scan_bill" | "business_playbook_guide" | "locate_office" | "generate_document" | "clarify" | "cancel";
             /** Language Code */
             language_code: string;
             /** Next Suggestions */
@@ -2292,12 +2658,28 @@ export interface components {
              * @default mock
              */
             provider: string;
+            /**
+             * Resolved Area Type
+             * @default metro
+             * @enum {string}
+             */
+            resolved_area_type: "metro" | "rural_aspirational";
+            /** Resolved Pincode */
+            resolved_pincode?: string | null;
+            /** Resolved State */
+            resolved_state?: string | null;
             /** Spoken Reply */
             spoken_reply: string;
             /** Transcript */
             transcript: string;
             /** Turn Id */
             turn_id: string;
+            /**
+             * Workflow Stage
+             * @default S1_IDEA_SETUP
+             * @enum {string}
+             */
+            workflow_stage: "S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN";
         };
         /** CompetitorObservationRequest */
         CompetitorObservationRequest: {
@@ -4588,6 +4970,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoFounderApplyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handle_cofounder_document_pdf_v1_cofounder_document_pdf_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoFounderDocumentPdfRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Attachment filename */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             /** @description Validation Error */

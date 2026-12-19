@@ -85,16 +85,68 @@ export type QaPersonaResetRequest = components["schemas"]["QaPersonaResetRequest
 export type QaPersonaResetResponse = components["schemas"]["QaPersonaResetResponse"];
 export type QaPreflightCheckItem = components["schemas"]["QaPreflightCheckItem"];
 export type QaPreflightResponse = components["schemas"]["QaPreflightResponse"];
-export type CoFounderContextInput = components["schemas"]["CoFounderContextInput"];
+// Co-Founder wire contract. Pydantic Decimal outputs are JSON strings.
+export type AreaType = "metro" | "rural_aspirational";
+export type CoFounderWorkflowStage = "S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN";
+export type CoFounderOfficeType = "dic" | "lead_bank" | "csc_meeseva" | "municipal" | "rseti" | "bank_mitra" | "block_office";
+export type CoFounderContextInput = Omit<components["schemas"]["CoFounderContextInput"], "area_type" | "state"> & { state?: string; area_type?: AreaType | null };
 export type CoFounderSchemeMatch = components["schemas"]["CoFounderSchemeMatch"];
 export type CoFounderBusinessOption = components["schemas"]["CoFounderBusinessOption"];
 export type CoFounderProfitProposal = components["schemas"]["CoFounderProfitProposal"];
 export type CoFounderMoneyDraftProposal = components["schemas"]["CoFounderMoneyDraftProposal"];
-export type CoFounderProposal = components["schemas"]["CoFounderProposal"];
-export type CoFounderTurnRequest = components["schemas"]["CoFounderTurnRequest"];
-export type CoFounderTurnResponse = components["schemas"]["CoFounderTurnResponse"];
 export type CoFounderApplyRequest = components["schemas"]["CoFounderApplyRequest"];
 export type CoFounderApplyResponse = components["schemas"]["CoFounderApplyResponse"];
+export type CoFounderHistoryTurn = { role: "user" | "assistant"; text: string; intent?: string | null; stage?: CoFounderWorkflowStage | null };
+type MoneyInput = string | number;
+export interface CoFounderPricingSnapshot {
+  selling_price_per_unit_inr?: MoneyInput | null; unit_cost_inr?: MoneyInput | null;
+  units_per_day?: number | null; daily_profit_inr?: MoneyInput | null; monthly_profit_inr?: MoneyInput | null; unit_label?: string | null;
+}
+export interface CoFounderActiveBusinessInput {
+  business_key?: string | null; title?: string | null; business_category?: DomainPackConfig["business_category"] | null;
+  startup_budget_inr?: MoneyInput | null; safe_reserve_inr?: MoneyInput | null; total_savings_inr?: MoneyInput | null;
+  pincode?: string | null; state?: string | null; area_type?: AreaType | null; current_stage?: CoFounderWorkflowStage;
+  completed_stages?: CoFounderWorkflowStage[]; pricing_snapshot?: CoFounderPricingSnapshot | null;
+}
+export interface CoFounderPlaybookGuide {
+  business_key: string; business_title: string;
+  fee_tiers: {tier_name: string; price_range_inr: string; suggested_price_inr: string; suggested_unit_cost_inr: string; suggested_units: number; notes: string}[];
+  verified_profit_plan?: CoFounderProfitProposal | null; estimated_monthly_profit_inr: string;
+  customer_acquisition_steps: string[]; marketing_script: string; compliance_notes: string[]; quick_actions: string[];
+}
+export interface CoFounderOfficeLocatorProposal {
+  pincode: string; locality: string; district: string; state: string;
+  source: "curated_verified" | "india_post_api" | "postal_prefix_fallback"; gst_threshold_note: string; area_type: AreaType; area_guidance: string;
+  offices: {office_type: CoFounderOfficeType; role_label: string; name: string; address: string; phone: string; google_maps_url: string; portal_url?: string | null; purpose_match: string}[];
+  documents_to_carry: string[]; counter_script: string; official_portals: {label: string; url: string}[];
+}
+type DocumentKind = "loan_project_note" | "registration_prep_kit";
+export interface CoFounderDocumentPacketProposal {
+  doc_type: DocumentKind; title: string; subtitle: string; business_title: string; business_category: DomainPackConfig["business_category"];
+  pincode?: string | null; state: string; area_type: AreaType; startup_budget_inr: string; safe_reserve_inr: string; selling_price_inr?: string | null;
+  unit_cost_inr?: string | null; units_per_day?: number | null; daily_profit_inr?: string | null; monthly_profit_inr?: string | null;
+  safe_monthly_emi_inr?: string | null; nearest_office_summary: string; checklist_items: string[]; counter_script: string;
+  official_portal_label: string; official_portal_url: string; scam_warning: string; privacy_notice: string;
+}
+export interface CoFounderDocumentPdfRequest {
+  doc_type: DocumentKind; language_code?: components["schemas"]["CoFounderTurnRequest"]["language_code"];
+  business_title: string; business_category?: DomainPackConfig["business_category"]; business_key?: string | null;
+  founder_name?: string; pincode?: string | null; state?: string; area_type?: AreaType | null;
+  startup_budget_inr?: MoneyInput; safe_reserve_inr?: MoneyInput; total_savings_inr?: MoneyInput | null;
+  selling_price_per_unit_inr?: MoneyInput | null; unit_cost_inr?: MoneyInput | null; units_per_day?: number | null;
+  unit_label?: string; scheme_focus?: string | null; counter_script?: string | null;
+}
+export type CoFounderIntent = "explore_business" | "plan_profit" | "record_money" | "check_schemes" | "scan_bill" | "business_playbook_guide" | "locate_office" | "generate_document" | "clarify" | "cancel";
+export type CoFounderProposal = Omit<components["schemas"]["CoFounderProposal"], "intent" | "playbook_guide" | "office_locator" | "document_packet"> & {
+  intent: CoFounderIntent; playbook_guide?: CoFounderPlaybookGuide | null; office_locator?: CoFounderOfficeLocatorProposal | null; document_packet?: CoFounderDocumentPacketProposal | null;
+};
+export type CoFounderTurnRequest = Omit<components["schemas"]["CoFounderTurnRequest"], "founder_context" | "history" | "active_business"> & {
+  founder_context?: CoFounderContextInput | null; history?: CoFounderHistoryTurn[]; active_business?: CoFounderActiveBusinessInput | null;
+};
+export type CoFounderTurnResponse = Omit<components["schemas"]["CoFounderTurnResponse"], "intent" | "proposal" | "workflow_stage" | "completed_stages" | "resolved_pincode" | "resolved_state" | "resolved_area_type"> & {
+  intent: CoFounderIntent; proposal?: CoFounderProposal | null; workflow_stage: CoFounderWorkflowStage; completed_stages: CoFounderWorkflowStage[];
+  resolved_pincode?: string | null; resolved_state?: string | null; resolved_area_type: AreaType;
+};
 
 export interface DomainPackConfig {
   business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
@@ -747,6 +799,28 @@ export const apiClient = {
       signal,
       30_000,
     ),
+  coFounderDocumentPdf: async (body: CoFounderDocumentPdfRequest, token?: string, signal?: AbortSignal): Promise<Blob> => {
+    const request = createRequestSignal(signal, 30_000);
+    try {
+      const response = await fetch(`${API_BASE_URL}/v1/cofounder/document-pdf`, {
+        method: "POST", signal: request.signal, cache: "no-store",
+        headers: {
+          "Content-Type": "application/json", Accept: "application/pdf", "Accept-Language": getActiveAcceptLanguage(),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new ApiError("PDF unavailable", response.status, "PDF_UNAVAILABLE");
+      if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/pdf") {
+        throw new ApiError("Unexpected document response", response.status, "INVALID_PDF");
+      }
+      const pdf = await response.blob();
+      if (pdf.size < 5 || await pdf.slice(0, 5).text() !== "%PDF-") {
+        throw new ApiError("Invalid PDF response", response.status, "INVALID_PDF");
+      }
+      return pdf;
+    } finally { request.cleanup(); }
+  },
   coFounderApply: (body: CoFounderApplyRequest, token?: string, signal?: AbortSignal) =>
     requestJson<CoFounderApplyResponse>(
       "/v1/cofounder/apply",

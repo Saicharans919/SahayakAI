@@ -16,6 +16,7 @@ import type { CapitalFirewallStatusResponse, DomainPackConfig } from "./api/clie
 import {
   loadCoFounderState,
   saveCoFounderState,
+  mergeCoFounderTurnContext,
   type CoFounderSavedState,
 } from "./app/coFounderStore";
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
@@ -95,14 +96,45 @@ function AppShell({
 
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
-  const [coFounderState, setCoFounderState] = useState<CoFounderSavedState>(() =>
-    loadCoFounderState(),
-  );
+  const storageOwner = session.practiceMode
+    ? `@practice:${session.founderId || "guest"}`
+    : session.founderId;
+  const [scopedCoFounder, setScopedCoFounder] = useState<{
+    owner: string | null;
+    state: CoFounderSavedState;
+  }>(() => ({ owner: storageOwner, state: loadCoFounderState(storageOwner) }));
+
+  useEffect(() => {
+    setScopedCoFounder((prev) =>
+      prev.owner === storageOwner
+        ? prev
+        : { owner: storageOwner, state: loadCoFounderState(storageOwner) },
+    );
+  }, [storageOwner]);
+
+  const coFounderState =
+    scopedCoFounder.owner === storageOwner
+      ? scopedCoFounder.state
+      : loadCoFounderState(storageOwner);
+
+  const setCoFounderState: React.Dispatch<React.SetStateAction<CoFounderSavedState>> =
+    useCallback(
+      (updater) => {
+        setScopedCoFounder((prev) => {
+          const base =
+            prev.owner === storageOwner ? prev.state : loadCoFounderState(storageOwner);
+          const next = typeof updater === "function" ? updater(base) : updater;
+          saveCoFounderState(next, storageOwner);
+          return { owner: storageOwner, state: next };
+        });
+      },
+      [storageOwner],
+    );
   const [coFounderTurns, setCoFounderTurns] = useState<CoFounderTurnEntry[]>([]);
 
   useEffect(() => {
-    saveCoFounderState(coFounderState);
-  }, [coFounderState]);
+    if (!moneyModalOpen && voice.state.open) voice.closeDock();
+  }, [moneyModalOpen, voice.state.open, voice.closeDock]);
 
   const [qaOpen, setQaOpen] = useState<boolean>(() => {
     const path = initialPath ?? (typeof window !== "undefined" ? window.location.pathname : "/");
@@ -359,7 +391,7 @@ function AppShell({
       </header>
 
       {/* Responsive 2-Region Civic Workspace (>=1024px: 240px Sidebar + 720px Content Rail) */}
-      <div className="mx-auto min-h-[calc(100dvh-56px)] w-full max-w-[1040px] bg-canvas lg:grid lg:grid-cols-[240px_1fr] lg:gap-6 lg:bg-transparent lg:px-4 lg:py-6">
+      <div className="mx-auto min-h-[calc(100dvh-56px)] w-full max-w-[1040px] bg-canvas lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6 lg:bg-transparent lg:px-4 lg:py-6">
         {/* Desktop Left Sidebar Navigation */}
         <aside
           data-testid="desktop-sidebar-nav"
@@ -386,7 +418,7 @@ function AppShell({
         </aside>
 
         {/* Centered Co-Founder Content Rail */}
-        <main className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-4 px-4 pb-24 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-6 lg:pb-8 lg:pt-6">
+        <main className="mx-auto flex min-w-0 w-full max-w-[720px] flex-1 flex-col gap-4 px-4 pb-24 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-6 lg:pb-8 lg:pt-6">
           <PracticeBanner
             active={session.practiceMode}
             t={t}
@@ -394,7 +426,7 @@ function AppShell({
           />
 
           {/* Missing Indic OS Voice Caption Notice (never read Telugu/Hindi with an English voice!) */}
-          {audioState.notice && (
+          {!moneyModalOpen && audioState.notice && (
             <div
               role="status"
               aria-live="polite"
@@ -413,7 +445,8 @@ function AppShell({
           )}
 
           {/* Spoken Caption Bar with Replay, Slow Replay & Stop Audio (Barge-In) */}
-          {task.state.caption && (
+          {!moneyModalOpen && task.state.caption && task.state.caption !== audioState.notice &&
+            !(activeView === "home" && coFounderTurns.length && [coFounderTurns[coFounderTurns.length - 1]?.turn.assistant_reply, coFounderTurns[coFounderTurns.length - 1]?.turn.spoken_reply, t.home.summaryVoiceMasked].includes(task.state.caption)) && (
             <div
               role="status"
               aria-live="polite"
@@ -451,8 +484,12 @@ function AppShell({
           )}
 
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
-          {activeView === "home" && (
+          {(activeView === "home" || activeView === "business") && !moneyModalOpen && (
             <CoFounderWorkspace
+              key={`${activeView}:${language}`}
+              compactVoiceOnly={activeView === "business"}
+              onAnswerReady={() => { if (activeView === "business") task.resetHome(); }}
+              voiceAllowed={!session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
               t={t}
               language={language}
               silentMode={session.silentMode}
@@ -466,10 +503,12 @@ function AppShell({
               dailyHours={onboarding.dailyHours}
               capitalFirewall={session.capitalFirewall}
               fallbackBusinessLimitInr={onboarding.businessLimitInr}
+              fallbackTotalSavingsInr={onboarding.totalSavingsInr}
               fallbackHouseholdReserveInr={onboarding.householdReserveInr}
               savedState={coFounderState}
               turns={coFounderTurns}
               onTurnsChange={setCoFounderTurns}
+              onResolvedContext={(res) => setCoFounderState((prev) => mergeCoFounderTurnContext(prev, res))}
               onBusinessApproved={(plan) => {
                 setCoFounderState((prev) => ({
                   ...prev,
@@ -500,7 +539,7 @@ function AppShell({
               onMoneyApproved={(entry) => {
                 setCoFounderState((prev) => ({
                   ...prev,
-                  entries: [entry, ...prev.entries].slice(0, 25),
+                  entries: [entry, ...prev.entries.filter((prior) => prior.id !== entry.id)].slice(0, 25),
                 }));
                 if (entry.persistedRemotely && authenticated) {
                   void session.refreshCapitalFirewall();
@@ -557,7 +596,6 @@ function AppShell({
               }}
               onPendingSyncChange={setPendingSyncCount}
               onAskCoFounder={() => task.resetHome()}
-              onOpenVoiceDock={() => voice.openDock()}
               onCaptionUpdate={(cap) => task.setCaption(cap)}
             />
           )}
@@ -802,8 +840,8 @@ function AppShell({
         </div>
       </nav>
 
-      {/* Single Shared Voice Dock */}
-      <VoiceDock
+      {/* The compiler dock is an Entry Sheet tool, never a business assistant. */}
+      {moneyModalOpen && <VoiceDock
         modalOpen={moneyModalOpen}
         onUseKeypad={() => {
           if (!task.state.draft) {
@@ -816,7 +854,7 @@ function AppShell({
           }
           setMoneyModalOpen(true);
         }}
-      />
+      />}
 
       {/* Big-Button Native-Script Language Picker Bottom Sheet */}
       <LanguageSheet
@@ -831,7 +869,7 @@ function AppShell({
       {/* Single Unified Money Safety Confirmation Modal */}
       <MoneySafetyModal
         open={moneyModalOpen}
-        onOpenChange={setMoneyModalOpen}
+        onOpenChange={(open) => { if (!open && voice.state.open) voice.closeDock(); setMoneyModalOpen(open); }}
         initialAmount={lastAmount}
         voiceDockOpen={voice.state.open}
         t={t}
@@ -950,3 +988,4 @@ export function App({ initialSliceFlags, initialPath, initialLanguage }: AppProp
     </SessionProvider>
   );
 }
+

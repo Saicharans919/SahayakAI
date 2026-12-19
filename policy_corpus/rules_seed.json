@@ -337,6 +337,77 @@
       "guardrail_te": "ఇవి DPDP అనుగుణంగా ఉన్న గోప్యతా నియంత్రణలు; చట్టపరమైన సర్టిఫికేషన్ కాదు.",
       "guardrail_hi": "ये DPDP के अनुरूप गोपनीयता नियंत्रण हैं; इन्हें कानूनी प्रमाणपत्र न मानें।",
       "fallback_rule_codes": []
+    },
+    {
+      "rule_code": "DAY_NRLM_SHG_CREDIT",
+      "scheme_name": "DAY-NRLM self-help group bank-linkage enquiry",
+      "authority": "Ministry of Rural Development / State Rural Livelihoods Missions",
+      "document_id": "RBI-DAY-NRLM-2025-26-SHG-Bank-Linkage",
+      "clause": "Women’s SHG bank-linkage enquiry through a block mission and the lending bank; routing is not sanction.",
+      "source_url": "https://rbi.org.in/scripts/BS_ViewMasterCirculars.aspx?Id=12806&Mode=0",
+      "jurisdiction": "IN-RURAL-REFERRAL",
+      "effective_from": "2025-04-01",
+      "effective_to": null,
+      "retrieved_at": "2026-12-19T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": [
+        "all"
+      ],
+      "required_facts": [
+        "area_type"
+      ],
+      "conditions": {
+        "area_type": "rural_aspirational",
+        "referral_only": true,
+        "state_missions": {
+          "Telangana": "SERP Telangana",
+          "Uttar Pradesh": "UPSRLM",
+          "Bihar": "JEEViKA Bihar"
+        }
+      },
+      "guardrail": "A local group, block mission and bank must verify group membership, group records and lending criteria; a PIN alone cannot establish eligibility.",
+      "guardrail_te": "పిన్ కోడ్ ఒక్కటే రుణ అర్హతను నిర్ధారించదు. సంఘ సభ్యత్వం, సంఘ రికార్డులు, రుణ నిబంధనలను సంఘం, మండల కార్యాలయం, బ్యాంకు పరిశీలించాలి.",
+      "guardrail_hi": "सिर्फ़ पिन कोड से ऋण की पात्रता तय नहीं होती। समूह, ब्लॉक कार्यालय और बैंक सदस्यता, समूह के रिकॉर्ड और ऋण की शर्तें जाँचेंगे।",
+      "fallback_rule_codes": [
+        "PMMY_MUDRA"
+      ]
+    },
+    {
+      "rule_code": "RSETI_FREE_TRAINING",
+      "scheme_name": "District RSETI residential training enquiry",
+      "authority": "Ministry of Rural Development / district sponsoring bank",
+      "document_id": "MoRD-RSETI-2.0-FY2025-26-Referral",
+      "clause": "Free district-level residential skills training; confirm admission criteria, course and current batch directly with the institute.",
+      "source_url": "https://ncs.gov.in/ruralSelfEmploymentScheme",
+      "jurisdiction": "IN-RURAL-REFERRAL",
+      "effective_from": "2025-04-01",
+      "effective_to": null,
+      "retrieved_at": "2026-12-19T00:00:00Z",
+      "reviewed_at": null,
+      "reviewer": "QA2_PENDING_PDF_ARCHIVE",
+      "source_sha256": "PENDING_QA2_PDF_HASH",
+      "status": "active",
+      "applicable_categories": [
+        "all"
+      ],
+      "required_facts": [
+        "area_type"
+      ],
+      "conditions": {
+        "area_type": "rural_aspirational",
+        "referral_only": true,
+        "programme_mis_url": "https://www.rsetimis.org/"
+      },
+      "guardrail": "Confirm local intake criteria, course, boarding and dates before travelling. A training enquiry is neither admission nor a loan approval.",
+      "guardrail_te": "వెళ్లే ముందు స్థానిక కేంద్రంలో అర్హత, కోర్సు, వసతి, తేదీలు తెలుసుకోండి. వివరాలు అడగడం వల్ల ప్రవేశం లేదా రుణం ఖాయం కాదు.",
+      "guardrail_hi": "जाने से पहले केंद्र से पात्रता, पाठ्यक्रम, रहने की व्यवस्था और तारीख पूछें। पूछताछ से प्रवेश या ऋण पक्का नहीं होता।",
+      "fallback_rule_codes": [
+        "DAY_NRLM_SHG_CREDIT"
+      ]
     }
   ]
 }
+

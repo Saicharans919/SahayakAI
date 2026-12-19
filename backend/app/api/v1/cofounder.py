@@ -7,7 +7,8 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Header, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile, status
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import desc, select
 
 from app.api.v1.compiler import (
@@ -33,13 +34,17 @@ from app.models.audit import AuditEvent
 from app.models.finance import FinancialScenario, Transaction
 from app.models.founder import FounderContext
 from app.schemas.domain import (
+    CoFounderActiveBusinessInput,
     CoFounderApplyRequest,
     CoFounderApplyResponse,
     CoFounderContextInput,
+    CoFounderDocumentPdfRequest,
+    CoFounderHistoryTurn,
     CoFounderTurnRequest,
     CoFounderTurnResponse,
 )
 from app.services.cofounder.orchestrator import run_cofounder_turn
+from app.services.docs.action_packet_pdf import contains_private_id, generate_action_packet_pdf, safe_pincode
 from app.services.compiler.binding import (
     BoundPreviewPayload,
     compute_preview_hash,
@@ -66,6 +71,7 @@ def _msg(lang: str, te: str, hi: str, en: str) -> str:
 async def _hydrate_context_for_founder(
     founder_id: UUID | None,
     provided: CoFounderContextInput | None,
+    lang: str = "en",
 ) -> tuple[CoFounderContextInput, Decimal]:
     ctx = provided or CoFounderContextInput()
     spent = ZERO
@@ -104,8 +110,12 @@ async def _hydrate_context_for_founder(
                 }
             )
     except Exception:
-        # Keep guest/provided context cleanly if DB is unavailable in dry-run tests
-        return ctx, spent
+        # A caller-selected mock model is not proof that the ledger can be ignored.
+        # Never produce a signed preview using an unverified or zero expense balance.
+        raise HTTPException(status_code=503, detail=_msg(lang,
+            "మీ ఖర్చుల రికార్డు ఇప్పుడు అందుబాటులో లేదు. కాసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.",
+            "अभी खर्चों का रिकॉर्ड नहीं खुल रहा है। थोड़ी देर बाद फिर कोशिश करें।",
+            "The expense ledger is temporarily unavailable. Try again shortly.")) from None
     return ctx, spent
 
 
@@ -123,7 +133,7 @@ async def handle_cofounder_turn(
 ) -> CoFounderTurnResponse:
     t0 = time.perf_counter()
     lang_short = resolve_request_language(payload.language_code, accept_language, default="te")
-    ctx, spent = await _hydrate_context_for_founder(founder_id, payload.founder_context)
+    ctx, spent = await _hydrate_context_for_founder(founder_id, payload.founder_context, lang_short)
     result = await run_cofounder_turn(
         message=payload.message,
         language_code=lang_short,
@@ -131,6 +141,8 @@ async def handle_cofounder_turn(
         founder_id=founder_id,
         founder_context=ctx,
         spent_so_far_inr=spent,
+        history=payload.history[-6:],
+        active_business=payload.active_business,
     )
     record_pipeline_trace(
         stage="cofounder.turn",
@@ -156,6 +168,8 @@ async def handle_cofounder_voice_turn(
     file: UploadFile = File(...),
     language_code: str = Form(default="te"),
     founder_context_json: str | None = Form(default=None),
+    history_json: str | None = Form(default=None),
+    active_business_json: str | None = Form(default=None),
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> CoFounderTurnResponse:
@@ -165,14 +179,15 @@ async def handle_cofounder_voice_turn(
     norm_bcp47 = normalize_bcp47_lang(lang_short)
     raw_bytes = await file.read()
 
-    parsed_ctx: CoFounderContextInput | None = None
-    if founder_context_json and founder_context_json.strip():
-        try:
-            loaded = json.loads(founder_context_json)
-            if isinstance(loaded, dict):
-                parsed_ctx = CoFounderContextInput.model_validate(loaded)
-        except Exception:
-            parsed_ctx = None
+    # Validate before passing any context to the provider; never log raw JSON.
+    try:
+        parsed_ctx = CoFounderContextInput.model_validate_json(founder_context_json) if founder_context_json else None
+        parsed_business = CoFounderActiveBusinessInput.model_validate_json(active_business_json) if active_business_json else None
+        history = TypeAdapter(list[CoFounderHistoryTurn]).validate_json(history_json) if history_json else []
+    except (ValueError, ValidationError):
+        raise HTTPException(status_code=422, detail="Invalid Co-Founder context or history.") from None
+    if len(history) > 12:
+        raise HTTPException(status_code=422, detail="History is too long.")
 
     transcript = ""
     adapter = get_speech_adapter(model_override=models.asr_model)
@@ -195,14 +210,18 @@ async def handle_cofounder_voice_turn(
     if not transcript:
         transcript = raw_bytes.decode("utf-8", errors="ignore").strip() if (file.content_type or "").startswith("text/") else ""
 
-    ctx, spent = await _hydrate_context_for_founder(founder_id, parsed_ctx)
+    if not transcript or len(transcript) > 1000:
+        raise HTTPException(status_code=422, detail="A short, clear utterance is required.")
+    ctx, spent = await _hydrate_context_for_founder(founder_id, parsed_ctx, lang_short)
     result = await run_cofounder_turn(
-        message=transcript or "help",
+        message=transcript,
         language_code=lang_short,
         llm_model=models.llm_model,
         founder_id=founder_id,
         founder_context=ctx,
         spent_so_far_inr=spent,
+        history=history[-6:],
+        active_business=parsed_business,
     )
     record_pipeline_trace(
         stage="cofounder.voice_turn",
@@ -218,6 +237,46 @@ async def handle_cofounder_voice_turn(
 
 
 @router.post(
+    "/document-pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
+                     "headers": {"Content-Disposition": {"schema": {"type": "string"},
+                                                         "description": "Attachment filename"}}}},
+    dependencies=[Depends(rate_limit_dependency("cofounder.document_pdf", max_requests=20))],
+    summary="Download an in-memory, non-persisting preparation sheet",
+)
+async def handle_cofounder_document_pdf(
+    payload: CoFounderDocumentPdfRequest,
+    founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
+) -> Response:
+    pin = safe_pincode(payload.pincode)
+    if payload.pincode and not pin:
+        raise HTTPException(status_code=422, detail="Provide a six-digit postal PIN or omit it.")
+    try:
+        content = await generate_action_packet_pdf(payload)
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"fpdf", "fpdf.enums"}:
+            raise
+        raise HTTPException(status_code=503, detail="PDF generation is unavailable.") from None
+    return Response(content=content, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="sahayak_{payload.doc_type}_{pin or "no_pin"}.pdf"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
+def _contains_private_field(value: object) -> bool:
+    if isinstance(value, str):
+        return contains_private_id(value)
+    if isinstance(value, list):
+        return any(_contains_private_field(v) for v in value)
+    if isinstance(value, dict):
+        return any(_contains_private_field(v) for k, v in value.items()
+                   if k not in {"preview_hash", "expires_at"})
+    return False
+
+
+@router.post(
     "/apply",
     dependencies=[Depends(rate_limit_dependency("cofounder.apply", max_requests=40))],
     response_model=CoFounderApplyResponse,
@@ -229,6 +288,9 @@ async def apply_cofounder_proposal(
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> CoFounderApplyResponse:
     lang = resolve_request_language(payload.language_code, accept_language, default="te")
+    # Reject personal government IDs before any write; do not echo the offending input.
+    if _contains_private_field(payload.model_dump(mode="python")):
+        raise HTTPException(status_code=422, detail="Do not include personal government ID numbers.")
     can_persist = founder_id is not None and not payload.practice_mode
 
     if payload.apply_type == "business_setup":
@@ -498,3 +560,4 @@ async def apply_cofounder_proposal(
                 f"₹{amt} {action_label} saved to My Business ✓.",
             ),
         )
+

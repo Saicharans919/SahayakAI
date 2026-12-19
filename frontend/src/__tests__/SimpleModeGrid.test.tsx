@@ -61,6 +61,9 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
       spoken_reply: "Here are 2 realistic mushroom business options with safe budget splits.",
       next_suggestions: ["Check profit for 15 packs"],
       provider: "mock",
+      workflow_stage: "S1_IDEA_SETUP",
+      completed_stages: [],
+      resolved_area_type: "metro",
       proposal: {
         proposal_id: "prop_1",
         intent: "explore_business",

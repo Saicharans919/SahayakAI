@@ -51,7 +51,7 @@ async def test_phase0_core_endpoints_respond_cleanly(api_client: AsyncClient) ->
     rules_resp = await api_client.get("/v1/policy/rules")
     assert rules_resp.status_code == 200
     rules = rules_resp.json()
-    assert len(rules) == 9
+    assert len(rules) == 11
     assert any(r["rule_code"] == "PMEGP_KVIC_STATUS" and r["status"] == "paused" for r in rules)
 
     eval_resp = await api_client.post(

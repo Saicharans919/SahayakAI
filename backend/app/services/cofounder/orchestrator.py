@@ -5,7 +5,7 @@ Guarantees:
 2. Zero LLM hallucinations on math: ALL profit/cost/cash numbers run through `services/finance/engine.py`.
 3. Zero LLM hallucinations on law: ALL scheme/license guidance runs through `services/policy/evaluator.py`.
 4. Zero silent ₹100.00 fabrication on ambiguous money entries.
-5. Pure target-script output (`te`, `hi`, `en`) with zero raw English enum leaks.
+5. Telugu/Hindi script validation with approved Latin terms, and no raw English enum leaks.
 """
 
 from __future__ import annotations
@@ -27,18 +27,29 @@ from app.core.language import (
     sanitize_tts_text,
 )
 from app.schemas.domain import (
+    AreaType,
+    CoFounderActiveBusinessInput,
     CoFounderBusinessOption,
     CoFounderClarifyOption,
     CoFounderContextInput,
+    CoFounderDocumentPacketProposal,
+    CoFounderHistoryTurn,
     CoFounderIntent,
     CoFounderMoneyDraftProposal,
     CoFounderProfitProposal,
     CoFounderProposal,
     CoFounderSchemeMatch,
     CoFounderTurnResponse,
+    CoFounderWorkflowStage,
+)
+from app.services.cofounder.playbooks import (
+    build_playbook_guide,
+    build_playbook_prompt_context,
+    match_playbook_key,
 )
 from app.services.compiler.binding import BoundPreviewPayload, compute_preview_hash
 from app.services.compiler.pipeline import extract_spoken_drafts, is_cancel_utterance
+from app.services.docs.action_packet_pdf import PMMY_INFO_URL, contains_private_id, note_figures, safe_pincode
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import (
     ZERO,
@@ -53,6 +64,13 @@ from app.services.finance.guard import (
     guard_narrative_against_llm_math,
 )
 from app.services.gateways.factory import get_llm_gateway
+from app.services.location.pincode_router import (
+    CURATED_PINCODES,
+    get_confirmed_pincode_state,
+    get_pincode_metadata,
+    extract_pincode,
+    resolve_pincode_offices,
+)
 from app.services.policy.evaluator import evaluate_policy_rule, get_rules_for_category
 from app.services.policy.loader import load_policy_corpus
 
@@ -63,7 +81,19 @@ _ALLOWED_INTENTS = frozenset(
         "record_money",
         "check_schemes",
         "scan_bill",
+        "business_playbook_guide",
+        "locate_office",
+        "generate_document",
         "clarify",
+    }
+)
+_ALLOWED_STAGES = frozenset(
+    {
+        "S1_IDEA_SETUP",
+        "S2_PRICING_FEES",
+        "S3_GET_CUSTOMERS",
+        "S4_PAPERWORK_OFFICE",
+        "S5_DAILY_RUN",
     }
 )
 _ALLOWED_CATEGORIES = frozenset(
@@ -117,9 +147,30 @@ _COFOUNDER_RESPONSE_SCHEMA: dict[str, Any] = {
                 "record_money",
                 "check_schemes",
                 "scan_bill",
+                "business_playbook_guide",
+                "locate_office",
+                "generate_document",
                 "clarify",
             ],
         },
+        "workflow_stage": {
+            "type": "STRING",
+            "enum": [
+                "S1_IDEA_SETUP",
+                "S2_PRICING_FEES",
+                "S3_GET_CUSTOMERS",
+                "S4_PAPERWORK_OFFICE",
+                "S5_DAILY_RUN",
+            ],
+        },
+        "doc_type": {
+            "type": "STRING",
+            "nullable": True,
+            "enum": ["loan_project_note", "registration_prep_kit"],
+        },
+        "pincode": {"type": "STRING", "nullable": True},
+        "marketing_script": {"type": "STRING", "nullable": True},
+        "customer_acquisition_steps": {"type": "ARRAY", "items": {"type": "STRING"}},
         "assistant_reply": {"type": "STRING"},
         "proposal_title": {"type": "STRING"},
         "proposal_summary": {"type": "STRING"},
@@ -228,7 +279,8 @@ def _safe_decimal(raw: Any, default: Decimal | None = None) -> Decimal | None:
     if not cleaned:
         return default
     try:
-        return quantize_inr(cleaned)
+        amount = quantize_inr(cleaned)
+        return amount if amount.is_finite() else default
     except Exception:
         return default
 
@@ -297,25 +349,88 @@ def _default_suggestions(intent: CoFounderIntent, lang: str) -> list[str]:
                 "Check my schemes & licenses",
             ),
         ]
+    if intent == "business_playbook_guide":
+        return [
+            _pick(
+                lang,
+                "నా ఖచ్చితమైన ధర & లాభం సెట్ చేయండి",
+                "मेरी सही कीमत और मुनाफा तय करें",
+                "Set my exact fee & profit",
+            ),
+            _pick(
+                lang,
+                "నమోదు / లోన్ PDF ప్యాకెట్ తయారు చేయండి",
+                "पंजीकरण / लोन PDF तैयार करें",
+                "Prepare registration / loan PDF",
+            ),
+            _pick(
+                lang,
+                "పిన్ కోడ్ 500081 కు దగ్గరి ఆఫీస్ వెతకండి",
+                "पिन कोड 500081 के पास ऑफिस खोजें",
+                "Find nearest office for PIN 500081",
+            ),
+        ]
+    if intent == "locate_office":
+        return [
+            _pick(
+                lang,
+                "నమోదు / లోన్ PDF ప్యాకెట్ తయారు చేయండి",
+                "पंजीकरण / लोन PDF तैयार करें",
+                "Prepare my printable PDF packet",
+            ),
+            _pick(
+                lang,
+                "ధరలు మరియు కస్టమర్లను పెంచే ప్లాన్ చెప్పండి",
+                "फीस/कीमत और ग्राहक बढ़ाने का तरीका बताएं",
+                "How should I set prices and attract customers?",
+            ),
+            _pick(
+                lang,
+                "ఈ రోజు ₹120 ఖర్చు రాయండి",
+                "आज ₹120 खर्च लिखें",
+                "Record ₹120 expense today",
+            ),
+        ]
+    if intent == "generate_document":
+        return [
+            _pick(
+                lang,
+                "పిన్ కోడ్ 500020 కు దగ్గరి ఆఫీస్ చూపండి",
+                "पिन कोड 500020 का नज़दीकी ऑफिस दिखाएं",
+                "Show nearest office for PIN 500020",
+            ),
+            _pick(
+                lang,
+                "లోన్ ప్రాజెక్ట్ నోట్ PDF తయారు చేయండి",
+                "लोन प्रोजेक्ट नोट PDF बनाएं",
+                "Prepare Loan Project Note PDF",
+            ),
+            _pick(
+                lang,
+                "ధరలు మరియు కస్టమర్లను పెంచే ప్లాన్ చెప్పండి",
+                "ग्राहक बढ़ाने का तरीका बताएं",
+                "Give me customer attraction tips",
+            ),
+        ]
     if intent == "check_schemes":
         return [
             _pick(
                 lang,
-                "నాకు ₹10,000 ఉంది, వంట వ్యాపారం మొదలుపెట్టాలి",
-                "मेरे पास ₹10,000 हैं, खाना बिज़नेस शुरू करना है",
-                "I'm good at cooking — start with ₹10,000",
+                "పిన్ కోడ్ 500081 కు దగ్గరి ఆఫీస్ చూపండి",
+                "पिन कोड 500081 का नज़दीकी ऑफिस दिखाएं",
+                "Find nearest office for PIN 500081",
             ),
             _pick(
                 lang,
-                "15 ప్యాకెట్లు ₹100, ఖర్చు ₹60 — లాభం ఎంత?",
-                "15 पैकेट ₹100, लागत ₹60 — मुनाफा कितना?",
-                "Check profit for 15 packs at ₹100, cost ₹60",
+                "నమోదు / లోన్ PDF ప్యాకెట్ తయారు చేయండి",
+                "पंजीकरण / लोन PDF तैयार करें",
+                "Prepare registration / loan PDF",
             ),
             _pick(
                 lang,
-                "బిల్లు ఫోటో చదవాలి",
-                "मुझे बिल की फोटो पढ़नी है",
-                "Read a supplier bill",
+                "ధరలు మరియు కస్టమర్లను పెంచే ప్లాన్ చెప్పండి",
+                "फीस/कीमत और ग्राहक बढ़ाने का तरीका बताएं",
+                "How should I set prices & attract customers?",
             ),
         ]
     return [
@@ -342,33 +457,17 @@ def _default_suggestions(intent: CoFounderIntent, lang: str) -> list[str]:
 
 def _default_scheme_facts(
     category: str,
-    state: str,
-    annual_turnover_inr: Decimal = Decimal("400000"),
+    state: str | None,
+    annual_turnover_inr: Decimal | None = None,
 ) -> dict[str, Any]:
-    is_vendor = category == "retail_vending"
-    trade_map = {
-        "tailoring": "tailor",
-        "crafts": "basket_maker",
-        "care_repair": "mason",
-    }
-    return {
-        "annual_turnover_inr": str(annual_turnover_inr),
-        "uses_delivery_aggregator": False,
-        "interstate_supply": False,
-        "state": state or "Telangana",
-        "plant_machinery_investment_inr": "50000",
-        "has_physical_commercial_shop": False,
-        "employee_count": 0,
-        "is_urban_street_vendor": is_vendor,
-        "has_vending_certificate_or_lor": False,
-        "trade_category": trade_map.get(category, "other"),
-        "applicant_age_years": 30,
-        "is_loan_defaulter": False,
-        "loan_amount_requested_inr": "50000",
-        "prior_tarun_repaid": False,
-        "consent_purpose": "document_processing",
-        "consent_status": "granted",
-    }
+    # Location/category are routing facts. Do not invent age, turnover, debt,
+    # consent, or a certificate merely to force a positive eligibility outcome.
+    facts: dict[str, Any] = {"business_category": category}
+    if state:
+        facts["state"] = state
+    if annual_turnover_inr is not None:
+        facts["annual_turnover_inr"] = str(annual_turnover_inr)
+    return facts
 
 
 def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
@@ -379,12 +478,18 @@ def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
             "अभी रुकी हुई है — बैंक के ज़रिये PMMY (मुद्रा) देखें।",
             "Currently paused — check active PMMY (MUDRA) via your local bank.",
         )
+    if outcome == "not_applicable":
+        return _pick(lang, "ఈ మార్గం బదులు ఇతర అవకాశాలను తనిఖీ చేయండి.", "दूसरे विकल्पों की शर्तें जाँचें।", "Check other options, not an application for this scheme.")
+    if rule_code == "DAY_NRLM_SHG_CREDIT":
+        return _pick(lang, "స్వయం సహాయక సంఘం లేదా మండల కార్యాలయంలో నిబంధనలు అడగండి.", "स्वयं सहायता समूह या ब्लॉक कार्यालय में शर्तें पूछें।", "Ask the local self-help group or block office about the terms; location alone does not establish eligibility.")
+    if rule_code == "RSETI_FREE_TRAINING":
+        return _pick(lang, "శిక్షణ కేంద్రంలో అర్హత, కోర్సు తేదీలు అడగండి.", "प्रशिक्षण केंद्र से पात्रता और तारीखें पूछें।", "Ask the district training institute about admission, current courses and dates.")
     if rule_code == "FSSAI_REG_2026":
         return _pick(
             lang,
-            "అమ్మకాలు మొదలయ్యే ముందు foscos.fssai.gov.in లో ₹100 నమోదు చేయండి.",
-            "बिक्री शुरू करने से पहले foscos.fssai.gov.in पर ₹100 में पंजीकरण करें।",
-            "Register online at foscos.fssai.gov.in (₹100/yr) before paid food sales.",
+            "మీ ఆహార వ్యాపారానికి ఏ నమోదు, ఎంత ఫీజో ఫోస్కోస్ అధికారిక పోర్టల్‌లో చూసుకోండి.",
+            "अपने खाद्य कारोबार के लिए सही पंजीकरण और शुल्क फ़ॉस्कॉस के सरकारी पोर्टल पर देखें।",
+            "Check the correct registration or licence and its current fee at foscos.fssai.gov.in.",
         )
     if rule_code == "UDYAM_MICRO_2025":
         return _pick(
@@ -410,9 +515,9 @@ def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
     if rule_code == "GST_TRIAGE_CGST":
         return _pick(
             lang,
-            "మీ వార్షిక అమ్మకాలు ₹20 లక్షలు దాటితే CA లేదా CSC ని సంప్రదించండి.",
-            "सालाना बिक्री ₹20 लाख से ऊपर जाने पर CA या CSC से मिलें।",
-            "Track annual turnover; consult a local CA/CSC above the state threshold.",
+            "మీ రాష్ట్రం, వ్యాపారం, అమ్మకాల వివరాలతో పన్ను నిపుణుడిని సంప్రదించండి.",
+            "अपने राज्य, कारोबार और बिक्री का विवरण लेकर कर सलाहकार से पूछें।",
+            "Confirm the threshold and any exceptions for your state, activity and sales with a tax adviser.",
         )
     return _pick(
         lang,
@@ -426,14 +531,19 @@ def _evaluate_verified_schemes(
     *,
     category: str,
     lang: str,
-    state: str = "Telangana",
-    annual_turnover_inr: Decimal = Decimal("400000"),
+    state: str | None = None,
+    annual_turnover_inr: Decimal | None = None,
+    area_type: AreaType | None = None,
     limit: int = 4,
 ) -> list[CoFounderSchemeMatch]:
     corpus = load_policy_corpus()
     eval_date = max(date.today(), date(2026, 4, 1))
     facts = _default_scheme_facts(category, state=state, annual_turnover_inr=annual_turnover_inr)
+    if area_type is not None:
+        facts["area_type"] = area_type
     rules = get_rules_for_category(corpus.rules, category)
+    if area_type != "rural_aspirational":
+        rules = [r for r in rules if r.rule_code not in {"DAY_NRLM_SHG_CREDIT", "RSETI_FREE_TRAINING"}]
     matches: list[CoFounderSchemeMatch] = []
     # Prioritize applicable rules and important guardrails (FSSAI, GST, Udyam, SVANidhi, Vishwakarma)
     priority_order = {
@@ -445,6 +555,10 @@ def _evaluate_verified_schemes(
         "PMMY_MUDRA": 5,
         "PMEGP_KVIC_STATUS": 6,
     }
+    if area_type == "rural_aspirational":
+        # Referral options first. Do not suggest the urban vendor scheme as the next step.
+        priority_order = {"DAY_NRLM_SHG_CREDIT": 0, "RSETI_FREE_TRAINING": 1, "PMMY_MUDRA": 2,
+                          "FSSAI_REG_2026": 3, "PM_SVANIDHI_2020": 4, "GST_TRIAGE_CGST": 5}
     ordered_rules = sorted(rules, key=lambda r: priority_order.get(r.rule_code, 99))
     for rule in ordered_rules:
         if rule.rule_code == "DPDP_ACT_RULES_2025":
@@ -538,16 +652,16 @@ def _build_profit_proposal(
 
 
 def _safe_split_for_budget(
-    total_savings: Decimal, startup_cost: Decimal
+    total_savings: Decimal, *, minimum_reserve: Decimal | None = None,
+    spending_cap: Decimal | None = None,
 ) -> tuple[Decimal, Decimal, Decimal]:
-    """Compute safe 60/40 home-reserve vs business-budget split using Decimal engine."""
-    savings = max(quantize_inr(total_savings), quantize_inr(startup_cost * Decimal("2")))
-    reserve = quantize_inr(savings * Decimal("0.60"))
+    """Protect a 60% reserve without assuming additional savings or spending power."""
+    savings = quantize_inr(total_savings)
+    proposed_reserve = quantize_inr(savings * Decimal("0.60"))
+    reserve = min(savings, quantize_inr(minimum_reserve) if minimum_reserve is not None else proposed_reserve)
     biz_limit = compute_business_limit(total_savings=savings, household_reserve=reserve)
-    if biz_limit < startup_cost and savings >= startup_cost:
-        # Never expose reserve below 50% of savings automatically
-        reserve = quantize_inr(max(savings - startup_cost, savings * Decimal("0.50")))
-        biz_limit = compute_business_limit(total_savings=savings, household_reserve=reserve)
+    if spending_cap is not None:
+        biz_limit = min(biz_limit, quantize_inr(spending_cap))
     return savings, reserve, biz_limit
 
 
@@ -556,15 +670,29 @@ def _verify_business_option(
     raw: dict[str, Any],
     total_savings_hint: Decimal,
     lang: str,
-    state: str,
+    state: str | None,
     idx: int,
-) -> CoFounderBusinessOption:
+    area_type: AreaType | None = None,
+    minimum_reserve: Decimal | None = None,
+    spending_cap: Decimal | None = None,
+    untrusted_text: bool = False,
+) -> CoFounderBusinessOption | None:
     raw_cat = str(raw.get("business_category") or "custom").strip().lower()
     cat = raw_cat if raw_cat in _ALLOWED_CATEGORIES else "custom"
     pack = get_domain_pack(cat)
-    unit_label = str(raw.get("unit_label") or pack.unit_label)[:40]
+    def option_text(key: str, fallback: str, cap: int) -> str:
+        value = raw.get(key)
+        if not isinstance(value, str) or not value.strip():
+            return fallback
+        if untrusted_text and (not _script_clean(value, lang) or _UNCHECKED_OUTCOME.search(value)):
+            return fallback
+        return value.strip()[:cap]
 
-    startup_cost = _safe_decimal(raw.get("startup_cost_inr"), Decimal("3000.00")) or Decimal("3000.00")
+    unit_label = option_text("unit_label", pack.unit_label, 40)
+    startup_cost = _safe_decimal(raw.get("startup_cost_inr"))
+    # Do not approve a generative option with no cost or a negative cost.
+    if startup_cost is None or startup_cost < ZERO:
+        return None
     price = _safe_decimal(raw.get("suggested_price_inr"), Decimal("100.00")) or Decimal("100.00")
     unit_cost = _safe_decimal(raw.get("suggested_unit_cost_inr"), Decimal("55.00")) or Decimal("55.00")
     if price <= ZERO:
@@ -576,7 +704,10 @@ def _verify_business_option(
     except Exception:
         daily_units = 10
 
-    savings, reserve, biz_limit = _safe_split_for_budget(total_savings_hint, startup_cost)
+    savings, reserve, biz_limit = _safe_split_for_budget(
+        total_savings_hint, minimum_reserve=minimum_reserve, spending_cap=spending_cap)
+    if startup_cost > biz_limit:
+        return None
 
     # Verify realistic daily profit range strictly via pure-Python Decimal finance engine
     low_units = max(1, int(round(daily_units * 0.7)))
@@ -605,7 +736,10 @@ def _verify_business_option(
         )
     )
     steps_raw = raw.get("first_three_steps")
-    steps = [str(s).strip() for s in (steps_raw if isinstance(steps_raw, list) else []) if str(s).strip()][:3]
+    steps = [
+        item.strip() for item in (steps_raw if isinstance(steps_raw, list) else [])
+        if isinstance(item, str) and item.strip() and (not untrusted_text or (_script_clean(item, lang) and not _UNCHECKED_OUTCOME.search(item)))
+    ][:3]
     if len(steps) < 3:
         steps = [
             _pick(lang, "మొదటి 5–10 ఆర్డర్లు పక్కింటివారితో పరీక్షించండి.", "पहले 5–10 ऑर्डर पास के ग्राहकों से जाँचें।", "Test first 5–10 orders with neighbours."),
@@ -613,14 +747,14 @@ def _verify_business_option(
             _pick(lang, "రోజువారీ ఖర్చు, అమ్మకం ఇక్కడే రాయండి.", "रोज़ की बिक्री और खर्च यहीं लिखें।", "Log daily sales and expenses right here."),
         ]
 
-    schemes = _evaluate_verified_schemes(category=pack.business_category, lang=lang, state=state, limit=3)
+    schemes = _evaluate_verified_schemes(category=pack.business_category, lang=lang, state=state, area_type=area_type, limit=3)
     return CoFounderBusinessOption(
         option_id=f"opt_{idx + 1}_{uuid4().hex[:6]}",
-        title=str(raw.get("title") or pack.localized_offering(lang))[:120],
+        title=option_text("title", pack.localized_offering(lang), 120),
         business_category=pack.business_category,
         economic_archetype=pack.economic_archetype,
         unit_label=unit_label,
-        why_it_fits=str(raw.get("why_it_fits") or "")[:300],
+        why_it_fits=option_text("why_it_fits", "", 300),
         startup_cost_inr=startup_cost,
         recommended_total_savings_inr=savings,
         recommended_home_reserve_inr=reserve,
@@ -635,19 +769,76 @@ def _verify_business_option(
     )
 
 
-def _extract_budget_hint(text: str, default_savings: Decimal) -> Decimal:
-    # Look for explicit ₹10,000 / 10000 style budgets
-    nums = []
-    for m in _NUMBER_TOKEN_RE.finditer(text):
-        val = _safe_decimal(m.group(1))
-        if val is not None and val >= Decimal("500"):
-            nums.append(val)
-    if nums:
-        return max(nums)
-    return default_savings
+# Accept only amounts explicitly associated with savings/reserve, not every
+# large number in the utterance (which may be a postal PIN, price or turnover).
+_SAVINGS_CUE = r"(?:\b(?:total\s+)?savings\b|\bsaved\b|పొదుపు|మొత్తం\s+పొదుపు|बचत|जमा\s+पूंजी)"
+_MONEY_AMOUNT = r"([0-9]{1,12}(?:,[0-9]{1,3})*(?:\.[0-9]{1,2})?)(?![0-9.,])"
+_SAVINGS_FORWARD = re.compile(_SAVINGS_CUE + r"\s*(?:is|of|are|:|=|ఉన్నది|है)?\s*(?:₹|rs\.?|inr)?\s*" + _MONEY_AMOUNT, re.I)
+_SAVINGS_BACKWARD = re.compile(r"(?<![-\w.,])(?:₹|rs\.?|inr)?\s*" + _MONEY_AMOUNT + r"\s*(?:in\s+)?"+ _SAVINGS_CUE, re.I)
 
 
-def _deterministic_business_options(message: str, lang: str, total_savings: Decimal, state: str) -> tuple[str, str, list[CoFounderBusinessOption]]:
+def _read_entered_savings(text: str) -> Decimal | None:
+    for pattern in (_SAVINGS_FORWARD, _SAVINGS_BACKWARD):
+        hit = pattern.search(text)
+        if hit is not None:
+            return _safe_decimal(hit.group(1))
+    return None
+
+_BUDGET_CUE = (
+    r"(?:\b(?:business|startup|latest|revised|new|updated)?\s*budget\b|\bup\s+to\b"
+    r"|బడ్జెట్|పెట్టుబడి\s+పరిమితి|बजट|खर्च\s+की\s+सीमा)"
+)
+_BUDGET_MONEY = (
+    r"(?P<amount>\d{1,12}(?:,\d{2,3})*(?:\.\d{1,2})?)"
+    r"(?:\s*(?P<thousands>k|thousand|हज़ार|हजार|వేలు))?(?![\w.,])"
+)
+_CURRENCY_MARK = r"(?:₹|\brs\.?|\binr)\s*"
+_BUDGET_PATTERNS = (
+    re.compile(_BUDGET_CUE + r"\s*(?:is|of|to|:|=|है)?\s*(?:" + _CURRENCY_MARK + r")?" + _BUDGET_MONEY, re.I),
+    re.compile(r"(?:\bwith\s+|\b(?:now|latest|revised|updated)\s*[:=]?\s*|^\s*)" + _CURRENCY_MARK + _BUDGET_MONEY, re.I),
+    re.compile(_CURRENCY_MARK + _BUDGET_MONEY + r"\s*" + _BUDGET_CUE, re.I),
+    re.compile(r"^\s*" + _BUDGET_MONEY + r"\s*[.!]?\s*$", re.I),
+)
+_ILLUSTRATIVE_SAVINGS = Decimal("10000")
+_LEGACY_ONBOARDING_AMOUNTS = (Decimal("10000"), Decimal("6000"), Decimal("4000"))
+
+
+def _read_entered_budget(text: str) -> Decimal | None:
+    candidates: list[tuple[int, Decimal]] = []
+    for pattern in _BUDGET_PATTERNS:
+        for hit in pattern.finditer(text):
+            value = _safe_decimal(hit.group("amount"))
+            if value is None:
+                continue
+            if hit.group("thousands"):
+                value = quantize_inr(value * Decimal(1000))
+            # A bare six-digit utterance is a postal PIN, not a budget.
+            if pattern is _BUDGET_PATTERNS[-1] and not hit.group("thousands") and safe_pincode(hit.group("amount")):
+                continue
+            candidates.append((hit.start("amount"), value))
+    return max(candidates, key=lambda x: x[0])[1] if candidates else None
+
+
+def _exploration_budget(
+    *, savings: Decimal | None, reserve: Decimal | None, prior_cap: Decimal | None, entered_cap: Decimal | None,
+) -> tuple[Decimal, Decimal, Decimal, bool]:
+    """Compute an approval-safe plan or a clearly labelled, read-only example."""
+    if savings is None:
+        base_total = entered_cap if entered_cap is not None else _ILLUSTRATIVE_SAVINGS
+        total, household, limit = _safe_split_for_budget(base_total)
+        return total, household, limit, True
+    # A fresh requested cap displaces the last session's target. It still cannot
+    # exceed confirmed savings after the actual protected reserve.
+    cap = entered_cap if entered_cap is not None else prior_cap
+    total, household, limit = _safe_split_for_budget(savings, minimum_reserve=reserve, spending_cap=cap)
+    return total, household, limit, False
+
+
+def _deterministic_business_options(
+    message: str, lang: str, total_savings: Decimal, state: str | None,
+    area_type: AreaType | None = None, *, minimum_reserve: Decimal | None = None,
+    spending_cap: Decimal | None = None,
+) -> tuple[str, str, list[CoFounderBusinessOption]]:
     lower = message.lower()
 
     if any(k in lower or k in message for k in ("mushroom", "మష్రూమ్", "పుట్టగొడుగు", "मशरूम")):
@@ -689,7 +880,7 @@ def _deterministic_business_options(message: str, lang: str, total_savings: Deci
                     "जल्दी खराब नहीं होते, साप्ताहिक बाज़ार और लोकल स्टोर के लिए बढ़िया।",
                     "Longer shelf life reduces wastage compared to fresh packs and fits direct retail orders.",
                 ),
-                "startup_cost_inr": "4500",
+                "startup_cost_inr": "3800",
                 "suggested_price_inr": "150",
                 "suggested_unit_cost_inr": "80",
                 "suggested_daily_units": 6,
@@ -759,6 +950,56 @@ def _deterministic_business_options(message: str, lang: str, total_savings: Deci
                     _pick(lang, "2 రకాల జార్లతో 10 బాటిల్స్ ట్రయల్ బ్యాచ్ చేయండి.", "2 फ्लेवर के 10 जार का छोटा ट्रायल बैच बनाएं।", "Make a 10-jar trial batch of your 2 best recipes."),
                     _pick(lang, "అమ్మకానికి ముందు FSSAI ప్రాథమిక నమోదు పూర్తి చేయండి.", "बिक्री से पहले FSSAI बेसिक पंजीकरण पूरा करें।", "Register for FSSAI Basic (₹100/yr) before selling."),
                     _pick(lang, "స్నేహితులు మరియు స్థానిక స్టోర్లలో ధరను పరీక్షించండి.", "दोस्तों और पास की दुकानों पर सही कीमत जाँचें।", "Test pricing with repeat customers and local shops."),
+                ],
+            },
+        ]
+    elif any(k in lower or k in message for k in ("tuition", "tutor", "teach", "student", "coaching", "ట్యూషన్", "విద్యార్థు", "ट्यूशन", "छात्र")):
+        title = _pick(lang, "గృహ ట్యూషన్ కేంద్రం ఎంపికలు", "होम ट्यूशन सेंटर के विकल्प", "Home Tuition Centre Options")
+        reply = _pick(
+            lang,
+            "ఇంటి నుండే తక్కువ పెట్టుబడితో గృహ ట్యూషన్ కేంద్రం చాలా సురక్షితమైన ఎంపిక. FSSAI అవసరం లేదు; 8–12 విద్యార్థుల చిన్న బ్యాచ్‌లతో మొదలుపెట్టి ఒక్క ట్యాప్‌తో సేవ్ చేయండి.",
+            "घर से कम खर्च में होम ट्यूशन सेंटर बहुत सुरक्षित विकल्प है। इसमें FSSAI की ज़रूरत नहीं है; 8–12 छात्रों के छोटे बैच से शुरुआत करें।",
+            "A Home Tuition Centre is a low-risk, zero-FSSAI home business with strong neighbourhood demand. Pick your starter batch plan and approve to save.",
+        )
+        raw_opts = [
+            {
+                "title": _pick(lang, "గృహ ట్యూషన్ కేంద్రం (తరగతి 1–10)", "होम ट्यूशन सेंटर (कक्षा 1–10)", "Home Tuition Centre"),
+                "business_category": "tuition",
+                "unit_label": "student",
+                "why_it_fits": _pick(
+                    lang,
+                    "వెంటనే ఇంట్లోనే ప్రారంభించవచ్చు; నెలకు ₹500–₹1,800 ఫీజులతో స్థిర ఆదాయం.",
+                    "तुरंत घर से शुरू कर सकते हैं; ₹500–₹1,800/माह फीस से पक्की कमाई।",
+                    "Start right from home with ₹500–₹1,800/month fee tiers and predictable monthly income.",
+                ),
+                "startup_cost_inr": "1500",
+                "suggested_price_inr": "1000",
+                "suggested_unit_cost_inr": "50",
+                "suggested_daily_units": 10,
+                "first_three_steps": [
+                    _pick(lang, "తరగతి వారీ ఫీజులను (₹500–₹1,800/నెల) నిర్ణయించండి.", "कक्षा अनुसार फीस (₹500–₹1,800/माह) तय करें।", "Set clear monthly fee tiers (₹500–₹1,800/month)."),
+                    _pick(lang, "3 రోజుల ఉచిత డెమో క్లాస్‌ను కాలనీ WhatsApp గ్రూపుల్లో ప్రకటించండి.", "3 दिन की मुफ़्त डेमो क्लास कॉलोनी WhatsApp ग्रुप में भेजें।", "Announce a 3-day FREE demo batch on colony WhatsApp groups."),
+                    _pick(lang, "స్నేహితుడిని చేర్పిస్తే ₹100 రెఫరల్ తగ్గింపు ఇవ్వండి.", "दोस्त जोड़ने पर ₹100 रेफ़रल छूट दें।", "Offer a ₹100 referral discount for parents who bring a friend."),
+                ],
+            },
+            {
+                "title": _pick(lang, "గణితం & సైన్స్ స్పెషల్ బ్యాచ్ (తరగతి 6–10)", "गणित और विज्ञान स्पेशल बैच (कक्षा 6–10)", "Maths & Science Special Batch"),
+                "business_category": "tuition",
+                "unit_label": "student",
+                "why_it_fits": _pick(
+                    lang,
+                    "ఎక్కువ ఫీజు (₹1,200–₹1,800/నెల) మరియు పరీక్షల సమయంలో ఎక్కువ డిమాండ్.",
+                    "बेहतर फीस (₹1,200–₹1,800/माह) और परीक्षा में लगातार मांग।",
+                    "Higher fee tier (₹1,200–₹1,800/month) focused on high-demand board subjects.",
+                ),
+                "startup_cost_inr": "2000",
+                "suggested_price_inr": "1400",
+                "suggested_unit_cost_inr": "60",
+                "suggested_daily_units": 8,
+                "first_three_steps": [
+                    _pick(lang, "వారంకోసారి చిన్న టెస్ట్ మరియు తల్లిదండ్రులకు రిపోర్ట్ ప్లాన్ చేయండి.", "हर हफ्ते छोटा टेस्ट और अभिभावक रिपोर्ट दें।", "Run weekly practice tests with simple parent WhatsApp updates."),
+                    _pick(lang, "సమీప పాఠశాలల దగ్గర 50 చిన్న పాంప్లెట్లు ఉంచండి.", "पास के स्कूलों के बाहर 50 छोटे पर्चे रखें।", "Distribute 50 simple A5 flyers near nearby schools and kiranas."),
+                    _pick(lang, "నమ్మకం కోసం ఉచిత ఉద్యమ్ నమోదు (udyamregistration.gov.in) చేసుకోండి.", "भरोसे के लिए मुफ़्त उद्यम पंजीकरण करें।", "Optional: register free on udyamregistration.gov.in for bank credibility."),
                 ],
             },
         ]
@@ -882,16 +1123,15 @@ def _deterministic_business_options(message: str, lang: str, total_savings: Deci
             },
         ]
 
-    options = [
-        _verify_business_option(
-            raw=opt,
-            total_savings_hint=total_savings,
-            lang=lang,
-            state=state,
-            idx=i,
+    options = []
+    for i, opt in enumerate(raw_opts):
+        verified = _verify_business_option(
+            raw=opt, total_savings_hint=total_savings, lang=lang,
+            state=state, area_type=area_type, idx=i,
+            minimum_reserve=minimum_reserve, spending_cap=spending_cap,
         )
-        for i, opt in enumerate(raw_opts)
-    ]
+        if verified is not None:
+            options.append(verified)
     return title, reply, options
 
 
@@ -1013,6 +1253,7 @@ def _build_money_draft_proposals(
     business_limit: Decimal,
     spent_so_far: Decimal,
     lang: str,
+    budget_verified: bool = True,
 ) -> list[CoFounderMoneyDraftProposal]:
     expires_at = datetime.now(UTC) + timedelta(minutes=10)
     out: list[CoFounderMoneyDraftProposal] = []
@@ -1043,7 +1284,13 @@ def _build_money_draft_proposals(
         warn = False
         over_by = ZERO
         warn_text: str | None = None
-        if act == "expense" and business_limit > ZERO:
+        if act == "expense" and not budget_verified:
+            warn = True
+            warn_text = _pick(lang,
+                "మీ వ్యాపారానికి ఎంత డబ్బు అందుబాటులో ఉందో నిర్ధారించలేదు. ఖర్చు నమోదు చేసే ముందు చూసుకోండి.",
+                "कारोबार के लिए उपलब्ध रकम की पुष्टि नहीं है। खर्च दर्ज करने से पहले जाँचें।",
+                "The available business budget is not confirmed. Check it before recording this expense.")
+        elif act == "expense":
             impact = check_capital_reserve_impact(
                 business_limit=business_limit,
                 spent_so_far=spent_so_far,
@@ -1078,6 +1325,369 @@ def _build_money_draft_proposals(
     return out
 
 
+_START_BUSINESS_INTENT_RE = re.compile(
+    r"\b(?:start|open|launch)\s+(?:a\s+|my\s+|own\s+|with\s+)?"
+    r"(?:business|mushroom|tuition|tiffin|food|tailor(?:ing)?|shop|trading)"
+    r"|\bhelp\s+me\s+start\b|వ్యాపారం\s+మొదలు|बिज़?नेस\s+शुरू|कारोबार\s+शुरू", re.I
+)
+_OFFICE_CUE_RE = re.compile(
+    r"\b(nearest\s+office|local\s+office|where\s+to\s+go|office\s+address|dic\b|csc\b|"
+    r"meeseva|mee\s*seva|lead\s+bank|pin\s*code|pincode|branch\s+address|rseti)\b|"
+    r"(పిన్\s*కోడ్|ఆఫీస్|కార్యాలయ|మీ-సేవ|మీసేవ|చిరునామా|ఎక్కడికి\s*వెళ్లాలి)|"
+    r"(पिन\s*कोड|ऑफिस|कार्यालय|पता|कहाँ\s*जाएँ|मी-सेवा)",
+    re.IGNORECASE,
+)
+_DOC_CUE_RE = re.compile(
+    r"\b(pdf|loan\s+note|project\s+note|project\s+report|registration\s+kit|"
+    r"prep\s+sheet|printout|printable|download\s+pdf|action\s+packet|dpr)\b|"
+    r"(పీడీఎఫ్|ప్రాజెక్ట్\s*నోట్|పత్రం\s*డౌన్‌లోడ్)|"
+    r"(पीडीएफ|लोन\s*नोट|प्रोजेक्ट\s*नोट|प्रिंट)",
+    re.IGNORECASE,
+)
+_PLAYBOOK_CUE_RE = re.compile(
+    r"\b(tuition\s+fees?|teaching\s+fees?|lesson\s+fees?|pricing|price\s+my|how\s+much\s+to\s+charge|attract|"
+    r"get\s+students|more\s+students|get\s+customers|more\s+customers|find\s+customers|"
+    r"clients|marketing|whatsapp\s+pitch|pamphlet|flyer|promote|grow\s+my|playbook|"
+    r"set\s+tuition|set\s+prices?)\b|"
+    r"(ఫీజు|ధరలు\s*ఎలా|విద్యార్థు|కస్టమర్|ప్రచార|పాంప్లెట్|మార్కెటింగ్)|"
+    r"(फीस|कीमत\s*कैसे|छात्र|ग्राहक|प्रचार|पर्चे|मार्केटिंग)",
+    re.IGNORECASE,
+)
+_REG_FEE_RE = re.compile(
+    r"\b(?:registration|fssai|application|loan|licen[cs]e)\s+(?:fees?|charges?)\b|"
+    r"(?:నమోదు|లైసెన్స్|రుణ)\s*(?:ఫీజు|రుసుము)|(?:पंजीकरण|लोन|आवेदन|लाइसेंस)\s*(?:की\s*)?(?:फीस|शुल्क)",
+    re.IGNORECASE,
+)
+_LOAN_DOC_RE = re.compile(
+    r"\b(loan|mudra|pmmy|svanidhi|emi|bank|project\s+note|dpr)\b|"
+    r"(రుణ|లోన్|బ్యాంక్|लोन|ऋण|बैंक)",
+    re.IGNORECASE,
+)
+_SCHEME_CUE_RE = re.compile(
+    r"\b(scheme|schemes|license|licence|gst|fssai|udyam|mudra|svanidhi|vishwakarma|loan)\b|"
+    r"(పథక|లైసెన్స్|రుణ|योजना|लाइसेंस|लोन|ऋण)",
+    re.IGNORECASE,
+)
+_STAGE_ORDER: tuple[CoFounderWorkflowStage, ...] = (
+    "S1_IDEA_SETUP",
+    "S2_PRICING_FEES",
+    "S3_GET_CUSTOMERS",
+    "S4_PAPERWORK_OFFICE",
+    "S5_DAILY_RUN",
+)
+
+
+def _merge_completed_stages(
+    existing: list[CoFounderWorkflowStage],
+    additions: list[CoFounderWorkflowStage],
+) -> list[CoFounderWorkflowStage]:
+    seen = set(existing) | set(additions)
+    return [s for s in _STAGE_ORDER if s in seen]
+
+
+def _stage_for_intent(intent: CoFounderIntent, message: str = "") -> CoFounderWorkflowStage:
+    if intent == "explore_business":
+        return "S1_IDEA_SETUP"
+    if intent == "plan_profit":
+        return "S2_PRICING_FEES"
+    if intent == "business_playbook_guide":
+        lower = message.lower()
+        if any(
+            k in lower
+            for k in (
+                "attract",
+                "student",
+                "customer",
+                "marketing",
+                "whatsapp",
+                "విద్యార్థు",
+                "కస్టమర్",
+                "ग्राहक",
+                "छात्र",
+            )
+        ):
+            return "S3_GET_CUSTOMERS"
+        return "S2_PRICING_FEES"
+    if intent in ("check_schemes", "locate_office", "generate_document"):
+        return "S4_PAPERWORK_OFFICE"
+    if intent in ("record_money", "scan_bill"):
+        return "S5_DAILY_RUN"
+    return "S1_IDEA_SETUP"
+
+
+_RAW_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+")
+_ID_SOLICITATION = re.compile(
+    r"(?:aadhaar|aadhar|pan)\s*(?:card\s*)?(?:no\.?|number)|"
+    r"(?:आधार|पैन)\s*(?:कार्ड\s*)?(?:नंबर|संख्या)|"
+    r"(?:ఆధార్|పాన్)\s*(?:కార్డు\s*)?(?:నంబరు|నంబర్|సంఖ్య)", re.I,
+)
+
+
+# Match only standalone Latin runs. Native suffixes (e.g. PDFకి or PDFमें)
+# are fine, but terms adjacent to ASCII letters, digits or '_' are not tokens.
+_ALLOWED_LATIN_TERMS = re.compile(
+    r"(?<![A-Za-z0-9_])(?:PDF|GST|FSSAI|CSC|PIN|EMI|SHG|RSETI|PMMY|Udyam|WhatsApp)(?![A-Za-z0-9_])",
+    re.IGNORECASE | re.ASCII,
+)
+_UNCHECKED_OUTCOME = re.compile(
+    r"\b(?:you\s+(?:are|already)\s+(?:eligible|approved|registered|exempt)|"
+    r"you\s+(?:qualify|are\s+entitled)|(?:loan|grant|benefit|profit|approval)\s+(?:is\s+)?guaranteed|"
+    r"guaranteed\s+(?:loan|grant|benefit|profit|approval)|no\s+(?:gst|licen[cs]e)\s+(?:is\s+)?required|"
+    r"(?:(?:i|we)\s+(?:have\s+)?|(?:i|we)[\x27’]ve\s+)(?:saved|submitted|registered|filed|approved)|(?:has|have|was|were)\s+(?:already\s+)?been\s+(?:saved|submitted|registered|filed|approved)|"
+    r"(?:confirmed|verified)\s+(?:street\s+)?(?:address|opening\s+hours)|"
+    r"(?:office|bank)\s+(?:opens|closes)\s+at)\b"
+    r"|(?:మీరు\s+అర్హులు|ఆమోదం\s+ఖాయం|తప్పకుండా\s+లోన్|నమోదు\s+పూర్తయింది|సేవ్\s+చేశాను|దరఖాస్తు\s+పంపాను)"
+    r"|(?:आप\s+पात्र\s+हैं|पक्की\s+मंज़ूरी|मंज़ूरी\s+मिल\s+गई|आपका\s+लोन\s+पक्का|"
+    r"पंजीकरण\s+हो\s+गया|आवेदन\s+जमा\s+हो\s+गया|सेव\s+कर\s+दिया)"
+    r"|(?:(?:GST|जीएसटी)\s+(?:देना|लेना|पंजीकरण)\s+ज़रूरी\s+नहीं|(?:GST|జీఎస్టీ)\s+అవసరం\s+లేదు)", re.I
+)
+
+_SPEND_DIRECTIVE = re.compile(
+    r"\b(?:buy|purchase|pay|spend|invest|go\s+ahead\s+and\s+order)\b"
+    r"|(?:కొనండి|కొనేయండి|చెల్లించండి|ఖర్చు\s*పెట్టండి|పెట్టుబడి\s*పెట్టండి)"
+    r"|(?:ख़?रीदें|ख़?रीद\s+लीजिए|भुगतान\s+करें|खर्च\s+करें|निवेश\s+करें)", re.I
+)
+
+
+def _script_clean(value: object, lang: str) -> bool:
+    if not isinstance(value, str) or not value.strip() or len(value) > 1000:
+        return False
+    if _RAW_TOKEN.search(value) or contains_private_id(value) or _ID_SOLICITATION.search(value):
+        return False
+    ranges = {"te": (0x0C00, 0x0C7F), "hi": (0x0900, 0x097F)}
+    if lang == "en":
+        letters = [c for c in value if c.isalpha()]
+        return bool(letters) and all(c.isascii() for c in letters)
+    remaining = _ALLOWED_LATIN_TERMS.sub("", value)
+    letters = [c for c in remaining if c.isalpha()]
+    lo, hi = ranges.get(lang, (0, 0))
+    return bool(letters) and all(lo <= ord(c) <= hi for c in letters)
+
+
+def _reply_numeric_evidence(
+    intent: str, proposal: CoFounderProposal | None, fallback: str,
+) -> str:
+    """Numerals in IDs, URLs, raw suggestions and provider prose are not facts."""
+    bits = [fallback]
+    if proposal is None:
+        return fallback
+    if intent == "explore_business":
+        for option in proposal.business_options:
+            bits.extend(str(v) for v in (
+                option.startup_cost_inr, option.recommended_total_savings_inr,
+                option.recommended_home_reserve_inr, option.recommended_business_budget_inr,
+                option.expected_daily_profit_min_inr, option.expected_daily_profit_max_inr,
+                option.suggested_price_inr, option.suggested_unit_cost_inr, option.suggested_daily_units,
+            ))
+    elif intent == "check_schemes":
+        bits.extend(scheme.summary for scheme in proposal.schemes
+                    if scheme.outcome == "applicable" and scheme.matched_tier)
+    elif intent == "generate_document" and proposal.document_packet:
+        packet = proposal.document_packet
+        bits.extend(str(v) for v in (packet.pincode, packet.startup_budget_inr,
+            packet.safe_reserve_inr, packet.daily_profit_inr, packet.monthly_profit_inr,
+            packet.safe_monthly_emi_inr))
+    elif intent == "locate_office" and proposal.office_locator:
+        bits.append(proposal.office_locator.pincode)
+    elif intent not in {"explore_business", "check_schemes", "generate_document", "locate_office"}:
+        bits.append(proposal.model_dump_json())
+    return " ".join(bits)
+
+
+def _decimal_tokens(source: str) -> set[Decimal]:
+    out = set()
+    for n in _NUMBER_TOKEN_RE.findall(source):
+        try:
+            amount = Decimal(n.replace(",", ""))
+        except ArithmeticError:
+            continue
+        if amount.is_finite():
+            out.add(amount)
+    return out
+
+
+def _prefer_llm_reply(
+    llm_data: dict[str, Any] | None, *, lang: str, intent: str, fallback: str,
+    proposal: CoFounderProposal | None,
+) -> str:
+    """llm_data exists only for a successful, non-mock structured model call."""
+    raw = (llm_data or {}).get("assistant_reply")
+    planning_only = intent == "explore_business" and (proposal is None or not proposal.can_approve)
+    if (llm_data and llm_data.get("intent") == intent and _script_clean(raw, lang)
+            and not _UNCHECKED_OUTCOME.search(raw)
+            and not (planning_only and _SPEND_DIRECTIVE.search(raw))):
+        numbers = _decimal_tokens(raw)
+        evidence = _reply_numeric_evidence(intent, proposal, fallback)
+        if numbers <= _decimal_tokens(evidence):
+            result = raw.strip()
+            if planning_only:
+                # Keep the funding caveat even if the model's wording is fluent.
+                return result if result == fallback else f"{result} {fallback}"
+            return result
+    if _script_clean(fallback, lang):
+        return fallback
+    # Some legacy localized labels include Latin-brand names. Use a native
+    # sentence, not a mutilated proper name or a raw technical token.
+    templates = {
+        "explore_business": ("మీకు సరిపోయే వ్యాపార మార్గాలను కింద చూడండి.", "नीचे अपने काम के विकल्प देखें।"),
+        "plan_profit": ("మీరు ఇచ్చిన వివరాలతో లాభ అంచనాను లెక్కించాను.", "आपके दिए आँकड़ों से मुनाफे का अनुमान निकाला है।"),
+        "record_money": ("ఈ వివరాలను తనిఖీ చేయండి. మీరు ఆమోదించే వరకు నమోదు చేయను.", "ये विवरण जाँच लें। आपकी मंज़ूरी तक कुछ दर्ज नहीं होगा।"),
+        "check_schemes": ("కింద ఉన్న పథకాల షరతులను చూడండి. తుది అర్హతను సంబంధిత కార్యాలయం నిర్ధారిస్తుంది.", "नीचे योजनाओं की शर्तें देखें। अंतिम पात्रता संबंधित कार्यालय तय करेगा।"),
+        "business_playbook_guide": ("ధరలు, లాభ అంచనా, కొత్త కస్టమర్లను చేరుకునే పద్ధతులు కింద ఉన్నాయి.", "नीचे कीमतें, मुनाफे का अनुमान और नए ग्राहक जोड़ने के तरीके हैं।"),
+        "locate_office": ("మీ ప్రాంతానికి సంబంధించిన కార్యాలయ వివరాల కోసం కింద చూడండి.", "अपने इलाके के कार्यालय की जानकारी नीचे देखें।"),
+        "generate_document": ("ప్రింట్ తీసుకోడానికి సిద్ధమైన పత్రాన్ని కింద చూడండి.", "छापने के लिए तैयार पत्र नीचे देखें।"),
+        "scan_bill": ("బిల్లును చదవడానికి కింద ఉన్న సూచనలను అనుసరించండి.", "बिल पढ़ने के लिए नीचे दिए निर्देश देखें।"),
+    }
+    te, hi = templates.get(intent, ("మీకు కావలసిన సహాయం గురించి ఇంకొంచెం చెప్పండి.", "बताएँ आपको किस बात में मदद चाहिए।"))
+    return _pick(lang, te, hi, "See the checked details below, or clarify your request.")
+
+
+def _format_history_for_prompt(history: list[CoFounderHistoryTurn]) -> str:
+    if not history:
+        return "None (first turn)."
+    lines: list[str] = []
+    for item in history[-6:]:
+        role = "Founder" if item.role == "user" else "Co-Founder"
+        meta = f" [intent={item.intent}, stage={item.stage}]" if (item.intent or item.stage) else ""
+        lines.append(f"- {role}{meta}: {item.text.strip()[:220]}")
+    return "\n".join(lines)
+
+
+async def _build_document_packet_proposal(
+    *,
+    doc_type: str,
+    business_key: str,
+    business_title: str,
+    business_category: str,
+    startup_budget_inr: Decimal,
+    safe_reserve_inr: Decimal,
+    pincode: str | None,
+    state: str | None,
+    lang: str,
+    area_type: AreaType | None = None,
+    pricing_snapshot_price: Decimal | None = None,
+    pricing_snapshot_cost: Decimal | None = None,
+    pricing_snapshot_units: int | None = None,
+) -> CoFounderDocumentPacketProposal:
+    resolved_type = "loan_project_note" if doc_type == "loan_project_note" else "registration_prep_kit"
+    daily_profit, monthly_profit, sell, unit_cost, units, _over_limit = note_figures(
+        key=business_key, category=business_category, budget=startup_budget_inr, state=state or "",
+        price=pricing_snapshot_price, cost=pricing_snapshot_cost, units=pricing_snapshot_units,
+    )
+    safe_emi = quantize_inr(max(ZERO, monthly_profit) * Decimal("0.30"))
+
+    office_summary = _pick(
+        lang,
+        "మీ 6 అంకెల పిన్ కోడ్ (ఉదా: 500020, 110001, 400001, 504293, 271831, 823001) ఇస్తే ఏ కార్యాలయాన్ని సంప్రదించాలో చెబుతాను. వెళ్లే ముందు చిరునామా నిర్ధారించుకోండి.",
+        "अपना 6 अंकों का पिन कोड (जैसे 500020, 110001, 400001, 504293, 271831, 823001) बताएं तो संबंधित कार्यालय खोज सकते हैं। जाने से पहले पता पक्का करें।",
+        "Share your 6-digit PIN code (e.g., 500020, 110001, 400001, 504293, 271831, 823001) to find an office to contact; confirm its address before travelling.",
+    )
+    counter_script = ""
+    resolved_state = state
+    if pincode:
+        loc = await resolve_pincode_offices(
+            pincode=pincode,
+            business_category=business_category,
+            business_title=business_title,
+            goal="loan" if resolved_type == "loan_project_note" else "registration",
+            language_code=lang, area_type_hint=area_type,
+        )
+        resolved_state = get_confirmed_pincode_state(pincode) or state
+        area_type = loc.area_type if pincode in CURATED_PINCODES else area_type
+        counter_script = loc.counter_script
+        if loc.offices:
+            top = loc.offices[0]
+            phone_part = f" · Tel: {top.phone}" if top.phone else ""
+            office_summary = f"{top.name} — {top.address}{phone_part}"
+    else:
+        counter_script = _pick(
+            lang,
+            f"నమస్కారం, {business_title} కోసం నేను నా ప్రింటెడ్ ప్యాకెట్‌తో వచ్చాను — దయచేసి ముద్ర లోన్ లేదా ఉచిత ఉద్యమ్ నమోదులో సహాయం చేయండి.",
+            f"नमस्ते, मैं {business_title} के प्रिंटेड पैकेट के साथ आया/आई हूँ — कृपया मुद्रा लोन या मुफ़्त उद्यम पंजीकरण में मदद करें।",
+            f"Hello, I have my printed packet for {business_title} — please guide me on Mudra Shishu loan or free Udyam registration.",
+        )
+
+    if resolved_type == "loan_project_note":
+        title = _pick(lang, "బ్యాంక్ / ముద్ర లోన్ ప్రాజెక్ట్ నోట్ PDF", "बैंक / मुद्रा लोन प्रोजेक्ट नोट PDF", "Bank / Mudra Loan Project Note PDF")
+        subtitle = _pick(
+            lang,
+            "లాభం అంచనా, నెలవారీ వాయిదా ఉదాహరణ, సంప్రదించాల్సిన కార్యాలయం. ఇది రుణ ఆమోదం కాదు.",
+            "मुनाफे का अनुमान, मासिक किस्त का उदाहरण और संपर्क कार्यालय। यह ऋण मंज़ूरी नहीं है।",
+            "Printable note with projected profit, an illustrative EMI marker, and an office referral. This is not a loan approval.",
+        )
+        portal_label = _pick(lang, "ముద్ర రుణం: ప్రభుత్వ వివరాలు", "मुद्रा ऋण: सरकारी जानकारी", "Official PMMY / MUDRA information")
+        portal_url = PMMY_INFO_URL
+        scam_warning = _pick(
+            lang,
+            "హెచ్చరిక: ప్రభుత్వ లోన్ దరఖాస్తు కోసం ఎవరికీ ముందస్తు కమీషన్ లేదా ఏజెంట్ ఫీజు చెల్లించకండి.",
+            "चेतावनी: सरकारी लोन आवेदन के लिए किसी को भी एडवांस कमीशन या एजेंट फीस न दें।",
+            "Warning: Never pay upfront commissions or broker fees for Mudra / PM SVANidhi loans.",
+        )
+        checklist = [
+            _pick(lang, "వ్యక్తిగత ప్రభుత్వ ID / eKYC: [ఒరిజినల్ నేరుగా బ్యాంకుకు తీసుకెళ్లండి]", "व्यक्तिगत सरकारी ID / eKYC: [ओरिजिनल साथ ले जाएँ]", "Personal Govt ID / eKYC: [Carry original to Bank — do not enter online]"),
+            _pick(lang, "2 పాస్‌పోర్ట్ ఫోటోలు మరియు చివరి 6 నెలల బ్యాంక్ పాస్‌బుక్", "2 पासपोर्ट फोटो और पिछले 6 महीने की बैंक पासबुक", "2 passport photos & last 6 months bank passbook"),
+            _pick(lang, "ఈ ప్రింటెడ్ లోన్ ప్రాజెక్ట్ నోట్", "यह प्रिंटेड लोन प्रोजेक्ट नोट", "This printed Loan Project Note"),
+        ]
+    else:
+        title = _pick(lang, "నమోదుకు సిద్ధత పత్రం", "पंजीकरण की तैयारी का पत्र", "Registration preparation kit")
+        subtitle = _pick(
+            lang,
+            "CSC / మీ-సేవ ఆపరేటర్ కోసం పూర్తిగా సిద్ధమైన ఫారం వివరాలు & చెక్‌లిస్ట్.",
+            "CSC / मी-सेवा ऑपरेटर के लिए तैयार फ़ॉर्म विवरण और चेकलिस्ट।",
+            "Pre-filled operator prep sheet for CSC / MeeSeva with official .gov.in URLs & checklist.",
+        )
+        if business_category == "food":
+            portal_label = "FoSCoS (official registration and licence portal)"
+            portal_url = "https://foscos.fssai.gov.in"
+        else:
+            portal_label = "udyamregistration.gov.in (Free)"
+            portal_url = "https://udyamregistration.gov.in"
+        scam_warning = _pick(
+            lang,
+            "హెచ్చరిక: ఉద్యమ్ నమోదు 100% ఉచితం — .gov.in కాకుండా ఏ ప్రైవేట్ వెబ్‌సైట్‌కూ డబ్బు చెల్లించవద్దు.",
+            "चेतावनी: उद्यम पंजीकरण 100% मुफ़्त है — .gov.in के अलावा किसी निजी वेबसाइट पर पैसे न दें।",
+            "Warning: Udyam Registration is 100% FREE on udyamregistration.gov.in — avoid paid lookalike sites.",
+        )
+        checklist = [
+            _pick(lang, "వ్యక్తిగత ప్రభుత్వ ID / eKYC: [ఒరిజినల్ నేరుగా CSC కు తీసుకెళ్లండి]", "व्यक्तिगत सरकारी ID / eKYC: [ओरिजिनल साथ ले जाएँ]", "Personal Govt ID / eKYC: [Carry original to CSC — do not enter online]"),
+            _pick(lang, "వ్యాపార పేరు, పని చిరునామా & ప్రారంభ పెట్టుబడి వివరాలు", "व्यापार नाम, कार्य पता और शुरुआती बजट विवरण", "Business name, locality address & startup investment"),
+            *([_pick(lang, "ఆహార పదార్థాల జాబితా, తగిన నమోదు లేదా లైసెన్సు చూడండి.", "खाद्य पदार्थों की सूची रखें और सही लाइसेंस या पंजीकरण की जाँच करें।", "Food only: check the applicable FSSAI registration or licence in FoSCoS.")] if business_category == "food" else []),
+        ]
+
+    privacy_notice = _pick(
+        lang,
+        "గోప్యతా భద్రత: సహాయక్ ఏఐ మీ వ్యక్తిగత ID నంబర్లను ఎక్కడా అడగదు, సేవ్ చేయదు లేదా PDF లో ముద్రించదు.",
+        "गोपनीयता सुरक्षा: हम कभी भी आपके निजी सरकारी ID नंबर नहीं पूछते, सेव करते या PDF में छापते हैं।",
+        "Privacy guarantee: SahayakAI never asks for, stores, or prints personal government ID numbers in DB or PDFs.",
+    )
+
+    return CoFounderDocumentPacketProposal(
+        doc_type=resolved_type,  # type: ignore[arg-type]
+        title=title,
+        subtitle=subtitle,
+        business_title=business_title,
+        business_category=business_category,  # type: ignore[arg-type]
+        pincode=pincode,
+        state=resolved_state or "",
+        area_type=area_type or "metro",
+        startup_budget_inr=startup_budget_inr,
+        safe_reserve_inr=safe_reserve_inr,
+        selling_price_inr=sell,
+        unit_cost_inr=unit_cost,
+        units_per_day=units,
+        daily_profit_inr=daily_profit,
+        monthly_profit_inr=monthly_profit,
+        safe_monthly_emi_inr=safe_emi,
+        nearest_office_summary=office_summary,
+        checklist_items=checklist,
+        counter_script=counter_script,
+        official_portal_label=portal_label,
+        official_portal_url=portal_url,
+        scam_warning=scam_warning,
+        privacy_notice=privacy_notice,
+    )
+
+
 async def run_cofounder_turn(
     *,
     message: str,
@@ -1086,19 +1696,75 @@ async def run_cofounder_turn(
     founder_id: UUID | None = None,
     founder_context: CoFounderContextInput | None = None,
     spent_so_far_inr: Decimal = ZERO,
+    history: list[CoFounderHistoryTurn] | None = None,
+    active_business: CoFounderActiveBusinessInput | None = None,
 ) -> CoFounderTurnResponse:
-    """Execute one fluid AI Co-Founder turn ('AI Proposes, Founder Approves')."""
+    """Execute one fluid 5-stage AI Co-Founder turn ('AI Proposes, Founder Approves')."""
     lang = normalize_short_lang(language_code, default="te")
     norm_bcp47 = normalize_bcp47_lang(lang)
     ctx = founder_context or CoFounderContextInput()
-    active_category = ctx.business_category or "food"
-    total_savings = ctx.total_savings_inr or Decimal("10000.00")
-    business_limit = ctx.business_limit_inr or Decimal("4000.00")
+    turn_history = list(history or [])[-6:]
     clean_msg = message.strip()
     turn_id = f"turn_{uuid4().hex[:10]}"
 
+    active_category = (
+        (active_business.business_category if active_business else None)
+        or ctx.business_category
+        or "food"
+    )
+    active_title = (
+        (active_business.title if active_business else None)
+        or ctx.offering_name
+        or get_domain_pack(active_category).localized_offering(lang)
+    )
+    def preferred(primary: Decimal | None, secondary: Decimal | None) -> Decimal | None:
+        return primary if primary is not None else secondary
+
+    spoken_savings = _read_entered_savings(clean_msg)
+    stored_savings = preferred(active_business.total_savings_inr if active_business else None, ctx.total_savings_inr)
+    reported_savings = preferred(spoken_savings, stored_savings)
+    recorded_cap = preferred(active_business.startup_budget_inr if active_business else None, ctx.business_limit_inr)
+    entered_cap = _read_entered_budget(clean_msg)
+    stated_reserve = preferred(active_business.safe_reserve_inr if active_business else None, ctx.household_reserve_inr)
+    # The bundled web client has no savings-provenance flag and sends these
+    # exact onboarding placeholders. Do not pass them off as actual funds.
+    legacy_defaults = (stored_savings, stated_reserve, recorded_cap) == _LEGACY_ONBOARDING_AMOUNTS
+    exploration_savings, exploration_reserve, exploration_prior_cap = (
+        (spoken_savings, None, None) if legacy_defaults else (reported_savings, stated_reserve, recorded_cap)
+    )
+    stated_cap = min(recorded_cap, entered_cap) if recorded_cap is not None and entered_cap is not None else preferred(recorded_cap, entered_cap)
+    total_savings, safe_reserve, business_limit = _safe_split_for_budget(
+        reported_savings if reported_savings is not None else ZERO,
+        minimum_reserve=stated_reserve, spending_cap=stated_cap,
+    )
+    extracted_pin = extract_pincode(clean_msg)
+    active_pincode = (extracted_pin or safe_pincode(active_business.pincode if active_business else None)
+                      or safe_pincode(ctx.pincode))
+    stated_state = (active_business.state.strip() if active_business and active_business.state else None) or (
+        ctx.state.strip() if "state" in ctx.model_fields_set else None)
+    resolved_state = get_confirmed_pincode_state(active_pincode) or stated_state or None
+    residence_hint = (active_business.area_type if active_business else None) or ctx.area_type
+    route_area = (get_pincode_metadata(active_pincode)[1]
+                  if active_pincode in CURATED_PINCODES else residence_hint)
+    resolved_area: AreaType = route_area or "metro"  # required wire fallback, not a policy fact
+    existing_completed: list[CoFounderWorkflowStage] = list(
+        active_business.completed_stages if active_business else []
+    )
+    current_stage: CoFounderWorkflowStage = (
+        active_business.current_stage if active_business else "S1_IDEA_SETUP"
+    )
+    business_key = (
+        (active_business.business_key if active_business and active_business.business_key else None)
+        or match_playbook_key(title=active_title, category=active_category, message=clean_msg)
+    )
+    if business_key == "home_tuition" and not (active_business and active_business.business_category):
+        active_category = "tuition"
+    elif business_key == "mushroom_farming" and not (active_business and active_business.business_category):
+        active_category = "food"
+
     # 1. P0 Negation safety — NEVER create drafts or commit on cancel/negation phrases!
-    if is_cancel_utterance(clean_msg):
+    if (is_cancel_utterance(clean_msg) or
+            re.search(r"(?:मत\s*लिखो|రాయి\s*వద్దు|\bdon['’]?t\s+save\b)", clean_msg, re.I)):
         reply = _pick(
             lang,
             "సరే, రద్దు చేశాను. ఏ వివరాలు సేవ్ కాలేదు.",
@@ -1107,7 +1773,7 @@ async def run_cofounder_turn(
         )
         return CoFounderTurnResponse(
             turn_id=turn_id,
-            transcript=clean_msg,
+            transcript="" if contains_private_id(clean_msg) else clean_msg,
             language_code=norm_bcp47,
             intent="cancel",
             assistant_reply=reply,
@@ -1115,40 +1781,75 @@ async def run_cofounder_turn(
             proposal=None,
             next_suggestions=_default_suggestions("explore_business", lang),
             provider="safety_guard",
+            workflow_stage=current_stage,
+            completed_stages=existing_completed,
+            resolved_state=resolved_state,
+            resolved_area_type=resolved_area,
+            resolved_pincode=active_pincode,
         )
+
+    if any(contains_private_id(v) for v in [clean_msg, active_title, *(h.text for h in turn_history)]):
+        privacy_reply = _pick(lang, "వ్యక్తిగత గుర్తింపు సంఖ్యలు ఇవ్వకుండా మళ్లీ చెప్పండి.",
+                              "निजी पहचान संख्या हटाकर दोबारा बताएँ।",
+                              "Please remove personal ID numbers and try again.")
+        return CoFounderTurnResponse(turn_id=turn_id, transcript="", language_code=norm_bcp47,
+            intent="clarify", assistant_reply=privacy_reply, spoken_reply=privacy_reply,
+            provider="privacy_guard", workflow_stage=current_stage, completed_stages=existing_completed,
+            resolved_state=resolved_state, resolved_pincode=active_pincode, resolved_area_type=resolved_area)
 
     # 2. Single structured LLM call (Gemini 3.8 Flash -> 3.5 Flash Lite fallback)
     llm_data: dict[str, Any] | None = None
-    used_provider = llm_model
+    used_provider = f"fallback:{llm_model}"
     llm = get_llm_gateway(model_override=llm_model)
     script_rule = native_script_lock_instruction(lang)
+    history_block = _format_history_for_prompt(turn_history)
+    playbook_ctx = build_playbook_prompt_context(business_key)
+    preview_savings, preview_reserve, preview_limit, illustrative = _exploration_budget(
+        savings=exploration_savings, reserve=exploration_reserve, prior_cap=exploration_prior_cap, entered_cap=entered_cap)
+    seen_schemes_recently = any(h.intent == "check_schemes" for h in turn_history)
+    seen_explore_recently = any(h.intent == "explore_business" for h in turn_history)
+
     system_prompt = (
         "You are SahayakAI, a calm, practical, warm AI Co-Founder for Indian micro-entrepreneurs. "
-        "Your USP is 'AI Proposes, Founder Approves': understand the founder's intent and auto-fill "
-        "a crisp structured proposal ready for 1-tap approval.\n"
-        f"Locked language: {norm_bcp47}. {script_rule}\n"
-        f"Known context: category={active_category}, state={ctx.state}, "
-        f"savings=₹{total_savings}, business_budget=₹{business_limit}, daily_hours={ctx.daily_hours}.\n"
-        "Intent rules:\n"
-        "- explore_business: founder shares a skill, hobby, idea, or budget for ANY business "
-        "(mushrooms, cooking/tiffins, tailoring, dairy, kirana, crafts, repairs, etc.). "
-        "Propose 2–3 realistic local options with startup_cost_inr, suggested_price_inr, "
-        "suggested_unit_cost_inr, suggested_daily_units, and 3 concrete steps.\n"
-        "- plan_profit: founder asks about profit, earnings, or margin with unit price/cost/qty. "
-        "Extract profit_inputs accurately. Do NOT invent final profit prose — Python computes it.\n"
-        "- record_money: founder wants to log a sale, expense, advance, udhaar_sale, or owner_draw "
-        "with a clear ₹ amount. NEVER invent ₹100.00 if amount is missing — use intent='clarify'.\n"
-        "- check_schemes: founder asks about government schemes, loans, GST, FSSAI, Udyam, licences.\n"
-        "- scan_bill: founder wants to read/scan a supplier bill, form, or bank letter.\n"
-        "- clarify: message is ambiguous or lacks a required ₹ amount. Ask ONE short question and give 2–3 chips.\n"
-        "Keep assistant_reply warm, plain, and strictly 2–3 short sentences with zero jargon."
+        "Your USP is 'AI Proposes, Founder Approves': traverse our 5-stage workflow cleanly forward, "
+        "backward, or by direct jump without looping or dropping context.\n"
+        f"Locked language: {norm_bcp47}. {script_rule} "
+        "For Telugu or Hindi, retain standalone approved common terms (PDF, GST, FSSAI, CSC, PIN, EMI, SHG, "
+        "RSETI, PMMY, Udyam, WhatsApp) only when surrounded by native-language prose.\n"
+        f"Active Business: title='{active_title}', key={business_key}, category={active_category}, "
+        f"state={resolved_state or 'unknown'}, area_type={route_area or 'unknown'}, pincode={active_pincode or 'unset'}, savings={reported_savings if reported_savings is not None else 'unknown'}, "
+        f"recorded_context_budget=₹{business_limit}, protected_reserve=₹{safe_reserve}, daily_hours={ctx.daily_hours}.\n"
+        f"For idea exploration only: {'illustrative' if illustrative else 'reported-funds'} "
+        f"scenario ₹{preview_savings}, reserve ₹{preview_reserve}, business ceiling ₹{preview_limit}. "
+        "Do not present illustrative figures as the founder's cash or say anything was saved, submitted or approved.\n"
+        f"State Machine: current_stage={current_stage}, completed_stages={existing_completed}.\n"
+        f"Recent conversation (last 6 turns):\n{history_block}\n"
+        f"Grounding benchmarks:\n{playbook_ctx}\n"
+        "STRICT ANTI-REPETITION RULES:\n"
+        "- NEVER repeat a business list or scheme list already shown in history unless explicitly asked.\n"
+        "- When the founder asks a multi-part operational question (e.g. setting tuition fees AND attracting students), "
+        "use intent='business_playbook_guide' (S2_PRICING_FEES / S3_GET_CUSTOMERS) with 3-5 hyper-local customer_acquisition_steps "
+        "and a ready-to-share WhatsApp marketing_script in the locked language.\n"
+        "- When the founder shares a 6-digit Indian PIN code or asks where to go / nearest DIC / CSC / Lead Bank, "
+        "use intent='locate_office' (S4_PAPERWORK_OFFICE) and extract pincode.\n"
+        "- When the founder asks for a PDF, loan project note, registration prep kit, or paperwork printout, "
+        "use intent='generate_document' (S4_PAPERWORK_OFFICE) and set doc_type.\n"
+        "- explore_business (S1): founder shares a new skill/idea/budget to pick a business.\n"
+        "- plan_profit (S2): founder gives unit price, cost, and quantity to compute exact profit (Python computes math).\n"
+        "- check_schemes (S4): founder specifically asks about government schemes/loans/GST/FSSAI/Udyam.\n"
+        "- record_money (S5): founder logs a sale/expense/advance/udhaar_sale/owner_draw with an explicit ₹ amount. NEVER invent ₹100.\n"
+        "- scan_bill (S5): founder wants to read/scan a supplier bill or letter.\n"
+        "- clarify: ONLY if genuinely ambiguous with no actionable stage/topic.\n"
+        f"History flags: schemes_already_shown={seen_schemes_recently}, explore_already_shown={seen_explore_recently}.\n"
+        "Never request or repeat government ID numbers. Do not imply eligibility, approval or a completed save. "
+        "Keep assistant_reply warm, direct, and strictly 2-3 short sentences with zero jargon."
     )
     try:
         llm_res = await llm.generate_structured(
             schema_name="CoFounderTurn",
             system_prompt=system_prompt,
             user_input=clean_msg,
-            prompt_version="cofounder_v1",
+            prompt_version="cofounder_v2_5stage",
             response_schema=_COFOUNDER_RESPONSE_SCHEMA,
         )
         raw_payload = llm_res.structured_payload
@@ -1165,20 +1866,38 @@ async def run_cofounder_turn(
         llm_data = None
         used_provider = f"fallback:{llm_model}"
 
-    # 3. Resolve intent (from live Gemini JSON or deterministic offline/mock analyzer)
+    # Only explicit document requests and an immediate PIN follow-up override a live classification.
     intent: CoFounderIntent
     lower = clean_msg.lower()
-    if llm_data and str(llm_data.get("intent") or "") in _ALLOWED_INTENTS:
-        intent = str(llm_data["intent"])  # type: ignore[assignment]
+    llm_intent = str(llm_data.get("intent") or "") if llm_data else ""
+    last_answer = next((h for h in reversed(turn_history) if h.role == "assistant"), None)
+    pin_after_schemes = bool(extracted_pin and last_answer and last_answer.intent == "check_schemes")
+    if _DOC_CUE_RE.search(clean_msg):
+        intent = "generate_document"
+    elif pin_after_schemes:
+        intent = "locate_office"
+    elif llm_intent in _ALLOWED_INTENTS:
+        intent = llm_intent  # type: ignore[assignment]
+    elif (_START_BUSINESS_INTENT_RE.search(clean_msg)
+          or (entered_cap is not None and last_answer and last_answer.intent == "explore_business"
+              and not _OFFICE_CUE_RE.search(clean_msg))):
+        intent = "explore_business"
+    elif extracted_pin is not None or _OFFICE_CUE_RE.search(clean_msg):
+        intent = "locate_office"
+    elif _PLAYBOOK_CUE_RE.search(clean_msg) and not _REG_FEE_RE.search(clean_msg) and _parse_deterministic_profit_inputs(clean_msg) is None:
+        intent = "business_playbook_guide"
     elif any(k in lower or k in clean_msg for k in ("scan", "bill", "receipt", "photo", "బిల్లు", "ఫోటో", "बिल", "फोटो")):
         intent = "scan_bill"
     elif _parse_deterministic_profit_inputs(clean_msg) is not None:
         intent = "plan_profit"
-    elif any(k in lower or k in clean_msg for k in ("scheme", "license", "licence", "gst", "fssai", "udyam", "mudra", "svanidhi", "vishwakarma", "loan", "పథక", "లైసెన్స్", "రుణ", "योजना", "लाइसेंस", "लोन", "ऋण")):
-        intent = "check_schemes"
+    elif _SCHEME_CUE_RE.search(clean_msg) or _REG_FEE_RE.search(clean_msg):
+        if seen_schemes_recently and active_pincode and any(k in lower for k in ("next", "where", "office", "go", "how", "తర్వాత", "ఆఫీస్", "आगे")):
+            intent = "locate_office"
+        else:
+            intent = "check_schemes"
     elif _extract_flexible_money_drafts(message=clean_msg, founder_id=founder_id, category=active_category, lang=lang):
         intent = "record_money"
-    elif any(k in lower or k in clean_msg for k in ("start", "idea", "business", "good at", "want to", "mushroom", "cook", "tiffin", "tailor", "dairy", "kirana", "shop", "craft", "repair", "tuition", "వ్యాపార", "ఆలోచన", "మొదలు", "మష్రూమ్", "వంట", "కుట్టు", "బిज़नेस", "बिज़नेस", "शुरू", "आइडिया", "मशरूम", "खाना", "सिलाई", "किराना", "हुनर")):
+    elif any(k in lower or k in clean_msg for k in ("start", "idea", "business", "good at", "want to", "mushroom", "cook", "tiffin", "tailor", "dairy", "kirana", "shop", "craft", "repair", "tuition", "వ్యాపార", "ఆలోచన", "మొదలు", "మష్రూమ్", "వంట", "కుట్టు", "ట్యూషన్", "బిज़नेस", "बिज़नेस", "शुरू", "आइडिया", "मशरूम", "खाना", "सिलाई", "किराना", "हुनर", "ट्यूशन")):
         intent = "explore_business"
     else:
         intent = "clarify"
@@ -1192,38 +1911,229 @@ async def run_cofounder_turn(
 
     # 4. Build verified, deterministic-engine-backed Proposal Card
     proposal_id = f"prop_{uuid4().hex[:8]}"
+    resolved_pincode = active_pincode
+    next_stage: CoFounderWorkflowStage = _stage_for_intent(intent, clean_msg)
+    completed_additions: list[CoFounderWorkflowStage] = []
 
     if intent == "explore_business":
-        budget_hint = _extract_budget_hint(clean_msg, total_savings)
         raw_opts = llm_data.get("business_options") if llm_data else None
-        if isinstance(raw_opts, list) and raw_opts:
-            verified_opts = [
-                _verify_business_option(
-                    raw=opt,
-                    total_savings_hint=budget_hint,
-                    lang=lang,
-                    state=ctx.state,
-                    idx=i,
+        default_title = _pick(lang, "మీ వ్యాపార మార్గాలు", "आपके कारोबार के विकल्प", "Your business options")
+        verified_opts = []
+        p_title = default_title
+        if isinstance(raw_opts, list):
+            for i, opt in enumerate(raw_opts[:3]):
+                if not isinstance(opt, dict):
+                    continue
+                verified = _verify_business_option(
+                    raw=opt, total_savings_hint=preview_savings, lang=lang, state=resolved_state,
+                    area_type=route_area, idx=i, minimum_reserve=preview_reserve,
+                    spending_cap=preview_limit, untrusted_text=True,
                 )
-                for i, opt in enumerate(raw_opts[:3])
-                if isinstance(opt, dict)
-            ]
-            p_title = str(llm_data.get("proposal_title") or _pick(lang, "మీ వ్యాపార మార్గాలు", "आपके बिज़नेस के विकल्प", "Recommended Business Options"))
-            reply = str(llm_data.get("assistant_reply") or _pick(lang, "మీ కోసం సురక్షిత బడ్జెట్‌తో వ్యాపార ఎంపికలు సిద్ధం చేశాను.", "मैंने आपके लिए सुरक्षित बजट वाले विकल्प तैयार किए हैं।", "I've prepared safe, realistic options tailored to your idea."))
+                if verified is not None:
+                    verified_opts.append(verified)
+            raw_title = llm_data.get("proposal_title")
+            if verified_opts and _script_clean(raw_title, lang):
+                p_title = raw_title.strip()[:120]
+        if not verified_opts:
+            idea_message = clean_msg
+            if entered_cap is not None and last_answer and last_answer.intent == "explore_business":
+                earlier_idea = next((h.text for h in reversed(turn_history)
+                                     if h.role == "user" and _START_BUSINESS_INTENT_RE.search(h.text)), "")
+                idea_message = f"{clean_msg} {earlier_idea}"
+            p_title, _, verified_opts = _deterministic_business_options(
+                idea_message, lang, preview_savings, resolved_state, route_area,
+                minimum_reserve=preview_reserve, spending_cap=preview_limit,
+            )
+        can_approve = bool(verified_opts)
+        if can_approve:
+            completed_additions.append("S1_IDEA_SETUP")
+        if illustrative:
+            assumption = _pick(lang, "కేవలం లెక్క కోసం ఉదాహరణ", "सिर्फ़ हिसाब का उदाहरण", "Illustrative only")
+            p_title = f"{p_title} ({assumption})"
+            preview_savings_label, preview_reserve_label, preview_limit_label = (
+                f"{v:,.2f}".rstrip("0").rstrip(".") for v in (preview_savings, preview_reserve, preview_limit)
+            )
+            note = _pick(lang,
+                f"ఇది ₹{preview_savings_label} ఉంటే ఎలా పంచుకోవచ్చో చూపించే ఉదాహరణ: ఇంటికి ₹{preview_reserve_label}, వ్యాపారానికి గరిష్ఠంగా ₹{preview_limit_label}. సేవ్ చేసే ముందు మీ నిజమైన పొదుపు చెప్పండి.",
+                f"यह ₹{preview_savings_label} का सिर्फ़ उदाहरण है: घर के लिए ₹{preview_reserve_label}, कारोबार के लिए अधिकतम ₹{preview_limit_label}। सेव करने से पहले अपनी असली बचत बताइए।",
+                f"An example, not confirmed funds: of ₹{preview_savings_label}, keep ₹{preview_reserve_label} for home and plan with up to ₹{preview_limit_label}. Confirm your actual savings before saving a plan.")
+            if entered_cap is not None:
+                note = _pick(lang,
+                    f"మీరు చెప్పిన వ్యాపార పరిమితి ₹{preview_limit_label}. ఉదాహరణకు 60 శాతం ఇంటికి పక్కన పెట్టాలంటే మొత్తం ₹{preview_savings_label} కావాలి; అందులో ₹{preview_reserve_label} ఇంటికి. ఇది మీ నిజమైన పొదుపు కాదు. ప్లాన్ సేవ్ చేసే ముందు మీ పొదుపు చెప్పండి.",
+                    f"आपने कारोबार के लिए ₹{preview_limit_label} की सीमा बताई है। उदाहरण में 60 प्रतिशत घर के लिए अलग रखने पर कुल ₹{preview_savings_label} चाहिए, जिसमें ₹{preview_reserve_label} घर के लिए है। यह आपकी वास्तविक बचत नहीं है। योजना सेव करने से पहले अपनी बचत बताइए।",
+                    f"Your stated business spending cap is ₹{preview_limit_label}. As a 60/40 example, that would require ₹{preview_savings_label} total and leave ₹{preview_reserve_label} for home. This is not confirmed savings. Confirm your actual savings before saving a plan.")
+            for option in verified_opts:
+                option.why_it_fits = f"{assumption}. {option.why_it_fits}".strip()
+            if not verified_opts:
+                note += " " + _pick(lang,
+                    "ఈ పరిమితిలో ఖర్చు చేయకుండా ముందుగా కస్టమర్ల ఆసక్తి చూడండి.",
+                    "इस सीमा में पहले बिना खर्च ग्राहकों की रुचि जाँचें।",
+                    "At this limit, start by testing customer interest without spending.")
+            reply = note
+        elif not verified_opts:
+            reply = _pick(lang,
+                "ఇంటి డబ్బు పక్కన పెట్టాక ఈ వ్యాపారాలకు ప్రస్తుతం బడ్జెట్ సరిపోదు. ముందుగా ఖర్చు లేకుండా కస్టమర్ల ఆసక్తి చూడండి.",
+                "घर का पैसा अलग रखने के बाद इनमें से कोई विकल्प बजट में नहीं है। पहले बिना खर्च ग्राहकों की रुचि जाँचें।",
+                "None of these options fits the amount available after protecting household funds. First test customer interest without spending.")
         else:
-            p_title, reply, verified_opts = _deterministic_business_options(clean_msg, lang, budget_hint, ctx.state)
+            reply = _pick(lang,
+                "పొదుపు నుంచి ఇంటి డబ్బు పక్కన పెట్టాక సరిపోయే వ్యాపారాలు కింద ఉన్నాయి.",
+                "घर का पैसा अलग रखने के बाद बजट में आने वाले विकल्प नीचे हैं।",
+                "These options fit within the amount available after protecting household funds.")
+        proposal = CoFounderProposal(
+            proposal_id=proposal_id, intent="explore_business", title=p_title,
+            summary=reply, can_approve=can_approve, business_options=verified_opts,
+        )
+    elif intent == "business_playbook_guide":
+        raw_steps = (llm_data or {}).get("customer_acquisition_steps")
+        clean_steps = [
+            item.strip() for item in (raw_steps if isinstance(raw_steps, list) else [])
+            if _script_clean(item, lang)
+        ][:5]
+        raw_pitch = (llm_data or {}).get("marketing_script")
+        use_pitch = raw_pitch.strip() if _script_clean(raw_pitch, lang) else None
+        guide = build_playbook_guide(
+            business_key=business_key,
+            business_title=active_title if active_business and active_business.title else None,
+            business_category=active_category,
+            business_limit_inr=business_limit,
+            state=resolved_state or "",
+            language_code=lang,
+            override_steps=clean_steps if len(clean_steps) >= 3 else None,
+            override_pitch=use_pitch,
+        )
+        # Older playbook templates contain a blanket threshold, not a verified
+        # conclusion from actual turnover, activity, state and exemptions.
+        if any("gst" in line.lower() for line in guide.compliance_notes):
+            general_gst = _pick(lang,
+                "మీ వ్యాపారం, రాష్ట్రం, వార్షిక అమ్మకాల ఆధారంగా పన్ను నమోదు అవసరమా అని నిపుణుడిని అడగండి.",
+                "अपने कारोबार, राज्य और सालाना बिक्री के आधार पर कर पंजीकरण की शर्तें पूछें।",
+                "Confirm GST registration requirements for your activity, state and annual sales with a tax adviser.")
+            guide.compliance_notes = [line for line in guide.compliance_notes if "gst" not in line.lower()] + [general_gst]
+        completed_additions.extend(["S2_PRICING_FEES", "S3_GET_CUSTOMERS"])
+        next_stage = "S3_GET_CUSTOMERS"
+        monthly_str = str(int(round(guide.estimated_monthly_profit_inr)))
+        reply = _pick(
+            lang,
+            f"{guide.business_title} కోసం స్థానిక ఫీజు/ధర శ్రేణులు మరియు మొదటి కస్టమర్లను సంపాదించే 4 సులభ అడుగులు సిద్ధం చేశాను. ఈ అంచనా ప్రకారం నెలవారీ నికర లాభం సుమారు ₹{monthly_str}. కింద ఉన్న WhatsApp మెసేజ్‌ను కాపీ చేసి వెంటనే షేర్ చేయండి.",
+            f"{guide.business_title} के लिए स्थानीय फीस/कीमत स्तर और नए ग्राहक जोड़ने के 4 आसान कदम तैयार हैं। अनुमानित मासिक मुनाफा लगभग ₹{monthly_str} है। नीचे दिया WhatsApp संदेश कॉपी कर तुरंत भेजें।",
+            f"Here is your tailored pricing & customer-attraction plan for {guide.business_title}, with an estimated verified monthly profit of ₹{monthly_str}. Copy the ready-to-share WhatsApp pitch below to reach your first buyers today.",
+        )
         proposal = CoFounderProposal(
             proposal_id=proposal_id,
-            intent="explore_business",
-            title=p_title,
+            intent="business_playbook_guide",
+            title=_pick(lang, "ధరల నిర్ణయం & కస్టమర్ ఆకర్షణ ప్లాన్", "कीमत और ग्राहक बढ़ाने की कार्य योजना", "Pricing Tiers & Customer Playbook"),
             summary=_pick(
                 lang,
-                "ఒక మార్గాన్ని ఎంచుకుని 'ఆమోదించి సేవ్ చేయండి' నొక్కండి — మీ ప్లాన్ & ఇంటి పొదుపు రక్షణ ఒకేసారి సేవ్ అవుతాయి.",
-                "एक विकल्प चुनें और 'मंज़ूर व सेव करें' दबाएं — आपका प्लान और घर की बचत सीमा एक साथ सेव होगी।",
-                "Pick one option and tap Approve & Save — your business setup and safe reserve split save in one tap.",
+                "దశాంశ లెక్కలతో నిర్ధారిత లాభ అంచనా + WhatsApp ప్రచార మెసేజ్.",
+                "सटीक गणित से सत्यापित मुनाफा अनुमान और तैयार WhatsApp संदेश।",
+                "Verified Decimal profit projection + local acquisition steps + 1-tap WhatsApp pitch.",
             ),
-            can_approve=True,
-            business_options=verified_opts,
+            can_approve=False,
+            playbook_guide=guide,
+        )
+    elif intent == "locate_office":
+        pin_to_use = active_pincode  # Never route to an invented LLM-supplied PIN.
+        if pin_to_use:
+            resolved_pincode = pin_to_use
+            locator = await resolve_pincode_offices(
+                pincode=pin_to_use,
+                business_category=active_category,
+                business_title=active_title,
+                goal=clean_msg,
+                language_code=lang, area_type_hint=residence_hint,
+            )
+            resolved_state = get_confirmed_pincode_state(pin_to_use) or resolved_state
+            resolved_area = locator.area_type
+            completed_additions.append("S4_PAPERWORK_OFFICE")
+            next_stage = "S4_PAPERWORK_OFFICE"
+            reply = _pick(
+                lang,
+                f"పిన్ కోడ్ {locator.pincode} ({locator.district}, {locator.state}) కోసం సంప్రదించాల్సిన కార్యాలయాలు, మ్యాప్ లింకులు, కాగితాల జాబితా ఇక్కడ ఉన్నాయి. వెళ్లే ముందు చిరునామా నిర్ధారించుకోండి.",
+                f"पिन कोड {locator.pincode} ({locator.district}, {locator.state}) के लिए संपर्क कार्यालय, नक्शे के लिंक और कागज़ों की सूची नीचे हैं। जाने से पहले पता पक्का करें।",
+                f"Here are office referrals for PIN {locator.pincode}, with map searches, a checklist and a counter script. Confirm the address and opening hours before visiting.",
+            )
+            proposal = CoFounderProposal(
+                proposal_id=proposal_id,
+                intent="locate_office",
+                title=_pick(lang, f"సమీప కార్యాలయాలు ({locator.pincode})", f"नज़दीकी कार्यालय ({locator.pincode})", f"Nearest Verified Offices ({locator.pincode})"),
+                summary=locator.gst_threshold_note,
+                can_approve=False,
+                office_locator=locator,
+            )
+        else:
+            next_stage = "S4_PAPERWORK_OFFICE"
+            reply = _pick(
+                lang,
+                "మీ 6 అంకెల పిన్ కోడ్ చెప్పండి లేదా కింది ప్రాంతాల్లో ఒకదాన్ని ఎంచుకోండి — వెంటనే ఖచ్చితమైన జిల్లా ఆఫీస్ చిరునామా మరియు Maps దారి చూపుతాను.",
+                "अपना 6 अंकों का पिन कोड बताएं या नीचे दिए गए विकल्पों में से चुनें — मैं तुरंत सही ऑफिस पता और रास्ता दिखाता हूँ।",
+                "Enter your 6-digit PIN code or tap one of our listed cities or districts below for exact district office addresses and Google Maps directions.",
+            )
+            pin_labels = [
+                (pin, pin + " · " + _pick(lang, te, hi, en)) for pin, te, hi, en in (
+                    ("500020", "హైదరాబాద్", "हैदराबाद", "Hyderabad"),
+                    ("110001", "న్యూఢిల్లీ", "नई दिल्ली", "New Delhi"),
+                    ("400001", "ముంబై", "मुंबई", "Mumbai"),
+                    ("504293", "ఆసిఫాబాద్", "आसिफाबाद", "Asifabad"),
+                    ("271831", "శ్రావస్తి", "श्रावस्ती", "Shravasti"),
+                    ("823001", "గయ", "गया", "Gaya"),
+                )
+            ]
+            proposal = CoFounderProposal(
+                proposal_id=proposal_id,
+                intent="locate_office",
+                title=_pick(lang, "పిన్ కోడ్ ఎంచుకోండి", "पिन कोड चुनें", "Select Your PIN Code"),
+                summary=reply,
+                can_approve=False,
+                clarify_options=[
+                    CoFounderClarifyOption(
+                        label=lbl,
+                        reply_text=_pick(lang, f"పిన్ కోడ్ {pin} కు దగ్గరి ఆఫీస్ చూపండి", f"पिन कोड {pin} के पास ऑफिस दिखाएं", f"Find nearest office for PIN {pin}"),
+                    )
+                    for pin, lbl in pin_labels
+                ],
+            )
+    elif intent == "generate_document":
+        raw_doc = str((llm_data or {}).get("doc_type") or "")
+        if (_LOAN_DOC_RE.search(clean_msg) and not re.search(r"registration|udyam|fssai|నమోదు|पंजीकरण", lower)):
+            doc_type = "loan_project_note"
+        elif raw_doc in ("loan_project_note", "registration_prep_kit"):
+            doc_type = raw_doc
+        else:
+            doc_type = "registration_prep_kit"
+        snap = active_business.pricing_snapshot if active_business else None
+        packet = await _build_document_packet_proposal(
+            doc_type=doc_type,
+            business_key=business_key,
+            business_title=active_title,
+            business_category=active_category,
+            startup_budget_inr=business_limit,
+            safe_reserve_inr=safe_reserve,
+            pincode=active_pincode,
+            state=resolved_state,
+            lang=lang,
+            area_type=route_area,
+            pricing_snapshot_price=snap.selling_price_per_unit_inr if snap else None,
+            pricing_snapshot_cost=snap.unit_cost_inr if snap else None,
+            pricing_snapshot_units=snap.units_per_day if snap else None,
+        )
+        resolved_state = packet.state or None
+        resolved_area = packet.area_type
+        completed_additions.append("S4_PAPERWORK_OFFICE")
+        next_stage = "S4_PAPERWORK_OFFICE"
+        reply = _pick(
+            lang,
+            f"{packet.business_title} కోసం మీ ప్రింటబుల్ '{packet.title}' సిద్ధమైంది. మీ వ్యక్తిగత ID నంబర్లను సేవ్ చేయకుండా సురక్షితంగా రూపొందించాను — డౌన్‌లోడ్ బటన్ నొక్కి ప్రింట్ తీసుకోండి.",
+            f"{packet.business_title} के लिए आपका प्रिंटेबल '{packet.title}' तैयार है। बिना कोई निजी ID नंबर सेव किए सुरक्षित PDF बनाई गई है — डाउनलोड बटन दबाकर प्रिंट लें।",
+            f"Your ready-to-print {packet.title} for {packet.business_title} is ready. No personal ID digits are stored or printed — tap Download Ready-to-Print PDF below.",
+        )
+        proposal = CoFounderProposal(
+            proposal_id=proposal_id,
+            intent="generate_document",
+            title=packet.title,
+            summary=packet.subtitle,
+            can_approve=False,
+            document_packet=packet,
         )
     elif intent == "plan_profit":
         parsed_pi = (llm_data.get("profit_inputs") if llm_data else None) or {}
@@ -1297,17 +2207,17 @@ async def run_cofounder_turn(
                 profit_plan=profit_plan,
             )
     elif intent == "record_money":
-        raw_drafts = llm_data.get("money_drafts") if llm_data else None
-        if not isinstance(raw_drafts, list) or not raw_drafts:
-            raw_drafts = _extract_flexible_money_drafts(
-                message=clean_msg, founder_id=founder_id, category=active_category, lang=lang
-            )
+        # Use only amounts actually extracted from the utterance, never an LLM default.
+        raw_drafts = _extract_flexible_money_drafts(
+            message=clean_msg, founder_id=founder_id, category=active_category, lang=lang
+        )
         money_drafts = _build_money_draft_proposals(
             raw_drafts=raw_drafts,
             founder_id=founder_id,
             business_limit=business_limit,
             spent_so_far=spent_so_far_inr,
             lang=lang,
+            budget_verified=reported_savings is not None,
         )
         if not money_drafts:
             # Zero silent ₹100.00 fabrication!
@@ -1358,14 +2268,14 @@ async def run_cofounder_turn(
             )
     elif intent == "check_schemes":
         scheme_cat = str((llm_data or {}).get("scheme_category") or active_category).strip().lower()
-        if scheme_cat not in _ALLOWED_CATEGORIES:
+        if (scheme_cat not in _ALLOWED_CATEGORIES or (scheme_cat == "food" and active_category != "food")):
             scheme_cat = active_category
-        schemes = _evaluate_verified_schemes(category=scheme_cat, lang=lang, state=ctx.state, limit=5)
-        reply = str((llm_data or {}).get("assistant_reply") or "").strip() or _pick(
+        schemes = _evaluate_verified_schemes(category=scheme_cat, lang=lang, state=resolved_state, area_type=route_area, limit=5)
+        reply = _pick(
             lang,
-            f"{ctx.state} నిబంధనల ప్రకారం మీ వ్యాపారానికి వర్తించే ముఖ్యమైన ప్రభుత్వ పథకాలు, లైసెన్స్‌లు ఇక్కడ ఉన్నాయి.",
-            f"{ctx.state} के नियमों के अनुसार आपके काम से जुड़ी मुख्य सरकारी योजनाएं और लाइसेंस नीचे दिए गए हैं।",
-            f"Here are the verified schemes and licenses checked against {ctx.state} rules for your business.",
+            "మీ వ్యాపారానికి సంబంధించిన పథకాలు, నమోదుల వివరాలు ఇవి. మీ పరిస్థితికి ఏది వర్తిస్తుందో కింద చూడండి.",
+            "आपके कारोबार से जुड़ी योजनाएँ और पंजीकरण नीचे हैं। देखें कि किनके लिए और जानकारी चाहिए।",
+            "Here are the schemes and registrations to check for this activity. Missing facts mean eligibility is not confirmed.",
         )
         proposal = CoFounderProposal(
             proposal_id=proposal_id,
@@ -1401,7 +2311,7 @@ async def run_cofounder_turn(
             bill_scan_hint=reply,
         )
     else:
-        reply = str((llm_data or {}).get("assistant_reply") or "").strip() or _pick(
+        reply = _pick(
             lang,
             "మీ వ్యాపార ఆలోచన, బడ్జెట్ లేదా ఈ రోజు ఖర్చు/అమ్మకం గురించి చెప్పండి — నేను అన్నీ సిద్ధం చేస్తాను.",
             "अपना बिज़नेस आइडिया, बजट या आज का खर्च/बिक्री बताएं — मैं सब तैयार कर दूँगा।",
@@ -1439,7 +2349,20 @@ async def run_cofounder_turn(
             clarify_options=clarify_opts,
         )
 
+    reply = _prefer_llm_reply(llm_data, lang=lang, intent=intent, fallback=reply, proposal=proposal)
+    if proposal and proposal.intent == "clarify":
+        proposal.summary = reply
+    next_suggestions = [item for item in next_suggestions if _script_clean(item, lang)]
+    if not next_suggestions:
+        next_suggestions = [_pick(lang, "తర్వాత ఏం చేయాలి?", "अगला कदम क्या है?", "What should I do next?")]
     spoken = sanitize_tts_text(reply, norm_bcp47)
+    if intent == "plan_profit":
+        completed_additions.append("S2_PRICING_FEES")
+    elif intent == "record_money":
+        completed_additions.append("S5_DAILY_RUN")
+    elif intent == "check_schemes":
+        completed_additions.append("S4_PAPERWORK_OFFICE")
+    final_completed = _merge_completed_stages(existing_completed, completed_additions)
     return CoFounderTurnResponse(
         turn_id=turn_id,
         transcript=clean_msg,
@@ -1450,4 +2373,10 @@ async def run_cofounder_turn(
         proposal=proposal,
         next_suggestions=next_suggestions,
         provider=used_provider,
+        workflow_stage=next_stage,
+        completed_stages=final_completed,
+        resolved_state=resolved_state,
+        resolved_pincode=resolved_pincode,
+        resolved_area_type=resolved_area,
     )
+

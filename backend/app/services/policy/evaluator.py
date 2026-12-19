@@ -52,6 +52,53 @@ _GST_20L_OPT_OUT_STATES = frozenset(
 )
 
 
+# Display labels are separate from the machine-readable field keys.
+_MISSING_FACT_LABELS: dict[str, tuple[str, str, str]] = {
+    "annual_turnover_inr": ('total sales in a year', 'ఏడాదిలో మొత్తం అమ్మకాలు', 'साल भर की कुल बिक्री'),
+    "kind_of_business": ('type of food business', 'మీ ఆహార వ్యాపారం ఏ రకమో', 'खाने के कारोबार का प्रकार'),
+    "daily_meal_capacity": ('how many meals you can prepare per day', 'రోజుకు ఎన్ని భోజనాలు తయారు చేయగలరో', 'एक दिन में कितने लोगों का खाना बना सकते हैं'),
+    "sales_channel": ('where or how you sell', 'ఎక్కడ లేదా ఎలా అమ్ముతారో', 'कहाँ या कैसे बेचते हैं'),
+    "trade_category": ('what kind of work you do', 'మీరు చేసే పని ఏదో', 'आप किस तरह का काम करते हैं'),
+    "applicant_age_years": ("the applicant's age", 'దరఖాస్తు చేసేవారి వయసు', 'आवेदन करने वाले की उम्र'),
+    "is_urban_street_vendor": ('whether you sell on the street in a town or city', 'పట్టణంలో వీధిలో అమ్ముతారో లేదో', 'क्या आप शहर या कस्बे में सड़क पर सामान बेचते हैं'),
+    "has_vending_certificate_or_lor": ('whether you have a street vending certificate or a recommendation letter', 'వీధి వ్యాపార ధ్రువపత్రం లేదా సిఫార్సు లేఖ ఉందో లేదో', 'क्या आपके पास सड़क पर सामान बेचने का प्रमाणपत्र या सिफ़ारिश पत्र है'),
+    "has_physical_commercial_shop": ('whether you have a shop or a separate place for your business', 'వ్యాపారం కోసం దుకాణం లేదా ప్రత్యేక స్థలం ఉందో లేదో', 'क्या आपके पास दुकान या काम की अलग जगह है'),
+    "employee_count": ('number of employees', 'ఉద్యోగుల సంఖ్య', 'कर्मचारियों की संख्या'),
+    "plant_machinery_investment_inr": ('how much you invested in machinery and equipment', 'వ్యాపార యంత్రాలు, పరికరాలపై ఎంత పెట్టుబడి పెట్టారో', 'मशीनों और उपकरणों में कितना पैसा लगाया है'),
+    "uses_delivery_aggregator": ('whether you take orders through a delivery app', 'డెలివరీ యాప్ ద్వారా ఆర్డర్లు తీసుకుంటారో లేదో', 'क्या आप डिलीवरी ऐप से ऑर्डर लेते हैं'),
+    "interstate_supply": ('whether you sell goods or provide services to another state', 'వేరే రాష్ట్రానికి సరుకులు అమ్ముతారో లేదా సేవలు అందిస్తారో', 'क्या आप दूसरे राज्य में सामान बेचते हैं या सेवाएँ देते हैं'),
+    "loan_amount_requested_inr": ('how much you want to borrow', 'ఎంత రుణం కావాలో', 'कितना ऋण चाहिए'),
+    "is_loan_defaulter": ('whether a previous loan went into default', 'గతంలో తీసుకున్న రుణం చెల్లించకపోవడంతో డిఫాల్ట్\u200cగా నమోదైందో లేదో', 'क्या किसी पुराने ऋण का भुगतान न होने से उसे डिफ़ॉल्ट माना गया'),
+    "prior_tarun_repaid": ('whether you fully repaid a previous Tarun loan', 'గతంలో తీసుకున్న తరుణ్ రుణం పూర్తిగా చెల్లించారో లేదో', 'क्या आपने पिछला तरुण ऋण पूरा चुका दिया'),
+    "project_cost_inr": ('total project cost', 'ప్రాజెక్టుకు అయ్యే మొత్తం ఖర్చు', 'परियोजना की कुल लागत'),
+    "consent_purpose": ('what the permission is for', 'దేనికి అనుమతి అడిగారో', 'अनुमति किस काम के लिए है'),
+    "consent_status": ('whether you gave or withdrew permission', 'అనుమతి ఇచ్చారో లేదా వెనక్కి తీసుకున్నారో', 'क्या आपने अनुमति दी या वापस ले ली'),
+    "area_type": ('whether your business is in an urban or rural area', 'మీ వ్యాపారం పట్టణ ప్రాంతంలో ఉందా, గ్రామీణ ప్రాంతంలో ఉందా', 'आपका काम शहरी इलाके में है या ग्रामीण इलाके में'),
+    "state": ('the state where your business operates', 'మీ వ్యాపారం ఉన్న రాష్ట్రం', 'आपका काम किस राज्य में है'),
+    "business_category": ('type of business', 'మీ వ్యాపారం ఏ రకమో', 'कारोबार का प्रकार'),
+}
+
+_GENERIC_MISSING_FACT = (
+    "another detail about your business or application",
+    "మీ వ్యాపారం లేదా దరఖాస్తుకు సంబంధించిన మరో విషయం",
+    "आपके कारोबार या आवेदन की एक और जानकारी",
+)
+
+
+def _missing_fact_reasons(keys: list[str]) -> dict[str, str]:
+    # Unknown keys share one fallback label; never echo field names or values.
+    labels = [_MISSING_FACT_LABELS.get(key, _GENERIC_MISSING_FACT) for key in keys]
+    en, te, hi = (
+        "; ".join(dict.fromkeys(label[index] for label in labels))
+        for index in range(3)
+    )
+    return {
+        "reason_en": f"To finish this check, please confirm: {en}.",
+        "reason_te": f"ఈ తనిఖీ పూర్తి చేయడానికి ఈ వివరాలు చెప్పండి: {te}.",
+        "reason_hi": f"यह जाँच पूरी करने के लिए ये जानकारी दें: {hi}।",
+    }
+
+
 def get_rules_for_category(
     rules: list[AuditableRuleSeed],
     business_category: str | None,
@@ -97,6 +144,7 @@ def evaluate_policy_rule(
     if (
         "all" not in rule.applicable_categories
         and category not in rule.applicable_categories
+        and not (rule.rule_code == "PM_SVANIDHI_2020" and str(facts.get("area_type") or "").strip().lower() == "rural_aspirational")
     ):
         return PolicyEvaluationResult(
             **base_meta,
@@ -151,6 +199,55 @@ def evaluate_policy_rule(
             ),
         )
 
+    # Area routing chooses a conversation to have, not a legal eligibility decision.
+    # Apply this before testing for unrelated urban documents. Preserve the old path
+    # when no area is supplied; status and effective dates already took precedence.
+    area = str(facts.get("area_type") or "").strip().lower()
+    if rule.rule_code == "PM_SVANIDHI_2020" and area == "rural_aspirational":
+        return PolicyEvaluationResult(
+            **{**base_meta, "fallback_rule_codes": ["DAY_NRLM_SHG_CREDIT", "PMMY_MUDRA"]},
+            outcome="not_applicable",
+            reason_en="For this rural enquiry, ask the block mission about self-help group bank linkage or ask a bank about Mudra. If your vending site is urban or peri-urban, verify its coverage with the local body.",
+            reason_te="ఈ ప్రాంతంలో స్వయం సహాయక సంఘ రుణం గురించి మండల కార్యాలయంలో, ముద్ర రుణం గురించి బ్యాంకులో అడగండి. మీరు అమ్మే చోటు పట్టణంలో లేదా పట్టణానికి దగ్గరగా ఉంటే స్థానిక సంస్థ వద్ద స్వనిధి వర్తిస్తుందో తెలుసుకోండి.",
+            reason_hi="इस क्षेत्र में समूह ऋण के लिए ब्लॉक कार्यालय या मुद्रा ऋण के लिए बैंक से पूछें। अगर बिक्री की जगह शहर में या उसके पास है तो स्थानीय निकाय से स्वनिधि का क्षेत्र जाँचें।",
+        )
+
+    if rule.rule_code in {"DAY_NRLM_SHG_CREDIT", "RSETI_FREE_TRAINING"}:
+        if area not in {"metro", "rural_aspirational"}:
+            return PolicyEvaluationResult(
+                **base_meta, outcome="missing_facts", missing_facts=["area_type"],
+                **_missing_fact_reasons(["area_type"]),
+            )
+        if area == "metro":
+            return PolicyEvaluationResult(
+                **base_meta, outcome="not_applicable",
+                reason_en="This referral is for a rural enquiry. If the business operates in a village, confirm the operating area.",
+                reason_te="ఇది గ్రామీణ ప్రాంతానికి సంబంధించిన సమాచారం. వ్యాపారం గ్రామంలో ఉంటే ఆ ప్రాంతాన్ని నిర్ధారించండి.",
+                reason_hi="यह जानकारी ग्रामीण इलाके के लिए है। काम गाँव में है तो उस इलाके की पुष्टि करें।",
+            )
+        if rule.rule_code == "DAY_NRLM_SHG_CREDIT":
+            missions = {
+                "telangana": ("SERP Telangana", "తెలంగాణ సెర్ప్", "तेलंगाना सर्प"),
+                "uttar pradesh": ("UPSRLM", "ఉత్తరప్రదేశ్ గ్రామీణ జీవనోపాధి మిషన్", "उत्तर प्रदेश राज्य ग्रामीण आजीविका मिशन"),
+                "bihar": ("JEEViKA Bihar", "బిహార్ జీవిక", "बिहार जीविका"),
+            }
+            en, te, hi = missions.get(
+                str(facts.get("state") or "").strip().lower(),
+                ("the state rural livelihoods mission", "రాష్ట్ర గ్రామీణ జీవనోపాధి మిషన్", "राज्य ग्रामीण आजीविका मिशन"),
+            )
+            return PolicyEvaluationResult(
+                **base_meta, outcome="applicable",
+                reason_en=f"Ask {en} at the block office about joining a women's self-help group and bank linkage. The group and bank must check the application; credit is not assured.",
+                reason_te=f"{te} స్థానిక కార్యాలయంలో మహిళా స్వయం సహాయక సంఘంలో చేరడం, బ్యాంకు రుణం గురించి అడగండి. సంఘం, బ్యాంకు పరిశీలించిన తర్వాతే నిర్ణయం తీసుకుంటాయి.",
+                reason_hi=f"{hi} के ब्लॉक कार्यालय से महिला स्वयं सहायता समूह और बैंक ऋण की प्रक्रिया पूछें। अंतिम फैसला समूह और बैंक की जाँच पर है।",
+            )
+        return PolicyEvaluationResult(
+            **base_meta, outcome="applicable",
+            reason_en="Ask the district bank-sponsored RSETI about free residential training. Confirm course, intake criteria, dates and a place before travel; training does not guarantee credit.",
+            reason_te="జిల్లాలో బ్యాంకు ఆధ్వర్యంలోని గ్రామీణ స్వయం ఉపాధి శిక్షణ కేంద్రంలో ఉచిత వసతి శిక్షణ గురించి అడగండి. వెళ్లే ముందు కోర్సు, అర్హత, తేదీ, సీటు నిర్ధారించుకోండి. శిక్షణతో రుణం ఖాయం కాదు.",
+            reason_hi="ज़िले के बैंक प्रायोजित ग्रामीण स्वरोज़गार प्रशिक्षण केंद्र से मुफ़्त आवासीय प्रशिक्षण की जानकारी लें। जाने से पहले पाठ्यक्रम, पात्रता, तारीख और सीट जाँचें। प्रशिक्षण से ऋण पक्का नहीं होता।",
+        )
+
     # 2. Missing required facts check (never fabricate defaults — A09)
     missing = [key for key in rule.required_facts if key not in facts or facts[key] is None]
     if missing:
@@ -158,13 +255,7 @@ def evaluate_policy_rule(
             **base_meta,
             outcome="missing_facts",
             missing_facts=missing,
-            reason_en=f"Missing required facts to evaluate {rule.rule_code}: {', '.join(missing)}.",
-            reason_te=(
-                f"{rule.scheme_name} అర్హతను తనిఖీ చేయడానికి అదనపు వివరాలు అవసరం: {', '.join(missing)}."
-            ),
-            reason_hi=(
-                f"{rule.scheme_name} पात्रता जाँचने के लिए यह जानकारी चाहिए: {', '.join(missing)}।"
-            ),
+            **_missing_fact_reasons(missing),
         )
 
     # 3. Rule-specific deterministic threshold triage (exact Decimal math)
@@ -593,11 +684,7 @@ def evaluate_policy_rule(
             **base_meta,
             outcome="missing_facts",
             missing_facts=["consent_status"],
-            reason_en=(
-                f"Explicit consent status (granted/withdrawn) is required for '{purpose}'."
-            ),
-            reason_te=f"'{purpose}' కోసం స్పష్టమైన అనుమతి స్థితి అవసరం.",
-            reason_hi=f"'{purpose}' के लिए स्पष्ट सहमति स्थिति आवश्यक है।",
+            **_missing_fact_reasons(["consent_status"]),
         )
 
     return PolicyEvaluationResult(

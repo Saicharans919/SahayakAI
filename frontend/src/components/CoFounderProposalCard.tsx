@@ -7,9 +7,14 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { apiClient } from "../api/client";
 
 import type {
+  CoFounderActiveBusinessInput,
+  CoFounderDocumentPacketProposal,
+  CoFounderDocumentPdfRequest,
   CoFounderBusinessOption,
   CoFounderMoneyDraftProposal,
   CoFounderProfitProposal,
@@ -22,25 +27,29 @@ import { formatInr, humanizeActionType, humanizePolicyOutcome } from "../i18n/hu
 export interface EditedBusinessApproval {
   option: CoFounderBusinessOption;
   offeringName: string;
-  totalSavingsInr: number;
-  householdReserveInr: number;
+  totalSavingsInr: string;
+  householdReserveInr: string;
 }
 
 export interface EditedProfitApproval {
   plan: CoFounderProfitProposal;
-  sellingPriceInr: number;
-  unitCostInr: number;
+  sellingPriceInr: string;
+  unitCostInr: string;
   unitsPerDay: number;
 }
 
 export interface EditedMoneyApproval {
   draft: CoFounderMoneyDraftProposal;
   item: string;
-  amountInr: number;
+  amountInr: string;
   actionType: CoFounderMoneyDraftProposal["action_type"];
   edited: boolean;
 }
 
+export interface VerifiedProfitView {
+  dailyProfitInr: number;
+  originalDetailsMatch: boolean;
+}
 interface CoFounderProposalCardProps {
   proposal: CoFounderProposal;
   t: TranslationBundle;
@@ -48,6 +57,9 @@ interface CoFounderProposalCardProps {
   hideAmounts: boolean;
   status: "pending" | "saving" | "approved" | "cancelled";
   savedMessage?: string;
+  verifiedProfit?: VerifiedProfitView;
+  authToken?: string;
+  requestBusiness?: CoFounderActiveBusinessInput;
   onApproveBusiness: (data: EditedBusinessApproval) => Promise<void>;
   onApproveProfit: (data: EditedProfitApproval) => Promise<void>;
   onApproveMoney: (data: EditedMoneyApproval) => Promise<void>;
@@ -57,6 +69,60 @@ interface CoFounderProposalCardProps {
   onQuickReply: (text: string) => void;
 }
 
+const ACTION_BUTTON = "inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-center text-sm font-bold text-primary disabled:opacity-60";
+const PIN_CHOICES = ["500020", "110001", "400001", "504293", "271831", "823001"] as const;
+const CARD_COPY = {
+  en: {tiers:"Pricing options", profit:"Estimated monthly profit", customers:"How to find customers", copy:"Copy WhatsApp pitch", copied:"Pitch copied", copyFail:"Could not copy. Select and copy the pitch below.", pdf:"Prepare my PDF", office:"Find a local office", metro:"Metro", rural:"Rural / aspirational district", docs:"Documents to carry", script:"What to say at the counter", map:"Open in Google Maps ↗", portal:"Official portal ↗", pins:"Choose another PIN", privacy:"Privacy", scam:"Avoid scams", download:"Download ready-to-print PDF", downloading:"Preparing PDF…", downloadError:"The PDF could not be downloaded. Try again.", downloadStarted:"PDF download started.", show:"Show amounts first to copy or download.", notes:"Things to check", verify:"Check the office address and opening hours before travelling.", fallback:"Approximate location; confirm locally.", profitRecheck:"Inputs changed. Verify the daily profit before using it.", invalidNumber:"Enter valid amounts to continue.", invalidReserve:"Enter valid amounts. Keep the home reserve at or below your savings."},
+  te: {tiers:"ధరల ఎంపికలు", profit:"నెలకు అంచనా లాభం", customers:"కొత్త కస్టమర్లను ఎలా తెచ్చుకోవాలి", copy:"వాట్సాప్ సందేశం కాపీ చేయండి", copied:"సందేశం కాపీ అయింది", copyFail:"కాపీ కాలేదు. కింద ఉన్న సందేశాన్ని ఎంచుకుని కాపీ చేయండి.", pdf:"నా పత్రం తయారు చేయండి", office:"దగ్గర్లో ఆఫీసు వెతకండి", metro:"నగరం", rural:"గ్రామీణ ప్రాంతం / ఆకాంక్షల జిల్లా", docs:"తీసుకెళ్లాల్సిన పత్రాలు", script:"కౌంటర్లో ఇలా అడగండి", map:"గూగుల్ మ్యాప్స్‌లో చూడండి ↗", portal:"అధికారిక వెబ్‌సైట్ ↗", pins:"మరో పిన్ కోడ్ ఎంచుకోండి", privacy:"గోప్యత", scam:"మోసాల పట్ల జాగ్రత్త", download:"ముద్రించడానికి పత్రం డౌన్‌లోడ్ చేయండి", downloading:"పత్రం సిద్ధమవుతోంది…", downloadError:"పత్రం డౌన్‌లోడ్ కాలేదు. మళ్లీ ప్రయత్నించండి.", downloadStarted:"పత్రం డౌన్‌లోడ్ మొదలైంది.", show:"కాపీ లేదా డౌన్‌లోడ్ కోసం ముందుగా మొత్తాలు చూపించండి.", notes:"చూసుకోవాల్సినవి", verify:"వెళ్లే ముందు చిరునామా, పనివేళలు నిర్ధారించుకోండి.", fallback:"ఇది సుమారు ప్రదేశం. స్థానికంగా నిర్ధారించండి.", profitRecheck:"మీరు మొత్తాలు మార్చారు. ఉపయోగించే ముందు రోజువారీ లాభాన్ని మరోసారి లెక్కించండి.", invalidNumber:"కొనసాగడానికి సరైన మొత్తాలు నమోదు చేయండి.", invalidReserve:"సరైన మొత్తాలు నమోదు చేయండి. ఇంటి కోసం పక్కన పెట్టే మొత్తం మీ పొదుపు కంటే ఎక్కువ ఉండకూడదు."},
+  hi: {tiers:"दाम के विकल्प", profit:"महीने का अनुमानित मुनाफ़ा", customers:"नए ग्राहक कैसे ढूँढें", copy:"वॉट्सऐप संदेश कॉपी करें", copied:"संदेश कॉपी हो गया", copyFail:"कॉपी नहीं हुआ। नीचे का संदेश चुनकर कॉपी करें।", pdf:"मेरा दस्तावेज़ तैयार करें", office:"पास का दफ़्तर खोजें", metro:"शहर", rural:"ग्रामीण क्षेत्र / आकांक्षी ज़िला", docs:"साथ ले जाने वाले कागज़", script:"काउंटर पर क्या कहें", map:"गूगल मैप्स में खोलें ↗", portal:"सरकारी वेबसाइट ↗", pins:"दूसरा पिन कोड चुनें", privacy:"निजता", scam:"धोखाधड़ी से बचें", download:"छापने के लिए दस्तावेज़ डाउनलोड करें", downloading:"दस्तावेज़ बन रहा है…", downloadError:"दस्तावेज़ डाउनलोड नहीं हुआ। फिर कोशिश करें।", downloadStarted:"दस्तावेज़ डाउनलोड शुरू हुआ।", show:"कॉपी या डाउनलोड करने से पहले रकम दिखाएँ।", notes:"ध्यान देने योग्य बातें", verify:"जाने से पहले पता और समय जाँच लें।", fallback:"यह अनुमानित जगह है। स्थानीय रूप से पुष्टि करें।", profitRecheck:"रकम बदली है। इस्तेमाल से पहले रोज़ का मुनाफ़ा फिर से जाँचें।", invalidNumber:"आगे बढ़ने के लिए सही रकम भरें।", invalidReserve:"सही रकम भरें। घर के लिए अलग रखी रकम आपकी बचत से ज़्यादा नहीं हो सकती।"},
+} as const;
+function approvedLink(raw: string | null | undefined, kind: "portal" | "map"): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || u.username || u.password || u.port) return undefined;
+    if (kind === "portal") return u.hostname === "gov.in" || u.hostname.endsWith(".gov.in") ? u.href : undefined;
+    return ["www.google.com","google.com","maps.google.com","www.google.co.in","maps.google.co.in"].includes(u.hostname)
+      && /^\/maps(?:\/|$)/.test(u.pathname) ? u.href : undefined;
+  } catch { return undefined; }
+}
+function decimalSignificantDigits(value: string): string {
+  const [left, right = ""] = value.trim().split(".");
+  return (left.replace(/^0+/, "") || "0") + "." + right.replace(/0+$/, "");
+}
+export function profitInputsChanged(
+  plan: CoFounderProfitProposal, price: string, cost: string, units: number | null,
+): boolean {
+  return decimalSignificantDigits(price) !== decimalSignificantDigits(String(plan.selling_price_per_unit_inr))
+    || decimalSignificantDigits(cost) !== decimalSignificantDigits(String(plan.unit_cost_inr))
+    || units !== plan.units_per_day;
+}
+function parseApprovalNumber(value: string): number | null {
+  // Empty or invalid is not zero. Allow valid decimal rupee values, not
+  // Infinity, exponent/hex notation or signed values.
+  const raw = value.trim();
+  if (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n <= Number.MAX_SAFE_INTEGER ? n : null;
+}
+function cleanPdfText(value: string, limit: number): string {
+  return value.replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, " ").replace(/\b\d{4}[ -]?\d{4}[ -]?\d{4}\b/g, " ").trim().slice(0, limit);
+}
+function pdfBody(p: CoFounderDocumentPacketProposal, language: Language, active?: CoFounderActiveBusinessInput): CoFounderDocumentPdfRequest {
+  if (active?.title?.trim().toLowerCase() !== p.business_title.trim().toLowerCase()) active = undefined;
+  return {
+    doc_type: p.doc_type, language_code: language, business_title: cleanPdfText(p.business_title, 160),
+    business_category: p.business_category, business_key: active?.business_key ?? undefined,
+    pincode: p.pincode && /^[1-9]\d{5}$/.test(p.pincode) ? p.pincode : undefined,
+    state: cleanPdfText(p.state, 80) || undefined, area_type: p.area_type,
+    startup_budget_inr: p.startup_budget_inr, safe_reserve_inr: p.safe_reserve_inr,
+    total_savings_inr: active?.total_savings_inr ?? undefined,
+    selling_price_per_unit_inr: p.selling_price_inr, unit_cost_inr: p.unit_cost_inr, units_per_day: p.units_per_day,
+    unit_label: active?.pricing_snapshot?.unit_label ? cleanPdfText(active.pricing_snapshot.unit_label, 40) : undefined,
+    counter_script: cleanPdfText(p.counter_script || "", 500) || undefined,
+  };
+}
+
 export function CoFounderProposalCard({
   proposal,
   t,
@@ -64,6 +130,9 @@ export function CoFounderProposalCard({
   hideAmounts,
   status,
   savedMessage,
+  verifiedProfit,
+  authToken,
+  requestBusiness,
   onApproveBusiness,
   onApproveProfit,
   onApproveMoney,
@@ -73,6 +142,57 @@ export function CoFounderProposalCard({
   onQuickReply,
 }: CoFounderProposalCardProps) {
   const cf = t.cofounder;
+  const copy = CARD_COPY[language === "te" ? "te" : language === "hi" ? "hi" : "en"];
+  const [actionNotice, setActionNotice] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const downloadingRef = useRef(false);
+  const approvalRef = useRef(false);
+  const pdfRequest = useRef<AbortController | null>(null);
+  const masked = useRef(hideAmounts);
+  masked.current = hideAmounts;
+  useEffect(() => {
+    if (hideAmounts) pdfRequest.current?.abort();
+    return () => { pdfRequest.current?.abort(); };
+  }, [hideAmounts, authToken]);
+  const guide = proposal.playbook_guide;
+  const locator = proposal.office_locator;
+  const packet = proposal.document_packet;
+  const genericMasked = t.home.summaryVoiceMasked;
+  // With money hidden, don't leak amounts through unstructured copy, ARIA
+  // labels, the clipboard, printed files or a download filename.
+  const detail = (value: string) => hideAmounts ? genericMasked : value;
+  const showList = (items: string[]) => <ul className="list-disc space-y-1 pl-5">{items.map((v,i) => <li key={i}>{detail(v)}</li>)}</ul>;
+  const portal = (url?: string | null, label?: string) => {
+    const href = approvedLink(url, "portal");
+    return href ? <a className={ACTION_BUTTON} href={href} target="_blank" rel="noopener noreferrer">{label || copy.portal}</a> : null;
+  };
+  async function copyPitch() {
+    if (hideAmounts || !guide?.marketing_script) return;
+    try { await navigator.clipboard.writeText(guide.marketing_script); setActionNotice(copy.copied); }
+    catch { setActionNotice(copy.copyFail); }
+  }
+  async function download() {
+    if (!packet || hideAmounts || downloadingRef.current) return;
+    downloadingRef.current = true; setDownloading(true); setActionNotice("");
+    const controller = new AbortController(); pdfRequest.current = controller;
+    let url: string | undefined;
+    try {
+      const body = pdfBody(packet, language, requestBusiness);
+      const blob = await apiClient.coFounderDocumentPdf(body, authToken, controller.signal);
+      if (controller.signal.aborted || masked.current) return;
+      url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = "sahayak_" + body.doc_type + "_" + (body.pincode || "no_pin") + ".pdf";
+      document.body.appendChild(anchor);
+      try { anchor.click(); } finally { anchor.remove(); }
+      setActionNotice(copy.downloadStarted);
+    } catch { if (!controller.signal.aborted) setActionNotice(copy.downloadError); }
+    finally {
+      if (url) { const cleanup = url; setTimeout(() => URL.revokeObjectURL(cleanup), 1000); }
+      if (pdfRequest.current === controller) pdfRequest.current = null;
+      downloadingRef.current = false; setDownloading(false);
+    }
+  }
   const businessOptions = proposal.business_options ?? [];
   const moneyDrafts = proposal.money_drafts ?? [];
   const schemes = proposal.schemes ?? [];
@@ -80,6 +200,7 @@ export function CoFounderProposalCard({
 
   const [selectedOptIdx, setSelectedOptIdx] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
+  useEffect(() => { if (hideAmounts) setEditOpen(false); }, [hideAmounts]);
 
   const activeOpt = businessOptions[selectedOptIdx] ?? businessOptions[0] ?? null;
   const firstDraft = moneyDrafts[0] ?? null;
@@ -87,25 +208,25 @@ export function CoFounderProposalCard({
   // Optional edit buffers (only shown when founder taps Edit Details)
   const [editBizName, setEditBizName] = useState(activeOpt?.title ?? "");
   const [editSavings, setEditSavings] = useState(
-    String(Math.round(Number(activeOpt?.recommended_total_savings_inr ?? 10000))),
+    String(activeOpt?.recommended_total_savings_inr ?? ""),
   );
   const [editReserve, setEditReserve] = useState(
-    String(Math.round(Number(activeOpt?.recommended_home_reserve_inr ?? 6000))),
+    String(activeOpt?.recommended_home_reserve_inr ?? ""),
   );
 
   const [editPrice, setEditPrice] = useState(
-    String(Math.round(Number(proposal.profit_plan?.selling_price_per_unit_inr ?? 100))),
+    String(proposal.profit_plan?.selling_price_per_unit_inr ?? ""),
   );
   const [editCost, setEditCost] = useState(
-    String(Math.round(Number(proposal.profit_plan?.unit_cost_inr ?? 60))),
+    String(proposal.profit_plan?.unit_cost_inr ?? ""),
   );
   const [editUnits, setEditUnits] = useState(
-    String(proposal.profit_plan?.units_per_day ?? 15),
+    String(proposal.profit_plan?.units_per_day ?? ""),
   );
 
   const [editItem, setEditItem] = useState(firstDraft?.item ?? "");
   const [editAmount, setEditAmount] = useState(
-    String(Math.round(Number(firstDraft?.amount_inr ?? 0))),
+    String(firstDraft?.amount_inr ?? ""),
   );
   const [editKind, setEditKind] = useState<CoFounderMoneyDraftProposal["action_type"]>(
     firstDraft?.action_type ?? "expense",
@@ -124,43 +245,61 @@ export function CoFounderProposalCard({
     const opt = businessOptions[idx];
     if (opt) {
       setEditBizName(opt.title);
-      setEditSavings(String(Math.round(Number(opt.recommended_total_savings_inr))));
-      setEditReserve(String(Math.round(Number(opt.recommended_home_reserve_inr))));
+      setEditSavings(String(opt.recommended_total_savings_inr ?? ""));
+      setEditReserve(String(opt.recommended_home_reserve_inr ?? ""));
     }
   }
 
+  const savings = parseApprovalNumber(editSavings);
+  const reserve = parseApprovalNumber(editReserve);
+  const price = parseApprovalNumber(editPrice);
+  const cost = parseApprovalNumber(editCost);
+  const units = parseApprovalNumber(editUnits);
+  const amount = parseApprovalNumber(editAmount);
+  const validBusiness = savings !== null && reserve !== null && reserve <= savings;
+  const validProfit = price !== null && price > 0 && cost !== null && units !== null && units >= 1 && Number.isSafeInteger(units);
+  const validEntry = amount !== null && amount > 0;
+  const needsProfitRecheck = Boolean(proposal.intent === "plan_profit" && proposal.profit_plan && !verifiedProfit &&
+    (!validProfit || profitInputsChanged(proposal.profit_plan, editPrice, editCost, units)));
+  const showOriginalProfitDetails = !needsProfitRecheck && (verifiedProfit?.originalDetailsMatch ?? true);
+  const invalidApproval = proposal.intent === "explore_business" ? !validBusiness
+    : proposal.intent === "plan_profit" ? !validProfit
+    : proposal.intent === "record_money" ? !validEntry
+    : false;
+
   async function handleApproveClick() {
-    if (proposal.intent === "explore_business" && activeOpt) {
-      const savings = Math.max(0, Number(editSavings) || Number(activeOpt.recommended_total_savings_inr));
-      const reserve = Math.max(0, Math.min(savings, Number(editReserve) || Number(activeOpt.recommended_home_reserve_inr)));
+    if (approvalRef.current || status !== "pending" || masked.current || !proposal.can_approve || invalidApproval) return;
+    approvalRef.current = true;
+    try { await approveCurrent(); } finally { approvalRef.current = false; }
+  }
+  async function approveCurrent() {
+    if (proposal.intent === "explore_business" && activeOpt && validBusiness) {
       await onApproveBusiness({
         option: activeOpt,
         offeringName: editBizName.trim() || activeOpt.title,
-        totalSavingsInr: savings,
-        householdReserveInr: reserve,
+        totalSavingsInr: editSavings.trim(),
+        householdReserveInr: editReserve.trim(),
       });
       return;
     }
-    if (proposal.intent === "plan_profit" && proposal.profit_plan) {
+    if (proposal.intent === "plan_profit" && proposal.profit_plan && validProfit) {
       await onApproveProfit({
         plan: proposal.profit_plan,
-        sellingPriceInr: Math.max(1, Number(editPrice) || Number(proposal.profit_plan.selling_price_per_unit_inr)),
-        unitCostInr: Math.max(0, Number(editCost) || Number(proposal.profit_plan.unit_cost_inr)),
-        unitsPerDay: Math.max(1, Math.round(Number(editUnits) || proposal.profit_plan.units_per_day)),
+        sellingPriceInr: editPrice.trim(),
+        unitCostInr: editCost.trim(),
+        unitsPerDay: units,
       });
       return;
     }
-    if (proposal.intent === "record_money" && firstDraft) {
-      const nextAmt = Math.max(1, Number(editAmount) || Number(firstDraft.amount_inr));
+    if (proposal.intent === "record_money" && firstDraft && validEntry) {
       const nextItem = editItem.trim() || firstDraft.item;
-      const edited =
-        Math.round(nextAmt * 100) !== Math.round(Number(firstDraft.amount_inr) * 100) ||
+      const edited = decimalSignificantDigits(editAmount) !== decimalSignificantDigits(String(firstDraft.amount_inr)) ||
         editKind !== firstDraft.action_type ||
         nextItem !== firstDraft.item;
       await onApproveMoney({
         draft: firstDraft,
         item: nextItem,
-        amountInr: nextAmt,
+        amountInr: editAmount.trim(),
         actionType: editKind,
         edited,
       });
@@ -205,17 +344,77 @@ export function CoFounderProposalCard({
   return (
     <section
       data-testid={`proposal-card-${proposal.intent}`}
-      className="space-y-3 rounded-2xl border-2 border-borderStrong bg-surfaceRaised p-4"
+      className="min-w-0 max-w-full space-y-3 [overflow-wrap:anywhere] rounded-2xl border-2 border-borderStrong bg-surfaceRaised p-4"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-sm font-bold text-primary">
             <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{proposal.title}</span>
+            <span>{detail(proposal.title)}</span>
           </div>
-          <p className="mt-0.5 text-sm text-inkMuted">{proposal.summary}</p>
+          <p className="mt-0.5 text-sm text-inkMuted">{needsProfitRecheck ? copy.profitRecheck : showOriginalProfitDetails ? detail(proposal.summary) : ""}</p>
         </div>
       </div>
+
+      {proposal.intent === "business_playbook_guide" && guide && (
+        <div className="space-y-3 rounded-xl bg-canvas p-3">
+          <h3 className="font-bold">{detail(guide.business_title)}</h3>
+          {guide.fee_tiers.length > 0 && <div><h4 className="font-bold">{copy.tiers}</h4>
+            {guide.fee_tiers.map((tier,i) => <div key={i} className="my-1 rounded-xl border border-borderSubtle p-3">
+              <strong>{detail(tier.tier_name)}</strong> <span data-amount="true">{hideAmounts ? fmt(0) : tier.price_range_inr || fmt(tier.suggested_price_inr)}</span>
+              {tier.notes && <p>{detail(tier.notes)}</p>}
+            </div>)}</div>}
+          {guide.verified_profit_plan && <p className="font-bold text-primary">{copy.profit}: <span data-amount="true">{fmt(guide.estimated_monthly_profit_inr)}</span></p>}
+          {guide.customer_acquisition_steps.length > 0 && <div><h4 className="font-bold">{copy.customers}</h4>{showList(guide.customer_acquisition_steps)}</div>}
+          {guide.compliance_notes.length > 0 && <div><h4 className="font-bold">{copy.notes}</h4>{showList(guide.compliance_notes)}</div>}
+          {guide.marketing_script && <div className="space-y-1"><p className="select-text">{detail(guide.marketing_script)}</p>
+            <button type="button" disabled={hideAmounts} onClick={() => void copyPitch()} className={ACTION_BUTTON}>{copy.copy}</button></div>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={ACTION_BUTTON} onClick={() => onQuickReply(language === "te" ? "రుణం కోసం ప్రాజెక్ట్ నోట్ తయారు చేయండి" : language === "hi" ? "लोन के लिए प्रोजेक्ट नोट बनाएं" : "Prepare my loan project note PDF")}>{copy.pdf}</button>
+            <button type="button" className={ACTION_BUTTON} onClick={() => onQuickReply(language === "te" ? "నా దగ్గర కార్యాలయం ఎక్కడ ఉంది?" : language === "hi" ? "मेरे पास का कार्यालय कहाँ है?" : "Find the nearest office")}>{copy.office}</button>
+          </div>
+        </div>
+      )}
+      {proposal.intent === "locate_office" && locator && (
+        <div className="space-y-3 rounded-xl bg-canvas p-3">
+          <h3 className="font-bold">{[locator.locality, locator.district, locator.state, locator.pincode].filter(Boolean).join(", ")}</h3>
+          <span className="inline-flex rounded-full bg-primarySoft px-3 py-1 font-semibold text-primary">{locator.area_type === "rural_aspirational" ? copy.rural : copy.metro}</span>
+          <p>{detail(locator.area_guidance)}</p>
+          {locator.gst_threshold_note && <p>{detail(locator.gst_threshold_note)}</p>}
+          <p className="text-sm text-inkMuted">{locator.source === "postal_prefix_fallback" ? copy.fallback : copy.verify}</p>
+          {locator.offices.map((office,i) => {
+            const href = approvedLink(office.google_maps_url, "map");
+            return <div key={i} className="space-y-1 rounded-xl border border-borderStrong bg-surfaceRaised p-3">
+              <strong>{office.name}</strong><p>{office.role_label}</p><p>{office.address}</p>
+              {office.phone && <p className="text-sm font-semibold">{office.phone}</p>}
+              {office.purpose_match && <p>{detail(office.purpose_match)}</p>}
+              <div className="flex flex-wrap gap-2">{href && <a href={href} target="_blank" rel="noopener noreferrer" className={ACTION_BUTTON}>{copy.map}</a>}{portal(office.portal_url)}</div>
+            </div>;
+          })}
+          {locator.documents_to_carry.length > 0 && <div><h4 className="font-bold">{copy.docs}</h4>{showList(locator.documents_to_carry)}</div>}
+          {!!locator.counter_script && <div><h4 className="font-bold">{copy.script}</h4><p>{detail(locator.counter_script)}</p></div>}
+          <div className="flex flex-wrap gap-2">{locator.official_portals.map((p,i) => <span key={i}>{portal(p.url,p.label)}</span>)}</div>
+          <h4 className="font-bold">{copy.pins}</h4><div className="flex flex-wrap gap-2">{PIN_CHOICES.map(pin =>
+            <button type="button" className={ACTION_BUTTON} key={pin} onClick={() => onQuickReply(pin)}>{pin}</button>)}</div>
+        </div>
+      )}
+      {proposal.intent === "generate_document" && packet && (
+        <div className="space-y-3 rounded-xl bg-canvas p-3">
+          <h3 className="font-bold">{detail(packet.title)}</h3>{packet.subtitle && <p>{detail(packet.subtitle)}</p>}
+          <p>{detail(packet.business_title)}</p>
+          {packet.monthly_profit_inr != null && <p>{copy.profit}: <span data-amount="true">{fmt(packet.monthly_profit_inr)}</span></p>}
+          {packet.nearest_office_summary && <p>{detail(packet.nearest_office_summary)}</p>}
+          {packet.checklist_items.length > 0 && <div><h4 className="font-bold">{copy.docs}</h4>{showList(packet.checklist_items)}</div>}
+          {!!packet.counter_script && <div><h4 className="font-bold">{copy.script}</h4><p>{detail(packet.counter_script)}</p></div>}
+          {packet.privacy_notice && <p><strong>{copy.privacy}: </strong>{detail(packet.privacy_notice)}</p>}
+          {packet.scam_warning && <p><strong>{copy.scam}: </strong>{detail(packet.scam_warning)}</p>}
+          {portal(packet.official_portal_url,packet.official_portal_label)}
+          <button type="button" data-testid="cofounder-download-pdf" className="flex min-h-[56px] min-w-[56px] w-full items-center justify-center rounded-xl bg-primary px-4 py-3 font-bold text-primaryInk disabled:opacity-60"
+            disabled={hideAmounts || downloading} onClick={() => void download()}>{downloading ? copy.downloading : copy.download}</button>
+        </div>
+      )}
+      {hideAmounts && (packet || guide) && <p className="text-sm text-inkMuted">{copy.show}</p>}
+      {actionNotice && <p role="status" className="text-sm font-semibold text-ink">{actionNotice}</p>}
 
       {/* 1. EXPLORE BUSINESS OPTIONS */}
       {proposal.intent === "explore_business" && businessOptions.length > 0 && (
@@ -305,7 +504,7 @@ export function CoFounderProposalCard({
       )}
 
       {/* 2. VERIFIED PROFIT PLAN */}
-      {proposal.intent === "plan_profit" && proposal.profit_plan && (
+      {proposal.intent === "plan_profit" && proposal.profit_plan && !needsProfitRecheck && (
         <div className="grid grid-cols-2 gap-2.5 text-sm">
           <div className="rounded-xl border border-primary bg-primarySoft/40 p-3">
             <p className="text-xs font-semibold text-inkMuted">{cf.profitLabel}</p>
@@ -314,27 +513,29 @@ export function CoFounderProposalCard({
               data-amount="true"
               className="mt-0.5 text-2xl font-extrabold tabular-nums text-primary"
             >
-              {fmt(proposal.profit_plan.actual_profit_inr)}
+              {fmt(verifiedProfit?.dailyProfitInr ?? proposal.profit_plan.actual_profit_inr)}
             </p>
           </div>
+          {showOriginalProfitDetails && <>
           <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
             <p className="text-xs font-semibold text-inkMuted">{cf.cashInHandLabel}</p>
             <p data-amount="true" className="mt-0.5 text-2xl font-extrabold tabular-nums text-ink">
               {fmt(proposal.profit_plan.cash_on_hand_inr)}
             </p>
           </div>
-          <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
+          {proposal.profit_plan.hourly_earnings_inr != null && <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
             <p className="text-xs font-semibold text-inkMuted">{cf.hourlyPayLabel}</p>
             <p data-amount="true" className="mt-0.5 text-lg font-extrabold tabular-nums text-ink">
               {fmt(proposal.profit_plan.hourly_earnings_inr)}
             </p>
-          </div>
+          </div>}
           <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
             <p className="text-xs font-semibold text-inkMuted">{cf.shockLabel}</p>
             <p data-amount="true" className="mt-0.5 text-lg font-extrabold tabular-nums text-ink">
               {fmt(proposal.profit_plan.shocked_plus_20_profit_inr)}
             </p>
           </div>
+          </>}
         </div>
       )}
 
@@ -347,7 +548,7 @@ export function CoFounderProposalCard({
                 {firstDraft.localized_action_label}
               </span>
               <p className="mt-1 text-base font-extrabold text-ink">
-                {firstDraft.item || firstDraft.note}
+                {detail(firstDraft.item || firstDraft.note)}
               </p>
             </div>
             <p
@@ -360,7 +561,7 @@ export function CoFounderProposalCard({
           </div>
           {firstDraft.capital_reserve_warning && firstDraft.warning_text && (
             <p className="mt-2 rounded-xl border border-danger bg-dangerSoft px-3 py-2 text-sm font-semibold text-dangerInk">
-              {firstDraft.warning_text}
+              {detail(firstDraft.warning_text)}
             </p>
           )}
         </div>
@@ -401,7 +602,7 @@ export function CoFounderProposalCard({
       )}
 
       {/* OPTIONAL COLLAPSED EDIT DETAILS */}
-      {proposal.can_approve && status !== "approved" && editOpen && (
+      {proposal.can_approve && status !== "approved" && !hideAmounts && editOpen && (
         <div
           data-testid="proposal-edit-panel"
           className="space-y-3 rounded-xl border border-borderStrong bg-canvas p-3.5"
@@ -422,7 +623,9 @@ export function CoFounderProposalCard({
                 <span>{cf.editSavings}</span>
                 <input
                   type="number"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
                   data-testid="proposal-edit-savings"
                   value={editSavings}
                   onChange={(e) => setEditSavings(e.target.value)}
@@ -433,7 +636,9 @@ export function CoFounderProposalCard({
                 <span>{cf.editReserve}</span>
                 <input
                   type="number"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
                   data-testid="proposal-edit-reserve"
                   value={editReserve}
                   onChange={(e) => setEditReserve(e.target.value)}
@@ -449,7 +654,9 @@ export function CoFounderProposalCard({
                 <span>{cf.editPrice}</span>
                 <input
                   type="number"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
                   data-testid="proposal-edit-price"
                   value={editPrice}
                   onChange={(e) => setEditPrice(e.target.value)}
@@ -460,7 +667,9 @@ export function CoFounderProposalCard({
                 <span>{cf.editCost}</span>
                 <input
                   type="number"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
                   data-testid="proposal-edit-cost"
                   value={editCost}
                   onChange={(e) => setEditCost(e.target.value)}
@@ -472,6 +681,8 @@ export function CoFounderProposalCard({
                 <input
                   type="number"
                   inputMode="numeric"
+                  min="1"
+                  step="1"
                   data-testid="proposal-edit-units"
                   value={editUnits}
                   onChange={(e) => setEditUnits(e.target.value)}
@@ -516,7 +727,9 @@ export function CoFounderProposalCard({
                 <span>{cf.editAmount}</span>
                 <input
                   type="number"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
                   data-testid="proposal-edit-amount"
                   value={editAmount}
                   onChange={(e) => setEditAmount(e.target.value)}
@@ -528,13 +741,17 @@ export function CoFounderProposalCard({
         </div>
       )}
 
+      {proposal.can_approve && status === "pending" && !hideAmounts && invalidApproval && (
+        <p role="alert" data-testid="proposal-invalid-amount" className="text-sm font-semibold text-dangerInk">{proposal.intent === "explore_business" ? copy.invalidReserve : copy.invalidNumber}</p>
+      )}
+
       {/* APPROVAL ACTION BAR */}
       {proposal.can_approve && status !== "approved" && (
         <div className="flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
             data-testid="proposal-approve-btn"
-            disabled={status === "saving"}
+            disabled={status === "saving" || hideAmounts || invalidApproval}
             onClick={() => void handleApproveClick()}
             className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover disabled:opacity-60"
           >
@@ -544,8 +761,9 @@ export function CoFounderProposalCard({
           <button
             type="button"
             data-testid="proposal-edit-toggle"
-            aria-expanded={editOpen}
-            onClick={() => setEditOpen((v) => !v)}
+            aria-expanded={editOpen && !hideAmounts}
+            disabled={hideAmounts || status === "saving"}
+            onClick={() => { if (!masked.current) setEditOpen((v) => !v); }}
             className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
           >
             <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -571,7 +789,7 @@ export function CoFounderProposalCard({
         >
           <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-primary">
             <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span className="break-words">{savedMessage || cf.savedToBusiness}</span>
+            <span className="break-words">{hideAmounts ? cf.savedToBusiness : savedMessage || cf.savedToBusiness}</span>
           </div>
           <button
             type="button"
@@ -586,3 +804,5 @@ export function CoFounderProposalCard({
     </section>
   );
 }
+
+

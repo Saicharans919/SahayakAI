@@ -743,6 +743,17 @@
       },
       "Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post": {
         "properties": {
+          "active_business_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Business Json"
+          },
           "file": {
             "contentMediaType": "application/octet-stream",
             "format": "binary",
@@ -759,6 +770,17 @@
               }
             ],
             "title": "Founder Context Json"
+          },
+          "history_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Json"
           },
           "language_code": {
             "default": "te",
@@ -1540,6 +1562,176 @@
         "title": "CapitalFirewallStatusResponse",
         "type": "object"
       },
+      "CoFounderActiveBusinessInput": {
+        "properties": {
+          "area_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "metro",
+                  "rural_aspirational"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Type"
+          },
+          "business_category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "food",
+                  "tailoring",
+                  "retail_vending",
+                  "care_repair",
+                  "tuition",
+                  "crafts",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Category"
+          },
+          "business_key": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Key"
+          },
+          "completed_stages": {
+            "items": {
+              "enum": [
+                "S1_IDEA_SETUP",
+                "S2_PRICING_FEES",
+                "S3_GET_CUSTOMERS",
+                "S4_PAPERWORK_OFFICE",
+                "S5_DAILY_RUN"
+              ],
+              "type": "string"
+            },
+            "title": "Completed Stages",
+            "type": "array"
+          },
+          "current_stage": {
+            "default": "S1_IDEA_SETUP",
+            "enum": [
+              "S1_IDEA_SETUP",
+              "S2_PRICING_FEES",
+              "S3_GET_CUSTOMERS",
+              "S4_PAPERWORK_OFFICE",
+              "S5_DAILY_RUN"
+            ],
+            "title": "Current Stage",
+            "type": "string"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
+          "pricing_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderPricingSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "safe_reserve_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safe Reserve Inr"
+          },
+          "startup_budget_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startup Budget Inr"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "total_savings_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Savings Inr"
+          }
+        },
+        "title": "CoFounderActiveBusinessInput",
+        "type": "object"
+      },
       "CoFounderApplyRequest": {
         "properties": {
           "apply_type": {
@@ -1964,6 +2156,21 @@
       },
       "CoFounderContextInput": {
         "properties": {
+          "area_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "metro",
+                  "rural_aspirational"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Type"
+          },
           "business_category": {
             "anyOf": [
               {
@@ -2040,6 +2247,18 @@
             ],
             "title": "Offering Name"
           },
+          "pincode": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
           "stage_step": {
             "default": 1,
             "maximum": 5.0,
@@ -2070,6 +2289,566 @@
           }
         },
         "title": "CoFounderContextInput",
+        "type": "object"
+      },
+      "CoFounderDocumentPacketProposal": {
+        "properties": {
+          "area_type": {
+            "default": "metro",
+            "enum": [
+              "metro",
+              "rural_aspirational"
+            ],
+            "title": "Area Type",
+            "type": "string"
+          },
+          "business_category": {
+            "default": "custom",
+            "enum": [
+              "food",
+              "tailoring",
+              "retail_vending",
+              "care_repair",
+              "tuition",
+              "crafts",
+              "custom"
+            ],
+            "title": "Business Category",
+            "type": "string"
+          },
+          "business_title": {
+            "title": "Business Title",
+            "type": "string"
+          },
+          "checklist_items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checklist Items",
+            "type": "array"
+          },
+          "counter_script": {
+            "default": "",
+            "title": "Counter Script",
+            "type": "string"
+          },
+          "daily_profit_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Profit Inr"
+          },
+          "doc_type": {
+            "enum": [
+              "loan_project_note",
+              "registration_prep_kit"
+            ],
+            "title": "Doc Type",
+            "type": "string"
+          },
+          "monthly_profit_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Profit Inr"
+          },
+          "nearest_office_summary": {
+            "default": "",
+            "title": "Nearest Office Summary",
+            "type": "string"
+          },
+          "official_portal_label": {
+            "default": "",
+            "title": "Official Portal Label",
+            "type": "string"
+          },
+          "official_portal_url": {
+            "default": "",
+            "title": "Official Portal Url",
+            "type": "string"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
+          "privacy_notice": {
+            "default": "",
+            "title": "Privacy Notice",
+            "type": "string"
+          },
+          "safe_monthly_emi_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safe Monthly Emi Inr"
+          },
+          "safe_reserve_inr": {
+            "default": "0.00",
+            "title": "Safe Reserve Inr",
+            "type": "string"
+          },
+          "scam_warning": {
+            "default": "",
+            "title": "Scam Warning",
+            "type": "string"
+          },
+          "selling_price_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price Inr"
+          },
+          "startup_budget_inr": {
+            "default": "0.00",
+            "title": "Startup Budget Inr",
+            "type": "string"
+          },
+          "state": {
+            "default": "Telangana",
+            "title": "State",
+            "type": "string"
+          },
+          "subtitle": {
+            "title": "Subtitle",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unit_cost_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Inr"
+          },
+          "units_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Day"
+          }
+        },
+        "required": [
+          "doc_type",
+          "title",
+          "subtitle",
+          "business_title"
+        ],
+        "title": "CoFounderDocumentPacketProposal",
+        "type": "object"
+      },
+      "CoFounderDocumentPdfRequest": {
+        "properties": {
+          "area_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "metro",
+                  "rural_aspirational"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Type"
+          },
+          "business_category": {
+            "default": "custom",
+            "enum": [
+              "food",
+              "tailoring",
+              "retail_vending",
+              "care_repair",
+              "tuition",
+              "crafts",
+              "custom"
+            ],
+            "title": "Business Category",
+            "type": "string"
+          },
+          "business_key": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Key"
+          },
+          "business_title": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Business Title",
+            "type": "string"
+          },
+          "counter_script": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counter Script"
+          },
+          "doc_type": {
+            "enum": [
+              "loan_project_note",
+              "registration_prep_kit"
+            ],
+            "title": "Doc Type",
+            "type": "string"
+          },
+          "founder_name": {
+            "default": "Micro-Entrepreneur",
+            "maxLength": 120,
+            "title": "Founder Name",
+            "type": "string"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "en",
+              "hi",
+              "kn",
+              "ta",
+              "ml",
+              "te-IN",
+              "en-IN",
+              "hi-IN",
+              "kn-IN",
+              "ta-IN",
+              "ml-IN"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
+          "safe_reserve_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "6000",
+            "title": "Safe Reserve Inr"
+          },
+          "scheme_focus": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheme Focus"
+          },
+          "selling_price_per_unit_inr": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price Per Unit Inr"
+          },
+          "startup_budget_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "4000",
+            "title": "Startup Budget Inr"
+          },
+          "state": {
+            "default": "Telangana",
+            "maxLength": 80,
+            "title": "State",
+            "type": "string"
+          },
+          "total_savings_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Savings Inr"
+          },
+          "unit_cost_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Inr"
+          },
+          "unit_label": {
+            "default": "unit",
+            "maxLength": 40,
+            "title": "Unit Label",
+            "type": "string"
+          },
+          "units_per_day": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Day"
+          }
+        },
+        "required": [
+          "doc_type",
+          "business_title"
+        ],
+        "title": "CoFounderDocumentPdfRequest",
+        "type": "object"
+      },
+      "CoFounderFeeTier": {
+        "properties": {
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          },
+          "price_range_inr": {
+            "title": "Price Range Inr",
+            "type": "string"
+          },
+          "suggested_price_inr": {
+            "title": "Suggested Price Inr",
+            "type": "string"
+          },
+          "suggested_unit_cost_inr": {
+            "title": "Suggested Unit Cost Inr",
+            "type": "string"
+          },
+          "suggested_units": {
+            "default": 10,
+            "minimum": 1.0,
+            "title": "Suggested Units",
+            "type": "integer"
+          },
+          "tier_name": {
+            "title": "Tier Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier_name",
+          "price_range_inr",
+          "suggested_price_inr",
+          "suggested_unit_cost_inr"
+        ],
+        "title": "CoFounderFeeTier",
+        "type": "object"
+      },
+      "CoFounderHistoryTurn": {
+        "properties": {
+          "intent": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "S1_IDEA_SETUP",
+                  "S2_PRICING_FEES",
+                  "S3_GET_CUSTOMERS",
+                  "S4_PAPERWORK_OFFICE",
+                  "S5_DAILY_RUN"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "text": {
+            "maxLength": 1000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "CoFounderHistoryTurn",
+        "type": "object"
+      },
+      "CoFounderLocalOffice": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "google_maps_url": {
+            "title": "Google Maps Url",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "office_type": {
+            "enum": [
+              "dic",
+              "lead_bank",
+              "csc_meeseva",
+              "municipal",
+              "rseti",
+              "bank_mitra",
+              "block_office"
+            ],
+            "title": "Office Type",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
+          "portal_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portal Url"
+          },
+          "purpose_match": {
+            "default": "",
+            "title": "Purpose Match",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "office_type",
+          "role_label",
+          "name",
+          "address",
+          "google_maps_url"
+        ],
+        "title": "CoFounderLocalOffice",
         "type": "object"
       },
       "CoFounderMoneyApply": {
@@ -2271,6 +3050,261 @@
           "note"
         ],
         "title": "CoFounderMoneyDraftProposal",
+        "type": "object"
+      },
+      "CoFounderOfficeLocatorProposal": {
+        "properties": {
+          "area_guidance": {
+            "default": "",
+            "title": "Area Guidance",
+            "type": "string"
+          },
+          "area_type": {
+            "default": "metro",
+            "enum": [
+              "metro",
+              "rural_aspirational"
+            ],
+            "title": "Area Type",
+            "type": "string"
+          },
+          "counter_script": {
+            "default": "",
+            "title": "Counter Script",
+            "type": "string"
+          },
+          "district": {
+            "title": "District",
+            "type": "string"
+          },
+          "documents_to_carry": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Documents To Carry",
+            "type": "array"
+          },
+          "gst_threshold_note": {
+            "title": "Gst Threshold Note",
+            "type": "string"
+          },
+          "locality": {
+            "title": "Locality",
+            "type": "string"
+          },
+          "offices": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderLocalOffice"
+            },
+            "title": "Offices",
+            "type": "array"
+          },
+          "official_portals": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderPortalLink"
+            },
+            "title": "Official Portals",
+            "type": "array"
+          },
+          "pincode": {
+            "title": "Pincode",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "curated_verified",
+              "india_post_api",
+              "postal_prefix_fallback"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pincode",
+          "locality",
+          "district",
+          "state",
+          "source",
+          "gst_threshold_note"
+        ],
+        "title": "CoFounderOfficeLocatorProposal",
+        "type": "object"
+      },
+      "CoFounderPlaybookGuide": {
+        "properties": {
+          "business_key": {
+            "title": "Business Key",
+            "type": "string"
+          },
+          "business_title": {
+            "title": "Business Title",
+            "type": "string"
+          },
+          "compliance_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Compliance Notes",
+            "type": "array"
+          },
+          "customer_acquisition_steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Customer Acquisition Steps",
+            "type": "array"
+          },
+          "estimated_monthly_profit_inr": {
+            "default": "0.00",
+            "title": "Estimated Monthly Profit Inr",
+            "type": "string"
+          },
+          "fee_tiers": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderFeeTier"
+            },
+            "title": "Fee Tiers",
+            "type": "array"
+          },
+          "marketing_script": {
+            "default": "",
+            "title": "Marketing Script",
+            "type": "string"
+          },
+          "quick_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quick Actions",
+            "type": "array"
+          },
+          "verified_profit_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderProfitProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "business_key",
+          "business_title"
+        ],
+        "title": "CoFounderPlaybookGuide",
+        "type": "object"
+      },
+      "CoFounderPortalLink": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ],
+        "title": "CoFounderPortalLink",
+        "type": "object"
+      },
+      "CoFounderPricingSnapshot": {
+        "properties": {
+          "daily_profit_inr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Profit Inr"
+          },
+          "monthly_profit_inr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Profit Inr"
+          },
+          "selling_price_per_unit_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price Per Unit Inr"
+          },
+          "unit_cost_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Inr"
+          },
+          "unit_label": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Label"
+          },
+          "units_per_day": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Day"
+          }
+        },
+        "title": "CoFounderPricingSnapshot",
         "type": "object"
       },
       "CoFounderProfitApply": {
@@ -2556,6 +3590,16 @@
             "title": "Clarify Options",
             "type": "array"
           },
+          "document_packet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderDocumentPacketProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "intent": {
             "enum": [
               "explore_business",
@@ -2563,6 +3607,9 @@
               "record_money",
               "check_schemes",
               "scan_bill",
+              "business_playbook_guide",
+              "locate_office",
+              "generate_document",
               "clarify",
               "cancel"
             ],
@@ -2575,6 +3622,26 @@
             },
             "title": "Money Drafts",
             "type": "array"
+          },
+          "office_locator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderOfficeLocatorProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "playbook_guide": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderPlaybookGuide"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "profit_plan": {
             "anyOf": [
@@ -2672,6 +3739,16 @@
       },
       "CoFounderTurnRequest": {
         "properties": {
+          "active_business": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderActiveBusinessInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "founder_context": {
             "anyOf": [
               {
@@ -2681,6 +3758,14 @@
                 "type": "null"
               }
             ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderHistoryTurn"
+            },
+            "maxItems": 12,
+            "title": "History",
+            "type": "array"
           },
           "language_code": {
             "default": "te",
@@ -2720,6 +3805,20 @@
             "title": "Assistant Reply",
             "type": "string"
           },
+          "completed_stages": {
+            "items": {
+              "enum": [
+                "S1_IDEA_SETUP",
+                "S2_PRICING_FEES",
+                "S3_GET_CUSTOMERS",
+                "S4_PAPERWORK_OFFICE",
+                "S5_DAILY_RUN"
+              ],
+              "type": "string"
+            },
+            "title": "Completed Stages",
+            "type": "array"
+          },
           "intent": {
             "enum": [
               "explore_business",
@@ -2727,6 +3826,9 @@
               "record_money",
               "check_schemes",
               "scan_bill",
+              "business_playbook_guide",
+              "locate_office",
+              "generate_document",
               "clarify",
               "cancel"
             ],
@@ -2759,6 +3861,37 @@
             "title": "Provider",
             "type": "string"
           },
+          "resolved_area_type": {
+            "default": "metro",
+            "enum": [
+              "metro",
+              "rural_aspirational"
+            ],
+            "title": "Resolved Area Type",
+            "type": "string"
+          },
+          "resolved_pincode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Pincode"
+          },
+          "resolved_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved State"
+          },
           "spoken_reply": {
             "title": "Spoken Reply",
             "type": "string"
@@ -2769,6 +3902,18 @@
           },
           "turn_id": {
             "title": "Turn Id",
+            "type": "string"
+          },
+          "workflow_stage": {
+            "default": "S1_IDEA_SETUP",
+            "enum": [
+              "S1_IDEA_SETUP",
+              "S2_PRICING_FEES",
+              "S3_GET_CUSTOMERS",
+              "S4_PAPERWORK_OFFICE",
+              "S5_DAILY_RUN"
+            ],
+            "title": "Workflow Stage",
             "type": "string"
           }
         },
@@ -8270,6 +9415,61 @@
           }
         ],
         "summary": "One-tap atomic approval for Co-Founder Business Setup, Profit Plan, or Ledger Entry",
+        "tags": [
+          "cofounder"
+        ]
+      }
+    },
+    "/v1/cofounder/document-pdf": {
+      "post": {
+        "operationId": "handle_cofounder_document_pdf_v1_cofounder_document_pdf_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoFounderDocumentPdfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Attachment filename",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download an in-memory, non-persisting preparation sheet",
         "tags": [
           "cofounder"
         ]

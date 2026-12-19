@@ -1109,15 +1109,60 @@ class QaPreflightResponse(BaseModel):
 
 # --- Intelligent AI Co-Founder Orchestration ("AI Proposes, Founder Approves") ---
 
+CoFounderWorkflowStage = Literal[
+    "S1_IDEA_SETUP",
+    "S2_PRICING_FEES",
+    "S3_GET_CUSTOMERS",
+    "S4_PAPERWORK_OFFICE",
+    "S5_DAILY_RUN",
+]
+
 CoFounderIntent = Literal[
     "explore_business",
     "plan_profit",
     "record_money",
     "check_schemes",
     "scan_bill",
+    "business_playbook_guide",
+    "locate_office",
+    "generate_document",
     "clarify",
     "cancel",
 ]
+
+
+class CoFounderHistoryTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=1000)
+    intent: str | None = Field(default=None, max_length=64)
+    stage: CoFounderWorkflowStage | None = None
+
+
+AreaType = Literal["metro", "rural_aspirational"]
+
+
+class CoFounderPricingSnapshot(BaseModel):
+    selling_price_per_unit_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    unit_cost_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    units_per_day: int | None = Field(default=None, ge=1)
+    daily_profit_inr: Decimal | None = None
+    monthly_profit_inr: Decimal | None = None
+    unit_label: str | None = Field(default=None, max_length=40)
+
+
+class CoFounderActiveBusinessInput(BaseModel):
+    business_key: str | None = Field(default=None, max_length=64)
+    title: str | None = Field(default=None, max_length=160)
+    business_category: BusinessCategory | None = None
+    startup_budget_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    safe_reserve_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    total_savings_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    pincode: str | None = Field(default=None, max_length=12)
+    state: str | None = Field(default=None, max_length=80)
+    area_type: AreaType | None = None
+    current_stage: CoFounderWorkflowStage = "S1_IDEA_SETUP"
+    completed_stages: list[CoFounderWorkflowStage] = Field(default_factory=list)
+    pricing_snapshot: CoFounderPricingSnapshot | None = None
 
 
 class CoFounderContextInput(BaseModel):
@@ -1128,6 +1173,8 @@ class CoFounderContextInput(BaseModel):
     household_reserve_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
     daily_hours: Decimal = Field(default=Decimal("4"), gt=Decimal("0"), le=Decimal("16"))
     state: str = Field(default="Telangana", max_length=80)
+    pincode: str | None = Field(default=None, max_length=12)
+    area_type: AreaType | None = None
     stage_step: int = Field(default=1, ge=1, le=5)
 
 
@@ -1200,6 +1247,105 @@ class CoFounderMoneyDraftProposal(BaseModel):
     warning_text: str | None = None
 
 
+class CoFounderFeeTier(BaseModel):
+    tier_name: str
+    price_range_inr: str
+    suggested_price_inr: Decimal
+    suggested_unit_cost_inr: Decimal
+    suggested_units: int = Field(ge=1, default=10)
+    notes: str = ""
+
+
+class CoFounderPlaybookGuide(BaseModel):
+    business_key: str
+    business_title: str
+    fee_tiers: list[CoFounderFeeTier] = Field(default_factory=list)
+    verified_profit_plan: CoFounderProfitProposal | None = None
+    estimated_monthly_profit_inr: Decimal = Decimal("0.00")
+    customer_acquisition_steps: list[str] = Field(default_factory=list)
+    marketing_script: str = ""
+    compliance_notes: list[str] = Field(default_factory=list)
+    quick_actions: list[str] = Field(default_factory=list)
+
+
+class CoFounderLocalOffice(BaseModel):
+    office_type: Literal["dic", "lead_bank", "csc_meeseva", "municipal", "rseti", "bank_mitra", "block_office"]
+    role_label: str
+    name: str
+    address: str
+    phone: str = ""
+    google_maps_url: str
+    portal_url: str | None = None
+    purpose_match: str = ""
+
+
+class CoFounderPortalLink(BaseModel):
+    label: str
+    url: str
+
+
+class CoFounderOfficeLocatorProposal(BaseModel):
+    pincode: str
+    locality: str
+    district: str
+    state: str
+    area_type: AreaType = "metro"
+    area_guidance: str = ""
+    source: Literal["curated_verified", "india_post_api", "postal_prefix_fallback"]
+    gst_threshold_note: str
+    offices: list[CoFounderLocalOffice] = Field(default_factory=list)
+    documents_to_carry: list[str] = Field(default_factory=list)
+    counter_script: str = ""
+    official_portals: list[CoFounderPortalLink] = Field(default_factory=list)
+
+
+class CoFounderDocumentPacketProposal(BaseModel):
+    doc_type: Literal["loan_project_note", "registration_prep_kit"]
+    title: str
+    subtitle: str
+    business_title: str
+    business_category: BusinessCategory = "custom"
+    pincode: str | None = None
+    state: str = "Telangana"
+    area_type: AreaType = "metro"
+    startup_budget_inr: Decimal = Decimal("0.00")
+    safe_reserve_inr: Decimal = Decimal("0.00")
+    selling_price_inr: Decimal | None = None
+    unit_cost_inr: Decimal | None = None
+    units_per_day: int | None = None
+    daily_profit_inr: Decimal | None = None
+    monthly_profit_inr: Decimal | None = None
+    safe_monthly_emi_inr: Decimal | None = None
+    nearest_office_summary: str = ""
+    checklist_items: list[str] = Field(default_factory=list)
+    counter_script: str = ""
+    official_portal_label: str = ""
+    official_portal_url: str = ""
+    scam_warning: str = ""
+    privacy_notice: str = ""
+
+
+class CoFounderDocumentPdfRequest(BaseModel):
+    doc_type: Literal["loan_project_note", "registration_prep_kit"]
+    language_code: SupportedLanguageCode = "te"
+    business_title: str = Field(min_length=1, max_length=160)
+    business_category: BusinessCategory = "custom"
+    business_key: str | None = Field(default=None, max_length=64)
+    founder_name: str = Field(default="Micro-Entrepreneur", max_length=120)
+    pincode: str | None = Field(default=None, max_length=12)
+    state: str = Field(default="Telangana", max_length=80)
+    area_type: AreaType | None = None
+    startup_budget_inr: Decimal = Field(default=Decimal("4000"), ge=Decimal("0"))
+    safe_reserve_inr: Decimal = Field(default=Decimal("6000"), ge=Decimal("0"))
+    total_savings_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    selling_price_per_unit_inr: Decimal | None = Field(default=None, gt=Decimal("0"))
+    unit_cost_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    units_per_day: int | None = Field(default=None, ge=1)
+    unit_label: str = Field(default="unit", max_length=40)
+    scheme_focus: str | None = Field(default=None, max_length=120)
+    counter_script: str | None = Field(default=None, max_length=500)
+
+
 class CoFounderClarifyOption(BaseModel):
     label: str
     reply_text: str
@@ -1216,6 +1362,9 @@ class CoFounderProposal(BaseModel):
     money_drafts: list[CoFounderMoneyDraftProposal] = Field(default_factory=list)
     schemes: list[CoFounderSchemeMatch] = Field(default_factory=list)
     clarify_options: list[CoFounderClarifyOption] = Field(default_factory=list)
+    playbook_guide: CoFounderPlaybookGuide | None = None
+    office_locator: CoFounderOfficeLocatorProposal | None = None
+    document_packet: CoFounderDocumentPacketProposal | None = None
     bill_scan_hint: str | None = None
 
 
@@ -1223,6 +1372,8 @@ class CoFounderTurnRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     language_code: SupportedLanguageCode = "te"
     founder_context: CoFounderContextInput | None = None
+    history: list[CoFounderHistoryTurn] = Field(default_factory=list, max_length=12)
+    active_business: CoFounderActiveBusinessInput | None = None
 
 
 class CoFounderTurnResponse(BaseModel):
@@ -1235,6 +1386,11 @@ class CoFounderTurnResponse(BaseModel):
     proposal: CoFounderProposal | None = None
     next_suggestions: list[str] = Field(default_factory=list)
     provider: str = "mock"
+    workflow_stage: CoFounderWorkflowStage = "S1_IDEA_SETUP"
+    completed_stages: list[CoFounderWorkflowStage] = Field(default_factory=list)
+    resolved_state: str | None = None
+    resolved_pincode: str | None = None
+    resolved_area_type: AreaType = "metro"
 
 
 class CoFounderBusinessSetupApply(BaseModel):
