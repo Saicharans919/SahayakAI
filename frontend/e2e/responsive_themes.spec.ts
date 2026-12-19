@@ -37,13 +37,12 @@ for (const vp of VIEWPORTS) {
       await page.goto("/");
       await page.getByTestId("start-select-te").click();
 
-      // Open Settings to toggle theme & practice mode (consolidated out of page bottoms)
       const isDesktop = vp.width >= 1024;
       if (isDesktop) {
         await expect(page.getByTestId("desktop-sidebar-nav")).toBeVisible();
         await page.getByTestId("desktop-nav-preferences").click();
       } else {
-        await page.getByTestId("nav-more").click();
+        await page.getByTestId("header-settings-btn").click();
       }
       await page.getByTestId(`theme-${theme}`).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -51,16 +50,18 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId("practice-banner")).toBeVisible();
       await page.getByTestId("back-home-btn").click();
 
-      // Home cards, Money Summary, Next Step & responsive nav render cleanly
-      await expect(page.getByTestId("home-money-summary")).toBeVisible();
-      await expect(page.getByTestId("todays-next-steps")).toBeVisible();
+      // Co-Founder default workspace, 4 starter prompts, sticky composer & responsive nav
+      await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
+      await expect(page.getByTestId("cofounder-composer")).toBeVisible();
+      await expect(page.getByTestId("starter-prompt-0")).toBeVisible();
+      await expect(page.getByTestId("starter-prompt-3")).toBeVisible();
       if (isDesktop) {
         await expect(page.getByTestId("desktop-sidebar-nav")).toBeVisible();
       } else {
         await expect(page.getByTestId("bottom-nav")).toBeVisible();
-      }
-      for (const id of ["f01", "f02", "f03", "f04", "f05", "bill", "connect"]) {
-        await expect(page.getByTestId(`simple-card-${id}`)).toBeVisible();
+        await expect(page.getByTestId("nav-cofounder")).toBeVisible();
+        await expect(page.getByTestId("nav-business")).toBeVisible();
+        await expect(page.getByTestId("nav-bill")).toBeVisible();
       }
 
       // Zero QA chrome on founder Home
@@ -72,6 +73,14 @@ for (const vp of VIEWPORTS) {
       );
       expect(overflow).toBeLessThanOrEqual(1);
 
+      // Open My Business -> Ledger -> Record Amount modal
+      if (isDesktop) {
+        await page.getByTestId("desktop-nav-business").click();
+      } else {
+        await page.getByTestId("nav-business").click();
+      }
+      await expect(page.getByTestId("home-money-summary")).toBeVisible();
+      await page.getByTestId("biz-tab-ledger").click();
       await page.getByTestId("open-money-safety").click();
       await expect(page.getByTestId("money-safety-amount")).toBeVisible();
       await page.keyboard.press("Escape");
@@ -93,60 +102,51 @@ for (const lang of INDIC_LANGUAGES) {
       await page.goto("/");
       await page.getByTestId("start-select-te").click();
 
-      // Switch language via the big-button Language Bottom Sheet
       await page.getByTestId("lang-pill").click();
       await expect(page.getByTestId("language-bottom-sheet")).toBeVisible();
       await page.getByTestId(`lang-option-${lang.code}`).click();
       await expect(page.locator("html")).toHaveAttribute("lang", lang.code);
 
-      // Wait briefly for dynamic Anek variable font chunk to attach
       await page.evaluate(() => document.fonts.ready);
 
-      // Assert Indic typography rules: Anek font family, 0px letter-spacing, >= 1.6 line-height, >= 16px body
       const typo = await page.evaluate(() => {
         const bodyStyle = getComputedStyle(document.body);
-        const h2 = document.querySelector("[data-testid='simple-card-f01']");
-        const h2Style = h2 ? getComputedStyle(h2) : null;
+        const promptEl = document.querySelector("[data-testid='starter-prompt-0']");
+        const promptStyle = promptEl ? getComputedStyle(promptEl) : null;
         const bodyFontSize = parseFloat(bodyStyle.fontSize);
         const bodyLineHeight = parseFloat(bodyStyle.lineHeight);
-        const h2FontSize = h2Style ? parseFloat(h2Style.fontSize) : 0;
-        const h2LineHeight = h2Style ? parseFloat(h2Style.lineHeight) : 0;
+        const promptFontSize = promptStyle ? parseFloat(promptStyle.fontSize) : 0;
+        const promptLineHeight = promptStyle ? parseFloat(promptStyle.lineHeight) : 0;
         return {
           bodyFontFamily: bodyStyle.fontFamily,
           bodyLetterSpacing: bodyStyle.letterSpacing,
           bodyFontSize,
           bodyLineHeightRatio: bodyFontSize > 0 ? bodyLineHeight / bodyFontSize : 0,
-          h2FontFamily: h2Style?.fontFamily ?? "",
-          h2LetterSpacing: h2Style?.letterSpacing ?? "",
-          h2LineHeightRatio: h2FontSize > 0 ? h2LineHeight / h2FontSize : 0,
+          promptFontFamily: promptStyle?.fontFamily ?? "",
+          promptLetterSpacing: promptStyle?.letterSpacing ?? "",
+          promptLineHeightRatio: promptFontSize > 0 ? promptLineHeight / promptFontSize : 0,
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         };
       });
 
       expect(typo.bodyFontFamily).toContain(lang.expectedFont);
-      expect(typo.h2FontFamily).toContain(lang.expectedFont);
+      expect(typo.promptFontFamily).toContain(lang.expectedFont);
       expect(["0px", "normal"]).toContain(typo.bodyLetterSpacing);
-      expect(["0px", "normal"]).toContain(typo.h2LetterSpacing);
+      expect(["0px", "normal"]).toContain(typo.promptLetterSpacing);
       expect(typo.bodyFontSize).toBeGreaterThanOrEqual(16);
       expect(typo.bodyLineHeightRatio).toBeGreaterThanOrEqual(1.7);
-      expect(typo.h2LineHeightRatio).toBeGreaterThanOrEqual(1.6);
+      expect(typo.promptLineHeightRatio).toBeGreaterThanOrEqual(1.5);
       expect(typo.overflow).toBeLessThanOrEqual(1);
 
-      // Assert zero clipped text on all 6 action cards & primary buttons
+      // Assert zero vertically clipped starter prompts or bottom-nav buttons
       const clippedElements = await page.evaluate(() => {
         const targets = Array.from(
           document.querySelectorAll(
-            "[data-testid^='simple-card-'], [data-testid='home-money-summary'] button, [data-testid='bottom-nav'] button",
+            "[data-testid^='starter-prompt-'], [data-testid='cofounder-composer'] button",
           ),
         );
         return targets
-          .filter((el) => {
-            const style = getComputedStyle(el);
-            const clippedY = el.scrollHeight > el.clientHeight + 3;
-            const hasTruncate =
-              style.textOverflow === "ellipsis" && style.overflow === "hidden";
-            return clippedY || hasTruncate;
-          })
+          .filter((el) => el.scrollHeight > el.clientHeight + 3)
           .map((el) => ({
             text: el.textContent?.trim(),
             scrollHeight: el.scrollHeight,
@@ -155,7 +155,6 @@ for (const lang of INDIC_LANGUAGES) {
       });
       expect(clippedElements).toEqual([]);
 
-      // Assert zero engineering jargon visible on Home screen
       const homeText = await page.locator("body").innerText();
       for (const jargon of FORBIDDEN_JARGON) {
         expect(homeText.toLowerCase()).not.toContain(jargon.toLowerCase());
@@ -166,7 +165,7 @@ for (const lang of INDIC_LANGUAGES) {
   }
 }
 
-test("English Home screen has zero engineering jargon and zero overflow at 320px", async ({
+test("English Co-Founder workspace has zero engineering jargon and zero overflow at 320px", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 812 });

@@ -111,7 +111,8 @@ describe("Session 4 Hardening (M7-M11)", () => {
       .mockRejectedValueOnce(new Error("Network down"));
 
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("simple-card-f01"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("f01-preview-verified")).toBeInTheDocument();
 
     // First confirm: profile succeeds, reserve fails -> partial error with retry reserve button
@@ -176,7 +177,8 @@ describe("Session 4 Hardening (M7-M11)", () => {
     });
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("simple-card-f02"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("comp-empty-state")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("acknowledge-compliance-btn"));
@@ -193,7 +195,8 @@ describe("Session 4 Hardening (M7-M11)", () => {
     vi.spyOn(apiClient, "runWhatIf").mockRejectedValueOnce(new Error("Server down"));
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("simple-card-f03"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-tab-profit"));
     expect(await screen.findByTestId("f03-error")).toBeInTheDocument();
     expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
 
@@ -265,7 +268,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     vi.spyOn(apiClient, "listReferrals").mockResolvedValue([]);
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("simple-card-bill"));
+    fireEvent.click(screen.getByTestId("nav-bill"));
     expect(await screen.findByTestId("read-bill-view")).toBeInTheDocument();
     const consentBox = screen.getByTestId("grant-doc-consent-btn");
     expect(consentBox).toHaveAttribute("aria-checked", "false");

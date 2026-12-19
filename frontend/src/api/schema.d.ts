@@ -157,6 +157,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One-tap atomic approval for Co-Founder Business Setup, Profit Plan, or Ledger Entry */
+        post: operations["apply_cofounder_proposal_v1_cofounder_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Single-call AI Co-Founder turn returning verified Proposal Card ('AI Proposes, Founder Approves') */
+        post: operations["handle_cofounder_turn_v1_cofounder_turn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/voice-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Audio-enabled AI Co-Founder turn (transcribes speech -> verified Proposal Card) */
+        post: operations["handle_cofounder_voice_turn_v1_cofounder_voice_turn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/compiler/commit": {
         parameters: {
             query?: never;
@@ -1447,6 +1498,21 @@ export interface components {
              */
             token_type: "bearer";
         };
+        /** Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post */
+        Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Founder Context Json */
+            founder_context_json?: string | null;
+            /**
+             * Language Code
+             * @default te
+             */
+            language_code: string;
+        };
         /** Body_handle_voice_turn_v1_compiler_voice_turn_post */
         Body_handle_voice_turn_v1_compiler_voice_turn_post: {
             /** Active Screen */
@@ -1772,6 +1838,466 @@ export interface components {
             spent_so_far_inr: string;
             /** Total Savings Inr */
             total_savings_inr: string;
+        };
+        /** CoFounderApplyRequest */
+        CoFounderApplyRequest: {
+            /**
+             * Apply Type
+             * @enum {string}
+             */
+            apply_type: "business_setup" | "profit_plan" | "money_entry";
+            business_setup?: components["schemas"]["CoFounderBusinessSetupApply"] | null;
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN";
+            money_entry?: components["schemas"]["CoFounderMoneyApply"] | null;
+            /**
+             * Practice Mode
+             * @default false
+             */
+            practice_mode: boolean;
+            profit_plan?: components["schemas"]["CoFounderProfitApply"] | null;
+        };
+        /** CoFounderApplyResponse */
+        CoFounderApplyResponse: {
+            /** Actual Profit Inr */
+            actual_profit_inr?: string | null;
+            /** Applied */
+            applied: boolean;
+            /**
+             * Apply Type
+             * @enum {string}
+             */
+            apply_type: "business_setup" | "profit_plan" | "money_entry";
+            /** Business Limit Inr */
+            business_limit_inr?: string | null;
+            /**
+             * Capital Reserve Warning
+             * @default false
+             */
+            capital_reserve_warning: boolean;
+            /** Household Reserve Inr */
+            household_reserve_inr?: string | null;
+            /** Message */
+            message: string;
+            /**
+             * Over Limit By Inr
+             * @default 0.00
+             */
+            over_limit_by_inr: string;
+            /** Persisted Remotely */
+            persisted_remotely: boolean;
+            /** Scenario Id */
+            scenario_id?: string | null;
+            /** Total Savings Inr */
+            total_savings_inr?: string | null;
+            /** Transaction Id */
+            transaction_id?: string | null;
+            /** Warning Text */
+            warning_text?: string | null;
+        };
+        /** CoFounderBusinessOption */
+        CoFounderBusinessOption: {
+            /**
+             * Business Category
+             * @default custom
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /**
+             * Economic Archetype
+             * @default make_to_order
+             * @enum {string}
+             */
+            economic_archetype: "make_to_order" | "buy_resell" | "service_time";
+            /** Expected Daily Profit Max Inr */
+            expected_daily_profit_max_inr: string;
+            /** Expected Daily Profit Min Inr */
+            expected_daily_profit_min_inr: string;
+            /** First Three Steps */
+            first_three_steps?: string[];
+            /** Option Id */
+            option_id: string;
+            /** Recommended Business Budget Inr */
+            recommended_business_budget_inr: string;
+            /** Recommended Home Reserve Inr */
+            recommended_home_reserve_inr: string;
+            /** Recommended Total Savings Inr */
+            recommended_total_savings_inr: string;
+            /** Schemes */
+            schemes?: components["schemas"]["CoFounderSchemeMatch"][];
+            /** Startup Cost Inr */
+            startup_cost_inr: string;
+            /**
+             * Suggested Daily Units
+             * @default 10
+             */
+            suggested_daily_units: number;
+            /** Suggested Price Inr */
+            suggested_price_inr: string;
+            /** Suggested Unit Cost Inr */
+            suggested_unit_cost_inr: string;
+            /** Title */
+            title: string;
+            /**
+             * Unit Label
+             * @default pack
+             */
+            unit_label: string;
+            /** Why It Fits */
+            why_it_fits: string;
+        };
+        /** CoFounderBusinessSetupApply */
+        CoFounderBusinessSetupApply: {
+            /**
+             * Business Category
+             * @default custom
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /**
+             * Daily Hours
+             * @default 4
+             */
+            daily_hours: number | string;
+            /**
+             * Entry Mode
+             * @default start_new
+             * @enum {string}
+             */
+            entry_mode: "start_new" | "already_running";
+            /** Equipment */
+            equipment?: string[];
+            /** Household Reserve Inr */
+            household_reserve_inr: number | string;
+            /** Offering Name */
+            offering_name: string;
+            /** Skills */
+            skills?: string[];
+            /** Total Savings Inr */
+            total_savings_inr: number | string;
+            /**
+             * Unit Label
+             * @default pack
+             */
+            unit_label: string;
+        };
+        /** CoFounderClarifyOption */
+        CoFounderClarifyOption: {
+            /** Label */
+            label: string;
+            /** Reply Text */
+            reply_text: string;
+        };
+        /** CoFounderContextInput */
+        CoFounderContextInput: {
+            /** Business Category */
+            business_category?: ("food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom") | null;
+            /** Business Limit Inr */
+            business_limit_inr?: number | string | null;
+            /**
+             * Daily Hours
+             * @default 4
+             */
+            daily_hours: number | string;
+            /** Household Reserve Inr */
+            household_reserve_inr?: number | string | null;
+            /** Offering Name */
+            offering_name?: string | null;
+            /**
+             * Stage Step
+             * @default 1
+             */
+            stage_step: number;
+            /**
+             * State
+             * @default Telangana
+             */
+            state: string;
+            /** Total Savings Inr */
+            total_savings_inr?: number | string | null;
+        };
+        /** CoFounderMoneyApply */
+        CoFounderMoneyApply: {
+            /** Action Id */
+            action_id: string;
+            /**
+             * Action Type
+             * @enum {string}
+             */
+            action_type: "sale" | "expense" | "advance" | "owner_draw" | "order_cancel" | "udhaar_sale";
+            /** Amount Inr */
+            amount_inr: number | string;
+            /** Counterparty Label */
+            counterparty_label?: string | null;
+            /**
+             * Expected Record Version
+             * @default 1
+             */
+            expected_record_version: number;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Item
+             * @default
+             */
+            item: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Operation Id */
+            operation_id: string;
+            /** Preview Hash */
+            preview_hash?: string | null;
+        };
+        /** CoFounderMoneyDraftProposal */
+        CoFounderMoneyDraftProposal: {
+            /** Action Id */
+            action_id: string;
+            /**
+             * Action Type
+             * @enum {string}
+             */
+            action_type: "sale" | "expense" | "advance" | "owner_draw" | "order_cancel" | "udhaar_sale";
+            /** Amount Inr */
+            amount_inr: string;
+            /**
+             * Capital Reserve Warning
+             * @default false
+             */
+            capital_reserve_warning: boolean;
+            /**
+             * Counterparty Label
+             * @default
+             */
+            counterparty_label: string;
+            /**
+             * Expected Record Version
+             * @default 1
+             */
+            expected_record_version: number;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Item */
+            item: string;
+            /** Localized Action Label */
+            localized_action_label: string;
+            /** Note */
+            note: string;
+            /**
+             * Over Limit By Inr
+             * @default 0.00
+             */
+            over_limit_by_inr: string;
+            /** Preview Hash */
+            preview_hash?: string | null;
+            /** Warning Text */
+            warning_text?: string | null;
+        };
+        /** CoFounderProfitApply */
+        CoFounderProfitApply: {
+            /**
+             * Business Category
+             * @default food
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /**
+             * Economic Archetype
+             * @default make_to_order
+             * @enum {string}
+             */
+            economic_archetype: "make_to_order" | "buy_resell" | "service_time";
+            /**
+             * Fixed Daily Overhead Inr
+             * @default 0
+             */
+            fixed_daily_overhead_inr: number | string;
+            /**
+             * Founder Hours Per Day
+             * @default 4
+             */
+            founder_hours_per_day: number | string;
+            /**
+             * Scenario Name
+             * @default Co-Founder Profit Check
+             */
+            scenario_name: string;
+            /** Selling Price Per Unit Inr */
+            selling_price_per_unit_inr: number | string;
+            /** Unit Cost Inr */
+            unit_cost_inr: number | string;
+            /**
+             * Unit Label
+             * @default pack
+             */
+            unit_label: string;
+            /** Units Per Day */
+            units_per_day: number;
+            /**
+             * Wastage Percent
+             * @default 0
+             */
+            wastage_percent: number | string;
+        };
+        /** CoFounderProfitProposal */
+        CoFounderProfitProposal: {
+            /** Actual Profit Inr */
+            actual_profit_inr: string;
+            /** Break Even Units */
+            break_even_units?: number | null;
+            /**
+             * Business Category
+             * @default food
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /** Cash On Hand Inr */
+            cash_on_hand_inr: string;
+            /**
+             * Economic Archetype
+             * @default make_to_order
+             * @enum {string}
+             */
+            economic_archetype: "make_to_order" | "buy_resell" | "service_time";
+            /**
+             * Exceeds Business Limit
+             * @default false
+             */
+            exceeds_business_limit: boolean;
+            /** Explanation */
+            explanation: string;
+            /**
+             * Fixed Daily Overhead Inr
+             * @default 0
+             */
+            fixed_daily_overhead_inr: string;
+            /**
+             * Founder Hours Per Day
+             * @default 4
+             */
+            founder_hours_per_day: string;
+            /** Hourly Earnings Inr */
+            hourly_earnings_inr?: string | null;
+            /** Revenue Inr */
+            revenue_inr: string;
+            /** Scenario Name */
+            scenario_name: string;
+            /** Selling Price Per Unit Inr */
+            selling_price_per_unit_inr: string;
+            /** Shocked Plus 20 Profit Inr */
+            shocked_plus_20_profit_inr: string;
+            /** Total Operating Cost Inr */
+            total_operating_cost_inr: string;
+            /** Unit Cost Inr */
+            unit_cost_inr: string;
+            /**
+             * Unit Label
+             * @default pack
+             */
+            unit_label: string;
+            /** Units Per Day */
+            units_per_day: number;
+            /**
+             * Wastage Percent
+             * @default 0
+             */
+            wastage_percent: string;
+            /** Working Capital Needed Inr */
+            working_capital_needed_inr: string;
+        };
+        /** CoFounderProposal */
+        CoFounderProposal: {
+            /** Bill Scan Hint */
+            bill_scan_hint?: string | null;
+            /** Business Options */
+            business_options?: components["schemas"]["CoFounderBusinessOption"][];
+            /**
+             * Can Approve
+             * @default false
+             */
+            can_approve: boolean;
+            /** Clarify Options */
+            clarify_options?: components["schemas"]["CoFounderClarifyOption"][];
+            /**
+             * Intent
+             * @enum {string}
+             */
+            intent: "explore_business" | "plan_profit" | "record_money" | "check_schemes" | "scan_bill" | "clarify" | "cancel";
+            /** Money Drafts */
+            money_drafts?: components["schemas"]["CoFounderMoneyDraftProposal"][];
+            profit_plan?: components["schemas"]["CoFounderProfitProposal"] | null;
+            /** Proposal Id */
+            proposal_id: string;
+            /** Schemes */
+            schemes?: components["schemas"]["CoFounderSchemeMatch"][];
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /** CoFounderSchemeMatch */
+        CoFounderSchemeMatch: {
+            /** Matched Tier */
+            matched_tier?: string | null;
+            /** Next Step */
+            next_step: string;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "applicable" | "not_applicable" | "missing_facts" | "stale_or_paused";
+            /** Rule Code */
+            rule_code: string;
+            /** Scheme Name */
+            scheme_name: string;
+            /** Source Url */
+            source_url: string;
+            /** Summary */
+            summary: string;
+        };
+        /** CoFounderTurnRequest */
+        CoFounderTurnRequest: {
+            founder_context?: components["schemas"]["CoFounderContextInput"] | null;
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN";
+            /** Message */
+            message: string;
+        };
+        /** CoFounderTurnResponse */
+        CoFounderTurnResponse: {
+            /** Assistant Reply */
+            assistant_reply: string;
+            /**
+             * Intent
+             * @enum {string}
+             */
+            intent: "explore_business" | "plan_profit" | "record_money" | "check_schemes" | "scan_bill" | "clarify" | "cancel";
+            /** Language Code */
+            language_code: string;
+            /** Next Suggestions */
+            next_suggestions?: string[];
+            proposal?: components["schemas"]["CoFounderProposal"] | null;
+            /**
+             * Provider
+             * @default mock
+             */
+            provider: string;
+            /** Spoken Reply */
+            spoken_reply: string;
+            /** Transcript */
+            transcript: string;
+            /** Turn Id */
+            turn_id: string;
         };
         /** CompetitorObservationRequest */
         CompetitorObservationRequest: {
@@ -4027,6 +4553,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthTokenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_cofounder_proposal_v1_cofounder_apply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoFounderApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoFounderApplyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handle_cofounder_turn_v1_cofounder_turn_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+                "X-ASR-Model"?: string | null;
+                "X-LLM-Model"?: string | null;
+                "X-TTS-Model"?: string | null;
+                "X-VLM-Model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoFounderTurnRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoFounderTurnResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handle_cofounder_voice_turn_v1_cofounder_voice_turn_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+                "X-ASR-Model"?: string | null;
+                "X-LLM-Model"?: string | null;
+                "X-TTS-Model"?: string | null;
+                "X-VLM-Model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoFounderTurnResponse"];
                 };
             };
             /** @description Validation Error */

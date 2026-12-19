@@ -6,7 +6,8 @@ import { App } from "../App";
 describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
   it("completes F01 onboarding without typing, computes ₹4,000 limit, and keeps QA harnesses out of citizen view", () => {
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("simple-card-f01"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(screen.getByTestId("f01-flow")).toBeInTheDocument();
     expect(screen.getByTestId("fw-business-limit")).toHaveTextContent("₹4,000");
 
@@ -20,7 +21,8 @@ describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
 
   it("enforces F02 A05 compliance gate, humanized policy outcomes, and hides QA simulation buttons", () => {
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("simple-card-f02"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(screen.getByTestId("f02-flow")).toBeInTheDocument();
 
     expect(screen.queryByTestId("sim-30-family-replies")).not.toBeInTheDocument();

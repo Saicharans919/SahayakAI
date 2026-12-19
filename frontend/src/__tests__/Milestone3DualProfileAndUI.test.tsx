@@ -154,7 +154,8 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
   it("enforces hideAmounts masking across F04 Daily Work UI", async () => {
     render(<App initialLanguage="en" />);
     fireEvent.click(screen.getByTestId("header-privacy-toggle"));
-    fireEvent.click(screen.getByTestId("simple-card-f04"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
     expect(screen.getByTestId("f04-flow")).toBeInTheDocument();
     expect(screen.getByTestId("udhaar-total-due")).toHaveTextContent("₹ ••••");
   });
@@ -179,8 +180,8 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
     expect(await listLocalDrafts("guest")).toHaveLength(1);
 
     render(<App initialLanguage="en" />);
-    fireEvent.click(screen.getByTestId("simple-card-f03"));
+    fireEvent.click(screen.getByTestId("nav-business"));
     await act(async () => {});
-    expect(window.location.hash).toBe("#/f03");
+    expect(window.location.hash).toBe("#/business");
   });
 });

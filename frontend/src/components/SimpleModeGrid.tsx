@@ -102,7 +102,7 @@ export function SimpleModeGrid({
   function handleTileClick(tile: GridTileDef) {
     const spokenText = `${tile.title}. ${tile.desc}`;
     onCaptionUpdate(spokenText);
-    audioController.speakText(spokenText, {
+    void audioController.playServerTts(spokenText, {
       language,
       silentMode,
     });

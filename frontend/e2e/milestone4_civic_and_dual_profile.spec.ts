@@ -392,7 +392,7 @@ async function setupMockApi(page: Page, opts: MockApiOptions = {}) {
             { key: "database", label: "Database & Seeded Personas", ok: true, detail: "3/3 personas", meta: {} },
             { key: "gemini_models", label: "Gemini v1beta Model Slots", ok: true, detail: "Key present", meta: { gemini_key_present: true } },
             { key: "policy_corpus", label: "Policy Corpus & Rules Sanity", ok: true, detail: "GST ₹20L OK", meta: {} },
-            { key: "tts_cache", label: "TTS Cache & Browser Fallback", ok: true, detail: "LRU ready", meta: {} },
+            { key: "tts_cache", label: "TTS Cache & Browser Fallback", ok: true, detail: "TTS_MODEL=gemini:gemini-3.8-flash-lite-tts (LIVE GEMINI) · LRU ready", meta: { tts_mode: "live_gemini", tts_model: "gemini:gemini-3.8-flash-lite-tts" } },
           ],
         },
       });
@@ -504,50 +504,50 @@ for (const cfg of MATRIX) {
 
     await page.setViewportSize({ width: cfg.width, height: cfg.height });
     await page.goto("/");
-    await expect(page.getByTestId("home-money-summary")).toBeVisible();
+    await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", cfg.theme);
     await expect(page.locator("html")).toHaveAttribute("lang", cfg.lang);
 
     const isDesktop = cfg.width >= 1024;
 
-    // 1. Home
+    // 1. Co-Founder Home
     await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/home`);
 
-    // 2. Daily Work (f04)
+    // 2. My Business (Plan + Ledger + Profit + Schemes)
     if (isDesktop) {
-      await page.getByTestId("desktop-nav-f04").click();
+      await page.getByTestId("desktop-nav-business").click();
     } else {
-      await page.getByTestId("nav-work").click();
+      await page.getByTestId("nav-business").click();
     }
+    await expect(page.getByTestId("my-business-view")).toBeVisible();
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/business-plan`);
+
+    await page.getByTestId("biz-tab-ledger").click();
     await expect(page.getByTestId("f04-flow")).toBeVisible();
     await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/f04`);
 
-    // 3. My Money (f03)
-    if (isDesktop) {
-      await page.getByTestId("desktop-nav-f03").click();
-    } else {
-      await page.getByTestId("nav-money").click();
-    }
+    await page.getByTestId("biz-tab-profit").click();
     await expect(page.getByTestId("f03-flow")).toBeVisible();
     await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/f03`);
 
-    // 4. Read a Bill
-    await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-bill").click();
-    await expect(page.getByTestId("read-bill-view")).toBeVisible();
-    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/bill`);
-
-    // 5. Schemes / Help (f05)
-    await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-f05").click();
+    await page.getByTestId("biz-tab-schemes").click();
     await expect(page.getByTestId("f05-flow")).toBeVisible();
     await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/f05`);
 
-    // 6. Settings (preferences)
+    // 3. Read a Bill
+    if (isDesktop) {
+      await page.getByTestId("desktop-nav-bill").click();
+    } else {
+      await page.getByTestId("nav-bill").click();
+    }
+    await expect(page.getByTestId("read-bill-view")).toBeVisible();
+    await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/bill`);
+
+    // 4. Settings (preferences)
     if (isDesktop) {
       await page.getByTestId("desktop-nav-preferences").click();
     } else {
-      await page.getByTestId("nav-more").click();
+      await page.getByTestId("header-settings-btn").click();
     }
     await expect(page.getByTestId("preferences-screen")).toBeVisible();
     await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/preferences`);
@@ -624,8 +624,9 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
 
-  // 1. My Money: manual typing + voice-to-field badge + 1-tap Undo
-  await page.getByTestId("nav-money").click();
+  // 1. My Business -> Profit Check: manual typing + voice-to-field badge + 1-tap Undo
+  await page.getByTestId("nav-business").click();
+  await page.getByTestId("biz-tab-profit").click();
   await expect(page.getByTestId("f03-flow")).toBeVisible();
   await page.getByTestId("f03-price-input").fill("120");
   await page.getByTestId("f03-units-input").fill("12");
@@ -650,7 +651,7 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
 
   // 2. Entry Sheet + Voice Dock at 360x800: no overlap & negative phrases NEVER commit
   await page.getByTestId("voice-dock-close").click();
-  await page.getByTestId("back-home-btn").click();
+  await page.getByTestId("biz-tab-ledger").click();
   await page.getByTestId("nav-speak").click();
   await expect(page.getByTestId("voice-dock")).toBeVisible();
   await page.getByTestId("open-money-safety").click();
@@ -700,10 +701,10 @@ test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, a
 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
-  await expect(page.getByTestId("home-money-summary")).toBeVisible();
+  await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
 
   // 1. Lock session & reload -> PIN gate strictly hides header/nav/modals
-  await page.getByTestId("nav-more").click();
+  await page.getByTestId("header-settings-btn").click();
   await page.getByTestId("privacy-toggle-lock").click();
   await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
 
@@ -714,28 +715,27 @@ test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, a
   await expect(page.getByTestId("bottom-nav")).toHaveCount(0);
   await expect(page.getByTestId("money-safety-modal")).toHaveCount(0);
 
-  // Unlock via PIN 2468 (restores the active Settings screen, then return Home)
+  // Unlock via PIN 2468 (restores the active Settings screen, then go to My Business)
   await page.getByTestId("pin-unlock-input").fill("2468");
   await page.getByTestId("pin-unlock-submit").click();
   await expect(page.getByTestId("preferences-screen")).toBeVisible();
-  await page.getByTestId("back-home-btn").click();
+  await page.getByTestId("nav-business").click();
   await expect(page.getByTestId("home-money-summary")).toBeVisible();
 
-  // 2. hideAmounts masks values across Home, Money, and Daily Work
+  // 2. hideAmounts masks values across Plan, Profit, and Daily Ledger
   await page.getByTestId("header-privacy-toggle").click();
   await expect(page.getByTestId("home-business-budget")).toContainText("₹ ••••");
 
-  await page.getByTestId("nav-money").click();
+  await page.getByTestId("biz-tab-profit").click();
   await expect(page.getByTestId("f03-flow")).toBeVisible();
   expect(await page.getByTestId("f03-flow").innerText()).not.toContain("₹300");
 
-  await page.getByTestId("nav-work").click();
+  await page.getByTestId("biz-tab-ledger").click();
   await expect(page.getByTestId("f04-flow")).toBeVisible();
   expect(await page.getByTestId("f04-flow").innerText()).not.toContain("₹300");
 
-  // Disable hideAmounts and go Home for offline recovery test
+  // Disable hideAmounts for offline recovery test
   await page.getByTestId("header-privacy-toggle").click();
-  await page.getByTestId("nav-home").click();
 
   // 3. Real offline toggle -> queue entry -> reload -> go online -> sync refreshes placeholder hash
   const previewCountBeforeOffline = previewCalls.length;
@@ -771,6 +771,7 @@ test("/qa Demo Health Preflight card renders checks and resets demo state", asyn
   for (const key of ["database", "gemini_models", "policy_corpus", "tts_cache"]) {
     await expect(page.getByTestId(`qa-preflight-item-${key}`)).toBeVisible();
   }
+  await expect(page.getByTestId("qa-tts-mode-badge")).toContainText("LIVE GEMINI TTS");
 
   await page.getByTestId("qa-run-preflight-btn").click();
   await expect(page.getByTestId("qa-preflight-overall")).toContainText("READY");

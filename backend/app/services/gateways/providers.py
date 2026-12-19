@@ -179,6 +179,8 @@ def _gemini_fallback_model(model: str) -> str | None:
         return "gemini-3.5-flash-lite"
     if clean == "gemini-3.8-flash-tts":
         return "gemini-3.8-flash-lite-tts"
+    if clean == "gemini-3.8-flash-lite-tts":
+        return "gemini-3.8-flash-tts"
     if clean == "gemini-transcribe-1":
         return "gemini-3.5-flash-lite"
     return None
@@ -321,16 +323,26 @@ def _safe_gemini_text(payload: dict[str, Any]) -> str:
 
 def _safe_gemini_inline_audio(payload: dict[str, Any]) -> tuple[str, str]:
     candidates = payload.get("candidates")
-    if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict):
-        content = candidates[0].get("content")
-        if isinstance(content, dict):
-            parts = content.get("parts")
-            if isinstance(parts, list) and parts and isinstance(parts[0], dict):
-                inline = parts[0].get("inlineData")
-                if isinstance(inline, dict):
-                    return str(inline.get("data") or ""), str(
-                        inline.get("mimeType") or "audio/wav"
-                    )
+    if not isinstance(candidates, list):
+        return "", "audio/wav"
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        content = candidate.get("content")
+        if not isinstance(content, dict):
+            continue
+        parts = content.get("parts")
+        if not isinstance(parts, list):
+            continue
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            inline = part.get("inlineData") or part.get("inline_data")
+            if isinstance(inline, dict):
+                data = str(inline.get("data") or "")
+                if data:
+                    mime = str(inline.get("mimeType") or inline.get("mime_type") or "audio/wav")
+                    return data, mime
     return "", "audio/wav"
 
 
@@ -563,44 +575,28 @@ class ConfiguredTTSAdapter:
             model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash-lite-tts")
             norm_lang = normalize_bcp47_lang(language_code, default="te-IN")
             pure_text = sanitize_tts_text(text, norm_lang)
-            gen_config: dict[str, Any] = {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": {"voiceName": "Kore"},
+            speech_body: dict[str, Any] = {
+                "contents": [{"role": "user", "parts": [{"text": pure_text}]}],
+                "generationConfig": {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {
+                        "voiceConfig": {
+                            "prebuiltVoiceConfig": {"voiceName": "Kore"},
+                        },
                     },
-                    "languageCode": norm_lang,
                 },
             }
-            # Put delivery/pace instructions strictly in metadata, NEVER inline in spoken text.
-            speech_body: dict[str, Any] = {
-                "contents": [{"parts": [{"text": pure_text}]}],
-                "generationConfig": gen_config,
-            }
-            if slow_mode:
-                speech_body["speech_metadata"] = {
-                    "speakingRate": 0.84,
-                    "languageCode": norm_lang,
-                    "style": "clear_calm",
-                }
             try:
                 payload, used_model = await _post_gemini_with_fallback(
                     self._http_client, model, key_val, speech_body, expect_audio=True
                 )
             except httpx.HTTPStatusError as exc:
-                # Some v1beta TTS revisions reject optional speech_metadata/languageCode fields with 400.
-                if exc.response.status_code == 400 and (
-                    "speech_metadata" in speech_body or "languageCode" in gen_config.get("speechConfig", {})
-                ):
-                    clean_body = {
-                        "contents": [{"parts": [{"text": pure_text}]}],
+                # Some v1beta TTS revisions reject optional speechConfig fields with 400.
+                if exc.response.status_code == 400:
+                    clean_body: dict[str, Any] = {
+                        "contents": [{"role": "user", "parts": [{"text": pure_text}]}],
                         "generationConfig": {
                             "responseModalities": ["AUDIO"],
-                            "speechConfig": {
-                                "voiceConfig": {
-                                    "prebuiltVoiceConfig": {"voiceName": "Kore"},
-                                }
-                            },
                         },
                     }
                     payload, used_model = await _post_gemini_with_fallback(

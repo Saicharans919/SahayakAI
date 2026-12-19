@@ -1105,3 +1105,196 @@ class QaPreflightResponse(BaseModel):
     app_env: str
     overall_ok: bool
     checks: list[QaPreflightCheckItem]
+
+
+# --- Intelligent AI Co-Founder Orchestration ("AI Proposes, Founder Approves") ---
+
+CoFounderIntent = Literal[
+    "explore_business",
+    "plan_profit",
+    "record_money",
+    "check_schemes",
+    "scan_bill",
+    "clarify",
+    "cancel",
+]
+
+
+class CoFounderContextInput(BaseModel):
+    business_category: BusinessCategory | None = None
+    offering_name: str | None = Field(default=None, max_length=160)
+    business_limit_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    total_savings_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    household_reserve_inr: Decimal | None = Field(default=None, ge=Decimal("0"))
+    daily_hours: Decimal = Field(default=Decimal("4"), gt=Decimal("0"), le=Decimal("16"))
+    state: str = Field(default="Telangana", max_length=80)
+    stage_step: int = Field(default=1, ge=1, le=5)
+
+
+class CoFounderSchemeMatch(BaseModel):
+    rule_code: str
+    scheme_name: str
+    outcome: Literal["applicable", "not_applicable", "missing_facts", "stale_or_paused"]
+    matched_tier: str | None = None
+    summary: str
+    next_step: str
+    source_url: str
+
+
+class CoFounderBusinessOption(BaseModel):
+    option_id: str
+    title: str
+    business_category: BusinessCategory = "custom"
+    economic_archetype: EconomicArchetype = "make_to_order"
+    unit_label: str = "pack"
+    why_it_fits: str
+    startup_cost_inr: Decimal
+    recommended_total_savings_inr: Decimal
+    recommended_home_reserve_inr: Decimal
+    recommended_business_budget_inr: Decimal
+    expected_daily_profit_min_inr: Decimal
+    expected_daily_profit_max_inr: Decimal
+    suggested_price_inr: Decimal
+    suggested_unit_cost_inr: Decimal
+    suggested_daily_units: int = Field(ge=1, default=10)
+    first_three_steps: list[str] = Field(default_factory=list)
+    schemes: list[CoFounderSchemeMatch] = Field(default_factory=list)
+
+
+class CoFounderProfitProposal(BaseModel):
+    scenario_name: str
+    business_category: BusinessCategory = "food"
+    economic_archetype: EconomicArchetype = "make_to_order"
+    unit_label: str = "pack"
+    selling_price_per_unit_inr: Decimal
+    unit_cost_inr: Decimal
+    units_per_day: int = Field(ge=1)
+    founder_hours_per_day: Decimal = Field(default=Decimal("4"), ge=Decimal("0"))
+    fixed_daily_overhead_inr: Decimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    wastage_percent: Decimal = Field(default=Decimal("0"), ge=Decimal("0"), le=Decimal("100"))
+    revenue_inr: Decimal
+    total_operating_cost_inr: Decimal
+    actual_profit_inr: Decimal
+    cash_on_hand_inr: Decimal
+    hourly_earnings_inr: Decimal | None = None
+    shocked_plus_20_profit_inr: Decimal
+    working_capital_needed_inr: Decimal
+    exceeds_business_limit: bool = False
+    break_even_units: int | None = None
+    explanation: str
+
+
+class CoFounderMoneyDraftProposal(BaseModel):
+    action_id: str
+    action_type: ActionType
+    localized_action_label: str
+    amount_inr: Decimal
+    item: str
+    note: str
+    counterparty_label: str = ""
+    expected_record_version: int = 1
+    preview_hash: str | None = None
+    expires_at: datetime | None = None
+    capital_reserve_warning: bool = False
+    over_limit_by_inr: Decimal = Decimal("0.00")
+    warning_text: str | None = None
+
+
+class CoFounderClarifyOption(BaseModel):
+    label: str
+    reply_text: str
+
+
+class CoFounderProposal(BaseModel):
+    proposal_id: str
+    intent: CoFounderIntent
+    title: str
+    summary: str
+    can_approve: bool = False
+    business_options: list[CoFounderBusinessOption] = Field(default_factory=list)
+    profit_plan: CoFounderProfitProposal | None = None
+    money_drafts: list[CoFounderMoneyDraftProposal] = Field(default_factory=list)
+    schemes: list[CoFounderSchemeMatch] = Field(default_factory=list)
+    clarify_options: list[CoFounderClarifyOption] = Field(default_factory=list)
+    bill_scan_hint: str | None = None
+
+
+class CoFounderTurnRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    language_code: SupportedLanguageCode = "te"
+    founder_context: CoFounderContextInput | None = None
+
+
+class CoFounderTurnResponse(BaseModel):
+    turn_id: str
+    transcript: str
+    language_code: str
+    intent: CoFounderIntent
+    assistant_reply: str
+    spoken_reply: str
+    proposal: CoFounderProposal | None = None
+    next_suggestions: list[str] = Field(default_factory=list)
+    provider: str = "mock"
+
+
+class CoFounderBusinessSetupApply(BaseModel):
+    business_category: BusinessCategory = "custom"
+    offering_name: str = Field(min_length=2, max_length=160)
+    unit_label: str = Field(default="pack", max_length=40)
+    entry_mode: EntryMode = "start_new"
+    daily_hours: Decimal = Field(default=Decimal("4"), gt=Decimal("0"), le=Decimal("16"))
+    total_savings_inr: Decimal = Field(ge=Decimal("0"))
+    household_reserve_inr: Decimal = Field(ge=Decimal("0"))
+    skills: list[str] = Field(default_factory=list)
+    equipment: list[str] = Field(default_factory=list)
+
+
+class CoFounderProfitApply(BaseModel):
+    scenario_name: str = Field(default="Co-Founder Profit Check", max_length=160)
+    business_category: BusinessCategory = "food"
+    economic_archetype: EconomicArchetype = "make_to_order"
+    unit_label: str = Field(default="pack", max_length=40)
+    selling_price_per_unit_inr: Decimal = Field(gt=Decimal("0"))
+    unit_cost_inr: Decimal = Field(ge=Decimal("0"))
+    units_per_day: int = Field(ge=1)
+    founder_hours_per_day: Decimal = Field(default=Decimal("4"), ge=Decimal("0"))
+    fixed_daily_overhead_inr: Decimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    wastage_percent: Decimal = Field(default=Decimal("0"), ge=Decimal("0"), le=Decimal("100"))
+
+
+class CoFounderMoneyApply(BaseModel):
+    operation_id: str = Field(min_length=8, max_length=120)
+    action_id: str = Field(min_length=1, max_length=120)
+    action_type: ActionType
+    amount_inr: Decimal = Field(gt=Decimal("0"))
+    item: str = Field(default="", max_length=120)
+    note: str = Field(default="", max_length=240)
+    counterparty_label: str | None = Field(default=None, max_length=120)
+    expected_record_version: int = Field(ge=0, default=1)
+    expires_at: datetime | None = None
+    preview_hash: str | None = None
+
+
+class CoFounderApplyRequest(BaseModel):
+    apply_type: Literal["business_setup", "profit_plan", "money_entry"]
+    language_code: SupportedLanguageCode = "te"
+    practice_mode: bool = False
+    business_setup: CoFounderBusinessSetupApply | None = None
+    profit_plan: CoFounderProfitApply | None = None
+    money_entry: CoFounderMoneyApply | None = None
+
+
+class CoFounderApplyResponse(BaseModel):
+    applied: bool
+    persisted_remotely: bool
+    apply_type: Literal["business_setup", "profit_plan", "money_entry"]
+    message: str
+    transaction_id: UUID | None = None
+    scenario_id: UUID | None = None
+    business_limit_inr: Decimal | None = None
+    household_reserve_inr: Decimal | None = None
+    total_savings_inr: Decimal | None = None
+    actual_profit_inr: Decimal | None = None
+    capital_reserve_warning: bool = False
+    over_limit_by_inr: Decimal = Decimal("0.00")
+    warning_text: str | None = None

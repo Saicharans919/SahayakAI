@@ -741,6 +741,37 @@
         "title": "AuthTokenResponse",
         "type": "object"
       },
+      "Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "founder_context_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Founder Context Json"
+          },
+          "language_code": {
+            "default": "te",
+            "title": "Language Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post",
+        "type": "object"
+      },
       "Body_handle_voice_turn_v1_compiler_voice_turn_post": {
         "properties": {
           "active_screen": {
@@ -1507,6 +1538,1249 @@
           "over_limit_by_inr"
         ],
         "title": "CapitalFirewallStatusResponse",
+        "type": "object"
+      },
+      "CoFounderApplyRequest": {
+        "properties": {
+          "apply_type": {
+            "enum": [
+              "business_setup",
+              "profit_plan",
+              "money_entry"
+            ],
+            "title": "Apply Type",
+            "type": "string"
+          },
+          "business_setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderBusinessSetupApply"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "en",
+              "hi",
+              "kn",
+              "ta",
+              "ml",
+              "te-IN",
+              "en-IN",
+              "hi-IN",
+              "kn-IN",
+              "ta-IN",
+              "ml-IN"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "money_entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderMoneyApply"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "practice_mode": {
+            "default": false,
+            "title": "Practice Mode",
+            "type": "boolean"
+          },
+          "profit_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderProfitApply"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "apply_type"
+        ],
+        "title": "CoFounderApplyRequest",
+        "type": "object"
+      },
+      "CoFounderApplyResponse": {
+        "properties": {
+          "actual_profit_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Profit Inr"
+          },
+          "applied": {
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "apply_type": {
+            "enum": [
+              "business_setup",
+              "profit_plan",
+              "money_entry"
+            ],
+            "title": "Apply Type",
+            "type": "string"
+          },
+          "business_limit_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Limit Inr"
+          },
+          "capital_reserve_warning": {
+            "default": false,
+            "title": "Capital Reserve Warning",
+            "type": "boolean"
+          },
+          "household_reserve_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Household Reserve Inr"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "over_limit_by_inr": {
+            "default": "0.00",
+            "title": "Over Limit By Inr",
+            "type": "string"
+          },
+          "persisted_remotely": {
+            "title": "Persisted Remotely",
+            "type": "boolean"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "total_savings_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Savings Inr"
+          },
+          "transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Id"
+          },
+          "warning_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Text"
+          }
+        },
+        "required": [
+          "applied",
+          "persisted_remotely",
+          "apply_type",
+          "message"
+        ],
+        "title": "CoFounderApplyResponse",
+        "type": "object"
+      },
+      "CoFounderBusinessOption": {
+        "properties": {
+          "business_category": {
+            "default": "custom",
+            "enum": [
+              "food",
+              "tailoring",
+              "retail_vending",
+              "care_repair",
+              "tuition",
+              "crafts",
+              "custom"
+            ],
+            "title": "Business Category",
+            "type": "string"
+          },
+          "economic_archetype": {
+            "default": "make_to_order",
+            "enum": [
+              "make_to_order",
+              "buy_resell",
+              "service_time"
+            ],
+            "title": "Economic Archetype",
+            "type": "string"
+          },
+          "expected_daily_profit_max_inr": {
+            "title": "Expected Daily Profit Max Inr",
+            "type": "string"
+          },
+          "expected_daily_profit_min_inr": {
+            "title": "Expected Daily Profit Min Inr",
+            "type": "string"
+          },
+          "first_three_steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "First Three Steps",
+            "type": "array"
+          },
+          "option_id": {
+            "title": "Option Id",
+            "type": "string"
+          },
+          "recommended_business_budget_inr": {
+            "title": "Recommended Business Budget Inr",
+            "type": "string"
+          },
+          "recommended_home_reserve_inr": {
+            "title": "Recommended Home Reserve Inr",
+            "type": "string"
+          },
+          "recommended_total_savings_inr": {
+            "title": "Recommended Total Savings Inr",
+            "type": "string"
+          },
+          "schemes": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderSchemeMatch"
+            },
+            "title": "Schemes",
+            "type": "array"
+          },
+          "startup_cost_inr": {
+            "title": "Startup Cost Inr",
+            "type": "string"
+          },
+          "suggested_daily_units": {
+            "default": 10,
+            "minimum": 1.0,
+            "title": "Suggested Daily Units",
+            "type": "integer"
+          },
+          "suggested_price_inr": {
+            "title": "Suggested Price Inr",
+            "type": "string"
+          },
+          "suggested_unit_cost_inr": {
+            "title": "Suggested Unit Cost Inr",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unit_label": {
+            "default": "pack",
+            "title": "Unit Label",
+            "type": "string"
+          },
+          "why_it_fits": {
+            "title": "Why It Fits",
+            "type": "string"
+          }
+        },
+        "required": [
+          "option_id",
+          "title",
+          "why_it_fits",
+          "startup_cost_inr",
+          "recommended_total_savings_inr",
+          "recommended_home_reserve_inr",
+          "recommended_business_budget_inr",
+          "expected_daily_profit_min_inr",
+          "expected_daily_profit_max_inr",
+          "suggested_price_inr",
+          "suggested_unit_cost_inr"
+        ],
+        "title": "CoFounderBusinessOption",
+        "type": "object"
+      },
+      "CoFounderBusinessSetupApply": {
+        "properties": {
+          "business_category": {
+            "default": "custom",
+            "enum": [
+              "food",
+              "tailoring",
+              "retail_vending",
+              "care_repair",
+              "tuition",
+              "crafts",
+              "custom"
+            ],
+            "title": "Business Category",
+            "type": "string"
+          },
+          "daily_hours": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 16.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "4",
+            "title": "Daily Hours"
+          },
+          "entry_mode": {
+            "default": "start_new",
+            "enum": [
+              "start_new",
+              "already_running"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "equipment": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Equipment",
+            "type": "array"
+          },
+          "household_reserve_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Household Reserve Inr"
+          },
+          "offering_name": {
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Offering Name",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "total_savings_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Total Savings Inr"
+          },
+          "unit_label": {
+            "default": "pack",
+            "maxLength": 40,
+            "title": "Unit Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offering_name",
+          "total_savings_inr",
+          "household_reserve_inr"
+        ],
+        "title": "CoFounderBusinessSetupApply",
+        "type": "object"
+      },
+      "CoFounderClarifyOption": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reply_text": {
+            "title": "Reply Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "reply_text"
+        ],
+        "title": "CoFounderClarifyOption",
+        "type": "object"
+      },
+      "CoFounderContextInput": {
+        "properties": {
+          "business_category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "food",
+                  "tailoring",
+                  "retail_vending",
+                  "care_repair",
+                  "tuition",
+                  "crafts",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Category"
+          },
+          "business_limit_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Limit Inr"
+          },
+          "daily_hours": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 16.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "4",
+            "title": "Daily Hours"
+          },
+          "household_reserve_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Household Reserve Inr"
+          },
+          "offering_name": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering Name"
+          },
+          "stage_step": {
+            "default": 1,
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Stage Step",
+            "type": "integer"
+          },
+          "state": {
+            "default": "Telangana",
+            "maxLength": 80,
+            "title": "State",
+            "type": "string"
+          },
+          "total_savings_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Savings Inr"
+          }
+        },
+        "title": "CoFounderContextInput",
+        "type": "object"
+      },
+      "CoFounderMoneyApply": {
+        "properties": {
+          "action_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Action Id",
+            "type": "string"
+          },
+          "action_type": {
+            "enum": [
+              "sale",
+              "expense",
+              "advance",
+              "owner_draw",
+              "order_cancel",
+              "udhaar_sale"
+            ],
+            "title": "Action Type",
+            "type": "string"
+          },
+          "amount_inr": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Inr"
+          },
+          "counterparty_label": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counterparty Label"
+          },
+          "expected_record_version": {
+            "default": 1,
+            "minimum": 0.0,
+            "title": "Expected Record Version",
+            "type": "integer"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "item": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Item",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 240,
+            "title": "Note",
+            "type": "string"
+          },
+          "operation_id": {
+            "maxLength": 120,
+            "minLength": 8,
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "preview_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Hash"
+          }
+        },
+        "required": [
+          "operation_id",
+          "action_id",
+          "action_type",
+          "amount_inr"
+        ],
+        "title": "CoFounderMoneyApply",
+        "type": "object"
+      },
+      "CoFounderMoneyDraftProposal": {
+        "properties": {
+          "action_id": {
+            "title": "Action Id",
+            "type": "string"
+          },
+          "action_type": {
+            "enum": [
+              "sale",
+              "expense",
+              "advance",
+              "owner_draw",
+              "order_cancel",
+              "udhaar_sale"
+            ],
+            "title": "Action Type",
+            "type": "string"
+          },
+          "amount_inr": {
+            "title": "Amount Inr",
+            "type": "string"
+          },
+          "capital_reserve_warning": {
+            "default": false,
+            "title": "Capital Reserve Warning",
+            "type": "boolean"
+          },
+          "counterparty_label": {
+            "default": "",
+            "title": "Counterparty Label",
+            "type": "string"
+          },
+          "expected_record_version": {
+            "default": 1,
+            "title": "Expected Record Version",
+            "type": "integer"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "localized_action_label": {
+            "title": "Localized Action Label",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "over_limit_by_inr": {
+            "default": "0.00",
+            "title": "Over Limit By Inr",
+            "type": "string"
+          },
+          "preview_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Hash"
+          },
+          "warning_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Text"
+          }
+        },
+        "required": [
+          "action_id",
+          "action_type",
+          "localized_action_label",
+          "amount_inr",
+          "item",
+          "note"
+        ],
+        "title": "CoFounderMoneyDraftProposal",
+        "type": "object"
+      },
+      "CoFounderProfitApply": {
+        "properties": {
+          "business_category": {
+            "default": "food",
+            "enum": [
+              "food",
+              "tailoring",
+              "retail_vending",
+              "care_repair",
+              "tuition",
+              "crafts",
+              "custom"
+            ],
+            "title": "Business Category",
+            "type": "string"
+          },
+          "economic_archetype": {
+            "default": "make_to_order",
+            "enum": [
+              "make_to_order",
+              "buy_resell",
+              "service_time"
+            ],
+            "title": "Economic Archetype",
+            "type": "string"
+          },
+          "fixed_daily_overhead_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Fixed Daily Overhead Inr"
+          },
+          "founder_hours_per_day": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "4",
+            "title": "Founder Hours Per Day"
+          },
+          "scenario_name": {
+            "default": "Co-Founder Profit Check",
+            "maxLength": 160,
+            "title": "Scenario Name",
+            "type": "string"
+          },
+          "selling_price_per_unit_inr": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Selling Price Per Unit Inr"
+          },
+          "unit_cost_inr": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Unit Cost Inr"
+          },
+          "unit_label": {
+            "default": "pack",
+            "maxLength": 40,
+            "title": "Unit Label",
+            "type": "string"
+          },
+          "units_per_day": {
+            "minimum": 1.0,
+            "title": "Units Per Day",
+            "type": "integer"
+          },
+          "wastage_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Wastage Percent"
+          }
+        },
+        "required": [
+          "selling_price_per_unit_inr",
+          "unit_cost_inr",
+          "units_per_day"
+        ],
+        "title": "CoFounderProfitApply",
+        "type": "object"
+      },
+      "CoFounderProfitProposal": {
+        "properties": {
+          "actual_profit_inr": {
+            "title": "Actual Profit Inr",
+            "type": "string"
+          },
+          "break_even_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Units"
+          },
+          "business_category": {
+            "default": "food",
+            "enum": [
+              "food",
+              "tailoring",
+              "retail_vending",
+              "care_repair",
+              "tuition",
+              "crafts",
+              "custom"
+            ],
+            "title": "Business Category",
+            "type": "string"
+          },
+          "cash_on_hand_inr": {
+            "title": "Cash On Hand Inr",
+            "type": "string"
+          },
+          "economic_archetype": {
+            "default": "make_to_order",
+            "enum": [
+              "make_to_order",
+              "buy_resell",
+              "service_time"
+            ],
+            "title": "Economic Archetype",
+            "type": "string"
+          },
+          "exceeds_business_limit": {
+            "default": false,
+            "title": "Exceeds Business Limit",
+            "type": "boolean"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "fixed_daily_overhead_inr": {
+            "default": "0",
+            "title": "Fixed Daily Overhead Inr",
+            "type": "string"
+          },
+          "founder_hours_per_day": {
+            "default": "4",
+            "title": "Founder Hours Per Day",
+            "type": "string"
+          },
+          "hourly_earnings_inr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Earnings Inr"
+          },
+          "revenue_inr": {
+            "title": "Revenue Inr",
+            "type": "string"
+          },
+          "scenario_name": {
+            "title": "Scenario Name",
+            "type": "string"
+          },
+          "selling_price_per_unit_inr": {
+            "title": "Selling Price Per Unit Inr",
+            "type": "string"
+          },
+          "shocked_plus_20_profit_inr": {
+            "title": "Shocked Plus 20 Profit Inr",
+            "type": "string"
+          },
+          "total_operating_cost_inr": {
+            "title": "Total Operating Cost Inr",
+            "type": "string"
+          },
+          "unit_cost_inr": {
+            "title": "Unit Cost Inr",
+            "type": "string"
+          },
+          "unit_label": {
+            "default": "pack",
+            "title": "Unit Label",
+            "type": "string"
+          },
+          "units_per_day": {
+            "minimum": 1.0,
+            "title": "Units Per Day",
+            "type": "integer"
+          },
+          "wastage_percent": {
+            "default": "0",
+            "title": "Wastage Percent",
+            "type": "string"
+          },
+          "working_capital_needed_inr": {
+            "title": "Working Capital Needed Inr",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_name",
+          "selling_price_per_unit_inr",
+          "unit_cost_inr",
+          "units_per_day",
+          "revenue_inr",
+          "total_operating_cost_inr",
+          "actual_profit_inr",
+          "cash_on_hand_inr",
+          "shocked_plus_20_profit_inr",
+          "working_capital_needed_inr",
+          "explanation"
+        ],
+        "title": "CoFounderProfitProposal",
+        "type": "object"
+      },
+      "CoFounderProposal": {
+        "properties": {
+          "bill_scan_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Scan Hint"
+          },
+          "business_options": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderBusinessOption"
+            },
+            "title": "Business Options",
+            "type": "array"
+          },
+          "can_approve": {
+            "default": false,
+            "title": "Can Approve",
+            "type": "boolean"
+          },
+          "clarify_options": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderClarifyOption"
+            },
+            "title": "Clarify Options",
+            "type": "array"
+          },
+          "intent": {
+            "enum": [
+              "explore_business",
+              "plan_profit",
+              "record_money",
+              "check_schemes",
+              "scan_bill",
+              "clarify",
+              "cancel"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "money_drafts": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderMoneyDraftProposal"
+            },
+            "title": "Money Drafts",
+            "type": "array"
+          },
+          "profit_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderProfitProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "schemes": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderSchemeMatch"
+            },
+            "title": "Schemes",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "intent",
+          "title",
+          "summary"
+        ],
+        "title": "CoFounderProposal",
+        "type": "object"
+      },
+      "CoFounderSchemeMatch": {
+        "properties": {
+          "matched_tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Tier"
+          },
+          "next_step": {
+            "title": "Next Step",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "applicable",
+              "not_applicable",
+              "missing_facts",
+              "stale_or_paused"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "rule_code": {
+            "title": "Rule Code",
+            "type": "string"
+          },
+          "scheme_name": {
+            "title": "Scheme Name",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_code",
+          "scheme_name",
+          "outcome",
+          "summary",
+          "next_step",
+          "source_url"
+        ],
+        "title": "CoFounderSchemeMatch",
+        "type": "object"
+      },
+      "CoFounderTurnRequest": {
+        "properties": {
+          "founder_context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderContextInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "en",
+              "hi",
+              "kn",
+              "ta",
+              "ml",
+              "te-IN",
+              "en-IN",
+              "hi-IN",
+              "kn-IN",
+              "ta-IN",
+              "ml-IN"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "CoFounderTurnRequest",
+        "type": "object"
+      },
+      "CoFounderTurnResponse": {
+        "properties": {
+          "assistant_reply": {
+            "title": "Assistant Reply",
+            "type": "string"
+          },
+          "intent": {
+            "enum": [
+              "explore_business",
+              "plan_profit",
+              "record_money",
+              "check_schemes",
+              "scan_bill",
+              "clarify",
+              "cancel"
+            ],
+            "title": "Intent",
+            "type": "string"
+          },
+          "language_code": {
+            "title": "Language Code",
+            "type": "string"
+          },
+          "next_suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Next Suggestions",
+            "type": "array"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "default": "mock",
+            "title": "Provider",
+            "type": "string"
+          },
+          "spoken_reply": {
+            "title": "Spoken Reply",
+            "type": "string"
+          },
+          "transcript": {
+            "title": "Transcript",
+            "type": "string"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "transcript",
+          "language_code",
+          "intent",
+          "assistant_reply",
+          "spoken_reply"
+        ],
+        "title": "CoFounderTurnResponse",
         "type": "object"
       },
       "CompetitorObservationRequest": {
@@ -6934,6 +8208,326 @@
         "summary": "Register a founder account with RLS-isolated record creation (F01)",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/v1/cofounder/apply": {
+      "post": {
+        "operationId": "apply_cofounder_proposal_v1_cofounder_apply_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoFounderApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoFounderApplyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "One-tap atomic approval for Co-Founder Business Setup, Profit Plan, or Ledger Entry",
+        "tags": [
+          "cofounder"
+        ]
+      }
+    },
+    "/v1/cofounder/turn": {
+      "post": {
+        "operationId": "handle_cofounder_turn_v1_cofounder_turn_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-ASR-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Asr-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-LLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Llm-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TTS-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tts-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-VLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Vlm-Model"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoFounderTurnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoFounderTurnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Single-call AI Co-Founder turn returning verified Proposal Card ('AI Proposes, Founder Approves')",
+        "tags": [
+          "cofounder"
+        ]
+      }
+    },
+    "/v1/cofounder/voice-turn": {
+      "post": {
+        "operationId": "handle_cofounder_voice_turn_v1_cofounder_voice_turn_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-ASR-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Asr-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-LLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Llm-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TTS-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tts-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-VLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Vlm-Model"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoFounderTurnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Audio-enabled AI Co-Founder turn (transcribes speech -> verified Proposal Card)",
+        "tags": [
+          "cofounder"
         ]
       }
     },

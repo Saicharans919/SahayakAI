@@ -345,6 +345,23 @@ export function QaInspectorShell({
                     >
                       {item.ok ? "PASS" : "FAIL"}
                     </span>
+                    {item.key === "tts_cache" && (() => {
+                      const meta = (item.meta ?? {}) as Record<string, unknown>;
+                      const ttsMode = String(meta.tts_mode ?? (String(item.detail).toLowerCase().includes("gemini") ? "live_gemini" : "mock"));
+                      const isLiveGemini = ttsMode === "live_gemini";
+                      return (
+                        <span
+                          data-testid="qa-tts-mode-badge"
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            isLiveGemini
+                              ? "bg-primarySoft text-primary border border-primary"
+                              : "bg-surfaceSubtle text-inkMuted border border-borderStrong"
+                          }`}
+                        >
+                          {isLiveGemini ? "LIVE GEMINI TTS" : "MOCK TTS"}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <p className="break-words text-inkMuted">{item.detail}</p>
                 </div>

@@ -17,6 +17,54 @@ export interface AudioPlaybackSnapshot {
   isPlaying: boolean;
   lastText: string;
   slowMode: boolean;
+  notice: string | null;
+}
+
+const INDIC_VOICE_NAME_HINTS: Record<Language, string> = {
+  te: "telugu",
+  hi: "hindi",
+  kn: "kannada",
+  ta: "tamil",
+  ml: "malayalam",
+  en: "english",
+};
+
+const MISSING_INDIC_VOICE_NOTICES: Record<Language, string> = {
+  te: "తెలుగు వాయిస్ కోసం లైవ్ జెమిని TTS లేదా పరికర తెలుగు వాయిస్ అవసరం — పై సారాంశాన్ని చదవండి.",
+  hi: "हिन्दी आवाज़ के लिए लाइव जेमिनी TTS या डिवाइस की हिन्दी आवाज़ ज़रूरी है — ऊपर दिया सारांश पढ़ें।",
+  kn: "Kannada voice needs live Gemini TTS or an Indic OS voice — read summary above.",
+  ta: "Tamil voice needs live Gemini TTS or an Indic OS voice — read summary above.",
+  ml: "Malayalam voice needs live Gemini TTS or an Indic OS voice — read summary above.",
+  en: "Indic voice needs live Gemini TTS or an Indic OS voice — read summary above.",
+};
+
+export function getMissingVoiceNotice(language: Language): string {
+  return MISSING_INDIC_VOICE_NOTICES[language] ?? MISSING_INDIC_VOICE_NOTICES.en;
+}
+
+export function findMatchingBrowserVoice(language: Language): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return null;
+  }
+  const synth = window.speechSynthesis;
+  const voices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
+  if (!voices || voices.length === 0) {
+    return null;
+  }
+  const targetShort = language.toLowerCase();
+  const nameHint = INDIC_VOICE_NAME_HINTS[language] ?? "";
+  return (
+    voices.find((v) => {
+      const lang = (v.lang || "").toLowerCase();
+      const name = (v.name || "").toLowerCase();
+      return (
+        lang === targetShort ||
+        lang.startsWith(`${targetShort}-`) ||
+        lang.startsWith(`${targetShort}_`) ||
+        (nameHint ? name.includes(nameHint) : false)
+      );
+    }) ?? null
+  );
 }
 
 const AMOUNT_PATTERN = /(₹|\b\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?\b|[\u0C66-\u0C6F\u0966-\u096F])/;
@@ -54,11 +102,13 @@ class AudioController {
     silentMode: false,
   };
   private isPlaying = false;
+  private notice: string | null = null;
   private listeners = new Set<() => void>();
   private snapshot: AudioPlaybackSnapshot = {
     isPlaying: false,
     lastText: "",
     slowMode: false,
+    notice: null,
   };
 
   private emit() {
@@ -66,8 +116,16 @@ class AudioController {
       isPlaying: this.isPlaying,
       lastText: this.lastSpokenText,
       slowMode: Boolean(this.lastOptions.slowMode),
+      notice: this.notice,
     };
     this.listeners.forEach((cb) => cb());
+  }
+
+  clearNotice(): void {
+    if (this.notice !== null) {
+      this.notice = null;
+      this.emit();
+    }
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -120,6 +178,7 @@ class AudioController {
     this.cancelBrowserSpeech();
     if (clearHistory) {
       this.lastSpokenText = "";
+      this.notice = null;
     }
     this.isPlaying = false;
     this.emit();
@@ -144,16 +203,31 @@ class AudioController {
     this.lastOptions = { ...options };
 
     if (options.silentMode) {
+      this.notice = null;
       this.isPlaying = false;
       this.emit();
       return text;
     }
 
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      const matchedVoice = findMatchingBrowserVoice(options.language);
+      // NEVER read Telugu/Hindi/Indic text aloud with an English OS voice!
+      if (options.language !== "en" && !matchedVoice) {
+        this.notice = getMissingVoiceNotice(options.language);
+        this.isPlaying = false;
+        this.emit();
+        options.onEnd?.();
+        return "";
+      }
+
       try {
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = toBcp47Language(options.language);
+        if (matchedVoice) {
+          utterance.voice = matchedVoice;
+        }
         utterance.rate = options.slowMode ? 0.84 : 1.0;
+        this.notice = null;
         this.isPlaying = true;
         this.emit();
         options.onStart?.();
@@ -171,6 +245,9 @@ class AudioController {
         options.onEnd?.();
       }
     } else {
+      if (options.language !== "en") {
+        this.notice = getMissingVoiceNotice(options.language);
+      }
       this.isPlaying = false;
       this.emit();
     }
@@ -191,6 +268,7 @@ class AudioController {
     }
 
     this.stop();
+    this.notice = null;
     this.lastSpokenText = text;
     this.lastOptions = { ...options };
 
@@ -231,8 +309,11 @@ class AudioController {
       }
 
       if (res.fallback_to_browser || !res.audio_base64) {
-        this.speakText(text, options);
-        return { spoke: true, text, provider: "web-speech-fallback" };
+        const spoken = this.speakText(text, options);
+        if (!spoken && options.language !== "en") {
+          return { spoke: false, text, provider: "no-indic-voice" };
+        }
+        return { spoke: Boolean(spoken), text, provider: "web-speech-fallback" };
       }
 
       if (
@@ -247,8 +328,7 @@ class AudioController {
         await new Promise<void>((resolve) => {
           const audio = new Audio(url);
           this.activeAudio = audio;
-          // Server already applies slow_mode metadata; keep playbackRate 1.0 to avoid double-slowing.
-          audio.playbackRate = 1.0;
+          audio.playbackRate = options.slowMode ? 0.88 : 1.0;
 
           const finish = () => {
             if (this.activeObjectUrl === url) {
@@ -287,8 +367,11 @@ class AudioController {
       return { spoke: false, text, provider: res.provider };
     } catch {
       if (!controller.signal.aborted && !options.locked) {
-        this.speakText(text, options);
-        return { spoke: true, text, provider: "web-speech-fallback" };
+        const spoken = this.speakText(text, options);
+        if (!spoken && options.language !== "en") {
+          return { spoke: false, text, provider: "no-indic-voice" };
+        }
+        return { spoke: Boolean(spoken), text, provider: "web-speech-fallback" };
       }
       this.isPlaying = false;
       this.emit();
@@ -303,10 +386,16 @@ class AudioController {
 
   repeatLastSpoken(slowMode?: boolean): string {
     if (!this.lastSpokenText) return "";
-    return this.speakText(this.lastSpokenText, {
+    const nextOptions: AudioPlaybackOptions = {
       ...this.lastOptions,
       slowMode: slowMode ?? this.lastOptions.slowMode,
-    });
+    };
+    if (nextOptions.silentMode) {
+      return this.speakText(this.lastSpokenText, nextOptions);
+    }
+    const text = this.lastSpokenText;
+    void this.playServerTts(text, nextOptions);
+    return text;
   }
 }
 

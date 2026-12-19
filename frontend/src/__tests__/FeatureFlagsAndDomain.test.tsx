@@ -22,19 +22,19 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     );
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-hi"));
-    expect(screen.getByTestId("simple-card-f01")).toHaveTextContent("शुरुआत");
+    expect(screen.getByTestId("nav-cofounder")).toHaveTextContent("सह-संस्थापक");
 
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-kn"));
-    expect(screen.getByTestId("simple-card-f01")).toHaveTextContent("ಪ್ರಾರಂಭ");
+    expect(document.documentElement.getAttribute("lang")).toBe("kn");
 
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-ta"));
-    expect(screen.getByTestId("simple-card-f01")).toHaveTextContent("தொடக்கம்");
+    expect(document.documentElement.getAttribute("lang")).toBe("ta");
 
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-ml"));
-    expect(screen.getByTestId("simple-card-f01")).toHaveTextContent("തുടക്കം");
+    expect(document.documentElement.getAttribute("lang")).toBe("ml");
   });
 
   it("maintains strict i18n key parity across all 6 languages and translates inner F01/F04 flows", () => {
@@ -55,31 +55,31 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     );
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-hi"));
-    fireEvent.click(screen.getByTestId("simple-card-f01"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(screen.getByTestId("f01-domain-heading")).toHaveTextContent("व्यापार श्रेणी");
-    fireEvent.click(screen.getByTestId("back-home-btn"));
+    fireEvent.click(screen.getByTestId("nav-cofounder"));
 
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-kn"));
-    fireEvent.click(screen.getByTestId("simple-card-f04"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
     expect(screen.getByTestId("f04-compiler-heading")).toHaveTextContent("ಮಾರಾಟ / ಖರ್ಚು ಬರೆಯಿರಿ");
   });
 
   it("A21: Tailoring domain hides FSSAI & tiffin terminology across F02 and F05 with humanized rule names", () => {
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("simple-card-f01"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     fireEvent.click(screen.getByTestId("domain-pack-tailoring"));
     fireEvent.click(screen.getByTestId("entry-mode-already-running"));
-    fireEvent.click(screen.getByTestId("back-home-btn"));
 
-    fireEvent.click(screen.getByTestId("simple-card-f02"));
     expect(screen.getByTestId("f02-compliance-card")).not.toHaveTextContent(/FSSAI/i);
     // Humanized rule name (zero raw PM_VISHWAKARMA_2023 enum leaked in text!)
     expect(screen.getByTestId("f02-compliance-card")).not.toHaveTextContent("PM_VISHWAKARMA_2023");
     expect(screen.getByTestId("f02-compliance-card")).toHaveTextContent("విశ్వకర్మ");
-    fireEvent.click(screen.getByTestId("back-home-btn"));
 
-    fireEvent.click(screen.getByTestId("simple-card-f05"));
+    fireEvent.click(screen.getByTestId("biz-tab-schemes"));
     expect(screen.queryByTestId("scheme-FSSAI_REG_2026")).not.toBeInTheDocument();
     expect(screen.getByTestId("scheme-PM_VISHWAKARMA_2023")).toBeInTheDocument();
   });
@@ -98,12 +98,12 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
       />,
     );
 
-    fireEvent.click(screen.getByTestId("simple-card-f03"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-tab-profit"));
     expect(screen.queryByTestId("teach-back-card")).not.toBeInTheDocument();
     expect(screen.getByTestId("f03-actual-profit")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("back-home-btn"));
 
-    fireEvent.click(screen.getByTestId("simple-card-f04"));
+    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
     expect(screen.queryByTestId("udhaar-tracker-card")).not.toBeInTheDocument();
     expect(screen.queryByTestId("toggle-storefront-preview")).not.toBeInTheDocument();
     expect(screen.queryByTestId("compiler-save-offline")).not.toBeInTheDocument();

@@ -11,8 +11,9 @@ for (const width of [320, 375] as const) {
     await page.goto("/");
     await page.getByTestId("start-select-te").click();
 
-    // Open F01 Understand Me (typing-free onboarding)
-    await page.getByTestId("simple-card-f01").click();
+    // Open My Business -> Edit manually -> F01 Understand Me
+    await page.getByTestId("nav-business").click();
+    await page.getByTestId("biz-manual-edit-plan").click();
     await expect(page.getByTestId("f01-flow")).toBeVisible();
     await expect(page.getByTestId("fw-business-limit")).toContainText("₹4,000");
 
@@ -26,9 +27,7 @@ for (const width of [320, 375] as const) {
     await expect(page.getByTestId("toggle-asr-outage")).not.toBeVisible();
     await expect(page.getByTestId("save-pin-demo-btn")).not.toBeVisible();
 
-    // Navigate back and open F02 Start Safely
-    await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-f02").click();
+    // F02 Start Safely sits right below F01 inside manual edit
     await expect(page.getByTestId("f02-flow")).toBeVisible();
 
     // A05 compliance block -> acknowledge -> pilot active

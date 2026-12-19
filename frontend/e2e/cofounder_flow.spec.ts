@@ -1,0 +1,484 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const RAW_ENUM_RE =
+  /\b(applicable|not_applicable|udhaar_sale|bank_bc|stale_or_paused|owner_draw|missing_facts)\b/;
+
+// Minimal valid 1-sample silent RIFF/WAVE base64 for live server TTS mock
+const SILENT_WAV_B64 = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
+async function mockCoFounderApi(
+  page: Page,
+  opts: {
+    ttsFallback?: boolean;
+    onApply?: (body: Record<string, unknown>) => void;
+    language?: "te" | "hi" | "en";
+  } = {},
+) {
+  const lang = opts.language ?? "en";
+  const bcp47 = lang === "te" ? "te-IN" : lang === "hi" ? "hi-IN" : "en-IN";
+
+  await page.route("**/v1/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+
+    if (path === "/v1/config/bootstrap") {
+      return route.fulfill({
+        status: 200,
+        json: {
+          app_env: "development",
+          qa_enabled: true,
+          slices: {
+            ENABLE_OFFLINE_SYNC: true,
+            ENABLE_UDHAAR: true,
+            ENABLE_STOREFRONT: true,
+            ENABLE_TEACH_BACK: true,
+            ENABLE_BETA_LANGUAGES: false,
+          },
+          domains_enabled: { food: true, tailoring: true, retail_vending: true },
+          domain_packs: [],
+          supported_languages: [
+            { code: "te-IN", short: "te", label: "తెలుగు", english: "Telugu" },
+            { code: "hi-IN", short: "hi", label: "हिन्दी", english: "Hindi" },
+            { code: "en-IN", short: "en", label: "English", english: "English" },
+          ],
+          arena_catalog: { asr: [], llm: [], tts: [], vlm: [] },
+          active_models: { asr: "mock", llm: "mock", tts: "mock", vlm: "mock" },
+        },
+      });
+    }
+
+    if (path === "/v1/compiler/tts") {
+      return route.fulfill({
+        status: 200,
+        json: opts.ttsFallback
+          ? {
+              audio_base64: "",
+              mime_type: "audio/wav",
+              language_code: bcp47,
+              char_count: 16,
+              provider: "mock",
+              slow_mode: false,
+              fallback_to_browser: true,
+            }
+          : {
+              audio_base64: SILENT_WAV_B64,
+              mime_type: "audio/wav",
+              language_code: bcp47,
+              char_count: 16,
+              provider: "gemini_tts:gemini-3.8-flash-lite-tts",
+              slow_mode: false,
+              fallback_to_browser: false,
+            },
+      });
+    }
+
+    if (path === "/v1/cofounder/turn") {
+      const body = req.postDataJSON() as { message?: string; language_code?: string };
+      const msg = (body.message ?? "").toLowerCase();
+      const respLang = body.language_code ?? lang;
+
+      if (
+        msg.includes("मत लिखो") ||
+        msg.includes("రాయి వద్దు") ||
+        msg.includes("don't save") ||
+        msg.includes("cancel")
+      ) {
+        return route.fulfill({
+          status: 200,
+          json: {
+            turn_id: "t_cancel",
+            transcript: body.message ?? "",
+            language_code: bcp47,
+            intent: "cancel",
+            assistant_reply: "Okay, cancelled. Nothing was saved.",
+            spoken_reply: "Okay, cancelled. Nothing was saved.",
+            proposal: null,
+            next_suggestions: ["I want to start a mushroom business near me"],
+            provider: "safety_guard",
+          },
+        });
+      }
+
+      if (msg.includes("15") && msg.includes("100") && msg.includes("60")) {
+        return route.fulfill({
+          status: 200,
+          json: {
+            turn_id: "t_profit",
+            transcript: body.message ?? "",
+            language_code: bcp47,
+            intent: "plan_profit",
+            assistant_reply: "Your verified daily profit is ₹600 with ₹600 cash in hand.",
+            spoken_reply: "Your verified daily profit is ₹600 with ₹600 cash in hand.",
+            next_suggestions: ["Which government schemes do I need?"],
+            provider: "mock",
+            proposal: {
+              proposal_id: "p_profit",
+              intent: "plan_profit",
+              title: "Verified Profit Check",
+              summary: "Computed with exact Decimal math.",
+              can_approve: true,
+              business_options: [],
+              money_drafts: [],
+              schemes: [],
+              clarify_options: [],
+              profit_plan: {
+                scenario_name: "Daily Profit Check",
+                business_category: "food",
+                economic_archetype: "make_to_order",
+                unit_label: "pack",
+                selling_price_per_unit_inr: "100.00",
+                unit_cost_inr: "60.00",
+                units_per_day: 15,
+                founder_hours_per_day: "4.00",
+                fixed_daily_overhead_inr: "0.00",
+                wastage_percent: "0.00",
+                revenue_inr: "1500.00",
+                total_operating_cost_inr: "900.00",
+                actual_profit_inr: "600.00",
+                cash_on_hand_inr: "600.00",
+                hourly_earnings_inr: "150.00",
+                shocked_plus_20_profit_inr: "420.00",
+                working_capital_needed_inr: "900.00",
+                exceeds_business_limit: false,
+                break_even_units: 1,
+                explanation: "Your verified daily profit is ₹600.",
+              },
+            },
+          },
+        });
+      }
+
+      if (msg.includes("milk") || msg.includes("120")) {
+        return route.fulfill({
+          status: 200,
+          json: {
+            turn_id: "t_money",
+            transcript: body.message ?? "",
+            language_code: bcp47,
+            intent: "record_money",
+            assistant_reply: "Ready to record ₹120 expense for milk.",
+            spoken_reply: "Ready to record ₹120 expense for milk.",
+            next_suggestions: ["Check profit"],
+            provider: "mock",
+            proposal: {
+              proposal_id: "p_money",
+              intent: "record_money",
+              title: "Ready to Record",
+              summary: "Nothing is saved until you tap Approve & Save.",
+              can_approve: true,
+              business_options: [],
+              schemes: [],
+              clarify_options: [],
+              money_drafts: [
+                {
+                  action_id: "cf_exp_120",
+                  action_type: "expense",
+                  localized_action_label: "Expense",
+                  amount_inr: "120.00",
+                  item: "milk",
+                  note: "spent ₹120 on milk",
+                  counterparty_label: "",
+                  expected_record_version: 1,
+                  capital_reserve_warning: false,
+                  over_limit_by_inr: "0.00",
+                },
+              ],
+            },
+          },
+        });
+      }
+
+      const replyText =
+        respLang === "te"
+          ? "తక్కువ పెట్టుబడితో ఆయిస్టర్ మష్రూమ్ సాగు మంచి అవకాశం. ఒక మార్గాన్ని ఎంచుకొని ఆమోదించండి."
+          : respLang === "hi"
+            ? "कम बजट में ऑयस्टर मशरूम का काम अच्छा विकल्प है। एक रास्ता चुनकर सेव करें।"
+            : "Oyster mushroom cultivation works well in small home spaces. Pick one option and approve to save.";
+
+      return route.fulfill({
+        status: 200,
+        json: {
+          turn_id: "t_mushroom",
+          transcript: body.message ?? "",
+          language_code: bcp47,
+          intent: "explore_business",
+          assistant_reply: replyText,
+          spoken_reply: replyText,
+          next_suggestions: ["15 packs at ₹100, cost ₹60 — profit?"],
+          provider: "mock",
+          proposal: {
+            proposal_id: "p_mushroom",
+            intent: "explore_business",
+            title:
+              respLang === "te"
+                ? "మష్రూమ్ వ్యాపార మార్గాలు"
+                : respLang === "hi"
+                  ? "मशरूम बिज़नेस के विकल्प"
+                  : "Mushroom Business Options",
+            summary:
+              respLang === "te"
+                ? "ఒక మార్గాన్ని ఎంచుకొని సేవ్ చేయండి."
+                : respLang === "hi"
+                  ? "एक विकल्प चुनकर सेव करें।"
+                  : "Pick one option and tap Approve & Save.",
+            can_approve: true,
+            money_drafts: [],
+            schemes: [],
+            clarify_options: [],
+            business_options: [
+              {
+                option_id: "opt_m1",
+                title:
+                  respLang === "te"
+                    ? "ఇంటి ఆయిస్టర్ మష్రూమ్ బ్యాగులు"
+                    : respLang === "hi"
+                      ? "घर पर ऑयस्टर मशरूम बैग"
+                      : "Home Oyster Mushroom Grow Bags",
+                business_category: "food",
+                economic_archetype: "make_to_order",
+                unit_label: "pack",
+                why_it_fits:
+                  respLang === "te"
+                    ? "చిన్న గదిలో 25 బ్యాగులతో ప్రారంభించవచ్చు."
+                    : respLang === "hi"
+                      ? "छोटे कमरे में 25 बैग से शुरू कर सकते हैं।"
+                      : "Start with 25 grow bags in a cool home space.",
+                startup_cost_inr: "3500.00",
+                recommended_total_savings_inr: "10000.00",
+                recommended_home_reserve_inr: "6000.00",
+                recommended_business_budget_inr: "4000.00",
+                expected_daily_profit_min_inr: "270.00",
+                expected_daily_profit_max_inr: "360.00",
+                suggested_price_inr: "90.00",
+                suggested_unit_cost_inr: "45.00",
+                suggested_daily_units: 8,
+                first_three_steps: [
+                  respLang === "te"
+                    ? "స్థానిక KVK నుండి స్పాన్ కొనండి."
+                    : respLang === "hi"
+                      ? "स्थानीय KVK से स्पॉन लें।"
+                      : "Buy spawn from your local KVK.",
+                  respLang === "te"
+                    ? "20 బ్యాగులతో ట్రయల్ వేయండి."
+                    : respLang === "hi"
+                      ? "20 बैग का ट्रायल करें।"
+                      : "Start a 20-bag trial batch.",
+                  respLang === "te"
+                    ? "పక్కింటి షాపులకు ప్రీ-బుకింగ్ తీసుకోండి."
+                    : respLang === "hi"
+                      ? "पास की दुकानों से प्री-बुकिंग लें।"
+                      : "Pre-book packs with nearby shops.",
+                ],
+                schemes: [
+                  {
+                    rule_code: "FSSAI_REG_2026",
+                    scheme_name: "FSSAI Basic Registration",
+                    outcome: "applicable",
+                    matched_tier: "Basic Registration (₹100/yr)",
+                    summary:
+                      respLang === "te"
+                        ? "ఆహార అమ్మకాల ముందు ప్రాథమిక నమోదు అవసరం."
+                        : respLang === "hi"
+                          ? "खाने की बिक्री से पहले बुनियादी पंजीकरण ज़रूरी है।"
+                          : "Basic Registration (₹100/yr) applies before paid food sales.",
+                    next_step:
+                      respLang === "te"
+                        ? "foscos.fssai.gov.in లో నమోదు చేయండి."
+                        : respLang === "hi"
+                          ? "foscos.fssai.gov.in पर पंजीकरण करें।"
+                          : "Register at foscos.fssai.gov.in.",
+                    source_url: "https://foscos.fssai.gov.in",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    if (path === "/v1/cofounder/apply") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      opts.onApply?.(body);
+      const setup = body.business_setup as
+        | { total_savings_inr?: string; household_reserve_inr?: string; offering_name?: string }
+        | undefined;
+      const savings = Number(setup?.total_savings_inr ?? 10000);
+      const reserve = Number(setup?.household_reserve_inr ?? 6000);
+      return route.fulfill({
+        status: 200,
+        json: {
+          applied: true,
+          persisted_remotely: false,
+          apply_type: body.apply_type,
+          message: "Saved to My Business ✓",
+          total_savings_inr: savings.toFixed(2),
+          household_reserve_inr: reserve.toFixed(2),
+          business_limit_inr: Math.max(0, savings - reserve).toFixed(2),
+          actual_profit_inr: "600.00",
+          capital_reserve_warning: false,
+          over_limit_by_inr: "0.00",
+        },
+      });
+    }
+
+    return route.fulfill({ status: 200, json: [] });
+  });
+}
+
+async function assertGate(page: Page, label: string) {
+  await page.evaluate(() => document.fonts.ready);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow, `${label}: horizontal overflow`).toBeLessThanOrEqual(1);
+
+  const bodyText = await page.locator("body").innerText();
+  expect(bodyText.match(RAW_ENUM_RE), `${label}: raw enum leak`).toBeNull();
+
+  const smallControls = await page.evaluate(() => {
+    const selector =
+      'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"]';
+    return Array.from(document.querySelectorAll<HTMLElement>(selector))
+      .filter((el) => {
+        const s = getComputedStyle(el);
+        if (s.display === "none" || s.visibility === "hidden" || parseFloat(s.opacity) === 0) {
+          return false;
+        }
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return false;
+        if (el.closest("[aria-hidden='true']")) return false;
+        return r.width < 47.5 || r.height < 47.5;
+      })
+      .map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        testId: el.getAttribute("data-testid") || "",
+        w: Math.round(el.getBoundingClientRect().width * 10) / 10,
+        h: Math.round(el.getBoundingClientRect().height * 10) / 10,
+      }));
+  });
+  expect(smallControls, `${label}: controls < 48x48px`).toEqual([]);
+
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  const severe = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(
+    severe.map((v) => ({ id: v.id, impact: v.impact, help: v.help })),
+    `${label}: serious/critical axe-core violations`,
+  ).toEqual([]);
+}
+
+test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Approve -> My Business + profit + negation safety + hideAmounts", async ({
+  page,
+}) => {
+  const applies: Array<Record<string, unknown>> = [];
+  await mockCoFounderApi(page, { language: "en", onApply: (b) => applies.push(b) });
+  await page.addInitScript(() => {
+    window.localStorage.setItem("sahayak_lang", "en");
+  });
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+
+  // 1. Tap mushroom starter prompt -> Proposal Card appears with collapsed Edit Details
+  await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
+  await expect(page.getByTestId("proposal-edit-panel")).toHaveCount(0);
+
+  // Check axe-core, 48px touch targets, 0px overflow & zero raw enums on Proposal Card
+  await assertGate(page, "360x800/en/proposal-mushroom");
+
+  // Toggle hideAmounts -> Proposal amounts mask immediately
+  await page.getByTestId("header-privacy-toggle").click();
+  expect(await page.getByTestId("proposal-card-explore_business").innerText()).toContain("₹ ••••");
+  await page.getByTestId("header-privacy-toggle").click();
+
+  // Expand Edit Details -> customize name -> Approve & Save
+  await page.getByTestId("proposal-edit-toggle").click();
+  await page.getByTestId("proposal-edit-biz-name").fill("My Oyster Mushroom Unit");
+  await page.getByTestId("proposal-approve-btn").click();
+  await expect(page.getByTestId("proposal-saved-badge")).toBeVisible();
+
+  // Verify saved inside My Business
+  await page.getByTestId("proposal-view-business-btn").click();
+  await expect(page.getByTestId("approved-business-plan-card")).toContainText(
+    "My Oyster Mushroom Unit",
+  );
+  expect(applies.length).toBe(1);
+
+  // Return to Co-Founder -> verify profit check + negation safety (0 extra commits)
+  await page.getByTestId("nav-cofounder").click();
+  await page.getByTestId("cofounder-text-input").fill("15 packs at ₹100, cost ₹60");
+  await page.getByTestId("cofounder-send-btn").click();
+  await expect(page.getByTestId("proposal-profit-value")).toContainText("₹600");
+
+  for (const neg of ["मत लिखो", "రాయి వద్దు", "don't save"]) {
+    await page.getByTestId("cofounder-text-input").fill(neg);
+    await page.getByTestId("cofounder-send-btn").click();
+    await expect(page.getByTestId("cofounder-assistant-reply").last()).toContainText(
+      /cancelled|nothing was saved/i,
+    );
+  }
+  expect(applies.length).toBe(1);
+});
+
+test("Telugu Read-Screen NEVER invokes English Windows browser voice; live server WAV plays cleanly", async ({
+  page,
+}) => {
+  // Case A: Fallback + English-only Windows voices -> speechSynthesis.speak MUST be called 0 times
+  await mockCoFounderApi(page, { language: "te", ttsFallback: true });
+  await page.addInitScript(() => {
+    window.localStorage.setItem("sahayak_lang", "te");
+    (window as unknown as { __speakCalls: number }).__speakCalls = 0;
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        getVoices: () => [{ name: "Microsoft David - English (United States)", lang: "en-US" }],
+        speak: () => {
+          (window as unknown as { __speakCalls: number }).__speakCalls += 1;
+        },
+        cancel: () => {},
+      },
+    });
+  });
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
+  await assertGate(page, "360x800/te/proposal-mushroom");
+
+  await page.locator("article button[aria-pressed]").first().click();
+  await expect(page.getByTestId("tts-fallback-notice")).toBeVisible();
+  await expect(page.getByTestId("tts-fallback-notice")).toContainText("తెలుగు");
+  const speakCalls = await page.evaluate(
+    () => (window as unknown as { __speakCalls: number }).__speakCalls,
+  );
+  expect(speakCalls).toBe(0);
+
+  // Case B: Live non-fallback Gemini WAV -> Audio.play() invoked and speechSynthesis NEVER called
+  await page.unroute("**/v1/**");
+  await mockCoFounderApi(page, { language: "te", ttsFallback: false });
+  await page.addInitScript(() => {
+    (window as unknown as { __audioPlays: number }).__audioPlays = 0;
+    const origAudio = window.Audio;
+    window.Audio = class MockAudio extends origAudio {
+      override play() {
+        (window as unknown as { __audioPlays: number }).__audioPlays += 1;
+        setTimeout(() => this.dispatchEvent(new Event("ended")), 10);
+        return Promise.resolve();
+      }
+    };
+  });
+  await page.goto("/");
+  await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
+  await page.locator("article button[aria-pressed]").first().click();
+  await expect.poll(() =>
+    page.evaluate(() => (window as unknown as { __audioPlays: number }).__audioPlays),
+  ).toBeGreaterThanOrEqual(1);
+  await expect(page.getByTestId("tts-fallback-notice")).toHaveCount(0);
+});

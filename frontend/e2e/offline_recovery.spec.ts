@@ -162,6 +162,8 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
     await page.goto("/");
 
     // 1. Lost reply during commit -> marks Unknown (NO fake receipt!)
+    await page.getByTestId("nav-business").click();
+    await page.getByTestId("biz-tab-ledger").click();
     await page.getByTestId("open-money-safety").click();
     await page.getByTestId("entry-item-input").fill("Milk");
     await page.getByTestId("entry-amount-input").fill("120");

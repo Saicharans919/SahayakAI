@@ -32,7 +32,7 @@ test.describe("First Visit LanguageStart (te/hi/en + Beta)", () => {
 
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "hi");
-    await expect(page.getByTestId("home-money-summary")).toBeVisible();
+    await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
 
     // Switch to Telugu via LanguageSheet and verify Anek Telugu
     await page.getByTestId("lang-pill").click();

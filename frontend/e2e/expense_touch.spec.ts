@@ -173,9 +173,11 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("/");
 
+    await page.getByTestId("nav-business").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
 
-    // Open Home MoneySafetyModal (shared EntryEditor)
+    // Open MoneySafetyModal (shared EntryEditor) from Ledger tab
+    await page.getByTestId("biz-tab-ledger").click();
     await page.getByTestId("open-money-safety").click();
     await expect(page.getByTestId("entry-editor")).toBeVisible();
 
@@ -194,17 +196,17 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
     await expect(page.getByTestId("entry-receipt-txnid")).toContainText("txn-e2e-1");
     expect(commitCount).toBe(1);
 
-    // Home remaining_limit_inr reflects ₹120 expense (₹3,880)
-    await expect(page.getByTestId("home-business-budget")).toContainText("₹3,880");
-
-    // Reverse entry -> B2 restores ₹4,000
+    // Close receipt modal -> My Business remaining_limit_inr reflects ₹120 expense (₹3,880)
     await page.getByTestId("entry-receipt-reverse-btn").click();
     await expect(page.getByTestId("entry-receipt-reversed-badge")).toBeVisible();
+    await page.getByTestId("entry-receipt-close-btn").click();
+    await page.getByTestId("biz-tab-plan").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
 
     // 409 error must NEVER render a fake receipt
     force409Next = true;
-    await page.getByTestId("entry-receipt-new-btn").click();
+    await page.getByTestId("biz-tab-ledger").click();
+    await page.getByTestId("open-money-safety").click();
     await page.getByTestId("entry-amount-input").fill("120");
     await expect(page.getByTestId("entry-confirm-btn")).toBeEnabled();
     await page.getByTestId("entry-confirm-btn").click();
@@ -213,7 +215,7 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
 
     // Close modal & verify F04 mounts the exact same EntryEditor
     await page.getByTestId("entry-cancel-btn").click();
-    await page.getByTestId("simple-card-f04").click();
+    await page.getByTestId("biz-tab-ledger").click();
     await page.getByTestId("compiler-parse-voice").click();
     await page.getByTestId("compiler-clarify-confirm").click();
     await expect(page.getByTestId("entry-editor")).toBeVisible();

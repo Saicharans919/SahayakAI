@@ -7,8 +7,9 @@ import {
   speakText,
   stopSpeaking,
 } from "../i18n/audioHelper";
+import { audioController } from "../voice/audioController";
 
-describe("AudioHelper, TTS Blob URL revocation & privacy masking", () => {
+describe("AudioHelper, TTS Blob URL revocation, Indic voice guard & privacy masking", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     stopSpeaking(true);
@@ -18,6 +19,43 @@ describe("AudioHelper, TTS Blob URL revocation & privacy masking", () => {
     expect(
       speakText("నమస్కారం", { language: "te", silentMode: true, slowMode: true }),
     ).toBe("నమస్కారం");
+  });
+
+  it("NEVER reads Telugu/Hindi text with an English-only Windows browser voice", async () => {
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    const origSynth = (window as unknown as { speechSynthesis?: unknown }).speechSynthesis;
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      writable: true,
+      value: {
+        getVoices: () => [{ name: "Microsoft David - English (United States)", lang: "en-US" }],
+        speak: speakMock,
+        cancel: cancelMock,
+      },
+    });
+    vi.spyOn(apiClient, "synthesizeTts").mockResolvedValue({
+      audio_base64: "",
+      mime_type: "audio/wav",
+      language_code: "te-IN",
+      char_count: 8,
+      provider: "mock",
+      slow_mode: false,
+      fallback_to_browser: true,
+    });
+
+    try {
+      const res = await playServerTts("నమస్కారం", { language: "te", silentMode: false });
+      expect(res.provider).toBe("no-indic-voice");
+      expect(speakMock).not.toHaveBeenCalled();
+      expect(audioController.getSnapshot().notice).toContain("తెలుగు");
+    } finally {
+      Object.defineProperty(window, "speechSynthesis", {
+        configurable: true,
+        writable: true,
+        value: origSynth,
+      });
+    }
   });
 
   it("suppresses masked/locked amount playback in both speakText and playServerTts", async () => {
@@ -43,7 +81,7 @@ describe("AudioHelper, TTS Blob URL revocation & privacy masking", () => {
       mime_type: "audio/wav",
       language_code: "en-IN",
       char_count: 5,
-      provider: "gemini",
+      provider: "gemini_tts:gemini-3.8-flash-lite-tts",
       slow_mode: true,
       fallback_to_browser: false,
     });

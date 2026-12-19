@@ -38,7 +38,7 @@ export interface VoiceCaptureController {
   isCapturing: () => boolean;
 }
 
-function pickSupportedMime(): string | undefined {
+export function pickSupportedMime(): string | undefined {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
     return undefined;
   }

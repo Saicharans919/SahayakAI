@@ -25,6 +25,8 @@ _ACTION_TYPE_LABELS: dict[str, dict[str, str]] = {
 
 _TTS_REPLACEMENTS: dict[str, list[tuple[re.Pattern[str], str]]] = {
     "te": [
+        (re.compile(r"\bSahayak\s*AI\b", re.IGNORECASE), "సహాయక్ ఏఐ"),
+        (re.compile(r"సహాయక్\s*AI\b", re.IGNORECASE), "సహాయక్ ఏఐ"),
         (re.compile(r"\budhaar_sale\b", re.IGNORECASE), "ఉధార్ అమ్మకం"),
         (re.compile(r"\bowner_draw\b", re.IGNORECASE), "ఇంటి ఖర్చు"),
         (re.compile(r"\border_cancel\b", re.IGNORECASE), "ఆర్డర్ రద్దు"),
@@ -37,8 +39,11 @@ _TTS_REPLACEMENTS: dict[str, list[tuple[re.Pattern[str], str]]] = {
         (re.compile(r"\bmissing_facts\b", re.IGNORECASE), "అదనపు వివరాలు అవసరం"),
         (re.compile(r"\bRs\.?\s*", re.IGNORECASE), "₹"),
         (re.compile(r"\bINR\b", re.IGNORECASE), "రూపాయలు"),
+        (re.compile(r"₹\s*(\d[\d,]*(?:\.\d+)?)"), r"\1 రూపాయలు"),
     ],
     "hi": [
+        (re.compile(r"\bSahayak\s*AI\b", re.IGNORECASE), "सहायक एआई"),
+        (re.compile(r"सहायक\s*AI\b", re.IGNORECASE), "सहायक एआई"),
         (re.compile(r"\budhaar_sale\b", re.IGNORECASE), "उधार बिक्री"),
         (re.compile(r"\bowner_draw\b", re.IGNORECASE), "घरेलू निकासी"),
         (re.compile(r"\border_cancel\b", re.IGNORECASE), "ऑर्डर रद्द"),
@@ -51,6 +56,7 @@ _TTS_REPLACEMENTS: dict[str, list[tuple[re.Pattern[str], str]]] = {
         (re.compile(r"\bmissing_facts\b", re.IGNORECASE), "अतिरिक्त जानकारी चाहिए"),
         (re.compile(r"\bRs\.?\s*", re.IGNORECASE), "₹"),
         (re.compile(r"\bINR\b", re.IGNORECASE), "रुपये"),
+        (re.compile(r"₹\s*(\d[\d,]*(?:\.\d+)?)"), r"\1 रुपये"),
     ],
 }
 

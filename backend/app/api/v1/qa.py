@@ -292,10 +292,21 @@ async def get_qa_preflight() -> QaPreflightResponse:
             )
         )
 
-    # 4. TTS LRU cache & browser fallback readiness
+    # 4. TTS LRU cache, active TTS_MODEL live vs mock mode & browser fallback readiness
     import base64
 
     tts_stats = get_tts_cache_stats()
+    resolved_tts = settings.resolved_tts_model
+    tts_mode = (
+        "live_gemini"
+        if resolved_tts.lower().startswith("gemini") and gemini_key_present
+        else ("mock" if resolved_tts.lower() == "mock" else "other")
+    )
+    tts_mode_label = (
+        "LIVE GEMINI"
+        if tts_mode == "live_gemini"
+        else ("MOCK" if tts_mode == "mock" else resolved_tts.upper())
+    )
     mock_tts_res = await MockTTSAdapter().synthesize("test", language_code="te-IN")
     wav_ok = len(base64.b64decode(mock_tts_res.audio_base64)) > 44
     tts_ok = mock_tts_res.fallback_to_browser and wav_ok
@@ -305,12 +316,15 @@ async def get_qa_preflight() -> QaPreflightResponse:
             label="TTS Cache & Browser Fallback",
             ok=tts_ok,
             detail=(
+                f"TTS_MODEL={resolved_tts} ({tts_mode_label}) · "
                 f"LRU cache {tts_stats['entries']}/{tts_stats['max_entries']} · "
                 f"browser fallback={'ready' if mock_tts_res.fallback_to_browser else 'off'} · "
                 f"WAV stub={'valid' if wav_ok else 'invalid'}"
             ),
             meta={
                 **tts_stats,
+                "tts_model": resolved_tts,
+                "tts_mode": tts_mode,
                 "browser_fallback_ready": mock_tts_res.fallback_to_browser,
                 "wav_stub_valid": wav_ok,
             },

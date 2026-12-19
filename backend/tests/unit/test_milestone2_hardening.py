@@ -367,11 +367,19 @@ async def test_mock_tts_valid_wav_and_gemini_429_fallback_and_empty_candidates()
         tts = get_tts_adapter(cfg, model_override="gemini:gemini-3.8-flash-lite-tts", http_client=client)
         tts_res = await tts.synthesize("₹100 udhaar_sale", language_code="hi-IN", slow_mode=True)
         assert tts_res.fallback_to_browser is False
+        assert tts_res.slow_mode is True
         tts_body = seen_bodies[-1]
         spoken_text = tts_body["contents"][0]["parts"][0]["text"]
         assert "Speak slowly" not in spoken_text
         assert "udhaar_sale" not in spoken_text
-        assert tts_body.get("speech_metadata", {}).get("speakingRate") == 0.84
+        assert "speech_metadata" not in tts_body
+        assert tts_body["generationConfig"]["responseModalities"] == ["AUDIO"]
+        assert (
+            tts_body["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"][
+                "voiceName"
+            ]
+            == "Kore"
+        )
 
         # OCR requests ONLY active language summary & enforces responseSchema
         vlm = get_vision_adapter(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)

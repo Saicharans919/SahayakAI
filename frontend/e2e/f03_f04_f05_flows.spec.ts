@@ -12,7 +12,8 @@ for (const width of [320, 375] as const) {
     await page.getByTestId("start-select-te").click();
 
     // --- F03 Protect Money ---
-    await page.getByTestId("simple-card-f03").click();
+    await page.getByTestId("nav-business").click();
+    await page.getByTestId("biz-tab-profit").click();
     await expect(page.getByTestId("f03-flow")).toBeVisible();
     await page.getByTestId("btn-cancel-4-postshop").click();
     await expect(page.getByTestId("f03-actual-profit")).toContainText("-₹100");
@@ -23,8 +24,7 @@ for (const width of [320, 375] as const) {
     ).toBeLessThanOrEqual(1);
 
     // --- F04 Operate & Repair (unified EntryEditor path) ---
-    await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-f04").click();
+    await page.getByTestId("biz-tab-ledger").click();
     await expect(page.getByTestId("f04-flow")).toBeVisible();
     await page.getByTestId("f04-voice-input").fill("10 ₹100 tiffins, ₹600 vegetables");
     await page.getByTestId("compiler-parse-voice").click();
@@ -42,15 +42,14 @@ for (const width of [320, 375] as const) {
     ).toBeLessThanOrEqual(1);
 
     // --- Read a Bill (3-step progressive view) ---
-    await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-bill").click();
+    await page.getByTestId("nav-bill").click();
     await expect(page.getByTestId("read-bill-view")).toBeVisible();
     await page.getByTestId("scan-bill-btn").click();
     await expect(page.getByTestId("doc-sandbox-result")).toBeVisible();
 
     // --- F05 Schemes & Local Help ---
-    await page.getByTestId("back-home-btn").click();
-    await page.getByTestId("simple-card-f05").click();
+    await page.getByTestId("nav-business").click();
+    await page.getByTestId("biz-tab-schemes").click();
     await expect(page.getByTestId("f05-flow")).toBeVisible();
     await expect(page.getByTestId("scan-injection-test-btn")).not.toBeVisible();
     await expect(page.getByTestId("scheme-PMEGP_KVIC_STATUS")).toContainText("నిలిపివేయబడింది");

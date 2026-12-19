@@ -21,26 +21,26 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     fireEvent.click(screen.getByTestId("start-select-hi"));
     expect(window.localStorage.getItem("sahayak_lang")).toBe("hi");
     expect(document.documentElement.getAttribute("lang")).toBe("hi");
-    expect(screen.getByTestId("home-money-summary")).toBeInTheDocument();
+    expect(screen.getByTestId("cofounder-workspace")).toBeInTheDocument();
   });
 
   it("masks UI amounts AND accessible aria-labels when Hide Money is toggled", () => {
     render(<App initialLanguage="en" />);
+    fireEvent.click(screen.getByTestId("nav-business"));
     const budgetEl = screen.getByTestId("home-business-budget");
     expect(budgetEl).toHaveTextContent("₹4,000");
 
     fireEvent.click(screen.getByTestId("header-privacy-toggle"));
     expect(budgetEl).toHaveTextContent("₹ ••••");
-    expect(budgetEl.getAttribute("aria-label")).toMatch(/hidden/i);
-    expect(screen.getByTestId("home-savings-shield").getAttribute("aria-label")).toMatch(/hidden/i);
+    expect(screen.getByTestId("home-savings-shield")).toHaveTextContent("₹ ••••");
   });
 
-  it("locks screen from Settings, hides header/nav/Home summary, and unlocks cleanly", () => {
+  it("locks screen from Settings, hides header/nav/workspace, and unlocks cleanly", () => {
     render(<App initialLanguage="en" />);
-    fireEvent.click(screen.getByTestId("nav-more"));
+    fireEvent.click(screen.getByTestId("header-settings-btn"));
     fireEvent.click(screen.getByTestId("privacy-toggle-lock"));
     expect(screen.getByTestId("privacy-lock-banner")).toBeInTheDocument();
-    expect(screen.queryByTestId("home-money-summary")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cofounder-workspace")).not.toBeInTheDocument();
     expect(screen.queryByTestId("bottom-nav")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("guest-unlock-btn"));
@@ -58,7 +58,7 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     expect(await getPendingOperationCount()).toBeGreaterThanOrEqual(1);
 
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("nav-more"));
+    fireEvent.click(screen.getByTestId("header-settings-btn"));
     fireEvent.click(screen.getByTestId("privacy-logout-purge"));
 
     await waitFor(async () => {

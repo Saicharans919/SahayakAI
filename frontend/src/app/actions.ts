@@ -2,10 +2,11 @@ import type { DomainPackConfig } from "../api/client";
 import type { FlowCardId } from "../components/SimpleModeGrid";
 import type { Language } from "../i18n";
 
-export type AppViewId = "home" | FlowCardId | "bill" | "auth" | "preferences";
+export type AppViewId = "home" | "business" | FlowCardId | "bill" | "auth" | "preferences";
 
 export const VALID_APP_VIEWS: ReadonlyArray<AppViewId> = [
   "home",
+  "business",
   "f01",
   "f02",
   "f03",

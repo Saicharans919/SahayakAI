@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     auth,
+    cofounder,
     compiler,
     config,
     connect,
@@ -29,6 +30,7 @@ for sub_router in (
     pilot.router,
     finance.router,
     compiler.router,
+    cofounder.router,
     ops.router,
     documents.router,
     policy.router,

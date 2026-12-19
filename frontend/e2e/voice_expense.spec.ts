@@ -192,7 +192,8 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/");
 
-    // Open Voice Dock -> MUST show permission explainer BEFORE calling getUserMedia!
+    // Open My Business -> Voice Dock -> MUST show permission explainer BEFORE calling getUserMedia!
+    await page.getByTestId("nav-business").click();
     await page.getByTestId("nav-speak").click();
     await expect(page.getByTestId("voice-permission-explainer")).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as Record<string, number>).__micCalls)).toBe(0);

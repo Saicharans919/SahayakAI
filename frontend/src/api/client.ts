@@ -85,6 +85,16 @@ export type QaPersonaResetRequest = components["schemas"]["QaPersonaResetRequest
 export type QaPersonaResetResponse = components["schemas"]["QaPersonaResetResponse"];
 export type QaPreflightCheckItem = components["schemas"]["QaPreflightCheckItem"];
 export type QaPreflightResponse = components["schemas"]["QaPreflightResponse"];
+export type CoFounderContextInput = components["schemas"]["CoFounderContextInput"];
+export type CoFounderSchemeMatch = components["schemas"]["CoFounderSchemeMatch"];
+export type CoFounderBusinessOption = components["schemas"]["CoFounderBusinessOption"];
+export type CoFounderProfitProposal = components["schemas"]["CoFounderProfitProposal"];
+export type CoFounderMoneyDraftProposal = components["schemas"]["CoFounderMoneyDraftProposal"];
+export type CoFounderProposal = components["schemas"]["CoFounderProposal"];
+export type CoFounderTurnRequest = components["schemas"]["CoFounderTurnRequest"];
+export type CoFounderTurnResponse = components["schemas"]["CoFounderTurnResponse"];
+export type CoFounderApplyRequest = components["schemas"]["CoFounderApplyRequest"];
+export type CoFounderApplyResponse = components["schemas"]["CoFounderApplyResponse"];
 
 export interface DomainPackConfig {
   business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
@@ -719,4 +729,30 @@ export const apiClient = {
   getQaTraces: (limit = 25) => requestJson<Array<Record<string, unknown>>>(`/v1/qa/traces?limit=${limit}`),
   clearQaTraces: () =>
     requestJson<{ cleared: boolean }>("/v1/qa/traces/clear", { method: "POST" }),
+
+  // AI Co-Founder ("AI Proposes, Founder Approves")
+  coFounderTurn: (body: CoFounderTurnRequest, token?: string, signal?: AbortSignal) =>
+    requestJson<CoFounderTurnResponse>(
+      "/v1/cofounder/turn",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+      signal,
+      30_000,
+    ),
+  coFounderVoiceTurn: (form: FormData, token?: string, signal?: AbortSignal) =>
+    requestJson<CoFounderTurnResponse>(
+      "/v1/cofounder/voice-turn",
+      { method: "POST", body: form },
+      token,
+      signal,
+      30_000,
+    ),
+  coFounderApply: (body: CoFounderApplyRequest, token?: string, signal?: AbortSignal) =>
+    requestJson<CoFounderApplyResponse>(
+      "/v1/cofounder/apply",
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+      signal,
+      20_000,
+    ),
 };

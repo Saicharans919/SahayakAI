@@ -6,7 +6,8 @@ import { App } from "../App";
 describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive Flows", () => {
   it("F03 verifies +20% shock (A06), 0-hour guard (A07), pre/post cancellation (A14), editable inputs, and Teach-Back (A13)", () => {
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("simple-card-f03"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-tab-profit"));
     expect(screen.getByTestId("f03-flow")).toBeInTheDocument();
     expect(screen.getByTestId("f03-actual-profit")).toHaveTextContent("₹300");
     expect(screen.getByTestId("f03-price-input")).toBeInTheDocument();
@@ -31,7 +32,8 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive
 
   it("F04 verifies interactive clarification, draft rejection (A18), offline IndexedDB queue (A19), and Plan Repair (A14)", async () => {
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("simple-card-f04"));
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
     expect(screen.getByTestId("f04-flow")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("compiler-parse-voice"));
@@ -58,15 +60,15 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive
     render(<App initialLanguage="te" />);
 
     // Split Read a Bill 3-step progressive view
-    fireEvent.click(screen.getByTestId("simple-card-bill"));
+    fireEvent.click(screen.getByTestId("nav-bill"));
     expect(screen.getByTestId("read-bill-view")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("scan-bill-btn"));
     const sandboxResult = screen.getByTestId("doc-sandbox-result");
     expect(sandboxResult).toHaveAttribute("data-tool-calls", "0");
 
-    // Go Home -> Schemes / Local Help
-    fireEvent.click(screen.getByTestId("back-home-btn"));
-    fireEvent.click(screen.getByTestId("simple-card-f05"));
+    // Go My Business -> Schemes / Local Help
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(screen.getByTestId("biz-tab-schemes"));
     expect(screen.getByTestId("f05-flow")).toBeInTheDocument();
     expect(screen.queryByTestId("scan-injection-test-btn")).not.toBeInTheDocument();
 

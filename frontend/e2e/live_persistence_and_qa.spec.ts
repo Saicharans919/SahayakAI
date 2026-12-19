@@ -60,24 +60,24 @@ test.describe("Live Persistence, /qa Inspector, 5-Language Switcher & A21 Domain
     await expect(page.getByTestId("active-session-badge")).toContainText("tailoring");
 
     // 3. Open F01, adjust Capital Firewall & save, then reload and verify persistence
-    await page.getByTestId("simple-card-f01").click();
+    await page.getByTestId("nav-business").click();
+    await page.getByTestId("biz-manual-edit-plan").click();
     await expect(page.getByTestId("fw-business-limit")).toContainText("₹6,000");
     await page.getByTestId("confirm-onboarding-btn").click();
     await expect(page.getByTestId("f01-sync-notice")).toBeVisible();
 
     await page.reload();
-    await page.getByTestId("simple-card-f01").click();
+    await page.getByTestId("nav-business").click();
+    await page.getByTestId("biz-manual-edit-plan").click();
     await expect(page.getByTestId("fw-business-limit")).toContainText("₹6,000");
-    await page.getByTestId("back-home-btn").click();
 
     // 4. A21: Verify Anitha (Tailoring) never gets FSSAI in F05
-    await page.getByTestId("simple-card-f05").click();
+    await page.getByTestId("biz-tab-schemes").click();
     await expect(page.getByTestId("scheme-PM_VISHWAKARMA_2023")).toBeVisible();
     await expect(page.getByTestId("scheme-FSSAI_REG_2026")).toHaveCount(0);
-    await page.getByTestId("back-home-btn").click();
 
     // 5. Verify F04 Udhaar tracker loads live seeded balance for Anitha (₹700)
-    await page.getByTestId("simple-card-f04").click();
+    await page.getByTestId("biz-tab-ledger").click();
     await expect(page.getByTestId("udhaar-total-due")).toContainText("₹700");
 
     // 6. Check language selector via Language Bottom Sheet & zero horizontal overflow

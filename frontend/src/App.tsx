@@ -1,22 +1,23 @@
 import {
   ArrowLeft,
+  BriefcaseBusiness,
   ChevronDown,
-  ClipboardList,
-  Compass,
   Eye,
   EyeOff,
-  Home,
-  IndianRupee,
-  Mic,
-  MoreHorizontal,
   ReceiptText,
   Settings,
+  Sparkles,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import type { CapitalFirewallStatusResponse, DomainPackConfig } from "./api/client";
+import {
+  loadCoFounderState,
+  saveCoFounderState,
+  type CoFounderSavedState,
+} from "./app/coFounderStore";
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
 import type { EntryKind } from "./app/taskReducer";
@@ -37,8 +38,9 @@ import { getTranslations, LANGUAGE_META, type Language } from "./i18n";
 import { FALLBACK_DOMAIN_PACKS } from "./i18n/domainPacksFallback";
 import { flushPendingOperations, getPendingOperationCount } from "./offline/syncWorker";
 import { AuthScreen } from "./screens/AuthScreen";
-import { HomeScreen } from "./screens/HomeScreen";
+import { CoFounderWorkspace, type CoFounderTurnEntry } from "./screens/CoFounderWorkspace";
 import { LanguageStart } from "./screens/LanguageStart";
+import { MyBusinessView } from "./screens/MyBusinessView";
 import { PreferencesScreen } from "./screens/PreferencesScreen";
 import { audioController, useAudioState } from "./voice/audioController";
 import { VoiceDock } from "./voice/VoiceDock";
@@ -93,6 +95,14 @@ function AppShell({
 
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [coFounderState, setCoFounderState] = useState<CoFounderSavedState>(() =>
+    loadCoFounderState(),
+  );
+  const [coFounderTurns, setCoFounderTurns] = useState<CoFounderTurnEntry[]>([]);
+
+  useEffect(() => {
+    saveCoFounderState(coFounderState);
+  }, [coFounderState]);
 
   const [qaOpen, setQaOpen] = useState<boolean>(() => {
     const path = initialPath ?? (typeof window !== "undefined" ? window.location.pathname : "/");
@@ -232,37 +242,51 @@ function AppShell({
   }
 
   const activeView = task.state.view;
-  const activeNavTab: "home" | "work" | "money" | "more" =
-    activeView === "home"
-      ? "home"
-      : activeView === "f04"
-        ? "work"
-        : activeView === "f03"
-          ? "money"
-          : "more";
+  const activeNavTab: "home" | "business" | "bill" =
+    activeView === "bill"
+      ? "bill"
+      : activeView === "business" ||
+          activeView === "f01" ||
+          activeView === "f02" ||
+          activeView === "f03" ||
+          activeView === "f04" ||
+          activeView === "f05" ||
+          activeView === "connect"
+        ? "business"
+        : "home";
 
-  const effectiveBusinessLimit = session.capitalFirewall?.hydrated
-    ? session.capitalFirewall.remainingLimitInr
-    : onboarding.businessLimitInr;
+  const effectiveBusinessLimit = coFounderState.approvedPlan
+    ? coFounderState.approvedPlan.businessLimitInr
+    : session.capitalFirewall?.hydrated
+      ? session.capitalFirewall.remainingLimitInr
+      : onboarding.businessLimitInr;
 
   const isDevDemoAllowed = session.bootstrap
     ? session.bootstrap.app_env !== "production"
     : false;
 
   const desktopLinks = [
-    { id: "home" as const, label: t.navHome, icon: Home, active: activeView === "home" },
-    { id: "f04" as const, label: t.navWork, icon: ClipboardList, active: activeView === "f04" },
-    { id: "f03" as const, label: t.navMoney, icon: IndianRupee, active: activeView === "f03" },
-    { id: "bill" as const, label: t.navBill, icon: ReceiptText, active: activeView === "bill" },
     {
-      id: "f05" as const,
-      label: t.navSchemes,
-      icon: Compass,
-      active: activeView === "f05" || activeView === "connect",
+      id: "home" as const,
+      label: t.navCoFounder,
+      icon: Sparkles,
+      active: activeView === "home",
+    },
+    {
+      id: "business" as const,
+      label: t.navMyBusiness,
+      icon: BriefcaseBusiness,
+      active: activeNavTab === "business",
+    },
+    {
+      id: "bill" as const,
+      label: t.navReadBill,
+      icon: ReceiptText,
+      active: activeView === "bill",
     },
     {
       id: "preferences" as const,
-      label: t.navMore,
+      label: t.navSettings,
       icon: Settings,
       active: activeView === "preferences",
     },
@@ -270,7 +294,7 @@ function AppShell({
 
   return (
     <div className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink">
-      {/* Clean 56px Sticky Top Header — Strictly Monogram + Language + Hide Money */}
+      {/* Clean 56px Sticky Top Header — Monogram + Language + Hide Money + Settings */}
       <header className="sticky top-0 z-20 border-b border-borderSubtle bg-surfaceRaised">
         <div className="mx-auto flex h-14 w-full max-w-[1040px] items-center justify-between gap-2 px-4">
           <button
@@ -284,14 +308,14 @@ function AppShell({
             </span>
           </button>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               data-testid="lang-pill"
               onClick={() => setLanguageSheetOpen(true)}
               aria-haspopup="dialog"
               aria-label={t.chooseLanguage}
-              className="inline-flex min-h-[48px] items-center gap-1 rounded-full border border-borderStrong bg-surfaceSubtle px-3.5 py-2 text-sm font-bold text-ink transition-colors hover:border-primary"
+              className="inline-flex min-h-[48px] items-center gap-1 rounded-full border border-borderStrong bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink transition-colors hover:border-primary"
             >
               <span>{activeLanguageMeta.nativeLabel}</span>
               <ChevronDown className="h-4 w-4 shrink-0 text-inkMuted" aria-hidden="true" />
@@ -315,11 +339,26 @@ function AppShell({
                 <Eye className="h-5 w-5" aria-hidden="true" />
               )}
             </button>
+
+            <button
+              type="button"
+              data-testid="header-settings-btn"
+              onClick={() => task.navigate("preferences")}
+              aria-label={t.navSettings}
+              aria-current={activeView === "preferences" ? "page" : undefined}
+              className={`inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full border transition-colors ${
+                activeView === "preferences"
+                  ? "border-primary bg-primarySoft text-primary"
+                  : "border-borderStrong bg-surfaceSubtle text-ink hover:border-primary"
+              }`}
+            >
+              <Settings className="h-5 w-5" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Responsive 2-Region Civic Workspace (>=1024px: 240px Sidebar + 680px Content Rail) */}
+      {/* Responsive 2-Region Civic Workspace (>=1024px: 240px Sidebar + 720px Content Rail) */}
       <div className="mx-auto min-h-[calc(100dvh-56px)] w-full max-w-[1040px] bg-canvas lg:grid lg:grid-cols-[240px_1fr] lg:gap-6 lg:bg-transparent lg:px-4 lg:py-6">
         {/* Desktop Left Sidebar Navigation */}
         <aside
@@ -344,25 +383,34 @@ function AppShell({
               <span>{label}</span>
             </button>
           ))}
-
-          <button
-            type="button"
-            data-testid="desktop-nav-speak"
-            onClick={() => voice.openDock()}
-            className="mt-2 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-voiceAccent px-4 py-3 text-base font-bold text-voiceAccentInk transition-colors hover:bg-voiceAccentHover"
-          >
-            <Mic className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-            <span>{t.navSpeak}</span>
-          </button>
         </aside>
 
-        {/* Centered Single-Task Content Rail */}
-        <main className="mx-auto flex w-full max-w-[680px] flex-1 flex-col gap-4 px-4 pb-28 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-6 lg:pb-8 lg:pt-6">
+        {/* Centered Co-Founder Content Rail */}
+        <main className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-4 px-4 pb-24 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-6 lg:pb-8 lg:pt-6">
           <PracticeBanner
             active={session.practiceMode}
             t={t}
             onExit={() => session.setPracticeMode(false)}
           />
+
+          {/* Missing Indic OS Voice Caption Notice (never read Telugu/Hindi with an English voice!) */}
+          {audioState.notice && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="tts-fallback-notice"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-semibold text-ink"
+            >
+              <span className="min-w-0 flex-1 break-words">{audioState.notice}</span>
+              <button
+                type="button"
+                onClick={() => audioController.clearNotice()}
+                className="inline-flex min-h-[48px] shrink-0 items-center rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-1.5 text-sm font-bold text-ink"
+              >
+                {t.closeLabel}
+              </button>
+            </div>
+          )}
 
           {/* Spoken Caption Bar with Replay, Slow Replay & Stop Audio (Barge-In) */}
           {task.state.caption && (
@@ -402,19 +450,102 @@ function AppShell({
             </div>
           )}
 
-          {/* HOME SCREEN */}
+          {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
           {activeView === "home" && (
-            <HomeScreen
+            <CoFounderWorkspace
+              t={t}
+              language={language}
+              silentMode={session.silentMode}
+              slowVoice={session.slowVoice}
+              hideAmounts={session.hideAmounts}
+              authToken={session.authToken}
+              practiceMode={session.practiceMode}
+              authenticated={authenticated}
+              businessCategory={onboarding.businessCategory}
+              offeringName={onboarding.offeringName}
+              dailyHours={onboarding.dailyHours}
+              capitalFirewall={session.capitalFirewall}
+              fallbackBusinessLimitInr={onboarding.businessLimitInr}
+              fallbackHouseholdReserveInr={onboarding.householdReserveInr}
+              savedState={coFounderState}
+              turns={coFounderTurns}
+              onTurnsChange={setCoFounderTurns}
+              onBusinessApproved={(plan) => {
+                setCoFounderState((prev) => ({
+                  ...prev,
+                  approvedPlan: plan,
+                  checkedSchemes:
+                    plan.schemes.length > 0 ? plan.schemes : prev.checkedSchemes,
+                }));
+                setOnboarding((prev) => ({
+                  ...prev,
+                  businessCategory: plan.businessCategory,
+                  offeringName: plan.offeringName,
+                  unitLabel: plan.unitLabel,
+                  totalSavingsInr: plan.totalSavingsInr,
+                  householdReserveInr: plan.householdReserveInr,
+                  businessLimitInr: plan.businessLimitInr,
+                  confirmed: true,
+                }));
+                if (authenticated && !session.practiceMode) {
+                  void session.refreshAccount();
+                }
+              }}
+              onProfitApproved={(chk) => {
+                setCoFounderState((prev) => ({
+                  ...prev,
+                  profitChecks: [chk, ...prev.profitChecks].slice(0, 12),
+                }));
+              }}
+              onMoneyApproved={(entry) => {
+                setCoFounderState((prev) => ({
+                  ...prev,
+                  entries: [entry, ...prev.entries].slice(0, 25),
+                }));
+                if (entry.persistedRemotely && authenticated) {
+                  void session.refreshCapitalFirewall();
+                }
+              }}
+              onSchemesChecked={(schemes) => {
+                setCoFounderState((prev) => ({ ...prev, checkedSchemes: schemes }));
+              }}
+              onOpenAuth={() => task.navigate("auth")}
+              onOpenBillScanner={() => task.navigate("bill")}
+              onOpenMyBusiness={() => task.navigate("business")}
+              onCaptionUpdate={(cap) => task.setCaption(cap)}
+            />
+          )}
+
+          {/* MY BUSINESS (READ-FIRST OVERVIEW + OPTIONAL MANUAL EDITING) */}
+          {activeView === "business" && (
+            <MyBusinessView
               t={t}
               language={language}
               silentMode={session.silentMode}
               hideAmounts={session.hideAmounts}
-              authenticated={authenticated}
-              hydrating={session.hydrating}
-              entryMode={onboarding.entryMode}
+              authToken={session.authToken}
+              practiceMode={session.practiceMode}
+              founderName={session.founderName || t.appTitle}
+              domainPacks={session.domainPacks}
+              activePack={activePack}
+              sliceFlags={session.sliceFlags}
+              onboarding={onboarding}
               capitalFirewall={session.capitalFirewall}
-              fallbackBusinessLimitInr={onboarding.businessLimitInr}
-              fallbackHouseholdReserveInr={onboarding.householdReserveInr}
+              effectiveBusinessLimit={effectiveBusinessLimit}
+              savedState={coFounderState}
+              onUpdateOnboarding={setOnboarding}
+              onSelectCategory={handleSelectCategory}
+              onStartPractice100={() => {
+                session.setPracticeMode(true);
+                setLastAmount("100");
+                task.startDraft({
+                  kind: "expense",
+                  item: "",
+                  amountInr: "100",
+                  note: "",
+                });
+                setMoneyModalOpen(true);
+              }}
               onOpenMoneySafety={() => {
                 task.startDraft({
                   kind: "expense",
@@ -424,8 +555,9 @@ function AppShell({
                 });
                 setMoneyModalOpen(true);
               }}
-              onOpenAuth={() => task.navigate("auth")}
-              onSelectFlow={(flow) => task.navigate(flow)}
+              onPendingSyncChange={setPendingSyncCount}
+              onAskCoFounder={() => task.resetHome()}
+              onOpenVoiceDock={() => voice.openDock()}
               onCaptionUpdate={(cap) => task.setCaption(cap)}
             />
           )}
@@ -480,7 +612,10 @@ function AppShell({
           )}
 
           {/* INNER FLOWS */}
-          {activeView !== "home" && activeView !== "auth" && activeView !== "preferences" && (
+          {activeView !== "home" &&
+            activeView !== "business" &&
+            activeView !== "auth" &&
+            activeView !== "preferences" && (
             <div className="space-y-4">
               <button
                 type="button"
@@ -619,76 +754,50 @@ function AppShell({
         </main>
       </div>
 
-      {/* Mobile Sticky Bottom Navigation Bar (4 destinations + 1 Terracotta SPEAK CTA) */}
+      {/* Mobile Sticky Bottom Navigation Bar — 3 Clean Destinations (Settings lives in Header) */}
       <nav
         aria-label={t.a11y.mainNav}
         data-testid="bottom-nav"
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-borderStrong bg-surfaceRaised px-2 pb-2 pt-1.5 lg:hidden"
       >
-        <div className="mx-auto grid max-w-[520px] grid-cols-5 items-end gap-1">
+        <div className="mx-auto grid max-w-[520px] grid-cols-3 items-stretch gap-1.5">
           <button
             type="button"
-            data-testid="nav-home"
+            data-testid="nav-cofounder"
             aria-current={activeNavTab === "home" ? "page" : undefined}
             onClick={() => task.resetHome()}
-            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-sm font-bold transition-colors ${
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-sm font-bold transition-colors ${
               activeNavTab === "home" ? "bg-primarySoft text-primary" : "text-inkMuted"
             }`}
           >
-            <Home className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="leading-tight">{t.navHome}</span>
+            <Sparkles className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+            <span className="truncate leading-tight">{t.navCoFounder}</span>
           </button>
 
           <button
             type="button"
-            data-testid="nav-work"
-            aria-current={activeNavTab === "work" ? "page" : undefined}
-            onClick={() => task.navigate("f04")}
-            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-sm font-bold transition-colors ${
-              activeNavTab === "work" ? "bg-primarySoft text-primary" : "text-inkMuted"
+            data-testid="nav-business"
+            aria-current={activeNavTab === "business" ? "page" : undefined}
+            onClick={() => task.navigate("business")}
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-sm font-bold transition-colors ${
+              activeNavTab === "business" ? "bg-primarySoft text-primary" : "text-inkMuted"
             }`}
           >
-            <ClipboardList className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="leading-tight">{t.navWork}</span>
-          </button>
-
-          <div className="flex flex-col items-center justify-end">
-            <button
-              type="button"
-              data-testid="nav-speak"
-              aria-label={t.navSpeak}
-              onClick={() => voice.openDock()}
-              className="flex min-h-[60px] w-full flex-col items-center justify-center gap-0.5 rounded-2xl bg-voiceAccent px-1 py-1.5 text-sm font-bold text-voiceAccentInk shadow-sm transition-colors hover:bg-voiceAccentHover"
-            >
-              <Mic className="h-6 w-6 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-              <span className="leading-tight">{t.navSpeak}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            data-testid="nav-money"
-            aria-current={activeNavTab === "money" ? "page" : undefined}
-            onClick={() => task.navigate("f03")}
-            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-sm font-bold transition-colors ${
-              activeNavTab === "money" ? "bg-primarySoft text-primary" : "text-inkMuted"
-            }`}
-          >
-            <IndianRupee className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="leading-tight">{t.navMoney}</span>
+            <BriefcaseBusiness className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+            <span className="truncate leading-tight">{t.navMyBusiness}</span>
           </button>
 
           <button
             type="button"
-            data-testid="nav-more"
-            aria-current={activeNavTab === "more" ? "page" : undefined}
-            onClick={() => task.navigate("preferences")}
-            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-sm font-bold transition-colors ${
-              activeNavTab === "more" ? "bg-primarySoft text-primary" : "text-inkMuted"
+            data-testid="nav-bill"
+            aria-current={activeNavTab === "bill" ? "page" : undefined}
+            onClick={() => task.navigate("bill")}
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-sm font-bold transition-colors ${
+              activeNavTab === "bill" ? "bg-primarySoft text-primary" : "text-inkMuted"
             }`}
           >
-            <MoreHorizontal className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="leading-tight">{t.navMore}</span>
+            <ReceiptText className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+            <span className="truncate leading-tight">{t.navReadBill}</span>
           </button>
         </div>
       </nav>

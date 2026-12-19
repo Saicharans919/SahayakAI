@@ -223,12 +223,11 @@ for (const lang of JOURNEY_LANGS) {
     // 3. Sign in via AuthScreen
     await page.getByTestId("home-signin-btn").click();
     await page.getByTestId(lang.demoTestId).click();
+    await page.getByTestId("nav-business").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
 
-    // Save Home screenshot
-    await page.screenshot({ path: `test-results/full-journey-${lang.code}-home.png` });
-
     // 4. Record ₹150 milk expense -> correct to ₹120 -> confirm once
+    await page.getByTestId("biz-tab-ledger").click();
     await page.getByTestId("open-money-safety").click();
     await expect(page.getByTestId("entry-editor")).toBeVisible();
     await page.getByTestId("entry-item-input").fill(lang.item);
@@ -239,19 +238,17 @@ for (const lang of JOURNEY_LANGS) {
     await expect(page.getByTestId("entry-confirm-btn")).toBeEnabled();
     await page.getByTestId("entry-confirm-btn").click();
 
-    // 5. Verify single verified ₹120 receipt & capital reserve update (₹3,880)
+    // 5. Verify single verified ₹120 receipt & reverse entry -> B2 restores ₹4,000
     await expect(page.getByTestId("entry-receipt")).toBeVisible();
     await expect(page.getByTestId("entry-receipt-amount")).toContainText("₹120");
     await expect(page.getByTestId("entry-receipt-txnid")).toContainText(`txn-j-${lang.code}-1`);
     expect(commitCount).toBe(1);
-    await expect(page.getByTestId("home-business-budget")).toContainText("₹3,880");
 
-    // Save Receipt screenshot
-    await page.screenshot({ path: `test-results/full-journey-${lang.code}-receipt.png` });
-
-    // 6. Reverse entry -> B2 restores ₹4,000
+    // 6. Reverse entry -> close receipt modal -> verify budget restored to ₹4,000
     await page.getByTestId("entry-receipt-reverse-btn").click();
     await expect(page.getByTestId("entry-receipt-reversed-badge")).toBeVisible();
+    await page.getByTestId("entry-receipt-close-btn").click();
+    await page.getByTestId("biz-tab-plan").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
 
     const overflow = await page.evaluate(

@@ -265,8 +265,11 @@ export function F04OperateShell({
     if (!authToken || !udhaarEnabled) return;
     try {
       const res = await apiClient.getUdhaarSummary(authToken);
-      setUdhaarEntries(res.entries ?? []);
-      setUdhaarTotal(res.total_owed_to_me_inr);
+      if (res && typeof res === "object") {
+        setUdhaarEntries(Array.isArray(res.entries) ? res.entries : []);
+        const rawTotal = (res as { total_owed_to_me_inr?: string }).total_owed_to_me_inr;
+        setUdhaarTotal(typeof rawTotal === "string" || typeof rawTotal === "number" ? String(rawTotal) : "0.00");
+      }
     } catch {
       // Leave current state untouched if offline
     }
@@ -276,7 +279,7 @@ export function F04OperateShell({
     if (!authToken) return;
     try {
       const rows = await apiClient.listOrders(authToken);
-      setOrders(rows);
+      setOrders(Array.isArray(rows) ? rows : []);
     } catch {
       // Non-blocking
     }
@@ -291,13 +294,15 @@ export function F04OperateShell({
           apiClient.getShoppingList(authToken, overrideMeals ?? confirmedUnitsRef.current),
         ]);
         setStock(
-          invRows.map((r) => ({
-            name: r.ingredient_name,
-            unit: r.unit,
-            perUnit: Number(r.per_meal_qty),
-            stockOnHand: Number(r.stock_on_hand),
-            unitCost: Number(r.unit_cost_inr),
-          })),
+          Array.isArray(invRows)
+            ? invRows.map((r) => ({
+                name: r.ingredient_name,
+                unit: r.unit,
+                perUnit: Number(r.per_meal_qty),
+                stockOnHand: Number(r.stock_on_hand),
+                unitCost: Number(r.unit_cost_inr),
+              }))
+            : [],
         );
         if (shopRes && Array.isArray(shopRes.items)) {
           setServerShoppingList(shopRes);

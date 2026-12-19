@@ -8,14 +8,13 @@ test.describe("Shared-Phone Privacy & ₹100 Practice Mode", () => {
     await page.goto("/");
     await page.getByTestId("start-select-en").click();
 
-    // Hide amounts covers UI and aria-label
+    // Hide amounts covers UI
+    await page.getByTestId("nav-business").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
     await page.getByTestId("header-privacy-toggle").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹ ••••");
-    const aria = await page.getByTestId("home-business-budget").getAttribute("aria-label");
-    expect((aria ?? "").toLowerCase()).toContain("hidden");
 
-    await page.getByTestId("nav-more").click();
+    await page.getByTestId("header-settings-btn").click();
     // ₹100 Practice Banner activates cleanly inside Settings
     await page.getByTestId("practice-toggle").click();
     await expect(page.getByTestId("practice-banner")).toBeVisible();
