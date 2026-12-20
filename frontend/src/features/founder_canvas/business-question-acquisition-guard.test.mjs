@@ -101,12 +101,18 @@ test("cancellation questions, conditionals, a negated occurrence and buyer absen
   }
 });
 
-test("short ambiguity and Roman-only positive phrases do not gain authority or a route", () => {
-  for (const question of ["tlusu", "telusu", "kadu", "kadhu", "avunu", "nahi",
-    "Naa modati customer ela dorukutaaru?", "Mera pehla grahak kaise milega?"]) {
+test("short ambiguity cannot gain authority; the guard only preserves or vetoes a suggestion", () => {
+  for (const question of ["tlusu", "telusu", "kadu", "kadhu", "avunu", "nahi"]) {
     const before = guide(question);
     assert.equal(before.kind, "cannotAnswerOffline", question);
     assert.strictEqual(guardMixedAcquisition(before), before, question);
+  }
+  for (const question of ["Naa modati customer ela dorukutaaru?", "Mera pehla grahak kaise milega?"]) {
+    const unadmitted = { kind: "cannotAnswerOffline", reason: "unrecognized", question };
+    assert.strictEqual(guardMixedAcquisition(unadmitted), unadmitted, question);
+    const suggestion = guide(question);
+    assert.deepEqual(suggestion, { kind: "practice", question, next: "firstCustomer", buyerMissing: true });
+    assert.strictEqual(guardMixedAcquisition(suggestion), suggestion, question);
   }
 });
 

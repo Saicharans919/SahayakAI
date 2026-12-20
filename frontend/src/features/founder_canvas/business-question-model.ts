@@ -1,5 +1,6 @@
 import { authoredText } from "./model.ts";
 import { guardMixedAcquisition } from "./business-question-acquisition-guard.ts";
+import { isDirectRomanAcquisitionQuestion } from "./business-question-roman-acquisition.ts";
 import { isDirectFirstOrderQuestion } from "./question-engine/intake.js";
 
 export const founderQuestionLimit = 300;
@@ -89,10 +90,17 @@ export function guideFounderQuestion(input: FounderQuestionInput, engine: Intake
   if (clue.intent === "scope") return cannot("unrelated");
   if (clue.intent === "open_question" && clue.status === "clarify" && clue.matchedIntents.length === 0) {
     // The old engine's explicit unrelated result only fires when no idea is
-    // supplied. A question-only probe can retain that established check; it
-    // must never authorize an action or guess at an unknown topic.
-    const unscoped = idea.value ? runIntake(engine, { question }) : null;
-    return cannot(unscoped?.status === "clarify" && unscoped.intent === "scope" ? "unrelated" : "unrecognized");
+    // supplied. Keep that check ahead of the narrow typed practice suggestion.
+    const unscoped = idea.value ? runIntake(engine, { question }) : clue;
+    if (unscoped?.status === "clarify" && unscoped.intent === "scope") return cannot("unrelated");
+    if (clue.nextStep === "clarify_the_decision_without_guessing" &&
+        unscoped?.status === "clarify" && unscoped.intent === "open_question" &&
+        unscoped.nextStep === clue.nextStep && unscoped.matchedIntents.length === 0 &&
+        isDirectRomanAcquisitionQuestion(question)) {
+      if (!idea.value) return { kind: "addIdea", question };
+      return guardMixedAcquisition({ kind: "practice", question, next: "firstCustomer", buyerMissing: !buyer.value });
+    }
+    return cannot("unrecognized");
   }
   if (!only) return cannot("otherDecision");
   if (clue.intent === "operating_plan") {
