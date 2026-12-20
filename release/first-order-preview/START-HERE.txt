@@ -1,0 +1,58 @@
+SAHAYAKAI | OFFLINE FIRST-ORDER PRACTICE PREVIEW
+Use an invented business. This rehearsal never records a real order or payment.
+
+1. Extract the entire ZIP. Open web/open-business-intake/index.html in
+   desktop Chrome with JavaScript enabled. Don't open it inside the ZIP
+   viewer. No server, account, special permissions or internet is needed.
+2. Choose Telugu (default), Hindi or English. Enter a made-up business.
+   To follow the example, enter "Fictional lamp-shade fitting practice."
+   Open the optional details, set a made-up buyer group plus different
+   selling and working areas, and ask "How should I organize my workflow?"
+   Leave out names, real contacts, addresses, documents and actual money.
+3. In the practice answer choose "Rehearse how the business would work."
+   In "Decide how to confirm completion" (Finish), choose "Practise closing
+   one made-up order." The exercise starts unselected in the same tab. It
+   does not copy the founder's idea, buyer, place, quotes or amounts.
+4. Choose "10 items, Rs 100 for the whole order" and then "Use this
+   example." Try Not handed over or Cancelled first, then review. Neither
+   shows a completed sale or receipt. Try Handed over, choose the matching
+   split, and review again: Rs 40 cash, Rs 30 digital and Rs 30 still
+   unpaid. Rs 70 has been received in this sample; only Rs 40 belongs
+   in the cash box. The Rs 100 is for all ten items, not each item.
+5. Leave the count unselected to see that the difference remains unknown.
+   Try Rs 0, Rs 35 and Rs 40 counts separately and review each. The practice
+   differences are Rs -40, Rs -5 and zero. A shortage prompts a recount,
+   not a new sale to make the numbers match. The mismatched payment split
+   asks you to check the parts, not invent a payment. Changing a choice
+   discards the old result. Back to the Finish step keeps the operating
+   draft; clearing the sample doesn't record anything.
+
+Other practices
+- A current price, rule, office or funding question may offer an optional
+  reference checklist. It verifies nothing. A rate-only case with a known
+  place role may offer a separate written-quote example that checks terms
+  without pricing the quote. No purchasing or funding action follows.
+- Optional companion tabs start clean and receive none of your answers:
+  web/business-cost-practice/index.html for fictional setup and recurring
+  costs, web/local-quote-preview/index.html for fictional delivered terms,
+  and web/first-customer-practice/index.html for a made-up buyer's choice.
+- For quantity and money entry on the quote and cost pages, use keyboard
+  digits in any of the three languages, or all Telugu digits in Telugu,
+  or all Devanagari digits in Hindi. Don't mix digit scripts. Quantity
+  is 1 to 500, whole numbers only. Use a decimal dot and at most two
+  fractional digits for rupees; no commas, spaces, symbols or signs.
+  These limits do not apply to date entry. Blank charges are not zero.
+
+Limits and reset
+- Use Clear practice, Start over, reload, or close the tab as appropriate.
+  Keep the sibling folders together. If the preview won't open, close it
+  and extract the verified archive to a fresh folder. Don't disable
+  browser protection or run a server just to load the files.
+- Rules-based, fictional text only. No live AI, authentication, voice,
+  sensors, pricing lookup, live customer demand, payment, new order, ledger,
+  profit claim, application or contacting. Do not enter real transactions.
+- Desktop Chrome checks include narrow and enlarged layouts, not physical
+  phones, Android, assistive technology, native-copy approval or field use.
+
+BUILD.json records the pinned source, exact assets and required browser gates.
+SHA256SUMS.txt lists integrity checks for every other archive member.
