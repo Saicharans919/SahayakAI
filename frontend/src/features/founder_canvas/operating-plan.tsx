@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CanvasLocale } from "./model";
 import { canvasCopy } from "./copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
+import { operatingPlanMissingStepCopy } from "./operating-plan-recovery-copy";
 import { trialCapacityCopy } from "./trial-capacity-copy";
 import { editOperatingField, operatingLimits, reviewOperatingPlan, skipOperatingPlan,
   type OperatingDraft, type OperatingField, type OperatingIssue, type OperatingScope } from "./operating-plan-model";
@@ -54,6 +55,7 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
 
   function issueMessage(problem: OperatingIssue) {
     const { reason } = problem;
+    if (reason === "missing_step") return operatingPlanMissingStepCopy[locale];
     return reason === "missing" || reason === "private" || reason === "unsupported" || reason === "format"
       ? canvasCopy[locale][reason] : c[reason];
   }
