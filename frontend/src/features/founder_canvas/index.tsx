@@ -285,7 +285,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   }
   function checkTrial(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    openEstimate();
+    openReview();
   }
   function openReview() {
     if (!checkText(["trial"])) return;
@@ -467,14 +467,14 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         {textInput("unit")}
         {numberInput("qty", quantity, value => { setQuantity(value); clearCosts(); })}
         <div className="flex flex-wrap gap-2">
+          <button type="submit" data-testid={id("next-review")} className={primary}>{reviewCopy.entry}</button>
           <button type="button" data-testid={id("next-customer")} onClick={openCustomer} className={action}>{fc.entry}</button>
           {!hideAmounts && questionNext === "writtenQuoteTerms" && <button type="button" data-testid={id("next-quote")}
             onClick={openGuidedQuote} className={action}>{writtenQuoteCopy[locale].entry}</button>}
-          {!hideAmounts && <button type="submit" data-testid={id("next-cost")} className={primary}>{c.estimate}</button>}
+          {!hideAmounts && <button type="button" data-testid={id("next-cost")} onClick={openEstimate} className={action}>{c.estimate}</button>}
           {hideAmounts && <p role="status">{c.masked}</p>}
           {!hideAmounts && <button type="button" data-testid={id("next-operating")} onClick={openOperating}
             className={action}>{operatingCopy.entry}</button>}
-          <button type="button" data-testid={id("next-review")} onClick={openReview} className={action}>{reviewCopy.entry}</button>
           <button type="button" onClick={() => go("idea")} data-testid={id("edit-idea")} className={action}>{c.ideaBack}</button>
         </div>
       </form>}

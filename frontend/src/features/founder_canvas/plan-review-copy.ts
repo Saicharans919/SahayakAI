@@ -1,6 +1,6 @@
 export const planReviewCopy = {
   en: {
-    entry: "Review my plan (optional)",
+    entry: "Review this trial",
     title: "Your plan at a glance",
     note: "This is a fictional plan. It doesn’t show that anyone bought something or that any cost was verified.",
     idea: "Business idea",
@@ -26,7 +26,7 @@ export const planReviewCopy = {
     skip: "Skip the estimate for now",
   },
   te: {
-    entry: "నా ప్లాన్ చూడండి (కావాలంటే)",
+    entry: "మీరు రాసిన ప్లాన్ చూడండి",
     title: "మీ ప్లాన్ ఒక్కసారి చూద్దాం",
     note: "ఇది ఊహలోని ప్లాన్. ఎవరైనా కొన్నారని గానీ, ఖర్చులు నిజమని గానీ దీనితో తేలదు.",
     idea: "మీ బిజినెస్ ఆలోచన",
@@ -52,7 +52,7 @@ export const planReviewCopy = {
     skip: "ఇప్పటికి ఖర్చు అంచనా వద్దు",
   },
   hi: {
-    entry: "मेरी योजना देखें (ज़रूरी नहीं)",
+    entry: "अपनी छोटी कोशिश की योजना देखें",
     title: "आपकी योजना एक नज़र में",
     note: "यह काल्पनिक योजना है। इससे यह साबित नहीं होता कि किसी ने कुछ खरीदा या कोई खर्च जाँचा गया।",
     idea: "कारोबार का विचार",
