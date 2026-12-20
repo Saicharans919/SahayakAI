@@ -53,9 +53,18 @@ export type { ThemeMode };
 
 // Internal build opt-in, independent of remote bootstrap and account state.
 // Keep the import in the constant branch so a normal PWA cannot precache it.
+const FounderLocalJourney = import.meta.env.VITE_ENABLE_FOUNDER_CANVAS === "true"
+  && import.meta.env.VITE_ENABLE_FOUNDER_LOCAL_JOURNEY === "true"
+  ? lazy(() => import("./features/founder_local_journey"))
+  : null;
 const FounderCanvas = import.meta.env.VITE_ENABLE_FOUNDER_CANVAS === "true"
+  && import.meta.env.VITE_ENABLE_FOUNDER_LOCAL_JOURNEY !== "true"
   ? lazy(() => import("./features/founder_canvas"))
   : null;
+const localFounderHash = "#/founder-canvas";
+const localFounderOriginPath = () => typeof window !== "undefined" &&
+  window.location.pathname === "/" && window.location.search === "";
+const isLocalFounderLocation = () => localFounderOriginPath() && window.location.hash === localFounderHash;
 
 type CanvasLanguage = "te" | "hi" | "en";
 
@@ -165,6 +174,8 @@ function AppShell({
 
   const language = session.effectiveLanguage;
   const canvasAllowed = canvasLocale !== null;
+  const showLocalFounderEntry = FounderLocalJourney !== null && localFounderOriginPath() &&
+    (language === "te" || language === "hi" || language === "en");
   const canvasEntry = useRef<HTMLButtonElement>(null);
   const returnCanvasFocus = useRef(false);
   const resetHome = task.resetHome;
@@ -507,12 +518,13 @@ function AppShell({
             </div>
           )}
 
-          {canvasAllowed && activeView === "home" && !moneyModalOpen && (
+          {(canvasAllowed || showLocalFounderEntry) && activeView === "home" && !moneyModalOpen && (
             <button ref={canvasEntry} type="button" data-testid="open-founder-canvas"
-              onClick={() => task.navigate("founder-canvas")}
+              onClick={showLocalFounderEntry ? () => { window.location.hash = localFounderHash; }
+                : () => task.navigate("founder-canvas")}
               className="min-h-[48px] self-start rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold text-ink">
-              {canvasLocale === "te" ? "చిన్నగా బిజినెస్ ప్లాన్ చేసి చూద్దాం"
-                : canvasLocale === "hi" ? "छोटा कारोबार सोचकर देखें" : "Try a small business plan"}
+              {language === "te" ? "చిన్నగా బిజినెస్ ప్లాన్ చేసి చూద్దాం"
+                : language === "hi" ? "छोटा कारोबार सोचकर देखें" : "Try a small business plan"}
             </button>
           )}
           {canvasActive && FounderCanvas !== null && canvasLocale !== null && (
@@ -1013,7 +1025,33 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated }: { initialPath?:
   );
 }
 
-export function App({ initialSliceFlags, initialPath, initialLanguage }: AppProps = {}) {
+export function App(props: AppProps = {}) {
+  return FounderLocalJourney === null ? <AccountApp {...props} /> : <LocalFounderSwitch {...props} />;
+}
+
+// Explicit local-only entry. Nothing from SessionProvider, AccountApp, the
+// legacy Canvas, or VoiceProvider mounts until this standalone practice exits.
+function LocalFounderSwitch(props: AppProps) {
+  const [local, setLocal] = useState(isLocalFounderLocation);
+  useLayoutEffect(() => {
+    const detect = () => setLocal(isLocalFounderLocation());
+    window.addEventListener("hashchange", detect);
+    window.addEventListener("popstate", detect);
+    return () => {
+      window.removeEventListener("hashchange", detect);
+      window.removeEventListener("popstate", detect);
+    };
+  }, []);
+  if (local && FounderLocalJourney !== null) {
+    const selected = props.initialLanguage;
+    const initialLocale = selected === "en" || selected === "hi" || selected === "te" ? selected : undefined;
+    return <Suspense fallback={null}><FounderLocalJourney initialLocale={initialLocale}
+      onExit={() => { window.location.hash = ""; setLocal(false); }} /></Suspense>;
+  }
+  return <AccountApp {...props} />;
+}
+
+function AccountApp({ initialSliceFlags, initialPath, initialLanguage }: AppProps) {
   const [hydrated, setHydrated] = useState<Hydrated | null>(null);
   const clearHydrated = useCallback(() => setHydrated(null), []);
 
