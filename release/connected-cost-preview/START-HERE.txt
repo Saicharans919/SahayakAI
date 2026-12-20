@@ -1,0 +1,50 @@
+SAHAYAKAI | OFFLINE CONNECTED COST PREVIEW
+Your business idea first. The numbers and customer responses are fictional.
+
+1. Extract the entire ZIP to a fresh local folder. Keep the sibling folders
+   under web together. Open web/open-business-intake/index.html in desktop
+   Chrome with JavaScript enabled. Use the extracted file, not the ZIP viewer.
+   A server, account, internet connection, installation or sign-in is not needed.
+2. Choose Telugu (the default), Hindi or English. Write any fictional business
+   idea or your own question. Examples, buyer group and locality are optional;
+   use a general fictional area rather than an address. The main page keeps
+   your wording during clarification. Ask a question about how one job would
+   run to try the in-page operating rehearsal.
+3. Ask about setup costs, then open the business cost practice. It opens in a
+   new tab with no intake text, locality, estimates or other data carried over.
+   Direct file: web/business-cost-practice/index.html
+   - Write any business idea or choose the fictional cost example.
+   - Separate one-time costs from recurring costs for one trial. An assumption
+     is not a quote. An unknown cost is not zero. In the sample, both quote
+     forms are filled but unchecked and unselected. Check the item/spec, units,
+     quantity, delivery area, dates, tax and transport. Review the fictional
+     quote, then explicitly select it if it matches.
+   - Selecting both sample quotes gives Rs 300 setup plus Rs 70 recurring,
+     or Rs 370 for the first trial. These prices are made up. Unselecting a
+     quote or changing the destination can make the total incomplete again.
+     Cash comparison is optional and only available for a complete estimate;
+     "not sure" is different from choosing zero. Do not enter real cash or
+     household funds.
+4. Other optional practice tabs are still available in the relevant main flows.
+   Each starts separately without copying your intake. You can also open them
+   directly after extraction:
+   - web/local-quote-preview/index.html: fictional delivered-quote comparison.
+   - web/first-customer-practice/index.html: compare one changing factor, the
+     buyer's usual way, and a fictional outcome. Not sure and neither are valid.
+
+Limits and reset
+- Local deterministic rules, not a live model, official policy check, local
+  market lookup, actual prices, loan eligibility or proof of customer demand.
+- No sign-in, native/Android app, live voice, camera, provider calls, payment,
+  purchase, application, booking, orders or contact with a real customer.
+- Don't enter names, phone numbers, exact addresses, credentials, customer
+  records or real supplier quotes. Use Stop and clear / Start over, reload or
+  close the tab to discard this session's practice details.
+- Browser verification uses offline desktop Chrome. Phone-shaped browser
+  layouts do not establish physical phone, Android, speech or field testing.
+
+If a page is blank or unstyled, close it and re-extract the verified ZIP to a
+new folder. Don't move individual pages, start a server, or weaken browser
+security to make the pages work. BUILD.json records the commit, gate hashes
+and the shared local quote script. SHA256SUMS.txt covers every other archive
+member; compare the ZIP SHA-256 to the one supplied alongside the file.
