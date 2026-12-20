@@ -24,7 +24,7 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
   const [issue, setIssue] = useState<OperatingIssue | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const editFocus = useRef(false);
+  const editFocus = useRef<"prepare" | "interruption" | null>(null);
   const reviewed = !editing && draft.status === "self_reviewed" ? draft.review : null;
 
   useEffect(() => {
@@ -33,8 +33,9 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
   useEffect(() => {
     if (reviewed) title.current?.focus();
     else if (editFocus.current) {
-      editFocus.current = false;
-      root.current?.querySelector<HTMLElement>("#" + id("prepare"))?.focus();
+      const field = editFocus.current;
+      editFocus.current = null;
+      root.current?.querySelector<HTMLElement>("#" + id(field))?.focus();
     }
   }, [reviewed]);
 
@@ -110,7 +111,9 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
         </dl>
         <p className="text-sm">{c.self_reviewed}</p>
         <button type="button" className={button} data-testid={id("edit")} onClick={() => {
-          editFocus.current = true;
+          const fallbackOnly = !!reviewed.interruption?.response && basic.every(field => reviewed.steps[field] === null);
+          if (fallbackOnly) setDetails(true);
+          editFocus.current = fallbackOnly ? "interruption" : "prepare";
           setEditing(true);
           setIssue(null);
         }}>{c.edit}</button>
