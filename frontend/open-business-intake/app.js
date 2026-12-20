@@ -67,6 +67,10 @@
     quotePractice: ['ధర వివరాల సాధన తెరవండి', 'कोटेशन का अभ्यास खोलें', 'Open the quote practice'],
     quoteNewTab: ['కొత్త ట్యాబ్‌లో తెరుస్తుంది. ఈ వివరాలేవీ అక్కడికి వెళ్లవు.', 'नया टैब खुलेगा। यहाँ का लिखा वहाँ नहीं जाएगा।', 'Opens in a new tab. None of your input is carried over.'],
     useAsNewQuestion: ['కొత్త ప్రశ్నగా అడగండి', 'इसे नए सवाल की तरह पूछें', 'Use as a new question'],
+    evidenceOpen: ['ఏది చూసుకోవాలో చూడండి', 'देखें क्या जाँचना है', 'See what to verify'],
+    evidenceHint: ['ఒక విషయం ఎంచుకోండి. ఏ ఆధారం చూడాలో చెప్పగలం; ఈ పేజీ దాన్ని నిర్ధారించదు.', 'एक विषय चुनें। किस तरह का स्रोत देखना है, बता सकते हैं; यहाँ उसकी पुष्टि नहीं होगी।', 'Choose one topic to see what to check. This practice does not verify it.'],
+    evidenceCleared: ['సూచన తీసేశాం. ఏదీ నిర్ధారించలేదు.', 'सुझाव साफ़ हुआ। किसी बात की पुष्टि नहीं हुई।', 'Checklist cleared. Nothing was verified.'],
+    evidenceUnavailable: ['ఈ సూచన ఇప్పుడు తెరుచుకోలేదు. పైన ఉన్న వివరణ చూడండి.', 'यह जाँच अभी नहीं खुली। ऊपर का जवाब देखें।', 'The checklist did not open. The answer above is still available.'],
     needsFacts: ['కిందివి బయట నిర్ధారించాలి:', 'इन बातों की पुष्टि बाहर करनी होगी:', 'Still to verify outside this demo:'],
     evidence_dated_matching_local_quotes: ['అదే ప్రాంతం, వస్తువు, కొలతకు తేదీ ఉన్న అసలు ధర వివరాలు', 'उसी इलाके, सामान और इकाई का तारीख़ वाला कोटेशन', 'A dated quote for the exact item, unit and area'],
     evidence_current_policy_and_authority: ['తాజా నియమం, దానికి బాధ్యత ఉన్న అధికారిక సంస్థ', 'मौजूदा नियम और ज़िम्मेदार सरकारी विभाग', 'The current rule and the authority responsible for it'],
@@ -102,6 +106,8 @@
   const explicitLocations = {sellingLocality:ids('selling-locality'),operatingLocality:ids('operating-locality')};
   const safeOnReset = [...Object.values(fields), ...Object.values(explicitLocations), followup];
   const operationsMount = ids('operations-mount');
+  const evidenceMount = ids('evidence-mount');
+  const evidence = {view:null,answer:null,language:null,failedAnswer:null};
   const operations = {view:null, context:null, lang:null};
   const decision = {workflow:null, receipt:null, accepted:null, scope:null, last:null, seq:0};
   const decisionRoles = {offerKey:'idea',buyerKey:'buyer',sellingKey:'sellingLocality',operatingKey:'operatingLocality'};
@@ -167,7 +173,19 @@
     decision.seq=0;
     hideDecisionCue();
   }
+  function closeEvidence({preserveFailure=false}={}) {
+    try { evidence.view?.destroy(); } catch { /* The mount is still cleared. */ }
+    evidence.view=null;
+    evidence.answer=null;
+    evidence.language=null;
+    if (!preserveFailure) evidence.failedAnswer=null;
+    evidenceMount.replaceChildren();
+    evidenceMount.hidden=true;
+    ids('evidence-handoff').hidden=true;
+    ids('open-evidence-checklist').setAttribute('aria-expanded','false');
+  }
   function invalidate({preserveOperations=false,preserveDecision=false}={}) {
+    closeEvidence();
     if (preserveDecision) hideDecisionCue();
     else clearDecisionCue();
     if (!preserveOperations) destroyOperations();
@@ -217,6 +235,7 @@
     } catch { return null; }
   }
   const safePlanning = new Set(['open_business_idea','first_customer','demand_test','pricing_plan','cost_plan','operating_plan']);
+  const supportedEvidence = new Set(['rate_evidence','policy_evidence','location_evidence','funding_evidence']);
   const restrictedScope = new Set(['safety','privacy','input_format','regulated_evidence','funding_evidence','policy_evidence']);
   const riskyOffering = /\b(?:firearms?|guns?|ammunition|bombs?|explosives?|bioweapons?|chemical weapons?|malware|ransomware|counterfeit currency|prescription drugs?|sports betting)\b|(?:తుపాకీ|తుపాకులు|బాంబులు|పేలుడు పదార్థాలు|बंदूक|गोला बारूद|विस्फोटक)/iu;
   function scopeDenied(value) {
@@ -243,6 +262,7 @@
     return {places,issue};
   }
   function submit(input, focus = true) {
+    closeEvidence();
     const baseline = checked(input);
     const scope = acceptedScope(input);
     const last = baseline && scope.issue ? {...scope.issue, facts:baseline.facts} : baseline;
@@ -259,6 +279,60 @@
     followup.value = '';
     error(ids('followup-error'), followup);
     render(focus);
+  }
+  function evidenceContext(result) {
+    if (result?.status!=='evidence_needed' || result.offline!==true
+        || result.routingMode!=='deterministic_clues' || result.factSource!=='user_provided_unverified'
+        || !(supportedEvidence.has(result.intent) || result.intent==='multiple_intents')
+        || !Array.isArray(result.matchedIntents)
+        || !result.matchedIntents.some(k=>supportedEvidence.has(k))
+        || !result.matchedIntents.every(k=>supportedEvidence.has(k)||safePlanning.has(k))) return null;
+    const ops=globalThis.OpenBusinessOperations;
+    if (typeof ops?.plan!=='function') return null;
+    const f=result.facts || {};
+    const extras={
+      sellingLocality:meta.lastInput?.sellingLocality || null,
+      operatingLocality:meta.lastInput?.operatingLocality || null,
+    };
+    if ([f.idea,f.question,f.buyer,f.locality,...Object.values(extras)].some(v=>present(v)&&riskyOffering.test(v))) return null;
+    try {
+      // Reuse the stricter fictional text/privacy check, not the operations
+      // intent gate: topics such as rules and written terms stay generic.
+      const accepted=ops.plan({fictional:true,idea:f.idea,question:f.question,buyer:f.buyer,...extras});
+      if (!accepted?.facts || !present(accepted.question)) return null;
+      return {
+        context:{idea:accepted.facts.idea,question:accepted.question},
+        scope:{
+          sellingKey:present(accepted.facts.sellingLocality)?'known-selling':null,
+          operatingKey:present(accepted.facts.operatingLocality)?'known-operating':null,
+          // A generic question locality is not a known selling/operating/
+          // delivery area. The intake does not collect delivery place here.
+          deliveryKey:null,
+        },
+      };
+    } catch { return null; }
+  }
+  function canOfferEvidence(result) {
+    return result!==evidence.failedAnswer && !present(followup.value)
+      && typeof globalThis.OpenBusinessEvidenceChecklist?.create==='function'
+      && typeof globalThis.OpenBusinessEvidenceView?.mount==='function'
+      && Boolean(evidenceContext(result));
+  }
+  function renderEvidenceOffer(result) {
+    if (evidence.view && evidence.answer!==result) closeEvidence();
+    const canOpen=canOfferEvidence(result);
+    if (!canOpen && evidence.view) closeEvidence({preserveFailure:true});
+    if (canOpen && evidence.view && evidence.language!==meta.lang) {
+      try {
+        evidence.view.setLanguage(meta.lang);
+        evidence.language=meta.lang;
+      } catch {
+        closeEvidence({preserveFailure:true});
+        evidence.failedAnswer=result;
+      }
+    }
+    ids('evidence-handoff').hidden=!canOpen||Boolean(evidence.view)||evidence.failedAnswer===result;
+    ids('open-evidence-checklist').setAttribute('aria-expanded',evidence.view?'true':'false');
   }
   function contextForOperations(result) {
     const f = result?.facts;
@@ -447,6 +521,7 @@
       notes.setAttribute('aria-label', T('needsFacts'));
     } else notes.removeAttribute('aria-label');
     notes.hidden = !notesLabel.length;
+    renderEvidenceOffer(result);
     const acceptedPractice = contextForOperations(result);
     const hasDecisionCue = renderDecisionCue(result, acceptedPractice);
     ids('next-action').hidden = !next && !hasDecisionCue;
@@ -524,6 +599,42 @@
     if (visible) render(false);
   });
   ids('reset').addEventListener('click', () => reset(true));
+  ids('open-evidence-checklist').addEventListener('click',()=>{
+    const answer=meta.last;
+    if (evidence.view || response.hidden || ids('evidence-handoff').hidden || !canOfferEvidence(answer)) return;
+    const scope=evidenceContext(answer);
+    if (!scope) return;
+    let engine;
+    try {
+      engine=globalThis.OpenBusinessEvidenceChecklist.create(globalThis.OpenBusinessIntake);
+      const entry=engine.begin({fictional:true,...scope});
+      if (entry?.status!=='choose_topic' || !entry.topics?.length) throw new Error('checklist not routed');
+      evidence.view=globalThis.OpenBusinessEvidenceView.mount(evidenceMount,{
+        fictional:true,language:meta.lang,engine,entry,
+      });
+      if (evidenceMount.hidden) throw new Error('checklist not mounted');
+      evidence.answer=answer;
+      evidence.language=meta.lang;
+      renderEvidenceOffer(answer);
+      evidenceMount.querySelector('h2')?.focus();
+    } catch {
+      try { engine?.clear(); } catch { /* No alternate provider or fallback. */ }
+      closeEvidence();
+      evidence.failedAnswer=answer;
+      renderEvidenceOffer(answer);
+      announce(T('evidenceUnavailable'));
+      ids('response-title').focus();
+    }
+  });
+  evidenceMount.addEventListener('click',event=>{
+    if (!event.target.closest('[data-evidence-action="clear"]')||!evidence.view) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeEvidence();
+    renderEvidenceOffer(meta.last);
+    announce(T('evidenceCleared'));
+    (ids('evidence-handoff').hidden?ids('response-title'):ids('open-evidence-checklist')).focus();
+  },true);
   ids('review-rehearsal-scope').addEventListener('click', () => {
     if (response.hidden || ids('rehearsal-cue').hidden || decision.last?.action!=='review_changed_plan') return;
     const reviewed=decision.workflow?.acknowledge({draft:decision.receipt,reviewed:true});
@@ -560,7 +671,11 @@
     e.stopPropagation();
     reset(true);
   },true);
-  followup.addEventListener('input', () => error(ids('followup-error'), followup));
+  followup.addEventListener('input', () => {
+    error(ids('followup-error'), followup);
+    if (evidence.view) closeEvidence();
+    if (!response.hidden) renderEvidenceOffer(meta.last);
+  });
   window.addEventListener('pageshow', event => { if (event.persisted) reset(false); });
   form.noValidate = true;
   ids('language').value = meta.lang;

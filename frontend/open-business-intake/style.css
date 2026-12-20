@@ -86,6 +86,10 @@ blockquote + .meta { margin-block-start: .65rem; }
 .quote-handoff { margin-block: .65rem .9rem; }
 .quote-handoff p, .estimate-handoff p { margin-block: .2rem 0; font-size: .91rem; font-weight: 500; }
 .estimate-handoff { margin-block-start: .45rem; }
+.evidence-handoff, .evidence-mount { margin-block: .75rem; min-inline-size: 0; }
+.evidence-handoff p { margin-block: .28rem 0; }
+.evidence-mount [data-evidence-focus]:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.evidence-mount [data-evidence-check] { overflow-wrap: anywhere; }
 .rehearsal-cue { margin-block-start: .65rem; padding-block-start: .55rem; border-block-start: 1px solid var(--line); }
 .rehearsal-cue p { color: var(--muted); font-weight: 520; font-size: .94rem; }
 .rehearsal-cue p:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
