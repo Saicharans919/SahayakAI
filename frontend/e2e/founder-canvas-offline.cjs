@@ -102,7 +102,7 @@ async function withPage(origin, scenario, fn) {
     assert.deepEqual(outbound, [], "Unexpected non-static traffic");
     assert.equal(audit.includes("microphone"), false);
     assert.equal(audit.some(entry => entry[0] === "idb"), false);
-    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab|Moon Carton|Extra ribbon/.test(JSON.stringify(entry))), false);
+    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab|Moon Carton|Extra ribbon|Fictional liner|Paper Market/.test(JSON.stringify(entry))), false);
     assert.ok(audit.filter(entry => entry[0] === "storage").every(entry => ["sahayak_lang", "sahayak_session_locked"].includes(entry[1])),
       "Only known shell language / lock keys may appear");
   } finally { await context.close(); }
@@ -234,6 +234,82 @@ async function practiceAddedCosts(page, scenario) {
   }
 }
 
+async function practiceWrittenQuote(page, scenario) {
+  const q = suffix => get(page, "written-quote-" + suffix);
+  const manualTotal = get(page, "total");
+  const manualValue = await manualTotal.count() ? await manualTotal.getAttribute("data-paise") : null;
+  const scope = { item: "Fictional liner", spec: "Green 20 cm", unit: "pack", quantity: scenario.quantity, delivery: "Paper Market" };
+  const freight = { te: "౧౦.౦౧", hi: "१०.०१", en: "10.01" }[scenario.locale];
+  await expect(q("form")).toHaveCount(0);
+  await keyboard(q("open"));
+  await expect(q("form")).toHaveAttribute("data-stage", "request");
+  await expect(q("request-quantity")).toHaveValue("");
+  if (scenario.locale === "te") {
+    for (const [field, value] of Object.entries(scope)) await q("request-" + field).fill(value);
+    await q("request-delivery").fill("12 Example Road");
+    await keyboard(q("continue"));
+    await expect(q("next-check")).toHaveAttribute("data-reason", "private");
+    await expect(q("request-delivery")).toHaveValue("");
+  }
+  for (const [field, value] of Object.entries(scope)) await q("request-" + field).fill(value);
+  await keyboard(q("continue"));
+  await expect(q("form")).toHaveAttribute("data-stage", "offer");
+  await expect(q("offer-delivery")).toHaveValue("");
+  for (const [field, value] of Object.entries(scope)) await q("offer-" + field).fill(value);
+  await q("offer-delivery").fill("Ink Market");
+  await keyboard(q("continue"));
+  await expect(q("next-check")).toHaveAttribute("data-field", "delivery");
+  await expect(q("next-check")).toHaveAttribute("data-reason", "mismatch");
+  await expect(q("total")).toHaveCount(0);
+  await q("offer-delivery").fill(scope.delivery);
+  await keyboard(q("continue"));
+  await expect(q("form")).toHaveAttribute("data-stage", "terms");
+  await q("terms-asOf").fill("2026-06-20");
+  await q("terms-issued").fill("2026-06-18");
+  await q("terms-validThrough").fill("2026-06-19");
+  await keyboard(q("continue"));
+  await expect(q("next-check")).toHaveAttribute("data-reason", "expired");
+  await expect(q("total")).toHaveCount(0);
+  await q("terms-validThrough").fill("2026-06-20");
+  await q("terms-basis").selectOption("perUnit");
+  await q("terms-price").fill(scenario.rate);
+  await keyboard(q("continue"));
+  await expect(q("next-check")).toHaveAttribute("data-field", "tax");
+  await expect(q("total")).toHaveCount(0);
+  await q("terms-tax").selectOption("included");
+  await q("terms-freight").selectOption("additional");
+  await keyboard(q("continue"));
+  await expect(q("next-check")).toHaveAttribute("data-field", "freightAmount");
+  await expect(q("next-check")).toHaveAttribute("data-reason", "amountNeeded");
+  await q("terms-freightAmount").fill(scenario.zero);
+  await keyboard(q("continue"));
+  await expect(q("total")).toHaveAttribute("data-paise", "30015");
+  await q("terms-freightAmount").fill(freight);
+  await expect(q("total")).toHaveCount(0);
+  await keyboard(q("continue"));
+  await expect(q("total")).toHaveAttribute("data-paise", "31016");
+  await q("terms-basis").selectOption("wholeLot");
+  await expect(q("terms-price")).toHaveValue("");
+  await q("terms-price").fill(scenario.rate);
+  await keyboard(q("continue"));
+  await expect(q("total")).toHaveAttribute("data-paise", "11006");
+  if (manualValue !== null) await expect(manualTotal).toHaveAttribute("data-paise", manualValue);
+  if (scenario.locale === "hi") {
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+    await expect(q("panel")).toHaveCount(0);
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+    await keyboard(get(page, "next-cost"));
+    await expect(q("form")).toHaveCount(0);
+  } else {
+    await keyboard(q("open"));
+    await expect(q("form")).toHaveCount(0);
+  }
+  await keyboard(q("open"));
+  await expect(q("request-item")).toHaveValue("");
+  await expect(q("total")).toHaveCount(0);
+  await keyboard(q("open"));
+}
+
 async function flow(page, origin, scenario) {
   const direct = scenario.direct ? "/#/founder-canvas" : "/";
   await page.goto(origin + direct);
@@ -296,6 +372,7 @@ async function flow(page, origin, scenario) {
   await expect(get(page, "total")).toHaveText(scenario.output);
   await expect(get(page, "total")).toHaveAttribute("data-paise", "30015");
   await practiceAddedCosts(page, scenario);
+  await practiceWrittenQuote(page, scenario);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
   if (scenario.locale === "te") {
     await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = "2"; });
@@ -375,7 +452,7 @@ async function main() {
     });
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
-    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true,
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true,
     browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

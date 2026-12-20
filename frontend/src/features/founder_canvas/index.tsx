@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
 import { CustomerPractice } from "./customer";
+import { WrittenQuotePractice } from "./written-quote";
 import { firstCustomerCopy } from "./customer-copy";
 import { openCustomerDraft, type CustomerDraft } from "./customer-model";
 import { addedCostLimits, authoredText, estimateWithAddedCosts, exactNumber, formatPaise, maxAddedCosts,
@@ -358,6 +359,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           {estimate.totalPaise === null && <p className="mt-2 text-sm">{c.partial}</p>}
         </div>}
       </form>}
+      {step === "cost" && !hideAmounts && <WrittenQuotePractice locale={locale} />}
       <div className="flex flex-wrap gap-2 pt-2">
         {step !== "start" && <button type="button" data-testid={id("reset")} onClick={clear} className={action}>{c.reset}</button>}
         <button type="button" data-testid={id("exit")} onClick={onExit} className={action}>{c.exit}</button>
