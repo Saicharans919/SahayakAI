@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CanvasLocale } from "./model";
 import { canvasCopy } from "./copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
+import { OperatingOrderClose } from "./operating-order-close";
 import { operatingPlanMissingStepCopy } from "./operating-plan-recovery-copy";
 import { trialCapacityCopy } from "./trial-capacity-copy";
 import { editOperatingField, operatingLimits, reviewOperatingPlan, skipOperatingPlan,
@@ -117,6 +118,8 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
           setEditing(true);
           setIssue(null);
         }}>{c.edit}</button>
+        {basic.every(field => Boolean(reviewed.steps[field]?.trim())) &&
+          <OperatingOrderClose key={locale + ":" + reviewed.scope.revision} locale={locale} />}
       </div>
     ) : (
       <form noValidate onSubmit={submit} className="space-y-3">
