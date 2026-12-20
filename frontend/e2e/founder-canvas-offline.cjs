@@ -310,6 +310,17 @@ async function practiceWrittenQuote(page, scenario) {
   await keyboard(q("open"));
 }
 
+const plan = (page, name) => get(page, "plan-review-" + name);
+async function reviewPlan(page, costState, signalState) {
+  await expect(plan(page, "view")).toHaveCount(0);
+  await keyboard(get(page, "next-review"));
+  await expect(plan(page, "view")).toBeVisible();
+  await expectPreservedLines(plan(page, "idea"), idea);
+  await expectPreservedLines(plan(page, "trial"), trial);
+  await expect(plan(page, "cost-status")).toHaveAttribute("data-status", costState);
+  await expect(plan(page, "signal")).toHaveAttribute("data-status", signalState);
+  await expect(plan(page, "view").locator("[data-paise]")).toHaveCount(0);
+}
 async function flow(page, origin, scenario) {
   const direct = scenario.direct ? "/#/founder-canvas" : "/";
   await page.goto(origin + direct);
@@ -342,6 +353,13 @@ async function flow(page, origin, scenario) {
   await keyboard(get(page, "next-trial"));
   await expectPreservedLines(get(page, "idea-summary"), idea);
   await typeLines(page, get(page, "trial"), trial);
+  await reviewPlan(page, "notStarted", "not-reviewed");
+  await keyboard(plan(page, "skip"));
+  await expect(plan(page, "cost-status")).toHaveAttribute("data-status", "skipped");
+  await expect(plan(page, "cost-status")).toBeFocused();
+  await keyboard(plan(page, "edit-trial"));
+  await reviewPlan(page, "skipped", "not-reviewed");
+  await keyboard(plan(page, "edit-trial"));
   await practiceCustomer(page, scenario);
   await get(page, "unit").fill("repair visits");
   await get(page, "qty").fill(scenario.quantity);
@@ -352,6 +370,14 @@ async function flow(page, origin, scenario) {
   await expect(get(page, "estimate-result")).toHaveAttribute("data-status", "unknown");
   await expect(get(page, "trialSum")).toHaveAttribute("data-paise", "30015");
   await expect(get(page, "total")).not.toHaveAttribute("data-paise");
+  if (scenario.locale === "te") {
+    await keyboard(get(page, "edit-trial"));
+    await reviewPlan(page, "incomplete", "not-reviewed");
+    await expect(plan(page, "next")).toHaveAttribute("data-next", "checkCosts");
+    await keyboard(plan(page, "estimate"));
+    await expect(get(page, "perUnit")).toHaveValue("");
+    await get(page, "perUnit").fill(scenario.rate);
+  }
   await get(page, "setup").fill(scenario.bad);
   await keyboard(get(page, "calculate"));
   await expect(get(page, "setup")).toBeFocused();
@@ -373,13 +399,35 @@ async function flow(page, origin, scenario) {
   await expect(get(page, "total")).toHaveAttribute("data-paise", "30015");
   await practiceAddedCosts(page, scenario);
   await practiceWrittenQuote(page, scenario);
+  await keyboard(get(page, "edit-trial"));
+  const signalState = scenario.locale === "te" ? "not-reviewed" : "reviewed";
+  await reviewPlan(page, "entered", signalState);
+  if (signalState === "reviewed") {
+    await expect(plan(page, "signal-text")).toHaveText("One visitor points to the removable part");
+    await expect(plan(page, "next")).toHaveAttribute("data-next", "watchSignal");
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+    await expect(plan(page, "hidden")).toBeVisible();
+    await expect(plan(page, "idea")).toHaveCount(0);
+    await expect(plan(page, "trial")).toHaveCount(0);
+    await expect(plan(page, "signal-text")).toHaveCount(0);
+    await expect(plan(page, "estimate")).toHaveCount(0);
+    await expect(plan(page, "cost-status")).toHaveAttribute("data-status", "entered");
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+  }
+  if (scenario.locale === "en") {
+    await keyboard(plan(page, "customer"));
+    await expect(get(page, "customer-result")).toBeVisible();
+    await keyboard(get(page, "customer-back"));
+    await reviewPlan(page, "entered", signalState);
+  }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
   if (scenario.locale === "te") {
     await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = "2"; });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
-    await keyboard(get(page, "edit-trial"));
+    await keyboard(plan(page, "edit-trial"));
     await get(page, "unit").fill("repaired handles");
-    await keyboard(get(page, "next-cost"));
+    await reviewPlan(page, "notStarted", "not-reviewed");
+    await keyboard(plan(page, "estimate"));
     await expect(get(page, "setup")).toHaveValue("");
     await expect(get(page, "perUnit")).toHaveValue("");
     await expect(get(page, "estimate-result")).toHaveCount(0);
@@ -452,7 +500,7 @@ async function main() {
     });
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
-    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true,
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true,
     browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
