@@ -52,6 +52,9 @@
     skipped: ['ఆ వివరాన్ని ఇప్పటికి వదిలేశాం. తెలిసినట్టు ఊహించం.', 'अभी यह जानकारी छोड़ दी है। हम इसे मानकर नहीं चलेंगे।', 'We’ll leave that detail open rather than guess.'],
     brainstorm: ['డబ్బు పెట్టకముందు, కొనేవాళ్లలో ఒక వర్గాన్ని ఎంచుకుని వాళ్లు ఇప్పుడు ఏది వాడుతున్నారో అడగండి.', 'पैसा लगाने से पहले, एक तरह के ग्राहक से पूछिए कि वे आज किस विकल्प का इस्तेमाल करते हैं।', 'Before spending, choose a buyer group and ask what they use today.'],
     noInfo: ['ఈసారి మీ మాటలు చూపించడం లేదు.', 'इस बार आपका लिखा नहीं दिखाया जा रहा।', 'Your input is not shown for this turn.'],
+    estimatePractice: ['ఖర్చు అంచనా వేసి చూడండి', 'खर्च का अनुमान लगाकर देखें', 'Rehearse an estimate'],
+    estimateHint: ['కొత్త ట్యాబ్‌లో ఖాళీగా తెరుచుకుంటుంది. మీరు రాసినవి అక్కడికి వెళ్లవు. ఇది కల్పిత సాధన.', 'नया टैब खाली खुलेगा। आपकी लिखी बातें वहाँ नहीं जाएँगी। यह काल्पनिक अभ्यास है।', 'Opens a blank practice in a new tab. None of your input is carried over.'],
+    quoteTools: ['రెండు కల్పిత ధరల్ని పోల్చడం', 'दो काल्पनिक दामों की तुलना', 'Compare two fictional quotes'],
     quotePractice: ['ధర వివరాల సాధన తెరవండి', 'कोटेशन का अभ्यास खोलें', 'Open the quote practice'],
     quoteNewTab: ['కొత్త ట్యాబ్‌లో తెరుస్తుంది. ఈ వివరాలేవీ అక్కడికి వెళ్లవు.', 'नया टैब खुलेगा। यहाँ का लिखा वहाँ नहीं जाएगा।', 'Opens in a new tab. None of your input is carried over.'],
     useAsNewQuestion: ['కొత్త ప్రశ్నగా అడగండి', 'इसे नए सवाल की तरह पूछें', 'Use as a new question'],
@@ -153,6 +156,10 @@
     ids('response-notes').replaceChildren();
     ids('quote-handoff').replaceChildren();
     ids('quote-handoff').hidden = true;
+    ids('quote-tools').hidden = true;
+    ids('quote-tools').open = false;
+    ids('estimate-handoff').replaceChildren();
+    ids('estimate-handoff').hidden = true;
     ids('customer-handoff').replaceChildren();
     ids('customer-handoff').hidden = true;
     followup.value = '';
@@ -296,7 +303,7 @@
     ids('operations-handoff').hidden = !canOpen || Boolean(operations.view);
     ids('open-operations').setAttribute('aria-expanded',operations.view?'true':'false');
   }
-  function companion(id, anchorId, path, label, show) {
+  function companion(id, anchorId, path, label, show, hintKey='quoteNewTab') {
     const host=ids(id);
     host.replaceChildren();
     host.hidden=!show;
@@ -309,7 +316,7 @@
     link.textContent=T(label);
     const hint=document.createElement('p');
     hint.className='subtext';
-    hint.textContent=T('quoteNewTab');
+    hint.textContent=T(hintKey);
     host.append(link,hint);
   }
   function render(focus) {
@@ -361,8 +368,14 @@
     } else notes.removeAttribute('aria-label');
     notes.hidden = !notesLabel.length;
     const practicesAllowed = ordinaryResult(result) && Boolean(contextForOperations(result));
-    companion('quote-handoff','quote-practice','../local-quote-preview/index.html','quotePractice',
-      practicesAllowed && result.intent==='cost_plan');
+    const estimateAllowed = practicesAllowed && ['cost_plan','pricing_plan'].includes(result.intent);
+    const compareAllowed = practicesAllowed && result.intent==='cost_plan';
+    companion('estimate-handoff','cost-practice','../business-cost-practice/index.html','estimatePractice',
+      estimateAllowed,'estimateHint');
+    const quoteTools=ids('quote-tools');
+    quoteTools.hidden=!compareAllowed;
+    if (!compareAllowed) quoteTools.open=false;
+    companion('quote-handoff','quote-practice','../local-quote-preview/index.html','quotePractice',compareAllowed);
     companion('customer-handoff','first-customer-practice','../first-customer-practice/index.html','customerPractice',
       practicesAllowed && ['first_customer','demand_test'].includes(result.intent));
     renderOperations(result);

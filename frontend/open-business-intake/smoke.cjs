@@ -41,6 +41,15 @@ for (const name of firstCustomerFiles) {
   assert.equal(fs.realpathSync(candidate), candidate, 'linked first-customer asset: ' + name);
 }
 
+const businessCost = fs.realpathSync(path.join(path.dirname(site), 'business-cost-practice'));
+assert.equal(businessCost, path.join(path.dirname(site), 'business-cost-practice'), 'business-cost sibling path escaped');
+assert(subpath(root, businessCost));
+const businessCostFiles = new Set(['index.html', 'cost-handoff.js', 'cost-view.js', 'app.js', 'style.css']);
+for (const name of businessCostFiles) {
+  const candidate = path.join(businessCost, name);
+  assert.equal(fs.realpathSync(candidate), candidate, 'linked business-cost asset: ' + name);
+}
+
 function directory(parent, name) {
   const child = path.join(parent, name);
   fs.mkdirSync(child, { recursive: true });
@@ -73,7 +82,7 @@ async function openFixture(browser, viewport) {
     if (url.startsWith('file:')) {
       const p = fileURLToPath(url);
       const folder = path.dirname(p), name = path.basename(p);
-      const allowed = (folder === site && allowFiles.has(name)) || (folder === quoteSite && quoteFiles.has(name)) || (folder === firstCustomer && firstCustomerFiles.has(name));
+      const allowed = (folder === site && allowFiles.has(name)) || (folder === quoteSite && quoteFiles.has(name)) || (folder === firstCustomer && firstCustomerFiles.has(name)) || (folder === businessCost && businessCostFiles.has(name));
       if (!allowed) requests.push('unexpected file asset');
     }
   });
@@ -311,13 +320,15 @@ async function journey(browser, language, viewport) {
     await reply.waitFor({ state: 'hidden' });
   };
 
-  const start = async (idea, { buyer, locality } = {}) => {
+  const start = async (idea, { buyer, locality, sellingLocality, operatingLocality } = {}) => {
     await fill('business', idea);
-    if (buyer || locality) {
+    if (buyer || locality || sellingLocality || operatingLocality) {
       const details = S('#optional-details');
       if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
       if (buyer) await fill('buyer', buyer);
       if (locality) await fill('locality', locality);
+      if (sellingLocality) await fill('selling-locality', sellingLocality);
+      if (operatingLocality) await fill('operating-locality', operatingLocality);
     }
     await click('ask-business');
     await reply.waitFor({ state: 'visible' });
@@ -354,7 +365,10 @@ async function journey(browser, language, viewport) {
     await link.waitFor({ state: 'visible' });
     const expected = pathToFileURL(path.join(sibling, 'index.html')).href;
     const current = page.url(), pending = context.waitForEvent('page');
-    const buyer = await S('#buyer').inputValue(), locality = await S('#locality').inputValue();
+    const locked = Object.fromEntries(await Promise.all(
+      ['buyer', 'locality', 'selling-locality', 'operating-locality'].map(async id => [id, await S('#' + id).inputValue()]),
+    ));
+    const inputTexts = [idea, question, ...Object.values(locked)];
     await link.click();
     const popup = await pending;
     try {
@@ -369,14 +383,17 @@ async function journey(browser, language, viewport) {
       assert.deepEqual(linkState, { search: '', hash: '', referrer: '', opener: true });
       const newPage = await popup.locator('body').innerText();
       const fields = await popup.locator('input, textarea').evaluateAll(nodes => nodes.map(e => e.value));
-      for (const field of fields) for (const value of [idea, question, buyer, locality]) {
+      for (const field of fields) for (const value of inputTexts) {
         if (value) assert(!field.includes(value), 'a sibling input acquired intake text');
       }
-      for (const value of [idea, question, buyer, locality]) {
+      for (const value of inputTexts) {
         if (value) assert(!newPage.includes(value), 'quote popup received intake text');
       }
-      assert.equal(await S('#buyer').inputValue(), buyer);
-      assert.equal(await S('#locality').inputValue(), locality);
+      for (const [id, value] of Object.entries(locked)) assert.equal(await S('#' + id).inputValue(), value);
+      if (sibling === businessCost) {
+        assert.equal(await popup.locator('#business-idea').inputValue(), '', 'cost sibling must start with a blank idea');
+        assert.equal(await popup.locator('[data-cost-view="active"]').count(), 0, 'cost sibling must not run without an explicit start');
+      }
       assert.deepEqual(await popup.evaluate(() => window.__intakeSmokeUses), []);
       assert.equal(page.url(), current);
       await exact('#business-readback', idea);
@@ -411,12 +428,15 @@ async function journey(browser, language, viewport) {
     checks.push('typed café, tea stall, seller, farmer and unseen theatre idea survive first-customer follow-up; no category or cash prerequisite');
 
     const [novel, audience] = CASES[4];
-    await start(novel, { buyer: audience, locality: 'Fictional market district' });
+    await start(novel, { buyer: audience, locality: 'Fictional market district',
+      sellingLocality: 'Fictional dedicated selling lane', operatingLocality: 'Fictional dedicated workshop' });
+    assert.equal(await reply.locator('#cost-practice').count(), 0, 'ordinary intake must not promote cost practice');
     await ask(unfamiliar, novel);
     await state('clarify');
     assert.equal(await reply.getAttribute('data-intent'), 'open_question');
     await single();
     await exact('#question-readback', unfamiliar);
+    assert.equal(await reply.locator('#cost-practice').count(), 0, 'an unresolved question must not open a practice link');
     assert.doesNotMatch(await S('#response').innerText(), /[\u20b9]|\b(?:INR|Rs\.?)\s*\d/);
     checks.push('unseen question stays verbatim and asks a missing decision once instead of giving a fabricated answer');
 
@@ -424,11 +444,27 @@ async function journey(browser, language, viewport) {
     await ask(costQuestion, novel);
     await state('ready');
     assert.equal(await reply.getAttribute('data-intent'), 'cost_plan');
+    await isolatedLink({ selector: '#cost-practice[href="../business-cost-practice/index.html"]',
+      sibling: businessCost, idea: novel, question: costQuestion });
+    const quoteTools = S('#quote-tools');
+    assert.equal(await quoteTools.getAttribute('open'), null, 'quote check must remain a secondary disclosure');
+    const quoteSummary = quoteTools.locator('summary');
+    await quoteSummary.focus();
+    await quoteSummary.press('Enter');
     await isolatedLink({ selector: '#quote-practice[href="../local-quote-preview/index.html"]',
       sibling: quoteSite, idea: novel, question: costQuestion });
     checks.push('optional quote practice opens exact sibling file without opener, referrer, query, hash or carried intake; original response remains');
+    const priceQuestion = 'What should I charge?';
+    await ask(priceQuestion, novel);
+    await state('ready');
+    assert.equal(await reply.getAttribute('data-intent'), 'pricing_plan');
+    await isolatedLink({ selector: '#cost-practice[href="../business-cost-practice/index.html"]',
+      sibling: businessCost, idea: novel, question: priceQuestion });
+    assert.equal(await reply.locator('#quote-practice').count(), 0, 'pricing must not present a specific quote checker');
+    checks.push('cost and pricing open a blank isolated cost sibling only by explicit link, without founder text or context');
     await ask(buyerQuestion, novel);
     await state('ready');
+    assert.equal(await reply.locator('#cost-practice').count(), 0, 'buyer rehearsal is not a cost/pricing request');
     await isolatedLink({ selector: '#first-customer-practice[href="../first-customer-practice/index.html"]',
       sibling: firstCustomer, idea: novel, question: buyerQuestion });
     checks.push('optional first-customer practice opens exact sibling without opener, referrer, query, hash or founder text; original remains');
@@ -506,7 +542,7 @@ async function journey(browser, language, viewport) {
     await verifyIsolation(run);
     checks.push('no payment, identifying fields, observed network/storage or sensor use; reload clears all intake');
 
-    return { language, ...viewport, checks, integratedQuoteLink: true, integratedFirstCustomerLink: true, integratedOperations: true };
+    return { language, ...viewport, checks, integratedQuoteLink: true, integratedFirstCustomerLink: true, integratedOperations: true, integratedCostLink: true };
   } finally {
     await context.close();
   }
@@ -527,7 +563,8 @@ async function journey(browser, language, viewport) {
       result: 'passed', browser: 'Chrome ' + browser.version(), entry: 'offline file',
       integratedQuoteLink: results.every(run => run.integratedQuoteLink),
       integratedFirstCustomerLink: results.every(run => run.integratedFirstCustomerLink),
-      integratedOperations: results.every(run => run.integratedOperations), runs: results,
+      integratedOperations: results.every(run => run.integratedOperations),
+      integratedCostLink: results.every(run => run.integratedCostLink), runs: results,
     }));
   } finally {
     await browser.close();
