@@ -5,7 +5,8 @@ import { FounderBusinessQuestion, founderQuestionFixtureEnabled, QuestionTrialCu
 import { founderQuestionLimit, guideFounderQuestion, type QuestionGuide } from "./business-question-model";
 import { founderQuestionIntake } from "./question-engine/intake.js";
 import { CustomerPractice } from "./customer";
-import { WrittenQuotePractice } from "./written-quote";
+import { WrittenQuoteEditor, WrittenQuotePractice } from "./written-quote";
+import { writtenQuoteCopy } from "./written-quote-copy";
 import { FounderPlanReview } from "./plan-review";
 import { OperatingPlan } from "./operating-plan";
 import { operatingPlanCopy } from "./operating-plan-copy";
@@ -19,7 +20,7 @@ import { clearCustomerDecision, openCustomerDraft, reopenCustomerPlan, type Cust
 import { addedCostLimits, authoredText, estimateWithAddedCosts, exactNumber, formatPaise, maxAddedCosts,
   type AddedCost, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
 
-type Step = "start" | "idea" | "trial" | "customer" | "cost" | "review" | "operating";
+type Step = "start" | "idea" | "trial" | "customer" | "cost" | "review" | "operating" | "quote";
 const textLimits = { idea: 160, buyer: 80, sell: 80, work: 80, delivery: 80, trial: 160, unit: 40 };
 type TextField = keyof typeof textLimits;
 type NumberField = "qty" | "setup" | "perUnit";
@@ -139,7 +140,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       if (step === "cost") {
         clearCosts();
         go("trial");
-      } else if (step === "operating") go("trial");
+      } else if (step === "operating" || step === "quote") go("trial");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hideAmounts, step]);
@@ -267,6 +268,10 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     if (!checkText(["idea", ...roleFields])) return;
     setQuestionNext(requested);
     go("trial");
+  }
+  function openGuidedQuote() {
+    if (hideAmounts || step !== "trial" || questionNext !== "writtenQuoteTerms" || !checkText(["trial"])) return;
+    go("quote");
   }
   function openEstimate() {
     if (hideAmounts) return;
@@ -418,7 +423,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       <h1 ref={heading} tabIndex={-1} id={id("title")} className="text-xl font-extrabold outline-offset-4">
         {step === "start" ? c.title : step === "idea" ? c.ideaHead : step === "trial" ? c.tryStep
           : step === "customer" ? fc.title : step === "review" ? reviewCopy.title
-            : step === "operating" ? operatingCopy.title : c.estimateHead}
+            : step === "operating" ? operatingCopy.title : step === "quote" ? writtenQuoteCopy[locale].entry : c.estimateHead}
       </h1>
       <p className="text-sm text-inkMuted">{c.note}</p>
       {step === "start" && <form className="space-y-3" onSubmit={event => { event.preventDefault(); if (ageChoice) go("idea"); }}>
@@ -463,6 +468,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         {numberInput("qty", quantity, value => { setQuantity(value); clearCosts(); })}
         <div className="flex flex-wrap gap-2">
           <button type="button" data-testid={id("next-customer")} onClick={openCustomer} className={action}>{fc.entry}</button>
+          {!hideAmounts && questionNext === "writtenQuoteTerms" && <button type="button" data-testid={id("next-quote")}
+            onClick={openGuidedQuote} className={action}>{writtenQuoteCopy[locale].entry}</button>}
           {!hideAmounts && <button type="submit" data-testid={id("next-cost")} className={primary}>{c.estimate}</button>}
           {hideAmounts && <p role="status">{c.masked}</p>}
           {!hideAmounts && <button type="button" data-testid={id("next-operating")} onClick={openOperating}
@@ -557,6 +564,10 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         </div>}
       </form>}
       {step === "cost" && !hideAmounts && <WrittenQuotePractice locale={locale} />}
+      {step === "quote" && !hideAmounts && <div className="space-y-3" data-testid={id("quote-only")}>
+        <WrittenQuoteEditor locale={locale} />
+        <button type="button" data-testid={id("quote-only-back")} onClick={() => go("trial")} className={action}>{c.trialBack}</button>
+      </div>}
       <div className="flex flex-wrap gap-2 pt-2">
         {step !== "start" && <button type="button" data-testid={id("reset")} onClick={clear} className={action}>{c.reset}</button>}
         <button type="button" data-testid={id("exit")} onClick={founderQuestionFixtureEnabled

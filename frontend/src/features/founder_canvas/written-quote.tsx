@@ -28,12 +28,12 @@ export function WrittenQuotePractice({ locale }: { locale: CanvasLocale }) {
       <summary data-testid={id("open")} className="min-h-[48px] cursor-pointer py-2 font-semibold">
         {writtenQuoteCopy[locale].entry}
       </summary>
-      {open && <QuoteDraft locale={locale} />}
+      {open && <WrittenQuoteEditor locale={locale} />}
     </details>
   );
 }
 
-function QuoteDraft({ locale }: { locale: CanvasLocale }) {
+export function WrittenQuoteEditor({ locale }: { locale: CanvasLocale }) {
   const c = writtenQuoteCopy[locale];
   const [stage, setStage] = useState<Stage>("request");
   const [paired, setPaired] = useState(false);

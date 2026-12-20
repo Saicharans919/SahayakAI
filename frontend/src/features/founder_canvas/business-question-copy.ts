@@ -33,7 +33,7 @@ export const businessQuestionCopy = {
     trialFirst: "Write your small trial, then choose first-customer practice.",
     trialEstimate: "Write your small trial, then choose Sketch costs.",
     trialOperating: "Write a small trial first. Then choose ‘Plan how to run the trial’ to practise taking one order and handing it over.",
-    trialQuote: "Write your small trial, choose Sketch costs, then open Check written quote terms. You don’t need to enter costs first.",
+    trialQuote: "Write a small trial, then choose ‘Check written quote terms’. You’ll enter the quote’s quantity separately; trial quantity and costs aren’t needed here.",
   },
   te: {
     entry: "బిజినెస్ గురించి అడగండి (కావాలంటే)",
@@ -69,7 +69,7 @@ export const businessQuestionCopy = {
     trialFirst: "చిన్నగా ఎలా చేసి చూస్తారో రాయండి. తర్వాత మొదటి కస్టమర్ ప్రాక్టీస్ ఎంచుకోండి.",
     trialEstimate: "చిన్నగా ఎలా చేసి చూస్తారో రాయండి. తర్వాత ఖర్చు లెక్క వేసి చూడండి.",
     trialOperating: "చిన్నగా ఏం చేసి చూస్తారో ముందు రాయండి. తర్వాత «చిన్న పని ఎలా చేయాలో ప్లాన్ చేయండి» ఎంచుకోండి. ఒక ఆర్డర్ తీసుకోవడం నుంచి ఇచ్చే వరకు ఎలా చేస్తారో చూసుకోవచ్చు.",
-    trialQuote: "చిన్నగా ఎలా చేసి చూస్తారో రాయండి. తర్వాత ఖర్చు లెక్కలో రాత కోట్ వివరాలు తెరవండి. ముందు ఖర్చులు రాయాల్సిన పనిలేదు.",
+    trialQuote: "చిన్నగా ఎలా చేసి చూస్తారో రాయండి. తర్వాత «రాసిచ్చిన ధర వివరాలు చూడండి» ఎంచుకోండి. కోట్‌లోని పరిమాణం అక్కడే రాయొచ్చు. ఇక్కడ ఎన్ని అని గానీ, ఖర్చు ఎంతని గానీ రాయక్కర్లేదు.",
   },
   hi: {
     entry: "कारोबार का सवाल पूछें (ज़रूरी नहीं)",
@@ -105,6 +105,6 @@ export const businessQuestionCopy = {
     trialFirst: "पहले अपनी छोटी कोशिश लिखें। फिर पहले ग्राहक की तैयारी चुनें।",
     trialEstimate: "पहले अपनी छोटी कोशिश लिखें। फिर खर्च का अंदाज़ा चुनें।",
     trialOperating: "पहले अपनी छोटी कोशिश लिखें। फिर «कोशिश कैसे करेंगे, इसकी योजना बनाएँ» चुनें। एक ऑर्डर लेने से उसे सौंपने तक का अभ्यास कर सकते हैं।",
-    trialQuote: "पहले अपनी छोटी कोशिश लिखें। फिर खर्च का अंदाज़ा खोलें और लिखित कोटेशन की शर्तें देखें। पहले कोई रकम भरना ज़रूरी नहीं।",
+    trialQuote: "पहले अपनी छोटी कोशिश लिखें। फिर «लिखित कोटेशन की शर्तें देखें» चुनें। कोटेशन की मात्रा वहीं लिखेंगे; यहाँ मात्रा या खर्च भरना ज़रूरी नहीं है।",
   },
 } as const;
