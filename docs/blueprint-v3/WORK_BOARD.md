@@ -2,6 +2,13 @@
 
 Baseline: `f4bbd35`, local branch `feat/sahayakai-os-v2`. Previous v2 code is preserved. No remote was configured when checked. Do not overwrite existing or newly observed unrelated files. Parent handoff ZIP SHA-256: `e64589e3aa7bc942d9e678df0b595bd912401bbe7d1fa7506e49fceaef4f0957`. The exact reference files are in [reference](reference/).
 
+## Current product direction and verification order
+
+- The current main path starts with the founder's own idea or question. See [the open business canvas](OPEN_BUSINESS_CANVAS.md) and [founder-first decision](FOUNDER_FIRST.md). Previous cards and the idli/reserve story are examples and regression fixtures, not mandatory onboarding.
+- Build and validate useful local operating and customer rehearsals before optional cash/funding. Selling area, operating place, sourcing location and intended customer are distinct. Use [the local quote evidence standard](LOCAL_QUOTE_EVIDENCE.md) and [first customer practice](FIRST_CUSTOMER_TEST.md); label unknowns and never establish real demand or prices from fixtures.
+- The [language parity decision](LANGUAGE_PACK_PARITY.md) sets the same end-to-end bar for all twelve. Telugu, Hindi and English are sequencing priority, not a different quality tier. Text, native review, real-device accessibility and live speech evidence are separate.
+- Use the [independent blueprint review](BLUEPRINT_REVIEW.md) for the deprecation/precedence map and the [latest verified open business archive](WAVE_05.md) for actual shipped browser evidence. Retain historical records and precise release boundaries below. Check for a newer wave before repeating any work. Continue independent offline build/test lanes when an outside prerequisite remains blocked.
+
 ## Wave 0 / 1: first runnable slice
 
 | Outcome | Owner | Reviewers | Write boundary | Acceptance / rollback |
