@@ -42,12 +42,17 @@ const CustomerOfferPreview = import.meta.env.VITE_ENABLE_CUSTOMER_OFFER_PREVIEW 
   ? lazy(() => import("./customer-offer"))
   : null;
 
+const RepeatCustomerReviewPreview = import.meta.env.VITE_ENABLE_REPEAT_CUSTOMER_REVIEW_PREVIEW === "true"
+  ? lazy(() => import("../repeat_customer_review"))
+  : null;
+
 interface F04OperateProps {
   t: TranslationBundle;
   language: Language;
   silentMode?: boolean;
   hideAmounts?: boolean;
   privateCustomerOfferSlot?: boolean;
+  privateRepeatCustomerReviewSlot?: boolean;
   authToken: string | null;
   founderName?: string;
   domainPack: DomainPackConfig;
@@ -105,6 +110,7 @@ export function F04OperateShell({
   silentMode = false,
   hideAmounts = false,
   privateCustomerOfferSlot = false,
+  privateRepeatCustomerReviewSlot = false,
   authToken,
   founderName = "",
   domainPack,
@@ -924,6 +930,14 @@ export function F04OperateShell({
             (language === "te" || language === "hi" || language === "en") && (
             <Suspense fallback={null}>
               <CustomerOfferPreview key={session.generation} locale={language} hideAmounts={hideAmounts} />
+            </Suspense>
+          )}
+          {RepeatCustomerReviewPreview !== null && privateRepeatCustomerReviewSlot &&
+            session.phase === "authenticated" && session.founderId && authToken === session.authToken &&
+            !session.practiceMode && !session.hydrating && !session.hideAmounts && !hideAmounts &&
+            session.effectiveLanguage === language && (language === "te" || language === "hi" || language === "en") && (
+            <Suspense fallback={null}>
+              <RepeatCustomerReviewPreview key={session.generation} locale={language} hideAmounts={hideAmounts} />
             </Suspense>
           )}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
