@@ -15,6 +15,11 @@
     optionalDetails: ['మీ ప్రశ్న, ప్రాంతం లేదా కొనేవాళ్ల గురించి చెప్పండి (ఐచ్ఛికం)', 'अपना सवाल, इलाका या ग्राहक बताएँ (ज़रूरी नहीं)', 'Add your own question, area or buyer group (optional)'],
     locality: ['ఏ ప్రాంతంలో?', 'किस इलाके में?', 'Which area?'],
     localityPlaceholder: ['ఊరు లేదా మార్కెట్ చాలు', 'सिर्फ़ कस्बा या बाज़ार', 'Town or market only'],
+    sellingLocality: ['అమ్మే లేదా ఇచ్చే ప్రాంతం (తెలిస్తే)', 'बेचने या सौंपने का इलाका (पता हो तो)', 'Selling or handover locality (if known)'],
+    operatingLocality: ['మీరు పని చేసే ప్రాంతం (తెలిస్తే)', 'काम करने का इलाका (पता हो तो)', 'Operating locality (if known)'],
+    operationsOpen: ['పని ఎలా నడుస్తుందో సాధన చూడండి', 'देखें काम कैसे चलेगा', 'Rehearse how the business would work'],
+    operationsHint: ['ఇది సాధన మాత్రమే. ఆర్డర్, డెలివరీ లేదా చెల్లింపు పూర్తయినట్టు కాదు.', 'यह सिर्फ़ अभ्यास है। कोई ऑर्डर, डिलीवरी या भुगतान पूरा नहीं माना जाता।', 'A rehearsal only. Nothing is ordered, handed over, or paid.'],
+    customerPractice: ['మొదటి కొనేవాళ్లతో సాధన చూడండి', 'पहले खरीदार का अभ्यास खोलें', 'Open the first-customer practice'],
     buyer: ['ఎవరు కొనవచ్చు?', 'कौन खरीद सकता है?', 'Who might buy?'],
     buyerPlaceholder: ['ఒక వర్గం, పేరు కాదు', 'ग्राहकों का समूह, नाम नहीं', 'A group, not a person’s name'],
     initialQuestion: ['మీకు ఇప్పుడేం తెలుసుకోవాలి?', 'अभी आप क्या जानना चाहते हैं?', 'What would you like to ask?'],
@@ -82,7 +87,11 @@
   const form = ids('intake-form'), followForm = ids('followup-form'), business = ids('business');
   const response = ids('response'), followup = ids('followup');
   const fields = { idea: business, locality: ids('locality'), buyer: ids('buyer'), question: ids('initial-question') };
-  const safeOnReset = [...Object.values(fields), followup];
+  const explicitLocations = {sellingLocality:ids('selling-locality'),operatingLocality:ids('operating-locality')};
+  const safeOnReset = [...Object.values(fields), ...Object.values(explicitLocations), followup];
+  const operationsMount = ids('operations-mount');
+  const operations = {view:null, context:null, lang:null};
+  const localDraftEdits = new WeakSet();
   const meta = { last: null, lastInput: null, skipped: false, lang: 'te' };
   const T = k => copy[k]?.[locales.indexOf(meta.lang)] ?? '';
   const fill = (el, text) => { el.textContent = text; el.hidden = !text; };
@@ -119,7 +128,21 @@
     if (name) input.setAttribute('aria-invalid', 'true');
     else input.removeAttribute('aria-invalid');
   }
-  function invalidate() {
+  function destroyOperations() {
+    operations.view?.destroy();
+    operations.view = null;
+    operations.context = null;
+    operations.lang = null;
+    operationsMount.hidden = true;
+    ids('operations-handoff').hidden = true;
+    ids('open-operations').setAttribute('aria-expanded','false');
+  }
+  function invalidate({preserveOperations=false}={}) {
+    if (!preserveOperations) destroyOperations();
+    else {
+      operationsMount.hidden = true;
+      ids('operations-handoff').hidden = true;
+    }
     meta.last = null;
     meta.lastInput = null;
     meta.skipped = false;
@@ -130,6 +153,8 @@
     ids('response-notes').replaceChildren();
     ids('quote-handoff').replaceChildren();
     ids('quote-handoff').hidden = true;
+    ids('customer-handoff').replaceChildren();
+    ids('customer-handoff').hidden = true;
     followup.value = '';
     error(ids('form-error'), business);
     error(ids('followup-error'), followup);
@@ -144,7 +169,7 @@
     if (focus) restorePrimaryFocus();
   }
   function read() {
-    return Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
+    return Object.fromEntries(Object.entries({...fields, ...explicitLocations}).map(([key, input]) => [key, input.value]));
   }
   function checked(input) {
     try {
@@ -155,12 +180,40 @@
       return result;
     } catch { return null; }
   }
+  const safePlanning = new Set(['open_business_idea','first_customer','demand_test','pricing_plan','cost_plan','operating_plan']);
+  const restrictedScope = new Set(['safety','privacy','input_format','regulated_evidence','funding_evidence','policy_evidence']);
+  const riskyOffering = /\b(?:firearms?|guns?|ammunition|bombs?|explosives?|bioweapons?|chemical weapons?|malware|ransomware|counterfeit currency|prescription drugs?|sports betting)\b|(?:తుపాకీ|తుపాకులు|బాంబులు|పేలుడు పదార్థాలు|बंदूक|गोला बारूद|विस्फोटक)/iu;
+  function scopeDenied(value) {
+    if (!present(value)) return false;
+    if (riskyOffering.test(value)) return true;
+    const gate = checked({question:value});
+    return !gate || restrictedScope.has(gate.intent) || gate.matchedIntents?.some(i=>restrictedScope.has(i));
+  }
+  function acceptedScope(input) {
+    const places = {};
+    let issue = null;
+    for (const [k, el] of Object.entries(explicitLocations)) {
+      const value = input[k];
+      if (!present(value)) {places[k]=''; continue;}
+      const checkedPlace = checked({locality:value});
+      if (checkedPlace && !personalTypes.has(checkedPlace.intent) && present(checkedPlace.facts.locality)) {
+        places[k]=checkedPlace.facts.locality;
+      } else {
+        places[k]='';
+        if (checkedPlace) issue ??= checkedPlace;
+        el.value='';
+      }
+    }
+    return {places,issue};
+  }
   function submit(input, focus = true) {
-    const last = checked(input);
+    const baseline = checked(input);
+    const scope = acceptedScope(input);
+    const last = baseline && scope.issue ? {...scope.issue, facts:baseline.facts} : baseline;
     meta.last = last;
-    meta.lastInput = Object.fromEntries(Object.keys(fields).map(key => [
+    meta.lastInput = {...Object.fromEntries(Object.keys(fields).map(key => [
       key, last && typeof last.facts[key] === 'string' ? last.facts[key] : '',
-    ]));
+    ])), ...scope.places};
     meta.skipped = false;
     if (last && personalTypes.has(last.intent)) {
       for (const [key, el] of Object.entries(fields)) if (present(input[key]) && !meta.lastInput[key]) el.value = '';
@@ -170,6 +223,94 @@
     followup.value = '';
     error(ids('followup-error'), followup);
     render(focus);
+  }
+  function contextForOperations(result) {
+    const f = result?.facts;
+    if (!f || !present(f.idea) || f.idea.length>450 || !safePlanning.has(result.intent)) return null;
+    const context = {
+      idea:f.idea,
+      question:present(f.question) && f.question.length<=450 ? f.question : null,
+      buyer:present(f.buyer) ? f.buyer : null,
+      // The existing general locality is for the current intake question, not necessarily either of these places.
+      sellingLocality:meta.lastInput?.sellingLocality || null,
+      operatingLocality:meta.lastInput?.operatingLocality || null,
+    };
+    if (Object.values(context).some(scopeDenied)) return null;
+    // The intake and rehearsal reject slightly different obvious private patterns.
+    // Use only the rehearsal's accepted fields before any mounted adapter receives a value.
+    const engine=globalThis.OpenBusinessOperations;
+    if (typeof engine?.plan !== 'function') return context;
+    try {
+      const accepted=engine.plan({fictional:true,...context});
+      return accepted?.facts ? {...accepted.facts,question:accepted.question} : null;
+    } catch { return null; }
+  }
+  function ordinaryResult(result) {
+    return result?.status==='ready' && safePlanning.has(result.intent);
+  }
+  function guardedOperations(request) {
+    const engine = globalThis.OpenBusinessOperations;
+    const out = engine.plan(request);
+    if (!out?.facts || request.stop) return out;
+    const values = [...Object.values(out.facts), out.question, out.exception?.detail];
+    for (const step of out.proposals) values.push(step.label, step.notes);
+    if (values.some(scopeDenied)) return {facts:null,reason:'invalid_short_text_or_stage'};
+    return out;
+  }
+  const operationsControls = ['data-op-field', 'data-op-title', 'data-op-note', 'data-op-exception-choice', 'data-op-exception-detail'];
+  const operationsControlSelector = operationsControls.map(k=>'['+k+']').join(',');
+  function editKey(el) {
+    const attr = operationsControls.find(k=>el.hasAttribute(k));
+    return attr ? attr+':'+el.getAttribute(attr) : '';
+  }
+  function updateOperationsLanguage() {
+    if (!operations.view || operations.lang===meta.lang) return;
+    const dirty = new Map();
+    for (const el of operationsMount.querySelectorAll(operationsControlSelector)) {
+      if (localDraftEdits.has(el)) dirty.set(editKey(el),el.value);
+    }
+    const expanded = new Set([...operationsMount.querySelectorAll('details[data-op-edit][open]')].map(el=>el.dataset.opEdit));
+    operations.view.setLanguage(meta.lang);
+    operations.lang=meta.lang;
+    for (const el of operationsMount.querySelectorAll(operationsControlSelector)) {
+      const key=editKey(el);
+      if (!dirty.has(key)) continue;
+      el.value=dirty.get(key);
+      localDraftEdits.add(el);
+    }
+    for (const el of operationsMount.querySelectorAll('details[data-op-edit]')) el.open=expanded.has(el.dataset.opEdit);
+  }
+  function renderOperations(result) {
+    const context = contextForOperations(result);
+    const canOpen = Boolean(ordinaryResult(result) && context && globalThis.OpenBusinessOperations?.plan && globalThis.OpenBusinessOperationsView?.mount);
+    // A missing buyer keeps an already-open, otherwise ordinary rehearsal editable; never open it automatically.
+    const canContinue = canOpen || Boolean(operations.view && context && result?.status==='clarify' && result.clarification==='likely_buyer');
+    if (!canContinue) destroyOperations();
+    if (operations.view && canContinue) {
+      operationsMount.hidden=false;
+      const patch = Object.fromEntries(Object.entries(context).filter(([k,v])=>operations.context[k]!==v));
+      if (Object.keys(patch).length && !operations.view.updateContext(patch)) destroyOperations();
+      else operations.context=context;
+    }
+    updateOperationsLanguage();
+    ids('operations-handoff').hidden = !canOpen || Boolean(operations.view);
+    ids('open-operations').setAttribute('aria-expanded',operations.view?'true':'false');
+  }
+  function companion(id, anchorId, path, label, show) {
+    const host=ids(id);
+    host.replaceChildren();
+    host.hidden=!show;
+    if (!show) return;
+    const link=document.createElement('a');
+    link.id=anchorId;
+    link.href=path;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.textContent=T(label);
+    const hint=document.createElement('p');
+    hint.className='subtext';
+    hint.textContent=T('quoteNewTab');
+    host.append(link,hint);
   }
   function render(focus) {
     const result = meta.last, state = result?.status ?? 'unavailable';
@@ -219,21 +360,12 @@
       notes.setAttribute('aria-label', T('needsFacts'));
     } else notes.removeAttribute('aria-label');
     notes.hidden = !notesLabel.length;
-    const quoteHandoff = ids('quote-handoff');
-    quoteHandoff.replaceChildren();
-    quoteHandoff.hidden = state !== 'ready' || result?.intent !== 'cost_plan';
-    if (!quoteHandoff.hidden) {
-      const link = document.createElement('a');
-      link.id = 'quote-practice';
-      link.href = '../local-quote-preview/index.html';
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = T('quotePractice');
-      const hint = document.createElement('p');
-      hint.className = 'subtext';
-      hint.textContent = T('quoteNewTab');
-      quoteHandoff.append(link, hint);
-    }
+    const practicesAllowed = ordinaryResult(result) && Boolean(contextForOperations(result));
+    companion('quote-handoff','quote-practice','../local-quote-preview/index.html','quotePractice',
+      practicesAllowed && result.intent==='cost_plan');
+    companion('customer-handoff','first-customer-practice','../first-customer-practice/index.html','customerPractice',
+      practicesAllowed && ['first_customer','demand_test'].includes(result.intent));
+    renderOperations(result);
 
     followForm.hidden = state === 'unavailable';
     ids('followup-label').textContent = T(clarify ? 'clarifyFollowup' : 'askMore');
@@ -296,7 +428,31 @@
     if (visible) render(false);
   });
   ids('reset').addEventListener('click', () => reset(true));
-  for (const el of Object.values(fields)) el.addEventListener('input', invalidate);
+  for (const [key, el] of Object.entries({...fields,...explicitLocations})) {
+    el.addEventListener('input',()=>invalidate({preserveOperations:['buyer','locality','sellingLocality','operatingLocality'].includes(key)}));
+  }
+  ids('open-operations').addEventListener('click', () => {
+    if (operations.view || !ordinaryResult(meta.last) || !globalThis.OpenBusinessOperations?.plan || !globalThis.OpenBusinessOperationsView?.mount) return;
+    const context=contextForOperations(meta.last);
+    if (!context) return;
+    operationsMount.hidden=false;
+    operations.view=globalThis.OpenBusinessOperationsView.mount(operationsMount,{
+      fictional:true,language:meta.lang,context,engine:{plan:guardedOperations},
+    });
+    operations.context=context;
+    operations.lang=meta.lang;
+    ids('operations-handoff').hidden=true;
+    ids('open-operations').setAttribute('aria-expanded','true');
+  });
+  for (const name of ['input','change']) operationsMount.addEventListener(name, e=>{
+    if (e.target.matches(operationsControlSelector)) localDraftEdits.add(e.target);
+  });
+  operationsMount.addEventListener('click',e=>{
+    if (!e.target.closest('[data-op-action="stop"]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    reset(true);
+  },true);
   followup.addEventListener('input', () => error(ids('followup-error'), followup));
   window.addEventListener('pageshow', event => { if (event.persisted) reset(false); });
   form.noValidate = true;

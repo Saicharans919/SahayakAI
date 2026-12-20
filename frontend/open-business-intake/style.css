@@ -85,8 +85,18 @@ blockquote + .meta { margin-block-start: .65rem; }
 #followup-form { border-block-start: 1px solid #cdd8cc; padding-block-start: .72rem; }
 .quote-handoff { margin-block: .65rem .9rem; }
 .quote-handoff p { margin-block: .2rem 0; font-size: .91rem; }
-#quote-practice { display: inline-flex; align-items: center; min-block-size: 48px; padding: .35rem 0; color: var(--green); font-weight: 760; overflow-wrap: anywhere; }
-#quote-practice:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+#quote-practice, #first-customer-practice { display: inline-flex; align-items: center; min-block-size: 48px; padding: .35rem 0; color: var(--green); font-weight: 760; overflow-wrap: anywhere; }
+#quote-practice:focus-visible, #first-customer-practice:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.practice-handoff { margin-block: .85rem .7rem; }
+.practice-handoff p { margin-block: .35rem 0; }
+.operations-mount { margin-block-start: 1rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.operations-mount [data-op-context] { display: grid; grid-template-columns: minmax(8rem,.8fr) minmax(0,1.2fr); gap: .36rem .8rem; margin-block: .75rem; }
+.operations-mount [data-op-context] dt { align-self: center; font-weight: 700; }
+.operations-mount [data-op-context] dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding: .45rem .68rem; }
+.operations-mount [data-op-context] dd[data-op-source="unknown"] { background: var(--paper); color: var(--muted); }
+.operations-mount [data-op-stage], .operations-mount [data-op-exceptions] { margin-block: .55rem; }
+.operations-mount [data-op-status="needs_review"] { border-inline-start: 4px solid var(--accent); }
+.operations-mount [data-op-next-review] { margin-block-start: .7rem; }
 .quiet { border-color: #a8b4a5; color: var(--muted); font-size: .94rem; }
 .error { color: #862d17; padding-block-start: .28rem; margin-block-end: 0; font-weight: 680; }
 .footer { margin-block-start: .95rem; color: var(--muted); font-size: .91rem; }
@@ -101,7 +111,7 @@ blockquote + .meta { margin-block-start: .65rem; }
 @media (max-width: 30rem) {
   .wrap { inline-size: calc(100% - 1.15rem); }
   .language { flex-basis: min(10rem,100%); gap: .35rem; }
-  .details-grid { grid-template-columns: minmax(0,1fr); }
+  .details-grid, .operations-mount [data-op-context] { grid-template-columns: minmax(0,1fr); }
   .actions > * { flex: 1 1 100%; }
 }
 @media (forced-colors: active) {

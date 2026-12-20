@@ -17,7 +17,7 @@ const site = fs.realpathSync(process.argv[2] || path.join(root, 'frontend', 'ope
 assert(subpath(root, site), 'serve only from inside this repository');
 const entry = fs.realpathSync(path.join(site, 'index.html'));
 assert(subpath(site, entry), 'entry escaped the selected candidate');
-const allowFiles = new Set(['index.html', 'intake.js', 'app.js', 'style.css']);
+const allowFiles = new Set(['index.html', 'intake.js', 'operations.js', 'operations-view.js', 'app.js', 'style.css']);
 for (const name of allowFiles) {
   const candidate = path.join(site, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked candidate asset: ' + name);
@@ -30,6 +30,15 @@ const quoteFiles = new Set(['index.html', 'quote.js', 'app.js', 'style.css']);
 for (const name of quoteFiles) {
   const candidate = path.join(quoteSite, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked quote asset: ' + name);
+}
+
+const firstCustomer = fs.realpathSync(path.join(path.dirname(site), 'first-customer-practice'));
+assert.equal(firstCustomer, path.join(path.dirname(site), 'first-customer-practice'), 'first-customer sibling path escaped');
+assert(subpath(root, firstCustomer), 'first-customer fixture escaped checkout');
+const firstCustomerFiles = new Set(['index.html', 'test-plan.js', 'view.js', 'app.js', 'style.css']);
+for (const name of firstCustomerFiles) {
+  const candidate = path.join(firstCustomer, name);
+  assert.equal(fs.realpathSync(candidate), candidate, 'linked first-customer asset: ' + name);
 }
 
 function directory(parent, name) {
@@ -64,7 +73,7 @@ async function openFixture(browser, viewport) {
     if (url.startsWith('file:')) {
       const p = fileURLToPath(url);
       const folder = path.dirname(p), name = path.basename(p);
-      const allowed = (folder === site && allowFiles.has(name)) || (folder === quoteSite && quoteFiles.has(name));
+      const allowed = (folder === site && allowFiles.has(name)) || (folder === quoteSite && quoteFiles.has(name)) || (folder === firstCustomer && firstCustomerFiles.has(name));
       if (!allowed) requests.push('unexpected file asset');
     }
   });
@@ -156,6 +165,152 @@ async function journey(browser, language, viewport) {
     assert(await reply.isVisible(), 'response should be visible');
   };
   const exact = async (selector, value) => assert.equal(await S(selector).textContent(), value);
+
+  const noIntegratedActions = async () => {
+    assert.equal(await reply.locator('a[href]').count(), 0,
+      'unsupported evidence must not show quote/customer links');
+    assert.equal(await S('#open-operations:visible').count(), 0, 'unsupported intent exposed operations');
+    assert.equal(await S('#operations-mount [data-operations-view]:visible').count(), 0,
+      'prior operating rehearsal remained visible for an unsupported intent');
+  };
+  const openOperations = async () => {
+    const nav = S('#open-operations');
+    await nav.focus();
+    await nav.press('Enter');
+    await S('#operations-mount [data-operations-view="active"]').waitFor({ state: 'visible' });
+  };
+  const fieldSource = key => S('[data-op-value="' + key + '"]').getAttribute('data-op-source');
+  const opStage = key => S('[data-op-stage="' + key + '"]');
+  const stageSource = key => opStage(key).getAttribute('data-op-step-source');
+  const editing = key => S('[data-op-edit="' + key + '"]');
+  const edit = async (key, values) => {
+    const expando = editing(key);
+    const summary = expando.locator('summary');
+    if ((await expando.getAttribute('open')) === null) {
+      await summary.focus();
+      await summary.press('Enter');
+    }
+    for (const [attr, val] of Object.entries(values)) await expando.locator('[' + attr + ']').fill(val);
+  };
+  const submitOp = async form => {
+    const apply = S('[data-op-form="' + form + '"] button[type="submit"]');
+    await apply.focus();
+    await apply.press('Enter');
+  };
+  const opUnknown = key => S('[data-op-unknown="' + key + '"]');
+  const reviewSet = async () => (await S('[data-op-stage][data-op-status="needs_review"]')
+    .evaluateAll(items => items.map(el => el.getAttribute('data-op-stage')))).sort();
+  const acknowledge = async () => {
+    const set = await reviewSet();
+    for (const key of set) await S('[data-op-action="review-' + key + '"]').click();
+    assert.deepEqual(await reviewSet(), [], 'review acknowledgment must clear the corresponding pending label');
+  };
+  const drillOperations = async (idea, buyer) => {
+    await start(idea, { buyer, locality: 'Fictional district, role not specified' });
+    await state('ready');
+    assert.equal(await S('[data-operations-view]:visible').count(), 0, 'rehearsal must not auto-open');
+    await openOperations();
+    await exact('[data-op-value=idea]', idea);
+    await exact('[data-op-value=buyer]', buyer);
+    for (const key of ['idea', 'buyer']) assert.equal(await fieldSource(key), 'authored');
+    for (const role of ['sellingLocality', 'operatingLocality']) {
+      assert.equal(await fieldSource(role), 'unknown', 'generic locality cannot fill a role');
+      assert(await opUnknown(role).isVisible());
+    }
+    for (const key of ['request', 'prepare', 'finish']) assert.equal(await stageSource(key), 'proposal');
+
+    const sale = 'Fictional west side selling desk';
+    const workshop = 'Fictional east side rehearsal room';
+    await edit('context', { 'data-op-field=sellingLocality': sale, 'data-op-field=operatingLocality': workshop });
+    await submitOp('context');
+    await exact('[data-op-value=sellingLocality]', sale);
+    await exact('[data-op-value=operatingLocality]', workshop);
+    assert.deepEqual(await reviewSet(), ['finish', 'prepare', 'request'], 'newly confirmed roles affect only dependent steps in aggregate');
+    await acknowledge();
+
+    const authored = 'Fold the fictional tea-service table cover';
+    const detail = 'Place the paper label on the folded sample only';
+    await edit('prepare', { 'data-op-title=prepare': authored, 'data-op-note=prepare': detail });
+    await submitOp('stage-prepare');
+    assert.equal(await stageSource('prepare'), 'authored');
+    assert.equal(await stageSource('request'), 'proposal');
+    await exact('[data-op-stage=prepare] h3', authored);
+    assert((await opStage('prepare').innerText()).includes(detail));
+
+    const unsaved = 'Unsaved fictional pencil note for this practice';
+    await edit('request', { 'data-op-note=request': unsaved });
+    const languageControl = S('#language');
+    const other = language === 'en' ? 'te' : 'en';
+    await languageControl.selectOption(other);
+    assert.equal(await S('[data-operations-view]').getAttribute('lang'), other);
+    assert.notEqual(await editing('request').getAttribute('open'), null, 'locale change closed an in-progress editor');
+    assert.equal(await editing('request').locator('[data-op-note=request]').inputValue(), unsaved,
+      'unsaved input must survive locale switch');
+    await exact('[data-op-stage=prepare] h3', authored);
+    await exact('[data-op-value=idea]', idea);
+    await languageControl.selectOption(language);
+    assert.equal(await editing('request').locator('[data-op-note=request]').inputValue(), unsaved);
+    await exact('[data-op-stage=prepare] h3', authored);
+    await verifyLayout(page, language);
+
+    const buyer2 = 'Fictional afternoon table volunteers';
+    await edit('context', { 'data-op-field=buyer': buyer2 });
+    await submitOp('context');
+    assert.deepEqual(await reviewSet(), ['finish', 'request'], 'buyer change must not invalidate preparation');
+    await exact('[data-op-value=buyer]', buyer2);
+    await exact('[data-op-stage=prepare] h3', authored);
+    await acknowledge();
+
+    const workshop2 = 'Fictional central workshop';
+    await edit('context', { 'data-op-field=operatingLocality': workshop2 });
+    await submitOp('context');
+    assert.deepEqual(await reviewSet(), ['finish', 'prepare'], 'operating area change must not invalidate request');
+    await exact('[data-op-value=operatingLocality]', workshop2);
+    await exact('[data-op-value=sellingLocality]', sale);
+    await exact('[data-op-stage=prepare] h3', authored);
+    await acknowledge();
+    await edit('context', { 'data-op-field=sellingLocality': '' });
+    await submitOp('context');
+    assert.equal(await fieldSource('sellingLocality'), 'unknown');
+    assert(await opUnknown('sellingLocality').isVisible());
+    assert.deepEqual(await reviewSet(), ['finish', 'request']);
+    await edit('context', { 'data-op-field=sellingLocality': sale });
+    await submitOp('context');
+    await acknowledge();
+
+    for (const kind of ['payment', 'delivery']) {
+      await S('[data-op-exception-choice]').selectOption(kind);
+      await submitOp('exception');
+      const preview = S('[data-op-exception="' + kind + '"]');
+      assert(await preview.isVisible());
+      assert.equal(await preview.getAttribute('data-op-exception-status'), 'rehearse_only');
+      if (language === 'en') {
+        assert.match(await preview.innerText(), new RegExp('Leave ' + (kind === 'delivery' ? 'handover' : kind) + ' .*unconfirmed', 'i'));
+      }
+      assert.equal(await preview.locator('a[href], [data-pay], [data-order]').count(), 0,
+        'fictional exception should not contain a booking/payment action');
+    }
+
+    await fill('selling-locality', 'Fictional corrected selling kiosk');
+    await fill('buyer', 'Fictional new buyer group from the main form');
+    assert.equal(await S('[data-operations-view]:visible').count(), 0,
+      'main-form edits must hide the stale operating rehearsal before resubmit');
+    await click('ask-business');
+    await S('#operations-mount [data-operations-view="active"]').waitFor({ state: 'visible' });
+    assert.deepEqual(await reviewSet(), ['finish', 'request'], 'host corrections must not recreate or over-invalidate the draft');
+    await exact('[data-op-value=sellingLocality]', 'Fictional corrected selling kiosk');
+    await exact('[data-op-value=operatingLocality]', workshop2);
+    await exact('[data-op-stage=prepare] h3', authored);
+    assert((await opStage('prepare').innerText()).includes(detail));
+    await S('[data-op-action="stop"]').focus();
+    await S('[data-op-action="stop"]').press('Enter');
+    assert.equal(await S('[data-operations-view]').count(), 0, 'stop left stale draft DOM');
+    assert.equal(await S('#business').inputValue(), '', 'stop must erase intake text as well');
+    assert.equal(await S('#buyer').inputValue(), '', 'stop must erase buyer context');
+    assert(!(await page.locator('main').innerText()).includes(authored), 'stopped operation retained a draft label');
+    await reply.waitFor({ state: 'hidden' });
+  };
+
   const start = async (idea, { buyer, locality } = {}) => {
     await fill('business', idea);
     if (buyer || locality) {
@@ -177,7 +332,7 @@ async function journey(browser, language, viewport) {
   const reset = async () => {
     await click('reset');
     await reply.waitFor({ state: 'hidden' });
-    for (const id of ['business', 'buyer', 'locality', 'initial-question', 'followup']) {
+    for (const id of ['business', 'buyer', 'locality', 'selling-locality', 'operating-locality', 'initial-question', 'followup']) {
       assert.equal(await S('#' + id).inputValue(), '', 'reset left a field populated: ' + id);
     }
   };
@@ -192,13 +347,12 @@ async function journey(browser, language, viewport) {
     assert(await S('#response-explanation').isVisible(), 'offline evidence limit must be explicit');
     if (language === 'en') assert.match(await S('#response-explanation').innerText(), /cannot check current/i);
     assert.doesNotMatch(text.join('\n'), /[\u20b9]|\b(?:INR|Rs\.?)\s*\d|\b\d{6}\b/, 'unsupported local/rule/funding evidence must not invent figures or precise details');
-    assert.equal(await reply.locator('a[href]').count(), 0,
-      'unsupported evidence must not send founders to a quote sample or an external link');
+    await noIntegratedActions();
   };
-  const costLink = async (idea, question) => {
-    const link = S('#quote-practice[href="../local-quote-preview/index.html"]');
+  const isolatedLink = async ({ selector, sibling, idea, question }) => {
+    const link = S(selector);
     await link.waitFor({ state: 'visible' });
-    const expected = pathToFileURL(path.join(quoteSite, 'index.html')).href;
+    const expected = pathToFileURL(path.join(sibling, 'index.html')).href;
     const current = page.url(), pending = context.waitForEvent('page');
     const buyer = await S('#buyer').inputValue(), locality = await S('#locality').inputValue();
     await link.click();
@@ -214,6 +368,10 @@ async function journey(browser, language, viewport) {
       }));
       assert.deepEqual(linkState, { search: '', hash: '', referrer: '', opener: true });
       const newPage = await popup.locator('body').innerText();
+      const fields = await popup.locator('input, textarea').evaluateAll(nodes => nodes.map(e => e.value));
+      for (const field of fields) for (const value of [idea, question, buyer, locality]) {
+        if (value) assert(!field.includes(value), 'a sibling input acquired intake text');
+      }
       for (const value of [idea, question, buyer, locality]) {
         if (value) assert(!newPage.includes(value), 'quote popup received intake text');
       }
@@ -266,16 +424,27 @@ async function journey(browser, language, viewport) {
     await ask(costQuestion, novel);
     await state('ready');
     assert.equal(await reply.getAttribute('data-intent'), 'cost_plan');
-    await costLink(novel, costQuestion);
+    await isolatedLink({ selector: '#quote-practice[href="../local-quote-preview/index.html"]',
+      sibling: quoteSite, idea: novel, question: costQuestion });
     checks.push('optional quote practice opens exact sibling file without opener, referrer, query, hash or carried intake; original response remains');
+    await ask(buyerQuestion, novel);
+    await state('ready');
+    await isolatedLink({ selector: '#first-customer-practice[href="../first-customer-practice/index.html"]',
+      sibling: firstCustomer, idea: novel, question: buyerQuestion });
+    checks.push('optional first-customer practice opens exact sibling without opener, referrer, query, hash or founder text; original remains');
     await reset();
+
+    await drillOperations(novel, audience);
+    checks.push('optional inline operating draft keeps authored terms and pending edits, tracks separate place roles, selectively reviews steps, and only rehearses unconfirmed events');
 
     const idea = 'A tea kiosk using second-hand cups';
     await start(idea, { buyer: 'Fictional morning commuters' });
+    await openOperations();
     const rates = 'What are the wholesale prices?';
     await ask(rates, idea);
     await state('evidence_needed', 'evidence');
     assert.equal(await reply.getAttribute('data-intent'), 'rate_evidence');
+    await noIntegratedActions();
     await single();
     await fill('followup', 'Fictional operating area');
     await click('answer-clarification');
@@ -298,6 +467,21 @@ async function journey(browser, language, viewport) {
     }
     await verifyLayout(page, language);
     checks.push('dated local prices, finance, permits, offices and regulated questions abstain; one locality answer does not fabricate evidence');
+
+    // Reserved, fictitious contact-shaped test input must not be echoed.
+    const privateLooking = 'person@example.invalid';
+    await fill('followup', privateLooking);
+    await click('ask-followup');
+    await state('clarify');
+    assert.equal(await reply.getAttribute('data-intent'), 'privacy');
+    assert(!(await S('#response').innerText()).includes(privateLooking));
+    await noIntegratedActions();
+    const prohibited = 'Can this business launder money?';
+    await fill('followup', prohibited);
+    await click('ask-followup');
+    await state('not_supported');
+    await noIntegratedActions();
+    checks.push('privacy and unsafe requests expose no linked or inline practice controls');
 
     if (language === 'te') {
       await reset();
@@ -322,7 +506,7 @@ async function journey(browser, language, viewport) {
     await verifyIsolation(run);
     checks.push('no payment, identifying fields, observed network/storage or sensor use; reload clears all intake');
 
-    return { language, ...viewport, checks, integratedQuoteLink: true };
+    return { language, ...viewport, checks, integratedQuoteLink: true, integratedFirstCustomerLink: true, integratedOperations: true };
   } finally {
     await context.close();
   }
@@ -341,7 +525,9 @@ async function journey(browser, language, viewport) {
     }
     console.log(JSON.stringify({
       result: 'passed', browser: 'Chrome ' + browser.version(), entry: 'offline file',
-      integratedQuoteLink: results.every(run => run.integratedQuoteLink), runs: results,
+      integratedQuoteLink: results.every(run => run.integratedQuoteLink),
+      integratedFirstCustomerLink: results.every(run => run.integratedFirstCustomerLink),
+      integratedOperations: results.every(run => run.integratedOperations), runs: results,
     }));
   } finally {
     await browser.close();

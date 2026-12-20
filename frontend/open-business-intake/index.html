@@ -8,6 +8,8 @@
   <title>SahayakAI</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="intake.js"></script>
+  <script defer src="operations.js"></script>
+  <script defer src="operations-view.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -65,6 +67,14 @@
                 <label for="buyer" data-copy="buyer">ఎవరు కొనవచ్చు?</label>
                 <input id="buyer" maxlength="120" type="text" autocomplete="off" spellcheck="false">
               </div>
+              <div class="field">
+                <label for="selling-locality" data-copy="sellingLocality">అమ్మే లేదా ఇచ్చే ప్రాంతం (తెలిస్తే)</label>
+                <input id="selling-locality" maxlength="100" type="text" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="operating-locality" data-copy="operatingLocality">మీరు పని చేసే ప్రాంతం (తెలిస్తే)</label>
+                <input id="operating-locality" maxlength="100" type="text" autocomplete="off" spellcheck="false">
+              </div>
               <div class="field wide">
                 <label for="initial-question" data-copy="initialQuestion">మీకు ఇప్పుడేం తెలుసుకోవాలి?</label>
                 <textarea id="initial-question" maxlength="500" autocomplete="off" spellcheck="false" rows="2"></textarea>
@@ -98,6 +108,11 @@
           </div>
           <ul id="response-notes" hidden></ul>
           <div id="quote-handoff" class="quote-handoff" hidden></div>
+          <div id="customer-handoff" class="quote-handoff" hidden></div>
+          <div id="operations-handoff" class="practice-handoff" hidden>
+            <button type="button" id="open-operations" aria-controls="operations-mount" aria-expanded="false" data-copy="operationsOpen">పని ఎలా నడుస్తుందో సాధన చూడండి</button>
+            <p class="subtext" data-copy="operationsHint">ఇది సాధన మాత్రమే. ఆర్డర్, డెలివరీ, చెల్లింపు ఏదీ పూర్తయినట్టు కాదు.</p>
+          </div>
           <form id="followup-form" autocomplete="off">
             <label class="followup-label" for="followup" id="followup-label"></label>
             <textarea id="followup" maxlength="500" autocomplete="off" spellcheck="false" rows="2"></textarea>
@@ -112,6 +127,8 @@
         </div>
       </div>
     </section>
+
+    <div class="operations-mount" id="operations-mount" hidden></div>
 
     <footer class="footer">
       <p id="privacy" data-copy="privacy">సాధనకు కల్పిత ఉదాహరణలే వాడండి. పేర్లు, ఫోన్ నంబర్లు, పూర్తి చిరునామాలు పెట్టొద్దు.</p>
