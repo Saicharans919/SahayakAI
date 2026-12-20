@@ -1,0 +1,99 @@
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const sourceRevision = "c717468a817cc30026ba9c9a83124bbeaf43ac92";
+const repo = path.resolve(__dirname, "..", "..", "..");
+const fromPinnedSource = (file) => execFileSync("git", [
+  "show", `${sourceRevision}:frontend/open-business-intake/${file}`,
+], { cwd: repo, encoding: "utf8" });
+const app = fromPinnedSource("app.js");
+const index = fromPinnedSource("index.html");
+const copyLiteral = app.match(/const copy = ({[\s\S]*?\n  });\r?\n  const examples/);
+const exampleLiteral = app.match(/const examples = (\[[\s\S]*?\n  \]);/);
+assert.ok(copyLiteral && exampleLiteral, "review the pinned copy schema before changing this draft");
+const pinnedCopy = vm.runInNewContext(`(${copyLiteral[1]})`);
+const pinnedExamples = vm.runInNewContext(`(${exampleLiteral[1]})`);
+
+const file = path.join(__dirname, "kn.js");
+const source = fs.readFileSync(file, "utf8");
+const cjs = { exports: {} };
+vm.compileFunction(source, ["module"], { filename: file })(cjs);
+const kn = cjs.exports;
+const kannada = /\p{Script=Kannada}/u;
+const noPlaceholder = /(?:\uFFFD|\?\?\?|\b(?:TODO|TBD|placeholder|lorem ipsum|untranslated)\b)/iu;
+
+test("all 67 pinned app.js copy keys match and no translated value falls back", () => {
+  assert.equal(kn.sourceRevision, sourceRevision);
+  assert.equal(kn.locale, "kn");
+  assert.equal(kn.surface, "open-business-intake");
+  assert.equal(Object.keys(pinnedCopy).length, 67);
+  assert.deepEqual(Object.keys(kn.copy).sort(), Object.keys(pinnedCopy).sort());
+  for (const [key, group] of Object.entries(pinnedCopy)) {
+    const translated = kn.copy[key];
+    assert.equal(typeof translated, "string", key);
+    assert.ok(translated.trim() && kannada.test(translated), key);
+    assert.ok(!noPlaceholder.test(translated), key);
+    assert.doesNotMatch(translated, /[A-Za-z]/u, key);
+    assert.ok(!group.includes(translated), `unexpected fallback: ${key}`);
+  }
+  for (const prefix of ["ask_", "evidence_", "step_"]) {
+    assert.ok(Object.keys(kn.copy).some((key) => key.startsWith(prefix)));
+  }
+});
+
+test("23 bound index labels, all five examples, Kannada endonym and no-script notice are present", () => {
+  const domCopy = [...new Set([...index.matchAll(/data-copy="([^"]+)"/g)].map((match) => match[1]))];
+  assert.equal(domCopy.length, 23);
+  assert.ok(domCopy.every((key) => Object.hasOwn(kn.copy, key)));
+  assert.equal(kn.examples.length, pinnedExamples.length);
+  assert.equal(kn.examples.length, 5);
+  for (const [i, translated] of kn.examples.entries()) {
+    assert.ok(kannada.test(translated) && !noPlaceholder.test(translated));
+    assert.doesNotMatch(translated, /[A-Za-z]/u);
+    assert.ok(!pinnedExamples[i].includes(translated));
+  }
+  assert.match(index, /<noscript>[\s\S]*?JavaScript[\s\S]*?<\/noscript>/);
+  assert.match(kn.staticCopy.noScript, /JavaScript ಬೇಕು\./u);
+  assert.equal(kn.localeName, "ಕನ್ನಡ");
+});
+
+test("unknown keys, prototype keys, and arbitrary locale names never return fallback text", () => {
+  for (const key of ["not_known", "ask_unexpected", "__proto__", "constructor", null, {}, "language ", "te"]) {
+    assert.deepEqual(kn.lookup(key), { status: "unavailable", text: null });
+  }
+  assert.deepEqual(kn.lookup("unavailableTitle"), {
+    status: "draft_text", text: kn.copy.unavailableTitle,
+  });
+  assert.deepEqual(kn.lookup("unavailableBody"), {
+    status: "draft_text", text: kn.copy.unavailableBody,
+  });
+});
+
+test("privacy, unavailable facts, no inferred demand, and no quote-tab transfer remain explicit", () => {
+  assert.match(kn.copy.privacy, /ಕಲ್ಪಿತ.+ಹೆಸರು.+ಫೋನ್.+ವಿಳಾಸ.+ಬರೆಯಬೇಡಿ/u);
+  assert.match(kn.copy.boundary, /ಇಂಟರ್ನೆಟ್‌ಗೆ ಕಳುಹಿಸುವುದಿಲ್ಲ.+ನೇರ ಸಲಹೆಯಲ್ಲ.+ಅಳಿಯುತ್ತದೆ/u);
+  assert.match(kn.copy.planningNote, /ಸಾಕ್ಷಿಯಲ್ಲ/u);
+  assert.match(kn.copy.evidenceNote, /ಬೆಲೆ.+ಕಚೇರಿ.+ನಿಯಮ.+ಅರ್ಹತೆ.+ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ/u);
+  assert.match(kn.copy.skipped, /ಊಹೆ ಮಾಡುವುದಿಲ್ಲ/u);
+  assert.match(kn.copy.quoteNewTab, /ಯಾವುದೂ ಅಲ್ಲಿಗೆ ಹೋಗುವುದಿಲ್ಲ/u);
+  assert.match(kn.copy.step_list_setup_and_recurring_inputs_without_prices, /ಗೊತ್ತಿಲ್ಲದ ಬೆಲೆಗಳನ್ನು ಖಾಲಿ ಬಿಡಿ/u);
+  assert.match(kn.copy.scopeNote, /ಸುರಕ್ಷಿತವಾದ ಬೇರೆ ಪ್ರಶ್ನೆ/u);
+});
+
+test("no live release or proof flags; browser draft has the same inert copy as CommonJS", () => {
+  const browser = vm.createContext({});
+  vm.runInContext(source, browser);
+  const draft = browser.OpenBusinessKannadaDraft;
+  assert.equal(JSON.stringify(draft.copy), JSON.stringify(kn.copy));
+  assert.equal(draft.status, "unreviewed_copy_draft");
+  assert.ok(Object.isFrozen(draft) && Object.isFrozen(draft.copy) && Object.isFrozen(draft.examples));
+  for (const key of ["released", "flags", "enabled", "nativeReviewProof", "ttsReady", "asrReady"]) {
+    assert.equal(Object.hasOwn(draft, key), false);
+  }
+  assert.doesNotMatch(index, /<option\s+value="kn"/);
+  assert.doesNotMatch(index, /drafts\/kn\.js/);
+});
