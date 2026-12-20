@@ -68,6 +68,23 @@
 @media (max-width:390px) {
  .daybook-folio { gap:.35rem; } .daybook-total { font-size:1.6rem; }
  .daybook-language-actions button { padding-inline:.4rem; }
+ /* Let large-text Canvas controls take another row without covering the form. */
+ .founder-app[data-founder-view="founder-canvas"] > .daybook-topbar { position:static; }
+ .founder-app[data-founder-view="founder-canvas"] > .daybook-topbar > div {
+  height:auto; flex-wrap:wrap; gap:4px 8px; padding:4px 8px;
+ }
+ .founder-app[data-founder-view="founder-canvas"] > .daybook-topbar > div > button {
+  min-width:48px; max-width:100%;
+ }
+ .founder-app[data-founder-view="founder-canvas"] > .daybook-topbar > div > div {
+  max-width:100%; flex-wrap:wrap; gap:4px; margin-inline-start:auto;
+ }
+ .founder-app[data-founder-view="founder-canvas"] > .daybook-topbar [data-testid="lang-pill"] {
+  min-width:48px; max-width:100%; padding-inline:8px;
+ }
+ .founder-app[data-founder-view="founder-canvas"] > .daybook-topbar [data-testid="lang-pill"] > span {
+  min-width:0; overflow-wrap:anywhere;
+ }
 }
 @media (prefers-reduced-motion:reduce) {
  .founder-app *, .daybook-welcome *, .daybook-money-sheet * { scroll-behavior:auto !important; transition-duration:0s !important; }
