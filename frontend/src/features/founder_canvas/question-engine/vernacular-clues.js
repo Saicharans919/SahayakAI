@@ -21,10 +21,31 @@ export function createVernacularClues() {
   const hiAcquiring = /(?:कितने\s+(?:के|रुपये में)|किस\s+भाव(?:\s+पर)?)\s+(?:मिल\s+रह[ेाी]|मिलत[ेाी])|(?:भाव|दाम|कीमत)\s+(?:क्या|कितन[ाेी])\s+चल\s+रह[ाेी]/u;
   const teScope = /(?:ఈ\s*రోజు|ఇవాళ|నేడు|ఇప్పుడు|ప్రస్తుతం|ఇక్కడ|దగ్గర్లో|మా\s+ప్రాంతంలో|మార్కెట్లో)/u;
   const teAcquiring = /(?:ఎంత(?:కు|కి)|ఎన్ని\s+రూపాయల(?:కు|కి)|ఏ\s+ధరకు)\s+(?:దొరుకుతున్న|అమ్ముతున్న|లభిస్తున్న)|(?:ధర|రేటు)\s+ఎంత\s+ఉంది/u;
+  // BEGIN active Telugu market-offer cue
+  // A local market, a separate present-time token, and a direct per-item
+  // offer have to be in the same clause. The text remains unverified.
+  const teOfferMarket = /^(?:మా|మన|ఈ|ఇక్కడి) (?:సంతలో|మార్కెట్\u200c?లో|మండీలో) /u;
+  const teOfferNow = /(?:^| )(?:ఇప్పుడు|ఇవాళ|ఈ ?రోజు|నేడు|ప్రస్తుతం)(?= |$)/u;
+  const teOtherTime = /(?:^| )(?:నిన్న|రేపు|ఎల్లుండి|వచ్చే వారం|గత వారం)(?= |$)/u;
+  const teOfferAsk = /^([\p{Script=Telugu}\u200c]+(?: [\p{Script=Telugu}\u200c]+){0,4}) (ఎంత|ఎన్ని రూపాయలు) (ఇస్తున్నారు|చెల్లిస్తున్నారు)$/u;
+  // Positive counted/measured trading units only, including a single ear
+  // (కంకి). Do not infer a unit from a dative ending on a described person.
+  const teOfferUnit = / (?:కిలో|క్వింటాలు|లీటరు|లీటర్|డజను|బస్తా|సంచి|పెట్టె|ప్యాకెట్|కట్ట|కంకి)\u200c?(?:కి|కు)$/u;
+  function teMarketOffer(part) {
+    if (!teOfferNow.test(part) || teOtherTime.test(part)) return false;
+    const rest = part.replace(teOfferNow, "").trim();
+    const market = teOfferMarket.exec(rest);
+    if (!market) return false;
+    const asking = teOfferAsk.exec(rest.slice(market[0].length).trim());
+    // A monetary phrase alone can describe wages or a payment to people.
+    return asking !== null && teOfferUnit.test(asking[1]);
+  }
+  // END active Telugu market-offer cue
   const rate = (part) => ((enLocal.test(part) || enCurrent.test(part)) && enAsksGoingRate.test(part))
     || (enLocal.test(part) && enCurrent.test(part) && enAsksCost.test(part))
     || (hiScope.test(part) && hiAcquiring.test(part))
-    || (teScope.test(part) && teAcquiring.test(part));
+    || (teScope.test(part) && teAcquiring.test(part))
+    || teMarketOffer(part);
 
   // A request-to-handover sequence and an estimate of what it takes to
   // start are separate planning routes. Neither asks for observed facts.
@@ -88,7 +109,7 @@ export function createVernacularClues() {
       if (residual.length < clauses.length && residual.every((part) =>
         !ignoredLead.test(part.text) && !joinedIntent.test(part.text)
         && ((buyerLead.test(part.text) && hasCustomer(part.text))
-          || (rateLead.test(part.text) && rate(part.text))))) {
+          || ((rateLead.test(part.text) || teMarketOffer(part.text)) && rate(part.text))))) {
         try {
           suppressFunding = legacyFundingMatches(question) === true
             && legacyFundingMatches(residual.map((part) => part.raw).join(" ")) === false;

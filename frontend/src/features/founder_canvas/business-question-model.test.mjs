@@ -18,10 +18,25 @@ const idea = "Make reversible fabric tabs for odd-shaped books";
 const buyer = "Fictional library learners";
 const guide = (question, input = {}, evaluator = founderQuestionIntake) => guideFounderQuestion({ idea, buyer, question, ...input }, evaluator);
 
-test("promotes the exact historical factory bodies into static ESM without touching browser globals", () => {
+test("preserves the exact historical factory bodies outside the reviewed Telugu offer delta, without browser globals", () => {
   for (const [name, active] of [["vernacular-clues", createVernacularClues], ["intake", createOpenBusinessIntake]]) {
     const original = history[name].trimEnd().split("})(globalThis, ")[1].slice(0, -2).replace(/\r\n/g, "\n");
-    assert.equal(active.toString().replace(/\r\n/g, "\n"), original);
+    let promoted = active.toString().replace(/\r\n/g, "\n");
+    if (name === "vernacular-clues") {
+      const oneDelta = /\n  \/\/ BEGIN active Telugu market-offer cue\n[\s\S]+?\n  \/\/ END active Telugu market-offer cue/g;
+      assert.equal([...promoted.matchAll(oneDelta)].length, 1);
+      promoted = promoted.replace(oneDelta, "");
+      for (const [newText, oldText] of [
+        ["    || (teScope.test(part) && teAcquiring.test(part))\n    || teMarketOffer(part);",
+          "    || (teScope.test(part) && teAcquiring.test(part));"],
+        ["          || ((rateLead.test(part.text) || teMarketOffer(part.text)) && rate(part.text))))) {",
+          "          || (rateLead.test(part.text) && rate(part.text))))) {"],
+      ]) {
+        assert.equal(promoted.split(newText).length, 2, "The only changed call placements are deliberate");
+        promoted = promoted.replace(newText, oldText);
+      }
+    }
+    assert.equal(promoted, original);
   }
   assert.equal(Object.hasOwn(globalThis, "OpenBusinessIntake"), false);
   assert.equal(Object.hasOwn(globalThis, "OpenBusinessVernacularClues"), false);
@@ -52,6 +67,54 @@ test("local price has no answer, only an optional written-term check; other evid
   }
   assert.equal(guide("How do I find my first customer and what are the local prices?").reason, "mixed");
   assert.equal(guide("How do I find my first customer and what loan do I qualify for?").reason, "mixed");
+});
+
+const observedTeluguOffer = "మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?";
+test("the active Telugu offer cue covers different goods and word order, without inventing a price", () => {
+  assert.equal(guide(observedTeluguOffer, {}, oldEngine).reason, "unrecognized", "Historical behavior stays frozen");
+  for (const question of [
+    observedTeluguOffer,
+    "ఈ సంతలో ఇవాళ ఒక మల్లె పూల కట్టకి ఎంత చెల్లిస్తున్నారు?",
+    "ప్రస్తుతం మన మార్కెట్‌లో జొన్న బస్తాకి ఎన్ని రూపాయలు ఇస్తున్నారు?",
+    "మన మార్కెట్‌లో ప్రస్తుతం పాలు లీటరుకు ఎంత చెల్లిస్తున్నారు?",
+    "మా సంతలో మొక్కజొన్నకి ఇవాళ ధర ఎంత?",
+  ]) assert.deepEqual(guide(question), { kind: "localPriceUnavailable", question, next: "writtenQuoteTerms" });
+});
+
+test("does not generalize Telugu how-much, recipients, giving quantity or time", () => {
+  for (const question of [
+    "మా సంతలో ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    "ఇప్పుడు మొక్కజొన్న కంకికి ఎంత ఇస్తున్నారు?",
+    "మా సంతలో మొక్కజొన్న కంకికి ఎంత ఇస్తున్నారు?",
+    "మా సంతలో రేపు మొక్కజొన్న కంకికి ఎంత ఇస్తున్నారు?",
+    "మా సంతలో నిన్న మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    "మా సంతలో ఇప్పుడు ఎంతసేపు ఆగాలి?",
+    "మా సంతలో రైతుకి ఇప్పుడు ఎంత ధాన్యం ఇస్తున్నారు?",
+    "మా సంతలో ఒక్కో రైతుకి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    "మా సంతలో చిన్న వ్యాపారులకి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    "మా సంతలో ఇప్పుడు కొత్త సభ్యులకి ఎంత ఇస్తున్నారు?",
+    "మా సంతలో మన సంఘానికి ఇప్పుడు ఎన్ని రూపాయలు ఇస్తున్నారు?",
+    "ఈ సంతలో ఇవాళ యువ సహాయకులకి ఎన్ని రూపాయలు చెల్లిస్తున్నారు?",
+    "మా సంతలో ఆ వస్తువుకి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    "మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు అని విన్నాను.",
+    "“మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?” అని ఊహించండి.",
+  ]) assert.deepEqual(guide(question), { kind: "cannotAnswerOffline", question, reason: "unrecognized" }, question);
+});
+
+test("privacy, regulated topics, and genuine multi-intent still prevent the local quote recommendation", () => {
+  assert.deepEqual(guide(observedTeluguOffer + "\nసంప్రదించండి: sample@example.invalid"),
+    { kind: "blocked", issue: "private" });
+  for (const anotherDecision of [
+    "ఈ పనికి లైసెన్స్ కావాలా?",
+    "వైద్య చికిత్స ఏది?",
+    "నాకు ఏ రుణం వస్తుంది?",
+    "మొదటి కస్టమర్ ఎలా దొరుకుతారు?",
+  ]) assert.equal(guide(observedTeluguOffer + " " + anotherDecision).reason, "mixed", anotherDecision);
+  const noLoan = "నాకు రుణం వద్దు. " + observedTeluguOffer;
+  assert.deepEqual(guide(noLoan), { kind: "localPriceUnavailable", question: noLoan, next: "writtenQuoteTerms" });
+  assert.equal(guide("నాకు రుణం వద్దా? " + observedTeluguOffer).reason, "mixed");
+  assert.equal(guide("నాకు రుణం వద్దు. మా సంతలో చిన్న వ్యాపారులకి ఇప్పుడు ఎంత ఇస్తున్నారు?").reason, "evidence");
+  assert.equal(guide(noLoan + " కానీ ఒకటి తీసుకోవచ్చా?").reason, "mixed");
 });
 
 test("preserves unknown authored text, distinguishes canonical unrelated, and never guesses from it", () => {

@@ -476,6 +476,35 @@ async function practiceBusinessQuestion(page, scenario) {
   await expect(q("result")).toHaveAttribute("data-reason", "mixed");
   await expect(q("follow")).toHaveCount(0);
 
+  if (scenario.locale === "te") {
+    for (const question of [
+      "మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+      "ఈ సంతలో ఇవాళ ఒక మల్లె పూల కట్టకి ఎంత చెల్లిస్తున్నారు?",
+    ]) {
+      await q("input").fill(question);
+      await keyboard(q("check"));
+      await expect(q("result")).toHaveAttribute("data-kind", "localPriceUnavailable");
+      await expect(q("result")).toContainText("స్థానిక ధర చెప్పలేను");
+      await expect(q("result")).not.toContainText("₹");
+      await expectPreservedLines(q("accepted"), question);
+      await expect(q("follow")).toHaveAttribute("data-practice", "writtenQuoteTerms");
+      await expect(get(page, "written-quote-panel")).toHaveCount(0);
+      await expect(get(page, "trial")).toHaveCount(0);
+    }
+    for (const question of [
+      "మా సంతలో ఒక్కో రైతుకి ఇప్పుడు ఎంత ధాన్యం ఇస్తున్నారు?",
+      "మా సంతలో చిన్న వ్యాపారులకి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+      "మా సంతలో ఇప్పుడు కొత్త సభ్యులకి ఎంత ఇస్తున్నారు?",
+      "మా సంతలో మన సంఘానికి ఇప్పుడు ఎన్ని రూపాయలు ఇస్తున్నారు?",
+      "ఈ సంతలో ఇవాళ యువ సహాయకులకి ఎన్ని రూపాయలు చెల్లిస్తున్నారు?",
+    ]) {
+      await q("input").fill(question);
+      await keyboard(q("check"));
+      await expect(q("result")).toHaveAttribute("data-reason", "unrecognized");
+      await expect(q("follow")).toHaveCount(0);
+    }
+  }
+
   await q("input").fill(oldClue.question);
   await keyboard(q("check"));
   await expect(q("result")).toBeFocused();
@@ -774,6 +803,6 @@ async function main() {
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
     lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true, explicitQuestionIdeaPrerequisite: true, optionalOperatingPlan: true,
-    enlargedKeyboard, browserServiceWorkers: "blocked; emitted cache inspected" }));
+    teluguCurrentMarketOffer: true, enlargedKeyboard, browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
