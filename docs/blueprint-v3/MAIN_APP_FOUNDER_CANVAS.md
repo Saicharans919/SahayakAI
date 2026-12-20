@@ -1,0 +1,6 @@
+# Main app: first typed founder flow
+
+- Main React app source `5d9b46f`: internal build-only `VITE_ENABLE_FOUNDER_CANVAS=true` enables the Home entry and `/#/founder-canvas` in Telugu, Hindi and English. A normal build has no feature bundle or precache entry and rejects direct entry, including when mocked bootstrap supplies an enabling flag. The existing lock still prevents access in the opt-in build.
+- Founder-controlled fictional idea and trial are editable multiline text. Optional costs are explicit assumptions, use exact paise, and distinguish missing from zero. Hide Amounts clears costs without clearing trial text. Reset, exit, and reload discard the local draft. The feature makes no provider call, stores no draft, and does not capture audio in the tested paths.
+- Independent dual production builds and Chrome checks used a loopback static server and synthetic, intercepted shell bootstrap. Narrow, keyboard, translated entry, lock, multiline and stale-state checks passed. From `frontend`: `node e2e/founder-canvas-offline.cjs`. This is not live account hydration, a device run, a cold-start offline install, ASR/TTS, or a deployment.
+- Backend `b3ec7f1` adds default-off exact quote comparison with scope, source uniqueness, date validity and charge terms; 53 focused tests passed. It is intentionally not wired to a route or live pricing provider.
