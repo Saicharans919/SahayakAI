@@ -176,14 +176,40 @@ async function journey(browser, setting) {
     assert.equal(await S('[data-estimate-status="complete"]').count(), 0, 'unknown cannot display a complete total');
     await act('sample');
     await timepoint();
-    const upfront = S('[data-evidence-kind="fictional"]').first();
+    const quoteRows = S('[data-evidence-kind="fictional"]');
+    const upfront = quoteRows.first();
+    const disclosure = upfront.locator('details');
+    const summary = disclosure.locator('summary');
+    const localized = {
+      te: ['ఉదాహరణ కోసం పెట్టిన స్థానిక దుకాణం ధర', 'గచ్చిబౌలి, హైదరాబాద్', 'ఒక్కసారి మొత్తం', 'ఒక్క యూనిట్‌కు'],
+      hi: ['उदाहरण के लिए रखा गया स्थानीय दुकान का दाम', 'गच्चीबौली, हैदराबाद', 'एक बार का कुल', 'प्रति इकाई'],
+      en: ['Fictional local shop quote', 'Gachibowli, Hyderabad', 'Flat amount', 'Per unit'],
+    }[language];
+    const [label, place, fixed, perUnit] = localized;
     assert(await upfront.isVisible(), 'source evidence must appear on the sample estimate itself');
-    assert((await upfront.innerText()).trim().length > 0, 'evidence must be visible text');
+    assert.equal(await upfront.locator(':scope > strong').innerText(), label,
+      'quote must be clearly identified as a fictional local example');
     assert.equal(await upfront.getAttribute('data-evidence-place'), 'gachibowli');
     const quoteDate = await upfront.getAttribute('data-evidence-as-of');
     assert.match(quoteDate, /^\d{4}-\d{2}-\d{2}$/);
-    assert((await upfront.innerText()).includes(quoteDate), 'dated source metadata is visible in the UI');
-    assert.match(await upfront.innerText(), /fixture-gachibowli-/i, 'fictional source reference is visible');
+    const detailsBefore = await upfront.innerText();
+    for (const token of [place, quoteDate, fixed, '\u20b9680']) {
+      assert(detailsBefore.includes(token), 'visible quote is missing locality, date or amount basis: ' + token);
+    }
+    const unitDetails = await quoteRows.nth(1).innerText();
+    assert(unitDetails.includes(perUnit) && unitDetails.includes('\u20b917'),
+      'per-unit basis and price must be visible before funding');
+    const ref = await upfront.getAttribute('data-evidence-ref');
+    assert.match(ref, /^fixture-gachibowli-idli-/);
+    assert(!detailsBefore.includes(ref), 'raw reference should not clutter the founder-facing quote');
+    assert.equal(await disclosure.getAttribute('open'), null, 'reference defaults closed');
+    await summary.focus();
+    await summary.press('Enter');
+    assert.notEqual(await disclosure.getAttribute('open'), null, 'reference opens from keyboard');
+    assert(await disclosure.locator('span').isVisible());
+    assert.equal(await disclosure.locator('span').innerText(), ref, 'disclosure retains the exact bound quote reference');
+    await summary.click();
+    assert.equal(await disclosure.getAttribute('open'), null, 'reference can be dismissed by click');
     await assertNoCashAsk('sample estimate');
     const subtotal = await known('startup').innerText();
     assert.match(subtotal, /\d/, 'verified fixture contribution actually shown');
