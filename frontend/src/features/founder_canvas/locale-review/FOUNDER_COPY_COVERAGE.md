@@ -2,6 +2,8 @@
 
 **Source pin:** `709e9b82f0bf94d13a692e7cbc2e90b7611f7347`. This is not the earlier offline ZIP inventory, the app-wide language menu, or a release-readiness assessment. The existing Telugu, Hindi and English internal Canvas is still opt-in/default-off and the other nine locales are not enabled on this route. All twelve have the same release standard.
 
+**Newer source delta (0ce896a):** The current internal Question flow adds one binding, `question.trialOperating`. The active Telugu, Hindi and English tables cover it. The table below remains a 196-key baseline; the nine inactive packs do not yet cover the 197th binding.
+
 | Locale | Copy status | Home (1) | Intake/cost (57) | Customer (18) | Written quote (44) | Plan review (24) | Question (23) | Operating (29) | Present | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | as (Assamese) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
