@@ -1,5 +1,13 @@
 // Small typed projection of the accepted-text and exact numeral rules used by
 // the offline previews. No classifiers, authored rates, I/O, or browser globals.
+
+import {
+  exactNumber as parseExactNumber,
+  formatPaise as formatExactPaise,
+  type ExactNumber,
+  type NumberKind,
+} from "../../i18n/localNumbers.ts";
+
 export const canvasLocales = ["te", "hi", "en"] as const;
 export type CanvasLocale = typeof canvasLocales[number];
 
@@ -42,48 +50,12 @@ export function authoredText(raw: string, max: number, required = false, allowLi
   return { ok: true, value };
 }
 
-const latin = 0x30;
-const localeDigits: Record<CanvasLocale, number> = { en: latin, hi: 0x0966, te: 0x0c66 };
-type NumberIssue = "missing_input" | "token_too_long" | "quantity_must_be_whole" |
-  "invalid_decimal_shape" | "character_not_allowed" | "mixed_digit_scripts" |
-  "too_many_decimal_places" | "unsafe_integer" | "outside_limit";
-export type CanvasNumber = { status: "ok"; value: number; reason: null } |
-  { status: "missing" | "invalid"; value: null; reason: NumberIssue };
+// Keep Canvas entry restricted to its existing locales; the shared fields
+// module supports more scripts but does not decide which UI packs are active.
+export type CanvasNumber = ExactNumber;
 export type NumberDraft = Readonly<{ text: string; locale: CanvasLocale }>;
-
-export function exactNumber({ text, locale }: NumberDraft, kind: "quantity" | "rupees"): CanvasNumber {
-  const bad = (reason: NumberIssue): CanvasNumber =>
-    ({ status: reason === "missing_input" ? "missing" : "invalid", value: null, reason });
-  if (text === "") return bad("missing_input");
-  if (text.length > 32) return bad("token_too_long");
-  let zero: number | null = null;
-  let whole = "";
-  let fraction = "";
-  let decimal = false;
-  for (const char of text) {
-    if (char === ".") {
-      if (kind === "quantity") return bad("quantity_must_be_whole");
-      if (decimal || !whole) return bad("invalid_decimal_shape");
-      decimal = true;
-      continue;
-    }
-    const code = char.codePointAt(0)!;
-    const native = localeDigits[locale];
-    const base = code >= latin && code <= latin + 9 ? latin : code >= native && code <= native + 9 ? native : null;
-    if (base === null) return bad("character_not_allowed");
-    if (zero !== null && zero !== base) return bad("mixed_digit_scripts");
-    zero = base;
-    const digit = String.fromCharCode(latin + code - base);
-    if (decimal) fraction += digit;
-    else whole += digit;
-  }
-  if (!whole || (decimal && !fraction)) return bad("invalid_decimal_shape");
-  if (fraction.length > 2) return bad("too_many_decimal_places");
-  const amount = BigInt(whole) * (kind === "rupees" ? 100n : 1n) + BigInt(fraction.padEnd(2, "0"));
-  if (amount > BigInt(Number.MAX_SAFE_INTEGER)) return bad("unsafe_integer");
-  if (kind === "quantity" ? amount < 1n || amount > 500n : amount > 99_999_999n) return bad("outside_limit");
-  return { status: "ok", value: Number(amount), reason: null };
-}
+export const exactNumber: (draft: NumberDraft, kind: NumberKind) => CanvasNumber = parseExactNumber;
+export const formatPaise: (value: number, locale: CanvasLocale) => string = formatExactPaise;
 
 export function firstTrialEstimate(setup: CanvasNumber, quantity: CanvasNumber, perUnit: CanvasNumber) {
   const setupPaise = setup.status === "ok" ? setup.value : null;
@@ -150,14 +122,4 @@ export function estimateWithAddedCosts(
     setupPaise, trialPaise, setupPartial, trialPartial, lines,
     totalPaise: combined !== null && Number.isSafeInteger(combined) ? combined : null,
   };
-}
-
-export function formatPaise(value: number, locale: CanvasLocale): string {
-  const nativeDigits = { en: "latn", hi: "deva", te: "telu" };
-  const formatter = new Intl.NumberFormat(locale, { numberingSystem: nativeDigits[locale], useGrouping: false });
-  const fractional = new Intl.NumberFormat(locale, {
-    numberingSystem: nativeDigits[locale], useGrouping: false, minimumIntegerDigits: 2,
-  });
-  const remainder = value % 100;
-  return "₹" + formatter.format((value - remainder) / 100) + "." + fractional.format(remainder);
 }
