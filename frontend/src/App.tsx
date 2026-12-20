@@ -812,7 +812,7 @@ function AppShell({
       <nav
         aria-label={t.a11y.mainNav}
         data-testid="bottom-nav"
-        className="daybook-dock fixed bottom-0 left-0 right-0 z-30 border-t border-borderStrong bg-surfaceRaised px-2 pb-2 pt-1.5 lg:hidden"
+        className={`daybook-dock border-t border-borderStrong bg-surfaceRaised px-2 pb-2 pt-1.5 lg:hidden ${canvasActive ? "static" : "fixed bottom-0 left-0 right-0 z-30"}`}
       >
         <div className="mx-auto grid max-w-[520px] grid-cols-3 items-stretch gap-1.5">
           <button

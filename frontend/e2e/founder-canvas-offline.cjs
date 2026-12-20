@@ -630,6 +630,88 @@ async function flow(page, origin, scenario) {
   await expect(get(page, "adult")).not.toBeChecked();
 }
 
+// Reproduces the keyboard sequence where the fixed mobile dock concealed
+// focused Canvas controls even though Enter still activated them.
+async function enlargedKeyboardFlow(page, origin, locale) {
+  const fixture = {
+    te: { idea: "ఊహలో పుస్తకాల సంచికి మడత అమర్చడం", question: "నా మొదటి కస్టమర్ ఎలా దొరుకుతారు?", trial: "ఒక మడత నమూనా చూపించడం" },
+    hi: { idea: "काल्पनिक कपड़े की थैली में एक मोड़ लगाना", question: "पहला ग्राहक कैसे मिलेगा?", trial: "एक मोड़ का नमूना दिखाना" },
+    en: { idea: "Make reversible folds for fictional book bags", question: "How can I find my first customer?", trial: "Show one fold in a scrap of cloth" },
+  }[locale];
+  await page.goto(origin + "/#/founder-canvas");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+
+  async function tabTo(testId) {
+    const target = page.getByTestId(testId);
+    await expect(target).toBeVisible();
+    for (let n = 0; n < 48; n++) {
+      if (await page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === testId) return target;
+      await page.keyboard.press("Tab");
+    }
+    throw new Error(locale + ": could not reach " + testId + " with Tab");
+  }
+  async function activate(testId, key = "Enter") {
+    await tabTo(testId);
+    await page.keyboard.press(key);
+  }
+  async function type(testId, value) {
+    await tabTo(testId);
+    await page.keyboard.insertText(value);
+  }
+  async function assertUncovered(testId) {
+    const action = await tabTo(testId);
+    await expect(action).toBeFocused();
+    // Wait for the browser to scroll its newly focused control into view.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const geometry = await action.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+      const left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+      const blockers = [0.2, 0.5, 0.8].map(part => {
+        const hit = bottom > top && right > left
+          ? document.elementFromPoint((left + right) / 2, top + (bottom - top) * part) : null;
+        return hit && (hit === el || el.contains(hit)) ? null : hit?.closest("[data-testid]")?.getAttribute("data-testid") || hit?.tagName || "outside viewport";
+      }).filter(Boolean);
+      return { blockers, rootSize: getComputedStyle(document.documentElement).fontSize, width: innerWidth,
+        height: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.equal(geometry.rootSize, "32px");
+    assert.equal(geometry.width, 360);
+    assert.equal(geometry.height, 800);
+    assert.ok(geometry.overflow <= 1, locale + ": horizontal overflow at 200% text");
+    assert.deepEqual(geometry.blockers, [], locale + ": focused action covered at 200% text: " + testId);
+    await page.keyboard.press("Enter");
+  }
+
+  const testId = name => "founder-canvas-" + name;
+  const dock = page.getByTestId("bottom-nav");
+  const navIds = ["nav-cofounder", "nav-business", "nav-bill"];
+  const readNav = () => dock.getByRole("button").evaluateAll(nodes => nodes.map(el => el.getAttribute("data-testid")));
+  await activate("start-select-" + locale);
+  await expect(dock).toHaveCSS("position", "static");
+  assert.deepEqual(await readNav(), navIds);
+  await activate(testId("adult"), "Space");
+  await activate(testId("begin"));
+  await type(testId("idea"), fixture.idea);
+  await activate(testId("question-open"));
+  await type(testId("question-input"), fixture.question);
+  await activate(testId("question-check"));
+  await expect(get(page, "question-result")).toHaveAttribute("data-kind", "practice");
+  await assertUncovered(testId("question-follow"));
+  await expect(get(page, "question-trial-cue")).toBeVisible();
+  await type(testId("trial"), fixture.trial);
+  await assertUncovered(testId("next-review"));
+  await expect(get(page, "plan-review-view")).toBeVisible();
+  await assertUncovered(testId("plan-review-edit-trial"));
+  await assertUncovered(testId("reset"));
+  await expect(get(page, "adult")).not.toBeChecked();
+  await activate(testId("exit"));
+  await expect(dock).toHaveCSS("position", "fixed");
+  assert.deepEqual(await readNav(), navIds);
+  return { locale, width: 360, height: 800, rootTextPx: 32,
+    exposed: ["question-follow", "next-review", "plan-review-edit-trial", "reset"] };
+}
+
 async function main() {
   const { build, loadConfigFromFile } = await import("vite");
   const loaded = await loadConfigFromFile({ command: "build", mode: "production" },
@@ -672,10 +754,16 @@ async function main() {
     { locale: "hi", viewport: { width: 390, height: 844 }, quantity: "३", rate: "१००.०५", bad: "०0", zero: "०", output: "₹३००.१५", direct: true },
     { locale: "en", viewport: { width: 1280, height: 800 }, quantity: "3", rate: "100.05", bad: "0,0", zero: "0", output: "₹300.15", offline: true },
   ];
+  const enlargedKeyboard = [];
   await useServer(path.join(run, "internal"), async origin => {
     for (const scenario of matrix) {
       await withPage(origin, scenario, page => flow(page, origin, scenario));
       console.log("PASS", scenario.locale, scenario.viewport, scenario.direct ? "direct" : "Home");
+    }
+    for (const locale of ["te", "hi", "en"]) {
+      await withPage(origin, { viewport: { width: 360, height: 800 } }, async page => {
+        enlargedKeyboard.push(await enlargedKeyboardFlow(page, origin, locale));
+      });
     }
     await withPage(origin, { locked: true, viewport: { width: 390, height: 844 } }, async page => {
       await page.goto(origin + "/#/founder-canvas");
@@ -686,6 +774,6 @@ async function main() {
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
     lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true, explicitQuestionIdeaPrerequisite: true, optionalOperatingPlan: true,
-    browserServiceWorkers: "blocked; emitted cache inspected" }));
+    enlargedKeyboard, browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
