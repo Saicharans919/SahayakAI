@@ -101,6 +101,7 @@ export function VoiceProvider({
   const consentGivenRef = useRef(false);
   const lastReplyRef = useRef("");
   const asrAbortRef = useRef<AbortController | null>(null);
+  const draftAbortRef = useRef<AbortController | null>(null);
   const stopAndTranscribeRef = useRef<() => Promise<void>>(async () => {});
 
   if (!captureRef.current) {
@@ -120,6 +121,8 @@ export function VoiceProvider({
   const stopAllMedia = useCallback(() => {
     asrAbortRef.current?.abort();
     asrAbortRef.current = null;
+    draftAbortRef.current?.abort();
+    draftAbortRef.current = null;
     captureRef.current?.cancel();
     audioController.stop(false);
   }, []);
@@ -128,6 +131,19 @@ export function VoiceProvider({
   const enabled = !locked && entrySheetOpen;
   const generation = useRef(0);
   const chosenClipGeneration = useRef<number | null>(null);
+  const beginDraftRequest = useCallback(() => {
+    draftAbortRef.current?.abort();
+    const controller = new AbortController();
+    const started = generation.current;
+    draftAbortRef.current = controller;
+    return {
+      signal: controller.signal,
+      isCurrent: () => !controller.signal.aborted && started === generation.current,
+      finish: () => {
+        if (draftAbortRef.current === controller) draftAbortRef.current = null;
+      },
+    };
+  }, []);
   useLayoutEffect(() => {
     if (!enabled || hideAmounts || voiceConsentWithdrawn) {
       stopAllMedia();
@@ -213,6 +229,8 @@ export function VoiceProvider({
 
   const processTranscript = useCallback(
     async (rawTranscript: string) => {
+      if (!enabled || hideAmounts || voiceConsentWithdrawn) return;
+      const started = generation.current;
       const cleaned = rawTranscript.trim();
       if (!cleaned) {
         dispatch({ type: "SET_ERROR", message: t.voice.statusError });
@@ -307,8 +325,9 @@ export function VoiceProvider({
           }
           onOpenEntryModal?.();
           await speakReply(t.voice.confirmingNotice, false);
+          if (started !== generation.current) return;
           const invoked = await task.invokeConfirmHandler();
-          if (!invoked) {
+          if (started === generation.current && !invoked) {
             dispatch({ type: "SET_REPLY", replyText: t.voice.previewNotReady });
           }
           return;
@@ -333,6 +352,7 @@ export function VoiceProvider({
             dispatch({ type: "SET_ERROR", message: t.voice.fallbackRejectedNotice });
             return;
           }
+          const request = beginDraftRequest();
           try {
             const res = await apiClient.draftAction(
               {
@@ -342,7 +362,9 @@ export function VoiceProvider({
                 practice_mode: false,
               },
               session.authToken,
+              request.signal,
             );
+            if (!request.isCurrent()) return;
             if (res.status === "needs_clarification") {
               const prompt =
                 (language === "te"
@@ -382,8 +404,10 @@ export function VoiceProvider({
             await speakReply(msg, true);
             return;
           } catch {
-            dispatch({ type: "SET_ERROR", message: t.voice.fallbackRejectedNotice });
+            if (request.isCurrent()) dispatch({ type: "SET_ERROR", message: t.voice.fallbackRejectedNotice });
             return;
+          } finally {
+            request.finish();
           }
         }
 
@@ -394,7 +418,9 @@ export function VoiceProvider({
     },
     [
       activeBusinessCategory,
+      beginDraftRequest,
       buildClarificationChoices,
+      enabled,
       hideAmounts,
       language,
       onOpenEntryModal,
@@ -404,17 +430,20 @@ export function VoiceProvider({
       stopAllMedia,
       t,
       task,
+      voiceConsentWithdrawn,
     ],
   );
 
   const resolveClarification = useCallback(
     async (choice: VoiceClarificationChoice) => {
+      if (!enabled || hideAmounts || voiceConsentWithdrawn) return;
       const clar = state.clarification;
       if (!clar) return;
       dispatch({ type: "CLEAR_CLARIFICATION" });
       dispatch({ type: "START_THINKING" });
 
       if (session.authToken && !session.practiceMode) {
+        const request = beginDraftRequest();
         try {
           const res = await apiClient.draftAction(
             {
@@ -425,7 +454,9 @@ export function VoiceProvider({
               clarification_answers: choice.answers,
             },
             session.authToken,
+            request.signal,
           );
+          if (!request.isCurrent()) return;
           const rawDrafts = res.drafts ?? [];
           const normalized = normalizeServerDrafts(rawDrafts, clar.transcript);
           if (normalized.length > 0) {
@@ -438,7 +469,10 @@ export function VoiceProvider({
             return;
           }
         } catch {
-          // Fall through to local draft start with user's chosen kind
+          if (!request.isCurrent()) return;
+          // Fall through to a local draft only if the unchanged sheet is still active.
+        } finally {
+          request.finish();
         }
       }
 
@@ -454,6 +488,9 @@ export function VoiceProvider({
     },
     [
       activeBusinessCategory,
+      beginDraftRequest,
+      enabled,
+      hideAmounts,
       language,
       onOpenEntryModal,
       session.authToken,
@@ -462,12 +499,13 @@ export function VoiceProvider({
       state.clarification,
       t.voice.draftStarted,
       task,
+      voiceConsentWithdrawn,
     ],
   );
 
   const transcribeAudio = useCallback(
     async (file: File | Blob) => {
-      if (!enabled) return;
+      if (!enabled || hideAmounts) return;
       if (voiceConsentWithdrawn) { dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice }); return; }
       captureRef.current?.cancel();
       audioController.stop(false);
@@ -625,6 +663,7 @@ export function VoiceProvider({
       buildClarificationChoices,
       language,
       enabled,
+      hideAmounts,
       voiceConsentWithdrawn,
       onOpenEntryModal,
       processTranscript,
@@ -651,7 +690,7 @@ export function VoiceProvider({
   stopAndTranscribeRef.current = stopAndTranscribe;
 
   const requestClipSelection = useCallback(() => {
-    if (!enabled || !state.open) return false;
+    if (!enabled || hideAmounts || !state.open) return false;
     if (voiceConsentWithdrawn) {
       dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice });
       return false;
@@ -659,7 +698,7 @@ export function VoiceProvider({
     // This user action permits one selected file, not microphone use or a lasting account grant.
     chosenClipGeneration.current = generation.current;
     return true;
-  }, [enabled, state.open, t.voice.consentWithdrawnNotice, voiceConsentWithdrawn]);
+  }, [enabled, hideAmounts, state.open, t.voice.consentWithdrawnNotice, voiceConsentWithdrawn]);
 
   const uploadAudioClip = useCallback(async (file: File | Blob) => {
     if (chosenClipGeneration.current !== generation.current) return;

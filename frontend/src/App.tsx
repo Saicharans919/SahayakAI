@@ -57,6 +57,8 @@ const FounderCanvas = import.meta.env.VITE_ENABLE_FOUNDER_CANVAS === "true"
   ? lazy(() => import("./features/founder_canvas"))
   : null;
 
+type CanvasLanguage = "te" | "hi" | "en";
+
 interface AppProps {
   initialSliceFlags?: Record<string, boolean>;
   initialPath?: string;
@@ -83,6 +85,8 @@ function AppShell({
   setOnboarding,
   moneyModalOpen,
   setMoneyModalOpen,
+  canvasLocale,
+  canvasActive,
   lastAmount,
   setLastAmount,
   activePack,
@@ -92,7 +96,9 @@ function AppShell({
   onboarding: FounderOnboardingState;
   setOnboarding: React.Dispatch<React.SetStateAction<FounderOnboardingState>>;
   moneyModalOpen: boolean;
-  setMoneyModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setMoneyModalOpen: (open: boolean) => void;
+  canvasLocale: CanvasLanguage | null;
+  canvasActive: boolean;
   lastAmount: string;
   setLastAmount: React.Dispatch<React.SetStateAction<string>>;
   activePack: DomainPackConfig;
@@ -158,9 +164,7 @@ function AppShell({
   });
 
   const language = session.effectiveLanguage;
-  const canvasLocale = language === "te" || language === "hi" || language === "en" ? language : null;
-  const canvasAllowed = FounderCanvas !== null && canvasLocale !== null;
-  const canvasActive = canvasAllowed && task.state.view === "founder-canvas";
+  const canvasAllowed = canvasLocale !== null;
   const canvasEntry = useRef<HTMLButtonElement>(null);
   const returnCanvasFocus = useRef(false);
   const resetHome = task.resetHome;
@@ -907,15 +911,31 @@ function AppWithVoice({ initialPath, hydrated, practiceRequest }: {
   useEffect(() => { if (hydrated) setOnboarding(hydrated); }, [hydrated]);
   const session = useSession();
   const task = useTask();
-  const [moneyModalOpen, setMoneyModalOpen] = useState(false);
+  const [moneyModalOpen, updateMoneyModalOpen] = useState(false);
+  const language = session.effectiveLanguage;
+  const canvasLocale = FounderCanvas !== null && (language === "te" || language === "hi" || language === "en")
+    ? language
+    : null;
+  const canvasActive = canvasLocale !== null && task.state.view === "founder-canvas";
+  const canvasActiveRef = useRef(canvasActive);
+  const entrySheetOpen = moneyModalOpen && !canvasActive;
+  useLayoutEffect(() => {
+    canvasActiveRef.current = canvasActive;
+    if (canvasActive) updateMoneyModalOpen(false);
+  }, [canvasActive]);
+  const setMoneyModalOpen = useCallback((open: boolean) => {
+    if (!open || !canvasActiveRef.current) updateMoneyModalOpen(open);
+  }, []);
   const [lastAmount, setLastAmount] = useState("");
   const practiceOwner = JSON.stringify([session.generation, session.founderId]);
   const openPracticeDraft = useCallback(() => {
+    if (canvasActiveRef.current) return;
     setLastAmount("100");
     task.startDraft({ kind: "expense", item: "", amountInr: "100", note: "" });
     setMoneyModalOpen(true);
-  }, [task.startDraft]);
+  }, [setMoneyModalOpen, task.startDraft]);
   const startPracticeExpense = () => {
+    if (canvasActiveRef.current) return;
     if (session.practiceMode) { openPracticeDraft(); return; }
     practiceRequest.current = practiceOwner;
     session.setPracticeMode(true);
@@ -937,14 +957,16 @@ function AppWithVoice({ initialPath, hydrated, practiceRequest }: {
       activeBusinessCategory={activePack.business_category}
       onOpenEntryModal={() => setMoneyModalOpen(true)}
       onStartPractice={startPracticeExpense}
-      entrySheetOpen={moneyModalOpen}
+      entrySheetOpen={entrySheetOpen}
     >
       <AppShell
         initialPath={initialPath}
         onboarding={onboarding}
         setOnboarding={setOnboarding}
-        moneyModalOpen={moneyModalOpen}
+        moneyModalOpen={entrySheetOpen}
         setMoneyModalOpen={setMoneyModalOpen}
+        canvasLocale={canvasLocale}
+        canvasActive={canvasActive}
         lastAmount={lastAmount}
         setLastAmount={setLastAmount}
         activePack={activePack}
