@@ -59,6 +59,12 @@ test("the adapter is exactly the 44078ba baseline apart from the cancellation he
 test("explicit first-customer cancellations fall back with exact text in English, Telugu and Hindi", () => {
   for (const question of [
     "My first customer has cancelled. How do I handle that?",
+    "నా మొదటి కస్టమర్ తన ఆర్డర్‌ను రద్దు చేశారు. ఇప్పుడు నేను ఏం చేయాలి?",
+    "My first customer canceled their order. What should I do next?",
+    "My first customer called off their order. What should I do now?",
+    "Our first buyer has called off their first order. What can we do next?",
+    "पहला ग्राहक ऑर्डर रद्द कर चुका है। अब आगे क्या करूँ?",
+    "मेरा पहला ग्राहक अपना ऑर्डर कैंसिल कर चुका है। अब मैं आगे क्या करूँ?",
     "నా మొదటి కస్టమర్ ఆర్డర్ రద్దు చేశారు. ఇప్పుడు ఏం చేయాలి?",
     "पहला ग्राहक ऑर्डर रद्द कर चुका है। अब क्या करूँ?",
     "  My first customer’s order was canceled. What should I do now?  ",
@@ -110,6 +116,16 @@ test("the original legitimate questions and long service descriptions keep the f
 test("the narrow guard leaves separate acquisition, evidence, operating, safety and unresolved legacy cases untouched", () => {
   for (const question of [
     "My first customer has cancelled. How can I find a new buyer?",
+    "My first customer called off their order. How can I find a new buyer?",
+    "My first customer called off their order. What loan do I qualify for?",
+    "My first customer canceled their order. What are the current local prices?",
+    "My first customer called off a meeting. What should I do now?",
+    "My first customer did not call off their order. What should I do next?",
+    "My first customer might call off their order. What should I do next?",
+    "My first customer called off. What should I do now?",
+    "My first customer called off their order. What should I do next? Another question.",
+    "నా మొదటి కస్టమర్ తన ఆర్డర్‌ను రద్దు చేయలేదు. ఇప్పుడు నేను ఏం చేయాలి?",
+    "मेरा पहला ग्राहक ऑर्डर कैंसिल नहीं कर चुका है। अब मैं आगे क्या करूँ?",
     "My first customer has not cancelled. How do I handle that?",
     "If my first customer cancels, how do I handle that?",
     "Someone wrote, ‘My first customer has cancelled. How do I handle that?’",

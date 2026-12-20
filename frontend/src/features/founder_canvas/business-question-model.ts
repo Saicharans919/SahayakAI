@@ -34,16 +34,16 @@ function runIntake(engine: IntakeClues, input: Parameters<IntakeClues>[0]): Clue
 // A question about acquiring a buyer or any other follow-up keeps legacy routing.
 const cancelledFirstOrder = [
   {
-    statement: /^(?:my|our) first (?:(?:customer|buyer) (?:has )?cancel(?:led|ed)(?: (?:(?:my|our|their|the|that) )?(?:first )?order)?|(?:(?:customer|buyer)'s order|order) (?:was|has been|got) cancel(?:led|ed))$/iu,
-    followUp: /^(?:how (?:should|do|can) (?:i|we) (?:handle|deal with) (?:it|this|that|the cancellation)(?: now)?|what (?:should|do|can) (?:i|we) do(?: now)?|what now)$/iu,
+    statement: /^(?:my|our) first (?:(?:customer|buyer) (?:has )?(?:cancel(?:led|ed)(?: (?:(?:my|our|their|the|that) )?(?:first )?order)?|called off (?:my|our|their|the|that) (?:first )?order)|(?:(?:customer|buyer)'s order|order) (?:was|has been|got) cancel(?:led|ed))$/iu,
+    followUp: /^(?:how (?:should|do|can) (?:i|we) (?:handle|deal with) (?:it|this|that|the cancellation)(?: now)?|what (?:should|do|can) (?:i|we) do(?: now| next)?|what now)$/iu,
   },
   {
-    statement: /^(?:(?:(?:मेरा|हमारा) )?पहला (?:ग्राहक|खरीदार)|(?:(?:मेरे|हमारे) )?पहले (?:ग्राहक|खरीदार) ने) (?:(?:अपना|मेरा|हमारा|वह|वो) )?ऑर्डर रद्द (?:कर चुका है|कर दिया(?: है)?)$/u,
-    followUp: /^अब (?:(?:मैं|हम) )?क्या (?:करूँ|करूं|करें|करना चाहिए)$/u,
+    statement: /^(?:(?:(?:मेरा|हमारा) )?पहला (?:ग्राहक|खरीदार)|(?:(?:मेरे|हमारे) )?पहले (?:ग्राहक|खरीदार) ने) (?:(?:अपना|मेरा|हमारा|वह|वो) )?ऑर्डर (?:रद्द|कैंसिल) (?:कर चुका है|कर दिया(?: है)?)$/u,
+    followUp: /^अब (?:(?:मैं|हम) )?(?:आगे )?क्या (?:करूँ|करूं|करें|करना चाहिए)$/u,
   },
   {
     statement: /^(?:(?:నా|మా|మన) )?(?:మొదటి|తొలి) కస్టమర్ (?:(?:తన|వాళ్ల) )?ఆర్డర్(?:\u200c?(?:ను|ని))? (?:రద్దు|క్యాన్సిల్) (?:చేశారు|చేశాడు|చేసింది)$/u,
-    followUp: /^(?:నేను )?ఇప్పుడు (?:ఏం|ఏమి) (?:చేయాలి|చెయ్యాలి)$/u,
+    followUp: /^(?:నేను ఇప్పుడు|ఇప్పుడు(?: నేను)?) (?:ఏం|ఏమి) (?:చేయాలి|చెయ్యాలి)$/u,
   },
 ];
 
