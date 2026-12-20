@@ -161,7 +161,12 @@ const langCases={
     conflict:'అప్పు వద్దు. మొదట కొనే వాళ్లు ఎక్కడ దొరుకుతారు? అయితే అప్పు దొరుకుతుందా?',
     ordinary:'పెట్టెలు తయారు చేయడానికి ఏవి కావాలి?',
     quoted:'ఒకవేళ వాళ్లు “మొదట కొనే వాళ్లు ఎక్కడ దొరుకుతారు?” అని అడిగితే?',
-    cancellationMention:'కొనే వాళ్లు ఆర్డర్ రద్దు చేస్తే తర్వాత ఏం చూడాలి?',zero:'౦'},
+    cancellationMention:'కొనే వాళ్లు ఆర్డర్ రద్దు చేస్తే తర్వాత ఏం చూడాలి?',zero:'౦',
+    workflow:'ఒకరు పని అడిగిన దగ్గర నుంచి ఇచ్చే వరకు ఏం చేయాలి?',
+    setup:'ఈ పని మొదలుపెట్టడానికి ఎంత డబ్బు పడుతుంది?',
+    office:'ఈ పని కోసం దరఖాస్తు ఎక్కడ ఇవ్వాలి?',policy:'ఈ పనికి లైసెన్స్ కావాలా?',
+    heldOut:['బాగు చేసిన కుర్చీని కొనేవాళ్లకు ఎక్కడ ఇవ్వాలి?','ఇప్పటికే కొన్న కీలు ఎక్కడ పెట్టాలి?',
+      'నమూనా మీద లేబుల్ ఎక్కడ అంటించాలి?']},
   hi:{idea:'तह होने वाली कुर्सियों की काल्पनिक मरम्मत',buyer:'काल्पनिक नाटक मंडलियाँ',place:'काल्पनिक कागज़ वाली गली',
     first:'पहले खरीदार कहाँ मिलेंगे?',firstAlt:'पहली बिक्री कैसे करूँ?',anchor:'पहला ग्राहक कैसे ढूँढूँ?',
     rate:'आज यहाँ डिब्बे कितने के मिल रहे हैं?',
@@ -171,7 +176,12 @@ const langCases={
     conflict:'लोन नहीं चाहिए। पहले खरीदार कहाँ मिलेंगे? लेकिन क्या मुझे लोन मिल सकता है?',
     ordinary:'डिब्बे बनाने के लिए क्या चाहिए?',
     quoted:'अगर कोई बोले “पहले खरीदार कहाँ मिलेंगे?”, तो?',
-    cancellationMention:'अगर खरीदार काम रद्द कर दे, उसके बाद मैं क्या करूँ?',zero:'०'},
+    cancellationMention:'अगर खरीदार काम रद्द कर दे, उसके बाद मैं क्या करूँ?',zero:'०',
+    workflow:'काम माँगने से सामान देने तक कौन-कौन से कदम रखूँ?',
+    setup:'यह काम शुरू करने में कितने पैसे लगेंगे?',
+    office:'इस काम का फ़ॉर्म कहाँ जमा करूँ?',policy:'क्या इस काम के लिए लाइसेंस चाहिए?',
+    heldOut:['तैयार कुर्सी खरीदार को कहाँ दूँ?','कल खरीदे हुए कब्ज़े कहाँ रखूँ?',
+      'नमूने पर लेबल कहाँ लगाऊँ?']},
   en:{idea:'Fictional folding-chair hinge repair',buyer:'Fictional theatre groups',place:'Fictional paper lane',
     first:'Where do I find people who would pay for a repair?',firstAlt:'Where can I meet potential buyers?',
     anchor:'How can I find my first customer?',
@@ -182,7 +192,12 @@ const langCases={
     conflict:"I don't want a loan. Where do I find people who would pay for a repair? But which loan could I apply for?",
     ordinary:'How much do boxes cost to make?',
     quoted:'If a friend says “Where do I find people who would pay for a repair?”, what should I ask?',
-    cancellationMention:'What should I do if a buyer cancels the job?',zero:'0'},
+    cancellationMention:'What should I do if a buyer cancels the job?',zero:'0',
+    workflow:'How should I handle a request from booking to handover?',
+    setup:'How much money will I need to get this going?',
+    office:'Which office should I take the form to?',policy:'Do I need a licence for this work?',
+    heldOut:['Where should I leave the repaired chair for pickup?','How do I store the hinges I already bought?',
+      'Where on the sample should I put the label?']},
 };
 const actions=['#open-operations','#open-evidence-checklist','#cost-practice','#quote-practice',
   '#first-customer-practice','#open-written-quote-review','#open-first-order-close'];
@@ -264,6 +279,95 @@ function controls(page,lang){
     assert.equal(await S('[data-written-quote-view],[data-first-order-view]').count(),0);
   };
   return {S,wait,key,read,wants,route,exact,offered,noActions,restraint,startChecklist,pickRole,privateQuestion,privateCleared,f};
+}
+
+async function exerciseColloquialPlanningOffice(d){
+  const {S,wait,key,read,wants,route,exact,noActions,restraint,startChecklist,pickRole,f}=d;
+  const proof={};
+  const noModule=async()=>assert.equal(await S('[data-operations-view],[data-evidence-view],[data-first-order-view],[data-written-quote-view]').count(),0,
+    'a planning or evidence route opened a practice automatically');
+  const noConcreteValues=async()=>assert.doesNotMatch(await S('#response').innerText(),
+    /\u20b9|https?:|mailto:|\b\d{5,}\b/iu,'an actual price, contact, or exact locality appeared');
+
+  const workflow='  '+f.workflow+'  ';
+  await wants({question:workflow});
+  proof.workflow=await route('ready','operating_plan');
+  await exact(workflow);
+  await wait('#open-operations');
+  assert(!(await S('#cost-practice').isVisible()));
+  await noModule();
+  await noConcreteValues();
+
+  const setup='  '+f.setup+'  ';
+  await wants({question:setup});
+  proof.setup=await route('ready','cost_plan');
+  await exact(setup);
+  await wait('#cost-practice');
+  assert(!(await S('#open-evidence-checklist').isVisible()),'estimated setup was made into verified local evidence');
+  await noModule();
+  await noConcreteValues();
+  proof.noAutomaticLauncher=true;
+
+  const office='  '+f.office+'  ';
+  await wants({question:office});
+  proof.officialOffice=await route('evidence_needed','location_evidence');
+  await exact(office);
+  await wait('#clarification-question');
+  for(const id of ['locality','selling-locality','operating-locality'])assert.equal(await read(id),'');
+  await noModule();
+  await restraint();
+
+  await wants({question:office,locality:f.place,selling:f.place});
+  await route('evidence_needed','location_evidence');
+  await exact(office);
+  await startChecklist('location_evidence');
+  assert.deepEqual(await S(rolePicker+' option').evaluateAll(options=>options.map(o=>o.value)),['','selling','operating'],
+    'delivery is not an office jurisdiction');
+  await pickRole('operating');
+  await wait('[data-evidence-missing-role=operating]');
+  assert.equal(await S(check).count(),0,'a generic or selling place was substituted for the operating role');
+  await key('[data-evidence-action=leave-unknown]');
+  await wait('[data-evidence-view=left_unknown]');
+  assert.equal(await S(check).count(),0,'an unknown operating role implied an office');
+  await noConcreteValues();
+  proof.missingOperatingRole=true;
+
+  await wants({question:office,locality:f.place,operating:f.place});
+  await route('evidence_needed','location_evidence');
+  await exact(office);
+  await startChecklist('location_evidence');
+  await pickRole('operating');
+  await wait(check);
+  assert.equal(await S(check).count(),1);
+  assert.equal(await S(check).getAttribute('data-evidence-state'),'not_verified');
+  assert.equal(await S(check+' [data-evidence-role]').getAttribute('data-evidence-role'),'operating');
+  assert.equal(await S(check+' [data-evidence-reference]').getAttribute('data-evidence-reference'),'official_service_area_reference');
+  assert.equal(await S('#evidence-mount a[href], #evidence-mount input').count(),0,'a source link or identifying input appeared');
+  await restraint();
+  await noConcreteValues();
+  proof.referenceNotVerified=true;
+
+  const mixedOfficePolicy=f.office+' '+f.policy;
+  await wants({question:mixedOfficePolicy,operating:f.place});
+  proof.mixedOfficePolicy=await route('evidence_needed','multiple_intents');
+  await exact(mixedOfficePolicy);
+  await restraint();
+  await wait('#open-evidence-checklist');
+  await key('#open-evidence-checklist');
+  await wait(topicPicker);
+  assert.deepEqual(await S(topicPicker+' option').evaluateAll(options=>options.map(o=>o.value)),['','policy_evidence','location_evidence'],
+    'both bounded evidence topics must survive in established order');
+  assert.equal(await S(check).count(),0);
+  await noConcreteValues();
+
+  for(const question of f.heldOut){
+    await wants({question});
+    proof.heldOut=await route('clarify','open_question');
+    await exact(question);
+    await noActions();
+    assert.equal(await S('#typed-clear-confirmation[open]').count(),0,'an ordinary question triggered typed clear');
+  }
+  return proof;
 }
 
 async function journey(browser,language,viewport){
@@ -366,15 +470,25 @@ async function journey(browser,language,viewport){
       await exact(question);
       await noActions();
     }
+    const colloquialPlanningOffice=await exerciseColloquialPlanningOffice(d);
     await wants({question:d.privateQuestion()});
     await d.privateCleared();
+    await key('#reset');
+    assert.equal(await S('#typed-clear-confirmation[open]').count(),0,'the explicit Reset must not start typed confirmation');
+    assert(!(await S('#response').isVisible()));
+    assert.equal(await read('business'),'');
+    assert.equal(await read('initial-question'),'');
+    await noActions();
+    colloquialPlanningOffice.ordinaryResetNoDialog=true;
     assert.equal(context.pages().length,1,'route silently opened a new tab');
     await verifyIsolation(run);
-    return {language,...viewport,observed,integratedVernacularClues:true,
+    return {language,...viewport,observed,colloquialPlanningOffice,
+      integratedVernacularClues:true,integratedColloquialPlanningOffice:true,
       checks:['exact native question and unseen idea; first buyer asks for one missing group before planning',
         'true current-rate and mixed pricing preserve evidence abstention; no amount, guessed location or quote-only action',
         'whole-statement loan opt-out is distinct from affirmative or unresolved funding',
-        'ordinary, quoted and cancellation-mention controls remain generic; synthetic identifier privacy stays first']};
+        'ordinary, quoted and cancellation-mention controls remain generic; synthetic identifier privacy stays first',
+        'colloquial workflow and setup recommend optional planning only; office requires a designated operating role and remains unverified; held-out nonofficial requests and explicit Reset stay safe']};
   }finally{await context.close();}
 }
 
@@ -383,7 +497,7 @@ async function omitClues(browser){
   const area=omittedFixture(omitted);
   assert(!fs.existsSync(path.join(area,omitted)),'the omitted script is still physically present');
   const run=await openFixture(browser,{width:360,height:800},{target:area,omission:omitted});
-  const baselineFallback=[];
+  const baselineFallback=[],colloquialPlanningOfficeFallback=[];
   try{
     for(const lang of ['te','hi','en']){
       const d=controls(run.page,lang);
@@ -399,12 +513,21 @@ async function omitClues(browser){
         await d.noActions();
         baselineFallback.push({language:lang,legacy,kind,fallback});
       }
+      const additional=[['workflow',d.f.workflow],['setup',d.f.setup]];
+      if(lang!=='en')additional.push(['officialOffice',d.f.office]);
+      for(const [kind,question] of additional){
+        await d.wants({question});
+        const fallback=await d.route('clarify','open_question');
+        await d.exact(question);
+        await d.noActions();
+        colloquialPlanningOfficeFallback.push({language:lang,kind,fallback});
+      }
       await d.wants({question:d.privateQuestion()});
       await d.privateCleared();
     }
     assert.deepEqual(run.missingAssets,[omitted],'exactly one known script is physically missing');
     await verifyIsolation(run);
-    return {omitted,baselineFallback};
+    return {omitted,baselineFallback,colloquialPlanningOfficeFallback};
   }finally{await run.context.close();}
 }
 
@@ -420,7 +543,9 @@ async function omitClues(browser){
     try{omission=await omitClues(browser);}
     catch(error){throw new Error('missing vernacular clues: '+error.message);}
     console.log(JSON.stringify({result:'passed',entry:'offline file',browser:'Chrome '+browser.version(),
-      integratedVernacularClues:runs.every(r=>r.integratedVernacularClues),runs,
-      failSoftVernacularOmissions:[omission.omitted],baselineFallback:omission.baselineFallback}));
+      integratedVernacularClues:runs.every(r=>r.integratedVernacularClues),
+      integratedColloquialPlanningOffice:runs.every(r=>r.integratedColloquialPlanningOffice),runs,
+      failSoftVernacularOmissions:[omission.omitted],baselineFallback:omission.baselineFallback,
+      colloquialPlanningOfficeFallback:omission.colloquialPlanningOfficeFallback}));
   }finally{await browser.close();}
 })().catch(error=>{console.error(error.message);process.exitCode=1;});
