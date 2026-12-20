@@ -58,7 +58,7 @@ for (const lang of JOURNEY_LANGS) {
       if (path === "/v1/config/bootstrap") {
         return route.fulfill({
           status: 200,
-          json: { app_env: "test", qa_enabled: false, slices: {}, domains_enabled: {} },
+          json: { app_env: "test", qa_enabled: true, slices: {}, domains_enabled: {} },
         });
       }
       if (path === "/v1/compiler/tts" && method === "POST") {

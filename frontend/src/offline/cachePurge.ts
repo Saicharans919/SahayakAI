@@ -1,6 +1,7 @@
 import { deleteDB } from "idb";
 
 import { OFFLINE_DB_NAME, getOfflineDb, resetOfflineDbHandle } from "./db";
+import { abortOfflineQueueWork } from "./syncWorker";
 
 export const SAHAYAK_LOGOUT_SIGNAL_KEY = "sahayak_logout_signal";
 
@@ -9,6 +10,7 @@ export const SAHAYAK_LOGOUT_SIGNAL_KEY = "sahayak_logout_signal";
  * web storage keys, and PWA runtime caches, and notifies other tabs.
  */
 export async function purgeAllSensitiveCaches(): Promise<void> {
+  abortOfflineQueueWork();
   try {
     const db = await getOfflineDb();
     db.close();

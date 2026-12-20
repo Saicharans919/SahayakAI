@@ -58,9 +58,9 @@ export function LanguageStart({
       data-testid="language-start-screen"
       className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink"
     >
-      <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-5 bg-canvas px-4 py-6 sm:border-x sm:border-borderSubtle">
+      <div className="daybook-welcome">
         {/* Brand mark */}
-        <header className="flex items-center gap-3">
+        <header className="daybook-wordmark flex items-center gap-3">
           <BrandMark size="md" />
           <div className="min-w-0">
             <p className="text-xl font-extrabold text-ink">SahayakAI</p>
@@ -68,7 +68,7 @@ export function LanguageStart({
           </div>
         </header>
 
-        <section className="space-y-1.5">
+        <section className="daybook-welcome-intro space-y-1.5">
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-ink">
             <Languages className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
             <span>{ui.languageStart.title}</span>
@@ -87,7 +87,7 @@ export function LanguageStart({
         )}
 
         {/* Tier-1 Languages: Telugu, Hindi, English */}
-        <section className="space-y-3" aria-label={ui.languageStart.title}>
+        <section className="daybook-languages" aria-label={ui.languageStart.title}>
           {PRIMARY_LANGS.map((code) => {
             const meta = LANGUAGE_META.find((m) => m.short === code)!;
             const bundle = getTranslations(code);
@@ -104,7 +104,7 @@ export function LanguageStart({
                   <span className="text-sm font-semibold text-inkMuted">{meta.englishLabel}</span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="daybook-language-actions">
                   <button
                     type="button"
                     data-testid={`start-listen-${code}`}

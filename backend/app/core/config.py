@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     app_version: str = "0.2.0"
     app_env: Literal["development", "test", "staging", "production"] = "development"
     log_level: str = "INFO"
+    staging_demo_enabled: bool = False
 
     # Database URLs (runtime app uses non-superuser sahayak_app for true Postgres RLS)
     database_url: str = "postgresql+asyncpg://sahayak_app:sahayak_app_dev@localhost:5432/sahayakai"
@@ -72,6 +73,13 @@ class Settings(BaseSettings):
     policy_corpus_dir: Path = _DEFAULT_POLICY_CORPUS
     domain_packs_dir: Path = _DEFAULT_DOMAIN_PACKS
     features_config_path: Path = _DEFAULT_FEATURES_YAML
+
+    @property
+    def demo_qa_enabled(self) -> bool:
+        """Local/test QA is allowed; staging requires private-demo opt-in."""
+        return self.app_env in ("development", "test") or (
+            self.app_env == "staging" and self.staging_demo_enabled
+        )
 
     @property
     def cors_origins_list(self) -> list[str]:

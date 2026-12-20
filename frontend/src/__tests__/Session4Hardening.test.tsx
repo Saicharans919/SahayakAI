@@ -111,7 +111,9 @@ describe("Session 4 Hardening (M7-M11)", () => {
       .mockRejectedValueOnce(new Error("Network down"));
 
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("f01-preview-verified")).toBeInTheDocument();
 
@@ -177,7 +179,9 @@ describe("Session 4 Hardening (M7-M11)", () => {
     });
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("comp-empty-state")).toBeInTheDocument();
 
@@ -195,7 +199,9 @@ describe("Session 4 Hardening (M7-M11)", () => {
     vi.spyOn(apiClient, "runWhatIf").mockRejectedValueOnce(new Error("Server down"));
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-tab-profit"));
     expect(await screen.findByTestId("f03-error")).toBeInTheDocument();
     expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
@@ -268,7 +274,9 @@ describe("Session 4 Hardening (M7-M11)", () => {
     vi.spyOn(apiClient, "listReferrals").mockResolvedValue([]);
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("nav-bill"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-bill"));
     expect(await screen.findByTestId("read-bill-view")).toBeInTheDocument();
     const consentBox = screen.getByTestId("grant-doc-consent-btn");
     expect(consentBox).toHaveAttribute("aria-checked", "false");

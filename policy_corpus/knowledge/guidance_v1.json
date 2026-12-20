@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "snapshot": "2026-12-19.1",
+  "records": [
+    {
+      "record_id": "udyam_portal",
+      "revision": 1,
+      "claim_key": "udyam_portal",
+      "assertion_code": "udyam_portal",
+      "topic": "registration",
+      "sector": "all",
+      "tags": [
+        "registration",
+        "official_portal"
+      ],
+      "source_url": "https://udyamregistration.gov.in/",
+      "source_label": "Ministry of MSME, Udyam",
+      "checked_on": "2026-12-19",
+      "review_by": "2027-03-19",
+      "effective_from": null,
+      "effective_until": null,
+      "evidence_limit": "Official registration channel and free government registration only; no recommendation that a particular person must register.",
+      "translations": {
+        "en": {
+          "title": "Registering a small business",
+          "guidance": "Udyam registration is free on the government portal. You can check the steps there; this app does not register your business."
+        },
+        "hi": {
+          "title": "छोटा कारोबार दर्ज करना",
+          "guidance": "सरकारी पोर्टल पर उद्यम पंजीकरण मुफ़्त है। वहाँ तरीका देख सकते हैं। यह ऐप आपके लिए पंजीकरण नहीं करता।"
+        },
+        "te": {
+          "title": "చిన్న వ్యాపారం నమోదు",
+          "guidance": "ప్రభుత్వ పోర్టల్‌లో ఉద్యమ్ నమోదు ఉచితం. ఎలా చేయాలో అక్కడ చూడొచ్చు. ఈ యాప్ మీ తరఫున నమోదు చేయదు."
+        }
+      }
+    },
+    {
+      "record_id": "jansamarth_preparation",
+      "revision": 1,
+      "claim_key": "jansamarth_preparation",
+      "assertion_code": "jansamarth_preparation",
+      "topic": "finance_preparation",
+      "sector": "all",
+      "tags": [
+        "loan_preparation",
+        "official_portal"
+      ],
+      "source_url": "https://www.financialservices.gov.in/jansamarth",
+      "source_label": "Department of Financial Services",
+      "checked_on": "2026-12-19",
+      "review_by": "2027-03-19",
+      "effective_from": null,
+      "effective_until": null,
+      "evidence_limit": "Official signpost only; not a credit assessment, open intake, binding eligibility, sanction or disbursal.",
+      "translations": {
+        "en": {
+          "title": "Preparing for a loan conversation",
+          "guidance": "JanSamarth lists government credit-linked schemes. Check the current conditions for your business there before speaking with a lender. This is not a loan approval."
+        },
+        "hi": {
+          "title": "कर्ज़ की बात करने से पहले",
+          "guidance": "जनसमर्थ पर सरकारी कर्ज़ योजनाओं की जानकारी मिलती है। बैंक जाने से पहले अपने कारोबार के लिए वहाँ की शर्तें देखें। यह कर्ज़ की मंज़ूरी नहीं है।"
+        },
+        "te": {
+          "title": "రుణం గురించి అడిగే ముందు",
+          "guidance": "జన్‌సమర్థ్‌లో ప్రభుత్వ రుణ పథకాల వివరాలు ఉంటాయి. బ్యాంకుకు వెళ్లే ముందు మీ వ్యాపారానికి వర్తించే షరతులు అక్కడ చూడండి. ఇది రుణ మంజూరు కాదు."
+        }
+      },
+      "source_updated_on": "2026-02-02"
+    },
+    {
+      "record_id": "foscos_food_channel",
+      "revision": 1,
+      "claim_key": "foscos_food_channel",
+      "assertion_code": "foscos_food_channel",
+      "topic": "food_safety",
+      "sector": "food",
+      "tags": [
+        "food",
+        "official_portal"
+      ],
+      "source_url": "https://www.fssai.gov.in/business/about-foscos",
+      "source_label": "Food Safety and Standards Authority of India",
+      "checked_on": "2026-12-19",
+      "review_by": "2027-03-19",
+      "effective_from": null,
+      "effective_until": null,
+      "evidence_limit": "Food-business portal only. The policy evaluator, not this record, determines whether any registration or licence applies.",
+      "translations": {
+        "en": {
+          "title": "Where to check food-business registration",
+          "guidance": "FoSCoS is the official place to check food registration and licence steps. Which step applies depends on your food activity."
+        },
+        "hi": {
+          "title": "खाने के कारोबार का पंजीकरण कहाँ देखें",
+          "guidance": "खाने के कारोबार के पंजीकरण या लाइसेंस की जानकारी सरकारी फ़ॉसकॉस पोर्टल पर देखें। सही कदम इस पर निर्भर है कि आप खाने का कौन सा काम करते हैं।"
+        },
+        "te": {
+          "title": "ఆహార వ్యాపారానికి నమోదు ఎక్కడ చూడాలి",
+          "guidance": "ఆహార వ్యాపార నమోదు, లైసెన్స్ వివరాలు ప్రభుత్వ ఫోస్కోస్ పోర్టల్‌లో చూడొచ్చు. ఏది వర్తిస్తుందనేది మీరు చేసే పనిపై ఆధారపడుతుంది."
+        }
+      }
+    },
+    {
+      "record_id": "champions_support",
+      "revision": 1,
+      "claim_key": "champions_support",
+      "assertion_code": "champions_support",
+      "topic": "business_support",
+      "sector": "all",
+      "tags": [
+        "business_support",
+        "public_guidance"
+      ],
+      "source_url": "https://ramp.msme.gov.in/ramp/RAMP-initiative/champions-grievance/champions-grievance",
+      "source_label": "Ministry of MSME, RAMP",
+      "checked_on": "2026-12-19",
+      "review_by": "2027-03-19",
+      "effective_from": null,
+      "effective_until": null,
+      "evidence_limit": "Public information and general assistance only. No promised response, workshop, customer, grant or support outcome.",
+      "translations": {
+        "en": {
+          "title": "Where to ask for business guidance",
+          "guidance": "The MSME CHAMPIONS service offers business guidance and a way to raise a concern. Pick one question about your next step before contacting it."
+        },
+        "hi": {
+          "title": "कारोबार की सलाह कहाँ लें",
+          "guidance": "एमएसएमई चैंपियंस पर कारोबारी सलाह ले सकते हैं या अपनी समस्या बता सकते हैं। संपर्क करने से पहले अगले कदम से जुड़ा एक सवाल चुनें।"
+        },
+        "te": {
+          "title": "వ్యాపార సలహా ఎక్కడ అడగాలి",
+          "guidance": "ఎంఎస్‌ఎంఈ ఛాంపియన్స్‌లో వ్యాపార సలహా అడగొచ్చు లేదా సమస్య చెప్పొచ్చు. సంప్రదించే ముందు మీ తర్వాతి అడుగు గురించి ఒక ప్రశ్న సిద్ధం చేసుకోండి."
+        }
+      }
+    },
+    {
+      "record_id": "hyderabad_dic_contact",
+      "revision": 1,
+      "claim_key": "hyderabad_dic_contact",
+      "assertion_code": "hyderabad_dic_contact",
+      "topic": "business_support",
+      "sector": "all",
+      "tags": [
+        "district",
+        "industries_office"
+      ],
+      "source_url": "https://hyderabad.telangana.gov.in/economy/",
+      "source_label": "Hyderabad District Administration",
+      "checked_on": "2026-12-19",
+      "review_by": "2027-03-19",
+      "effective_from": null,
+      "effective_until": null,
+      "evidence_limit": "Applies only to confirmed Hyderabad district, not the entire metropolitan area. No supplied phone number, hours or entitlement.",
+      "translations": {
+        "en": {
+          "title": "A local office in Hyderabad district",
+          "guidance": "The Hyderabad district website lists the District Industries Centre in Musheerabad for further information. Check the district page before travelling."
+        },
+        "hi": {
+          "title": "हैदराबाद ज़िले का स्थानीय दफ़्तर",
+          "guidance": "हैदराबाद ज़िले की वेबसाइट पर जानकारी के लिए मुशीराबाद का ज़िला उद्योग केंद्र दिया है। जाने से पहले ज़िले की वेबसाइट देखें।"
+        },
+        "te": {
+          "title": "హైదరాబాద్ జిల్లాలో స్థానిక కార్యాలయం",
+          "guidance": "మరిన్ని వివరాలకు ముషీరాబాద్‌లోని జిల్లా పరిశ్రమల కేంద్రాన్ని సంప్రదించవచ్చని హైదరాబాద్ జిల్లా వెబ్‌సైట్ చెబుతోంది. వెళ్లే ముందు జిల్లా పేజీ చూడండి."
+        }
+      },
+      "state": "telangana",
+      "district": "hyderabad"
+    }
+  ]
+}

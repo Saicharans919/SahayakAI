@@ -1,10 +1,10 @@
-"""Gated /qa Inspector API routes (strictly disabled when APP_ENV=production)."""
+"""Private QA route gates: local/test, explicit staging demo, never production."""
 
 import asyncio
 from datetime import UTC, date, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import func, select, text
 
 from app.api.v1.compiler import get_tts_cache_stats
@@ -25,6 +25,7 @@ from app.schemas.domain import (
 from app.services.demo_seed import DEMO_PASSWORD, DEMO_PIN, PERSONAS, run_demo_seed
 from app.services.domain_registry import get_domain_registry
 from app.services.gateways.arena import get_arena_catalog
+from app.services.gateways.diagnostics import ArenaDiagnostics, provider_health
 from app.services.gateways.mock_adapters import MockTTSAdapter
 from app.services.policy.evaluator import evaluate_policy_rule
 from app.services.policy.loader import load_district_contacts, load_policy_corpus
@@ -33,7 +34,7 @@ router = APIRouter(prefix="/qa", tags=["qa"])
 
 
 def _ensure_non_prod() -> None:
-    if get_settings().app_env not in ("development", "test", "staging"):
+    if not get_settings().demo_qa_enabled:
         raise SahayakError(
             code="QA_INSPECTOR_DISABLED",
             message_en="QA Inspector routes are disabled in this environment.",
@@ -41,6 +42,13 @@ def _ensure_non_prod() -> None:
             message_hi="इस मोड में QA Inspector उपलब्ध नहीं है।",
             status_code=status.HTTP_403_FORBIDDEN,
         )
+
+
+@router.get("/arena", dependencies=[Depends(_ensure_non_prod)], response_model=ArenaDiagnostics)
+async def get_arena_diagnostics(response: Response) -> ArenaDiagnostics:
+    """Observed process-local provider aggregates; never return headers, URLs or prompts."""
+    response.headers["Cache-Control"] = "no-store"
+    return provider_health.snapshot()
 
 
 @router.get(

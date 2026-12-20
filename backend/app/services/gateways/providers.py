@@ -30,6 +30,7 @@ from app.core.language import (
     sanitize_tts_text,
 )
 from app.services.docs.sandbox import wrap_untrusted_ocr_text
+from app.services.gateways.diagnostics import provider_for_url, provider_health
 from app.services.gateways.interfaces import (
     DetectedNumber,
     EmbeddingResult,
@@ -196,6 +197,21 @@ async def _post_json(
     data: dict[str, Any] | None = None,
     files: dict[str, Any] | None = None,
     timeout: float = 25.0,
+) -> dict[str, Any]:
+    async def send() -> dict[str, Any]:
+        return await _post_json_wire(client_override, url, headers=headers, params=params,
+                                     json_body=json_body, data=data, files=files, timeout=timeout)
+
+    # Injected transports (fixtures/custom clients) never pollute observed live health.
+    if client_override is not None:
+        return await send()
+    return await provider_health.call(provider_for_url(url), send)
+
+
+async def _post_json_wire(
+    client_override: httpx.AsyncClient | None, url: str, *,
+    headers: dict[str, str] | None, params: dict[str, str] | None, json_body: dict[str, Any] | None,
+    data: dict[str, Any] | None, files: dict[str, Any] | None, timeout: float,
 ) -> dict[str, Any]:
     client = client_override if client_override is not None else get_shared_http_client()
     last_exc: Exception | None = None

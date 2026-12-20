@@ -3,18 +3,19 @@ import {
   LogIn,
   Mic,
   Send,
-  ShieldCheck,
-  Sparkles,
-  Square,
+  Square, BookOpen, ChevronRight, Sprout, Utensils, GraduationCap, ReceiptText, MapPin, Upload, Wallet, Check, X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { getDaybookCopy } from "../i18n/daybookCopy";
+import "../styles/cofounder-v2.css";
+const FounderTools = lazy(() => import("../components/FounderTools").then(m => ({default:m.FounderTools})));
 
 import {
-  apiClient,
+  apiClient, ApiError,
   type CoFounderActiveBusinessInput,
   type CoFounderHistoryTurn,
   type CoFounderContextInput,
-  type CoFounderSchemeMatch,
+  type CoFounderSchemeMatch, type CoFounderStreamEvent, type CoFounderFinalTurnPayload, type CoFounderProposal,
   type CoFounderTurnResponse,
 } from "../api/client";
 import { COFOUNDER_STAGES, validPin } from "../app/coFounderStore";
@@ -36,16 +37,21 @@ import {
 import { ListenPill } from "../components/ListenPill";
 import type { Language, TranslationBundle } from "../i18n";
 import { formatInr, humanizeActionType } from "../i18n/humanize";
-import { interpolate } from "../i18n/localize";
 import { audioController } from "../voice/audioController";
-import { getAudioFilenameForMime, pickSupportedMime } from "../voice/capture";
+import { getAudioFilenameForMime, createVoiceCaptureController, type VoiceCaptureController } from "../voice/capture";
 
+type ExpectedMoney = { actionType: ApprovedLedgerEntry["actionType"]; amountInr: string; venture: string | null };
 export interface CoFounderTurnEntry {
+  ventureAtRequest?: string | null;
   turn: CoFounderTurnResponse;
   userText: string;
   requestBusiness?: CoFounderActiveBusinessInput;
-  status: "pending" | "saving" | "approved" | "cancelled";
+  status: "pending" | "saving" | "approved" | "cancelled" | "unknown";
   savedMessage?: string;
+  extraProposals?: CoFounderProposal[];
+  subCards?: Record<string, {status: CoFounderTurnEntry["status"]; savedMessage?:string; verifiedProfit?:VerifiedProfitView; expectedMoney?:ExpectedMoney}>;
+  officialResources?: ReadonlyArray<{record_id:string;title:string;source_label:string;source_url:string;locale:string}>;
+  example?: boolean;
   verifiedProfit?: VerifiedProfitView;
 }
 
@@ -72,9 +78,9 @@ interface CoFounderWorkspaceProps {
   savedState: CoFounderSavedState;
   turns: CoFounderTurnEntry[];
   onTurnsChange: React.Dispatch<React.SetStateAction<CoFounderTurnEntry[]>>;
-  onBusinessApproved: (plan: ApprovedBusinessPlan) => void;
-  onProfitApproved: (check: ApprovedProfitCheck) => void;
-  onMoneyApproved: (entry: ApprovedLedgerEntry) => void;
+  onBusinessApproved: (plan: ApprovedBusinessPlan, source: "remote" | "device") => void;
+  onProfitApproved: (check: ApprovedProfitCheck, source: "remote" | "device", venture: string | null) => void;
+  onMoneyApproved: (entry: ApprovedLedgerEntry, venture: string | null) => void;
   onSchemesChecked: (schemes: CoFounderSchemeMatch[]) => void;
   onOpenAuth: () => void;
   onOpenBillScanner: () => void;
@@ -82,6 +88,26 @@ interface CoFounderWorkspaceProps {
   onCaptionUpdate: (caption: string) => void;
 }
 
+/** One approval surface per wire draft. Keep IDs stable across edits and confirmed absences. */
+function moneyRows(turn: CoFounderTurnEntry, proposal: CoFounderProposal) {
+  const drafts = proposal.money_drafts ?? [];
+  const related = [turn.turn.proposal, ...(turn.extraProposals ?? [])].flatMap(p => p?.money_drafts ?? []);
+  return drafts.map((draft, index) => {
+    const operationId = `cofounder-${turn.turn.turn_id}-${draft.action_id}`;
+    const valid = !!draft.action_id && operationId.length <= 120 && related.filter(d => d.action_id === draft.action_id).length === 1;
+    return {key: valid ? operationId : `invalid:${proposal.proposal_id}:${index}`,
+      proposal: {...proposal, money_drafts:[draft], can_approve: valid && proposal.can_approve}};
+  });
+}
+function ownsMoneyRow(turn: CoFounderTurnEntry, key: string) {
+  return [turn.turn.proposal, ...(turn.extraProposals ?? [])].some(p => p?.intent === "record_money" && moneyRows(turn,p).some(r => r.key === key));
+}
+function applyMatchesScope(persisted: unknown, hasAccount: boolean) {
+  return persisted === hasAccount;
+}
+function positiveAmount(value: unknown): value is string {
+  return typeof value === "string" && /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0;
+}
 function makeOpId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `cf_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -91,11 +117,17 @@ function makeOpId(): string {
 
 // Never forward government identifiers into prompt history, local previews or a PDF.
 export function redactFounderText(value: string): string {
-  return value.replace(/\b[A-Z]{5}[0-9]{4}[A-Z]\b/gi, "••••")
-    .replace(/\b[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, "••••");
+  return value.normalize("NFKC").replace(/(?<![\p{L}\p{N}])[A-Z]{5}[\p{Nd}]{4}[A-Z](?![\p{L}\p{N}])/giu,"••••")
+    .replace(/(?<!\p{Nd})\p{Nd}{4}[ -]?\p{Nd}{4}[ -]?\p{Nd}{4}(?!\p{Nd})/gu,"••••");
+}
+function uiProposal(wire:NonNullable<CoFounderFinalTurnPayload["proposals"]>[number]):CoFounderProposal {
+  const g=wire.playbook_guide,o=wire.office_locator,p=wire.document_packet;
+  return {...wire,playbook_guide:g?{...g,fee_tiers:g.fee_tiers??[],customer_acquisition_steps:g.customer_acquisition_steps??[],compliance_notes:g.compliance_notes??[],quick_actions:g.quick_actions??[]}:null,
+    office_locator:o?{...o,offices:o.offices??[],official_portals:o.official_portals??[],documents_to_carry:o.documents_to_carry??[]}:null,
+    document_packet:p?{...p,checklist_items:p.checklist_items??[]}:null};
 }
 export function coFounderHistory(turns: CoFounderTurnEntry[]): CoFounderHistoryTurn[] {
-  return turns.slice(-3).flatMap(({turn, userText, savedMessage, verifiedProfit}): CoFounderHistoryTurn[] => [
+  return turns.filter(t => !t.example).slice(-3).flatMap(({turn, userText, savedMessage, verifiedProfit}): CoFounderHistoryTurn[] => [
     { role: "user", text: redactFounderText(userText).slice(0, 1000) },
     { role: "assistant", text: redactFounderText(verifiedProfit?.originalDetailsMatch === false && savedMessage ? savedMessage : turn.assistant_reply).slice(0, 1000), intent: turn.intent, stage: turn.workflow_stage },
   ]).slice(-6);
@@ -115,7 +147,6 @@ export function CoFounderWorkspace({
   dailyHours,
   capitalFirewall,
   fallbackBusinessLimitInr,
-  fallbackTotalSavingsInr,
   fallbackHouseholdReserveInr,
   savedState,
   turns,
@@ -130,6 +161,26 @@ export function CoFounderWorkspace({
   onCaptionUpdate,
 }: CoFounderWorkspaceProps) {
   const cf = t.cofounder;
+  const copy = getDaybookCopy(language);
+  const [trace,setTrace] = useState<string[]>([]);
+  const [phase,setPhase] = useState("");
+  const [micDenied,setMicDenied] = useState(false);
+  const [handsFree,setHandsFree] = useState(false);
+  const [shortType,setShortType]=useState(false);
+  const [consentChoice,setConsentChoice]=useState<"speak"|"upload"|null>(null);
+  const guestVoiceConsent=useRef(false);
+  const [bands,setBands] = useState<readonly number[]>([]);
+  const [cockpitOpen,setCockpitOpen] = useState(false);
+  const [historyOpen,setHistoryOpen] = useState(false);
+  const [desktop,setDesktop]=useState(()=>typeof matchMedia==="function" && matchMedia("(min-width:1024px)").matches);
+  const cockpitButton=useRef<HTMLButtonElement>(null);
+  const cockpitDialog=useRef<HTMLDialogElement>(null);
+  const applyLock=useRef(new Set<string>());
+  const profitOps=useRef(new Map<string,{revision:string;key:string}>());
+  const writes=useRef(new Map<AbortController,{turnId:string;sent:boolean}>());
+  const generation=useRef(0);
+  const isHidden=useRef(hideAmounts);
+  isHidden.current=hideAmounts;
   const [inputText, setInputText] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -141,63 +192,51 @@ export function CoFounderWorkspace({
   const mounted = useRef(true);
   const voicePermitted = useRef(voiceAllowed);
   voicePermitted.current = voiceAllowed;
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const mic = useRef<VoiceCaptureController | null>(null);
+  if(!mic.current) mic.current=createVoiceCaptureController();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      requestRef.current?.abort();
-      // Discard an unfinished recording on navigation, privacy lock or logout.
-      if (recorderRef.current) { recorderRef.current.onstop = null; recorderRef.current.ondataavailable = null; }
-      try {
-        recorderRef.current?.stop();
-      } catch {
-        // ignore
-      }
-      streamRef.current?.getTracks().forEach((tr) => tr.stop());
+  useEffect(()=>{
+    if (typeof matchMedia !== "function") return;
+    const q=matchMedia("(min-width:1024px)");
+    const update=()=>{setDesktop(q.matches);setCockpitOpen(false);};
+    q.addEventListener?.("change",update);return()=>q.removeEventListener?.("change",update);
+  },[]);
+  useEffect(()=>{
+    const d=cockpitDialog.current;
+    if(!d) return;
+    if(cockpitOpen && !desktop && !d.open) { d.showModal?.(); }
+    else if(d.open) d.close();
+  },[cockpitOpen,desktop]);
+  function closeNotebook(){setCockpitOpen(false);cockpitButton.current?.focus();}
+  useLayoutEffect(()=>{
+    mounted.current=true;
+    const drop=()=>{
+      generation.current++;requestRef.current?.abort();requestRef.current=null;
+      submittingRef.current=false;requestingMicRef.current=false;mic.current?.cancel();
+      for(const [controller,x] of writes.current){controller.abort();updateTurnStatus(x.turnId,x.sent?"unknown":"pending");}
+      writes.current.clear();applyLock.current.clear();profitOps.current.clear();audioController.stop();
     };
-  }, []);
-
-  useEffect(() => {
-    if (!voiceAllowed) {
-      if (recorderRef.current) {
-        recorderRef.current.onstop = null; recorderRef.current.ondataavailable = null;
-        try { recorderRef.current.stop(); } catch { /* already stopped */ }
-        recorderRef.current = null;
-      }
-      streamRef.current?.getTracks().forEach((track) => track.stop()); streamRef.current = null;
-      setRecording(false);
-      requestRef.current?.abort();
+    const offline=()=>{drop();setBusy(false);setRecording(false);setBands([]);setErrorMsg(copy.offlineSafe);};
+    window.addEventListener("offline",offline);
+    guestVoiceConsent.current=false;setConsentChoice(null);setShortType(false);
+    setInputText("");setBusy(false);setRecording(false);setTrace([]);setPhase("");setBands([]);setErrorMsg(null);setMicDenied(false);
+    return ()=>{mounted.current=false;drop();window.removeEventListener("offline",offline);};
+  },[authToken,practiceMode,voiceAllowed,hideAmounts,language,copy.noNetwork]);
+  useEffect(()=>{
+    if (turns.length && !compactVoiceOnly && feedEndRef.current && document.activeElement?.closest?.("[data-testid=cofounder-composer]")) {
+      feedEndRef.current.scrollIntoView?.({behavior:"auto",block:"nearest"});
     }
-  }, [voiceAllowed]);
-
-  useEffect(() => {
-    if (turns.length > 0 && typeof feedEndRef.current?.scrollIntoView === "function") {
-      try {
-        feedEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
-      } catch {
-        // ignore jsdom
-      }
-    }
-  }, [turns.length]);
-
+  },[turns.length,compactVoiceOnly]);
   // Send the approved cap, not the remaining amount. The backend ledger
   // accounts for committed spending independently.
-  const activeBudgetInr = savedState.approvedPlan?.businessLimitInr ?? fallbackBusinessLimitInr;
+  const activeBudgetInr = capitalFirewall?.hydrated?capitalFirewall.businessLimitInr:(savedState.approvedPlan?.businessLimitInr??fallbackBusinessLimitInr);
   const availableBudgetInr = capitalFirewall?.hydrated ? capitalFirewall.remainingLimitInr : activeBudgetInr;
-  const activeReserveInr = savedState.approvedPlan
-    ? savedState.approvedPlan.householdReserveInr
-    : capitalFirewall?.hydrated
-      ? capitalFirewall.householdReserveInr
-      : fallbackHouseholdReserveInr;
+  const activeReserveInr=capitalFirewall?.hydrated?capitalFirewall.householdReserveInr:(savedState.approvedPlan?.householdReserveInr??fallbackHouseholdReserveInr);
   const hasApprovedBusiness = Boolean(savedState.approvedPlan || capitalFirewall?.hydrated);
   const displayName = savedState.approvedPlan?.offeringName || offeringName;
   const stageNumber = Math.max(1, COFOUNDER_STAGES.indexOf(savedState.currentStage) + 1);
-  const lastGuide = turns.slice().reverse().map((entry) => entry.turn.proposal?.playbook_guide).find(Boolean);
+  const lastGuide = turns.filter(e=>!e.example).slice().reverse().map((entry) => entry.turn.proposal?.playbook_guide).find(Boolean);
   const useGuide = lastGuide && (!savedState.approvedPlan || lastGuide.business_title === displayName);
   const guide = useGuide ? lastGuide : undefined;
   const latestProfit = savedState.profitChecks.find((check) => check.businessTitle
@@ -209,26 +248,22 @@ export function CoFounderWorkspace({
     business_key: guide?.business_key ?? null,
     title: redactFounderText(guide?.business_title || displayName || "").slice(0, 160) || null,
     business_category: (savedState.approvedPlan?.businessCategory ?? guideProfit?.business_category ?? businessCategory) as CoFounderActiveBusinessInput["business_category"],
-    startup_budget_inr: String(Math.max(0, activeBudgetInr)), safe_reserve_inr: String(Math.max(0, activeReserveInr)),
-    total_savings_inr: savedState.approvedPlan?.totalSavingsInr ?? fallbackTotalSavingsInr ?? null,
+    startup_budget_inr: hasApprovedBusiness?String(Math.max(0, activeBudgetInr)):null, safe_reserve_inr: hasApprovedBusiness?String(Math.max(0, activeReserveInr)):null,
+    total_savings_inr: capitalFirewall?.hydrated ? capitalFirewall.totalSavingsInr : (savedState.approvedPlan?.totalSavingsInr??null),
     pincode: validPin(savedState.pincode) ? savedState.pincode : null, state: savedState.state, area_type: savedState.areaType,
     current_stage: savedState.currentStage, completed_stages: savedState.completedStages,
     pricing_snapshot: latestProfit ? {
       selling_price_per_unit_inr: latestProfit.sellingPriceInr, unit_cost_inr: latestProfit.unitCostInr,
       units_per_day: latestProfit.unitsPerDay, daily_profit_inr: latestProfit.actualProfitInr,
       unit_label: savedState.approvedPlan?.unitLabel,
-    } : guideProfit ? {
-      selling_price_per_unit_inr: guideProfit.selling_price_per_unit_inr, unit_cost_inr: guideProfit.unit_cost_inr,
-      units_per_day: guideProfit.units_per_day, daily_profit_inr: guideProfit.actual_profit_inr,
-      monthly_profit_inr: guide?.estimated_monthly_profit_inr, unit_label: guideProfit.unit_label,
     } : null,
   };
 
   const contextPayload: CoFounderContextInput = {
     business_category: (savedState.approvedPlan?.businessCategory ?? businessCategory) as CoFounderContextInput["business_category"],
     offering_name: activeBusiness.title || undefined,
-    business_limit_inr: String(Math.max(0, activeBudgetInr)),
-    household_reserve_inr: String(Math.max(0, activeReserveInr)),
+    business_limit_inr: hasApprovedBusiness?String(Math.max(0, activeBudgetInr)):undefined,
+    household_reserve_inr: hasApprovedBusiness?String(Math.max(0, activeReserveInr)):undefined,
     total_savings_inr: activeBusiness.total_savings_inr != null ? String(activeBusiness.total_savings_inr) : undefined,
     daily_hours: String(dailyHours || 4),
     ...(savedState.state ? {state: savedState.state} : {}),
@@ -237,21 +272,26 @@ export function CoFounderWorkspace({
     stage_step: stageNumber,
   };
 
-  function handleTurnSuccess(res: CoFounderTurnResponse, userText: string) {
+  function handleTurnSuccess(payload: CoFounderFinalTurnPayload, userText: string, example=false) {
+    if(!payload.turn || payload.error) throw new Error("Interrupted turn");
+    const core=payload.turn;
+    const founder=payload.founder_case;
+    const res:CoFounderTurnResponse={...core,proposal:core.proposal?uiProposal(core.proposal):null,completed_stages:founder?.completed_stages ?? [],resolved_state:founder?.state??null,resolved_pincode:founder?.pincode??null,resolved_area_type:founder?.area_type??core.resolved_area_type};
+    const proposals=(payload.proposals??[]).map(uiProposal).filter(p=>p.proposal_id!==res.proposal?.proposal_id);
+    if(!res.proposal && proposals.length) res.proposal=proposals.shift();
     if (!mounted.current) return;
-    onResolvedContext?.(res);
+    if(!example) onResolvedContext?.(res);
     onTurnsChange((prev) => prev.some((entry) => entry.turn.turn_id === res.turn_id) ? prev : [
       ...prev.map((entry): CoFounderTurnEntry =>
-        res.intent === "cancel" && entry.status === "pending" && entry.turn.proposal?.intent === "record_money"
-          ? {...entry, status: "cancelled"} : entry),
+        res.intent === "cancel" ? cancelPendingMoney(entry) : entry),
       {
-        turn: res,
+        turn: res, example, extraProposals:proposals, officialResources:isHidden.current ? [] : (payload.research_resources ?? []),
         userText: redactFounderText(userText),
-        requestBusiness: activeBusiness,
+        requestBusiness: activeBusiness, ventureAtRequest: savedState.approvedPlan?.approvedAt ?? null,
         status: res.intent === "cancel" ? "cancelled" : "pending",
       },
     ]);
-    if (res.proposal?.intent === "check_schemes" && (res.proposal.schemes ?? []).length > 0) {
+    if (!example && res.proposal?.intent === "check_schemes" && (res.proposal.schemes ?? []).length > 0) {
       onSchemesChecked(res.proposal.schemes ?? []);
     }
     if (!hideAmounts) {
@@ -267,7 +307,7 @@ export function CoFounderWorkspace({
     submittingRef.current = true;
     const controller = new AbortController();
     requestRef.current = controller;
-    setErrorMsg(null); setBusy(true);
+    setErrorMsg(null); setBusy(true);setTrace([]);setPhase(copy.received);
     return controller;
   }
 
@@ -278,96 +318,102 @@ export function CoFounderWorkspace({
     if (mounted.current) setBusy(false);
   }
 
-  async function submitText(rawText: string) {
-    const clean = redactFounderText(rawText.trim()).slice(0, 1000);
-    if (!clean || recording || requestingMicRef.current) return;
-    const controller = beginRequest();
-    if (!controller) return;
+  function receiveFrame(e:CoFounderStreamEvent, controller:AbortController) {
+    if(controller.signal.aborted || requestRef.current!==controller || !mounted.current) return;
+    if(e.type==="stage_update") setPhase(copy[e.payload.stage]);
+    if(e.type==="tool_start") setPhase(copy[e.payload.tool]);
+    if(e.type==="tool_result" && e.payload.status==="ok"){
+      const label=copy[e.payload.tool]; setTrace(a=>a.includes(label)?a:[...a,label]);
+    }
+    // Show only validated final copy, never unreviewed partial speech.
+  }
+  async function submitText(rawText:string,example=false) {
+    const clean=redactFounderText(rawText.trim()).slice(0,1000);
+    if(!clean||recording||requestingMicRef.current) return;
+    if(navigator.onLine===false){setErrorMsg(copy.noNetwork);return;}
+    const c=beginRequest();if(!c)return;
     setInputText("");
-    try {
-      const res = await apiClient.coFounderTurn(
-        {message: clean, language_code: language, founder_context: contextPayload, history, active_business: activeBusiness},
-        practiceMode ? undefined : authToken ?? undefined, controller.signal,
-      );
-      if (!controller.signal.aborted) handleTurnSuccess(res, clean);
-    } catch {
-      if (mounted.current && !controller.signal.aborted) { setErrorMsg(cf.voiceError); setInputText(clean); }
-    } finally { finishRequest(controller); }
+    try{
+      const result=await apiClient.coFounderStream({message:clean,language_code:language,founder_context:example?undefined:contextPayload,
+        active_business:example?undefined:activeBusiness,history:example?[]:history,hide_amounts:isHidden.current},
+        e=>receiveFrame(e,c),practiceMode||example?undefined:authToken??undefined,c.signal);
+      if(!c.signal.aborted)handleTurnSuccess(result,clean,example);
+    }catch{if(mounted.current&&!c.signal.aborted){setErrorMsg(copy.interrupted);if(!example&&!isHidden.current)setInputText(clean);}}
+    finally{finishRequest(c);}
   }
-
-  async function submitAudioBlob(blob: Blob) {
-    if (!voicePermitted.current) { setErrorMsg(cf.voiceError); return; }
-    if (!blob.size) { setErrorMsg(cf.voiceError); return; }
-    const controller = beginRequest();
-    if (!controller) return;
-    try {
-      const form = new FormData();
-      form.append("file", blob, getAudioFilenameForMime(blob.type || "audio/webm"));
-      form.append("language_code", language);
-      form.append("founder_context_json", JSON.stringify(contextPayload));
-      form.append("history_json", JSON.stringify(history));
-      form.append("active_business_json", JSON.stringify(activeBusiness));
-      const res = await apiClient.coFounderVoiceTurn(form, practiceMode ? undefined : authToken ?? undefined, controller.signal);
-      if (!controller.signal.aborted) handleTurnSuccess(res, res.transcript || cf.speakBtn);
-    } catch {
-      if (mounted.current && !controller.signal.aborted) setErrorMsg(cf.voiceError);
-    } finally { finishRequest(controller); }
+  async function submitAudioBlob(blob:Blob){
+    if(!voicePermitted.current || ((!authenticated||practiceMode)&&!guestVoiceConsent.current)){setErrorMsg(copy.voiceOff);return;}
+    if(!blob.size || blob.size>8*1024*1024){setErrorMsg(cf.voiceError);return;}
+    if(navigator.onLine===false){setErrorMsg(copy.noNetwork);return;}
+    const c=beginRequest();if(!c)return;
+    try{
+      const form=new FormData();
+      form.append("file",blob,getAudioFilenameForMime(blob.type));
+      form.append("language_code",language);
+      form.append("founder_context_json",JSON.stringify(contextPayload));form.append("history_json",JSON.stringify(history));
+      form.append("active_business_json",JSON.stringify(activeBusiness));form.append("hide_amounts",String(isHidden.current));
+      const result=await apiClient.coFounderVoiceStream(form,e=>receiveFrame(e,c),practiceMode?undefined:authToken??undefined,c.signal);
+      if(!c.signal.aborted)handleTurnSuccess(result,result.turn?.transcript||cf.speakBtn);
+    }catch{if(mounted.current&&!c.signal.aborted)setErrorMsg(copy.interrupted);}finally{finishRequest(c);}
   }
-
-  async function toggleSpeak() {
-    if (recorderRef.current?.state === "recording") {
-      recorderRef.current.stop();
-      return;
-    }
-    if (busy || submittingRef.current || requestingMicRef.current || recording) return;
+  const stopping=useRef(false);
+  async function finishMic(){
+    if(stopping.current)return;
+    stopping.current=true;const id=generation.current;
+    try{
+      const blob=await mic.current?.stop();if(id!==generation.current||!mounted.current)return;
+      setRecording(false);setBands([]);if(blob)await submitAudioBlob(blob);else setErrorMsg(cf.voiceError);
+    }finally{stopping.current=false;}
+  }
+  async function toggleSpeak(){
+    if(mic.current?.isCapturing()){await finishMic();return;}
+    if(busy||submittingRef.current||requestingMicRef.current||stopping.current)return;
     audioController.stop();
-    if (!voiceAllowed || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setErrorMsg(cf.voiceError); return;
-    }
-    requestingMicRef.current = true;
-    let stream: MediaStream | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({audio: true});
-      if (!mounted.current || !voicePermitted.current) { stream.getTracks().forEach((tr) => tr.stop()); return; }
-      streamRef.current = stream;
-      const mime = pickSupportedMime();
-      const rec = mime ? new MediaRecorder(stream, {mimeType: mime}) : new MediaRecorder(stream);
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
-      rec.onerror = () => {
-        rec.onstop = null; stream?.getTracks().forEach((tr) => tr.stop());
-        recorderRef.current = null; streamRef.current = null;
-        if (mounted.current) { setRecording(false); setErrorMsg(cf.voiceError); }
-      };
-      rec.onstop = () => {
-        stream?.getTracks().forEach((tr) => tr.stop()); streamRef.current = null; recorderRef.current = null;
-        if (!mounted.current) return;
-        setRecording(false);
-        void submitAudioBlob(new Blob(chunks, {type: rec.mimeType || chunks[0]?.type || "audio/webm"}));
-      };
-      recorderRef.current = rec; rec.start(); setErrorMsg(null); setRecording(true);
-    } catch {
-      stream?.getTracks().forEach((tr) => tr.stop()); streamRef.current = null; recorderRef.current = null;
-      if (mounted.current) { setErrorMsg(cf.voiceError); setRecording(false); }
-    } finally { requestingMicRef.current = false; }
+    if(!voiceAllowed||!mic.current?.isSupported()){setMicDenied(true);setErrorMsg(copy.permission);return;}
+    const id=generation.current;requestingMicRef.current=true;setErrorMsg(null);
+    try{
+      await mic.current.start({onSpectrum:(levels:readonly number[])=>{if(id===generation.current)setBands(levels);},
+        endpointSilenceMs:handsFree?1600:undefined,onInterrupted:()=>{if(id===generation.current&&mounted.current){setRecording(false);setBands([]);requestingMicRef.current=false;setErrorMsg(cf.voiceError);}},onAutoStop:()=>{if(id===generation.current)void finishMic();}});
+      if(id!==generation.current||!mounted.current)return;
+      setRecording(true);setMicDenied(false);
+    }catch(e){if(id===generation.current&&mounted.current&&!(e instanceof DOMException&&e.name==="AbortError")){setMicDenied(true);setErrorMsg(copy.permission);}}
+    finally{if(id===generation.current)requestingMicRef.current=false;}
   }
-
+  function cancelPendingMoney(entry: CoFounderTurnEntry): CoFounderTurnEntry {
+    const subCards = {...entry.subCards};
+    for (const p of [entry.turn.proposal, ...(entry.extraProposals ?? [])]) {
+      if (p?.intent !== "record_money") continue;
+      for (const {key} of moneyRows(entry,p)) {
+        if ((subCards[key]?.status ?? "pending") === "pending") subCards[key] = {status:"cancelled"};
+      }
+    }
+    return {...entry, subCards};
+  }
   function updateTurnStatus(
     turnId: string,
     status: CoFounderTurnEntry["status"],
     savedMessage?: string,
     verifiedProfit?: VerifiedProfitView,
+    expectedMoney?: ExpectedMoney,
   ) {
     onTurnsChange((prev) =>
       prev.map((item) =>
-        item.turn.turn_id === turnId ? { ...item, status, savedMessage, verifiedProfit } : item,
+        item.turn.turn_id === turnId ? { ...item, status, savedMessage, verifiedProfit } : ownsMoneyRow(item,turnId) || item.extraProposals?.some(p=>p.proposal_id===turnId) ? {...item,subCards:{...item.subCards,[turnId]:{...item.subCards?.[turnId],status,savedMessage,verifiedProfit,...(expectedMoney ? {expectedMoney} : {})}}} : item,
       ),
     );
   }
 
+  function startApply(turnId:string,sent=true){const c=new AbortController();writes.current.set(c,{turnId,sent});return c;}
+  function finishFailure(turnId:string,e:unknown,knownBeforeSend=false){
+    const rejection=knownBeforeSend||e instanceof ApiError&&[400,401,403,404,405,413,415,422,429].includes(e.status);
+    updateTurnStatus(turnId,rejection?"pending":"unknown");
+    if(rejection)setErrorMsg(copy.invalidSave);
+  }
   async function handleApproveBusiness(turnId: string, data: EditedBusinessApproval) {
+    if(isHidden.current||applyLock.current.has(turnId))return;
+    applyLock.current.add(turnId);const id=generation.current;
     updateTurnStatus(turnId, "saving");
-    const limitInr = Math.max(0, Number(data.totalSavingsInr) - Number(data.householdReserveInr));
+    const call=startApply(turnId);
     try {
       const res = await apiClient.coFounderApply(
         {
@@ -386,8 +432,10 @@ export function CoFounderWorkspace({
             equipment: [],
           },
         },
-        practiceMode ? undefined : authToken ?? undefined,
+        practiceMode ? undefined : authToken ?? undefined, call.signal,
       );
+      if (!mounted.current||id!==generation.current)return;
+      if(!res.applied||res.apply_type!=="business_setup"||res.business_limit_inr==null||!applyMatchesScope(res.persisted_remotely,!!authToken&&!practiceMode))throw new Error("Unverified plan");
       onBusinessApproved({
         businessCategory: data.option.business_category,
         offeringName: redactFounderText(data.offeringName),
@@ -395,36 +443,27 @@ export function CoFounderWorkspace({
         startupCostInr: Number(data.option.startup_cost_inr),
         totalSavingsInr: Number(res.total_savings_inr ?? data.totalSavingsInr),
         householdReserveInr: Number(res.household_reserve_inr ?? data.householdReserveInr),
-        businessLimitInr: Number(res.business_limit_inr ?? limitInr),
+        businessLimitInr: Number(res.business_limit_inr),
         expectedDailyProfitMinInr: Number(data.option.expected_daily_profit_min_inr),
         expectedDailyProfitMaxInr: Number(data.option.expected_daily_profit_max_inr),
         firstThreeSteps: data.option.first_three_steps ?? [],
         schemes: data.option.schemes ?? [],
         approvedAt: new Date().toISOString(),
-      });
-      updateTurnStatus(turnId, "approved", res.message || cf.savedToBusiness);
-    } catch {
-      if (authenticated && !practiceMode) { updateTurnStatus(turnId, "pending"); setErrorMsg(cf.voiceError); return; }
-      // Save gracefully on-device if offline in Guest/demo mode
-      onBusinessApproved({
-        businessCategory: data.option.business_category,
-        offeringName: redactFounderText(data.offeringName),
-        unitLabel: redactFounderText(data.option.unit_label),
-        startupCostInr: Number(data.option.startup_cost_inr),
-        totalSavingsInr: Number(data.totalSavingsInr),
-        householdReserveInr: Number(data.householdReserveInr),
-        businessLimitInr: limitInr,
-        expectedDailyProfitMinInr: Number(data.option.expected_daily_profit_min_inr),
-        expectedDailyProfitMaxInr: Number(data.option.expected_daily_profit_max_inr),
-        firstThreeSteps: data.option.first_three_steps ?? [],
-        schemes: data.option.schemes ?? [],
-        approvedAt: new Date().toISOString(),
-      });
-      updateTurnStatus(turnId, "approved", cf.savedToBusiness);
-    }
+      }, res.persisted_remotely ? "remote" : "device");
+      updateTurnStatus(turnId, "approved", res.persisted_remotely ? cf.savedToBusiness : practiceMode ? copy.practiceDone : copy.local);
+    } catch(e) {
+      if(!mounted.current||id!==generation.current)return;
+      finishFailure(turnId,e);
+    }finally{writes.current.delete(call);applyLock.current.delete(turnId);}
   }
 
-  async function handleApproveProfit(turnId: string, data: EditedProfitApproval) {
+  async function handleApproveProfit(turnId: string, data: EditedProfitApproval, venture: string | null) {
+    if(isHidden.current||applyLock.current.has(turnId))return;
+    const call=startApply(turnId);
+    const revision=JSON.stringify([data.sellingPriceInr,data.unitCostInr,data.unitsPerDay,data.plan.scenario_name]);
+    let op=profitOps.current.get(turnId);
+    if(!op||op.revision!==revision){op={revision,key:makeOpId()};profitOps.current.set(turnId,op);}
+    applyLock.current.add(turnId);const id=generation.current;
     updateTurnStatus(turnId, "saving");
     setErrorMsg(null);
     try {
@@ -434,6 +473,7 @@ export function CoFounderWorkspace({
           language_code: language,
           practice_mode: practiceMode,
           profit_plan: {
+            ...{operation_id:op.key},
             scenario_name: redactFounderText(data.plan.scenario_name),
             business_category: data.plan.business_category,
             economic_archetype: data.plan.economic_archetype,
@@ -446,12 +486,13 @@ export function CoFounderWorkspace({
             wastage_percent: String(data.plan.wastage_percent ?? 0),
           },
         },
-        practiceMode ? undefined : authToken ?? undefined,
+        practiceMode ? undefined : authToken ?? undefined, call.signal,
       );
+      if(!mounted.current||id!==generation.current)return;
       const rawProfit = res.actual_profit_inr;
       const actualProfitInr = typeof rawProfit === "number" ? rawProfit
         : typeof rawProfit === "string" && rawProfit.trim() ? Number(rawProfit) : NaN;
-      if (!res.applied || res.apply_type !== "profit_plan" || !Number.isFinite(actualProfitInr)) {
+      if (!res.applied || res.apply_type !== "profit_plan" || !Number.isFinite(actualProfitInr) || !applyMatchesScope(res.persisted_remotely, !!authToken && !practiceMode) || (res.persisted_remotely && !res.scenario_id)) {
         throw new Error("Verified daily profit was not returned");
       }
       const originalDetailsMatch = !profitInputsChanged(data.plan, data.sellingPriceInr, data.unitCostInr, data.unitsPerDay)
@@ -472,23 +513,48 @@ export function CoFounderWorkspace({
           explanation: redactFounderText(data.plan.explanation),
         } : {}),
         approvedAt: new Date().toISOString(),
-      });
-      updateTurnStatus(turnId, "approved", res.message || cf.savedToBusiness, {dailyProfitInr: actualProfitInr, originalDetailsMatch});
-    } catch {
-      // Do not substitute gross margin or mark this saved on an API failure.
-      updateTurnStatus(turnId, "pending");
-      setErrorMsg(language === "te"
-        ? "రోజువారీ లాభాన్ని నిర్ధారించలేకపోయాం. ఇక్కడ సేవ్ కాలేదు. మళ్లీ ప్రయత్నించండి."
-        : language === "hi" ? "रोज़ का मुनाफ़ा सत्यापित नहीं हुआ। यहाँ सेव नहीं हुआ। फिर कोशिश करें।"
-        : "Daily profit could not be verified. Nothing was saved here. Try again.");
-    }
+      }, res.persisted_remotely ? "remote" : "device", venture);
+      updateTurnStatus(turnId, "approved", res.persisted_remotely ? cf.savedToBusiness : practiceMode ? copy.practiceDone : copy.local, {dailyProfitInr: actualProfitInr, originalDetailsMatch});
+    } catch(e) {
+      if(!mounted.current||id!==generation.current)return;
+      finishFailure(turnId,e);
+    }finally{writes.current.delete(call);applyLock.current.delete(turnId);}
   }
 
-  const approvingMoney = useRef(new Set<string>());
+  function acceptReceipt(key:string, expected:ExpectedMoney, transactionId:unknown, row:{operation_id:string; action_type:string; amount_inr:string}):boolean {
+    if (typeof transactionId !== "string" || !transactionId.trim() || row.operation_id !== key || row.action_type !== expected.actionType ||
+        !positiveAmount(row.amount_inr) || Number(row.amount_inr) !== Number(expected.amountInr)) return false;
+    const label=humanizeActionType(expected.actionType,language);
+    onMoneyApproved({id:transactionId,actionType:expected.actionType,localizedActionLabel:label,amountInr:Number(row.amount_inr),
+      item:label,note:"",persistedRemotely:true,approvedAt:new Date().toISOString()},expected.venture);
+    updateTurnStatus(key,"approved",cf.savedToBusiness);
+    return true;
+  }
+  async function verifyMoney(key:string, expected:ExpectedMoney) {
+    if (isHidden.current || !authToken || practiceMode || applyLock.current.has(key)) return;
+    applyLock.current.add(key);
+    const id=generation.current, controller=new AbortController();
+    writes.current.set(controller,{turnId:key,sent:true});
+    try {
+      const row=await apiClient.getOperationStatus(key,authToken,controller.signal);
+      if (mounted.current && generation.current===id && row.status==="committed" && !row.reversal_txn_id) acceptReceipt(key,expected,row.transaction_id,row);
+    } catch(e) {
+      // A positive absence from the authenticated ledger permits a fresh explicit
+      // approval using the SAME operation ID. Timeouts never permit a replay.
+      if (mounted.current && generation.current===id && e instanceof ApiError && e.status===404) updateTurnStatus(key,"pending");
+    } finally { writes.current.delete(controller); applyLock.current.delete(key); }
+  }
+  const approvingMoney = applyLock;
   async function handleApproveMoney(turnId: string, data: EditedMoneyApproval) {
-    if (approvingMoney.current.has(turnId) || !turns.some((entry) => entry.turn.turn_id === turnId && entry.status === "pending")) return;
+    const id=generation.current;
+    const owner = turns.find(t => !t.example && ownsMoneyRow(t,turnId));
+    const venture = owner?.ventureAtRequest ?? null;
+    if (isHidden.current || !owner || (owner.subCards?.[turnId]?.status ?? "pending") !== "pending" ||
+        venture !== (savedState.approvedPlan?.approvedAt ?? null) || approvingMoney.current.has(turnId)) return;
+    const call=startApply(turnId,false);
     approvingMoney.current.add(turnId);
-    updateTurnStatus(turnId, "saving");
+    const expected: ExpectedMoney = {actionType:data.actionType, amountInr:data.amountInr, venture};
+    updateTurnStatus(turnId, "saving", undefined, undefined, expected);
     let previewHash = data.draft.preview_hash ?? undefined;
     let expiresAt = data.draft.expires_at ?? undefined;
     const token = practiceMode ? null : authToken;
@@ -506,19 +572,21 @@ export function CoFounderWorkspace({
             practice_mode: practiceMode,
             note: redactFounderText(data.draft.note || data.item),
           },
-          token,
+          token, call.signal,
         );
+        if(id!==generation.current||!mounted.current)return;
         previewHash = preview.preview_hash;
         expiresAt = preview.expires_at;
       }
 
+      writes.current.set(call,{turnId,sent:true});
       const res = await apiClient.coFounderApply(
         {
           apply_type: "money_entry",
           language_code: language,
           practice_mode: practiceMode,
           money_entry: {
-            operation_id: `cofounder-${turnId}`,
+            operation_id: turnId,
             action_id: data.draft.action_id,
             action_type: data.actionType,
             amount_inr: data.amountInr,
@@ -530,10 +598,16 @@ export function CoFounderWorkspace({
             preview_hash: previewHash,
           },
         },
-        token ?? undefined,
+        token ?? undefined, call.signal,
       );
+      if(id!==generation.current||!mounted.current)return;
+      if(!res.applied || res.apply_type!=="money_entry" || !applyMatchesScope(res.persisted_remotely, !!token)) throw new Error("Unconfirmed receipt");
+      if(res.persisted_remotely){
+        if (!res.money_receipt || !acceptReceipt(turnId, expected, res.transaction_id, res.money_receipt)) throw new Error("Unverified money receipt");
+        return;
+      }
       onMoneyApproved({
-        id: res.transaction_id ?? `cofounder-${turnId}`,
+        id: turnId,
         actionType: data.actionType,
         localizedActionLabel: humanizeActionType(data.actionType, language),
         amountInr: Number(data.amountInr),
@@ -541,13 +615,12 @@ export function CoFounderWorkspace({
         note: redactFounderText(data.draft.note || data.item),
         persistedRemotely: res.persisted_remotely,
         approvedAt: new Date().toISOString(),
-      });
-      updateTurnStatus(turnId, "approved", res.message || cf.savedToBusiness);
-    } catch {
-      updateTurnStatus(turnId, "pending");
-      setErrorMsg(t.entries.invalidPreviewError);
+      }, venture);
+      updateTurnStatus(turnId, "approved", practiceMode ? copy.practiceDone : copy.local);
+    } catch(e) {
+      if(id===generation.current&&mounted.current)finishFailure(turnId,e,!writes.current.get(call)?.sent);
     } finally {
-      approvingMoney.current.delete(turnId);
+      writes.current.delete(call);approvingMoney.current.delete(turnId);
     }
   }
 
@@ -558,266 +631,140 @@ export function CoFounderWorkspace({
     cf.starterPrompts.p4,
   ];
 
-  const contextStripText = hasApprovedBusiness
-    ? interpolate(cf.contextStripTemplate, {
-        name: displayName,
-        budget: formatInr(availableBudgetInr, { hideAmounts, showDecimals: false }),
-        stage: String(stageNumber),
-      })
-    : cf.welcomeFresh;
+  const latest=turns[turns.length-1];
+  const StageIcons=[Sprout,Wallet,Utensils,BookOpen,ReceiptText];
+  const StageDemoIcons=[Sprout,Utensils,GraduationCap,ReceiptText];
+  const starterIcons=[Utensils,Sprout,Wallet,BookOpen];
+  const scopeKey=String(practiceMode)+":"+String(hideAmounts)+":"+language;
+  const safeMoney=(n:number)=>formatInr(n,{hideAmounts,showDecimals:n%1!==0});
+  function previewQuantity(p:CoFounderProposal,n:number) {
+    const plan=p.profit_plan??p.playbook_guide?.verified_profit_plan;
+    if(!plan||hideAmounts||!Number.isSafeInteger(n)||n<1||n>100000)return;
+    const price=String(plan.selling_price_per_unit_inr),cost=String(plan.unit_cost_inr);
+    const ask=language==="te" ? `రోజుకు ${n} ప్యాకెట్లు అమ్మితే, ఒక్కోటి అమ్మే ధర ₹${price}, ఖర్చు ₹${cost}. లాభం ఎంత?`
+      : language==="hi" ? `रोज़ ${n} पैकेट बेचूँ, प्रति पैकेट दाम ₹${price}, लागत ₹${cost}। मुनाफ़ा कितना होगा?`
+      : `Check profit for ${n} units per day at ₹${price} each, with unit cost ₹${cost}. Show the cost shock too.`;
+    void submitText(ask);
+  }
+  const status=recording?cf.listeningStatus:busy?(phase||cf.thinking):"";
+  const statusBlock=<>{status&&<p role="status" aria-live="polite" data-testid={recording?"cofounder-listening":"cofounder-thinking"} className="cf-status">{status}</p>}
+    {errorMsg&&<p role="alert" className="cf-alert">{errorMsg}</p>}</>;
+  function audioAction(action:"speak"|"upload"){
+    if(!voicePermitted.current){setShortType(true);setErrorMsg(copy.voiceOff);return;}
+    if((!authenticated||practiceMode)&&!guestVoiceConsent.current){setConsentChoice(action);setErrorMsg(null);return;}
+    if(action==="speak")void toggleSpeak();else fileInputRef.current?.click();
+  }
+  const audioNotice=consentChoice&&<div role="group" aria-label={copy.typeInstead} className="cf-fold"><p>{copy.audioNotice}</p>
+    <button type="button" className="cf-utility" data-testid="cofounder-consent-voice" onClick={()=>{const action=consentChoice;guestVoiceConsent.current=true;setConsentChoice(null);audioAction(action);}}>{copy.allowAudio}</button>
+    <button type="button" className="cf-utility" onClick={()=>{setConsentChoice(null);setShortType(true);}}>{copy.typeInstead}</button></div>;
+  const uploadInput=<input ref={fileInputRef} type="file" accept="audio/*" hidden data-testid="cofounder-audio-upload"
+    onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(f)void submitAudioBlob(f);}}/>;
+  const speak=(compact:boolean)=><button type="button" disabled={busy} data-testid={compact?"nav-speak":"cofounder-speak-btn"}
+    className="cf-mic" onClick={()=>audioAction("speak")} aria-pressed={recording} aria-label={recording?cf.stopRecordingBtn:cf.speakBtn}>
+    {recording?<Square aria-hidden="true" size={21}/>:<Mic aria-hidden="true" size={24}/>}
+    <span>{recording?cf.stopRecordingBtn:cf.speakBtn}</span>
+    {recording&&<span aria-hidden="true" className="cf-spectrum">{bands.slice(0,7).map((n,i)=><i key={i} style={{height:Math.max(3,Math.min(22,n*22))}}/>)}</span>}
+  </button>;
+  if(compactVoiceOnly)return <div className="cf-compact">{speak(true)}{uploadInput}
+    <button type="button" className="cf-utility" aria-expanded={shortType} onClick={()=>setShortType(v=>!v)}>{copy.typeInstead}</button>
+    {micDenied&&voiceAllowed&&<button type="button" className="cf-utility" onClick={()=>audioAction("upload")}>{copy.upload}</button>}{audioNotice}{statusBlock}
+    {shortType&&<form className="cf-type" onSubmit={e=>{e.preventDefault();void submitText(inputText);}}>
+      <input type="text" data-testid="cofounder-text-input" maxLength={1000} autoComplete="off" aria-label={cf.composerPlaceholder} value={inputText}
+        onChange={e=>setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value)}/>
+      <button type="submit" aria-label={cf.sendBtn} className="cf-icon" disabled={busy||!inputText.trim()}><Send aria-hidden="true" size={18}/></button></form>}</div>;
 
-  const lastTurn = turns[turns.length - 1];
-
-  if (compactVoiceOnly) return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <button type="button" data-testid="nav-speak" disabled={busy} aria-pressed={recording}
-        aria-label={recording ? cf.stopRecordingBtn : t.navSpeak} onClick={() => void toggleSpeak()}
-        className="inline-flex min-h-[52px] min-w-[52px] items-center gap-2 rounded-2xl bg-voiceAccent px-4 text-sm font-bold text-voiceAccentInk disabled:opacity-60">
-        {recording ? <Square aria-hidden="true" size={20}/> : <Mic aria-hidden="true" size={20}/>}
-        {recording ? cf.stopRecordingBtn : t.navSpeak}
-      </button>
-      {busy && <span role="status">{cf.thinking}</span>}
-      {errorMsg && <span role="alert" className="text-dangerInk">{errorMsg}</span>}
-    </div>
-  );
-  return (
-    <div data-testid="cofounder-workspace" className="flex flex-col gap-4 pb-28 lg:pb-6">
-      {/* 1. Calm Co-Founder Context Strip */}
-      <section
-        data-testid="cofounder-context-strip"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderStrong bg-surfaceRaised px-4 py-3"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <ShieldCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-          <p className="min-w-0 break-words text-sm font-bold text-ink">{contextStripText}</p>
-        </div>
-        {!authenticated && (
-          <button
-            type="button"
-            data-testid="home-signin-btn"
-            onClick={onOpenAuth}
-            className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2 text-sm font-bold text-ink hover:border-primary"
-          >
-            <LogIn className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span>{cf.signInLink}</span>
-          </button>
-        )}
+  const finance=hasApprovedBusiness&&!hideAmounts;
+  const budget=Math.max(0,activeBudgetInr);const total=Math.max(0,activeReserveInr)+budget;
+  const portion=total>0?Math.min(100,Math.max(0,100*activeReserveInr/total)):0;
+  const ventureTitle=hideAmounts?copy.cockpit:(savedState.approvedPlan?.offeringName?redactFounderText(savedState.approvedPlan.offeringName):copy.noPlan);
+  const notebook=<>
+    <div className="cf-panel-heading"><div><span className="cf-kicker"><BookOpen size={16} aria-hidden="true"/>{copy.cockpit}</span><h2 id="cf-notebook-title">{ventureTitle}</h2></div>
+      {!desktop&&<button type="button" className="cf-icon" aria-label={copy.close} onClick={closeNotebook}><X aria-hidden="true"/></button>}</div>
+    {savedState.pincode&&<p className="cf-location"><MapPin size={15} aria-hidden="true"/>{savedState.pincode} · {savedState.areaType==="metro"?copy.areaMetro:savedState.areaType==="rural_aspirational"?copy.areaRural:copy.areaHint}</p>}
+    {finance?<div data-testid="capital-firewall" className="cf-firewall"><div className="cf-tank" aria-hidden="true"><span style={{width:portion+"%"}}/></div>
+      <dl><div><dt>{copy.protected}</dt><dd data-amount="true">{safeMoney(activeReserveInr)}</dd></div><div><dt>{copy.cash}</dt><dd data-amount="true">{safeMoney(availableBudgetInr)}</dd></div></dl></div>
+      :<p className="cf-muted">{hideAmounts?copy.privacy:copy.start}</p>}
+    {!hideAmounts && (["S1_IDEA_SETUP","S2_PRICING_FEES","S3_GET_CUSTOMERS"] as const).map(stage => {
+      const source=savedState.milestoneEvidence?.[stage];
+      return source ? <p className="cf-muted" key={stage} data-testid={`milestone-${stage}`}>{stage==="S1_IDEA_SETUP"?copy.setupDone:stage==="S2_PRICING_FEES"?copy.stages[1]:copy.firstSale} · {source==="remote"?copy.accountSaved:copy.local}</p> : null;
+    })}
+    <h3 className="cf-section-label">{copy.journey}</h3><ol className="cf-journey">
+      {COFOUNDER_STAGES.map((stage,i)=>{const Icon=StageIcons[i]!;const done=savedState.completedStages.includes(stage);return <li key={stage}>
+        <button type="button" disabled={busy} aria-current={stage===savedState.currentStage?"step":undefined} onClick={()=>{if(cockpitOpen)closeNotebook();void submitText(copy.topics[i]!);}}>
+          <span className="cf-node">{done?<Check size={16} aria-hidden="true"/>:<Icon size={16} aria-hidden="true"/>}</span>{copy.stages[i]}<ChevronRight size={14} aria-hidden="true"/></button></li>;})}
+    </ol>
+    <Suspense fallback={null}><FounderTools key={scopeKey} language={language} hideAmounts={hideAmounts} activeBusiness={activeBusiness} founderContext={contextPayload}
+      confirmedPrice={savedState.approvedPlan&&latestProfit?.businessTitle===savedState.approvedPlan.offeringName ? {amountInr:String(latestProfit.sellingPriceInr),unitLabel:savedState.approvedPlan.unitLabel}:null}
+      token={practiceMode?null:authToken} silentMode={silentMode} onPrompt={s=>{if(cockpitOpen)closeNotebook();void submitText(s);}}/></Suspense>
+    <button type="button" className="cf-utility" onClick={onOpenMyBusiness}>{cf.viewInBusiness}<ChevronRight size={16} aria-hidden="true"/></button></>;
+  function renderCard(item:CoFounderTurnEntry,proposal:CoFounderProposal,isMain:boolean){
+    const money = proposal.intent === "record_money";
+    const rows = money ? moneyRows(item,proposal) : [{key:isMain?item.turn.turn_id:proposal.proposal_id,proposal}];
+    return rows.map(({key,proposal:each})=>{
+    const state=!money && isMain ? item : item.subCards?.[key];
+    const expected=item.subCards?.[key]?.expectedMoney;
+    const stale=(money || proposal.intent==="plan_profit") && (item.ventureAtRequest ?? null) !== (savedState.approvedPlan?.approvedAt ?? null);
+    return <CoFounderProposalCard key={key} proposal={item.example || stale ? {...each,can_approve:false} : each} t={t} language={language}
+      hideAmounts={hideAmounts} status={state?.status??"pending"} authToken={practiceMode||item.example?undefined:authToken??undefined} requestBusiness={item.requestBusiness}
+      savedMessage={state?.savedMessage} verifiedProfit={state?.verifiedProfit}
+      onApproveBusiness={d=>handleApproveBusiness(key,d)} onApproveProfit={d=>handleApproveProfit(key,d,item.ventureAtRequest ?? null)} onApproveMoney={d=>handleApproveMoney(key,d)}
+      onVerifyMoney={money && expected && authToken && !practiceMode ? ()=>void verifyMoney(key,expected) : undefined}
+      onCancel={()=>updateTurnStatus(key,"cancelled")} onOpenBillScanner={onOpenBillScanner} onOpenMyBusiness={onOpenMyBusiness}
+      onPreviewQuantity={n=>previewQuantity(proposal,n)} onQuickReply={s=>void submitText(s,Boolean(item.example))}/>;
+    });
+  }
+  function turnView(item:CoFounderTurnEntry){
+    const superseded=item.verifiedProfit?.originalDetailsMatch===false;
+    const reply=hideAmounts?t.home.summaryVoiceMasked:redactFounderText(superseded?(item.savedMessage||cf.savedToBusiness):item.turn.assistant_reply);
+    const spoken=hideAmounts?reply:superseded?reply:redactFounderText(item.turn.spoken_reply||reply);
+    return <article key={item.turn.turn_id} className="cf-turn">
+      <small className="cf-kicker">{item.example?copy.sample:copy.guide}</small>
+      {!hideAmounts&&<p className="cf-utterance">{redactFounderText(item.userText)}</p>}
+      <div className="cf-response"><p data-testid="cofounder-assistant-reply">{reply}</p><ListenPill variant="icon" text={spoken} ariaLabel={t.repeatAudio} stopLabel={t.stopAudioBtn}
+        language={language} silentMode={silentMode} hideAmounts={hideAmounts} slowMode={slowVoice} onSpoken={onCaptionUpdate}/></div>
+      {item.turn.proposal&&renderCard(item,item.turn.proposal,true)}
+      {(item.extraProposals??[]).map(p=><details key={p.proposal_id} className="cf-fold"><summary>{hideAmounts?copy.more:redactFounderText(p.title||copy.more)}</summary>{renderCard(item,p,false)}</details>)}
+      {!hideAmounts&&!!item.officialResources?.length&&<details className="cf-fold"><summary>{copy.resources}</summary>{item.officialResources.slice(0,3).map(s=>{
+        let link:URL;try{link=new URL(s.source_url);}catch{return null;}
+        if(link.protocol!=="https:"||link.username||link.password||link.port||!/(^|\.)(gov\.in|nic\.in|rbi\.org\.in|npci\.org\.in|jansamarth\.in)$/.test(link.hostname))return null;
+        return <a key={s.record_id} lang={s.locale} href={link.href} target="_blank" rel="noreferrer noopener" className="cf-utility">{redactFounderText(s.title)} · {s.source_label}</a>;
+      })}</details>}
+    </article>;
+  }
+  const chipList=(latest?.turn.next_suggestions??[]).filter(s=>!hideAmounts||(!/[\p{Nd}₹]/u.test(s)&&!/(?:rupees?|INR|रुपये|రూపాయ)/iu.test(s)));
+  return <div data-testid="cofounder-workspace" lang={language} className="cf-workspace">
+    <section aria-label={copy.book} className="cf-main">
+      <header className="cf-hero" data-testid="cofounder-context-strip">
+        <div className="cf-eyebrow"><span className="cf-kicker"><BookOpen size={16} aria-hidden="true"/>{copy.book}</span>
+          {!authenticated&&<button type="button" className="cf-signin" data-testid="home-signin-btn" onClick={onOpenAuth}><LogIn size={15} aria-hidden="true"/>{cf.signInLink}</button>}</div>
+        <h1>{copy.heading}</h1><p>{copy.welcome}</p>
+        {!desktop&&<button className="cf-summary" type="button" aria-haspopup="dialog" aria-expanded={cockpitOpen} ref={cockpitButton} onClick={()=>setCockpitOpen(true)}>
+          <BookOpen size={18} aria-hidden="true"/>{copy.open}<ChevronRight size={16} aria-hidden="true"/></button>}
+      </header>
+      {!turns.length&&<section className="cf-start" data-testid="cofounder-empty-state"><div className="cf-starters">{starterPrompts.map((prompt,i)=>{
+        const Icon=starterIcons[i]!;return <button type="button" disabled={busy} data-testid={"starter-prompt-"+i} key={i} onClick={()=>void submitText(hideAmounts?copy.topics[[0,0,1,3][i]!]!:prompt)}>
+          <span><Icon size={21} aria-hidden="true"/></span>{copy.starters[i]}<ChevronRight size={15} aria-hidden="true"/></button>;})}</div>
+        <details className="cf-fold"><summary>{copy.examples}</summary><div className="cf-demos">{copy.demoNames.map((name,i)=>{const Icon=StageDemoIcons[i]!;return <button type="button" key={i} disabled={busy||(hideAmounts&&i===3)} className="cf-utility" onClick={()=>void submitText(copy.demoPrompts[i]!,true)}><Icon size={18} aria-hidden="true"/>{name}</button>;})}</div></details>
+      </section>}
+      {turns.length>1&&<details className="cf-fold" open={historyOpen} onToggle={e=>setHistoryOpen(e.currentTarget.open)}><summary>{copy.earlier}</summary>{historyOpen&&turns.slice(0,-1).map(turnView)}</details>}
+      {latest&&turnView(latest)}
+      {chipList.length>0&&<div className="cf-next"><h3>{cf.nextStepsLabel}</h3>{chipList.map((s,i)=><button type="button" key={i} data-testid={"next-suggestion-"+i}
+        className="cf-utility" disabled={busy} onClick={()=>void submitText(s,Boolean(latest?.example))}>{redactFounderText(s)}</button>)}</div>}
+      {!hideAmounts&&trace.length>0&&<div className="cf-trace" aria-label={copy.trace}>{trace.map(label=><span key={label}><Check size={14} aria-hidden="true"/>{label}</span>)}</div>}
+      <div ref={feedEndRef}/>
+      <section className="cf-composer" data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
+        <div className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed}
+          data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>
+        {uploadInput}{audioNotice}{statusBlock}
+        <form onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
+          <input type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
+            maxLength={1000} autoComplete="off" onChange={e=>setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value)}/>
+          <button type="submit" disabled={busy||!inputText.trim()} className="cf-icon" aria-label={cf.sendBtn} data-testid="cofounder-send-btn"><Send size={20} aria-hidden="true"/></button>
+          <button type="button" className="cf-icon" onClick={onOpenBillScanner} aria-label={cf.billQuickBtn} data-testid="cofounder-bill-btn"><Camera size={19} aria-hidden="true"/></button>
+        </form><label className="cf-auto"><input type="checkbox" checked={handsFree} disabled={recording||busy} onChange={e=>setHandsFree(e.target.checked)}/>{copy.handsFree}</label>
       </section>
-
-      {/* 2. Empty State with 4 Tappable Starter Prompts */}
-      {turns.length === 0 && (
-        <section data-testid="cofounder-empty-state" className="space-y-3 py-2">
-          <div className="flex items-center gap-2 text-ink">
-            <Sparkles className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-            <h1 className="text-xl font-extrabold">{cf.emptyStateHeading}</h1>
-          </div>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {starterPrompts.map((prompt, idx) => (
-              <button
-                key={idx}
-                type="button"
-                data-testid={`starter-prompt-${idx}`}
-                disabled={busy}
-                onClick={() => void submitText(prompt)}
-                className="flex min-h-[64px] w-full items-center justify-between gap-3 rounded-2xl border border-borderStrong bg-surfaceRaised px-4 py-3 text-left text-base font-bold text-ink transition-colors hover:border-primary disabled:opacity-60"
-              >
-                <span className="break-words">{prompt}</span>
-                <Send className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* 3. Fluid Proposal Feed */}
-      <div className="space-y-4">
-        {turns.map((item) => {
-          const superseded = item.verifiedProfit?.originalDetailsMatch === false;
-          const displayReply = superseded ? item.savedMessage || cf.savedToBusiness : item.turn.assistant_reply;
-          const replyVoiceText = hideAmounts
-            ? t.home.summaryVoiceMasked
-            : superseded ? displayReply : item.turn.spoken_reply || displayReply;
-          return (
-            <article key={item.turn.turn_id} className="space-y-2.5">
-              {/* Compact Founder Prompt Echo */}
-              <div className="flex justify-end">
-                <p className="max-w-[88%] rounded-2xl rounded-br-sm border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-semibold text-ink">
-                  {hideAmounts ? t.home.summaryVoiceMasked : item.userText}
-                </p>
-              </div>
-
-              {/* Co-Founder Guidance + Listen Pill */}
-              <div className="flex items-start justify-between gap-2 rounded-2xl border border-borderSubtle bg-surfaceRaised px-4 py-3">
-                <p
-                  data-testid="cofounder-assistant-reply"
-                  className="min-w-0 flex-1 break-words text-base font-semibold leading-relaxed text-ink"
-                >
-                  {hideAmounts ? t.home.summaryVoiceMasked : displayReply}
-                </p>
-                <ListenPill
-                  variant="icon"
-                  text={replyVoiceText}
-                  ariaLabel={t.repeatAudio}
-                  stopLabel={t.stopAudioBtn}
-                  language={language}
-                  silentMode={silentMode}
-                  hideAmounts={hideAmounts}
-                  slowMode={slowVoice}
-                  onSpoken={onCaptionUpdate}
-                />
-              </div>
-
-              {/* Structured Proposal / Approval Card */}
-              {item.turn.proposal && (
-                <CoFounderProposalCard
-                  proposal={item.turn.proposal}
-                  t={t}
-                  language={language}
-                  hideAmounts={hideAmounts}
-                  status={item.status}
-                  authToken={practiceMode ? undefined : authToken ?? undefined}
-                  requestBusiness={item.requestBusiness}
-                  savedMessage={item.savedMessage}
-                  verifiedProfit={item.verifiedProfit}
-                  onApproveBusiness={(data) => handleApproveBusiness(item.turn.turn_id, data)}
-                  onApproveProfit={(data) => handleApproveProfit(item.turn.turn_id, data)}
-                  onApproveMoney={(data) => handleApproveMoney(item.turn.turn_id, data)}
-                  onCancel={() => updateTurnStatus(item.turn.turn_id, "cancelled")}
-                  onOpenBillScanner={onOpenBillScanner}
-                  onOpenMyBusiness={onOpenMyBusiness}
-                  onQuickReply={(text) => void submitText(text)}
-                />
-              )}
-            </article>
-          );
-        })}
-
-        {/* Contextual Next Suggestions after latest turn */}
-        {lastTurn && (lastTurn.turn.next_suggestions ?? []).length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <p className="text-xs font-bold text-inkMuted">{cf.nextStepsLabel}</p>
-            <div className="flex flex-wrap gap-2">
-              {(lastTurn.turn.next_suggestions ?? []).map((sug, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  data-testid={`next-suggestion-${idx}`}
-                  disabled={busy}
-                  onClick={() => void submitText(sug)}
-                  className="inline-flex min-h-[48px] items-center rounded-full border border-borderStrong bg-surfaceRaised px-4 py-2 text-sm font-bold text-primary transition-colors hover:border-primary hover:bg-primarySoft disabled:opacity-60"
-                >
-                  {sug}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {busy && (
-          <div
-            role="status"
-            data-testid="cofounder-thinking"
-            className="rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-bold text-primary"
-          >
-            {cf.thinking}
-          </div>
-        )}
-
-        {recording && (
-          <div
-            role="status"
-            data-testid="cofounder-listening"
-            className="rounded-2xl border border-voiceAccent bg-surfaceRaised px-4 py-3 text-sm font-bold text-voiceAccent"
-          >
-            {cf.listeningStatus}
-          </div>
-        )}
-
-        {errorMsg && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-danger bg-dangerSoft px-4 py-3 text-sm font-semibold text-dangerInk"
-          >
-            {errorMsg}
-          </div>
-        )}
-
-        <div ref={feedEndRef} />
-      </div>
-
-      {/* 4. Sticky Unified Voice + Text Composer */}
-      <div
-        data-testid="cofounder-composer"
-        className="sticky bottom-[76px] z-20 -mx-1 rounded-2xl border-2 border-borderStrong bg-surfaceRaised p-2 shadow-sm lg:bottom-4 lg:mx-0"
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="audio/*"
-          data-testid="cofounder-audio-upload"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void submitAudioBlob(file);
-          }}
-        />
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submitText(inputText);
-          }}
-        >
-          <button
-            type="button"
-            data-testid="cofounder-speak-btn"
-            aria-label={recording ? cf.stopRecordingBtn : cf.speakBtn}
-            aria-pressed={recording}
-            onClick={() => void toggleSpeak()}
-            className={`inline-flex min-h-[56px] min-w-[56px] shrink-0 items-center justify-center rounded-2xl bg-voiceAccent text-voiceAccentInk transition-colors hover:bg-voiceAccentHover ${
-              recording ? "ring-4 ring-voiceAccent/30" : ""
-            }`}
-          >
-            {recording ? (
-              <Square className="h-6 w-6 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-            ) : (
-              <Mic className="h-6 w-6 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-            )}
-          </button>
-
-          <input
-            type="text"
-            data-testid="cofounder-text-input"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder={cf.composerPlaceholder}
-            aria-label={cf.composerPlaceholder}
-            className="min-h-[52px] min-w-0 flex-1 rounded-xl border border-borderStrong bg-canvas px-3.5 text-base font-medium text-ink placeholder:text-inkMuted"
-          />
-
-          <button
-            type="button"
-            data-testid="cofounder-bill-btn"
-            aria-label={cf.billQuickBtn}
-            onClick={onOpenBillScanner}
-            className="inline-flex min-h-[52px] min-w-[52px] shrink-0 items-center justify-center rounded-xl border border-borderStrong bg-surfaceSubtle text-primary hover:border-primary"
-          >
-            <Camera className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-          </button>
-
-          <button
-            type="submit"
-            data-testid="cofounder-send-btn"
-            aria-label={cf.sendBtn}
-            disabled={busy || !inputText.trim()}
-            className="inline-flex min-h-[52px] min-w-[52px] shrink-0 items-center justify-center rounded-xl bg-primary text-primaryInk transition-colors hover:bg-primaryHover disabled:opacity-50"
-          >
-            <Send className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-          </button>
-        </form>
-      </div>
-    </div>
-  );
+    </section>
+    {desktop?<aside className="cf-panel" aria-labelledby="cf-notebook-title">{notebook}</aside>:<dialog ref={cockpitDialog} aria-labelledby="cf-notebook-title" className="cf-panel cf-sheet"
+      onCancel={()=>setCockpitOpen(false)} onClose={closeNotebook}>{cockpitOpen&&notebook}</dialog>}
+  </div>;
 }
-

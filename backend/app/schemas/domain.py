@@ -2,10 +2,11 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
 
 from app.services.domain_registry.models import BusinessCategory, EconomicArchetype, OfferCardType
 from app.services.policy.evaluator import PolicyEvaluationResult
@@ -1326,6 +1327,7 @@ class CoFounderDocumentPacketProposal(BaseModel):
 
 
 class CoFounderDocumentPdfRequest(BaseModel):
+    hide_amounts: bool = False
     doc_type: Literal["loan_project_note", "registration_prep_kit"]
     language_code: SupportedLanguageCode = "te"
     business_title: str = Field(min_length=1, max_length=160)
@@ -1406,6 +1408,7 @@ class CoFounderBusinessSetupApply(BaseModel):
 
 
 class CoFounderProfitApply(BaseModel):
+    operation_id: str | None = Field(default=None, min_length=8, max_length=64)
     scenario_name: str = Field(default="Co-Founder Profit Check", max_length=160)
     business_category: BusinessCategory = "food"
     economic_archetype: EconomicArchetype = "make_to_order"
@@ -1440,7 +1443,16 @@ class CoFounderApplyRequest(BaseModel):
     money_entry: CoFounderMoneyApply | None = None
 
 
+class CoFounderMoneyReceipt(BaseModel):
+    """Canonical money details from an authenticated, remotely persisted transaction."""
+
+    operation_id: str = Field(min_length=8, max_length=120)
+    action_type: ActionType
+    amount_inr: Decimal = Field(gt=Decimal("0"))
+
+
 class CoFounderApplyResponse(BaseModel):
+    money_receipt: CoFounderMoneyReceipt | None = None
     applied: bool
     persisted_remotely: bool
     apply_type: Literal["business_setup", "profit_plan", "money_entry"]
@@ -1454,3 +1466,187 @@ class CoFounderApplyResponse(BaseModel):
     capital_reserve_warning: bool = False
     over_limit_by_inr: Decimal = Decimal("0.00")
     warning_text: str | None = None
+
+
+# Additive Co-Founder v1 wire contracts. The original /turn and /apply DTOs
+# intentionally remain unchanged. FounderCaseV1 is output-only.
+class CoFounderStreamRequest(CoFounderTurnRequest):
+    model_config = ConfigDict(extra="forbid")
+    hide_amounts: bool = False
+
+
+CoFounderStreamTool = Literal["location", "economics", "schemes", "playbook", "document"]
+CoFounderStreamStage = Literal["received", "routing", "verifying", "ready"]
+CoFounderRehearsalRole = Literal["bank", "block_nrlm", "csc"]
+CoFounderRehearsalStep = Literal[1, 2, 3]
+
+
+class _CoFounderWireModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class FounderCaseV1(_CoFounderWireModel):
+    version: Literal[1] = 1
+    business_key: str | None = Field(default=None, max_length=64)
+    workflow_stage: CoFounderWorkflowStage
+    completed_stages: list[CoFounderWorkflowStage] = Field(default_factory=list, max_length=5)
+    pincode: str | None = Field(default=None, pattern=r"^[1-9][0-9]{5}$")
+    state: str | None = Field(default=None, max_length=80)
+    area_type: AreaType | None = None
+    area_source: Literal["curated_pin", "postal_directory", "user_reported", "unknown"] = "unknown"
+
+    @field_validator("completed_stages")
+    @classmethod
+    def unique_stages(cls, stages: list[CoFounderWorkflowStage]) -> list[CoFounderWorkflowStage]:
+        if len(set(stages)) != len(stages):
+            raise ValueError("Completed stages must be unique.")
+        return stages
+
+
+class CoFounderStageUpdatePayload(_CoFounderWireModel):
+    stage: CoFounderStreamStage
+
+
+class CoFounderToolStartPayload(_CoFounderWireModel):
+    tool: CoFounderStreamTool
+
+
+class CoFounderToolResultPayload(_CoFounderWireModel):
+    tool: CoFounderStreamTool
+    status: Literal["ok", "skipped", "unavailable"]
+
+
+class CoFounderAssistantDeltaPayload(_CoFounderWireModel):
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class CoFounderStreamError(_CoFounderWireModel):
+    code: Literal["turn_failed", "timed_out"]
+    retryable: bool
+
+
+class CoFounderResearchResource(_CoFounderWireModel):
+    """Source-reviewed informational guidance; not individual eligibility."""
+
+    record_id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,47}$")
+    revision: int = Field(ge=1)
+    title: str = Field(min_length=1, max_length=240)
+    guidance: str = Field(min_length=1, max_length=240)
+    source_url: str = Field(min_length=1, max_length=2048, pattern=r"^https://[^/?#]+\.(gov|nic)\.in(?:/[^?#]*)?$")
+    source_label: str = Field(min_length=1, max_length=240)
+    checked_on: date
+    review_by: date
+    locale: str = Field(pattern=r"^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$")
+    locale_fallback: bool
+    jurisdiction: str = Field(min_length=2, max_length=240)
+
+    @field_validator("source_url")
+    @classmethod
+    def government_source_only(cls, value: str) -> str:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname is None
+            or not parsed.hostname.endswith((".gov.in", ".nic.in"))
+            or parsed.netloc != parsed.hostname
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("Expected official HTTPS source.")
+        return value
+
+    @model_validator(mode="after")
+    def valid_review_period(self) -> "CoFounderResearchResource":
+        if self.checked_on >= self.review_by:
+            raise ValueError("Invalid source review dates.")
+        return self
+
+
+class CoFounderFinalTurnPayload(_CoFounderWireModel):
+    turn: CoFounderTurnResponse | None = None
+    error: CoFounderStreamError | None = None
+    proposals: list[CoFounderProposal] = Field(default_factory=list, max_length=8)
+    founder_case: FounderCaseV1 | None = None
+    research_resources: list[CoFounderResearchResource] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def validate_terminal(self) -> "CoFounderFinalTurnPayload":
+        if (self.turn is None) == (self.error is None):
+            raise ValueError("Exactly one of turn and error is required.")
+        if self.error is not None and (self.proposals or self.founder_case is not None or self.research_resources):
+            raise ValueError("An unsuccessful turn cannot contain proposals, case, or resources.")
+        if self.turn is not None and self.turn.intent == "cancel" and self.research_resources:
+            raise ValueError("A cancelled turn cannot contain resources.")
+        proposal_ids = [p.proposal_id for p in self.proposals]
+        if self.turn is not None and self.turn.proposal is not None:
+            proposal_ids.append(self.turn.proposal.proposal_id)
+        if len(set(proposal_ids)) != len(proposal_ids):
+            raise ValueError("A proposal may appear only once per terminal frame.")
+        return self
+
+
+class _CoFounderFrame(_CoFounderWireModel):
+    version: Literal[1] = 1
+    turn_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    seq: int = Field(ge=1)
+
+
+class CoFounderStageUpdateEvent(_CoFounderFrame):
+    type: Literal["stage_update"]
+    payload: CoFounderStageUpdatePayload
+
+
+class CoFounderToolStartEvent(_CoFounderFrame):
+    type: Literal["tool_start"]
+    payload: CoFounderToolStartPayload
+
+
+class CoFounderToolResultEvent(_CoFounderFrame):
+    type: Literal["tool_result"]
+    payload: CoFounderToolResultPayload
+
+
+class CoFounderAssistantDeltaEvent(_CoFounderFrame):
+    type: Literal["assistant_delta"]
+    payload: CoFounderAssistantDeltaPayload
+
+
+class CoFounderFinalTurnEvent(_CoFounderFrame):
+    type: Literal["final_turn"]
+    payload: CoFounderFinalTurnPayload
+
+
+class CoFounderStreamEvent(RootModel[Annotated[
+    CoFounderStageUpdateEvent | CoFounderToolStartEvent | CoFounderToolResultEvent
+    | CoFounderAssistantDeltaEvent | CoFounderFinalTurnEvent, Field(discriminator="type"),
+]]):
+    """The JSON value of one SSE data field, not an unframed JSON response."""
+
+
+class CoFounderRehearsalRequest(_CoFounderWireModel):
+    language_code: SupportedLanguageCode = "te"
+    role: CoFounderRehearsalRole
+    step: CoFounderRehearsalStep
+    founder_context: CoFounderContextInput | None = None
+    active_business: CoFounderActiveBusinessInput | None = None
+    utterance: str | None = Field(default=None, max_length=1000)
+    hide_amounts: bool = False
+
+
+class CoFounderRehearsalResponse(_CoFounderWireModel):
+    turn_id: str = Field(min_length=1, max_length=128)
+    role: CoFounderRehearsalRole
+    step: CoFounderRehearsalStep
+    prompt: str = Field(min_length=1)
+    coaching_tip: str = Field(min_length=1)
+    anti_scam_tip: str = Field(min_length=1)
+    complete: bool
+    next_step: CoFounderRehearsalStep | None
+
+    @model_validator(mode="after")
+    def validate_progression(self) -> "CoFounderRehearsalResponse":
+        if (self.complete and self.next_step is not None) or (
+            not self.complete and (self.step == 3 or self.next_step != self.step + 1)
+        ):
+            raise ValueError("Invalid rehearsal progression.")
+        return self

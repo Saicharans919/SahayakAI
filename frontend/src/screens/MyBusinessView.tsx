@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Compass,
   IndianRupee,
   Pencil,
@@ -83,33 +84,39 @@ export function MyBusinessView({
   ];
 
   const plan = savedState.approvedPlan;
-  const businessBudgetValue = plan
-    ? plan.businessLimitInr
-    : capitalFirewall?.hydrated
-      ? capitalFirewall.remainingLimitInr
-      : effectiveBusinessLimit;
-  const reserveValue = plan
-    ? plan.householdReserveInr
-    : capitalFirewall?.hydrated
-      ? capitalFirewall.householdReserveInr
-      : onboarding.householdReserveInr;
-
-  const fmt = (val: number) => formatInr(val, { hideAmounts, showDecimals: false });
+  // A saved plan is an allocation, never evidence of today's remaining balance.
+  const confirmed = capitalFirewall?.hydrated === true;
+  const businessBudgetValue = confirmed ? capitalFirewall.remainingLimitInr : plan?.businessLimitInr;
+  const reserveValue = confirmed ? capitalFirewall.householdReserveInr : plan?.householdReserveInr;
+  const plannedLabel = { te: "ప్రణాళికలో కేటాయించిన మొత్తం", hi: "योजना में तय रकम", en: "Planned allocation", kn: "ಯೋಜನೆಯ ಮೊತ್ತ", ta: "திட்ட ஒதுக்கீடு", ml: "പദ്ധതി വിഹിതം" }[language];
+  const notSet = { te: "ఇంకా నిర్ణయించలేదు", hi: "अभी तय नहीं", en: "Not set yet", kn: "ಇನ್ನೂ ನಿಗದಿಯಾಗಿಲ್ಲ", ta: "இன்னும் முடிவாகவில்லை", ml: "ഇനിയും തീരുമാനിച്ചിട്ടില്ല" }[language];
+  const selectedTitle = tabs.find((tab) => tab.id === activeTab)!.label;
+  const hiddenPanel = <p className="daybook-private-note">{t.home.summaryVoiceMasked}</p>;
+  const fmt = (val?: number) => hideAmounts ? "••••" : val == null ? notSet : formatInr(val, { showDecimals: !Number.isInteger(val) });
 
   return (
-    <div data-testid="my-business-view" className="min-w-0 max-w-full space-y-4 [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-extrabold text-ink">{mb.title}</h1>
-          <p className="text-sm text-inkMuted">{mb.subtitle}</p>
-        </div>
-      </div>
-
+    <div data-testid="my-business-view" className="daybook-business">
+      <header className="daybook-mast">
+        <span className="daybook-symbol" aria-hidden="true"><BookOpen /></span>
+        <div><h1>{mb.title}</h1><p>{mb.subtitle}</p></div>
+      </header>
+      <div className="daybook-business-layout">
+        <aside className="daybook-folio" data-testid="home-money-summary" aria-label={t.homeSavingsLabel}>
+          <p className="daybook-eyebrow">{confirmed ? t.businessBudgetLeft : plannedLabel}</p>
+          <p data-testid="home-business-budget" data-amount="true" className="daybook-total">{fmt(businessBudgetValue)}</p>
+          <div className="daybook-reserve" data-testid="home-savings-shield">
+            <ShieldCheck aria-hidden="true" /><div><p>{t.homeSavingsLabel}</p><strong data-amount="true">{fmt(reserveValue)}</strong></div>
+          </div>
+          <button type="button" className="daybook-ask" onClick={onAskCoFounder}>
+            <Sparkles aria-hidden="true" />{mb.askCoFounderBtn}
+          </button>
+        </aside>
+        <div className="daybook-content">
       {/* 4 Clean Sub-Tabs (all >= 48px) */}
       <div
         role="tablist"
         aria-label={mb.title}
-        className="grid min-w-0 max-w-full grid-cols-2 gap-2 sm:grid-cols-4"
+        className="daybook-tabs grid min-w-0 max-w-full grid-cols-2 gap-2 sm:grid-cols-4"
       >
         {tabs.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
@@ -119,6 +126,19 @@ export function MyBusinessView({
               type="button"
               role="tab"
               aria-selected={active}
+              id={`business-tab-${id}`}
+              aria-controls={active ? `business-panel-${id}` : undefined}
+              tabIndex={active ? 0 : -1}
+              onKeyDown={(event) => {
+                const index = tabs.findIndex((tab) => tab.id === id);
+                const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+                  event.key === "ArrowRight" ? (index + 1) % tabs.length :
+                  event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : -1;
+                if (next < 0) return;
+                event.preventDefault();
+                setActiveTab(tabs[next].id);
+                document.getElementById(`business-tab-${tabs[next].id}`)?.focus();
+              }}
               data-testid={`biz-tab-${id}`}
               onClick={() => setActiveTab(id)}
               className={`flex min-h-[52px] min-w-[48px] flex-wrap items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-center text-sm font-bold transition-colors ${
@@ -134,49 +154,26 @@ export function MyBusinessView({
         })}
       </div>
 
+      <div role="tabpanel" id={`business-panel-${activeTab}`} aria-labelledby={`business-tab-${activeTab}`} className="daybook-panel">
+      <h2 className="daybook-section-heading">{selectedTitle}</h2>
       {/* TAB 1: MY PLAN & SAFE CASH */}
       {activeTab === "plan" && (
         <div className="space-y-4">
-          <section
-            data-testid="home-money-summary"
-            className="space-y-3 rounded-2xl border border-borderStrong bg-surfaceRaised p-5"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold text-inkMuted">{t.businessBudgetLeft}</p>
-                <p
-                  data-testid="home-business-budget"
-                  data-amount="true"
-                  className="mt-0.5 text-4xl font-extrabold tabular-nums text-ink"
-                >
-                  {fmt(businessBudgetValue)}
-                </p>
-              </div>
-              <span
-                data-testid="home-savings-shield"
-                className="inline-flex items-center gap-1.5 rounded-full bg-primarySoft px-3.5 py-1.5 text-sm font-bold tabular-nums text-primary"
-              >
-                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {t.homeSavingsLabel}: {fmt(reserveValue)} {t.homeSavingsSafe}
-                </span>
-              </span>
-            </div>
-
+          <section className="daybook-paper space-y-3">
             {plan ? (
               <div
                 data-testid="approved-business-plan-card"
                 className="space-y-2 rounded-xl border border-primary bg-primarySoft/30 p-3.5"
               >
                 <p className="text-xs font-bold text-primary">{mb.approvedPlanHeading}</p>
-                <p className="text-lg font-extrabold text-ink">{plan.offeringName}</p>
+                <p className="text-lg font-extrabold text-ink">{hideAmounts ? mb.tabPlan : plan.offeringName}</p>
                 <p className="text-sm font-semibold text-inkMuted" data-amount="true">
                   {t.cofounder.dailyProfitRange}:{" "}
                   {hideAmounts
                     ? "₹ ••••"
                     : `${fmt(plan.expectedDailyProfitMinInr)}–${fmt(plan.expectedDailyProfitMaxInr)}`}
                 </p>
-                {plan.firstThreeSteps.length > 0 && (
+                {!hideAmounts && plan.firstThreeSteps.length > 0 && (
                   <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
                     {plan.firstThreeSteps.map((step, i) => (
                       <li key={i}>{step}</li>
@@ -187,14 +184,7 @@ export function MyBusinessView({
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-borderSubtle bg-canvas p-3.5">
                 <p className="text-sm font-medium text-inkMuted">{mb.noPlanYet}</p>
-                <button
-                  type="button"
-                  onClick={onAskCoFounder}
-                  className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk hover:bg-primaryHover"
-                >
-                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{mb.askCoFounderBtn}</span>
-                </button>
+
               </div>
             )}
 
@@ -210,7 +200,8 @@ export function MyBusinessView({
             </button>
           </section>
 
-          {manualPlanOpen && (
+          {manualPlanOpen && hideAmounts && hiddenPanel}
+          {manualPlanOpen && !hideAmounts && (
             <div className="space-y-4">
               <F01UnderstandShell
                 t={t}
@@ -266,8 +257,8 @@ export function MyBusinessView({
                   className="flex items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-canvas px-3.5 py-2.5 text-sm"
                 >
                   <div className="min-w-0">
-                    <span className="font-bold text-primary">{entry.localizedActionLabel}</span>
-                    <p className="truncate font-semibold text-ink">{entry.item || entry.note}</p>
+                    <span className="font-bold text-primary">{hideAmounts ? t.navMyBusiness : entry.localizedActionLabel}</span>
+                    <p className="truncate font-semibold text-ink">{hideAmounts ? "" : entry.item || entry.note}</p>
                   </div>
                   <p data-amount="true" className="shrink-0 text-base font-extrabold tabular-nums text-ink">
                     {fmt(entry.amountInr)}
@@ -277,6 +268,7 @@ export function MyBusinessView({
             </section>
           )}
 
+          {hideAmounts ? hiddenPanel : (
           <F04OperateShell
             t={t}
             language={language}
@@ -290,6 +282,7 @@ export function MyBusinessView({
             onOpenEntryModal={onOpenMoneySafety}
             onCaptionUpdate={onCaptionUpdate}
           />
+          )}
         </div>
       )}
 
@@ -305,7 +298,7 @@ export function MyBusinessView({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary bg-primarySoft/35 px-3.5 py-3 text-sm"
                 >
                   <div className="min-w-0">
-                    <p className="font-extrabold text-ink">{chk.scenarioName}</p>
+                    <p className="font-extrabold text-ink">{hideAmounts ? mb.tabProfit : chk.scenarioName}</p>
                     <p className="text-inkMuted" data-amount="true">
                       {hideAmounts
                         ? "₹ ••••"
@@ -319,6 +312,7 @@ export function MyBusinessView({
               ))}
             </section>
           )}
+          {hideAmounts ? hiddenPanel : (
           <F03MoneyShell
             t={t}
             language={language}
@@ -331,6 +325,7 @@ export function MyBusinessView({
             dailyHours={onboarding.dailyHours}
             onCaptionUpdate={onCaptionUpdate}
           />
+          )}
         </div>
       )}
 
@@ -346,16 +341,17 @@ export function MyBusinessView({
                   className="rounded-xl border border-borderSubtle bg-canvas px-3.5 py-2.5 text-sm"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="font-bold text-ink">{s.scheme_name}</span>
+                    <span className="font-bold text-ink">{hideAmounts ? mb.tabSchemes : s.scheme_name}</span>
                     <span className="rounded-full bg-primarySoft px-2.5 py-0.5 text-xs font-bold text-primary">
                       {humanizePolicyOutcome(s.outcome, language)}
                     </span>
                   </div>
-                  <p className="mt-1 text-inkMuted">{s.summary}</p>
+                  <p className="mt-1 text-inkMuted">{hideAmounts ? t.home.summaryVoiceMasked : s.summary}</p>
                 </div>
               ))}
             </section>
           )}
+          {hideAmounts ? hiddenPanel : (
           <F05SupportShell
             t={t}
             language={language}
@@ -370,9 +366,10 @@ export function MyBusinessView({
             businessLimitInr={effectiveBusinessLimit}
             onCaptionUpdate={onCaptionUpdate}
           />
+          )}
         </div>
       )}
+      </div></div></div>
     </div>
   );
 }
-

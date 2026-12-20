@@ -216,6 +216,177 @@ def _match_spoken_amount(transcript: str) -> Decimal | None:
     return None
 
 
+
+# A currency value belongs to its own completed action, never to another clause.
+_REPORTED_SALE = re.compile(r"\bsold\b|అమ్మాను|అమ్మాము|అమ్మేశాను|बेचा|बेची|बेचे|बिक्री हुई", re.I)
+_REPORTED_COST = re.compile(r"\b(?:spent|bought|purchased)\b|\bpaid\s+(?=(?:₹|rs\.?|inr|\d))|ఖర్చు|ఖర్చయ్య|కొన్నాను|చెల్లించాను|खर्च|ख़र्च|खरीदा|खरीदे|चुकाए", re.I)
+_RECEIPT = re.compile(r"\b(?:was|were|got|they|customer|customers|client|clients)\s+paid\b|\bpaid\s+(?:me|us)\b", re.I)
+_NONFACT = re.compile(
+    r"\b(?:if|could|might|would|maybe|never|not|no|didn['’]?t|haven['’]?t|will|plan to|suppose|would have)\b"
+    r"|అమ్మలేదు|ఖర్చు చేయలేదు|లేదు|ఒకవేళ|అమ్మితే|चाहता|चाहती|अगर|नहीं|बेचूँ तो", re.I
+)
+_TOTAL_MARK = r"(?:\b(?:grand total|total(?:led)?|altogether|in all)\b|మొత్తం|కలిపి|कुल(?: मिलाकर)?|टोटल)"
+_EACH_MARK = r"(?:\b(?:each|apiece|per (?:piece|unit|item|tiffin|meal|box|plate))\b|@\s*|ఒక్కో(?:టి(?:కి)?)?|ఒక్కొక్క(?:టి(?:కి)?)?|చొప్పున|प्रति(?: पीस)?|हर एक|एक-एक|के हिसाब से)"
+_TOTAL = re.compile(_TOTAL_MARK, re.I)
+_EACH = re.compile(_EACH_MARK, re.I)
+_NUMBER_WORDS = dict(_SPOKEN_AMOUNT_PHRASES)
+_NUMBER_WORDS.update({
+    "one hundred": 100, "a hundred": 100, "hundred": 100, "one hundred and twenty": 120,
+    "one hundred twenty": 120, "hundred and twenty": 120, "fifty": 50, "ten": 10,
+    "padi": 10, "rendu": 2, "aidu": 5, "twenty": 20, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "వంద": 100, "నూరు": 100, "యాభై": 50, "ఇరవై": 20, "పది": 10,
+    "ఒక": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4, "ఐదు": 5,
+    "एक सौ बीस": 120, "सौ बीस": 120, "एक सौ": 100, "सौ": 100,
+    "पचास": 50, "बीस": 20, "दस": 10, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5,
+})
+_DIGITS = r"\d+(?:,\d{2,3})*(?:\.\d{1,2})?"
+_NUMBER = _DIGITS + "|" + "|".join(re.escape(x) for x in sorted(_NUMBER_WORDS, key=len, reverse=True))
+_CUR = r"(?:₹|rs\.?(?![a-z])|inr\b|రూ\.?|रु\.?)"
+_RUPEES = r"(?:rupees?\b|రూపాయ(?:లు|లకు|లకి|ల)?|रुपये|रुपए|रूपये|रुपया)"
+# Build one match per sum (a prefix and a suffix may both be spoken).
+_PRICE = re.compile(r"(?:" + _CUR + r"\s*(?P<p>" + _NUMBER + r")(?:\s*" + _RUPEES + r")?"
+                    r"|(?<![\w.,])(?P<s>" + _NUMBER + r")\s*" + _RUPEES + r")", re.I)
+_ITEM_NOUN = (r"(?:tiffinlu|tiffins?|meals?|units?|boxes|items?|packets?|packs?|plates?|pieces?|orders?|"
+              r"blouses?|shirts?|టిఫిన్లు|టిఫిన్ల|ప్లేట్లు|ప్యాకెట్లు|టిఫిన్|టిఫిన్స్|टिफिन|टिफ़िन|प्लेट|पीस|पैकेट|थाली)(?![a-z])")
+_QTY = re.compile(r"(?<![\w.,])(" + _NUMBER + r")\s+" + _ITEM_NOUN, re.I)
+# In "ten ₹100 tiffins", ₹100 directly qualifies the noun, unlike "ten tiffins ₹100".
+_PRICED_NOUN = re.compile(r"(?<![\w.,])(" + _NUMBER + r")\s+(₹\s*" + _DIGITS + r")\s+(" + _ITEM_NOUN + r")", re.I)
+_TENDER = re.compile(r"\b(?:paid|cash|upi|udhaar|advance|credit)\b|చెల్లించారు|నగదు|नगद|नकद|उधार", re.I)
+_WORD_COST = re.compile(r"(?P<n>" + "|".join(re.escape(w) for w, _ in _SPOKEN_AMOUNT_PHRASES)
+                        + r")\s+(?:పాలు|కూరగాయలు|సరుకులు|दूध|सब्जी|किराया)\s+(?:కొన్నాను|చెల్లించాను|खरीदा|दिया)[.!।]?", re.I)
+# Never split decimal/grouped digits. "and twenty rupees" is a number phrase, not an action.
+_BREAK = re.compile(r"\s*(?:,(?!\d)|;|(?<!\d)\.(?!\d)|\.(?=\s+(?:I |we |then |मैं|నేను))|।|\band\b(?!\s+(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one|two|three)\b)|\sऔर\s|\sమరియు\s)\s*", re.I)
+
+
+def _number_value(token: str) -> Decimal | None:
+    try:
+        return Decimal(_NUMBER_WORDS[token.lower()]) if token.lower() in _NUMBER_WORDS else Decimal(token.replace(",", ""))
+    except (ArithmeticError, ValueError):
+        return None
+
+
+def _clause_amount(text: str, *, sale: bool) -> Decimal | None:
+    # No guessing units, unsupported composites, signs, malformed grouped digits or fractions.
+    if re.search(r"(?:[-−]\s*(?:₹|\d)|₹\s*[-−]|\b(?:minus|negative|thousand|lakhs?|crores?|million)\b|हजार|हज़ार|लाख|వేలు|వేల|లక్ష)", text, re.I):
+        return None
+    if sale:
+        text = _PRICED_NOUN.sub(r"\1 \3 \2 each", text)
+        # A count+item and an explicit "each" also bind an unprefixed numeric price.
+        if not _PRICE.search(text) and (qty := _QTY.search(text)):
+            tail = text[qty.end():]
+            text = text[:qty.end()] + re.sub(r"^(\s+)(" + _DIGITS + r")(?=\s*" + _EACH_MARK + r")",
+                                              r"\1₹\2", tail, count=1, flags=re.I)
+    elif not _PRICE.search(text) and (spoken_cost := _WORD_COST.fullmatch(text.strip())):
+        text = "₹" + text.strip()
+    matches = list(_PRICE.finditer(text))
+    if not matches:
+        return None
+    # A partial decimal, grouped value or magnitude (₹1.2k, ₹1L, ₹1.20.5) is not a price.
+    # Decimal and native case endings are supported; never swallow unknown Latin units.
+    if any(re.match(r"(?:[\d.,]\d|\d|[a-z]|\s+(?:k|l|lac|lacs|lakhs|crores)\b|करोड़|కోట్లు)", text[m.end():], re.I)
+           for m in matches):
+        return None
+    totals = []
+    for m in matches:
+        before, after = text[:m.start()], text[m.end():]
+        if re.search(_TOTAL_MARK + r"\s*[:=]?\s*$", before, re.I) or re.match(r"\s*(?:in\s+)?" + _TOTAL_MARK, after, re.I):
+            totals.append(m)
+    # Reject partial readings of a compound number, for example the "fifty" in "two hundred fifty".
+    for m in matches:
+        if (re.search(r"(?:\b(?:hundred|thousand|and|one|two|three|four|five|ten|twenty)|సౌ|నూట|వందల|सौ|सवा|डेढ़)\s+$", text[:m.start()], re.I)
+                or re.match(r"\s+(?:and\s+)?(?:twenty|thirty|forty|fifty|hundred|thousand)\b", text[m.end():], re.I)):
+            return None
+    if len(totals) > 1 or (not totals and len(matches) != 1):
+        return None
+    m = (totals or matches)[0]
+    token = m.group("p") or m.group("s")
+    amount = _number_value(token)
+    if amount is None or not (0 < amount <= 100000000):
+        return None
+    if totals:
+        return quantize_inr(amount)
+    if re.search(r"\b(?:per\b|each\b|apiece\b|a (?:piece|plate|box|unit)\b)|प्रति|చొప్పున", text, re.I) and not _EACH.search(text):
+        return None  # unsupported unit of measure; never interpret a rate as a total
+    if _EACH.search(text):
+        qty = list(_QTY.finditer(text))
+        # The marker must describe this price; an isolated "each" cannot price another clause.
+        if not sale or len(qty) != 1 or not (
+            re.match(r"\s*" + _EACH_MARK, text[m.end():], re.I)
+            or re.search(_EACH_MARK + r"\s*$", text[:m.start()], re.I)
+        ):
+            return None
+        count = _number_value(qty[0][1])
+        if count is None or count != count.to_integral_value() or not (0 < count <= 100000):
+            return None
+        amount *= count
+    elif sale:
+        # "ten tiffins, one hundred rupees" does not say total vs. unit price.
+        if not (re.search(r"\bfor\s*$", text[:m.start()], re.I)
+                or re.match(r"\s*(?:में|को|కి|కు|లకు|లకి)", text[m.end():])
+                or re.search(r"రూపాయల(?:కు|కి)$", m.group(), re.I)
+                or (not _QTY.search(text) and re.search(r"\bsold\s*$|बिक्री हुई\s*$", text[:m.start()], re.I))):
+            return None
+    return quantize_inr(amount) if amount <= 100000000 else None
+
+
+def reported_transactions(text: str) -> tuple[list[dict[str, Any]], set[str]] | None:
+    """Recognized, clause-grounded previews and unresolved roles; None means not this grammar."""
+    if not (_REPORTED_SALE.search(text) or _REPORTED_COST.search(text) or _RECEIPT.search(text)):
+        return None
+    if is_cancel_utterance(text) or _NONFACT.search(text):
+        return [], {"unconfirmed"}
+    clauses: list[str] = []
+    for piece in _BREAK.split(text.strip().rstrip(".!?।")):
+        if (_REPORTED_SALE.search(piece) or _REPORTED_COST.search(piece) or _RECEIPT.search(piece)
+                or (_TENDER.search(piece) and (_PRICED_NOUN.search(piece) or (_QTY.search(piece) and _EACH.search(piece))))):
+            clauses.append(piece)
+        elif clauses and (_TOTAL.search(piece) or _EACH.search(piece)):
+            clauses[-1] += ", " + piece
+    rows: list[dict[str, Any]] = []
+    missing: set[str] = set()
+    for clause in clauses:
+        if _RECEIPT.search(clause):
+            # A payment made TO the founder is not a purchase and could also be an advance.
+            missing.add("income")
+            continue
+        sale, cost = _REPORTED_SALE.findall(clause), _REPORTED_COST.findall(clause)
+        if not (sale or cost) and _TENDER.search(clause):
+            sale = ["priced sale"]
+        kind = "sale" if sale else "expense"
+        if len(sale) + len(cost) != 1:
+            missing.update(k for k, found in (("sale", sale), ("expense", cost)) if found)
+            continue
+        amount = _clause_amount(clause, sale=bool(sale))
+        if amount is None:
+            missing.add(kind)
+            continue
+        if sale and re.search(r"\b(?:credit|udhaar|unpaid)\b|ఉధార్|ఉధార|బాకీ|उधार", clause, re.I):
+            kind = "udhaar_sale"
+        elif sale and re.search(r"\badvance\b|అడ్వాన్స్|एडवांस", clause, re.I):
+            kind = "advance"
+        item = re.search(r"\b(?:on|for)\s+([a-z][a-z '-]{0,49})$", clause, re.I) if cost else None
+        rows.append({"action_type": kind, "amount_inr": str(amount), "item": item[1].strip() if item else "",
+                     "note": clause[:120], "counterparty_label": ""})
+    return rows, missing
+
+
+def _reported_result(text: str, founder_id: UUID) -> DraftExtractionResult | None:
+    result = reported_transactions(text)
+    if result is None:
+        return None
+    rows, missing = result
+    expiry = datetime.now(UTC) + timedelta(minutes=10)
+    drafts = [CompiledDraftItem(action_id=f"act_{uuid4().hex}", founder_id=founder_id,
+                action_type=row["action_type"], amount_inr=Decimal(row["amount_inr"]),
+                items=[{"item": row["item"]}] if row["item"] else [], note=row["note"], expires_at=expiry)
+              for row in rows]
+    return DraftExtractionResult(status="drafted" if drafts else "needs_clarification", drafts=drafts,
+        missing_clarifications=["amount_inr"] if missing else [],
+        clarification_question_en="What was the total for the unclear entry?" if missing else None,
+        clarification_question_hi="जिस एंट्री की रकम साफ नहीं है, उसका कुल कितना हुआ?" if missing else None,
+        clarification_question_te="స్పష్టంగా లేని నమోదుకు మొత్తం ఎంత అయింది?" if missing else None)
+
+
 def extract_spoken_drafts(
     *,
     transcript: str,
@@ -224,6 +395,9 @@ def extract_spoken_drafts(
     business_category: str = "food",
 ) -> DraftExtractionResult:
     """Detect ambiguity before creating drafts; emit domain-aware ActionDrafts once clarified."""
+    # An explicit reported transaction must not fall through to the legacy shorthand grammar.
+    if (reported := _reported_result(transcript, founder_id)) is not None:
+        return reported
     answers = clarification_answers or {}
     lower = transcript.lower()
     pack = get_domain_pack(business_category)
@@ -339,48 +513,21 @@ def extract_spoken_drafts(
     else:
         sale_action_type = "sale"
 
-    if generic_unit_match:
-        qty = _parse_int_qty(generic_unit_match.group(1))
-        unit_price = quantize_inr(generic_unit_match.group(2).replace(",", ""))
-        total = quantize_inr(unit_price * Decimal(qty))
-        drafts.append(
-            CompiledDraftItem(
-                action_id=f"act_ord_{uuid4().hex[:8]}",
-                founder_id=founder_id,
-                action_type=sale_action_type,
-                amount_inr=total,
-                items=[{"item": pack.unit_label, "qty": qty, "unit_price_inr": str(unit_price)}],
-                note=f"{qty} {pack.unit_label}(s) @ ₹{unit_price} ({pay_mode})",
-                expires_at=expires_at,
-            )
-        )
-    elif sale_match:
-        qty = _parse_int_qty(sale_match.group(1))
-        unit_price = quantize_inr(sale_match.group(2).replace(",", ""))
-        total = quantize_inr(unit_price * Decimal(qty))
-        drafts.append(
-            CompiledDraftItem(
-                action_id=f"act_ord_{uuid4().hex[:8]}",
-                founder_id=founder_id,
-                action_type=sale_action_type,
-                amount_inr=total,
-                items=[{"item": pack.unit_label, "qty": qty, "unit_price_inr": str(unit_price)}],
-                note=f"{qty} {pack.unit_label}(s) @ ₹{unit_price} ({pay_mode})",
-                expires_at=expires_at,
-            )
-        )
-    elif has_sale_mention and ("పది" in transcript and "వంద" in transcript):
-        drafts.append(
-            CompiledDraftItem(
-                action_id=f"act_ord_{uuid4().hex[:8]}",
-                founder_id=founder_id,
-                action_type=sale_action_type,
-                amount_inr=Decimal("1000.00"),
-                items=[{"item": pack.unit_label, "qty": 10, "unit_price_inr": "100.00"}],
-                note=f"10 {pack.unit_label}(s) @ ₹100.00 ({pay_mode})",
-                expires_at=expires_at,
-            )
-        )
+    # Legacy shorthand ("10 tiffins ₹100 each paid") uses the same total/rate
+    # grounding as reported sales, not the earlier loose quantity/price matcher.
+    if has_sale_mention and (_TOTAL.search(sale_search_text) or _EACH.search(sale_search_text)
+                             or _PRICED_NOUN.search(sale_search_text)):
+        total = _clause_amount(sale_search_text, sale=True)
+        if total is not None:
+            item: dict[str, Any] = {"item": pack.unit_label}
+            qty = _QTY.search(sale_search_text)
+            if qty and (count := _number_value(qty[1])) and count == count.to_integral_value() and count > 0:
+                item["qty"] = int(count)
+                if _EACH.search(sale_search_text) and not _TOTAL.search(sale_search_text):
+                    item["unit_price_inr"] = str(quantize_inr(total / count))
+            drafts.append(CompiledDraftItem(action_id=f"act_ord_{uuid4().hex[:8]}", founder_id=founder_id,
+                          action_type=sale_action_type, amount_inr=total, items=[item],
+                          note=sale_search_text.strip()[:120], expires_at=expires_at))
 
     if exp_match:
         exp_amt = quantize_inr(exp_match.group(1).replace(",", ""))
@@ -454,6 +601,9 @@ def build_drafts_from_llm_or_fallback(
     prompt_version: str = "action_compiler_v2.0",
 ) -> DraftExtractionResult:
     """Validate live LLM structured draft JSON (Decimal-quantized) or fall back cleanly."""
+    # A provider may not replace an explicitly stated price or move it between actions.
+    if (reported := _reported_result(transcript, founder_id)) is not None:
+        return reported
     answers = clarification_answers or {}
     is_mock = (
         not llm_payload

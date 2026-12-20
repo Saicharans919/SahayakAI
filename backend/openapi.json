@@ -605,6 +605,28 @@
         "title": "AdapterStatus",
         "type": "object"
       },
+      "ArenaDiagnostics": {
+        "properties": {
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderHealth"
+            },
+            "title": "Providers",
+            "type": "array"
+          },
+          "scope": {
+            "const": "this_process",
+            "default": "this_process",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "title": "ArenaDiagnostics",
+        "type": "object"
+      },
       "AuthLoginRequest": {
         "properties": {
           "password": {
@@ -739,6 +761,64 @@
           "preferred_language"
         ],
         "title": "AuthTokenResponse",
+        "type": "object"
+      },
+      "Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post": {
+        "properties": {
+          "active_business_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Business Json"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "founder_context_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Founder Context Json"
+          },
+          "hide_amounts": {
+            "default": false,
+            "title": "Hide Amounts",
+            "type": "boolean"
+          },
+          "history_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Json"
+          },
+          "language_code": {
+            "default": "te",
+            "title": "Language Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post",
         "type": "object"
       },
       "Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post": {
@@ -1562,6 +1642,192 @@
         "title": "CapitalFirewallStatusResponse",
         "type": "object"
       },
+      "CatalogDraftPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "business_key": {
+            "enum": [
+              "home_tiffin",
+              "mushroom_farming",
+              "home_tuition"
+            ],
+            "title": "Business Key",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "draft": {
+            "additionalProperties": true,
+            "title": "Draft",
+            "type": "object"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "published": {
+            "const": false,
+            "default": false,
+            "title": "Published",
+            "type": "boolean"
+          },
+          "spec_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Version"
+          },
+          "track": {
+            "enum": [
+              "retail",
+              "education_local"
+            ],
+            "title": "Track",
+            "type": "string"
+          },
+          "validated": {
+            "const": false,
+            "default": false,
+            "title": "Validated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "track",
+          "business_key",
+          "name",
+          "draft",
+          "missing"
+        ],
+        "title": "CatalogDraftPayload",
+        "type": "object"
+      },
+      "CatalogDraftRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "business_key": {
+            "enum": [
+              "home_tiffin",
+              "mushroom_farming",
+              "home_tuition"
+            ],
+            "title": "Business Key",
+            "type": "string"
+          },
+          "hide_amounts": {
+            "default": false,
+            "title": "Hide Amounts",
+            "type": "boolean"
+          },
+          "language_code": {
+            "default": "en",
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "price_inr": {
+            "anyOf": [
+              {
+                "maxLength": 14,
+                "pattern": "^(?:0|[1-9][0-9]{0,8})(?:\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Inr"
+          }
+        },
+        "required": [
+          "business_key",
+          "approved"
+        ],
+        "title": "CatalogDraftRequest",
+        "type": "object"
+      },
+      "CatalogDraftResult": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "sandbox",
+            "enum": [
+              "sandbox",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "operation": {
+            "const": "ondc_catalog_draft",
+            "default": "ondc_catalog_draft",
+            "title": "Operation",
+            "type": "string"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogDraftPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "not_configured",
+              "draft",
+              "prepared",
+              "completed",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "CatalogDraftResult",
+        "type": "object"
+      },
       "CoFounderActiveBusinessInput": {
         "properties": {
           "area_type": {
@@ -1861,6 +2127,16 @@
             "title": "Message",
             "type": "string"
           },
+          "money_receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderMoneyReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "over_limit_by_inr": {
             "default": "0.00",
             "title": "Over Limit By Inr",
@@ -1924,6 +2200,61 @@
           "message"
         ],
         "title": "CoFounderApplyResponse",
+        "type": "object"
+      },
+      "CoFounderAssistantDeltaEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/CoFounderAssistantDeltaPayload"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "turn_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "assistant_delta",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn_id",
+          "seq",
+          "type",
+          "payload"
+        ],
+        "title": "CoFounderAssistantDeltaEvent",
+        "type": "object"
+      },
+      "CoFounderAssistantDeltaPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "CoFounderAssistantDeltaPayload",
         "type": "object"
       },
       "CoFounderBusinessOption": {
@@ -2550,6 +2881,11 @@
             "title": "Founder Name",
             "type": "string"
           },
+          "hide_amounts": {
+            "default": false,
+            "title": "Hide Amounts",
+            "type": "boolean"
+          },
           "language_code": {
             "default": "te",
             "enum": [
@@ -2733,6 +3069,98 @@
           "suggested_unit_cost_inr"
         ],
         "title": "CoFounderFeeTier",
+        "type": "object"
+      },
+      "CoFounderFinalTurnEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/CoFounderFinalTurnPayload"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "turn_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "final_turn",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn_id",
+          "seq",
+          "type",
+          "payload"
+        ],
+        "title": "CoFounderFinalTurnEvent",
+        "type": "object"
+      },
+      "CoFounderFinalTurnPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderStreamError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "founder_case": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FounderCaseV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderProposal"
+            },
+            "maxItems": 8,
+            "title": "Proposals",
+            "type": "array"
+          },
+          "research_resources": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderResearchResource"
+            },
+            "maxItems": 3,
+            "title": "Research Resources",
+            "type": "array"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderTurnResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "CoFounderFinalTurnPayload",
         "type": "object"
       },
       "CoFounderHistoryTurn": {
@@ -3052,6 +3480,40 @@
         "title": "CoFounderMoneyDraftProposal",
         "type": "object"
       },
+      "CoFounderMoneyReceipt": {
+        "description": "Canonical money details from an authenticated, remotely persisted transaction.",
+        "properties": {
+          "action_type": {
+            "enum": [
+              "sale",
+              "expense",
+              "advance",
+              "owner_draw",
+              "order_cancel",
+              "udhaar_sale"
+            ],
+            "title": "Action Type",
+            "type": "string"
+          },
+          "amount_inr": {
+            "title": "Amount Inr",
+            "type": "string"
+          },
+          "operation_id": {
+            "maxLength": 120,
+            "minLength": 8,
+            "title": "Operation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "action_type",
+          "amount_inr"
+        ],
+        "title": "CoFounderMoneyReceipt",
+        "type": "object"
+      },
       "CoFounderOfficeLocatorProposal": {
         "properties": {
           "area_guidance": {
@@ -3358,6 +3820,19 @@
             ],
             "default": "4",
             "title": "Founder Hours Per Day"
+          },
+          "operation_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
           },
           "scenario_name": {
             "default": "Co-Founder Profit Check",
@@ -3682,6 +4157,248 @@
         "title": "CoFounderProposal",
         "type": "object"
       },
+      "CoFounderRehearsalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "active_business": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderActiveBusinessInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "founder_context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderContextInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hide_amounts": {
+            "default": false,
+            "title": "Hide Amounts",
+            "type": "boolean"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "en",
+              "hi",
+              "kn",
+              "ta",
+              "ml",
+              "te-IN",
+              "en-IN",
+              "hi-IN",
+              "kn-IN",
+              "ta-IN",
+              "ml-IN"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "bank",
+              "block_nrlm",
+              "csc"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "title": "Step",
+            "type": "integer"
+          },
+          "utterance": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utterance"
+          }
+        },
+        "required": [
+          "role",
+          "step"
+        ],
+        "title": "CoFounderRehearsalRequest",
+        "type": "object"
+      },
+      "CoFounderRehearsalResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "anti_scam_tip": {
+            "minLength": 1,
+            "title": "Anti Scam Tip",
+            "type": "string"
+          },
+          "coaching_tip": {
+            "minLength": 1,
+            "title": "Coaching Tip",
+            "type": "string"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2,
+                  3
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Step"
+          },
+          "prompt": {
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "bank",
+              "block_nrlm",
+              "csc"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "title": "Step",
+            "type": "integer"
+          },
+          "turn_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "role",
+          "step",
+          "prompt",
+          "coaching_tip",
+          "anti_scam_tip",
+          "complete",
+          "next_step"
+        ],
+        "title": "CoFounderRehearsalResponse",
+        "type": "object"
+      },
+      "CoFounderResearchResource": {
+        "additionalProperties": false,
+        "description": "Source-reviewed informational guidance; not individual eligibility.",
+        "properties": {
+          "checked_on": {
+            "format": "date",
+            "title": "Checked On",
+            "type": "string"
+          },
+          "guidance": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Guidance",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "maxLength": 240,
+            "minLength": 2,
+            "title": "Jurisdiction",
+            "type": "string"
+          },
+          "locale": {
+            "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$",
+            "title": "Locale",
+            "type": "string"
+          },
+          "locale_fallback": {
+            "title": "Locale Fallback",
+            "type": "boolean"
+          },
+          "record_id": {
+            "pattern": "^[a-z][a-z0-9_]{0,47}$",
+            "title": "Record Id",
+            "type": "string"
+          },
+          "review_by": {
+            "format": "date",
+            "title": "Review By",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_label": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "pattern": "^https://[^/?#]+\\.(gov|nic)\\.in(?:/[^?#]*)?$",
+            "title": "Source Url",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "revision",
+          "title",
+          "guidance",
+          "source_url",
+          "source_label",
+          "checked_on",
+          "review_by",
+          "locale",
+          "locale_fallback",
+          "jurisdiction"
+        ],
+        "title": "CoFounderResearchResource",
+        "type": "object"
+      },
       "CoFounderSchemeMatch": {
         "properties": {
           "matched_tier": {
@@ -3735,6 +4452,317 @@
           "source_url"
         ],
         "title": "CoFounderSchemeMatch",
+        "type": "object"
+      },
+      "CoFounderStageUpdateEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/CoFounderStageUpdatePayload"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "turn_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "stage_update",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn_id",
+          "seq",
+          "type",
+          "payload"
+        ],
+        "title": "CoFounderStageUpdateEvent",
+        "type": "object"
+      },
+      "CoFounderStageUpdatePayload": {
+        "additionalProperties": false,
+        "properties": {
+          "stage": {
+            "enum": [
+              "received",
+              "routing",
+              "verifying",
+              "ready"
+            ],
+            "title": "Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "CoFounderStageUpdatePayload",
+        "type": "object"
+      },
+      "CoFounderStreamError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "turn_failed",
+              "timed_out"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "retryable"
+        ],
+        "title": "CoFounderStreamError",
+        "type": "object"
+      },
+      "CoFounderStreamEvent": {
+        "description": "The JSON value of one SSE data field, not an unframed JSON response.",
+        "discriminator": {
+          "mapping": {
+            "assistant_delta": "#/components/schemas/CoFounderAssistantDeltaEvent",
+            "final_turn": "#/components/schemas/CoFounderFinalTurnEvent",
+            "stage_update": "#/components/schemas/CoFounderStageUpdateEvent",
+            "tool_result": "#/components/schemas/CoFounderToolResultEvent",
+            "tool_start": "#/components/schemas/CoFounderToolStartEvent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CoFounderStageUpdateEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CoFounderToolStartEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CoFounderToolResultEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CoFounderAssistantDeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CoFounderFinalTurnEvent"
+          }
+        ],
+        "title": "CoFounderStreamEvent"
+      },
+      "CoFounderStreamRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "active_business": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderActiveBusinessInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "founder_context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoFounderContextInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hide_amounts": {
+            "default": false,
+            "title": "Hide Amounts",
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/CoFounderHistoryTurn"
+            },
+            "maxItems": 12,
+            "title": "History",
+            "type": "array"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "en",
+              "hi",
+              "kn",
+              "ta",
+              "ml",
+              "te-IN",
+              "en-IN",
+              "hi-IN",
+              "kn-IN",
+              "ta-IN",
+              "ml-IN"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "CoFounderStreamRequest",
+        "type": "object"
+      },
+      "CoFounderToolResultEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/CoFounderToolResultPayload"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "turn_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "tool_result",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn_id",
+          "seq",
+          "type",
+          "payload"
+        ],
+        "title": "CoFounderToolResultEvent",
+        "type": "object"
+      },
+      "CoFounderToolResultPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "ok",
+              "skipped",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool": {
+            "enum": [
+              "location",
+              "economics",
+              "schemes",
+              "playbook",
+              "document"
+            ],
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "status"
+        ],
+        "title": "CoFounderToolResultPayload",
+        "type": "object"
+      },
+      "CoFounderToolStartEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "$ref": "#/components/schemas/CoFounderToolStartPayload"
+          },
+          "seq": {
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "turn_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "tool_start",
+            "title": "Type",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn_id",
+          "seq",
+          "type",
+          "payload"
+        ],
+        "title": "CoFounderToolStartEvent",
+        "type": "object"
+      },
+      "CoFounderToolStartPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "tool": {
+            "enum": [
+              "location",
+              "economics",
+              "schemes",
+              "playbook",
+              "document"
+            ],
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "CoFounderToolStartPayload",
         "type": "object"
       },
       "CoFounderTurnRequest": {
@@ -4860,6 +5888,110 @@
           "created_at"
         ],
         "title": "FinancialScenarioSummary",
+        "type": "object"
+      },
+      "FounderCaseV1": {
+        "additionalProperties": false,
+        "properties": {
+          "area_source": {
+            "default": "unknown",
+            "enum": [
+              "curated_pin",
+              "postal_directory",
+              "user_reported",
+              "unknown"
+            ],
+            "title": "Area Source",
+            "type": "string"
+          },
+          "area_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "metro",
+                  "rural_aspirational"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Type"
+          },
+          "business_key": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Key"
+          },
+          "completed_stages": {
+            "items": {
+              "enum": [
+                "S1_IDEA_SETUP",
+                "S2_PRICING_FEES",
+                "S3_GET_CUSTOMERS",
+                "S4_PAPERWORK_OFFICE",
+                "S5_DAILY_RUN"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Completed Stages",
+            "type": "array"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "pattern": "^[1-9][0-9]{5}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "workflow_stage": {
+            "enum": [
+              "S1_IDEA_SETUP",
+              "S2_PRICING_FEES",
+              "S3_GET_CUSTOMERS",
+              "S4_PAPERWORK_OFFICE",
+              "S5_DAILY_RUN"
+            ],
+            "title": "Workflow Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_stage"
+        ],
+        "title": "FounderCaseV1",
         "type": "object"
       },
       "FounderContextResponse": {
@@ -7013,6 +8145,178 @@
         "title": "PolicyScreenedItem",
         "type": "object"
       },
+      "PortalPrep": {
+        "additionalProperties": false,
+        "properties": {
+          "checklist": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checklist",
+            "type": "array"
+          },
+          "submitted": {
+            "const": false,
+            "default": false,
+            "title": "Submitted",
+            "type": "boolean"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "checklist"
+        ],
+        "title": "PortalPrep",
+        "type": "object"
+      },
+      "PortalPrepRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "language_code": {
+            "default": "en",
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "portal": {
+            "enum": [
+              "jansamarth",
+              "udyam"
+            ],
+            "title": "Portal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "portal"
+        ],
+        "title": "PortalPrepRequest",
+        "type": "object"
+      },
+      "PortalPrepResult": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "sandbox",
+            "enum": [
+              "sandbox",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "jansamarth_prep",
+              "udyam_prep"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PortalPrep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "not_configured",
+              "draft",
+              "prepared",
+              "completed",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation",
+          "status"
+        ],
+        "title": "PortalPrepResult",
+        "type": "object"
+      },
+      "ProviderHealth": {
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "mean_latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Latency Ms"
+          },
+          "observed_cost_inr": {
+            "title": "Observed Cost Inr",
+            "type": "null"
+          },
+          "provider": {
+            "enum": [
+              "gemini",
+              "sarvam",
+              "openai",
+              "bhashini",
+              "local_or_other"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "closed",
+              "open",
+              "half_open"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "state",
+          "completed",
+          "errors",
+          "blocked"
+        ],
+        "title": "ProviderHealth",
+        "type": "object"
+      },
       "QaPersonaResetRequest": {
         "properties": {
           "persona": {
@@ -7148,6 +8452,137 @@
           "checks"
         ],
         "title": "QaPreflightResponse",
+        "type": "object"
+      },
+      "ReceiptDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_inr": {
+            "title": "Amount Inr",
+            "type": "string"
+          },
+          "currency": {
+            "const": "INR",
+            "default": "INR",
+            "title": "Currency",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "credit",
+              "debit",
+              "refund"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "requires_confirmation": {
+            "const": true,
+            "default": true,
+            "title": "Requires Confirmation",
+            "type": "boolean"
+          },
+          "verified": {
+            "const": false,
+            "default": false,
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "direction",
+          "amount_inr"
+        ],
+        "title": "ReceiptDraft",
+        "type": "object"
+      },
+      "ReceiptPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "hide_amounts": {
+            "default": false,
+            "title": "Hide Amounts",
+            "type": "boolean"
+          },
+          "language_code": {
+            "default": "en",
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "pasted_text": {
+            "maxLength": 1800,
+            "minLength": 1,
+            "title": "Pasted Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pasted_text",
+          "consent"
+        ],
+        "title": "ReceiptPreviewRequest",
+        "type": "object"
+      },
+      "ReceiptPreviewResult": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "sandbox",
+            "enum": [
+              "sandbox",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "operation": {
+            "const": "upi_receipt_parse",
+            "default": "upi_receipt_parse",
+            "title": "Operation",
+            "type": "string"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "not_configured",
+              "draft",
+              "prepared",
+              "completed",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ReceiptPreviewResult",
         "type": "object"
       },
       "ReferralCreateRequest": {
@@ -9475,6 +10910,201 @@
         ]
       }
     },
+    "/v1/cofounder/rehearse": {
+      "post": {
+        "operationId": "handle_cofounder_rehearsal_v1_cofounder_rehearse_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoFounderRehearsalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoFounderRehearsalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Practice a counter conversation locally without contacting an office",
+        "tags": [
+          "cofounder"
+        ]
+      }
+    },
+    "/v1/cofounder/stream": {
+      "post": {
+        "operationId": "handle_cofounder_stream_v1_cofounder_stream_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-ASR-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Asr-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-LLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Llm-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TTS-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tts-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-VLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Vlm-Model"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoFounderStreamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-sse-data-schema": {
+                  "$ref": "#/components/schemas/CoFounderStreamEvent"
+                }
+              }
+            },
+            "description": "UTF-8 SSE; each data field contains one CoFounderStreamEvent."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stream verified, read-only Co-Founder proposals",
+        "tags": [
+          "cofounder"
+        ]
+      }
+    },
     "/v1/cofounder/turn": {
       "post": {
         "operationId": "handle_cofounder_turn_v1_cofounder_turn_post",
@@ -9598,6 +11228,137 @@
           }
         ],
         "summary": "Single-call AI Co-Founder turn returning verified Proposal Card ('AI Proposes, Founder Approves')",
+        "tags": [
+          "cofounder"
+        ]
+      }
+    },
+    "/v1/cofounder/voice-stream": {
+      "post": {
+        "operationId": "handle_cofounder_voice_stream_v1_cofounder_voice_stream_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Accept-Language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accept-Language"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-ASR-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Asr-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-LLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Llm-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-TTS-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Tts-Model"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-VLM-Model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Vlm-Model"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-sse-data-schema": {
+                  "$ref": "#/components/schemas/CoFounderStreamEvent"
+                }
+              }
+            },
+            "description": "After a single ASR pass, UTF-8 SSE with the same checked event DTO as /stream."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Transcribe one consented clip and stream verified, read-only Co-Founder proposals",
         "tags": [
           "cofounder"
         ]
@@ -11768,6 +13529,144 @@
         ]
       }
     },
+    "/v1/integrations/catalog-draft": {
+      "post": {
+        "operationId": "catalog_draft_v1_integrations_catalog_draft_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogDraftResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Catalog Draft",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/integrations/portal-prep": {
+      "post": {
+        "operationId": "portal_prep_v1_integrations_portal_prep_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalPrepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalPrepResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Portal Prep",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/v1/integrations/receipt-preview": {
+      "post": {
+        "operationId": "receipt_preview_v1_integrations_receipt_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptPreviewResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Receipt Preview",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
     "/v1/ops/daily-actions": {
       "get": {
         "operationId": "get_daily_actions_v1_ops_daily_actions_get",
@@ -12975,6 +14874,28 @@
         "summary": "Screen domain-routed schemes strictly BEFORE post-rule RAG (F05, A21)",
         "tags": [
           "policy"
+        ]
+      }
+    },
+    "/v1/qa/arena": {
+      "get": {
+        "description": "Observed process-local provider aggregates; never return headers, URLs or prompts.",
+        "operationId": "get_arena_diagnostics_v1_qa_arena_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArenaDiagnostics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Arena Diagnostics",
+        "tags": [
+          "qa"
         ]
       }
     },

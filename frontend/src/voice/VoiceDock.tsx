@@ -1,10 +1,20 @@
 import { Keyboard, Loader2, Mic, ShieldCheck, Square, Upload, Volume2, VolumeX, X } from "lucide-react";
+import { useRef } from "react";
 
 import { useSession } from "../app/SessionProvider";
 import { getTranslations } from "../i18n";
 import { useAudioState } from "./audioController";
 import { DEFAULT_MAX_RECORDING_MS } from "./capture";
 import { useVoice } from "./VoiceProvider";
+
+const voiceChoice = {
+  en: ["Use your voice for this entry?", "If you choose a recording, it is sent for transcription. Uploading does not turn on the microphone.", "Allow and upload"],
+  te: ["ఈ నమోదు కోసం మాట్లాడాలా?", "మీరు ఎంచుకున్న రికార్డింగ్‌ను మాటలు గుర్తించడానికి పంపుతాం. అప్‌లోడ్ చేస్తే మైక్ ఆన్ కాదు.", "అనుమతించి అప్‌లోడ్ చేయండి"],
+  hi: ["इस एंट्री के लिए आवाज़ इस्तेमाल करें?", "चुनी हुई रिकॉर्डिंग को लिखने के लिए भेजा जाएगा। अपलोड करने पर माइक चालू नहीं होगा।", "अनुमति दें और अपलोड करें"],
+  kn: ["ಈ ದಾಖಲೆಗೆ ಧ್ವನಿ ಬಳಸಬೇಕೆ?", "ಆಯ್ದ ರೆಕಾರ್ಡಿಂಗ್ ಅನ್ನು ಪಠ್ಯಕ್ಕೆ ಪರಿವರ್ತಿಸಲು ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಅಪ್‌ಲೋಡ್ ಮಾಡಿದರೆ ಮೈಕ್ ಆನ್ ಆಗುವುದಿಲ್ಲ.", "ಅನುಮತಿಸಿ ಮತ್ತು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ"],
+  ta: ["இந்தப் பதிவுக்கு குரலைப் பயன்படுத்தவா?", "தேர்ந்தெடுத்த ஒலிப்பதிவு எழுத்தாக மாற்ற அனுப்பப்படும். பதிவேற்றும்போது மைக் இயங்காது.", "அனுமதித்துப் பதிவேற்றவும்"],
+  ml: ["ഈ എൻട്രിക്ക് ശബ്ദം ഉപയോഗിക്കണോ?", "തിരഞ്ഞെടുത്ത റെക്കോർഡിങ് എഴുത്താക്കി മാറ്റാൻ അയയ്ക്കും. അപ്‌ലോഡ് ചെയ്യുമ്പോൾ മൈക്ക് ഓണാകില്ല.", "അനുവദിച്ച് അപ്‌ലോഡ് ചെയ്യുക"],
+} as const;
 
 interface VoiceDockProps {
   onUseKeypad?: () => void;
@@ -24,12 +34,17 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
   const audioState = useAudioState();
   const t = getTranslations(session.effectiveLanguage);
   const { state } = voice;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [voiceTitle, uploadDisclosure, allowUpload] = voiceChoice[session.effectiveLanguage];
+  const chooseFile = () => {
+    if (voice.requestClipSelection()) fileInput.current?.click();
+  };
 
   if (!state.open || session.phase === "locked") {
     return null;
   }
 
-  const isSpeaking = audioState.isPlaying || state.phase === "speaking";
+  const isSpeaking = !session.hideAmounts && (audioState.isPlaying || state.phase === "speaking");
   const isBusy = state.phase === "transcribing" || state.phase === "thinking";
   const phaseLabel = (() => {
     switch (state.phase) {
@@ -42,7 +57,7 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
       case "thinking":
         return t.voice.statusThinking;
       case "speaking":
-        return t.voice.statusSpeaking;
+        return session.hideAmounts ? t.voice.statusIdle : t.voice.statusSpeaking;
       case "error":
         return t.voice.statusError;
       default:
@@ -63,6 +78,18 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
           : "bottom-[80px] max-h-[calc(100dvh-152px)] space-y-2.5 p-4"
       }`}
     >
+      <input
+        ref={fileInput}
+        type="file"
+        accept="audio/*"
+        data-testid="voice-dock-upload"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void voice.uploadAudioClip(file);
+        }}
+      />
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span
@@ -139,11 +166,12 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="text-base font-bold">{t.voice.permissionTitle}</p>
+              <p className="text-base font-bold">{voiceTitle}</p>
               <p className="text-sm font-medium">{t.voice.permissionBody}</p>
+              <p className="text-sm font-medium">{uploadDisclosure}</p>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               data-testid="voice-permission-allow"
@@ -152,6 +180,15 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
             >
               <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.voice.permissionAllowBtn}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="voice-consent-upload"
+              onClick={chooseFile}
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
+            >
+              <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{allowUpload}</span>
             </button>
             <button
               type="button"
@@ -172,7 +209,7 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
           className="rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm"
         >
           <span className="block text-sm font-semibold text-inkMuted">{t.voice.youSaidLabel}</span>
-          <span className="font-bold text-ink">{state.transcript}</span>
+          <span className="font-bold text-ink">{session.hideAmounts ? t.voice.maskedVoiceNotice : state.transcript}</span>
         </div>
       )}
 
@@ -188,7 +225,7 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
       )}
 
       {/* Interactive Clarification Choices */}
-      {state.clarification && (
+      {!session.hideAmounts && state.clarification && (
         <div
           data-testid="voice-clarification-box"
           className="space-y-2 rounded-2xl border-2 border-accent bg-practiceBg p-3 text-practiceInk"
@@ -216,7 +253,7 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
           data-testid="voice-error-box"
           className="space-y-1.5 rounded-xl border border-danger bg-dangerSoft px-3.5 py-2.5 text-sm font-semibold text-dangerInk"
         >
-          <p>{state.errorMessage}</p>
+          <p>{session.hideAmounts ? t.voice.statusError : state.errorMessage}</p>
           {state.micDenied && (
             <p className="text-sm font-medium">{t.voice.micUnblockSteps}</p>
           )}
@@ -262,21 +299,16 @@ export function VoiceDock({ onUseKeypad, modalOpen = false }: VoiceDockProps) {
             </button>
           )}
 
-          <label className="inline-flex min-h-[56px] cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-3.5 py-3 text-sm font-bold text-ink">
+          <button
+            type="button"
+            data-testid="voice-choose-upload"
+            onClick={chooseFile}
+            disabled={isBusy || state.phase === "listening"}
+            className="inline-flex min-h-[56px] min-w-[48px] items-center justify-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-3.5 py-3 text-sm font-bold text-ink disabled:opacity-50"
+          >
             <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t.voice.uploadClipBtn}</span>
-            <input
-              type="file"
-              accept="audio/*"
-              data-testid="voice-dock-upload"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void voice.uploadAudioClip(file);
-                e.target.value = "";
-              }}
-            />
-          </label>
+          </button>
         </div>
       )}
 

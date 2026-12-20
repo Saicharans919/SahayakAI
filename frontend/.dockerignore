@@ -3,3 +3,9 @@ dist
 playwright-report
 test-results
 *.log
+
+# Exclude local configuration from container build contexts.
+.env
+.env.*
+**/.env
+**/.env.*

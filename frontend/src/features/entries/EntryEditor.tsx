@@ -55,7 +55,7 @@ interface EntryEditorProps {
 
 export function EntryEditor({
   t,
-  initialAmount = "150",
+  initialAmount = "",
   initialKind = "expense",
   initialItem = "",
   initialNote = "",
@@ -104,7 +104,7 @@ export function EntryEditor({
   // Register Entry Sheet fields in VoiceFieldContext with higher modal priority (20)
   useRegisterVoiceFields(
     "entry_sheet",
-    registerVoiceConfirm && !receipt
+    registerVoiceConfirm && !hideAmounts && !receipt
       ? {
           screenId: "entry_sheet",
           priority: 20,
@@ -191,7 +191,7 @@ export function EntryEditor({
     previewAbortRef.current?.abort();
     previewAbortRef.current = null;
 
-    if (!draft || receipt || locked) {
+    if (!draft || receipt || hideAmounts) {
       setPreviewLoading(false);
       return;
     }
@@ -268,7 +268,7 @@ export function EntryEditor({
     session.authToken,
     session.practiceMode,
     session.generation,
-    locked,
+    hideAmounts,
     previewRefreshTick,
   ]);
 
@@ -320,7 +320,7 @@ export function EntryEditor({
     (session.practiceMode || (Boolean(session.authToken) && hasValidPreview && !previewLoading));
 
   const handleConfirm = useCallback(async () => {
-    if (!draft) return;
+    if (!draft || hideAmounts) return;
     if (!session.practiceMode && !hasValidPreview) {
       setStatusMessage({ tone: "caution", text: t.entries.stalePreviewError });
       return;
@@ -387,12 +387,12 @@ export function EntryEditor({
   }, [draft, review, session, language, t, task, hideAmounts, hasValidPreview, onCommitted]);
 
   useEffect(() => {
-    if (!registerVoiceConfirm) return;
+    if (!registerVoiceConfirm || hideAmounts) return;
     task.registerConfirmHandler(handleConfirm);
     return () => {
       task.registerConfirmHandler(null);
     };
-  }, [registerVoiceConfirm, task, handleConfirm]);
+  }, [registerVoiceConfirm, hideAmounts, task, handleConfirm]);
 
   async function handleSaveOfflineNow() {
     if (!draft) return;
@@ -499,6 +499,15 @@ export function EntryEditor({
     task.startDraft({ kind: initialKind, item: "", amountInr: "", note: "" });
   }
 
+  if (hideAmounts) {
+    return (
+      <div className="daybook-private-note" data-testid="entry-editor">
+        <p id="money-safety-desc">{t.home.summaryVoiceMasked}</p>
+        <p aria-label={t.home.maskedAriaBudget} data-testid="money-safety-amount">••••</p>
+        {!locked && <button type="button" className="daybook-ask" onClick={session.toggleHideAmounts}>{t.privacyShowAmounts}</button>}
+      </div>
+    );
+  }
   if (receipt) {
     return (
       <EntryReceipt
@@ -535,7 +544,7 @@ export function EntryEditor({
   const vf = draft?.voiceFilledFields ?? {};
 
   return (
-    <div data-testid="entry-editor" className="space-y-4">
+    <div data-testid="entry-editor" className="daybook-entry-fields space-y-4">
       {/* Multi-draft Queue Stepper (never silently drops drafts[1..N]) */}
       {draftQueue.length > 1 && (
         <div
@@ -645,7 +654,7 @@ export function EntryEditor({
       </div>
 
       {/* Editable Fields with Voice-Filled highlight & 1-tap Undo */}
-      <div className="grid gap-3">
+      <div className="daybook-fields grid gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="entry-item-field" className="text-sm font-bold text-ink">
@@ -845,7 +854,7 @@ export function EntryEditor({
       )}
 
       {/* Tactile Numeric Keypad (56px targets, localized aria-labels) */}
-      <div className="grid grid-cols-3 gap-2" aria-label={t.entries.amountLabel}>
+      <div className="daybook-keypad grid grid-cols-3 gap-2" aria-label={t.entries.amountLabel}>
         {KEYPAD_KEYS.map((key) => {
           const isAction = key === "C" || key === "BACK";
           return (

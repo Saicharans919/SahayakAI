@@ -10,13 +10,13 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { CapitalFirewallStatusResponse, DomainPackConfig } from "./api/client";
 import {
   loadCoFounderState,
   saveCoFounderState,
-  mergeCoFounderTurnContext,
+  mergeCoFounderTurnContext, approveVenture, approvePricing, approveLedgerRow,
   type CoFounderSavedState,
 } from "./app/coFounderStore";
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
@@ -34,13 +34,14 @@ import { F03MoneyShell } from "./features/f03_money";
 import { F04OperateShell } from "./features/f04_operate";
 import { ReadBillView } from "./features/f05_bill/ReadBillView";
 import { F05SupportShell } from "./features/f05_support";
-import { QaInspectorShell } from "./features/qa_inspector";
+const QaInspectorShell = lazy(() => import("./features/qa_inspector").then(({ QaInspectorShell: shell }) => ({ default: shell })));
 import { getTranslations, LANGUAGE_META, type Language } from "./i18n";
 import { FALLBACK_DOMAIN_PACKS } from "./i18n/domainPacksFallback";
-import { flushPendingOperations, getPendingOperationCount } from "./offline/syncWorker";
+import { flushPendingOperations, getPendingOperationCount, setOfflineSyncOwner } from "./offline/syncWorker";
 import { AuthScreen } from "./screens/AuthScreen";
 import { CoFounderWorkspace, type CoFounderTurnEntry } from "./screens/CoFounderWorkspace";
 import { LanguageStart } from "./screens/LanguageStart";
+import "./styles/founder-shell-v2.css";
 import { MyBusinessView } from "./screens/MyBusinessView";
 import { PreferencesScreen } from "./screens/PreferencesScreen";
 import { audioController, useAudioState } from "./voice/audioController";
@@ -79,6 +80,7 @@ function AppShell({
   lastAmount,
   setLastAmount,
   activePack,
+  startPracticeExpense,
 }: {
   initialPath?: string;
   onboarding: FounderOnboardingState;
@@ -88,12 +90,18 @@ function AppShell({
   lastAmount: string;
   setLastAmount: React.Dispatch<React.SetStateAction<string>>;
   activePack: DomainPackConfig;
+  startPracticeExpense: () => void;
 }) {
   const session = useSession();
   const task = useTask();
   const voice = useVoice();
   const audioState = useAudioState();
 
+  const alive = useRef(false);
+  useLayoutEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; audioController.stop(true); };
+  }, []);
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const storageOwner = session.practiceMode
@@ -120,7 +128,9 @@ function AppShell({
   const setCoFounderState: React.Dispatch<React.SetStateAction<CoFounderSavedState>> =
     useCallback(
       (updater) => {
+        if (!alive.current) return;
         setScopedCoFounder((prev) => {
+          if (!alive.current) return prev;
           const base =
             prev.owner === storageOwner ? prev.state : loadCoFounderState(storageOwner);
           const next = typeof updater === "function" ? updater(base) : updater;
@@ -151,11 +161,19 @@ function AppShell({
 
   useEffect(() => {
     if (locked) return;
-    const ownerId = session.founderId ?? undefined;
-    void getPendingOperationCount(ownerId)
-      .then((count) => setPendingSyncCount(count))
-      .catch(() => setPendingSyncCount(0));
-  }, [session.founderId, locked]);
+    if (!session.founderId || session.practiceMode) { setPendingSyncCount(0); return; }
+    let active = true;
+    void getPendingOperationCount(session.founderId)
+      .then((count) => { if (active) setPendingSyncCount(count); })
+      .catch(() => { if (active) setPendingSyncCount(0); });
+    return () => { active = false; };
+  }, [session.founderId, session.practiceMode, locked]);
+
+  useLayoutEffect(() => {
+    const owner = session.phase === "authenticated" && session.authToken && !session.practiceMode ? session.founderId : null;
+    setOfflineSyncOwner(owner);
+    return () => setOfflineSyncOwner(null);
+  }, [session.phase, session.authToken, session.practiceMode, session.founderId]);
 
   useEffect(() => {
     if (
@@ -169,9 +187,12 @@ function AppShell({
     }
     const token = session.authToken;
     const ownerId = session.founderId;
+    const abort = new AbortController();
     const handleOnline = () => {
-      void flushPendingOperations(token, ownerId)
+      if (abort.signal.aborted) return;
+      void flushPendingOperations(token, ownerId, Date.now(), abort.signal)
         .then((res) => {
+          if (abort.signal.aborted || !alive.current) return;
           setPendingSyncCount(res.remainingCount);
           if (res.syncedCount > 0) {
             void session.refreshCapitalFirewall();
@@ -180,7 +201,7 @@ function AppShell({
         .catch(() => {});
     };
     window.addEventListener("online", handleOnline);
-    return () => window.removeEventListener("online", handleOnline);
+    return () => { abort.abort(); window.removeEventListener("online", handleOnline); };
   }, [
     session.authToken,
     session.founderId,
@@ -204,11 +225,11 @@ function AppShell({
   }
 
   // Strictly isolated developer layout for /qa route
-  if (qaOpen && qaEnabled) {
+  if (!locked && qaOpen && qaEnabled) {
     return (
       <div className="min-h-dvh w-full bg-canvas text-ink">
         <div className="mx-auto w-full max-w-5xl px-4 py-6">
-          <QaInspectorShell
+          <Suspense fallback={<div role="status">…</div>}><QaInspectorShell
             bootstrap={session.bootstrap}
             activeCategory={onboarding.businessCategory}
             activeLanguage={language}
@@ -235,33 +256,15 @@ function AppShell({
                 window.history.pushState({}, "", "/");
               }
             }}
-          />
+          /></Suspense>
         </div>
       </div>
     );
   }
 
-  // P0 Fix: When locked, render ONLY the full-screen PIN unlock gate (zero header/nav/modals leaked!)
-  if (locked) {
-    return (
-      <PinLockGate
-        t={t}
-        language={language}
-        authToken={session.authToken}
-        hasPin={session.hasPin}
-        onUnlock={() => session.unlockSession()}
-        onLogoutPurged={async () => {
-          await session.logoutAndPurge();
-          setPendingSyncCount(0);
-          task.resetHome();
-        }}
-      />
-    );
-  }
-
   const showBetaLanguages = session.sliceFlags.ENABLE_BETA_LANGUAGES === true;
 
-  if (session.language === null && !qaOpen) {
+  if (session.language === null && !(qaOpen && qaEnabled)) {
     return (
       <LanguageStart
         silentMode={session.silentMode}
@@ -287,15 +290,11 @@ function AppShell({
         ? "business"
         : "home";
 
-  const effectiveBusinessLimit = coFounderState.approvedPlan
-    ? coFounderState.approvedPlan.businessLimitInr
-    : session.capitalFirewall?.hydrated
-      ? session.capitalFirewall.remainingLimitInr
-      : onboarding.businessLimitInr;
+  const effectiveBusinessLimit = !session.practiceMode && session.capitalFirewall?.hydrated
+    ? session.capitalFirewall.remainingLimitInr
+    : coFounderState.approvedPlan?.businessLimitInr ?? onboarding.businessLimitInr;
 
-  const isDevDemoAllowed = session.bootstrap
-    ? session.bootstrap.app_env !== "production"
-    : false;
+  const isDevDemoAllowed = session.bootstrap?.qa_enabled === true;
 
   const desktopLinks = [
     {
@@ -325,10 +324,10 @@ function AppShell({
   ];
 
   return (
-    <div className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink">
+    <div data-founder-view={activeView} className="founder-app min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink">
       {/* Clean 56px Sticky Top Header — Monogram + Language + Hide Money + Settings */}
-      <header className="sticky top-0 z-20 border-b border-borderSubtle bg-surfaceRaised">
-        <div className="mx-auto flex h-14 w-full max-w-[1040px] items-center justify-between gap-2 px-4">
+      <header className="daybook-topbar sticky top-0 z-20 border-b border-borderSubtle bg-surfaceRaised">
+        <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center justify-between gap-2 px-4">
           <button
             type="button"
             onClick={() => task.resetHome()}
@@ -391,12 +390,12 @@ function AppShell({
       </header>
 
       {/* Responsive 2-Region Civic Workspace (>=1024px: 240px Sidebar + 720px Content Rail) */}
-      <div className="mx-auto min-h-[calc(100dvh-56px)] w-full max-w-[1040px] bg-canvas lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-6 lg:bg-transparent lg:px-4 lg:py-6">
+      <div className="daybook-frame mx-auto min-h-[calc(100dvh-56px)] w-full max-w-[1440px] bg-canvas lg:grid lg:grid-cols-[168px_minmax(0,1fr)] lg:gap-5 lg:bg-transparent lg:px-4 lg:py-6 xl:grid-cols-[208px_minmax(0,1fr)]">
         {/* Desktop Left Sidebar Navigation */}
         <aside
           data-testid="desktop-sidebar-nav"
           aria-label={t.a11y.mainNav}
-          className="hidden lg:sticky lg:top-[80px] lg:flex lg:h-fit lg:flex-col lg:gap-2 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-surfaceRaised lg:p-3"
+          className="daybook-rail hidden lg:sticky lg:top-[80px] lg:flex lg:h-fit lg:flex-col lg:gap-2 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-surfaceRaised lg:p-3"
         >
           {desktopLinks.map(({ id, label, icon: Icon, active }) => (
             <button
@@ -418,7 +417,7 @@ function AppShell({
         </aside>
 
         {/* Centered Co-Founder Content Rail */}
-        <main className="mx-auto flex min-w-0 w-full max-w-[720px] flex-1 flex-col gap-4 px-4 pb-24 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-6 lg:pb-8 lg:pt-6">
+        <main className={`mx-auto flex min-w-0 w-full flex-1 flex-col gap-4 px-4 pb-24 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-5 lg:pb-8 lg:pt-6 ${["home", "business", "preferences"].includes(activeView) ? "max-w-none" : "max-w-[840px]"}`}>
           <PracticeBanner
             active={session.practiceMode}
             t={t}
@@ -489,7 +488,7 @@ function AppShell({
               key={`${activeView}:${language}`}
               compactVoiceOnly={activeView === "business"}
               onAnswerReady={() => { if (activeView === "business") task.resetHome(); }}
-              voiceAllowed={!session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
+              voiceAllowed={(!authenticated || session.consents.some((c) => c.purpose === "voice_transcription" && c.status === "granted")) && !session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
               t={t}
               language={language}
               silentMode={session.silentMode}
@@ -501,7 +500,7 @@ function AppShell({
               businessCategory={onboarding.businessCategory}
               offeringName={onboarding.offeringName}
               dailyHours={onboarding.dailyHours}
-              capitalFirewall={session.capitalFirewall}
+              capitalFirewall={session.practiceMode ? null : session.capitalFirewall}
               fallbackBusinessLimitInr={onboarding.businessLimitInr}
               fallbackTotalSavingsInr={onboarding.totalSavingsInr}
               fallbackHouseholdReserveInr={onboarding.householdReserveInr}
@@ -509,13 +508,8 @@ function AppShell({
               turns={coFounderTurns}
               onTurnsChange={setCoFounderTurns}
               onResolvedContext={(res) => setCoFounderState((prev) => mergeCoFounderTurnContext(prev, res))}
-              onBusinessApproved={(plan) => {
-                setCoFounderState((prev) => ({
-                  ...prev,
-                  approvedPlan: plan,
-                  checkedSchemes:
-                    plan.schemes.length > 0 ? plan.schemes : prev.checkedSchemes,
-                }));
+              onBusinessApproved={(plan, source) => {
+                setCoFounderState((prev) => approveVenture(prev, plan, source, session.practiceMode));
                 setOnboarding((prev) => ({
                   ...prev,
                   businessCategory: plan.businessCategory,
@@ -530,17 +524,11 @@ function AppShell({
                   void session.refreshAccount();
                 }
               }}
-              onProfitApproved={(chk) => {
-                setCoFounderState((prev) => ({
-                  ...prev,
-                  profitChecks: [chk, ...prev.profitChecks].slice(0, 12),
-                }));
+              onProfitApproved={(chk, source, venture) => {
+                setCoFounderState((prev) => approvePricing(prev, chk, source, venture, session.practiceMode));
               }}
-              onMoneyApproved={(entry) => {
-                setCoFounderState((prev) => ({
-                  ...prev,
-                  entries: [entry, ...prev.entries.filter((prior) => prior.id !== entry.id)].slice(0, 25),
-                }));
+              onMoneyApproved={(entry, venture) => {
+                setCoFounderState((prev) => approveLedgerRow(prev, entry, venture, session.practiceMode));
                 if (entry.persistedRemotely && authenticated) {
                   void session.refreshCapitalFirewall();
                 }
@@ -569,22 +557,12 @@ function AppShell({
               activePack={activePack}
               sliceFlags={session.sliceFlags}
               onboarding={onboarding}
-              capitalFirewall={session.capitalFirewall}
+              capitalFirewall={session.practiceMode ? null : session.capitalFirewall}
               effectiveBusinessLimit={effectiveBusinessLimit}
               savedState={coFounderState}
               onUpdateOnboarding={setOnboarding}
               onSelectCategory={handleSelectCategory}
-              onStartPractice100={() => {
-                session.setPracticeMode(true);
-                setLastAmount("100");
-                task.startDraft({
-                  kind: "expense",
-                  item: "",
-                  amountInr: "100",
-                  note: "",
-                });
-                setMoneyModalOpen(true);
-              }}
+              onStartPractice100={startPracticeExpense}
               onOpenMoneySafety={() => {
                 task.startDraft({
                   kind: "expense",
@@ -636,6 +614,13 @@ function AppShell({
               onToggleHideAmounts={session.toggleHideAmounts}
               onToggleLock={() => session.lockNow()}
               onLogoutPurged={async () => {
+                if (!session.practiceMode && session.founderId &&
+                    await getPendingOperationCount(session.founderId).catch(() => 0) > 0) {
+                  if (!alive.current) return;
+                  const warning = language === "te" ? "ఈ ఫోన్‌లో ఇంకా పంపని నమోదులు ఉన్నాయి. బయటకు వెళ్తే అవి తొలగిపోతాయి. ముందుగా సింక్ చేయడానికి రద్దు నొక్కండి. అయినా బయటకు వెళ్తారా?" : language === "hi" ? "इस फ़ोन पर कुछ एंट्री अभी भेजी नहीं गई हैं। बाहर निकलने पर वे मिट जाएँगी। पहले सिंक करने के लिए रद्द करें। फिर भी बाहर निकलें?" : "Some entries on this phone have not synced. Signing out will erase them. Cancel to sync first. Sign out anyway?";
+                  if (!window.confirm(warning)) return;
+                }
+                if (!alive.current) return;
                 await session.logoutAndPurge();
                 setPendingSyncCount(0);
                 task.resetHome();
@@ -677,21 +662,12 @@ function AppShell({
                   onboarding={onboarding}
                   onUpdateOnboarding={setOnboarding}
                   onSelectCategory={handleSelectCategory}
-                  onStartPractice100={() => {
-                    session.setPracticeMode(true);
-                    setLastAmount("100");
-                    task.startDraft({
-                      kind: "expense",
-                      item: "",
-                      amountInr: "100",
-                      note: "",
-                    });
-                    setMoneyModalOpen(true);
-                  }}
+                  onStartPractice100={startPracticeExpense}
                   onCaptionUpdate={(cap) => task.setCaption(cap)}
                 />
               )}
-              {activeView === "f02" && (
+              {activeView === "f02" && session.hideAmounts && <p className="daybook-private-note">{t.home.summaryVoiceMasked}</p>}
+              {activeView === "f02" && !session.hideAmounts && (
                 <F02StartShell
                   t={t}
                   language={language}
@@ -796,7 +772,7 @@ function AppShell({
       <nav
         aria-label={t.a11y.mainNav}
         data-testid="bottom-nav"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-borderStrong bg-surfaceRaised px-2 pb-2 pt-1.5 lg:hidden"
+        className="daybook-dock fixed bottom-0 left-0 right-0 z-30 border-t border-borderStrong bg-surfaceRaised px-2 pb-2 pt-1.5 lg:hidden"
       >
         <div className="mx-auto grid max-w-[520px] grid-cols-3 items-stretch gap-1.5">
           <button
@@ -872,6 +848,8 @@ function AppShell({
         onOpenChange={(open) => { if (!open && voice.state.open) voice.closeDock(); setMoneyModalOpen(open); }}
         initialAmount={lastAmount}
         voiceDockOpen={voice.state.open}
+        onOpenVoice={!session.hideAmounts && !task.state.receipt ? voice.openDock : undefined}
+        voiceConsentAllowed={(!authenticated || session.consents.some((c) => c.purpose === "voice_transcription" && c.status === "granted")) && !session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
         t={t}
         onOpenAuth={() => task.navigate("auth")}
         onConfirm={(val) => {
@@ -882,19 +860,36 @@ function AppShell({
   );
 }
 
-function AppWithVoice({
-  initialPath,
-  onboarding,
-  setOnboarding,
-}: {
+type Hydrated = { owner: string; generation: number; data: FounderOnboardingState };
+
+function AppWithVoice({ initialPath, hydrated, practiceRequest }: {
   initialPath?: string;
-  onboarding: FounderOnboardingState;
-  setOnboarding: React.Dispatch<React.SetStateAction<FounderOnboardingState>>;
+  hydrated: FounderOnboardingState | null;
+  practiceRequest: React.MutableRefObject<string | null>;
 }) {
+  const [onboarding, setOnboarding] = useState<FounderOnboardingState>(() => hydrated ?? DEFAULT_ONBOARDING);
+  useEffect(() => { if (hydrated) setOnboarding(hydrated); }, [hydrated]);
   const session = useSession();
   const task = useTask();
   const [moneyModalOpen, setMoneyModalOpen] = useState(false);
-  const [lastAmount, setLastAmount] = useState("1500");
+  const [lastAmount, setLastAmount] = useState("");
+  const practiceOwner = JSON.stringify([session.generation, session.founderId]);
+  const openPracticeDraft = useCallback(() => {
+    setLastAmount("100");
+    task.startDraft({ kind: "expense", item: "", amountInr: "100", note: "" });
+    setMoneyModalOpen(true);
+  }, [task.startDraft]);
+  const startPracticeExpense = () => {
+    if (session.practiceMode) { openPracticeDraft(); return; }
+    practiceRequest.current = practiceOwner;
+    session.setPracticeMode(true);
+  };
+  useEffect(() => {
+    if (session.phase !== "locked" && session.practiceMode && practiceRequest.current === practiceOwner) {
+      practiceRequest.current = null;
+      openPracticeDraft();
+    }
+  }, [session.phase, session.practiceMode, practiceOwner, practiceRequest, openPracticeDraft]);
 
   const activePack =
     session.domainPacks.find((p) => p.business_category === onboarding.businessCategory) ??
@@ -905,17 +900,8 @@ function AppWithVoice({
     <VoiceProvider
       activeBusinessCategory={activePack.business_category}
       onOpenEntryModal={() => setMoneyModalOpen(true)}
-      onStartPractice={() => {
-        session.setPracticeMode(true);
-        setLastAmount("100");
-        task.startDraft({
-          kind: "expense",
-          item: "",
-          amountInr: "100",
-          note: "",
-        });
-        setMoneyModalOpen(true);
-      }}
+      onStartPractice={startPracticeExpense}
+      entrySheetOpen={moneyModalOpen}
     >
       <AppShell
         initialPath={initialPath}
@@ -926,13 +912,50 @@ function AppWithVoice({
         lastAmount={lastAmount}
         setLastAmount={setLastAmount}
         activePack={activePack}
+        startPracticeExpense={startPracticeExpense}
       />
     </VoiceProvider>
   );
 }
 
+function OwnerBoundary({ initialPath, hydrated, clearHydrated }: { initialPath?: string; hydrated: Hydrated | null; clearHydrated: () => void }) {
+  const session = useSession();
+  const practiceRequest = useRef<string | null>(null);
+  const locked = session.phase === "locked";
+  useLayoutEffect(() => {
+    if (locked) practiceRequest.current = null;
+    if (hydrated && (locked || hydrated.owner !== session.founderId || hydrated.generation !== session.generation)) clearHydrated();
+  }, [locked, hydrated, session.founderId, session.generation, clearHydrated]);
+  // No task, recorder, diagnostics, private cached plan or draft hydration before unlock.
+  if (locked) return <PinLockGate
+    t={getTranslations(session.effectiveLanguage)} language={session.effectiveLanguage}
+    authToken={session.authToken} hasPin={session.hasPin}
+    onUnlock={session.unlockSession} onLogoutPurged={session.logoutAndPurge} />;
+  // A stored bearer is not an identified owner. Do not load guest records into an authenticated session.
+  if (session.authToken && !session.founderId) {
+    const lang = session.effectiveLanguage;
+    const copy = lang === "te" ? ["మీ ఖాతాను తనిఖీ చేస్తున్నాం.", "ఖాతాను తెరవలేకపోయాం. ఇంటర్నెట్ చూసి మళ్లీ ప్రయత్నించండి.", "మళ్లీ ప్రయత్నించండి", "బయటకు వెళ్లండి"] : lang === "hi" ? ["आपका खाता जाँच रहे हैं।", "खाता नहीं खुला। इंटरनेट जाँचकर फिर कोशिश करें।", "फिर कोशिश करें", "बाहर निकलें"] : ["Checking your account.", "Your account could not be opened. Check your connection and try again.", "Try again", "Sign out"];
+    return <main className="mx-auto max-w-md space-y-4 px-4 py-10" lang={lang}>
+      <p role="status">{session.hydrating ? copy[0] : copy[1]}</p>
+      {!session.hydrating && <button className="min-h-[48px] min-w-[48px] rounded-xl border px-4" onClick={() => void session.refreshAccount()}>{copy[2]}</button>}
+      <button className="min-h-[48px] min-w-[48px] rounded-xl px-4" onClick={() => void session.logoutAndPurge()}>{copy[3]}</button>
+    </main>;
+  }
+  const scope = JSON.stringify([session.founderId, session.generation, session.practiceMode]);
+  const profile = !locked && !session.practiceMode && hydrated?.owner === session.founderId &&
+    hydrated?.generation === session.generation ? hydrated.data : null;
+  return (
+    <TaskProvider key={scope}>
+      <VoiceFieldProvider>
+        <AppWithVoice initialPath={initialPath} hydrated={profile} practiceRequest={practiceRequest} />
+      </VoiceFieldProvider>
+    </TaskProvider>
+  );
+}
+
 export function App({ initialSliceFlags, initialPath, initialLanguage }: AppProps = {}) {
-  const [onboarding, setOnboarding] = useState<FounderOnboardingState>(DEFAULT_ONBOARDING);
+  const [hydrated, setHydrated] = useState<Hydrated | null>(null);
+  const clearHydrated = useCallback(() => setHydrated(null), []);
 
   const handleProfileHydrated = useCallback(
     (profile: {
@@ -945,9 +968,9 @@ export function App({ initialSliceFlags, initialPath, initialLanguage }: AppProp
       equipment: string[];
       confirmed: boolean;
       firewall: CapitalFirewallStatusResponse | null;
-    }) => {
-      setOnboarding((prev) => ({
-        ...prev,
+    }, owner: string, generation: number) => {
+      setHydrated({ owner, generation, data: {
+        ...DEFAULT_ONBOARDING,
         businessCategory: profile.businessCategory,
         entryMode: profile.entryMode,
         unitLabel: profile.unitLabel,
@@ -958,14 +981,14 @@ export function App({ initialSliceFlags, initialPath, initialLanguage }: AppProp
         confirmed: profile.confirmed,
         totalSavingsInr: profile.firewall
           ? Number(profile.firewall.total_savings_inr)
-          : prev.totalSavingsInr,
+          : 0,
         householdReserveInr: profile.firewall
           ? Number(profile.firewall.household_reserve_inr)
-          : prev.householdReserveInr,
+          : 0,
         businessLimitInr: profile.firewall
           ? Number(profile.firewall.business_limit_inr)
-          : prev.businessLimitInr,
-      }));
+          : 0,
+      } });
     },
     [],
   );
@@ -976,16 +999,7 @@ export function App({ initialSliceFlags, initialPath, initialLanguage }: AppProp
       initialSliceFlags={initialSliceFlags}
       onProfileHydrated={handleProfileHydrated}
     >
-      <TaskProvider>
-        <VoiceFieldProvider>
-          <AppWithVoice
-            initialPath={initialPath}
-            onboarding={onboarding}
-            setOnboarding={setOnboarding}
-          />
-        </VoiceFieldProvider>
-      </TaskProvider>
+      <OwnerBoundary initialPath={initialPath} hydrated={hydrated} clearHydrated={clearHydrated} />
     </SessionProvider>
   );
 }
-

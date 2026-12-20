@@ -5,6 +5,7 @@ import {
   useEffect,
   useReducer,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 
@@ -87,15 +88,20 @@ function writeViewToHash(view: AppViewId) {
 }
 
 export function TaskProvider({ children }: { children: ReactNode }) {
-  const { language, phase, founderId, practiceMode } = useSession();
+  const { language, phase, founderId, practiceMode, generation } = useSession();
   const [state, dispatch] = useReducer(taskReducer, INITIAL_TASK_STATE, (init) => ({
     ...init,
     view: readInitialViewFromHash(),
   }));
   const confirmHandlerRef = useRef<(() => Promise<void>) | null>(null);
-  const restoredForOwnerRef = useRef<string | null>(null);
-
   const ownerKey = founderId ?? "guest";
+  const draftScope = phase === "locked" || practiceMode ? null : ownerKey + ":" + generation;
+  const liveScope = useRef(draftScope);
+  liveScope.current = draftScope;
+  const liveDraft = useRef(state.draft);
+  liveDraft.current = state.draft;
+  const storedDraft = useRef<{ scope: string; seen: boolean } | null>(null);
+  const [hydratedScope, setHydratedScope] = useState<string | null>(null);
 
   // Sync active view to URL hash so accidental reloads or phone calls preserve route
   useEffect(() => {
@@ -124,13 +130,13 @@ export function TaskProvider({ children }: { children: ReactNode }) {
 
   // Restore any unsaved draft from IndexedDB once unlocked
   useEffect(() => {
-    if (phase === "locked" || practiceMode) return;
-    if (restoredForOwnerRef.current === ownerKey) return;
-    restoredForOwnerRef.current = ownerKey;
+    if (!draftScope) return;
     let active = true;
     void listLocalDrafts(ownerKey)
       .then((rows) => {
-        if (!active) return;
+        if (!active || liveScope.current !== draftScope) return;
+        setHydratedScope(draftScope);
+        if (liveDraft.current) return; // An edit while loading is newer than the disk copy.
         const hit = rows.find((r) => r.draft_id === `${ownerKey}:${ACTIVE_DRAFT_KEY}`);
         if (!hit || !hit.payload) return;
         const p = hit.payload;
@@ -165,18 +171,26 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [ownerKey, phase, practiceMode]);
+  }, [ownerKey, draftScope]);
 
   // Auto-save unsaved non-practice entry draft to IndexedDB (500ms debounce)
   useEffect(() => {
-    if (phase === "locked" || practiceMode) return;
+    if (!draftScope || hydratedScope !== draftScope) return;
     const draft = state.draft;
+    const current = () => liveScope.current === draftScope && liveDraft.current === draft;
     const key = `${ownerKey}:${ACTIVE_DRAFT_KEY}`;
 
     if (!draft || draft.status === "committed") {
-      void deleteLocalDraft(key).catch(() => {});
+      // Ignore the initial null before hydration and null on a different scope.
+      // A draft explicitly cleared inside the active scope still removes its backup.
+      const prior = storedDraft.current;
+      if (prior?.scope === draftScope && prior.seen) {
+        storedDraft.current = { scope: draftScope, seen: false };
+        void deleteLocalDraft(key, ownerKey, current).catch(() => {});
+      }
       return;
     }
+    storedDraft.current = { scope: draftScope, seen: true };
 
     const timer = setTimeout(() => {
       void saveLocalDraft({
@@ -194,11 +208,11 @@ export function TaskProvider({ children }: { children: ReactNode }) {
           fieldRevisions: draft.fieldRevisions,
         },
         updated_at: new Date().toISOString(),
-      }).catch(() => {});
+      }, current).catch(() => {});
     }, 500);
 
     return () => clearTimeout(timer);
-  }, [ownerKey, phase, practiceMode, state.draft]);
+  }, [ownerKey, draftScope, hydratedScope, state.draft]);
 
   const navigate = useCallback((view: AppViewId) => dispatch({ type: "NAVIGATE", view }), []);
   const goBack = useCallback(() => dispatch({ type: "GO_BACK" }), []);

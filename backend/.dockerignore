@@ -6,3 +6,9 @@ __pycache__
 .mypy_cache
 htmlcov
 .coverage
+
+# Exclude local configuration from container build contexts.
+.env
+.env.*
+**/.env
+**/.env.*

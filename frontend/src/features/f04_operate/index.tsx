@@ -4,7 +4,6 @@ import {
   Mic,
   ShoppingBasket,
   Store,
-  Upload,
   Wallet,
   WifiOff,
   XCircle,
@@ -32,7 +31,6 @@ import {
   flushPendingOperations,
   getPendingOperationCount,
 } from "../../offline/syncWorker";
-import { useVoice } from "../../voice/VoiceProvider";
 import { parseSpokenAmount } from "../../voice/amounts";
 import { validateServerDraftAgainstUtterance } from "../../voice/interpret";
 import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
@@ -110,7 +108,6 @@ export function F04OperateShell({
 }: F04OperateProps) {
   const session = useSession();
   const task = useTask();
-  const voice = useVoice();
   const isFood = domainPack.business_category === "food";
   const unitLabel = domainPack.unit_labels[language] ?? domainPack.unit_label;
 
@@ -482,11 +479,6 @@ export function F04OperateShell({
     ]);
   }
 
-  async function handleAudioFileChange(file: File | Blob | undefined) {
-    if (!file) return;
-    await voice.uploadAudioClip(file);
-  }
-
   async function handleSaveOfflineDraft() {
     const activeDraft = task.state.draft;
     const rawAmount = activeDraft?.amountInr || parseSpokenAmount(voiceInput, language) || "";
@@ -774,23 +766,13 @@ export function F04OperateShell({
           <button
             type="button"
             data-testid="f04-mic-record-btn"
-            onClick={() => voice.openDock()}
+            onClick={() => onOpenEntryModal?.()}
             className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-voiceAccent px-3.5 py-2.5 text-sm font-bold text-voiceAccentInk hover:bg-voiceAccentHover"
           >
             <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.flows.f04.recordMicBtn}</span>
+            <span>{t.flows.f04.recordMicBtn} / {t.voice.uploadClipBtn}</span>
           </button>
-          <label className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink">
-            <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.flows.f04.uploadAudioBtn}</span>
-            <input
-              type="file"
-              accept="audio/*,.txt"
-              data-testid="compiler-audio-upload"
-              className="hidden"
-              onChange={(e) => void handleAudioFileChange(e.target.files?.[0])}
-            />
-          </label>
+
         </div>
 
         <label className="block space-y-1 text-sm font-bold text-ink">

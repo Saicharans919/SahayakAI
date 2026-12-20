@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { EMPTY_COFOUNDER_STATE, saveCoFounderState } from "../app/coFounderStore";
 import { App } from "../App";
-import { enqueueOfflineOperation, getPendingOperationCount } from "../offline/syncWorker";
+import { listLocalDrafts, saveLocalDraft } from "../offline/db";
 
 describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M2/M3)", () => {
   it("shows LanguageStart on fresh visit without saving an implicit Telugu preference", () => {
@@ -25,14 +26,17 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
   });
 
   it("masks UI amounts AND accessible aria-labels when Hide Money is toggled", () => {
+    // Seed an actually approved synthetic plan, never rely on a default budget.
+    saveCoFounderState({...EMPTY_COFOUNDER_STATE, approvedPlan: {"businessCategory":"food","offeringName":"QA tiffin plan","unitLabel":"meal","startupCostInr":2000,"totalSavingsInr":10500,"householdReserveInr":6500,"businessLimitInr":4000,"expectedDailyProfitMinInr":15,"expectedDailyProfitMaxInr":25,"firstThreeSteps":[],"schemes":[],"approvedAt":"2026-12-01T00:00:00Z"}});
     render(<App initialLanguage="en" />);
     fireEvent.click(screen.getByTestId("nav-business"));
     const budgetEl = screen.getByTestId("home-business-budget");
     expect(budgetEl).toHaveTextContent("₹4,000");
 
     fireEvent.click(screen.getByTestId("header-privacy-toggle"));
-    expect(budgetEl).toHaveTextContent("₹ ••••");
-    expect(screen.getByTestId("home-savings-shield")).toHaveTextContent("₹ ••••");
+    expect(budgetEl).toHaveTextContent("••••");
+    expect(budgetEl).not.toHaveAccessibleName(/4,000/);
+    expect(screen.getByTestId("home-savings-shield")).toHaveTextContent("••••");
   });
 
   it("locks screen from Settings, hides header/nav/workspace, and unlocks cleanly", () => {
@@ -49,22 +53,25 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
 
   it("purges localStorage and IndexedDB on Clear & Exit inside Settings", async () => {
     window.localStorage.setItem("sahayak_lang", "te");
-    await enqueueOfflineOperation({
-      action_type: "expense",
-      expected_record_version: 1,
-      preview_hash: "a".repeat(64),
-      payload: { amount_inr: "120.00" },
+    const privateDraft = (owner: string) => ({
+      draft_id: owner + ":entry", owner_id: owner, revision: 1, flow: "entries",
+      updated_at: "2026-12-01T00:00:00Z",
+      payload: { draftId: "draft_fixture", kind: "expense", item: "rice", amountInr: "120.00", note: "" },
     });
-    expect(await getPendingOperationCount()).toBeGreaterThanOrEqual(1);
+    await saveLocalDraft(privateDraft("guest"));
+    await saveLocalDraft(privateDraft("other-founder"));
+    expect(await listLocalDrafts("guest")).toHaveLength(1);
+    expect(await listLocalDrafts("other-founder")).toHaveLength(1);
 
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("header-settings-btn"));
     fireEvent.click(screen.getByTestId("privacy-logout-purge"));
 
     await waitFor(async () => {
-      expect(await getPendingOperationCount()).toBe(0);
+      expect(await listLocalDrafts("guest")).toHaveLength(0);
     });
-    expect(window.localStorage.length).toBe(0);
+    expect(await listLocalDrafts("other-founder")).toHaveLength(1);
+    expect(window.localStorage.getItem("sahayak_lang")).toBeNull();
     expect(screen.getByTestId("privacy-lock-banner")).toBeInTheDocument();
   });
 });

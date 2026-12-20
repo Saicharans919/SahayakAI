@@ -3,6 +3,7 @@
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.services.gateways.bhashini_pipeline import from_configured_environment
 from app.services.gateways.interfaces import (
     EmbeddingAdapter,
     ModelGateway,
@@ -42,6 +43,10 @@ def get_speech_adapter(
     cfg = settings or get_settings()
     target = model_override or cfg.resolved_asr_model
     provider, model_name = _extract_provider(target)
+    if provider in ("bhashini", "indic_conformer"):
+        pipeline = from_configured_environment(cfg, http_client)
+        if pipeline is not None:
+            return pipeline
     if provider == "mock" and target == "mock":
         return MockSpeechAdapter()
     if provider == "mock":
@@ -60,6 +65,10 @@ def get_tts_adapter(
     cfg = settings or get_settings()
     target = model_override or cfg.resolved_tts_model
     provider, model_name = _extract_provider(target)
+    if provider in ("bhashini", "indic_conformer"):
+        pipeline = from_configured_environment(cfg, http_client)
+        if pipeline is not None:
+            return pipeline
     if provider == "mock" and target == "mock":
         return MockTTSAdapter()
     if provider == "mock":

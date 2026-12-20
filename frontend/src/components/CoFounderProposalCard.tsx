@@ -22,6 +22,7 @@ import type {
   CoFounderSchemeMatch,
 } from "../api/client";
 import type { Language, TranslationBundle } from "../i18n";
+import { getDaybookCopy } from "../i18n/daybookCopy";
 import { formatInr, humanizeActionType, humanizePolicyOutcome } from "../i18n/humanize";
 
 export interface EditedBusinessApproval {
@@ -55,7 +56,7 @@ interface CoFounderProposalCardProps {
   t: TranslationBundle;
   language: Language;
   hideAmounts: boolean;
-  status: "pending" | "saving" | "approved" | "cancelled";
+  status: "pending" | "saving" | "approved" | "cancelled" | "unknown";
   savedMessage?: string;
   verifiedProfit?: VerifiedProfitView;
   authToken?: string;
@@ -63,6 +64,8 @@ interface CoFounderProposalCardProps {
   onApproveBusiness: (data: EditedBusinessApproval) => Promise<void>;
   onApproveProfit: (data: EditedProfitApproval) => Promise<void>;
   onApproveMoney: (data: EditedMoneyApproval) => Promise<void>;
+  onVerifyMoney?: () => void;
+  onPreviewQuantity?: (n:number)=>void;
   onCancel: () => void;
   onOpenBillScanner: () => void;
   onOpenMyBusiness: () => void;
@@ -106,7 +109,7 @@ function parseApprovalNumber(value: string): number | null {
   return Number.isFinite(n) && n <= Number.MAX_SAFE_INTEGER ? n : null;
 }
 function cleanPdfText(value: string, limit: number): string {
-  return value.replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, " ").replace(/\b\d{4}[ -]?\d{4}[ -]?\d{4}\b/g, " ").trim().slice(0, limit);
+  return value.normalize("NFKC").replace(/(?<![\p{L}\p{N}])[A-Z]{5}\p{Nd}{4}[A-Z](?![\p{L}\p{N}])/giu, " ").replace(/(?<!\p{Nd})\p{Nd}{4}[ -]?\p{Nd}{4}[ -]?\p{Nd}{4}(?!\p{Nd})/gu, " ").trim().slice(0, limit);
 }
 function pdfBody(p: CoFounderDocumentPacketProposal, language: Language, active?: CoFounderActiveBusinessInput): CoFounderDocumentPdfRequest {
   if (active?.title?.trim().toLowerCase() !== p.business_title.trim().toLowerCase()) active = undefined;
@@ -136,6 +139,8 @@ export function CoFounderProposalCard({
   onApproveBusiness,
   onApproveProfit,
   onApproveMoney,
+  onVerifyMoney,
+  onPreviewQuantity,
   onCancel,
   onOpenBillScanner,
   onOpenMyBusiness,
@@ -177,7 +182,7 @@ export function CoFounderProposalCard({
     const controller = new AbortController(); pdfRequest.current = controller;
     let url: string | undefined;
     try {
-      const body = pdfBody(packet, language, requestBusiness);
+      const body = {...pdfBody(packet, language, requestBusiness),hide_amounts:masked.current};
       const blob = await apiClient.coFounderDocumentPdf(body, authToken, controller.signal);
       if (controller.signal.aborted || masked.current) return;
       url = URL.createObjectURL(blob);
@@ -203,7 +208,8 @@ export function CoFounderProposalCard({
   useEffect(() => { if (hideAmounts) setEditOpen(false); }, [hideAmounts]);
 
   const activeOpt = businessOptions[selectedOptIdx] ?? businessOptions[0] ?? null;
-  const firstDraft = moneyDrafts[0] ?? null;
+  // Workspace supplies exactly one wire row per independent approval surface.
+  const firstDraft = moneyDrafts.length === 1 ? moneyDrafts[0] : null;
 
   // Optional edit buffers (only shown when founder taps Edit Details)
   const [editBizName, setEditBizName] = useState(activeOpt?.title ?? "");
@@ -236,7 +242,7 @@ export function CoFounderProposalCard({
     const n = Number(val ?? 0);
     return formatInr(Number.isFinite(n) ? n : 0, {
       hideAmounts,
-      showDecimals: false,
+      showDecimals: true,
     });
   };
 
@@ -306,6 +312,11 @@ export function CoFounderProposalCard({
     }
   }
 
+  // Do not leave arbitrary, amount-bearing free text in the DOM/clipboard or accessibility tree.
+  if(status==="unknown")return <section data-testid="proposal-save-unknown" role="status" className="cf-private-card"><ShieldCheck size={19} aria-hidden="true"/>
+    <p>{getDaybookCopy(language).unknownSave}</p>{onVerifyMoney && !hideAmounts && <button type="button" onClick={onVerifyMoney} className={ACTION_BUTTON}>{getDaybookCopy(language).checkSave}</button>}<button type="button" onClick={onOpenMyBusiness} className={ACTION_BUTTON}>{cf.viewInBusiness}</button></section>;
+  if (hideAmounts && status!=="cancelled") return <section data-testid={`proposal-card-${proposal.intent}`} className="cf-private-card"><ShieldCheck size={19} aria-hidden="true"/>
+    <p>{genericMasked}</p><span data-amount="true">{formatInr(0,{hideAmounts:true})}</span></section>;
   if (status === "cancelled") {
     return (
       <div
@@ -317,6 +328,9 @@ export function CoFounderProposalCard({
     );
   }
 
+  if (proposal.intent==="record_money" && status==="approved") return <section data-testid="proposal-card-record_money" className="cf-private-card">
+    <span data-testid="proposal-saved-badge" role="status">{savedMessage || cf.savedToBusiness}</span>
+    <button type="button" data-testid="proposal-view-business-btn" onClick={onOpenMyBusiness} className={ACTION_BUTTON}>{cf.viewInBusiness}</button></section>;
   const renderSchemeBadge = (s: CoFounderSchemeMatch) => (
     <div
       key={s.rule_code}
@@ -516,6 +530,9 @@ export function CoFounderProposalCard({
               {fmt(verifiedProfit?.dailyProfitInr ?? proposal.profit_plan.actual_profit_inr)}
             </p>
           </div>
+          {onPreviewQuantity && <div className="cf-stepper"><span>{getDaybookCopy(language).priceTest}</span><div>
+            <button type="button" className="cf-icon" disabled={proposal.profit_plan.units_per_day<=1} aria-label={getDaybookCopy(language).quantity+" −"} onClick={()=>onPreviewQuantity(proposal.profit_plan!.units_per_day-1)}>−</button>
+            <strong>{proposal.profit_plan.units_per_day}</strong><button type="button" className="cf-icon" disabled={proposal.profit_plan.units_per_day>=100000} aria-label={getDaybookCopy(language).quantity+" +"} onClick={()=>onPreviewQuantity(proposal.profit_plan!.units_per_day+1)}>+</button></div></div>}
           {showOriginalProfitDetails && <>
           <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
             <p className="text-xs font-semibold text-inkMuted">{cf.cashInHandLabel}</p>
@@ -772,6 +789,7 @@ export function CoFounderProposalCard({
           <button
             type="button"
             data-testid="proposal-cancel-btn"
+            disabled={status === "saving"}
             onClick={onCancel}
             className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-danger"
           >
@@ -804,5 +822,3 @@ export function CoFounderProposalCard({
     </section>
   );
 }
-
-

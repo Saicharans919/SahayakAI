@@ -92,6 +92,7 @@ function base64ToBlob(base64: string, mimeType: string): Blob {
  * - Strict privacy masking: never speaks amounts when hideAmounts or locked is true.
  */
 class AudioController {
+  private playbackGeneration = 0;
   private activeAudio: HTMLAudioElement | null = null;
   private activeObjectUrl: string | null = null;
   private abortController: AbortController | null = null;
@@ -172,6 +173,7 @@ class AudioController {
   }
 
   stop(clearHistory = false): void {
+    this.playbackGeneration++;
     this.abortController?.abort();
     this.abortController = null;
     this.cleanupMedia();
@@ -193,7 +195,8 @@ class AudioController {
       return "";
     }
 
-    // Cancel any overlapping server audio or prior utterance first
+    // Cancel any overlapping server audio or prior utterance first.
+    const generation = ++this.playbackGeneration;
     this.abortController?.abort();
     this.abortController = null;
     this.cleanupMedia();
@@ -232,6 +235,7 @@ class AudioController {
         this.emit();
         options.onStart?.();
         const finish = () => {
+          if (generation !== this.playbackGeneration) return;
           this.isPlaying = false;
           this.emit();
           options.onEnd?.();
@@ -278,12 +282,14 @@ class AudioController {
     }
 
     const controller = new AbortController();
+    const generation = this.playbackGeneration;
+    const forwardAbort = () => controller.abort();
     this.abortController = controller;
     if (externalSignal) {
       if (externalSignal.aborted) {
         controller.abort();
       } else {
-        externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
+        externalSignal.addEventListener("abort", forwardAbort, { once: true });
       }
     }
 
@@ -302,9 +308,9 @@ class AudioController {
       );
 
       if (controller.signal.aborted || options.locked) {
-        this.isPlaying = false;
-        this.emit();
-        options.onEnd?.();
+        if (generation === this.playbackGeneration) {
+          this.isPlaying = false; this.emit(); options.onEnd?.();
+        }
         return { spoke: false, text: "", provider: "aborted" };
       }
 
@@ -330,23 +336,21 @@ class AudioController {
           this.activeAudio = audio;
           audio.playbackRate = options.slowMode ? 0.88 : 1.0;
 
+          let finished = false;
           const finish = () => {
-            if (this.activeObjectUrl === url) {
-              this.cleanupMedia();
-            } else if (typeof URL.revokeObjectURL === "function") {
-              try {
-                URL.revokeObjectURL(url);
-              } catch {
-                // ignore
-              }
-            }
-            if (this.abortController === controller || !this.activeAudio) {
+            if (finished) return;
+            finished = true;
+            controller.signal.removeEventListener("abort", finish);
+            if (this.activeObjectUrl === url) this.cleanupMedia();
+            if (generation === this.playbackGeneration) {
               this.isPlaying = false;
               this.emit();
             }
             resolve();
           };
 
+          controller.signal.addEventListener("abort", finish, { once: true });
+          if (controller.signal.aborted) { finish(); return; }
           audio.addEventListener("ended", finish, { once: true });
           audio.addEventListener("error", finish, { once: true });
           const playPromise = audio.play();
@@ -357,6 +361,9 @@ class AudioController {
           }
         });
 
+        if (controller.signal.aborted || generation !== this.playbackGeneration) {
+          return { spoke: false, text: "", provider: "aborted" };
+        }
         options.onEnd?.();
         return { spoke: true, text, provider: res.provider };
       }
@@ -373,11 +380,12 @@ class AudioController {
         }
         return { spoke: Boolean(spoken), text, provider: "web-speech-fallback" };
       }
-      this.isPlaying = false;
-      this.emit();
-      options.onEnd?.();
+      if (generation === this.playbackGeneration) {
+        this.isPlaying = false; this.emit(); options.onEnd?.();
+      }
       return { spoke: false, text: "", provider: "aborted" };
     } finally {
+      externalSignal?.removeEventListener("abort", forwardAbort);
       if (this.abortController === controller) {
         this.abortController = null;
       }

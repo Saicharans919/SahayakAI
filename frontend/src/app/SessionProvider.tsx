@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import {
   createContext,
   useCallback,
@@ -22,7 +23,10 @@ import type { SessionPhase } from "../api/requestPolicy";
 import { toBcp47Language, toShortLanguage, type Language } from "../i18n";
 import { DEFAULT_SLICE_FLAGS, FALLBACK_DOMAIN_PACKS } from "../i18n/domainPacksFallback";
 import { ensureLanguageFontLoaded } from "../i18n/fontLoader";
-import { purgeAllSensitiveCaches, SAHAYAK_LOGOUT_SIGNAL_KEY } from "../offline/cachePurge";
+import { SAHAYAK_LOGOUT_SIGNAL_KEY } from "../offline/cachePurge";
+import { emitSyncUpdated, getOfflineDb } from "../offline/db";
+import { setOfflineSyncOwner } from "../offline/syncWorker";
+import { COFOUNDER_STORAGE_KEY } from "./coFounderStore";
 import { audioController } from "../voice/audioController";
 import { useInactivityLock } from "./useInactivityLock";
 
@@ -99,9 +103,46 @@ function readStoredToken(): string | null {
   }
 }
 
+function ownerPrivacyKey(key: string, owner: string): string {
+  return key + ":" + encodeURIComponent(owner);
+}
+
+let privacySequence = 0;
+const nextPrivacySignal = () => `${Date.now()}:${++privacySequence}`;
+
+function storeTabLock() {
+  try { window.sessionStorage.setItem(LOCKED_STORAGE_KEY, "1"); } catch { /* best effort */ }
+}
+
+function clearTabLock() {
+  try { window.sessionStorage.removeItem(LOCKED_STORAGE_KEY); } catch { /* best effort */ }
+}
+
+function ownerLocked(owner: string): boolean {
+  try { return Boolean(window.localStorage.getItem(ownerPrivacyKey(LOCKED_STORAGE_KEY, owner))); }
+  catch { return false; }
+}
+
+async function purgeOwnerRecords(owner: string): Promise<void> {
+  const db = await getOfflineDb();
+  const names = ["pending_operations", "drafts", "receipts"] as const;
+  const tx = db.transaction(names, "readwrite");
+  for (const name of names) {
+    const index = tx.objectStore(name).index("by-owner");
+    let cursor = await index.openCursor(IDBKeyRange.only(owner));
+    while (cursor) {
+      await cursor.delete();
+      cursor = await cursor.continue();
+    }
+  }
+  await tx.done;
+  emitSyncUpdated();
+}
+
 function readStoredLocked(): boolean {
   try {
-    return window.localStorage.getItem(LOCKED_STORAGE_KEY) === "1";
+    return window.sessionStorage.getItem(LOCKED_STORAGE_KEY) === "1" ||
+      window.localStorage.getItem(LOCKED_STORAGE_KEY) === "1";
   } catch {
     return false;
   }
@@ -158,7 +199,7 @@ interface SessionProviderProps {
     equipment: string[];
     confirmed: boolean;
     firewall: CapitalFirewallStatusResponse | null;
-  }) => void;
+  }, ownerId: string, sessionGeneration: number) => void;
 }
 
 export function SessionProvider({
@@ -188,7 +229,10 @@ export function SessionProvider({
   const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme);
   const [silentMode, setSilentMode] = useState(false);
   const [slowVoice, setSlowVoiceState] = useState<boolean>(readStoredSlowVoice);
-  const [practiceMode, setPracticeMode] = useState(false);
+  const [practiceMode, setPracticeModeState] = useState(false);
+  const deferredPrivacy = useRef<"lock" | "logout" | null>(null);
+  const unlockGeneration = useRef<number | null>(null);
+  const signingOut = useRef(false);
   const [hideAmounts, setHideAmounts] = useState(false);
 
   const [bootstrap, setBootstrap] = useState<BootstrapConfigResponse | null>(null);
@@ -244,6 +288,38 @@ export function SessionProvider({
     setGeneration(generationRef.current);
     return generationRef.current;
   }, []);
+
+  const enterLock = useCallback(() => {
+    storeTabLock();
+    unlockGeneration.current = null;
+    audioController.stop(true);
+    setOfflineSyncOwner(null);
+    bumpGeneration();
+    setHydrating(false);
+    setPhase("locked");
+  }, [bumpGeneration]);
+
+  const deactivateSession = useCallback(() => {
+    enterLock();
+    setAuthToken(null);
+    setFounderId(null);
+    setFounderName("");
+    setHasPinState(false);
+    setCapitalFirewall(null);
+    setConsents([]);
+    setPracticeModeState(false);
+    deferredPrivacy.current = null;
+  }, [enterLock]);
+
+  const setPracticeMode = useCallback((next: boolean) => {
+    if (!next && deferredPrivacy.current) {
+      const deferred = deferredPrivacy.current;
+      deferredPrivacy.current = null;
+      if (deferred === "logout") { deactivateSession(); return; }
+      enterLock();
+    }
+    setPracticeModeState(next);
+  }, [deactivateSession, enterLock]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -314,13 +390,34 @@ export function SessionProvider({
     async (token: string, reqGen: number) => {
       setHydrating(true);
       try {
-        const [me, profile, fw, consentList] = await Promise.all([
-          apiClient.getMe(token),
+        const me = await apiClient.getMe(token);
+        if (reqGen !== generationRef.current) return;
+
+        // A new tab verifies its owner before loading private profile, amounts or consents.
+        if (ownerLocked(me.id)) {
+          if (unlockGeneration.current !== reqGen) {
+            setFounderId(me.id);
+            setHasPin(me.has_pin);
+            enterLock();
+            return;
+          }
+          try { window.localStorage.removeItem(ownerPrivacyKey(LOCKED_STORAGE_KEY, me.id)); } catch { /* best effort */ }
+        }
+        unlockGeneration.current = null;
+        const [profile, fw, consentList] = await Promise.all([
           apiClient.getBusinessProfile(token),
           apiClient.getCapitalFirewall(token).catch(() => null),
           apiClient.listConsents(token).catch(() => null),
         ]);
         if (reqGen !== generationRef.current) return;
+        // The owner was not yet published while this request was in flight.
+        // Honor a sibling lock that arrived during profile hydration as well.
+        if (ownerLocked(me.id)) {
+          setFounderId(me.id);
+          setHasPin(me.has_pin);
+          enterLock();
+          return;
+        }
 
         setFounderId(me.id);
         setFounderName(me.display_name);
@@ -371,7 +468,7 @@ export function SessionProvider({
           equipment: profile.equipment ?? [],
           confirmed: profile.status === "confirmed",
           firewall: fw,
-        });
+        }, me.id, reqGen);
       } catch (err) {
         if (
           err instanceof ApiError &&
@@ -387,8 +484,8 @@ export function SessionProvider({
           setCapitalFirewall(null);
           setPhase("guest");
           try {
-            window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-            window.localStorage.removeItem(LOCKED_STORAGE_KEY);
+            if (readStoredToken() === token) window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+            clearTabLock();
           } catch {
             // Ignore storage errors
           }
@@ -399,7 +496,7 @@ export function SessionProvider({
         }
       }
     },
-    [bumpGeneration, setHasPin],
+    [bumpGeneration, enterLock, setHasPin],
   );
 
   // Hydrate ONLY when unlocked and authenticated (never leak/fetch data while PIN-locked!)
@@ -446,23 +543,22 @@ export function SessionProvider({
   }, []);
 
   const lockNow = useCallback(() => {
-    audioController.stop(true);
+    enterLock();
+    if (!founderId || practiceMode) return;
     try {
-      window.localStorage.setItem(LOCKED_STORAGE_KEY, "1");
-    } catch {
-      // Ignore storage errors
-    }
-    setPhase("locked");
-  }, []);
+      window.localStorage.setItem(ownerPrivacyKey(LOCKED_STORAGE_KEY, founderId), nextPrivacySignal());
+    } catch { /* Keep this tab locked even when storage is unavailable. */ }
+  }, [enterLock, founderId, practiceMode]);
 
   const unlockSession = useCallback(() => {
+    clearTabLock();
+    unlockGeneration.current = generationRef.current;
     try {
-      window.localStorage.removeItem(LOCKED_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+      window.localStorage.removeItem(LOCKED_STORAGE_KEY); // legacy local boolean
+      if (founderId && !practiceMode) window.localStorage.removeItem(ownerPrivacyKey(LOCKED_STORAGE_KEY, founderId));
+    } catch { /* best effort */ }
     setPhase(authToken ? "authenticated" : "guest");
-  }, [authToken]);
+  }, [authToken, founderId, practiceMode]);
 
   useInactivityLock({
     enabled: phase === "authenticated" && Boolean(authToken),
@@ -472,12 +568,16 @@ export function SessionProvider({
 
   const setSessionFromAuth = useCallback(
     (res: AuthTokenResponse) => {
-      bumpGeneration();
+      signingOut.current = false;
+      deferredPrivacy.current = null;
+      clearTabLock();
+      const sessionGeneration = bumpGeneration();
+      unlockGeneration.current = sessionGeneration;
       setAuthToken(res.access_token);
       setFounderId(res.founder_id);
       setFounderName(res.display_name);
       setCapitalFirewall(null);
-      setPracticeMode(false);
+      setPracticeModeState(false);
       setPhase("authenticated");
       try {
         window.localStorage.removeItem(LOCKED_STORAGE_KEY);
@@ -512,12 +612,16 @@ export function SessionProvider({
 
   const setSessionFromQaReset = useCallback(
     (res: QaPersonaResetResponse) => {
-      bumpGeneration();
+      signingOut.current = false;
+      deferredPrivacy.current = null;
+      clearTabLock();
+      const sessionGeneration = bumpGeneration();
+      unlockGeneration.current = sessionGeneration;
       setAuthToken(res.access_token);
       setFounderId(res.founder_id);
       setFounderName(res.display_name);
       setCapitalFirewall(null);
-      setPracticeMode(false);
+      setPracticeModeState(false);
       setPhase("authenticated");
       try {
         window.localStorage.removeItem(LOCKED_STORAGE_KEY);
@@ -543,41 +647,62 @@ export function SessionProvider({
   );
 
   const logoutAndPurge = useCallback(async () => {
-    audioController.stop(true);
+    if (signingOut.current) return;
+    signingOut.current = true;
     const tokenToLogout = authToken;
-    bumpGeneration();
-    if (tokenToLogout) {
-      await apiClient.logout(tokenToLogout).catch(() => {});
-    }
-    await purgeAllSensitiveCaches();
-    setAuthToken(null);
-    setFounderId(null);
-    setFounderName("");
-    setHasPinState(false);
-    setCapitalFirewall(null);
-    setConsents([]);
-    setPracticeMode(false);
-    setPhase("locked");
-  }, [authToken, bumpGeneration]);
+    const owner = founderId || (!authToken ? "guest" : null);
+
+    // Tear down UI, capture, requests and queue leases before any network or DB await.
+    flushSync(deactivateSession);
+    try {
+      const persistedToken = readStoredToken();
+      if (founderId) {
+        const signalKey = ownerPrivacyKey(SAHAYAK_LOGOUT_SIGNAL_KEY, founderId);
+        window.localStorage.setItem(signalKey, nextPrivacySignal());
+        window.localStorage.removeItem(signalKey);
+        window.localStorage.removeItem(ownerPrivacyKey(LOCKED_STORAGE_KEY, founderId));
+      }
+      if (persistedToken === tokenToLogout) {
+        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+        window.localStorage.removeItem(HAS_PIN_STORAGE_KEY);
+        window.localStorage.removeItem(LOCKED_STORAGE_KEY);
+        if (!tokenToLogout) {
+          for (const key of [LANG_STORAGE_KEY, THEME_STORAGE_KEY, SLOW_VOICE_STORAGE_KEY]) {
+            window.localStorage.removeItem(key);
+          }
+        }
+      }
+      if (owner) {
+        const key = owner === "guest" ? COFOUNDER_STORAGE_KEY : ownerPrivacyKey(COFOUNDER_STORAGE_KEY, owner);
+        window.localStorage.removeItem(key);
+        window.localStorage.removeItem(ownerPrivacyKey(COFOUNDER_STORAGE_KEY, `@practice:${owner}`));
+      }
+    } catch { /* In-memory logout succeeds even if storage is unavailable. */ }
+
+    const jobs: Promise<unknown>[] = [owner ? purgeOwnerRecords(owner) : Promise.resolve()];
+    if (tokenToLogout) jobs.push(apiClient.logout(tokenToLogout));
+    await Promise.allSettled(jobs);
+    signingOut.current = false;
+  }, [authToken, founderId, deactivateSession]);
 
   useEffect(() => {
     const onStorage = (ev: StorageEvent) => {
-      if (ev.key === SAHAYAK_LOGOUT_SIGNAL_KEY && ev.newValue) {
-        audioController.stop(true);
-        bumpGeneration();
-        setAuthToken(null);
-        setFounderId(null);
-        setFounderName("");
-        setHasPinState(false);
-        setCapitalFirewall(null);
-        setConsents([]);
-        setPracticeMode(false);
-        setPhase("locked");
+      // Removals never unlock a sibling tab. A credential-removal notification
+      // also catches a same-session tab still resolving its founder ID on startup.
+      const ownerLogout = founderId && ev.key === ownerPrivacyKey(SAHAYAK_LOGOUT_SIGNAL_KEY, founderId) && ev.newValue;
+      const sameCredentialRemoved = authToken && ev.key === TOKEN_STORAGE_KEY && ev.newValue === null && ev.oldValue === authToken;
+      const ownerLock = founderId && ev.key === ownerPrivacyKey(LOCKED_STORAGE_KEY, founderId) && ev.newValue;
+      if (ownerLogout || sameCredentialRemoved) {
+        if (practiceMode) deferredPrivacy.current = "logout";
+        else flushSync(deactivateSession);
+      } else if (ownerLock) {
+        if (practiceMode) { if (!deferredPrivacy.current) deferredPrivacy.current = "lock"; }
+        else flushSync(enterLock);
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [bumpGeneration]);
+  }, [founderId, authToken, practiceMode, enterLock, deactivateSession]);
 
   const refreshAccount = useCallback(async () => {
     if (!authToken || phase === "locked") return;
@@ -614,7 +739,7 @@ export function SessionProvider({
         setSlowVoice,
         toggleSlowVoice,
         setPracticeMode,
-        togglePracticeMode: () => setPracticeMode((prev) => !prev),
+        togglePracticeMode: () => setPracticeMode(!practiceMode),
         setHideAmounts,
         toggleHideAmounts: () => setHideAmounts((prev) => !prev),
         lockNow,

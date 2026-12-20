@@ -191,6 +191,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/rehearse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Practice a counter conversation locally without contacting an office */
+        post: operations["handle_cofounder_rehearsal_v1_cofounder_rehearse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stream verified, read-only Co-Founder proposals */
+        post: operations["handle_cofounder_stream_v1_cofounder_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/turn": {
         parameters: {
             query?: never;
@@ -202,6 +236,23 @@ export interface paths {
         put?: never;
         /** Single-call AI Co-Founder turn returning verified Proposal Card ('AI Proposes, Founder Approves') */
         post: operations["handle_cofounder_turn_v1_cofounder_turn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/voice-stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transcribe one consented clip and stream verified, read-only Co-Founder proposals */
+        post: operations["handle_cofounder_voice_stream_v1_cofounder_voice_stream_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -706,6 +757,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/integrations/catalog-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Catalog Draft */
+        post: operations["catalog_draft_v1_integrations_catalog_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/portal-prep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Portal Prep */
+        post: operations["portal_prep_v1_integrations_portal_prep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/receipt-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receipt Preview */
+        post: operations["receipt_preview_v1_integrations_receipt_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/daily-actions": {
         parameters: {
             query?: never;
@@ -1078,6 +1180,26 @@ export interface paths {
         put?: never;
         /** Screen domain-routed schemes strictly BEFORE post-rule RAG (F05, A21) */
         post: operations["screen_all_schemes_v1_policy_screen_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/qa/arena": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Arena Diagnostics
+         * @description Observed process-local provider aggregates; never return headers, URLs or prompts.
+         */
+        get: operations["get_arena_diagnostics_v1_qa_arena_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1463,6 +1585,17 @@ export interface components {
             /** Vlm */
             vlm: string;
         };
+        /** ArenaDiagnostics */
+        ArenaDiagnostics: {
+            /** Providers */
+            providers: components["schemas"]["ProviderHealth"][];
+            /**
+             * Scope
+             * @default this_process
+             * @constant
+             */
+            scope: "this_process";
+        };
         /** AuthLoginRequest */
         AuthLoginRequest: {
             /** Password */
@@ -1514,6 +1647,30 @@ export interface components {
              * @constant
              */
             token_type: "bearer";
+        };
+        /** Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post */
+        Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post: {
+            /** Active Business Json */
+            active_business_json?: string | null;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Founder Context Json */
+            founder_context_json?: string | null;
+            /**
+             * Hide Amounts
+             * @default false
+             */
+            hide_amounts: boolean;
+            /** History Json */
+            history_json?: string | null;
+            /**
+             * Language Code
+             * @default te
+             */
+            language_code: string;
         };
         /** Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post */
         Body_handle_cofounder_voice_turn_v1_cofounder_voice_turn_post: {
@@ -1860,6 +2017,89 @@ export interface components {
             /** Total Savings Inr */
             total_savings_inr: string;
         };
+        /** CatalogDraftPayload */
+        CatalogDraftPayload: {
+            /**
+             * Business Key
+             * @enum {string}
+             */
+            business_key: "home_tiffin" | "mushroom_farming" | "home_tuition";
+            /** Domain */
+            domain?: string | null;
+            /** Draft */
+            draft: {
+                [key: string]: unknown;
+            };
+            /** Missing */
+            missing: string[];
+            /** Name */
+            name: string;
+            /**
+             * Published
+             * @default false
+             * @constant
+             */
+            published: false;
+            /** Spec Version */
+            spec_version?: string | null;
+            /**
+             * Track
+             * @enum {string}
+             */
+            track: "retail" | "education_local";
+            /**
+             * Validated
+             * @default false
+             * @constant
+             */
+            validated: false;
+        };
+        /** CatalogDraftRequest */
+        CatalogDraftRequest: {
+            /** Approved */
+            approved: boolean;
+            /**
+             * Business Key
+             * @enum {string}
+             */
+            business_key: "home_tiffin" | "mushroom_farming" | "home_tuition";
+            /**
+             * Hide Amounts
+             * @default false
+             */
+            hide_amounts: boolean;
+            /**
+             * Language Code
+             * @default en
+             * @enum {string}
+             */
+            language_code: "en" | "te" | "hi";
+            /** Price Inr */
+            price_inr?: string | null;
+        };
+        /** CatalogDraftResult */
+        CatalogDraftResult: {
+            /**
+             * Mode
+             * @default sandbox
+             * @enum {string}
+             */
+            mode: "sandbox" | "live";
+            /**
+             * Operation
+             * @default ondc_catalog_draft
+             * @constant
+             */
+            operation: "ondc_catalog_draft";
+            payload?: components["schemas"]["CatalogDraftPayload"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_configured" | "draft" | "prepared" | "completed" | "unavailable";
+            /** Warnings */
+            warnings?: string[];
+        };
         /** CoFounderActiveBusinessInput */
         CoFounderActiveBusinessInput: {
             /** Area Type */
@@ -1934,6 +2174,7 @@ export interface components {
             household_reserve_inr?: string | null;
             /** Message */
             message: string;
+            money_receipt?: components["schemas"]["CoFounderMoneyReceipt"] | null;
             /**
              * Over Limit By Inr
              * @default 0.00
@@ -1949,6 +2190,30 @@ export interface components {
             transaction_id?: string | null;
             /** Warning Text */
             warning_text?: string | null;
+        };
+        /** CoFounderAssistantDeltaEvent */
+        CoFounderAssistantDeltaEvent: {
+            payload: components["schemas"]["CoFounderAssistantDeltaPayload"];
+            /** Seq */
+            seq: number;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "assistant_delta";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderAssistantDeltaPayload */
+        CoFounderAssistantDeltaPayload: {
+            /** Text */
+            text: string;
         };
         /** CoFounderBusinessOption */
         CoFounderBusinessOption: {
@@ -2189,6 +2454,11 @@ export interface components {
              */
             founder_name: string;
             /**
+             * Hide Amounts
+             * @default false
+             */
+            hide_amounts: boolean;
+            /**
              * Language Code
              * @default te
              * @enum {string}
@@ -2247,6 +2517,35 @@ export interface components {
             suggested_units: number;
             /** Tier Name */
             tier_name: string;
+        };
+        /** CoFounderFinalTurnEvent */
+        CoFounderFinalTurnEvent: {
+            payload: components["schemas"]["CoFounderFinalTurnPayload"];
+            /** Seq */
+            seq: number;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "final_turn";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderFinalTurnPayload */
+        CoFounderFinalTurnPayload: {
+            error?: components["schemas"]["CoFounderStreamError"] | null;
+            founder_case?: components["schemas"]["FounderCaseV1"] | null;
+            /** Proposals */
+            proposals?: components["schemas"]["CoFounderProposal"][];
+            /** Research Resources */
+            research_resources?: components["schemas"]["CoFounderResearchResource"][];
+            turn?: components["schemas"]["CoFounderTurnResponse"] | null;
         };
         /** CoFounderHistoryTurn */
         CoFounderHistoryTurn: {
@@ -2369,6 +2668,21 @@ export interface components {
             /** Warning Text */
             warning_text?: string | null;
         };
+        /**
+         * CoFounderMoneyReceipt
+         * @description Canonical money details from an authenticated, remotely persisted transaction.
+         */
+        CoFounderMoneyReceipt: {
+            /**
+             * Action Type
+             * @enum {string}
+             */
+            action_type: "sale" | "expense" | "advance" | "owner_draw" | "order_cancel" | "udhaar_sale";
+            /** Amount Inr */
+            amount_inr: string;
+            /** Operation Id */
+            operation_id: string;
+        };
         /** CoFounderOfficeLocatorProposal */
         CoFounderOfficeLocatorProposal: {
             /**
@@ -2481,6 +2795,8 @@ export interface components {
              * @default 4
              */
             founder_hours_per_day: number | string;
+            /** Operation Id */
+            operation_id?: string | null;
             /**
              * Scenario Name
              * @default Co-Founder Profit Check
@@ -2602,6 +2918,93 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** CoFounderRehearsalRequest */
+        CoFounderRehearsalRequest: {
+            active_business?: components["schemas"]["CoFounderActiveBusinessInput"] | null;
+            founder_context?: components["schemas"]["CoFounderContextInput"] | null;
+            /**
+             * Hide Amounts
+             * @default false
+             */
+            hide_amounts: boolean;
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN";
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "bank" | "block_nrlm" | "csc";
+            /**
+             * Step
+             * @enum {integer}
+             */
+            step: 1 | 2 | 3;
+            /** Utterance */
+            utterance?: string | null;
+        };
+        /** CoFounderRehearsalResponse */
+        CoFounderRehearsalResponse: {
+            /** Anti Scam Tip */
+            anti_scam_tip: string;
+            /** Coaching Tip */
+            coaching_tip: string;
+            /** Complete */
+            complete: boolean;
+            /** Next Step */
+            next_step: (1 | 2 | 3) | null;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "bank" | "block_nrlm" | "csc";
+            /**
+             * Step
+             * @enum {integer}
+             */
+            step: 1 | 2 | 3;
+            /** Turn Id */
+            turn_id: string;
+        };
+        /**
+         * CoFounderResearchResource
+         * @description Source-reviewed informational guidance; not individual eligibility.
+         */
+        CoFounderResearchResource: {
+            /**
+             * Checked On
+             * Format: date
+             */
+            checked_on: string;
+            /** Guidance */
+            guidance: string;
+            /** Jurisdiction */
+            jurisdiction: string;
+            /** Locale */
+            locale: string;
+            /** Locale Fallback */
+            locale_fallback: boolean;
+            /** Record Id */
+            record_id: string;
+            /**
+             * Review By
+             * Format: date
+             */
+            review_by: string;
+            /** Revision */
+            revision: number;
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+            /** Title */
+            title: string;
+        };
         /** CoFounderSchemeMatch */
         CoFounderSchemeMatch: {
             /** Matched Tier */
@@ -2621,6 +3024,127 @@ export interface components {
             source_url: string;
             /** Summary */
             summary: string;
+        };
+        /** CoFounderStageUpdateEvent */
+        CoFounderStageUpdateEvent: {
+            payload: components["schemas"]["CoFounderStageUpdatePayload"];
+            /** Seq */
+            seq: number;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "stage_update";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderStageUpdatePayload */
+        CoFounderStageUpdatePayload: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "received" | "routing" | "verifying" | "ready";
+        };
+        /** CoFounderStreamError */
+        CoFounderStreamError: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "turn_failed" | "timed_out";
+            /** Retryable */
+            retryable: boolean;
+        };
+        /**
+         * CoFounderStreamEvent
+         * @description The JSON value of one SSE data field, not an unframed JSON response.
+         */
+        CoFounderStreamEvent: components["schemas"]["CoFounderStageUpdateEvent"] | components["schemas"]["CoFounderToolStartEvent"] | components["schemas"]["CoFounderToolResultEvent"] | components["schemas"]["CoFounderAssistantDeltaEvent"] | components["schemas"]["CoFounderFinalTurnEvent"];
+        /** CoFounderStreamRequest */
+        CoFounderStreamRequest: {
+            active_business?: components["schemas"]["CoFounderActiveBusinessInput"] | null;
+            founder_context?: components["schemas"]["CoFounderContextInput"] | null;
+            /**
+             * Hide Amounts
+             * @default false
+             */
+            hide_amounts: boolean;
+            /** History */
+            history?: components["schemas"]["CoFounderHistoryTurn"][];
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN";
+            /** Message */
+            message: string;
+        };
+        /** CoFounderToolResultEvent */
+        CoFounderToolResultEvent: {
+            payload: components["schemas"]["CoFounderToolResultPayload"];
+            /** Seq */
+            seq: number;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool_result";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderToolResultPayload */
+        CoFounderToolResultPayload: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "skipped" | "unavailable";
+            /**
+             * Tool
+             * @enum {string}
+             */
+            tool: "location" | "economics" | "schemes" | "playbook" | "document";
+        };
+        /** CoFounderToolStartEvent */
+        CoFounderToolStartEvent: {
+            payload: components["schemas"]["CoFounderToolStartPayload"];
+            /** Seq */
+            seq: number;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tool_start";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderToolStartPayload */
+        CoFounderToolStartPayload: {
+            /**
+             * Tool
+             * @enum {string}
+             */
+            tool: "location" | "economics" | "schemes" | "playbook" | "document";
         };
         /** CoFounderTurnRequest */
         CoFounderTurnRequest: {
@@ -3051,6 +3575,36 @@ export interface components {
              * @default meal
              */
             unit_label: string;
+        };
+        /** FounderCaseV1 */
+        FounderCaseV1: {
+            /**
+             * Area Source
+             * @default unknown
+             * @enum {string}
+             */
+            area_source: "curated_pin" | "postal_directory" | "user_reported" | "unknown";
+            /** Area Type */
+            area_type?: ("metro" | "rural_aspirational") | null;
+            /** Business Key */
+            business_key?: string | null;
+            /** Completed Stages */
+            completed_stages?: ("S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN")[];
+            /** Pincode */
+            pincode?: string | null;
+            /** State */
+            state?: string | null;
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Workflow Stage
+             * @enum {string}
+             */
+            workflow_stage: "S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN";
         };
         /** FounderContextResponse */
         FounderContextResponse: {
@@ -3902,6 +4456,78 @@ export interface components {
             cited_explanation_te: string;
             evaluation: components["schemas"]["PolicyEvaluationResult"];
         };
+        /** PortalPrep */
+        PortalPrep: {
+            /** Checklist */
+            checklist: string[];
+            /**
+             * Submitted
+             * @default false
+             * @constant
+             */
+            submitted: false;
+            /** Url */
+            url: string;
+        };
+        /** PortalPrepRequest */
+        PortalPrepRequest: {
+            /**
+             * Language Code
+             * @default en
+             * @enum {string}
+             */
+            language_code: "en" | "te" | "hi";
+            /**
+             * Portal
+             * @enum {string}
+             */
+            portal: "jansamarth" | "udyam";
+        };
+        /** PortalPrepResult */
+        PortalPrepResult: {
+            /**
+             * Mode
+             * @default sandbox
+             * @enum {string}
+             */
+            mode: "sandbox" | "live";
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "jansamarth_prep" | "udyam_prep";
+            payload?: components["schemas"]["PortalPrep"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_configured" | "draft" | "prepared" | "completed" | "unavailable";
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** ProviderHealth */
+        ProviderHealth: {
+            /** Blocked */
+            blocked: number;
+            /** Completed */
+            completed: number;
+            /** Errors */
+            errors: number;
+            /** Mean Latency Ms */
+            mean_latency_ms?: number | null;
+            /** Observed Cost Inr */
+            observed_cost_inr?: null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "gemini" | "sarvam" | "openai" | "bhashini" | "local_or_other";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "closed" | "open" | "half_open";
+        };
         /** QaPersonaResetRequest */
         QaPersonaResetRequest: {
             /**
@@ -3962,6 +4588,75 @@ export interface components {
             checks: components["schemas"]["QaPreflightCheckItem"][];
             /** Overall Ok */
             overall_ok: boolean;
+        };
+        /** ReceiptDraft */
+        ReceiptDraft: {
+            /** Amount Inr */
+            amount_inr: string;
+            /**
+             * Currency
+             * @default INR
+             * @constant
+             */
+            currency: "INR";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "credit" | "debit" | "refund";
+            /**
+             * Requires Confirmation
+             * @default true
+             * @constant
+             */
+            requires_confirmation: true;
+            /**
+             * Verified
+             * @default false
+             * @constant
+             */
+            verified: false;
+        };
+        /** ReceiptPreviewRequest */
+        ReceiptPreviewRequest: {
+            /** Consent */
+            consent: boolean;
+            /**
+             * Hide Amounts
+             * @default false
+             */
+            hide_amounts: boolean;
+            /**
+             * Language Code
+             * @default en
+             * @enum {string}
+             */
+            language_code: "en" | "te" | "hi";
+            /** Pasted Text */
+            pasted_text: string;
+        };
+        /** ReceiptPreviewResult */
+        ReceiptPreviewResult: {
+            /**
+             * Mode
+             * @default sandbox
+             * @enum {string}
+             */
+            mode: "sandbox" | "live";
+            /**
+             * Operation
+             * @default upi_receipt_parse
+             * @constant
+             */
+            operation: "upi_receipt_parse";
+            payload?: components["schemas"]["ReceiptDraft"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_configured" | "draft" | "prepared" | "completed" | "unavailable";
+            /** Warnings */
+            warnings?: string[];
         };
         /** ReferralCreateRequest */
         ReferralCreateRequest: {
@@ -5018,6 +5713,80 @@ export interface operations {
             };
         };
     };
+    handle_cofounder_rehearsal_v1_cofounder_rehearse_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoFounderRehearsalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoFounderRehearsalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handle_cofounder_stream_v1_cofounder_stream_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+                "X-ASR-Model"?: string | null;
+                "X-LLM-Model"?: string | null;
+                "X-TTS-Model"?: string | null;
+                "X-VLM-Model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoFounderStreamRequest"];
+            };
+        };
+        responses: {
+            /** @description UTF-8 SSE; each data field contains one CoFounderStreamEvent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     handle_cofounder_turn_v1_cofounder_turn_post: {
         parameters: {
             query?: never;
@@ -5044,6 +5813,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoFounderTurnResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handle_cofounder_voice_stream_v1_cofounder_voice_stream_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Accept-Language"?: string | null;
+                "X-ASR-Model"?: string | null;
+                "X-LLM-Model"?: string | null;
+                "X-TTS-Model"?: string | null;
+                "X-VLM-Model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post"];
+            };
+        };
+        responses: {
+            /** @description After a single ASR pass, UTF-8 SSE with the same checked event DTO as /stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
             /** @description Validation Error */
@@ -6116,6 +6924,105 @@ export interface operations {
             };
         };
     };
+    catalog_draft_v1_integrations_catalog_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogDraftResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    portal_prep_v1_integrations_portal_prep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalPrepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPrepResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receipt_preview_v1_integrations_receipt_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPreviewResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_daily_actions_v1_ops_daily_actions_get: {
         parameters: {
             query?: {
@@ -6892,6 +7799,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_arena_diagnostics_v1_qa_arena_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaDiagnostics"];
                 };
             };
         };

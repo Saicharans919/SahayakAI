@@ -129,6 +129,7 @@ export interface CoFounderDocumentPacketProposal {
   official_portal_label: string; official_portal_url: string; scam_warning: string; privacy_notice: string;
 }
 export interface CoFounderDocumentPdfRequest {
+  hide_amounts?: boolean;
   doc_type: DocumentKind; language_code?: components["schemas"]["CoFounderTurnRequest"]["language_code"];
   business_title: string; business_category?: DomainPackConfig["business_category"]; business_key?: string | null;
   founder_name?: string; pincode?: string | null; state?: string; area_type?: AreaType | null;
@@ -147,6 +148,27 @@ export type CoFounderTurnResponse = Omit<components["schemas"]["CoFounderTurnRes
   intent: CoFounderIntent; proposal?: CoFounderProposal | null; workflow_stage: CoFounderWorkflowStage; completed_stages: CoFounderWorkflowStage[];
   resolved_pincode?: string | null; resolved_state?: string | null; resolved_area_type: AreaType;
 };
+
+// Wire schemas stay generated. Keep optional input defaults ergonomic for callers.
+export type CoFounderStreamRequest = CoFounderTurnRequest & { hide_amounts?: boolean };
+export type CoFounderStreamEvent = components["schemas"]["CoFounderStreamEvent"];
+export type CoFounderFinalTurnPayload = components["schemas"]["CoFounderFinalTurnPayload"];
+export type CoFounderResearchResource = components["schemas"]["CoFounderResearchResource"];
+export type FounderCaseV1 = components["schemas"]["FounderCaseV1"];
+type WireRehearsalRequest = components["schemas"]["CoFounderRehearsalRequest"];
+export type CoFounderRehearsalRequest = Pick<WireRehearsalRequest, "role" | "step"> &
+  Pick<CoFounderTurnRequest, "founder_context" | "active_business"> & {
+    language_code?: WireRehearsalRequest["language_code"]; utterance?: string | null; hide_amounts?: boolean;
+  };
+export type CoFounderRehearsalResponse = components["schemas"]["CoFounderRehearsalResponse"];
+type WithOptional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+export type CatalogDraftRequest = WithOptional<components["schemas"]["CatalogDraftRequest"], "hide_amounts" | "language_code">;
+export type CatalogDraftResult = components["schemas"]["CatalogDraftResult"];
+export type ReceiptPreviewRequest = WithOptional<components["schemas"]["ReceiptPreviewRequest"], "hide_amounts" | "language_code">;
+export type ReceiptPreviewResult = components["schemas"]["ReceiptPreviewResult"];
+export type PortalPrepRequest = WithOptional<components["schemas"]["PortalPrepRequest"], "language_code">;
+export type PortalPrepResult = components["schemas"]["PortalPrepResult"];
+export type ArenaDiagnostics = components["schemas"]["ArenaDiagnostics"];
 
 export interface DomainPackConfig {
   business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
@@ -374,6 +396,172 @@ async function requestJson<T>(
     throw new ApiError(msg, response.status, code, msgTe, msgHi);
   }
   return (await response.json()) as T;
+}
+
+// Incremental POST-SSE reader: native EventSource cannot send our body or headers.
+// Framing and DTO bounds are intentionally separate from JSON-only requestJson.
+const STREAM_FRAME_LIMIT = 256 * 1024;
+const STREAM_TOTAL_LIMIT = 2 * 1024 * 1024;
+const STREAM_TOOLS = new Set(["location", "economics", "schemes", "playbook", "document"]);
+const STREAM_STAGES = new Set(["received", "routing", "verifying", "ready"]);
+const TOOL_STATUSES = new Set(["ok", "skipped", "unavailable"]);
+
+function objectValue(x: unknown): x is Record<string, unknown> {
+  return x !== null && typeof x === "object" && !Array.isArray(x);
+}
+function badFrame(): never {
+  // Do not echo a partial frame, HTTP error text, transcript or validation input.
+  throw new ApiError("The response was interrupted. Please try again.", 502, "INVALID_COFOUNDER_STREAM");
+}
+
+function isGovernmentResource(value: unknown): boolean {
+  if (!objectValue(value) || typeof value.record_id !== "string" || !/^[a-z][a-z0-9_]{0,47}$/.test(value.record_id) ||
+      typeof value.revision !== "number" || !Number.isSafeInteger(value.revision) || value.revision < 1 ||
+      typeof value.locale_fallback !== "boolean" || typeof value.locale !== "string" ||
+      !/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/.test(value.locale) ||
+      typeof value.checked_on !== "string" || typeof value.review_by !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(value.checked_on) || !/^\d{4}-\d{2}-\d{2}$/.test(value.review_by) ||
+      value.checked_on >= value.review_by || typeof value.source_url !== "string" || value.source_url.length > 2048 ||
+      !/^https:\/\/[^/?#]+\.(gov|nic)\.in(?:\/[^?#]*)?$/.test(value.source_url)) return false;
+  try {
+    const link = new URL(value.source_url);
+    if (link.protocol !== "https:" || !/\.(gov|nic)\.in$/.test(link.hostname) ||
+        link.username || link.password || link.port || link.search || link.hash) return false;
+  } catch { return false; }
+  return [value.title, value.guidance, value.source_label, value.jurisdiction]
+    .every(x => typeof x === "string" && x.length > 0 && x.length <= 240);
+}
+
+function parseCoFounderFrame(json: string, event: string, id: string, seq: number, turnId: string | null): CoFounderStreamEvent {
+  let raw: unknown;
+  try { raw = JSON.parse(json); } catch { return badFrame(); }
+  if (!objectValue(raw) || raw.version !== 1 || raw.seq !== seq || raw.type !== event ||
+      typeof raw.turn_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(raw.turn_id) ||
+      id !== raw.turn_id + ":" + seq || (turnId !== null && turnId !== raw.turn_id) ||
+      !objectValue(raw.payload)) return badFrame();
+  const v = raw.payload;
+  switch (event) {
+    case "stage_update":
+      if (typeof v.stage !== "string" || !STREAM_STAGES.has(v.stage)) return badFrame();
+      break;
+    case "tool_start": case "tool_result":
+      if (typeof v.tool !== "string" || !STREAM_TOOLS.has(v.tool) ||
+          (event === "tool_result" && (typeof v.status !== "string" || !TOOL_STATUSES.has(v.status)))) return badFrame();
+      break;
+    case "assistant_delta":
+      if (typeof v.text !== "string" || v.text.length === 0 || v.text.length > 8000) return badFrame();
+      break;
+    case "final_turn": {
+      // Models omit defaults in some serializers. Normalize only truly optional fields.
+      v.proposals ??= []; v.founder_case ??= null; v.turn ??= null; v.error ??= null;
+      v.research_resources ??= [];
+      if (!Array.isArray(v.research_resources) || v.research_resources.length > 3 ||
+          !v.research_resources.every(isGovernmentResource)) return badFrame();
+      if (!Array.isArray(v.proposals) || v.proposals.length > 8 ||
+          v.proposals.some(p => !objectValue(p) || typeof p.proposal_id !== "string" || typeof p.intent !== "string") ||
+          (v.founder_case !== null && !objectValue(v.founder_case)) ||
+          ((v.turn === null) === (v.error === null))) return badFrame();
+      if (v.error !== null) {
+        if (!objectValue(v.error) || !["turn_failed","timed_out"].includes(String(v.error.code)) ||
+            typeof v.error.retryable !== "boolean" || v.proposals.length !== 0 || v.founder_case !== null || v.research_resources.length !== 0) return badFrame();
+      } else {
+        const t = v.turn;
+        if (!objectValue(t) || t.turn_id !== raw.turn_id || typeof t.transcript !== "string" ||
+            typeof t.assistant_reply !== "string" || typeof t.spoken_reply !== "string" ||
+            typeof t.intent !== "string" || typeof t.language_code !== "string" ||
+            (t.intent === "cancel" && v.research_resources.length !== 0) ||
+            (t.next_suggestions !== undefined && (!Array.isArray(t.next_suggestions) ||
+            !t.next_suggestions.every((x: unknown) => typeof x === "string")))) return badFrame();
+      }
+      break;
+    }
+    default: return badFrame();
+  }
+  return raw as unknown as CoFounderStreamEvent;
+}
+
+async function streamCoFounder(body: CoFounderStreamRequest | FormData, onEvent: (frame: CoFounderStreamEvent) => void,
+  token?: string, signal?: AbortSignal, voice = false): Promise<CoFounderFinalTurnPayload> {
+  const request = createRequestSignal(signal, 60_000);
+  const hideAmounts = voice ? /^(true|1|on|yes)$/i.test(String((body as FormData).get("hide_amounts"))) : Boolean((body as CoFounderStreamRequest).hide_amounts);
+  const arena = getStoredArenaOverrides();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let ended = false;
+  try {
+    const response = await fetch(API_BASE_URL + (voice ? "/v1/cofounder/voice-stream" : "/v1/cofounder/stream"), {
+      method: "POST", signal: request.signal, cache: "no-store",
+      headers: { ...(voice ? {} : {"Content-Type": "application/json"}), Accept: "text/event-stream", "Accept-Language": getActiveAcceptLanguage(),
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+        ...(arena?.asrModel ? {"X-ASR-Model": arena.asrModel} : {}),
+        ...(arena?.llmModel ? {"X-LLM-Model": arena.llmModel} : {}),
+        ...(arena?.ttsModel ? {"X-TTS-Model": arena.ttsModel} : {}),
+        ...(arena?.vlmModel ? {"X-VLM-Model": arena.vlmModel} : {}),
+      }, body: voice ? body as FormData : JSON.stringify(body),
+    });
+    if (!response.ok) throw new ApiError("Streaming is unavailable.", response.status, "STREAM_HTTP_ERROR");
+    if (!response.body || response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/event-stream") return badFrame();
+    reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8", {fatal: true});
+    let total = 0, expectedSeq = 1, turnId: string | null = null, line = "", skipLF = false;
+    let data: string[] = [], event = "", id = "", frameSize = 0;
+    const terminal: { payload?: CoFounderFinalTurnPayload } = {};
+    const completeLine = (s: string) => {
+      if (request.signal.aborted) throw request.signal.reason ?? new DOMException("Aborted", "AbortError");
+      if (s === "") {
+        if (data.length > 0) {
+          if (terminal.payload) return badFrame();
+          const frame = parseCoFounderFrame(data.join("\n"), event, id, expectedSeq++, turnId);
+          turnId = frame.turn_id;
+          if (frame.type === "final_turn") {
+            if (hideAmounts) frame.payload.research_resources = [];
+            terminal.payload = frame.payload;
+          }
+          // Delay terminal delivery until EOF confirms there are no illegal trailing records.
+          if (frame.type !== "final_turn") onEvent(frame);
+          else pendingFinal = frame;
+        }
+        data = []; event = ""; id = ""; frameSize = 0; return;
+      }
+      if (s.startsWith(":")) return;
+      frameSize += s.length + 1;
+      if (frameSize > STREAM_FRAME_LIMIT) return badFrame();
+      const colon = s.indexOf(":");
+      const name = colon < 0 ? s : s.slice(0, colon);
+      const value = colon < 0 ? "" : s.slice(colon + 1).replace(/^ /, "");
+      if (name === "event") event = value;
+      else if (name === "data") data.push(value);
+      else if (name === "id") id = value;
+    };
+    let pendingFinal: CoFounderStreamEvent | undefined;
+    const feed = (chunk: string) => {
+      let start = 0;
+      for (let i = 0; i < chunk.length; i++) {
+        const ch = chunk.charCodeAt(i);
+        if (skipLF) { skipLF = false; if (ch === 10) { start = i + 1; continue; } }
+        if (ch === 13 || ch === 10) {
+          line += chunk.slice(start, i); if (line.length > STREAM_FRAME_LIMIT) return badFrame();
+          completeLine(line); line = ""; start = i + 1; skipLF = ch === 13;
+        }
+      }
+      line += chunk.slice(start); if (line.length > STREAM_FRAME_LIMIT) return badFrame();
+    };
+    while (true) {
+      const {value, done} = await reader.read();
+      if (request.signal.aborted) throw request.signal.reason ?? new DOMException("Aborted", "AbortError");
+      if (done) { feed(decoder.decode()); ended = true; break; }
+      total += value.byteLength; if (total > STREAM_TOTAL_LIMIT) return badFrame();
+      feed(decoder.decode(value, {stream:true}));
+    }
+    if (line || data.length || event || id || !terminal.payload || !pendingFinal) return badFrame();
+    onEvent(pendingFinal);
+    return terminal.payload;
+  } finally {
+    if (reader) {
+      if (!ended) { try { await reader.cancel(); } catch { /* already aborted */ } }
+      reader.releaseLock();
+    }
+    request.cleanup();
+  }
 }
 
 export const apiClient = {
@@ -666,11 +854,12 @@ export const apiClient = {
     ),
   getPublicStorefront: (slug: string) =>
     requestJson<StorefrontPublicResponse>(`/v1/ops/storefront/${slug}`),
-  syncOfflineBatch: (body: OfflineSyncBatchRequest, token: string) =>
+  syncOfflineBatch: (body: OfflineSyncBatchRequest, token: string, signal?: AbortSignal) =>
     requestJson<OfflineSyncBatchResponse>(
       "/v1/sync/batch",
       { method: "POST", body: JSON.stringify(body) },
       token,
+      signal,
     ),
 
   // F05 Documents, Policy, Business Pack & Connect
@@ -783,6 +972,20 @@ export const apiClient = {
     requestJson<{ cleared: boolean }>("/v1/qa/traces/clear", { method: "POST" }),
 
   // AI Co-Founder ("AI Proposes, Founder Approves")
+  coFounderStream: (body: CoFounderStreamRequest, onEvent: (frame: CoFounderStreamEvent) => void, token?: string, signal?: AbortSignal) =>
+    streamCoFounder(body, onEvent, token, signal),
+  coFounderVoiceStream: (form: FormData, onEvent: (frame: CoFounderStreamEvent) => void, token?: string, signal?: AbortSignal) =>
+    streamCoFounder(form, onEvent, token, signal, true),
+  coFounderRehearse: (body: CoFounderRehearsalRequest, token?: string, signal?: AbortSignal) =>
+    requestJson<CoFounderRehearsalResponse>("/v1/cofounder/rehearse", {method:"POST", body: JSON.stringify(body)}, token, signal),
+  coFounderCatalogDraft: (body: CatalogDraftRequest, token?: string, signal?: AbortSignal) =>
+    requestJson<CatalogDraftResult>("/v1/integrations/catalog-draft", {method:"POST", body:JSON.stringify(body)}, token, signal),
+  coFounderReceiptPreview: (body: ReceiptPreviewRequest, token?: string, signal?: AbortSignal) =>
+    requestJson<ReceiptPreviewResult>("/v1/integrations/receipt-preview", {method:"POST", body:JSON.stringify(body)}, token, signal),
+  coFounderPortalPrep: (body: PortalPrepRequest, token?: string, signal?: AbortSignal) =>
+    requestJson<PortalPrepResult>("/v1/integrations/portal-prep", {method:"POST", body:JSON.stringify(body)}, token, signal),
+  getArenaDiagnostics: (token?: string, signal?: AbortSignal) => requestJson<ArenaDiagnostics>("/v1/qa/arena", {cache:"no-store"}, token, signal),
+
   coFounderTurn: (body: CoFounderTurnRequest, token?: string, signal?: AbortSignal) =>
     requestJson<CoFounderTurnResponse>(
       "/v1/cofounder/turn",
@@ -800,6 +1003,7 @@ export const apiClient = {
       30_000,
     ),
   coFounderDocumentPdf: async (body: CoFounderDocumentPdfRequest, token?: string, signal?: AbortSignal): Promise<Blob> => {
+    if (body.hide_amounts) throw new ApiError("Download is off while amounts are hidden.", 409, "PDF_HIDDEN");
     const request = createRequestSignal(signal, 30_000);
     try {
       const response = await fetch(`${API_BASE_URL}/v1/cofounder/document-pdf`, {

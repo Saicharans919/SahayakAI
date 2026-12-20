@@ -266,25 +266,17 @@ export function ReadBillView({
   const spokenSummary = hideAmounts ? t.home.summaryVoiceMasked : (resultText ?? "");
 
   return (
-    <div className="space-y-4" data-testid="read-bill-view">
-      {/* Clean Header with Step Indicator */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
-        <div className="min-w-0">
-          <h1 className="text-lg font-extrabold text-ink">{t.bill.title}</h1>
-          <p className="text-sm font-bold text-primary">
-            {interpolate(t.bill.stepLabel, { step })}
-          </p>
-        </div>
-        <div className="flex gap-1.5" aria-hidden="true">
-          {[1, 2, 3].map((n) => (
-            <span
-              key={n}
-              className={`h-2.5 w-8 rounded-full ${n <= step ? "bg-primary" : "bg-surfaceSubtle"}`}
-            />
+    <div className="daybook-bill" data-testid="read-bill-view">
+      <header className="daybook-bill-heading">
+        <h1>{t.bill.title}</h1>
+        <p>{interpolate(t.bill.stepLabel, { step })}</p>
+        <ol aria-label={t.bill.title}>
+          {[t.bill.step1Title, t.bill.step2Title, t.bill.step3Title].map((label, index) => (
+            <li key={index} aria-current={index + 1 === step ? "step" : undefined}>{label}</li>
           ))}
-        </div>
-      </div>
-
+        </ol>
+      </header>
+      <div className="daybook-bill-page">
       {error && (
         <div
           role="alert"
@@ -554,6 +546,7 @@ export function ReadBillView({
           </ul>
         </section>
       )}
+      </div>
     </div>
   );
 }
