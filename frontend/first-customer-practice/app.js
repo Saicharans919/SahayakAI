@@ -58,6 +58,13 @@
     writeIdea: ['మీ ఆలోచన లేదా ప్రశ్న రాయండి, లేదా ఉదాహరణ చూడండి.','अपना आइडिया या सवाल लिखें, या उदाहरण आज़माएँ।','Enter an idea or question, or try the optional example.'],
     timeHint: ['ఒక్క సమయం మాత్రమే. ఉదా: 17:00','सिर्फ़ एक समय, जैसे 17:00','One time only, e.g. 17:00'],
     quantityHint: ['ఒక్క సంఖ్య మాత్రమే. ఉదా: 3','सिर्फ़ एक संख्या, जैसे 3','One whole number only, e.g. 3'],
+    timeExample: ['24 గంటల సమయం: 17:00 లేదా ౧౭:౦౦. ఒకే రకం అంకెలు వాడండి.', '24 घंटे का समय: 17:00 या १७:००। एक ही तरह के अंक रखें।', '24-hour time, for example 17:00. Use digits 0–9.'],
+    quantityExample: ['1 నుంచి 999 వరకు ఒక పూర్ణ సంఖ్య: 3 లేదా ౩. ఒకే రకం అంకెలు వాడండి.', '1 से 999 तक एक पूरी संख्या: 3 या ३। एक ही तरह के अंक रखें।', 'One whole number from 1 to 999. Use digits 0–9.'],
+    asciiTime: ['24 గంటల సమయం రాయండి. 0–9 అంకెలతో, ఉదా: 17:00.', '24 घंटे का समय लिखें। 0–9 वाले अंक, जैसे 17:00।', '24-hour time. Use 0–9, for example 17:00.'],
+    asciiQuantity: ['1 నుంచి 999 వరకు ఒక పూర్ణ సంఖ్య. 0–9 అంకెలు మాత్రమే.', '1 से 999 तक एक पूरी संख्या। सिर्फ़ 0–9 वाले अंक।', 'One whole number from 1 to 999. Use digits 0–9 only.'],
+    mixedDigits: ['ఒక ఎంపికలో ఒకే రకం అంకెలు వాడండి. తెలుగు, 0–9 అంకెలు కలపొద్దు.', 'एक विकल्प में एक ही तरह के अंक रखें। देवनागरी और 0–9 न मिलाएँ।', 'Use one digit script in an option. Don’t mix digit scripts.'],
+    unsupportedDigits: ['తెలుగు లేదా 0–9 అంకెలు వాడండి. ఖాళీలు కలపొద్దు.', 'देवनागरी या 0–9 वाले अंक रखें। बीच में खाली जगह न दें।', 'Use digits 0–9 with no spaces.'],
+    editNumber: ['భాష మార్చినా ఈ తప్పు అలాగే ఉంది. కొనసాగాలంటే ఈ ఎంపిక మార్చండి.', 'भाषा बदलने से यह ठीक नहीं हुआ। आगे बढ़ने के लिए इस विकल्प में बदलाव करें।', 'Changing language didn’t fix this entry. Edit it before comparing.'],
     oneTerm: ['మార్చే ఒక విషయం మాత్రమే రాయండి.','सिर्फ़ वह एक बात लिखें जो बदलेगी।','Enter only the one factor that changes.'],
     badTime: ['ప్రతి ఎంపికలో ఒక్క సమయం మాత్రమే రాయండి. ఉదా: 17:00.','हर विकल्प में एक समय लिखें, जैसे 17:00।','Give one time per option in 24-hour HH:mm format, for example 17:00.'],
     badQuantity: ['ప్రతి ఎంపికలో 1 నుంచి 999 వరకు ఒక్క పూర్ణ సంఖ్య రాయండి.','हर विकल्प में 1 से 999 तक एक पूरी संख्या लिखें।','Give one whole number from 1 to 999 for each option.'],
@@ -89,6 +96,20 @@
   const panes = ['entry','context','variants','outcome'];
   const headings = {entry:'entry-heading',context:'context-heading',variants:'variants-heading',outcome:'outcome-heading'};
   let lang = 'te', stage = 'entry', mount = null, validation = null, usedFallback = '', sample = false;
+  const numberRoles = ['a','b'];
+  const numericFields = {a:'option-a',b:'option-b'};
+  const numberDraft = Object.create(null);
+  const shownNumberErrors = new Set();
+  const structuredAxis = axis => axis==='time' || axis==='quantity';
+  const numberAdapter = (() => {
+    try {
+      const helper=globalThis.LocalNumbers;
+      if (typeof helper?.parseQuantity!=='function' ||
+          !locales.every(code=>Object.hasOwn(helper.localeDigits||{},code))) return null;
+      const adapter=globalThis.FirstCustomerLocalHandoverNumbers?.create(helper);
+      return typeof adapter?.parseOption==='function' ? adapter : null;
+    } catch { return null; }
+  })();
   const T = key => C[key]?.[locales.indexOf(lang)] ?? '';
   const present = value => typeof value === 'string' && value.trim().length > 0;
   const announce = key => { id('status').textContent = key ? T(key) : ''; };
@@ -121,6 +142,7 @@
     document.querySelectorAll('[data-aria-t]').forEach(el => { el.setAttribute('aria-label', T(el.dataset.ariaT)); });
     id('idea').placeholder = T('ideaHint');
     axisPlaceholders();
+    renderNumberErrors();
   }
   function axisPlaceholders() {
     const axis = id('variable').value;
@@ -129,6 +151,11 @@
       id(option).placeholder = T(key);
       id(option).inputMode = axis === 'quantity' ? 'numeric' : 'text';
     }
+    const hint=id('option-format');
+    hint.dataset.numericMode=numberAdapter?'local':'ascii';
+    fill(hint,!structuredAxis(axis)?'':T(axis==='time'
+      ? numberAdapter?'timeExample':'asciiTime'
+      : numberAdapter?'quantityExample':'asciiQuantity'));
   }
   function switchStage(next, focus = true) {
     stage = next;
@@ -170,25 +197,63 @@
     sample = false;
     fill(id('idea-error'),'');
     fill(id('variant-error'),'');
+    clearNumberDraft();
     axisPlaceholders();
     switchStage('entry',false);
     announce(sendNotice ? 'cleared' : '');
     if (focus) id('idea').focus();
   }
-  function plainNumbers(value) {
-    return value.normalize('NFKC').replace(/[\u0c66-\u0c6f\u0966-\u096f]/gu,
-      atom => String(atom.charCodeAt(0) - (atom.charCodeAt(0) >= 0x0c66 ? 0x0c66 : 0x0966)));
+  function asciiOption(raw,axis){
+    if (raw==='') return {status:'missing',value:null};
+    if (axis==='time' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(raw))
+      return {status:'ok',value:raw};
+    if (axis==='quantity' && /^[0-9]{1,3}$/.test(raw) && Number(raw)>0)
+      return {status:'ok',value:String(Number(raw))};
+    return {status:'invalid',value:null,reason:'ascii_format'};
+  }
+  function numberFor(role,axis,{edited=false}={}){
+    const raw=id(numericFields[role]).value;
+    const previous=numberDraft[role];
+    // A locale flip alone is neither a new edit nor a correction. Retain
+    // canonical committed values and also hold rejected input until edited.
+    if (!edited && previous?.axis===axis && previous.raw===raw) return previous;
+    let result;
+    try {
+      result=numberAdapter ? numberAdapter.parseOption(raw,{role,axis,locale:lang}) : asciiOption(raw,axis);
+    } catch { result={status:'invalid',value:null,reason:'parser_unavailable'}; }
+    const receipt={axis,raw,locale:lang,result};
+    numberDraft[role]=receipt;
+    return receipt;
+  }
+  function renderNumberErrors(){
+    for (const role of numberRoles) {
+      const field=id(numericFields[role]), message=id(numericFields[role]+'-error');
+      const receipt=numberDraft[role];
+      const invalid=shownNumberErrors.has(role) && receipt?.result.status==='invalid';
+      if (!invalid) {
+        field.removeAttribute('aria-invalid');
+        fill(message,'');
+        continue;
+      }
+      const reason=receipt.result.reason;
+      const kind=reason==='mixed_digit_scripts'?'mixedDigits':reason==='character_not_allowed'?'unsupportedDigits'
+        : receipt.axis==='time'?'badTime':'badQuantity';
+      field.setAttribute('aria-invalid','true');
+      fill(message,T(kind)+(receipt.locale!==lang?' '+T('editNumber'):''));
+    }
+  }
+  function clearNumberDraft(){
+    for (const role of numberRoles) delete numberDraft[role];
+    shownNumberErrors.clear();
+    renderNumberErrors();
   }
   function getInput() {
     const context = Object.fromEntries(facts.map(key => [key,id(key).value]));
     const variable = id('variable').value;
-    const values = [id('option-a').value,id('option-b').value].map(value => {
-      if (variable === 'time' || variable === 'quantity') {
-        const standard = plainNumbers(value.trim());
-        if (variable === 'quantity' && /^\d{1,3}$/.test(standard)) return String(Number(standard));
-        return standard;
-      }
-      return value;
+    const values = numberRoles.map(role=>{
+      if (!structuredAxis(variable)) return id(numericFields[role]).value;
+      const parsed=numberFor(role,variable).result;
+      return parsed.status==='ok'?parsed.value:'';
     });
     const options = Object.hasOwn(allowedAxes,variable) ?
       { a:{[variable]:values[0]}, b:{[variable]:values[1]} } : undefined;
@@ -256,16 +321,16 @@
       return;
     }
     if (isRejected(result)) return privacyReset();
-    const axis = input.variable, terms = [input.options?.a?.[axis],input.options?.b?.[axis]];
-    const validShape = axis === 'time' ? /^(?:[01]\d|2[0-3]):[0-5]\d$/ :
-      axis === 'quantity' ? /^[1-9]\d{0,2}$/ : null;
-    if (validShape && terms.some(term => present(term) && !validShape.test(term))) {
-      const failing = terms.findIndex(term => present(term) && !validShape.test(term));
-      fill(id('variant-error'),T(axis === 'time' ? 'badTime':'badQuantity'));
-      id(failing === 0 ? 'option-a':'option-b').focus();
+    const invalid=structuredAxis(input.variable)
+      ? numberRoles.filter(role=>numberDraft[role]?.result.status==='invalid') : [];
+    shownNumberErrors.clear();
+    for (const role of invalid) shownNumberErrors.add(role);
+    renderNumberErrors();
+    fill(id('variant-error'),'');
+    if (invalid.length) {
+      id(numericFields[invalid[0]]).focus();
       return;
     }
-    fill(id('variant-error'),'');
     validation = result;
     switchStage('outcome');
     renderEvidence();
@@ -344,10 +409,21 @@
   });
   id('variable').addEventListener('change', () => {
     id('option-a').value = id('option-b').value = '';
+    clearNumberDraft();
     fill(id('variant-error'),'');
     clearFit();
     clearResult();
     axisPlaceholders();
+  });
+  for (const role of numberRoles) id(numericFields[role]).addEventListener('input', () => {
+    const axis=id('variable').value;
+    if (!structuredAxis(axis)) return;
+    const previous=numberDraft[role];
+    // A dispatched event without an actual text edit cannot release a hold.
+    if (previous?.axis===axis && previous.raw===id(numericFields[role]).value) return;
+    const receipt=numberFor(role,axis,{edited:true});
+    if (receipt.result.status!=='invalid') shownNumberErrors.delete(role);
+    renderNumberErrors();
   });
   for (const key of [...facts,'option-a','option-b']) id(key).addEventListener('input', () => {
     if (stage === 'entry') fill(id('idea-error'),'');

@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="test-plan.js"></script>
   <script defer src="view.js"></script>
+  <script defer src="../locale-readiness/local-numbers.js"></script>
+  <script defer src="local-handover-numbers.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -79,9 +81,18 @@
           <div class="field"><label for="capacity" data-t="capacity">మీ సమయం లేదా పనిముట్ల పరిమితి ఏంటి?</label><input id="capacity" maxlength="180" autocomplete="off" spellcheck="false"></div>
           <div class="field"><label for="variable" data-t="variable">ఏ ఒక్క అంశాన్ని మార్చాలి?</label><select id="variable" aria-describedby="variants-help"><option value="" data-t="unknown">తెలియదు</option><option value="time" data-t="time">సమయం</option><option value="handover" data-t="handover">అందించే చోటు</option><option value="quantity" data-t="quantity">పరిమాణం</option><option value="channel" data-t="how">ఎలా అందిస్తారు</option></select></div>
         </div>
+        <p class="muted option-format" id="option-format" hidden></p>
         <div class="variant-pair">
-          <div class="mini field"><label for="option-a" data-t="optionA">ఎంపిక A</label><input id="option-a" maxlength="100" autocomplete="off" spellcheck="false"></div>
-          <div class="mini field"><label for="option-b" data-t="optionB">ఎంపిక B</label><input id="option-b" maxlength="100" autocomplete="off" spellcheck="false"></div>
+          <div class="mini field">
+            <label for="option-a" data-t="optionA">ఎంపిక A</label>
+            <input id="option-a" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="option-format option-a-error">
+            <p id="option-a-error" class="option-error error" hidden></p>
+          </div>
+          <div class="mini field">
+            <label for="option-b" data-t="optionB">ఎంపిక B</label>
+            <input id="option-b" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="option-format option-b-error">
+            <p id="option-b-error" class="option-error error" hidden></p>
+          </div>
         </div>
         <details id="fit-details">
           <summary data-t="fitTitle">ఈ కల్పిత ఎంపికలు సరిపోతాయా? (ఐచ్ఛికం)</summary>

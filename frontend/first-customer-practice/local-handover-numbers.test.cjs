@@ -150,7 +150,7 @@ test("never calls arbitrary toString/getters, echoes malformed values or exposes
     bad("b", "time", "parser_unavailable"));
 });
 
-test("classic module is inert with no clock, storage, provider, browser or existing host hookup", () => {
+test("classic module is inert with no clock, storage, provider or browser reads", () => {
   const sandbox = {};
   for (const key of ["LocalNumbers", "Date", "Intl", "document", "navigator", "fetch",
     "localStorage", "sessionStorage", "XMLHttpRequest"]) {
@@ -163,7 +163,17 @@ test("classic module is inert with no clock, storage, provider, browser or exist
   const absent = staticAdapter.create();
   assert.equal(absent.parseOption("17:00", { role: "a", axis: "time", locale: "en" }).reason,
     "parser_unavailable");
-  for (const filename of ["index.html", "app.js", "view.js", "test-plan.js"]) {
+});
+
+test("the current host loads the optional offline numeric pair in order, without changing the planner or view", () => {
+  const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  const scripts = Array.from(html.matchAll(/<script defer src="([^"]+)"><\/script>/gu), match => match[1]);
+  assert.deepEqual(scripts, [
+    "test-plan.js", "view.js", "../locale-readiness/local-numbers.js", "local-handover-numbers.js", "app.js",
+  ]);
+  const host = fs.readFileSync(path.join(__dirname, "app.js"), "utf8");
+  assert.match(host, /FirstCustomerLocalHandoverNumbers\?\.create\(helper\)/u);
+  for (const filename of ["view.js", "test-plan.js"]) {
     const program = fs.readFileSync(path.join(__dirname, filename), "utf8");
     assert.doesNotMatch(program, /local-handover-numbers\.js|FirstCustomerLocalHandoverNumbers/u);
   }
