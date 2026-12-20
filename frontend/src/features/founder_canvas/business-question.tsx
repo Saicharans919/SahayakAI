@@ -10,6 +10,10 @@ const QuestionSample = founderQuestionFixtureEnabled ? lazy(() => import("./ques
 export type QuestionPractice = "firstCustomer" | "assumptionEstimate" | "writtenQuoteTerms" | "operatingPlan";
 const id = (part: string) => "founder-canvas-question-" + part;
 const button = "min-h-[48px] max-w-full break-words rounded-xl border border-borderStrong px-4 py-2 text-left font-semibold";
+const priceRoles = ["buy", "sell", "unsure"] as const;
+type PriceRole = typeof priceRoles[number];
+type PriceGuide = Extract<QuestionGuide, { kind: "localPriceUnavailable" }>;
+type PriceDecision = Readonly<{ guide: PriceGuide; locale: CanvasLocale; role: PriceRole }>;
 export function questionPracticeFor(guide: QuestionGuide | null): QuestionPractice | null {
   return guide?.kind === "practice" || guide?.kind === "localPriceUnavailable" ? guide.next : null;
 }
@@ -29,8 +33,16 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
   const input = useRef<HTMLTextAreaElement>(null);
   const details = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
+  const [priceDecision, setPriceDecision] = useState<PriceDecision | null>(null);
   const outcome = useRef<HTMLDivElement>(null);
-  const next = questionPracticeFor(guide);
+  // Match the exact accepted question (with the same CRLF normalization as authoredText).
+  const priceGuide = guide?.kind === "localPriceUnavailable" && guide.question === value.replace(/\r\n/g, "\n") ? guide : null;
+  const priceRole = priceGuide && priceDecision?.guide === priceGuide && priceDecision.locale === locale
+    ? priceDecision.role : null;
+  const showIdeaPrompt = needsIdea && (guide?.kind !== "localPriceUnavailable" || priceRole === "buy");
+  // Keep the existing quote path for the host; only an explicit Buy unlocks its CTA here.
+  const next = guide?.kind === "localPriceUnavailable" && priceRole !== "buy" ? null : questionPracticeFor(guide);
+  useEffect(() => { setPriceDecision(null); }, [priceGuide, locale]);
   useEffect(() => {
     if (guide?.kind === "blocked") input.current?.focus();
     else if (guide) outcome.current?.focus();
@@ -38,7 +50,10 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
 
   return (
     <details ref={details} className="rounded-xl border border-borderSubtle px-3" data-testid={id("panel")}
-      onToggle={QuestionSample ? event => setOpen(event.currentTarget.open) : undefined}>
+      onToggle={event => {
+        if (QuestionSample) setOpen(event.currentTarget.open);
+        if (!event.currentTarget.open) setPriceDecision(null);
+      }}>
       <summary data-testid={id("open")} className="min-h-[48px] cursor-pointer py-2 font-semibold">{c.entry}</summary>
       <div className="space-y-2 pb-3">
         <p className="text-sm text-inkMuted" id={id("hint")}>{c.note}</p>
@@ -64,20 +79,51 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
               return true;
             }} />
         </Suspense>}
-        {guide && guide.kind !== "blocked" && <div ref={outcome} tabIndex={-1} className="space-y-2 rounded-xl bg-surfaceSubtle p-3"
+        {guide && guide.kind !== "blocked" && (guide.kind !== "localPriceUnavailable" || priceGuide) &&
+          <div ref={outcome} tabIndex={-1} className="min-w-0 space-y-2 rounded-xl bg-surfaceSubtle p-3"
           data-testid={id("result")} data-kind={guide.kind} data-reason={guide.kind === "cannotAnswerOffline" ? guide.reason : undefined}>
-          {"question" in guide && <p data-testid={id("accepted")} className="whitespace-pre-wrap">{guide.question}</p>}
+          {"question" in guide && <p data-testid={id("accepted")} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{guide.question}</p>}
           {guide.kind === "empty" && <p>{c.empty}</p>}
-          {needsIdea && <p id={id("prerequisite")} data-testid={id("prerequisite")}>{c.addIdea}</p>}
+          {needsIdea && <p id={id("prerequisite")} data-testid={id("prerequisite")} hidden={!showIdeaPrompt}>
+            {showIdeaPrompt ? c.addIdea : null}
+          </p>}
           {guide.kind === "practice" && <>
             <p>{c.notAnswer}</p><p>{guide.next === "operatingPlan" ? c.trialOperating : c[guide.next]}</p>
           </>}
-          {guide.kind === "localPriceUnavailable" && <p>{c.writtenQuoteTerms}</p>}
+          {priceGuide && <>
+            <p data-testid={id("price-unavailable")}>{c.priceUnavailable}</p>
+            <fieldset data-testid={id("price-roles")} className="min-w-0 space-y-2">
+              <legend className="max-w-full whitespace-normal break-words font-semibold">{c.priceRoleLegend}</legend>
+              {priceRoles.map(role => <label key={role}
+                className="flex min-h-[48px] min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-borderStrong px-3 py-2">
+                <input type="radio" name={id("price-role")} value={role} checked={priceRole === role}
+                  data-testid={id("price-" + role)} className="h-5 w-5 shrink-0"
+                  onChange={() => {
+                    if (details.current?.open) setPriceDecision({ guide: priceGuide, locale, role });
+                  }} />
+                <span className="min-w-0 break-words">
+                  {role === "buy" ? c.priceRoleBuy : role === "sell" ? c.priceRoleSell : c.priceRoleUnsure}
+                </span>
+              </label>)}
+            </fieldset>
+            <div aria-live="polite">
+              {priceRole === "buy" && <p>{c.writtenQuoteTerms}</p>}
+              {priceRole === "sell" && <div data-testid={id("price-sell-checklist")} className="space-y-2">
+                <p>{c.priceSellIntro}</p>
+                <ul className="list-disc space-y-1 ps-5">
+                  <li>{c.priceSellMarket}</li>
+                  <li>{c.priceSellProduct}</li>
+                  <li>{c.priceSellTrade}</li>
+                </ul>
+              </div>}
+              {priceRole === "unsure" && <p data-testid={id("price-unsure-note")}>{c.priceUnsureNote}</p>}
+            </div>
+          </>}
           {guide.kind === "cannotAnswerOffline" && <>
             <p>{c.offline}</p>
             <p>{guide.reason === "mixed" || guide.reason === "unrelated" || guide.reason === "evidence" ? c[guide.reason] : c.unknown}</p>
           </>}
-          {needsIdea && <button type="button" data-testid={id("add-idea")} className={button}
+          {showIdeaPrompt && <button type="button" data-testid={id("add-idea")} className={button}
             aria-describedby={id("prerequisite")} onClick={onAddIdea}>{c.addIdeaAction}</button>}
           {next && !needsIdea && <button type="button" data-testid={id("follow")} className={button} data-practice={next} onClick={onFollow}>
             {next === "firstCustomer" ? c.chooseFirst : next === "assumptionEstimate" ? c.chooseEstimate

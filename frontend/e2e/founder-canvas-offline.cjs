@@ -419,6 +419,13 @@ async function checkQuestionPrerequisite(page, scenario) {
   await q("input").fill(eligible);
   await keyboard(q("check"));
   await expect(q("result")).toHaveAttribute("data-kind", scenario.locale === "en" ? "localPriceUnavailable" : "addIdea");
+  if (scenario.locale === "en") {
+    await expect(q("prerequisite")).toBeHidden();
+    await expect(q("add-idea")).toHaveCount(0);
+    await expect(q("price-buy")).not.toBeChecked();
+    await keyboard(q("price-buy"), "Space");
+    await expect(q("price-buy")).toBeChecked();
+  }
   await expect(q("prerequisite")).toBeVisible();
   await expectPreservedLines(q("accepted"), eligible);
   await expect(q("follow")).toHaveCount(0);
@@ -433,6 +440,11 @@ async function checkQuestionPrerequisite(page, scenario) {
   await expect(q("result")).toHaveCount(0);
   await expect(get(page, "trial")).toHaveCount(0);
   await keyboard(q("check"));
+  if (scenario.locale === "en") {
+    await expect(q("follow")).toHaveCount(0);
+    await expect(q("price-buy")).not.toBeChecked();
+    await keyboard(q("price-buy"), "Space");
+  }
   await expect(q("follow")).toBeVisible();
   await expect(q("add-idea")).toHaveCount(0);
   await ideaField.fill("");
@@ -484,9 +496,19 @@ async function practiceBusinessQuestion(page, scenario) {
       await q("input").fill(question);
       await keyboard(q("check"));
       await expect(q("result")).toHaveAttribute("data-kind", "localPriceUnavailable");
-      await expect(q("result")).toContainText("స్థానిక ధర చెప్పలేను");
+      await expect(q("price-unavailable")).toContainText("ఇప్పటి ధర ఎంతనేది నేను నిర్ధారించలేను");
       await expect(q("result")).not.toContainText("₹");
       await expectPreservedLines(q("accepted"), question);
+      await expect(q("follow")).toHaveCount(0);
+      for (const role of ["buy", "sell", "unsure"]) await expect(q("price-" + role)).not.toBeChecked();
+      await keyboard(q("price-sell"), "Space");
+      await expect(q("price-sell")).toBeChecked();
+      await expect(q("price-sell-checklist").getByRole("listitem")).toHaveCount(3);
+      await expect(q("price-sell-checklist")).toContainText("పచ్చి మొక్కజొన్న కంకులు, ఎండిన గింజలు వేరు");
+      await expect(q("price-sell-checklist")).not.toContainText(/[₹0-9०-९౦-౯]/u);
+      await expect(q("result").locator("a, [data-paise]")).toHaveCount(0);
+      await expect(q("follow")).toHaveCount(0);
+      await keyboard(q("price-buy"), "Space");
       await expect(q("follow")).toHaveAttribute("data-practice", "writtenQuoteTerms");
       await expect(get(page, "written-quote-panel")).toHaveCount(0);
       await expect(get(page, "trial")).toHaveCount(0);
@@ -509,6 +531,10 @@ async function practiceBusinessQuestion(page, scenario) {
   await keyboard(q("check"));
   await expect(q("result")).toBeFocused();
   await expect(q("result")).toHaveAttribute("data-kind", oldClue.kind);
+  if (oldClue.kind === "localPriceUnavailable") {
+    await expect(q("follow")).toHaveCount(0);
+    await keyboard(q("price-buy"), "Space");
+  }
   await expect(q("follow")).toHaveAttribute("data-practice", oldClue.route);
   await expect(get(page, "trial")).toHaveCount(0);
   // Both direct question edits and upstream idea corrections revoke the prior read.
@@ -516,12 +542,22 @@ async function practiceBusinessQuestion(page, scenario) {
   await expect(q("result")).toHaveCount(0);
   await q("input").fill(oldClue.question);
   await keyboard(q("check"));
+  if (oldClue.kind === "localPriceUnavailable") {
+    await expect(q("price-buy")).not.toBeChecked();
+    await keyboard(q("price-buy"), "Space");
+    await expect(q("follow")).toBeVisible();
+  }
   await get(page, "idea").fill(idea + " ");
   await expect(q("follow")).toHaveCount(0);
   await get(page, "idea").fill(idea);
   await expect(q("result")).toHaveCount(0);
   await keyboard(q("check"));
   await expectPreservedLines(q("accepted"), oldClue.question);
+  if (oldClue.kind === "localPriceUnavailable") {
+    await expect(q("price-buy")).not.toBeChecked();
+    await expect(q("follow")).toHaveCount(0);
+    await keyboard(q("price-buy"), "Space");
+  }
   await keyboard(q("follow"));
   await expect(q("trial-cue")).toHaveAttribute("data-practice", oldClue.route);
   await expect(get(page, "trial")).toHaveValue("");
@@ -667,6 +703,11 @@ async function enlargedKeyboardFlow(page, origin, locale) {
     hi: { idea: "काल्पनिक कपड़े की थैली में एक मोड़ लगाना", question: "पहला ग्राहक कैसे मिलेगा?", trial: "एक मोड़ का नमूना दिखाना" },
     en: { idea: "Make reversible folds for fictional book bags", question: "How can I find my first customer?", trial: "Show one fold in a scrap of cloth" },
   }[locale];
+  const marketQuestion = {
+    te: "మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    hi: "आज का भाव क्या है?",
+    en: "What are the local prices for an invented pack?",
+  }[locale];
   await page.goto(origin + "/#/founder-canvas");
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
 
@@ -687,7 +728,7 @@ async function enlargedKeyboardFlow(page, origin, locale) {
     await tabTo(testId);
     await page.keyboard.insertText(value);
   }
-  async function assertUncovered(testId) {
+  async function assertUncovered(testId, key = "Enter") {
     const action = await tabTo(testId);
     await expect(action).toBeFocused();
     // Wait for the browser to scroll its newly focused control into view.
@@ -709,7 +750,7 @@ async function enlargedKeyboardFlow(page, origin, locale) {
     assert.equal(geometry.height, 800);
     assert.ok(geometry.overflow <= 1, locale + ": horizontal overflow at 200% text");
     assert.deepEqual(geometry.blockers, [], locale + ": focused action covered at 200% text: " + testId);
-    await page.keyboard.press("Enter");
+    if (key) await page.keyboard.press(key);
   }
 
   const testId = name => "founder-canvas-" + name;
@@ -723,6 +764,32 @@ async function enlargedKeyboardFlow(page, origin, locale) {
   await activate(testId("begin"));
   await type(testId("idea"), fixture.idea);
   await activate(testId("question-open"));
+  await type(testId("question-input"), marketQuestion);
+  await activate(testId("question-check"));
+  await expect(get(page, "question-result")).toHaveAttribute("data-kind", "localPriceUnavailable");
+  const radio = role => get(page, "question-price-" + role);
+  for (const role of ["buy", "sell", "unsure"]) await expect(radio(role)).not.toBeChecked();
+  await expect(get(page, "question-follow")).toHaveCount(0);
+  await assertUncovered(testId("question-price-buy"), "Space");
+  await expect(radio("buy")).toBeChecked();
+  await expect(get(page, "question-follow")).toBeVisible();
+  await expect(get(page, "trial")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(radio("sell")).toBeFocused();
+  await expect(radio("sell")).toBeChecked();
+  await assertUncovered(testId("question-price-sell"), null);
+  await expect(get(page, "question-price-sell-checklist").getByRole("listitem")).toHaveCount(3);
+  await expect(get(page, "question-price-sell-checklist")).not.toContainText(/[₹0-9०-९౦-౯]/u);
+  await expect(get(page, "question-follow")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(radio("unsure")).toBeFocused();
+  await expect(radio("unsure")).toBeChecked();
+  await assertUncovered(testId("question-price-unsure"), null);
+  await expect(get(page, "question-price-unsure-note")).toBeVisible();
+  await expect(get(page, "question-follow")).toHaveCount(0);
+  await expect(get(page, "trial")).toHaveCount(0);
+  await expect(get(page, "written-quote-panel")).toHaveCount(0);
+  await activate(testId("question-clear"));
   await type(testId("question-input"), fixture.question);
   await activate(testId("question-check"));
   await expect(get(page, "question-result")).toHaveAttribute("data-kind", "practice");
@@ -738,7 +805,8 @@ async function enlargedKeyboardFlow(page, origin, locale) {
   await expect(dock).toHaveCSS("position", "fixed");
   assert.deepEqual(await readNav(), navIds);
   return { locale, width: 360, height: 800, rootTextPx: 32,
-    exposed: ["question-follow", "next-review", "plan-review-edit-trial", "reset"] };
+    exposed: ["question-price-buy", "question-price-sell", "question-price-unsure",
+      "question-follow", "next-review", "plan-review-edit-trial", "reset"] };
 }
 
 async function main() {
@@ -803,6 +871,6 @@ async function main() {
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
     lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true, explicitQuestionIdeaPrerequisite: true, optionalOperatingPlan: true,
-    teluguCurrentMarketOffer: true, enlargedKeyboard, browserServiceWorkers: "blocked; emitted cache inspected" }));
+    teluguCurrentMarketOffer: true, explicitPriceRole: true, enlargedKeyboard, browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
