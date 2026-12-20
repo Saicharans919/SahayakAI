@@ -1,0 +1,31 @@
+:lang(mr-IN) {
+  --font-active: "Anek Devanagari Variable", system-ui, sans-serif;
+  letter-spacing: 0;
+}
+
+html, body { overflow-x: visible; }
+.mr-review {
+  box-sizing: border-box;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.mr-review :is(p, button, dt, dd, select) { line-height: 1.75; }
+.mr-review-controls {
+  display: grid;
+  gap: .5rem;
+  margin-block-end: 1rem;
+}
+.mr-review-controls label { font-weight: 600; }
+.mr-review-controls select {
+  min-width: 0;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--border-strong);
+  border-radius: .75rem;
+  padding: .5rem;
+  background: var(--surface);
+  color: var(--ink);
+}
