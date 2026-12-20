@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <title>தமிழ் உரை மதிப்பாய்வு</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="../../drafts/ta-evidence.js"></script>
+  <script defer src="../../drafts/quote-number-deltas.js"></script>
+  <script defer src="../../local-numbers.js"></script>
+  <script defer src="review.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p>தனிப்பட்ட மதிப்பாய்வு மாதிரி</p>
+      <h1>தமிழ் உரையைச் சூழலோடு வாசியுங்கள்</h1>
+      <p id="boundary" lang="en">Unreviewed Tamil copy. This local fixture is not the app or a released language option. The evidence paths are scripted examples. It has no live evidence, voice, device or backend integration.</p>
+      <p id="load-error" hidden lang="en" role="alert">The pinned draft data could not be loaded. The review is unavailable.</p>
+    </header>
+
+    <div id="fixture" hidden>
+      <section aria-labelledby="evidence-title">
+        <h2 id="evidence-title">ஆதார உரை: சூழல் மாதிரிகள்</h2>
+        <p>எல்லா இடங்களும் உதாரணத்துக்காக உருவாக்கப்பட்டவை. உங்கள் விவரங்களை இங்கே தர வேண்டாம்.</p>
+        <dl class="places">
+          <div><dt data-view-copy="selling"></dt><dd>கற்பனைச் சந்தை அ</dd></div>
+          <div><dt data-view-copy="operating"></dt><dd>கற்பனைப் பணியிடம் ஆ</dd></div>
+          <div><dt data-view-copy="delivery"></dt><dd data-view-copy="missingTitle"></dd></div>
+        </dl>
+        <label for="scenario">சூழலை மாற்றிப் பாருங்கள்</label>
+        <select id="scenario">
+          <option value="rate">இன்றைய விலை</option>
+          <option value="policy">தற்போதைய விதி</option>
+          <option value="location">சேவை கிடைக்கும் பகுதி</option>
+          <option value="funding">நிதித் திட்டம்</option>
+          <option value="multiple">விலை அல்லது நிதித் திட்டம்</option>
+          <option value="ordinary">வழக்கமான திட்டமிடல்</option>
+          <option value="sensitive">தனிப்பட்ட விவரம் உள்ளதாகக் கொள்ளுங்கள்</option>
+          <option value="regulated">நிபுணரிடம் கேட்க வேண்டிய விஷயம்</option>
+          <option value="missing-core">ஆதாரப் பகுதி கிடைக்காத மாதிரி</option>
+          <option value="missing-view">காட்சிப் பகுதி கிடைக்காத மாதிரி</option>
+        </select>
+        <blockquote id="prompt"></blockquote>
+        <p id="original-answer"></p>
+        <div class="actions">
+          <button id="open-checklist" type="button" aria-expanded="false" aria-controls="checklist" data-host-copy="evidenceOpen"></button>
+          <button id="reset-evidence" type="button">மீண்டும் தொடங்குங்கள்</button>
+        </div>
+        <p id="checklist-hint" data-host-copy="evidenceHint"></p>
+        <p id="announcement" role="status"></p>
+        <div id="checklist" hidden></div>
+      </section>
+
+      <section aria-labelledby="numbers-title">
+        <h2 id="numbers-title">எண்களின் உரை: கற்பனை விலை மாதிரி</h2>
+        <p id="parser-note" lang="en">These preset tokens use the Wave 9 parser. Changing the parser locale is not a language switch for the app. Fields are read-only and accept no personal input.</p>
+        <p>கற்பனைப் பெட்டி · கற்பனைச் சந்தை அ · <time datetime="2026-01-15">2026-01-15</time></p>
+        <label for="number-case">எண் மாதிரி</label>
+        <select id="number-case">
+          <option value="ascii">விசைப்பலகை இலக்கங்கள், பூஜ்ஜியக் கட்டணங்கள்</option>
+          <option value="tamil">தமிழ் இலக்கங்கள், பூஜ்ஜியக் கட்டணங்கள்</option>
+          <option value="tax-unknown">வரி குறிப்பிடப்படவில்லை</option>
+          <option value="freight-unknown">போக்குவரத்துக் கட்டணம் குறிப்பிடப்படவில்லை</option>
+          <option value="mixed-quantity">இலக்கங்கள் கலந்த அளவு</option>
+          <option value="mixed-money">இலக்கங்கள் கலந்த தொகை</option>
+          <option value="foreign">வேறு எழுத்திலுள்ள தொகை</option>
+        </select>
+        <div class="grid">
+          <div>
+            <label for="quantity">அளவு</label>
+            <input id="quantity" type="text" readonly aria-describedby="quantity-hint quantity-error">
+            <p id="quantity-hint" data-number-copy="quantityHint"></p>
+            <p id="quantity-error" class="error" hidden data-number-copy="numberQuantity"></p>
+          </div>
+          <div>
+            <label for="amount">ஓர் அலகின் விலை (ரூபாய்)</label>
+            <input id="amount" type="text" readonly aria-describedby="money-hint amount-error">
+            <p id="money-hint" data-number-copy="moneyHint"></p>
+            <p id="amount-error" class="error" hidden data-number-copy="numberRupees"></p>
+          </div>
+        </div>
+        <dl class="places">
+          <div><dt>வரி</dt><dd id="tax-token"></dd></div>
+          <div><dt>போக்குவரத்துக் கட்டணம்</dt><dd id="freight-token"></dd></div>
+        </dl>
+        <div class="actions">
+          <button id="check-numbers" type="button">மாதிரி எண்களைச் சரிபாருங்கள்</button>
+          <button id="switch-parser" type="button" aria-describedby="parser-note">எண் சோதனை மொழியை மாற்றுங்கள்</button>
+          <button id="reload-sample" type="button">இந்த மாதிரியை மீண்டும் ஏற்றுங்கள்</button>
+        </div>
+        <p>எண் சோதனை மொழி: <span id="parser-language"></span></p>
+        <p id="number-hold" class="error" hidden data-number-copy="numberSwitch"></p>
+        <p id="number-result" role="status"></p>
+      </section>
+
+      <section aria-labelledby="inventory-title">
+        <h2 id="inventory-title">உரைப் பட்டியல்</h2>
+        <details id="inventory">
+          <summary>52 உரைகளையும் வாசியுங்கள்</summary>
+          <div id="all-copy"></div>
+        </details>
+      </section>
+    </div>
+    <noscript><p lang="en">JavaScript is needed for the local copy inventory and preset examples.</p></noscript>
+  </main>
+</body>
+</html>

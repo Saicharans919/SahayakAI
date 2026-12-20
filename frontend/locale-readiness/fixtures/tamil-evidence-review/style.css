@@ -1,0 +1,39 @@
+html {
+  color-scheme: light;
+  font: 100%/1.65 system-ui, "Nirmala UI", "Latha", sans-serif;
+  background: #f4f5ed;
+  color: #1b2822;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { width: min(100%, 62rem); margin-inline: auto; padding: min(4vw, 1.25rem); }
+header, section { padding: clamp(.75rem, 3vw, 1.4rem); overflow-wrap: anywhere; }
+section { margin-block-end: 1rem; background: #fff; border: 1px solid #77877d; border-radius: .7rem; }
+h1, h2, h3, h4 { margin-block: .35em .5em; line-height: 1.45; }
+p, dl, blockquote, details { margin-block: .65em; }
+blockquote { margin-inline: 0; padding-inline-start: .75em; border-inline-start: .25em solid #486759; }
+label, dt { display: block; font-weight: 650; }
+dd { margin-inline-start: 0; }
+input, button, select { max-width: 100%; min-width: 0; font: inherit; color: inherit; }
+input, select { display: block; width: 100%; margin-block: .35rem; }
+button, select, input, summary { border: 1px solid #50665a; border-radius: .32rem; padding: .55em .7em; background: #fff; }
+button, summary { cursor: pointer; }
+button { white-space: normal; text-align: start; overflow-wrap: anywhere; }
+summary { font-weight: 650; color: #1a4637; }
+:focus-visible { outline: .17rem solid #174fb1; outline-offset: .2rem; }
+[aria-invalid=true] { border: .14rem solid #942624; }
+.error { color: #7c2723; font-weight: 650; }
+.grid, .places { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.grid > *, .places > * { min-width: 0; }
+.places > div { border-block-start: 1px solid #aab7af; padding-block-start: .4em; }
+.actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: .75rem; }
+#checklist { margin-block: .7em; padding: .7em; border: 1px solid #50665a; border-radius: .5rem; }
+#announcement:empty, #number-result:empty { margin: 0; }
+#all-copy dl > div { border-block-start: 1px solid #aab7af; padding-block: .25em; }
+#all-copy dt { font-family: ui-monospace, monospace; font-size: .85em; }
+fieldset { min-width: 0; margin: 0 0 .65em; border: 1px solid #77877d; border-radius: .32rem; padding: .5em; }
+legend { font-weight: 650; padding-inline: .3em; max-width: 100%; overflow-wrap: anywhere; }
+fieldset label { display: flex; gap: .5em; align-items: baseline; font-weight: 400; margin-block: .5em; }
+fieldset input[type=radio] { display: inline-block; width: 1.1em; height: 1.1em; flex: 0 0 auto; margin: 0; }
+fieldset span { min-width: 0; }
