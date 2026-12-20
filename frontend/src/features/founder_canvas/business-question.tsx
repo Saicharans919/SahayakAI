@@ -1,7 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { businessQuestionCopy } from "./business-question-copy";
 import { founderQuestionLimit, type QuestionGuide } from "./business-question-model";
 import { customerClarificationFor } from "./business-question-clarification";
+import { hasPolicyVerificationReceipt } from "./business-question-policy-verification-model";
+import { PolicyVerificationHelp } from "./business-question-policy-verification";
 import { canvasCopy } from "./copy";
 import type { CanvasLocale } from "./model";
 
@@ -82,6 +84,9 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
   const customerGuide = customerClarificationFor(guide);
   const clarifyCustomer = customerGuide?.question === question;
   const priceGuide = guide?.kind === "localPriceUnavailable" && guide.question === question ? guide : null;
+  // Only an opaque identity reaches the optional helper; never authored text.
+  const policyReceipt = useMemo(() => open && hasPolicyVerificationReceipt(guide, question) ? {} : null,
+    [guide, locale, open, question]);
   const priceRole = priceGuide && priceDecision?.guide === priceGuide && priceDecision.locale === locale
     ? priceDecision.role : null;
   const showIdeaPrompt = !clarifyCustomer && needsIdea && (guide?.kind !== "localPriceUnavailable" || priceRole === "buy");
@@ -179,6 +184,7 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
           {!clarifyCustomer && guide.kind === "cannotAnswerOffline" && <>
             <p>{c.offline}</p>
             <p>{guide.reason === "mixed" || guide.reason === "unrelated" || guide.reason === "evidence" ? c[guide.reason] : c.unknown}</p>
+            {policyReceipt && <PolicyVerificationHelp locale={locale} receipt={policyReceipt} />}
           </>}
           {showIdeaPrompt && <button type="button" data-testid={id("add-idea")} className={button}
             aria-describedby={id("prerequisite")} onClick={onAddIdea}>{c.addIdeaAction}</button>}
