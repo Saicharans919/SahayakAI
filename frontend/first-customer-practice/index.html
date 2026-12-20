@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="te">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>SahayakAI</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="test-plan.js"></script>
+  <script defer src="view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap header">
+      <div class="brand"><span class="mark" aria-hidden="true">S</span><span>SahayakAI</span></div>
+      <div class="header-actions">
+        <div class="locale"><label for="language" data-t="language">భాష</label><select id="language"><option value="te" lang="te" selected>తెలుగు</option><option value="hi" lang="hi">हिन्दी</option><option value="en" lang="en">English</option></select></div>
+        <button id="stop" class="subtle" data-t="stop" type="button">ఆపి, వివరాలు తుడిచేయండి</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <header class="hero">
+      <p class="kicker" data-t="kicker">చిన్న వ్యాపార సాధన</p>
+      <h1 data-t="heading">తొలి కొనుగోలుదారుతో ఎలా మొదలుపెట్టాలి?</h1>
+      <p id="simulation" class="notice" data-t="simulation">ఇది కల్పిత సాధన. నిజంగా ఎవరూ కొనలేదు. దీనితో గిరాకీ ఉందని తేలదు.</p>
+    </header>
+
+    <ol id="progress" class="progress" aria-label="దశలు" data-aria-t="progress">
+      <li data-progress="entry" data-t="stepIdea" aria-current="step">ఆలోచన</li>
+      <li data-progress="context" data-t="stepContext">ఎవరు, ఎక్కడ?</li>
+      <li data-progress="variants" data-t="stepCompare">రెండు ఎంపికలు</li>
+      <li data-progress="outcome" data-t="stepResponse">సాధన ఫలితం</li>
+    </ol>
+
+    <section class="surface entry" id="entry" aria-labelledby="entry-heading">
+      <div>
+        <p class="badge" data-t="local">ఆఫ్‌లైన్</p>
+        <h2 id="entry-heading" tabindex="-1"><label for="idea" data-t="ideaLabel">మీ తొలి కొనుగోలుదారుతో ఏం ప్రయత్నించాలి అనుకుంటున్నారు?</label></h2>
+        <p id="idea-help" class="muted" data-t="ideaHelp">ఏ వ్యాపారమైనా సరే. మీ ఆలోచన లేదా ప్రశ్న ఒక్క వాక్యంలో చెప్పండి.</p>
+      </div>
+      <form id="idea-form" autocomplete="off">
+        <textarea id="idea" rows="4" maxlength="450" autocomplete="off" spellcheck="false" aria-describedby="idea-help privacy"></textarea>
+        <p id="idea-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+          <button class="primary" id="start-practice" type="submit" data-t="start">నా ఆలోచనతో మొదలుపెట్టు</button>
+          <button id="load-example" type="button" data-t="sample">కల్పిత ఉదాహరణ చూడండి</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="surface" id="context" aria-labelledby="context-heading" hidden>
+      <h2 id="context-heading" tabindex="-1" data-t="contextTitle">ఎవరు కొనవచ్చు?</h2>
+      <p class="muted" data-t="contextHelp">సాధన కోసం మాత్రమె చెప్పండి. తెలియనిది ఖాళీగా వదిలేయవచ్చు.</p>
+      <form id="context-form" autocomplete="off">
+        <div class="fields">
+          <div class="field"><label for="sellingLocality" data-t="sellingLocality">ఎక్కడ అమ్మాలని అనుకుంటున్నారు?</label><input id="sellingLocality" maxlength="180" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="buyer" data-t="buyer">ఎవరు కొనవచ్చు?</label><input id="buyer" maxlength="180" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="buyerNeed" data-t="buyerNeed">పోయినసారి వాళ్లకు ఏం అవసరమైంది?</label><input id="buyerNeed" maxlength="180" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="usualWay" data-t="usualWay">వాళ్లు మామూలుగా ఏం చేస్తారు?</label><input id="usualWay" maxlength="180" autocomplete="off" spellcheck="false"></div>
+        </div>
+        <div class="actions">
+          <button id="back-to-idea" type="button" data-t="back">వెనక్కి</button>
+          <button class="primary" id="continue-context" type="submit" data-t="continueKnown">తెలిసినంతతో కొనసాగించండి</button>
+          <button class="subtle" id="context-example" type="button" data-t="sample">కల్పిత ఉదాహరణ చూడండి</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="surface" id="variants" aria-labelledby="variants-heading" hidden>
+      <h2 id="variants-heading" tabindex="-1" data-t="variantsTitle">రెండు ఎంపికల్లో ఒక్కటే మార్చండి</h2>
+      <p class="muted" id="variants-help" data-t="variantsHelp">ఒకే చిన్న పని లేదా వస్తువు. ఒక అంశం మాత్రమే మారుతుంది. మామూలు పద్ధతి కూడా ఎంపికే.</p>
+      <form id="variants-form" autocomplete="off">
+        <div class="fields">
+          <div class="field"><label for="offerUnit" data-t="offerUnit">ఒక్క చిన్న కొనుగోలులో ఏముంటుంది?</label><input id="offerUnit" maxlength="180" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="channel" data-t="channel">ఎలా అందిస్తారు?</label><input id="channel" maxlength="180" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="capacity" data-t="capacity">మీ సమయం లేదా పనిముట్ల పరిమితి ఏంటి?</label><input id="capacity" maxlength="180" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label for="variable" data-t="variable">ఏ ఒక్క అంశాన్ని మార్చాలి?</label><select id="variable" aria-describedby="variants-help"><option value="" data-t="unknown">తెలియదు</option><option value="time" data-t="time">సమయం</option><option value="handover" data-t="handover">అందించే చోటు</option><option value="quantity" data-t="quantity">పరిమాణం</option><option value="channel" data-t="how">ఎలా అందిస్తారు</option></select></div>
+        </div>
+        <div class="variant-pair">
+          <div class="mini field"><label for="option-a" data-t="optionA">ఎంపిక A</label><input id="option-a" maxlength="100" autocomplete="off" spellcheck="false"></div>
+          <div class="mini field"><label for="option-b" data-t="optionB">ఎంపిక B</label><input id="option-b" maxlength="100" autocomplete="off" spellcheck="false"></div>
+        </div>
+        <details id="fit-details">
+          <summary data-t="fitTitle">ఈ కల్పిత ఎంపికలు సరిపోతాయా? (ఐచ్ఛికం)</summary>
+          <p class="muted" data-t="fitHelp">సరిపోతుందని ముందే అనుకోకండి. తెలియకపోతే అలాగే ఉంచండి.</p>
+          <div id="fit-fields" class="fields"></div>
+        </details>
+        <p class="muted sample-marker" id="sample-marker" data-t="sampleLoaded" hidden>ఇవి కల్పిత ఉదాహరణ వివరాలు. కావాలంటే మార్చుకోవచ్చు.</p>
+        <div class="actions">
+          <button id="back-to-context" type="button" data-t="back">వెనక్కి</button>
+          <button class="primary" id="compare" type="submit" data-t="compare">రెండింటినీ పోల్చండి</button>
+          <button class="subtle" id="variants-example" type="button" data-t="sample">కల్పిత ఉదాహరణ చూడండి</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="surface" id="outcome" aria-labelledby="outcome-heading" hidden>
+      <h2 id="outcome-heading" tabindex="-1" data-t="outcomeTitle">సాధనలో ఏ ఎంపిక సరిపోతుంది?</h2>
+      <p class="badge" data-t="only">కల్పిత సాధన మాత్రమే</p>
+      <div id="comparison" hidden>
+        <p id="axis-label" class="axis"></p>
+        <p id="shared-offer" class="muted"></p>
+        <p id="mock-need" class="muted" hidden></p>
+        <p id="mock-capacity" class="muted" hidden></p>
+        <div class="comparison-grid">
+          <article class="mini"><h3 data-t="optionA">ఎంపిక A</h3><p data-term="a"></p></article>
+          <article class="mini"><h3 data-t="optionB">ఎంపిక B</h3><p data-term="b"></p></article>
+          <article class="mini usual"><h3 data-t="usualChoice">మామూలు పద్ధతి</h3><p data-term="usual"></p></article>
+        </div>
+      </div>
+      <p id="first-missing" class="guidance" hidden></p>
+      <div id="practice-view"></div>
+      <section id="next-step" class="next" aria-labelledby="next-step-title" hidden>
+        <h3 id="next-step-title" data-t="nextStep">ఖర్చు పెట్టకుండా చేయగల పని</h3>
+        <p id="next-step-text"></p>
+      </section>
+      <div class="actions"><button id="edit-comparison" type="button" data-t="edit">సాధన వివరాలు మార్చండి</button></div>
+    </section>
+
+    <footer>
+      <p id="privacy" data-t="privacy">పేర్లు, ఫోన్ నంబర్లు, పూర్తి చిరునామాలు, నిజమైన ఆర్డర్లు రాయొద్దు. ఈ పేజీ వివరాలు దాచదు, పంపదు.</p>
+      <p data-t="scope">ఇక్కడ కొనుగోలు, డబ్బు చెల్లింపు, దరఖాస్తు లేదా అసలు కొనుగోలుదారుని సంప్రదించడం ఏదీ జరగదు.</p>
+    </footer>
+    <p id="status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+    <noscript>ఈ సాధన కోసం JavaScript అవసరం. / इस अभ्यास में JavaScript ज़रूरी है। / This practice needs JavaScript.</noscript>
+  </main>
+</body>
+</html>
