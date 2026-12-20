@@ -12,7 +12,7 @@ import { lazy, Suspense, useState } from "react";
 
 import type { DomainPackConfig } from "../api/client";
 import type { CoFounderSavedState } from "../app/coFounderStore";
-import type { CapitalFirewallViewState } from "../app/SessionProvider";
+import { useSession, type CapitalFirewallViewState } from "../app/SessionProvider";
 import { F01UnderstandShell, type FounderOnboardingState } from "../features/f01_understand";
 import { F02StartShell } from "../features/f02_start";
 import { F03MoneyShell } from "../features/f03_money";
@@ -27,6 +27,22 @@ export type MyBusinessTabId = "plan" | "ledger" | "profit" | "schemes";
 const LedgerCashClose = import.meta.env.VITE_ENABLE_LEDGER_CASH_CLOSE_PREVIEW === "true"
   ? lazy(() => import("../features/f04_operate/cash-close"))
   : null;
+
+const WeeklyReviewPreview = import.meta.env.VITE_ENABLE_WEEKLY_SALES_REVIEW_PREVIEW === "true"
+  ? lazy(() => import("../features/weekly_sales_review"))
+  : null;
+
+function OwnerWeeklyReview({ locale, authToken }: { locale: "en" | "te" | "hi"; authToken: string }) {
+  const session = useSession();
+  if (WeeklyReviewPreview === null || session.phase !== "authenticated" || !session.founderId ||
+      session.authToken !== authToken || session.practiceMode || session.hydrating || session.hideAmounts ||
+      session.effectiveLanguage !== locale) {
+    return null;
+  }
+  return <Suspense fallback={null}>
+    <WeeklyReviewPreview key={session.generation} locale={locale} hideAmounts={session.hideAmounts} />
+  </Suspense>;
+}
 
 interface MyBusinessViewProps {
   t: TranslationBundle;
@@ -326,6 +342,10 @@ export function MyBusinessView({
                 </div>
               ))}
             </section>
+          )}
+          {WeeklyReviewPreview !== null && authToken && !practiceMode && !hideAmounts &&
+            (language === "te" || language === "hi" || language === "en") && (
+            <OwnerWeeklyReview locale={language} authToken={authToken} />
           )}
           {hideAmounts ? hiddenPanel : (
           <F03MoneyShell
