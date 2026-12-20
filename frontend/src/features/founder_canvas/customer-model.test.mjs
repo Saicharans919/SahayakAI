@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clearCustomerDecision, confirmCustomerPlan, customerDecision, editCustomerField, openCustomerDraft,
-  reopenCustomerPlan, selectCustomerDecision } from "./customer-model.ts";
+  recheckCustomerSellingArea, reopenCustomerPlan, selectCustomerDecision } from "./customer-model.ts";
+import { buildPlanReview } from "./plan-review-model.ts";
 
 const source = { idea: "Make adjustable cloth tabs", trial: "Show the fold\nUse a test swatch", buyer: "Fictional market visitors" };
 const signals = input => editCustomerField(editCustomerField(input, "watch", "Where hands pause"), "signal", "One person explains the fold");
@@ -87,9 +88,40 @@ test("reopen, re-review, edit and undo, or source change cannot revive a decisio
     assert.equal(customerDecision(changed), null);
     assert.equal(customerDecision(openCustomerDraft(source, changed)), null);
   }
-  const invalidatedForSellingEditOrMask = clearCustomerDecision(paused);
-  assert.equal(customerDecision(invalidatedForSellingEditOrMask), null);
-  assert.equal(invalidatedForSellingEditOrMask.plan, reviewed.plan);
-  assert.deepEqual(invalidatedForSellingEditOrMask.fields, reviewed.fields);
+  const masked = clearCustomerDecision(paused);
+  assert.equal(customerDecision(masked), null);
+  assert.equal(masked.plan, reviewed.plan);
+  assert.deepEqual(masked.fields, reviewed.fields);
   assert.equal(clearCustomerDecision(null), null);
+});
+
+test("a place recheck separates the authored signal from review and retains only an existing untouched off-ramp", () => {
+  const checked = confirmCustomerPlan(signals(openCustomerDraft(source, null))).draft;
+  assert.equal(recheckCustomerSellingArea(null), null);
+  assert.equal(customerDecision(recheckCustomerSellingArea(checked)), null);
+  for (const choice of ["pause", "notSure"]) {
+    const edited = recheckCustomerSellingArea(selectCustomerDecision(checked, choice));
+    assert.equal(edited.fields, checked.fields);
+    assert.equal(edited.plan, null);
+    assert.equal(edited.reviewAgain, true);
+    assert.equal(customerDecision(edited), choice);
+    assert.equal(recheckCustomerSellingArea(edited), edited);
+    assert.equal(customerDecision({ ...edited, fields: { ...edited.fields } }), null);
+    assert.equal(customerDecision({ ...edited, source: { ...edited.source } }), null);
+    const view = buildPlanReview(source, edited, "incomplete", false);
+    assert.equal(view.next, choice);
+    assert.equal(view.reviewed, false);
+    assert.equal(view.fields.signal, null);
+    assert.equal(view.costs, "incomplete");
+    const masked = clearCustomerDecision(edited);
+    assert.equal(buildPlanReview(source, edited, "incomplete", true).next, "pickSignal");
+    assert.equal(customerDecision(confirmCustomerPlan(masked).draft), null);
+    assert.equal(customerDecision(editCustomerField(edited, "signal", "Something else")), null);
+    assert.equal(customerDecision(openCustomerDraft({ ...source, buyer: "Different fictional buyers" }, edited)), null);
+    const rechecked = confirmCustomerPlan(edited);
+    assert.equal(rechecked.ok, true);
+    assert.equal(rechecked.draft.reviewAgain, false);
+    assert.equal(customerDecision(rechecked.draft), choice);
+    assert.equal(rechecked.draft.plan.signal, checked.plan.signal);
+  }
 });

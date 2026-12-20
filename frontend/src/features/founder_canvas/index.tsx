@@ -16,7 +16,7 @@ import { trialCapacityCopy } from "./trial-capacity-copy";
 import { planReviewCopy } from "./plan-review-copy";
 import { buildPlanReview, type CostProgress } from "./plan-review-model";
 import { firstCustomerCopy } from "./customer-copy";
-import { clearCustomerDecision, openCustomerDraft, reopenCustomerPlan, type CustomerDraft } from "./customer-model";
+import { clearCustomerDecision, openCustomerDraft, reopenCustomerPlan, recheckCustomerSellingArea, type CustomerDraft } from "./customer-model";
 import { addedCostLimits, authoredText, estimateWithAddedCosts, exactNumber, formatPaise, maxAddedCosts,
   type AddedCost, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
 
@@ -62,6 +62,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const [questionNext, setQuestionNext] = useState<QuestionPractice | null>(null);
   const [ageChoice, setAgeChoice] = useState(false);
   const [context, setContext] = useState(baseContext);
+  const acceptedSellingArea = useRef("");
   const [quantity, setQuantity] = useState(() => blankNumber(locale));
   const [setup, setSetup] = useState(() => blankNumber(locale));
   const [perUnit, setPerUnit] = useState(() => blankNumber(locale));
@@ -98,6 +99,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     retireQuestionSample();
     setAgeChoice(false);
     setContext(baseContext);
+    acceptedSellingArea.current = "";
     setCustomerDraft(null);
     setOperatingDraft(null);
     setOperatingRevision(revision => revision + 1);
@@ -179,9 +181,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     } else if ((field === "trial" || field === "buyer") && value !== context[field]) {
       // Rebase the edited field only on the next explicit open. Never reuse a
       // reviewed plan after an edit, even if the text is then restored.
-      setCustomerDraft(old => old?.plan ? { ...reopenCustomerPlan(old), reviewAgain: true } : old);
-    } else if (field === "sell" && value !== context.sell) {
-      setCustomerDraft(clearCustomerDecision);
+      setCustomerDraft(old => old?.plan || old?.selection ? { ...reopenCustomerPlan(old), reviewAgain: true } : old);
     }
     if (value !== context[field]) {
       setCostProgress("notStarted");
@@ -212,9 +212,18 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     }
     return true;
   }
+  function acceptSellingArea() {
+    // Called only when an explicit, successfully validated transition accepts
+    // the idea context, never when a standalone Question is merely checked.
+    const next = context.sell.trim().normalize("NFC");
+    if (next === acceptedSellingArea.current) return;
+    acceptedSellingArea.current = next;
+    setCustomerDraft(recheckCustomerSellingArea);
+  }
   function checkIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (checkText(["idea", ...roleFields])) {
+      acceptSellingArea();
       setQuestionNext(null);
       go("trial");
     }
@@ -268,6 +277,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       return;
     }
     if (!checkText(["idea", ...roleFields])) return;
+    acceptSellingArea();
     setQuestionNext(requested);
     go("trial");
   }

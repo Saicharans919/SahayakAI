@@ -6,7 +6,9 @@ export type CustomerField = typeof customerFields[number];
 type Fields = Readonly<Record<CustomerField, string>>;
 type Source = Readonly<{ idea: string; trial: string; buyer: string }>;
 export type CustomerDecision = "notSure" | "pause";
-type Selection = Readonly<{ choice: CustomerDecision; source: Source; plan: Fields }>;
+// A selling-area change retires confirmation, not the founder's choice to stop.
+type Selection = Readonly<{ choice: CustomerDecision; source: Source; fields: Fields;
+  stage: "reviewed" | "sellingAreaChanged" }>;
 export type CustomerDraft = Readonly<{
   source: Source; fields: Fields; plan: Fields | null; reviewAgain: boolean; selection: Selection | null;
 }>;
@@ -40,16 +42,28 @@ export function openCustomerDraft(input: Source, previous: CustomerDraft | null)
 
 export function customerDecision(draft: CustomerDraft): CustomerDecision | null {
   const selection = draft.selection;
-  return selection && draft.plan && selection.source === draft.source && selection.plan === draft.plan &&
-    (selection.choice === "notSure" || selection.choice === "pause") ? selection.choice : null;
+  if (!selection || selection.source !== draft.source ||
+      (selection.choice !== "notSure" && selection.choice !== "pause")) return null;
+  const current = selection.stage === "reviewed"
+    ? selection.fields === draft.plan
+    : selection.stage === "sellingAreaChanged" && draft.plan === null && draft.reviewAgain && selection.fields === draft.fields;
+  return current ? selection.choice : null;
 }
 
 export function selectCustomerDecision(draft: CustomerDraft, choice: unknown): CustomerDraft {
   if (!draft.plan || (choice !== "notSure" && choice !== "pause") || customerDecision(draft) === choice) return draft;
-  return { ...draft, selection: { choice, source: draft.source, plan: draft.plan } };
+  return { ...draft, selection: { choice, source: draft.source, fields: draft.plan, stage: "reviewed" } };
 }
 
-// The selling area itself isn't part of, or copied into, the practice plan.
+// The selling area itself isn't copied into this draft. Keep the exact
+// editable wording, but don't treat a previously reviewed signal as current.
+export function recheckCustomerSellingArea(draft: CustomerDraft | null): CustomerDraft | null {
+  if (!draft?.plan) return draft;
+  const choice = customerDecision(draft);
+  return { ...draft, plan: null, reviewAgain: true,
+    selection: choice ? { choice, source: draft.source, fields: draft.fields, stage: "sellingAreaChanged" } : null };
+}
+
 export function clearCustomerDecision(draft: CustomerDraft | null): CustomerDraft | null {
   return draft?.selection ? { ...draft, selection: null } : draft;
 }
@@ -73,5 +87,7 @@ export function confirmCustomerPlan(draft: CustomerDraft):
     }
     fields[field] = checked.value;
   }
-  return { ok: true, draft: { ...draft, fields, plan: fields, reviewAgain: false, selection: null } };
+  const retained = draft.selection?.stage === "sellingAreaChanged" ? customerDecision(draft) : null;
+  return { ok: true, draft: { ...draft, fields, plan: fields, reviewAgain: false,
+    selection: retained ? { choice: retained, source: draft.source, fields, stage: "reviewed" } : null } };
 }

@@ -86,7 +86,7 @@ test.each<CanvasLocale>(["te", "hi", "en"])("reviewed customer card has optional
   expect(get("customer-decision-pause")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("mask actively drops the choice and a selling-area edit/undo preserves the plan without reviving it", () => {
+test("mask drops the choice; no-op, rejected, and unaccepted place edits preserve the reviewed plan", () => {
   const { rerender } = render(<FounderCanvasView locale="en" hideAmounts={false} onExit={noop} />);
   startTrial();
   click("edit-idea");
@@ -105,14 +105,169 @@ test("mask actively drops the choice and a selling-area edit/undo preserves the 
   click("customer-back");
   click("edit-idea");
   type("sell", "Another fictional market");
+  type("sell", " Fictional Paper Market ");
+  type("work", "Fictional Workshop Corner");
+  type("delivery", "Fictional Evening Arcade");
+  click("next-trial");
+  click("next-review");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "notSure");
+  expect(get("plan-review-signal-text")).toHaveTextContent("Someone describes where the hinge bends");
+  expect(get("plan-review-view")).not.toHaveTextContent("Fictional Paper Market");
+
+  click("plan-review-edit-idea");
+  type("sell", "market@example.invalid");
+  click("next-trial");
+  expect(get("sell")).toHaveFocus();
+  expect(get("sell")).toHaveAttribute("aria-invalid", "true");
+  expect(get("sell")).toHaveValue("");
   type("sell", "Fictional Paper Market");
   click("next-trial");
   click("next-review");
-  expect(get("plan-review-next")).toHaveAttribute("data-next", "watchSignal");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "notSure");
   expect(get("plan-review-signal-text")).toHaveTextContent("Someone describes where the hinge bends");
-  expect(get("plan-review-view")).not.toHaveTextContent("Fictional Paper Market");
   click("plan-review-customer");
-  expect(find("customer-decision-result")).not.toBeInTheDocument();
+  expect(get("customer-decision-result")).toHaveAttribute("data-decision", "notSure");
+});
+
+
+test("checking a question never accepts an unsubmitted selling area; explicit Follow does", () => {
+  render(<FounderCanvasView locale="en" hideAmounts={false} onExit={noop} />);
+  const outbound = vi.spyOn(globalThis, "fetch");
+  try {
+    click("adult");
+    click("begin");
+    type("idea", "Repair umbrellas with a paper sketch");
+    type("sell", "Lake Arcade");
+    click("next-trial");
+    type("trial", "Sketch an umbrella rib repair");
+    reviewCustomer();
+    click("customer-decision-pause");
+    click("customer-back");
+    click("edit-idea");
+    type("sell", "Hill Arcade");
+    const panel = get("question-panel") as HTMLDetailsElement;
+    panel.open = true;
+    fireEvent(panel, new Event("toggle"));
+
+    click("question-check");
+    expect(get("question-result")).toHaveAttribute("data-kind", "empty");
+    expect(find("question-follow")).not.toBeInTheDocument();
+    expect(find("trial")).not.toBeInTheDocument();
+
+    type("question-input", "Can I ask test@example.invalid about a repair?");
+    click("question-check");
+    expect(get("question-error")).toHaveAttribute("data-issue", "private");
+    expect(get("question-input")).toHaveValue("");
+    expect(find("question-follow")).not.toBeInTheDocument();
+
+    const question = "How can I find my first customer?";
+    type("question-input", question);
+    click("question-check");
+    expect(get("question-result")).toHaveAttribute("data-kind", "practice");
+    expect(get("question-accepted").textContent).toBe(question);
+    expect(get("question-follow")).toBeEnabled();
+    expect(find("trial")).not.toBeInTheDocument();
+
+    // No context acceptance happened. Returning to the accepted area is a no-op.
+    type("sell", "Lake Arcade");
+    click("next-trial");
+    click("next-review");
+    expect(get("plan-review-signal-text")).toHaveTextContent("Someone describes where the hinge bends");
+    expect(get("plan-review-next")).toHaveAttribute("data-next", "pause");
+
+    // The existing Follow expressly moves from the context editor into the trial.
+    click("plan-review-edit-idea");
+    type("sell", "Hill Arcade");
+    const reopened = get("question-panel") as HTMLDetailsElement;
+    reopened.open = true;
+    fireEvent(reopened, new Event("toggle"));
+    type("question-input", question);
+    click("question-check");
+    click("question-follow");
+    click("next-review");
+    expect(get("plan-review-signal")).toHaveAttribute("data-status", "not-reviewed");
+    expect(find("plan-review-signal-text")).not.toBeInTheDocument();
+    expect(get("plan-review-next")).toHaveAttribute("data-next", "pause");
+    expect(outbound).not.toHaveBeenCalled();
+  } finally {
+    outbound.mockRestore();
+  }
+});
+
+const placeCases = [
+  {
+    locale: "te", decision: "pause", idea: "చిన్న టీ బండి పెట్టాలి",
+    buyer: "బస్సు కోసం వేచి చూసే పెద్దవాళ్లు", sell: "ఊహా ఉత్తర బస్ స్టాండ్", newSell: "ఊహా చెరువు మార్కెట్",
+    trial: "ఒక కప్పు టీ ఎక్కడ తీసుకోవాలో కాగితంపై చూపిస్తాను",
+    watch: "వరుసలో చోటు వదలకుండా టీ తీసుకోగలరో చూస్తాను",
+    signal: "ఊహా ఉత్తర బస్ స్టాండ్‌లో టీ ఎక్కడ తీసుకోవాలో ఒకరు చెబుతారు",
+  },
+  {
+    locale: "hi", decision: "notSure", idea: "खेत से मक्के के भुट्टे सीधे बेचने हैं",
+    buyer: "बाज़ार के दिन उपज लेने वाले परिवार", sell: "काल्पनिक हरा बाज़ार", newSell: "काल्पनिक पत्थर बाज़ार",
+    trial: "भुट्टे लेने का समय एक छोटे कागज़ पर बनाकर दिखाऊँ",
+    watch: "लोगों को लेने का समय समझ में आता है या नहीं",
+    signal: "कोई बता पाए कि काल्पनिक हरे बाज़ार में टोकरी कब ले सकते हैं",
+  },
+  {
+    locale: "en", decision: null, idea: "Book a small trial for umbrella repair",
+    buyer: "Adult market visitors with damaged umbrellas", sell: "Fictional North Arcade", newSell: "Fictional Clock Square",
+    trial: "Show a quick sketch of a broken rib and a repair",
+    watch: "Where a visitor hesitates", signal: "Someone describes what part needs work",
+  },
+] as const;
+
+test.each(placeCases)("accepted selling-area changes retire the signal without losing a choice or authored text ($locale)", s => {
+  render(<FounderCanvasView locale={s.locale} hideAmounts={false} onExit={noop} />);
+  click("adult");
+  click("begin");
+  type("idea", s.idea);
+  type("buyer", s.buyer);
+  type("sell", s.sell);
+  click("next-trial");
+  type("trial", s.trial);
+  click("next-customer");
+  type("customer-watch", s.watch);
+  type("customer-signal", s.signal);
+  click("customer-review");
+  expect(get("customer-result-signal")).toHaveTextContent(s.signal);
+  if (s.decision) click("customer-decision-" + s.decision);
+  click("customer-back");
+  click("next-review");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", s.decision ?? "watchSignal");
+
+  click("plan-review-edit-idea");
+  type("sell", s.newSell);
+  click("next-trial");
+  click("next-review");
+  expect(get("plan-review-signal")).toHaveAttribute("data-status", "not-reviewed");
+  expect(find("plan-review-signal-text")).not.toBeInTheDocument();
+  expect(get("plan-review-next")).toHaveAttribute("data-next", s.decision ?? "pickSignal");
+  expect(get("plan-review-view")).not.toHaveTextContent(s.newSell);
+
+  // Undo after separately accepting the new area is another change, not a way
+  // to revive the old signal. Clearing to unknown is allowed and behaves alike.
+  click("plan-review-edit-idea");
+  type("sell", s.decision ? s.sell : "");
+  click("next-trial");
+  click("next-review");
+  expect(get("plan-review-signal")).toHaveAttribute("data-status", "not-reviewed");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", s.decision ?? "pickSignal");
+
+  click("plan-review-customer");
+  expect(find("customer-result")).not.toBeInTheDocument();
+  expect(get("customer-review-again")).toHaveTextContent(firstCustomerCopy[s.locale].reviewAgain);
+  for (const [field, wording] of [["show", s.trial], ["buyer", s.buyer], ["watch", s.watch], ["signal", s.signal]]) {
+    expect(get("customer-" + field)).toHaveValue(wording);
+  }
+  if (s.decision) expect(get("customer-decision-result")).toHaveAttribute("data-decision", s.decision);
+  else expect(find("customer-decision-result")).not.toBeInTheDocument();
+  click("customer-review");
+  expect(get("customer-result-signal")).toHaveTextContent(s.signal);
+  click("customer-back");
+  click("next-review");
+  expect(get("plan-review-signal")).toHaveAttribute("data-status", "reviewed");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", s.decision ?? "watchSignal");
 });
 
 test("reset and unmount discard the transient choice", () => {

@@ -97,6 +97,9 @@ export function CustomerPractice({ draft, locale, allowDecision, onChange, onBac
           {noSpendRehearsal("h2")}
           {draft.reviewAgain && <p className="rounded-xl bg-surfaceSubtle p-2 text-sm" role="status"
             data-testid={hook("review-again")}>{c.reviewAgain}</p>}
+          {choice && <p data-testid={hook("decision-result")} data-decision={choice}>
+            {choice === "notSure" ? c.notSureNext : c.pauseNext}
+          </p>}
           {customerFields.map(field => {
             const invalid = issue?.field === field;
             const hint = field === "show" ? c.reuse : field === "watch" ? c.watchHint : field === "signal" ? c.signalHint : null;

@@ -31,7 +31,7 @@ export function buildPlanReview(
     reviewed,
     costs,
   };
-  const selected = reviewed && !hideAmounts ? customerDecision(accepted) : null;
+  const selected = !hideAmounts ? customerDecision(accepted) : null;
   if (selected) return { ...summary, next: selected };
   // An optional estimate reports its status separately; it cannot replace a first-customer step.
   const next = reviewed ? "watchSignal" : accepted.source.buyer ? "pickSignal" : "pickBuyer";
