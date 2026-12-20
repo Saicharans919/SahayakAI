@@ -4,6 +4,8 @@
 
 **Current scoped copy coverage (241 each, at `afeb8b0`):** The 196-key table below is the immutable baseline. The first checked review overlay (`current-delta-south` and `current-delta-east`) adds 16. The novice overlay (`novice-delta-south` and `novice-delta-east`) adds 29 and replaces two existing bindings: the direct written-quote cue and the primary Trial Review label. Telugu, Hindi and English have internal runtime bindings. The other nine remain disabled; none of their review files is imported by the app. The separately gated, sample-only Telugu transcript panel is outside the shared scope.
 
+**Later wording:** The internal build changes `planReview.pickBuyer` and `planReview.pickSignal` at `21da493` without adding a binding. Those two newer phrases are pending in the nine inactive drafts.
+
 | Locale | Copy status | Home (1) | Intake/cost (57) | Customer (18) | Written quote (44) | Plan review (24) | Question (23) | Operating (29) | Present | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | as (Assamese) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
