@@ -5,7 +5,11 @@ export const customerFields = ["show", "buyer", "watch", "signal"] as const;
 export type CustomerField = typeof customerFields[number];
 type Fields = Readonly<Record<CustomerField, string>>;
 type Source = Readonly<{ idea: string; trial: string; buyer: string }>;
-export type CustomerDraft = Readonly<{ source: Source; fields: Fields; plan: Fields | null; reviewAgain: boolean }>;
+export type CustomerDecision = "notSure" | "pause";
+type Selection = Readonly<{ choice: CustomerDecision; source: Source; plan: Fields }>;
+export type CustomerDraft = Readonly<{
+  source: Source; fields: Fields; plan: Fields | null; reviewAgain: boolean; selection: Selection | null;
+}>;
 export type CustomerIssue = Readonly<{ field: CustomerField; reason: TextIssue }>;
 
 // Accepted-in-practice wording, not identities, verified facts or leads.
@@ -16,7 +20,7 @@ export function openCustomerDraft(input: Source, previous: CustomerDraft | null)
   if (!idea.ok || !trial.ok || !buyer.ok) return null;
   const source = { idea: idea.value, trial: trial.value, buyer: buyer.value };
   if (!previous || previous.source.idea !== source.idea) {
-    return { source, fields: { show: source.trial, buyer: source.buyer, watch: "", signal: "" }, plan: null, reviewAgain: false };
+    return { source, fields: { show: source.trial, buyer: source.buyer, watch: "", signal: "" }, plan: null, reviewAgain: false, selection: null };
   }
   const trialChanged = previous.source.trial !== source.trial;
   const buyerChanged = previous.source.buyer !== source.buyer;
@@ -30,11 +34,32 @@ export function openCustomerDraft(input: Source, previous: CustomerDraft | null)
     },
     plan: null,
     reviewAgain: true,
+    selection: null,
   };
 }
 
+export function customerDecision(draft: CustomerDraft): CustomerDecision | null {
+  const selection = draft.selection;
+  return selection && draft.plan && selection.source === draft.source && selection.plan === draft.plan &&
+    (selection.choice === "notSure" || selection.choice === "pause") ? selection.choice : null;
+}
+
+export function selectCustomerDecision(draft: CustomerDraft, choice: unknown): CustomerDraft {
+  if (!draft.plan || (choice !== "notSure" && choice !== "pause") || customerDecision(draft) === choice) return draft;
+  return { ...draft, selection: { choice, source: draft.source, plan: draft.plan } };
+}
+
+// The selling area itself isn't part of, or copied into, the practice plan.
+export function clearCustomerDecision(draft: CustomerDraft | null): CustomerDraft | null {
+  return draft?.selection ? { ...draft, selection: null } : draft;
+}
+
+export function reopenCustomerPlan(draft: CustomerDraft): CustomerDraft {
+  return { ...draft, plan: null, selection: null };
+}
+
 export function editCustomerField(draft: CustomerDraft, field: CustomerField, value: string): CustomerDraft {
-  return { ...draft, fields: { ...draft.fields, [field]: value }, plan: null };
+  return { ...reopenCustomerPlan(draft), fields: { ...draft.fields, [field]: value } };
 }
 
 export function confirmCustomerPlan(draft: CustomerDraft):
@@ -44,9 +69,9 @@ export function confirmCustomerPlan(draft: CustomerDraft):
     const checked = authoredText(fields[field], customerLimits[field], true, field === "show");
     if (!checked.ok) {
       if (checked.issue === "private" || checked.issue === "unsupported") fields[field] = "";
-      return { ok: false, draft: { ...draft, fields, plan: null }, issue: { field, reason: checked.issue } };
+      return { ok: false, draft: { ...reopenCustomerPlan(draft), fields }, issue: { field, reason: checked.issue } };
     }
     fields[field] = checked.value;
   }
-  return { ok: true, draft: { ...draft, fields, plan: fields, reviewAgain: false } };
+  return { ok: true, draft: { ...draft, fields, plan: fields, reviewAgain: false, selection: null } };
 }

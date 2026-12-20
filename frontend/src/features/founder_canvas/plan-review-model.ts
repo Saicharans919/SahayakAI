@@ -1,29 +1,39 @@
-import { openCustomerDraft, type CustomerDraft } from "./customer-model.ts";
+import { customerDecision, openCustomerDraft, type CustomerDecision, type CustomerDraft } from "./customer-model.ts";
 import { authoredText } from "./model.ts";
 
 // A progress label only, never amounts, quote terms, or an actual expense.
 export type CostProgress = "notStarted" | "incomplete" | "entered" | "skipped";
 export type ReviewScope = Readonly<{ idea: string; trial: string; buyer: string }>;
 
+type OrdinaryNext = "checkCosts" | "watchSignal" | "pickSignal" | "pickBuyer";
+type ReviewSummary = Readonly<{
+  fields: Readonly<{ idea: string; trial: string; signal: string | null }> | null;
+  reviewed: boolean;
+  costs: CostProgress;
+}>;
+export type UndecidedPlanReview = ReviewSummary & Readonly<{ next: OrdinaryNext }>;
+export type PlanReview = UndecidedPlanReview | (ReviewSummary & Readonly<{ next: CustomerDecision }>);
+
+
 export function buildPlanReview(
   scope: ReviewScope, customer: CustomerDraft | null, costs: CostProgress, hideAmounts: boolean,
-) {
+): PlanReview | null {
   // Reuse the customer layer's accepted-scope validation. A changed scope
   // always drops its prior reviewed signal rather than promoting draft text.
   const accepted = openCustomerDraft(scope, customer);
   if (!accepted) return null;
   const signal = authoredText(accepted.plan?.signal ?? "", 120, true);
   const reviewed = signal.ok;
-  const next = costs === "incomplete" ? "checkCosts"
-    : reviewed ? "watchSignal" : accepted.source.buyer ? "pickSignal" : "pickBuyer";
-  return {
+  const summary: ReviewSummary = {
     fields: hideAmounts ? null : {
       idea: accepted.source.idea, trial: accepted.source.trial, signal: signal.ok ? signal.value : null,
     },
     reviewed,
     costs,
-    next,
-  } as const;
+  };
+  const selected = reviewed && !hideAmounts ? customerDecision(accepted) : null;
+  if (selected) return { ...summary, next: selected };
+  const next = costs === "incomplete" ? "checkCosts"
+    : reviewed ? "watchSignal" : accepted.source.buyer ? "pickSignal" : "pickBuyer";
+  return { ...summary, next };
 }
-
-export type PlanReview = NonNullable<ReturnType<typeof buildPlanReview>>;

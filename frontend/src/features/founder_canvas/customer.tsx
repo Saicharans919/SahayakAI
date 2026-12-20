@@ -1,21 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
 import { firstCustomerCopy } from "./customer-copy";
-import { confirmCustomerPlan, customerFields, customerLimits, editCustomerField, type CustomerDraft, type CustomerIssue } from "./customer-model";
+import { confirmCustomerPlan, customerDecision, customerFields, customerLimits, editCustomerField, reopenCustomerPlan,
+  selectCustomerDecision, type CustomerDecision, type CustomerDraft, type CustomerIssue } from "./customer-model";
 import type { CanvasLocale } from "./model";
 
 const hook = (field: string) => "founder-canvas-customer-" + field;
 const button = "min-h-[48px] max-w-full break-words rounded-xl border border-borderStrong px-4 py-2 text-left font-semibold";
 
-export function CustomerPractice({ draft, locale, onChange, onBack }: {
-  draft: CustomerDraft; locale: CanvasLocale; onChange: (next: CustomerDraft) => void; onBack: () => void;
+export function CustomerPractice({ draft, locale, allowDecision, onChange, onBack }: {
+  draft: CustomerDraft; locale: CanvasLocale; allowDecision: boolean;
+  onChange: (next: CustomerDraft) => void; onBack: () => void;
 }) {
   const c = firstCustomerCopy[locale];
   const [issue, setIssue] = useState<CustomerIssue | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLHeadingElement>(null);
   const editingAgain = useRef(false);
+  const focusChoice = useRef(false);
+  const choiceNote = useRef<HTMLParagraphElement>(null);
   const confirmed = draft.plan;
+  const choice = allowDecision ? customerDecision(draft) : null;
   useEffect(() => {
     if (issue) root.current?.querySelector<HTMLElement>("#" + hook(issue.field))?.focus();
   }, [issue]);
@@ -26,6 +31,25 @@ export function CustomerPractice({ draft, locale, onChange, onBack }: {
       root.current?.querySelector<HTMLElement>("#" + hook("show"))?.focus();
     }
   }, [confirmed]);
+  useEffect(() => {
+    if (focusChoice.current) {
+      focusChoice.current = false;
+      choiceNote.current?.focus();
+    }
+  }, [choice]);
+
+  function decide(selected: CustomerDecision) {
+    if (!allowDecision) return;
+    const next = selectCustomerDecision(draft, selected);
+    if (next === draft) return;
+    focusChoice.current = true;
+    onChange(next);
+  }
+
+  function beginEdit() {
+    editingAgain.current = true;
+    onChange(reopenCustomerPlan(draft));
+  }
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,10 +74,18 @@ export function CustomerPractice({ draft, locale, onChange, onBack }: {
             <h3 className="font-bold">{c.noSpendTitle}</h3>
             <p>{c.noSpend}</p>
           </div>
-          <button type="button" className={button} data-testid={hook("edit")} onClick={() => {
-            editingAgain.current = true;
-            onChange({ ...draft, plan: null });
-          }}>{c.edit}</button>
+          {allowDecision ? <div className="space-y-2" role="group" aria-labelledby={hook("decision-prompt")} data-testid={hook("decision")}>
+            <p id={hook("decision-prompt")} className="font-semibold">{c.decisionPrompt}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} data-testid={hook("edit")} onClick={beginEdit}>{c.changeOneThing}</button>
+              {(["notSure", "pause"] as const).map(option =>
+                <button key={option} type="button" className={button} data-testid={hook("decision-" + option)}
+                  aria-pressed={choice === option} onClick={() => decide(option)}>{c[option]}</button>)}
+            </div>
+            {choice && <p ref={choiceNote} tabIndex={-1} data-testid={hook("decision-result")} data-decision={choice}>
+              {choice === "notSure" ? c.notSureNext : c.pauseNext}
+            </p>}
+          </div> : <button type="button" className={button} data-testid={hook("edit")} onClick={beginEdit}>{c.edit}</button>}
         </div>
       ) : (
         <form onSubmit={review} noValidate className="space-y-3">

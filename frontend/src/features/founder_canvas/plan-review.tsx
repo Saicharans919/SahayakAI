@@ -2,8 +2,10 @@ import { useEffect, useRef } from "react";
 import type { CanvasLocale } from "./model";
 import { planReviewCopy } from "./plan-review-copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
+import { firstCustomerCopy } from "./customer-copy";
+import type { CustomerDecision } from "./customer-model";
 import type { OperatingDraft } from "./operating-plan-model";
-import type { PlanReview } from "./plan-review-model";
+import type { PlanReview, UndecidedPlanReview } from "./plan-review-model";
 
 const id = (part: string) => "founder-canvas-plan-review-" + part;
 const button = "min-h-[48px] max-w-full break-words rounded-xl border border-borderStrong px-4 py-2 text-left font-semibold";
@@ -12,20 +14,28 @@ type Labels<T> = Readonly<Record<keyof T, string>>;
 export type PlanReviewLabels = Labels<typeof planReviewCopy.en>;
 export type OperatingReviewLabels = Labels<typeof operatingPlanCopy.en>;
 
-type PanelProps = {
-  view: PlanReview; operatingStatus: OperatingDraft["status"] | "notStarted";
+type SharedProps = {
+  operatingStatus: OperatingDraft["status"] | "notStarted";
   onIdea: () => void; onTrial: () => void; onCustomer: () => void;
   onOperating?: () => void; onEstimate?: () => void; onSkip: () => void;
 };
 
-export function FounderPlanReview({ locale, ...props }: PanelProps & { locale: CanvasLocale }) {
-  return <FounderPlanReviewPanel {...props} copy={planReviewCopy[locale]} operatingCopy={operatingPlanCopy[locale]} />;
+type DecisionLabels = Readonly<Record<CustomerDecision, string>>;
+type PanelProps = SharedProps & (
+  | { view: UndecidedPlanReview; decisionLabels?: never }
+  | { view: PlanReview; decisionLabels: DecisionLabels }
+);
+
+export function FounderPlanReview({ locale, ...props }: SharedProps & { locale: CanvasLocale; view: PlanReview }) {
+  const { notSureNext, pauseNext } = firstCustomerCopy[locale];
+  return <FounderPlanReviewPanel {...props} copy={planReviewCopy[locale]} operatingCopy={operatingPlanCopy[locale]}
+    decisionLabels={{ notSure: notSureNext, pause: pauseNext }} />;
 }
 
 // Same markup for both the live Canvas and the isolated synthetic copy review.
 // This panel accepts neither a locale nor a route or translation fallback.
 export function FounderPlanReviewPanel({
-  view, operatingStatus, onIdea, onTrial, onCustomer, onOperating, onEstimate, onSkip, copy: c, operatingCopy,
+  view, operatingStatus, onIdea, onTrial, onCustomer, onOperating, onEstimate, onSkip, copy: c, operatingCopy, decisionLabels,
 }: PanelProps & { copy: PlanReviewLabels; operatingCopy: OperatingReviewLabels }) {
   const status = useRef<HTMLElement>(null);
   const skipping = useRef(false);
@@ -66,7 +76,7 @@ export function FounderPlanReviewPanel({
       </dl>
       <div data-testid={id("next")} data-next={view.next}>
         <h2 className="font-bold">{c.next}</h2>
-        <p>{c[view.next]}</p>
+        <p>{view.next === "notSure" || view.next === "pause" ? decisionLabels?.[view.next] : c[view.next]}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={onTrial} data-testid={id("edit-trial")}>{c.editTrial}</button>

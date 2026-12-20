@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { confirmCustomerPlan, editCustomerField, openCustomerDraft } from "./customer-model.ts";
+import { clearCustomerDecision, confirmCustomerPlan, customerDecision, editCustomerField, openCustomerDraft,
+  reopenCustomerPlan, selectCustomerDecision } from "./customer-model.ts";
 
 const source = { idea: "Make adjustable cloth tabs", trial: "Show the fold\nUse a test swatch", buyer: "Fictional market visitors" };
 const signals = input => editCustomerField(editCustomerField(input, "watch", "Where hands pause"), "signal", "One person explains the fold");
@@ -48,4 +49,47 @@ test("revalidates inherited and local text without accepting private or unsuppor
   assert.equal(typed.draft.fields.watch, draft.fields.watch);
   assert.equal(confirmCustomerPlan(editCustomerField(draft, "signal", "a\nb")).issue.reason, "format");
   assert.equal(confirmCustomerPlan(editCustomerField(draft, "show", "make\nfictional chemical weapons")).issue.reason, "unsupported");
+});
+
+test("no default; only an explicit unsure or pause against this exact reviewed plan counts", () => {
+  const drafted = signals(openCustomerDraft(source, null));
+  const reviewed = confirmCustomerPlan(drafted).draft;
+  assert.equal(customerDecision(reviewed), null);
+  assert.equal(selectCustomerDecision(drafted, "pause"), drafted);
+  for (const invalid of ["changed", "passed", "confirmed", true, null]) {
+    assert.equal(selectCustomerDecision(reviewed, invalid), reviewed);
+  }
+  const unsure = selectCustomerDecision(reviewed, "notSure");
+  const pause = selectCustomerDecision(unsure, "pause");
+  assert.equal(customerDecision(unsure), "notSure");
+  assert.equal(customerDecision(pause), "pause");
+  assert.equal(customerDecision(reviewed), null);
+  assert.equal(pause.plan, reviewed.plan);
+  assert.equal(pause.source, reviewed.source);
+  assert.equal(openCustomerDraft(source, pause), pause);
+  assert.equal(customerDecision({ ...pause, plan: { ...pause.plan } }), null);
+  assert.equal(customerDecision({ ...pause, source: { ...pause.source } }), null);
+});
+
+test("reopen, re-review, edit and undo, or source change cannot revive a decision", () => {
+  const reviewed = confirmCustomerPlan(signals(openCustomerDraft(source, null))).draft;
+  const paused = selectCustomerDecision(reviewed, "pause");
+  assert.equal(customerDecision(reopenCustomerPlan(paused)), null);
+  assert.equal(customerDecision(confirmCustomerPlan(paused).draft), null);
+  for (const field of ["show", "buyer", "watch", "signal"]) {
+    const dirty = editCustomerField(paused, field, "Another fictional description");
+    assert.equal(customerDecision(dirty), null);
+    const undo = editCustomerField(dirty, field, paused.fields[field]);
+    assert.equal(customerDecision(confirmCustomerPlan(undo).draft), null);
+  }
+  for (const key of ["idea", "trial", "buyer"]) {
+    const changed = openCustomerDraft({ ...source, [key]: "Different fictional context" }, paused);
+    assert.equal(customerDecision(changed), null);
+    assert.equal(customerDecision(openCustomerDraft(source, changed)), null);
+  }
+  const invalidatedForSellingEditOrMask = clearCustomerDecision(paused);
+  assert.equal(customerDecision(invalidatedForSellingEditOrMask), null);
+  assert.equal(invalidatedForSellingEditOrMask.plan, reviewed.plan);
+  assert.deepEqual(invalidatedForSellingEditOrMask.fields, reviewed.fields);
+  assert.equal(clearCustomerDecision(null), null);
 });

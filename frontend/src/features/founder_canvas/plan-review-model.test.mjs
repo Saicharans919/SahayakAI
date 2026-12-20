@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPlanReview } from "./plan-review-model.ts";
-import { confirmCustomerPlan, editCustomerField, openCustomerDraft } from "./customer-model.ts";
+import { clearCustomerDecision, confirmCustomerPlan, editCustomerField, openCustomerDraft,
+  selectCustomerDecision } from "./customer-model.ts";
 
 const scope = { idea: "Make adjustable fabric straps", trial: "Show a reversible seam\nTry a spare piece", buyer: "Fictional repair learners" };
 const reviewed = (() => {
@@ -34,4 +35,19 @@ test("masked review has no free text data; invalid idea/step cannot be summarize
   assert.doesNotMatch(JSON.stringify(masked), /₹|99|Practice with/);
   assert.equal(buildPlanReview({ ...scope, trial: "" }, null, "notStarted", false), null);
   assert.equal(buildPlanReview({ ...scope, idea: "sample@example.invalid" }, reviewed, "entered", true), null);
+});
+
+test("explicit unsure or pause changes only the next recommendation, not the estimate status or reviewed wording", () => {
+  for (const costs of ["notStarted", "incomplete", "entered", "skipped"]) {
+    for (const decision of ["notSure", "pause"]) {
+      const chosen = selectCustomerDecision(reviewed, decision);
+      const baseline = buildPlanReview(scope, reviewed, costs, false);
+      assert.deepEqual(buildPlanReview(scope, chosen, costs, false), { ...baseline, next: decision });
+      assert.deepEqual(buildPlanReview(scope, clearCustomerDecision(chosen), costs, false), baseline);
+      assert.deepEqual(buildPlanReview(scope, chosen, costs, true), buildPlanReview(scope, reviewed, costs, true));
+      const stale = buildPlanReview({ ...scope, buyer: "Different fictional buyers" }, chosen, costs, false);
+      assert.equal(stale.reviewed, false);
+      assert.notEqual(stale.next, decision);
+    }
+  }
 });

@@ -12,7 +12,7 @@ import { clearOperatingPlan, openOperatingPlan, type OperatingDraft } from "./op
 import { planReviewCopy } from "./plan-review-copy";
 import { buildPlanReview, type CostProgress } from "./plan-review-model";
 import { firstCustomerCopy } from "./customer-copy";
-import { openCustomerDraft, type CustomerDraft } from "./customer-model";
+import { clearCustomerDecision, openCustomerDraft, reopenCustomerPlan, type CustomerDraft } from "./customer-model";
 import { addedCostLimits, authoredText, estimateWithAddedCosts, exactNumber, formatPaise, maxAddedCosts,
   type AddedCost, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
 
@@ -134,6 +134,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       setQuestion("");
       setQuestionGuide(null);
       setQuestionNext(null);
+      setCustomerDraft(clearCustomerDecision);
     }
   }, [hideAmounts]);
 
@@ -147,7 +148,9 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     } else if ((field === "trial" || field === "buyer") && value !== context[field]) {
       // Rebase the edited field only on the next explicit open. Never reuse a
       // reviewed plan after an edit, even if the text is then restored.
-      setCustomerDraft(old => old?.plan ? { ...old, plan: null, reviewAgain: true } : old);
+      setCustomerDraft(old => old?.plan ? { ...reopenCustomerPlan(old), reviewAgain: true } : old);
+    } else if (field === "sell" && value !== context.sell) {
+      setCustomerDraft(clearCustomerDecision);
     }
     if (value !== context[field]) {
       setCostProgress("notStarted");
@@ -414,8 +417,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           <button type="button" onClick={() => go("idea")} data-testid={id("edit-idea")} className={action}>{c.ideaBack}</button>
         </div>
       </form>}
-      {step === "customer" && customerDraft && <CustomerPractice draft={customerDraft} locale={locale}
-        onChange={setCustomerDraft} onBack={() => go("trial")} />}
+      {step === "customer" && customerDraft && <CustomerPractice draft={customerDraft} locale={locale} allowDecision={!hideAmounts}
+        onChange={next => setCustomerDraft(current => current === customerDraft ? next : current)} onBack={() => go("trial")} />}
       {step === "operating" && !hideAmounts && currentOperating &&
         <OperatingPlan draft={currentOperating} scope={operatingScope} locale={locale}
           onChange={setOperatingDraft} onBack={() => go("trial")} />}
