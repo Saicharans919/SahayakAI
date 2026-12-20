@@ -350,7 +350,7 @@
     }
     return {places,issue};
   }
-  function submit(input, focus = true) {
+  function submit(input, focus = true, questionFromFollowup = false) {
     closeEvidence();
     closeFirstOrder();
     firstOrder.pendingEdit=false;
@@ -364,7 +364,19 @@
     ])), ...scope.places};
     meta.skipped = false;
     if (last && personalTypes.has(last.intent)) {
-      for (const [key, el] of Object.entries(fields)) if (present(input[key]) && !meta.lastInput[key]) el.value = '';
+      for (const [key, el] of Object.entries(fields)) {
+        if (!present(input[key]) || meta.lastInput[key]) continue;
+        if (key === 'question' && questionFromFollowup && last.intent === 'privacy') {
+          // The follow-up replaced the payload question, not this form field.
+          // Leave a distinct initial question in place only if independently
+          // accepted; never restore text or put it back into the result.
+          const initial = el.value;
+          const guard = present(initial) && initial !== input.question ? checked({question:initial}) : null;
+          if (guard && ['ready','clarify','evidence_needed'].includes(guard.status)
+              && !personalTypes.has(guard.intent) && guard.facts.question === initial) continue;
+        }
+        el.value = '';
+      }
       // A direct question can originate in the main idea box.
       if (present(input.question) && !meta.lastInput.question && business.value === input.question) business.value = '';
     }
@@ -669,14 +681,15 @@
     }
     const input = { ...(meta.lastInput ?? read()) };
     const answer = event.submitter?.value === 'answer';
+    let field = 'question';
     if (answer && !meta.skipped) {
       const expected = meta.last?.clarification;
-      if (expected === 'likely_buyer') input.buyer = text;
-      else if (expected === 'operating_locality') input.locality = text;
-      else if (expected === 'business_idea' || expected === 'business_idea_or_question') input.idea = text;
-      else input.question = text;
-    } else input.question = text;
-    submit(input);
+      if (expected === 'likely_buyer') field = 'buyer';
+      else if (expected === 'operating_locality') field = 'locality';
+      else if (expected === 'business_idea' || expected === 'business_idea_or_question') field = 'idea';
+    }
+    input[field] = text;
+    submit(input, true, field === 'question');
   });
   ids('skip-clarification').addEventListener('click', () => {
     meta.skipped = true;

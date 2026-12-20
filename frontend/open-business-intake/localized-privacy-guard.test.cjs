@@ -140,9 +140,14 @@ function entry() {
   }
   w.fetch = () => { touches.push("fetch"); throw new Error("Unexpected API"); };
   w.XMLHttpRequest.prototype.open = () => { touches.push("xhr"); throw new Error("Unexpected API"); };
-  for (const file of ["intake.js", "operations.js", "operations-view.js", "next-step.js",
+  const approved = new Set(["vernacular-clues.js", "intake.js", "operations.js", "operations-view.js", "next-step.js",
     "evidence-checklist.js", "evidence-view.js", "evidence-record.js", "evidence-record-view.js",
-    "first-order-close.js", "first-order-close-view.js", "app.js"]) {
+    "first-order-close.js", "first-order-close-view.js", "app.js"]);
+  const scripts = [...d.querySelectorAll("script[defer][src]")].map(el => el.getAttribute("src"));
+  assert.equal(scripts.at(-1), "app.js");
+  assert.equal(new Set(scripts).size, scripts.length);
+  for (const file of scripts) {
+    assert.ok(approved.has(file), "Unexpected local review script");
     w.eval(fileText(file));
   }
   const q = selector => d.querySelector(selector);
@@ -159,9 +164,9 @@ function entry() {
       assert.equal(visible(selector), false, selector);
     }
   };
-  function start() {
+  function start(question = base.question) {
     for (const [selector, text] of Object.entries({
-      "#business": base.idea, "#initial-question": base.question, "#buyer": base.buyer,
+      "#business": base.idea, "#initial-question": question, "#buyer": base.buyer,
       "#selling-locality": workflow.sellingLocality, "#operating-locality": workflow.operatingLocality,
     })) set(selector, text);
     submit("#intake-form", "#ask-business");
@@ -199,20 +204,47 @@ test("offline DOM: private initial question or explicit place is removed from in
   }
 });
 
-test("offline DOM: a private follow-up retires the active first-order practice and cannot open evidence", () => {
+test("offline DOM: rejecting a private follow-up keeps only the safe initial field and retires old results", () => {
   const x = entry();
   try {
-    x.start();
+    const authored = "  How should I organize my workflow for ౩ boxes at ౧౭:౩౦?  ";
+    x.start(authored);
+    assert.equal(x.q("#question-readback").textContent, authored);
     const placeholder = zeros("te");
     x.set("#followup", "What are the current wholesale prices? " + markerFor("te"));
     assert.equal(x.visible("#first-order-close-panel"), false, "typing must retire a pending practice");
     x.submit("#followup-form", "#ask-followup");
     assert.equal(x.q("#response").dataset.intent, "privacy");
     assert.equal(x.q("#followup").value, "");
+    assert.equal(x.q("#initial-question").value, authored);
+    assert.equal(x.q("#question-readback").textContent, "");
+    assert.equal(x.q("#question-readback").hidden, true);
+    assert.equal(x.q('[data-operations-view="active"]'), null);
     x.hiddenCompanions();
     x.noMarker(placeholder);
     x.q("#reset").click();
     assert.equal(x.q("#response").hidden, true);
+    assert.equal(x.q("#initial-question").value, "");
+    assert.deepEqual(x.touches, []);
+  } finally { x.dom.window.close(); }
+});
+
+test("offline DOM: do not preserve a current initial field that fails its independent privacy check", () => {
+  const x = entry();
+  try {
+    x.start();
+    // Simulate a field value already present at submit, independently of the
+    // remembered question. The two placeholders contain no real information.
+    x.q("#initial-question").value = markerFor("hi", "-");
+    x.set("#followup", markerFor("te"));
+    x.submit("#followup-form", "#ask-followup");
+    assert.equal(x.q("#response").dataset.intent, "privacy");
+    assert.equal(x.q("#initial-question").value, "");
+    assert.equal(x.q("#followup").value, "");
+    assert.equal(x.q("#question-readback").textContent, "");
+    x.noMarker(zeros("hi", "-"));
+    x.noMarker(zeros("te"));
+    x.hiddenCompanions();
     assert.deepEqual(x.touches, []);
   } finally { x.dom.window.close(); }
 });

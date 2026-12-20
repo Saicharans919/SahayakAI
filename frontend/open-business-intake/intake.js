@@ -3,10 +3,10 @@
  * prompt for a buyer group and town/market, not names, contacts or addresses.
  */
 (function install(root, create) {
-  const api = create();
+  const api = create(root.OpenBusinessVernacularClues);
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.OpenBusinessIntake = api;
-})(globalThis, function createOpenBusinessIntake() {
+})(globalThis, function createOpenBusinessIntake(vernacularClues) {
   "use strict";
 
   const freeze = Object.freeze;
@@ -38,9 +38,10 @@
 
   // Question clues, not an industry list or an understanding/eligibility model.
   // English word boundaries are not used for Devanagari or Telugu terms.
+  const fundingPattern = /\b(?:loans?|borrow(?:ing)?|subsid(?:y|ies)|government grants?|funding (?:options|eligibility)|get funding|credit eligibility|lenders?)\b|(?:कर्ज़?|ऋण|लोन|सब्सिडी|रుణం|లోన్|అప్పు|సబ్సిడీ)/iu;
+  const matchesLegacyFunding = (text) => fundingPattern.test(text);
   const evidence = [
-    ["funding_evidence", "funding_terms_and_eligibility",
-      /\b(?:loans?|borrow(?:ing)?|subsid(?:y|ies)|government grants?|funding (?:options|eligibility)|get funding|credit eligibility|lenders?)\b|(?:कर्ज़?|ऋण|लोन|सब्सिडी|रుణం|లోన్|అప్పు|సబ్సిడీ)/iu],
+    ["funding_evidence", "funding_terms_and_eligibility", fundingPattern],
     ["policy_evidence", "current_policy_and_authority",
       /\b(?:licenses?|licences?|permits?|registration|GST|FSSAI|compliance|regulations?|legal(?:ly)?|tax(?:es)?)\b|(?:लाइसेंस|पंजीकरण|जीएसटी|कानूनी|లైసెన్స్|రిజిస్ట్రేషన్|జీఎస్టీ|చట్టపరమైన)/iu],
     ["location_evidence", "verified_office_or_service_area",
@@ -114,8 +115,20 @@
     }
 
     const knownQuestion = facts.question || "";
-    const matches = evidence.filter(([, , pattern]) => pattern.test(knownQuestion));
-    const plans = planning.filter(([, , pattern]) => pattern.test(knownQuestion));
+    // Optional, local phrase cues run only after the existing input gates.
+    // Keep the authored question and use the exact legacy funding predicate.
+    let clues;
+    if (knownQuestion) {
+      try {
+        clues = vernacularClues?.inspect?.(knownQuestion, matchesLegacyFunding);
+      } catch { /* A missing or unavailable helper leaves legacy routing intact. */ }
+    }
+    const matches = evidence.filter(([intent, , pattern]) => {
+      if (intent === "funding_evidence" && clues?.suppressFunding === true) return false;
+      return pattern.test(knownQuestion) || (intent === "rate_evidence" && clues?.rateEvidence === true);
+    });
+    const plans = planning.filter(([intent, , pattern]) => pattern.test(knownQuestion)
+      || (intent === "first_customer" && clues?.firstCustomer === true));
     const all = [...matches, ...plans].map(([intent]) => intent);
     if (matches.length) {
       const missing = matches.map(([, missingFact]) => missingFact);
