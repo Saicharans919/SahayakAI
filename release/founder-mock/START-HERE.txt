@@ -1,0 +1,36 @@
+SAHAYAKAI | FOUNDER PRACTICE
+Standalone, offline rehearsal | Synthetic examples only
+
+1. Extract the entire ZIP into a fresh local folder. Open web/index.html in
+   desktop Chrome with JavaScript enabled. Leave the companion files beside
+   index.html. No account, installation, developer server, or internet is needed.
+2. The adult founder practice opens directly in Telugu; use Language to choose
+   Hindi or English. This standalone build is not the separate learner mode.
+   Enter fictional examples only, not a precise address, name, phone number,
+   personal receipt, or your real funds.
+3. Try a sample run. Choose Gachibowli as the selling locality. Enter "early
+   commuters" for who might buy, and "a fast breakfast pickup" for what they
+   need. Continue, choose Home-made idlis, keep the operating locality the
+   same as the selling locality, and set three trial units. In Costs, choose
+   Load fictional quotes. The sample is Rs 680 setup plus Rs 86 per trial
+   cycle, or Rs 766 for the first cycle. These are made-up prices for the
+   operating locality. Without sample quotes, missing rows stay unpriced.
+4. Business funds is optional. Choose Not sure / skip to see no funding gap.
+   Or compare the sample first cycle with a fictional Rs 250 business-only
+   amount; Rs 516 remains in that example. It is not a borrowing recommendation.
+   Start over, refresh, or close the tab to clear the in-memory practice.
+5. If pages are blank or unstyled, close the tab, re-extract the verified ZIP
+   and open it from the extracted folder, not the compressed-file viewer. Do
+   not enable browser flags or launch a local server to make it work.
+
+What this is and is not
+- Real: calculations from the sample values you can inspect or edit.
+- Simulated: founder/customer hypotheses, operating assumptions, and funding
+  discussion. No actual local market prices, office status, fee, financing
+  availability, eligibility, offer, or application is verified here.
+- Nothing is submitted or paid. There is no microphone capture, camera,
+  background upload, provider connection, or Android package in this archive.
+  Desktop browser checks at a phone width are not a physical phone test.
+- BUILD.json names the source commit and harness hash. SHA256SUMS.txt covers
+  member integrity. Compare the ZIP SHA-256 with the one sent alongside it.
+  These integrity checks do not establish that untrusted files are safe.
