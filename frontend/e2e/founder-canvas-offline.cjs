@@ -63,23 +63,24 @@ async function withPage(origin, scenario, fn) {
       "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
   });
   const outbound = [];
+  const audit = [];
   let bootstrapCount = 0;
   try {
+    await context.exposeBinding("writeCanvasTestAudit", (_source, entry) => { audit.push(entry); });
     await context.addInitScript(locked => {
       if (locked) sessionStorage.setItem("sahayak_session_locked", "1");
-      const calls = [];
-      window.canvasAudit = calls;
+      const record = entry => { void window.writeCanvasTestAudit(entry); };
       if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = (..._args) => {
-        calls.push("microphone"); return Promise.reject(new Error("Test blocks sensor"));
+        record("microphone"); return Promise.reject(new Error("Test blocks sensor"));
       };
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
-        calls.push(["storage", key, value]); return write.call(this, key, value);
+        record(["storage", key, value]); return write.call(this, key, value);
       };
       for (const method of ["put", "add"]) {
         const old = IDBObjectStore.prototype[method];
         IDBObjectStore.prototype[method] = function (...args) {
-          calls.push(["idb", this.name, args[0]]); return old.apply(this, args);
+          record(["idb", this.name, args[0]]); return old.apply(this, args);
         };
       }
     }, Boolean(scenario.locked));
@@ -99,13 +100,69 @@ async function withPage(origin, scenario, fn) {
     await fn(page);
     assert.ok(bootstrapCount > 0, "Observe existing shell bootstrap separately");
     assert.deepEqual(outbound, [], "Unexpected non-static traffic");
-    const audit = await page.evaluate(() => window.canvasAudit);
     assert.equal(audit.includes("microphone"), false);
     assert.equal(audit.some(entry => entry[0] === "idb"), false);
-    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane/.test(JSON.stringify(entry))), false);
+    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab/.test(JSON.stringify(entry))), false);
     assert.ok(audit.filter(entry => entry[0] === "storage").every(entry => ["sahayak_lang", "sahayak_session_locked"].includes(entry[1])),
       "Only known shell language / lock keys may appear");
   } finally { await context.close(); }
+}
+
+async function practiceCustomer(page, scenario) {
+  const f = suffix => get(page, "customer-" + suffix);
+  const newGroup = "River Circle readers";
+  const observed = "Someone pauses at the sliding tab";
+  const signal = "One visitor can show where it folds";
+  await expect(f("view")).toHaveCount(0);
+  // No price, unit, or valid quantity is a prerequisite for this branch.
+  await get(page, "qty").fill("invalid");
+  await keyboard(get(page, "next-customer"));
+  await expect(f("show")).toHaveValue(trial);
+  await expect(f("buyer")).toHaveValue(scenario.locale === "te" ? roles.buyer : "");
+  if (scenario.locale !== "te") {
+    await keyboard(f("review"));
+    await expect(f("buyer")).toBeFocused();
+    await f("buyer").fill(newGroup);
+  } else {
+    await f("watch").fill("sample@example.invalid");
+    await keyboard(f("review"));
+    await expect(f("watch")).toHaveValue("");
+    await expect(f("watch")).toBeFocused();
+  }
+  await f("watch").fill(observed);
+  await f("signal").fill(signal);
+  await keyboard(f("review"));
+  await expect(f("result").locator("h2")).toBeFocused();
+  await expectPreservedLines(f("result-show"), trial);
+  await expect(f("result-watch")).toHaveText(observed);
+  await expect(f("result-signal")).toHaveText(signal);
+  await expect(f("no-spend")).toBeVisible();
+  await expect(f("result").locator("a")).toHaveCount(0);
+  await expect(f("result")).not.toContainText("₹");
+  if (scenario.locale === "te") {
+    await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = "2"; });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+    await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = ""; });
+  }
+  await keyboard(f("edit"));
+  await expect(f("show")).toBeFocused();
+  await f("signal").fill("One visitor points to the removable part");
+  await expect(f("result")).toHaveCount(0);
+  await keyboard(f("review"));
+  await expect(f("result-signal")).toHaveText("One visitor points to the removable part");
+  await keyboard(f("back"));
+  await expect(get(page, "trial")).toHaveValue(trial);
+  if (scenario.locale === "te") {
+    await keyboard(get(page, "edit-idea"));
+    await get(page, "buyer").fill(newGroup);
+    await keyboard(get(page, "next-trial"));
+    await keyboard(get(page, "next-customer"));
+    await expect(f("result")).toHaveCount(0);
+    await expect(f("buyer")).toHaveValue(newGroup);
+    await expect(f("signal")).toHaveValue("One visitor points to the removable part");
+    await expect(f("show")).toHaveValue(trial);
+    await keyboard(f("back"));
+  }
 }
 
 async function flow(page, origin, scenario) {
@@ -140,6 +197,7 @@ async function flow(page, origin, scenario) {
   await keyboard(get(page, "next-trial"));
   await expectPreservedLines(get(page, "idea-summary"), idea);
   await typeLines(page, get(page, "trial"), trial);
+  await practiceCustomer(page, scenario);
   await get(page, "unit").fill("repair visits");
   await get(page, "qty").fill(scenario.quantity);
   await keyboard(get(page, "next-cost"));
@@ -247,6 +305,7 @@ async function main() {
     });
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
-    lockedDirectDenied: true, remoteFlagCannotEnable: true, browserServiceWorkers: "blocked; emitted cache inspected" }));
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true,
+    browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

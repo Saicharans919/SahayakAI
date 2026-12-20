@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
+import { CustomerPractice } from "./customer";
+import { firstCustomerCopy } from "./customer-copy";
+import { openCustomerDraft, type CustomerDraft } from "./customer-model";
 import { authoredText, exactNumber, firstTrialEstimate, formatPaise, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
 
-type Step = "start" | "idea" | "trial" | "cost";
+type Step = "start" | "idea" | "trial" | "customer" | "cost";
 const textLimits = { idea: 160, buyer: 80, sell: 80, work: 80, delivery: 80, trial: 160, unit: 40 };
 type TextField = keyof typeof textLimits;
 type NumberField = "qty" | "setup" | "perUnit";
@@ -20,7 +23,9 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   locale: CanvasLocale; hideAmounts: boolean; onExit: () => void;
 }) {
   const c = canvasCopy[locale];
+  const fc = firstCustomerCopy[locale];
   const [step, setStep] = useState<Step>("start");
+  const [customerDraft, setCustomerDraft] = useState<CustomerDraft | null>(null);
   const [ageChoice, setAgeChoice] = useState(false);
   const [context, setContext] = useState(baseContext);
   const [quantity, setQuantity] = useState(() => blankNumber(locale));
@@ -41,6 +46,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   function clear() {
     setAgeChoice(false);
     setContext(baseContext);
+    setCustomerDraft(null);
     setQuantity(blankNumber(locale));
     clearCosts();
     setIssue(null);
@@ -77,6 +83,11 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     if (field === "idea" && value !== context.idea) {
       setContext(old => ({ ...old, trial: "", unit: "" }));
       setQuantity(blankNumber(locale));
+      setCustomerDraft(null);
+    } else if ((field === "trial" || field === "buyer") && value !== context[field]) {
+      // Rebase the edited field only on the next explicit open. Never reuse a
+      // reviewed plan after an edit, even if the text is then restored.
+      setCustomerDraft(old => old?.plan ? { ...old, plan: null } : old);
     }
     clearCosts();
   }
@@ -107,6 +118,13 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       return;
     }
     go("cost");
+  }
+  function openCustomer() {
+    if (!checkText(["trial"])) return;
+    const draft = openCustomerDraft({ idea: context.idea, trial: context.trial, buyer: context.buyer }, customerDraft);
+    if (!draft) { setCustomerDraft(null); go("idea"); return; }
+    setCustomerDraft(draft);
+    go("customer");
   }
   function showEstimate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -170,7 +188,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     <section ref={section} lang={locale} aria-labelledby={id("title")} data-testid="founder-canvas-view"
       className="min-w-0 space-y-4 break-words rounded-2xl border border-borderSubtle bg-canvas px-3 py-4 text-ink sm:px-5">
       <h1 ref={heading} tabIndex={-1} id={id("title")} className="text-xl font-extrabold outline-offset-4">
-        {step === "start" ? c.title : step === "idea" ? c.ideaHead : step === "trial" ? c.tryStep : c.estimateHead}
+        {step === "start" ? c.title : step === "idea" ? c.ideaHead : step === "trial" ? c.tryStep
+          : step === "customer" ? fc.title : c.estimateHead}
       </h1>
       <p className="text-sm text-inkMuted">{c.note}</p>
       {step === "start" && <form className="space-y-3" onSubmit={event => { event.preventDefault(); if (ageChoice) go("idea"); }}>
@@ -196,11 +215,14 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         {textInput("unit")}
         {numberInput("qty", quantity, value => { setQuantity(value); clearCosts(); })}
         <div className="flex flex-wrap gap-2">
+          <button type="button" data-testid={id("next-customer")} onClick={openCustomer} className={action}>{fc.entry}</button>
           {!hideAmounts && <button type="submit" data-testid={id("next-cost")} className={primary}>{c.estimate}</button>}
           {hideAmounts && <p role="status">{c.masked}</p>}
           <button type="button" onClick={() => go("idea")} data-testid={id("edit-idea")} className={action}>{c.ideaBack}</button>
         </div>
       </form>}
+      {step === "customer" && customerDraft && <CustomerPractice draft={customerDraft} locale={locale}
+        onChange={setCustomerDraft} onBack={() => go("trial")} />}
       {step === "cost" && !hideAmounts && <form onSubmit={showEstimate} noValidate className="space-y-3">
         <p className="text-sm text-inkMuted">{c.assumption}</p>
         <p className="whitespace-pre-wrap" data-testid={id("trial-summary")}>{context.trial}</p>
