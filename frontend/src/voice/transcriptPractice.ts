@@ -43,7 +43,7 @@ export type TranscriptPracticeSnapshot = PracticeStage & Readonly<{
 }>;
 
 const RESULT_WINDOW_MS = 8_000;
-const REVIEW_WINDOW_MS = 120_000;
+export const transcriptReviewWindowMs = 120_000;
 const MAX_TEXT_CODE_UNITS = 240;
 
 // V02/V03-style reserve corrections, with Hindi and English controls. The
@@ -68,6 +68,33 @@ const fixtures = {
 
 const isLocale = (value: unknown): value is LocalAsrLocale =>
   value === "te-IN" || value === "hi-IN" || value === "en-IN";
+
+type FixtureBank = Readonly<{
+  permits(locale: LocalAsrLocale): boolean;
+  receive(locale: LocalAsrLocale, id: unknown): string | undefined;
+  canEdit(locale: LocalAsrLocale, value: unknown): boolean;
+}>;
+
+const reserveBank: FixtureBank = {
+  permits: () => true,
+  receive(locale, id) {
+    const entries = fixtures[locale];
+    return id === "reserve" ? entries.reserve : id === "mixed" && "mixed" in entries ? entries.mixed : undefined;
+  },
+  canEdit(locale, value) {
+    const entries = fixtures[locale];
+    return value === entries.reserve || value === entries.correction || ("mixed" in entries && value === entries.mixed);
+  },
+};
+
+// Fixed, non-financial text from the real Canvas question contract. No bank
+// or text source is supplied by a component, service or device.
+export const founderQuestionFixture = "నా మొదటి కస్టమర్ ఎలా దొరుకుతారు?";
+const founderQuestionBank: FixtureBank = {
+  permits: locale => locale === "te-IN",
+  receive: (locale, id) => locale === "te-IN" && id === "founder-question" ? founderQuestionFixture : undefined,
+  canEdit: () => false,
+};
 
 function textProblem(text: unknown): TextProblem | null {
   if (typeof text !== "string" || text.length > MAX_TEXT_CODE_UNITS || !text.trim() ||
@@ -115,7 +142,7 @@ type Turn = {
  * consumes late results. Returned snapshots are value copies, not live handles.
  * Any future view must render the preview as plain text or an input value.
  */
-export function createTranscriptPractice(now: () => number) {
+function createPractice(now: () => number, bank: FixtureBank) {
   let scope: Scoped | null = null;
   let reason: TapReason = "disabled";
   let turn: Turn | null = null;
@@ -172,7 +199,7 @@ export function createTranscriptPractice(now: () => number) {
       if (next.consent !== "granted") { reason = "consent"; return; }
       if (next.policy !== "allowed") { reason = "policy"; return; }
       const { locale, signal } = next;
-      if (!isLocale(locale)) { reason = "unsupported-locale"; return; }
+      if (!isLocale(locale) || !bank.permits(locale)) { reason = "unsupported-locale"; return; }
       if (next.consentLocale !== locale) { reason = "consent"; return; }
       const aborted = readAbort(signal);
       if (aborted === null) { reason = "invalid-signal"; return; }
@@ -208,10 +235,7 @@ export function createTranscriptPractice(now: () => number) {
   function receive(ticket: unknown, id: unknown, transcript: unknown): boolean {
     const active = match(ticket);
     if (!active || active.state.stage !== "awaiting-fixture") return false;
-    const entries = fixtures[active.scope.locale];
-    const expected =
-      id === "reserve" ? entries.reserve :
-      id === "mixed" && "mixed" in entries ? entries.mixed : undefined;
+    const expected = bank.receive(active.scope.locale, id);
     const problem = textProblem(transcript) ?? (expected !== undefined && transcript === expected ? null : "unknown");
     if (problem !== null || typeof transcript !== "string") {
       clear(problem ?? "malformed");
@@ -219,16 +243,14 @@ export function createTranscriptPractice(now: () => number) {
     }
     active.state = { stage: "preview", text: transcript };
     active.beganAt = active.lastTime;
-    active.windowMs = REVIEW_WINDOW_MS;
+    active.windowMs = transcriptReviewWindowMs;
     return true;
   }
 
   function edit(ticket: unknown, transcript: unknown): boolean {
     const active = match(ticket);
     if (!active || active.state.stage === "awaiting-fixture" || active.state.stage === "local-draft") return false;
-    const entries = fixtures[active.scope.locale];
-    const known = transcript === entries.reserve || transcript === entries.correction ||
-      ("mixed" in entries && transcript === entries.mixed);
+    const known = bank.canEdit(active.scope.locale, transcript);
     const problem = textProblem(transcript) ?? (known ? null : "unknown");
     if (problem !== null || typeof transcript !== "string") {
       active.state = { stage: "blocked", reason: problem ?? "malformed" };
@@ -279,4 +301,20 @@ export function createTranscriptPractice(now: () => number) {
   }
 
   return { configure, begin, receive, edit, review, apply, cancel, snapshot };
+}
+
+export function createTranscriptPractice(now: () => number) {
+  return createPractice(now, reserveBank);
+}
+
+export function createFounderQuestionPractice(now: () => number) {
+  const { configure, begin, receive, review, apply, cancel, snapshot } = createPractice(now, founderQuestionBank);
+  return {
+    configure, begin, review, apply, cancel, snapshot,
+    receiveFinal(ticket: unknown, locale: unknown, final: unknown, text: unknown): boolean {
+      // Partial results never reach the bank or become reviewable, even if
+      // their text equals the complete fixture.
+      return locale === "te-IN" && final === true && receive(ticket, "founder-question", text);
+    },
+  };
 }

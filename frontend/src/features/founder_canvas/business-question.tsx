@@ -1,8 +1,11 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { businessQuestionCopy } from "./business-question-copy";
 import { founderQuestionLimit, type QuestionGuide } from "./business-question-model";
 import { canvasCopy } from "./copy";
 import type { CanvasLocale } from "./model";
+
+export const founderQuestionFixtureEnabled = import.meta.env.VITE_ENABLE_FOUNDER_TRANSCRIPT_FIXTURE === "true";
+const QuestionSample = founderQuestionFixtureEnabled ? lazy(() => import("./question-transcript-sample")) : null;
 
 export type QuestionPractice = "firstCustomer" | "assumptionEstimate" | "writtenQuoteTerms" | "operatingPlan";
 const id = (part: string) => "founder-canvas-question-" + part;
@@ -17,12 +20,15 @@ export function QuestionTrialCue({ locale, next }: { locale: CanvasLocale; next:
       : next === "operatingPlan" ? c.trialOperating : c.trialQuote}
   </p>;
 }
-export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onChange, onCheck, onFollow, onAddIdea }: {
+export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onChange, onCheck, onFollow, onAddIdea, sample }: {
   locale: CanvasLocale; value: string; guide: QuestionGuide | null; needsIdea: boolean;
   onChange: (value: string) => void; onCheck: () => void; onFollow: () => void; onAddIdea: () => void;
+  sample?: Readonly<{ revision: number; insert: (value: string, revision: number) => boolean }>;
 }) {
   const c = businessQuestionCopy[locale];
   const input = useRef<HTMLTextAreaElement>(null);
+  const details = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
   const outcome = useRef<HTMLDivElement>(null);
   const next = questionPracticeFor(guide);
   useEffect(() => {
@@ -31,7 +37,8 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
   }, [guide]);
 
   return (
-    <details className="rounded-xl border border-borderSubtle px-3" data-testid={id("panel")}>
+    <details ref={details} className="rounded-xl border border-borderSubtle px-3" data-testid={id("panel")}
+      onToggle={QuestionSample ? event => setOpen(event.currentTarget.open) : undefined}>
       <summary data-testid={id("open")} className="min-h-[48px] cursor-pointer py-2 font-semibold">{c.entry}</summary>
       <div className="space-y-2 pb-3">
         <p className="text-sm text-inkMuted" id={id("hint")}>{c.note}</p>
@@ -48,6 +55,15 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
           {value && <button type="button" data-testid={id("clear")} className={button}
             onClick={() => { onChange(""); input.current?.focus(); }}>{c.clear}</button>}
         </div>
+        {QuestionSample && locale === "te" && value === "" && open && sample && <Suspense fallback={null}>
+          <QuestionSample key={sample.revision} revision={sample.revision}
+            openNow={() => details.current?.open === true}
+            onInsert={(text, revision) => {
+              if (!details.current?.open || !sample.insert(text, revision)) return false;
+              input.current?.focus();
+              return true;
+            }} />
+        </Suspense>}
         {guide && guide.kind !== "blocked" && <div ref={outcome} tabIndex={-1} className="space-y-2 rounded-xl bg-surfaceSubtle p-3"
           data-testid={id("result")} data-kind={guide.kind} data-reason={guide.kind === "cannotAnswerOffline" ? guide.reason : undefined}>
           {"question" in guide && <p data-testid={id("accepted")} className="whitespace-pre-wrap">{guide.question}</p>}

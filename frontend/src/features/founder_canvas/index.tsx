@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
-import { FounderBusinessQuestion, QuestionTrialCue, questionPracticeFor, type QuestionPractice } from "./business-question";
+import { FounderBusinessQuestion, founderQuestionFixtureEnabled, QuestionTrialCue, questionPracticeFor, type QuestionPractice } from "./business-question";
 import { founderQuestionLimit, guideFounderQuestion, type QuestionGuide } from "./business-question-model";
 import { founderQuestionIntake } from "./question-engine/intake.js";
 import { CustomerPractice } from "./customer";
@@ -45,6 +45,12 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const [operatingDraft, setOperatingDraft] = useState<OperatingDraft | null>(null);
   const [operatingRevision, setOperatingRevision] = useState(0);
   const [question, setQuestion] = useState("");
+  const [questionSampleRevision, setQuestionSampleRevision] = useState(0);
+  const currentSampleRevision = useRef(0);
+  const retireQuestionSample = useCallback(() => {
+    if (founderQuestionFixtureEnabled) setQuestionSampleRevision(++currentSampleRevision.current);
+  }, []);
+  useLayoutEffect(() => { retireQuestionSample(); }, [locale, hideAmounts, retireQuestionSample]);
   const [questionGuide, setQuestionGuide] = useState<QuestionGuide | null>(null);
   const [questionNext, setQuestionNext] = useState<QuestionPractice | null>(null);
   const [ageChoice, setAgeChoice] = useState(false);
@@ -80,6 +86,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setEstimate(null);
   }
   function clear() {
+    retireQuestionSample();
     setAgeChoice(false);
     setContext(baseContext);
     setCustomerDraft(null);
@@ -96,6 +103,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setStep("start");
   }
   function go(next: Step) {
+    if (next !== "idea") retireQuestionSample();
     if (next === "customer" || next === "cost" || next === "operating") setQuestionNext(null);
     setIssue(null);
     setStep(next);
@@ -159,6 +167,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         setOperatingDraft(null);
       }
       if (field === "idea" || roleFields.some(role => role === field)) {
+        retireQuestionSample();
         setQuestionGuide(null);
         setQuestionNext(null);
       }
@@ -188,12 +197,22 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     }
   }
   function editQuestion(value: string) {
+    retireQuestionSample();
     setQuestion(value);
     setQuestionGuide(null);
     setQuestionNext(null);
   }
+  function insertQuestionSample(value: string, revision: number): boolean {
+    if (!founderQuestionFixtureEnabled || locale !== "te" || hideAmounts || !ageChoice || step !== "idea" ||
+        question !== "" || revision !== currentSampleRevision.current) return false;
+    const checked = authoredText(value, founderQuestionLimit, true, true);
+    if (!checked.ok || !checked.value || checked.value !== value) return false;
+    editQuestion(checked.value);
+    return true;
+  }
   function checkQuestion() {
     if (hideAmounts) return;
+    retireQuestionSample();
     setQuestionNext(null);
     // Catch input at its own field, without projecting or echoing private text.
     const ownText = authoredText(question, founderQuestionLimit, false, true);
@@ -398,7 +417,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           <div className="space-y-2 pb-2">{roleFields.map(field => textInput(field))}</div>
         </details>
         {!hideAmounts && <FounderBusinessQuestion locale={locale} value={question} guide={questionGuide} needsIdea={questionNeedsIdea}
-          onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} onAddIdea={focusQuestionIdea} />}
+          onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} onAddIdea={focusQuestionIdea}
+          sample={founderQuestionFixtureEnabled && ageChoice ? { revision: questionSampleRevision, insert: insertQuestionSample } : undefined} />}
         <button type="submit" data-testid={id("next-trial")} className={primary}>{c.tryStep}</button>
       </form>}
       {step === "trial" && <form onSubmit={checkTrial} noValidate className="space-y-3">
@@ -505,7 +525,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       {step === "cost" && !hideAmounts && <WrittenQuotePractice locale={locale} />}
       <div className="flex flex-wrap gap-2 pt-2">
         {step !== "start" && <button type="button" data-testid={id("reset")} onClick={clear} className={action}>{c.reset}</button>}
-        <button type="button" data-testid={id("exit")} onClick={onExit} className={action}>{c.exit}</button>
+        <button type="button" data-testid={id("exit")} onClick={founderQuestionFixtureEnabled
+          ? () => { retireQuestionSample(); onExit(); } : onExit} className={action}>{c.exit}</button>
       </div>
     </section>
   );
