@@ -37,10 +37,15 @@ const drafts = [
     { canvas: "canvasDelta", firstCustomer: "customerDelta", question: "question", operatingPlan: "operatingPlan" }],
   ["ml", "ml", "malayalamFounderCanvasDraft", "b5e3a8561b18b7064aa1bf115f09ca594ff4d826",
     { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
+  ["mr", "mr", "marathiFounderCanvasDraft", sourcePin, { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
 ];
 // These verified additive review pairs are newer than the React baseline.
 // Pin only its exact LF-normalized source/test bytes, not the live checkout.
 const verifiedAdditions = Object.freeze({
+  mr: Object.freeze({
+    draft: "fcc504902bebbf3002683329ea9060496a7eb0cd91bc14f81b14868685c71697",
+    test: "5594f0aa058e19405e6740394eb68df15a9acb841752ded91bd164f072d1c717",
+  }),
   "kn-question-operating": Object.freeze({
     draft: "f158a1e67e1718675ccb30c226b5e414dfabaf3e44b42673b3881a7a55e5917a",
     test: "65d92bef143e49e492f257c5b9d10f1b4dd64ca08f8bc36bc3a5386d59e193b4",
