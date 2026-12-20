@@ -1,8 +1,9 @@
 import { exactNumber, type NumberDraft } from "../../i18n/localNumbers.ts";
-import { buildFounderCase, isPlaceRole, safeCaseText, type CasePlace, type CaseTextField, type CostTerms,
+import { buildFounderCase, checkCaseDay, isPlaceRole, safeCaseText, type CasePlace, type CaseTextField, type CostTerms,
   type FounderCasePacket, type Intent, type PlaceRole, type ScenarioMode } from "./case-packet.ts";
+import { reviewHandoverCashTiming, type CashTimingDraft, type CashTimingResult, type CashTimingRevision } from "./handover-cash-timing.ts";
 
-export const receiptVersion = "local-founder-receipt-v3" as const;
+export const receiptVersion = "local-founder-receipt-v4" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
 export type TextField = CaseTextField;
 export type NumericField = typeof numberFields[number];
@@ -31,7 +32,7 @@ type Plan = Readonly<{
   reducedQuantity: number | null;
 }>;
 export type Receipt = Readonly<{
-  version: typeof receiptVersion; caseRevision: number; kind: "practiceOnly"; mode: Mode; planned: Plan;
+  version: typeof receiptVersion; caseRevision: number; outcomeRevision: number; kind: "practiceOnly"; mode: Mode; planned: Plan;
   handover: Handover | null; payment: Payment | null;
   reason: "timeLimited" | "cashLimited" | "bothLimited" | "factsUnknown" | "handoverUnknown" | "handoverMissed"
     | "collectionOpen" | "cashUnknown" | "noSpendOnly" | "paidOnlyInPractice";
@@ -40,6 +41,18 @@ export type Receipt = Readonly<{
 }>;
 
 type Numbers = Readonly<Record<NumericField, NumberDraft | null>>;
+type TimingDraft = Omit<CashTimingDraft, "review">;
+export type TimingEdit =
+  | { field: "agreed" | "received" | "other"; value: NumberDraft }
+  | { field: "nextSpendDay" | "outstandingDueDay"; value: string }
+  | { field: "collection"; value: TimingDraft["collection"]["state"]; locale: NumberDraft["locale"] }
+  | { field: "availability"; value: "unknown" | "availableByDay" | "unavailableByDay" }
+  | { field: "confirmOther"; value: boolean; locale: NumberDraft["locale"] }
+  | { field: "sameBatch"; value: boolean };
+export type TimingAction =
+  | { type: "openTiming" | "closeTiming" | "reviewTiming" | "editTimingOutcome" }
+  | { type: "editTiming"; edit: TimingEdit };
+export type ReceiptTiming = Readonly<{ draft: TimingDraft; result: CashTimingResult | null; issue: TimingEdit["field"] | null }>;
 type State = Readonly<{
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
@@ -48,6 +61,7 @@ type State = Readonly<{
   numbers: Numbers; cashChoice: CashChoice; costTerms: CostTerms;
   chosenHypothesis: Hypothesis | "none" | null; issue: Issue | null; issueField: NumericField | null;
   plan: Plan | null; handover: Handover | null; payment: Payment | null; receipt: Receipt | null;
+  outcomeRevision: number; timingRevision: number; receiptTiming: ReceiptTiming | null;
 }>;
 export type JourneyState = State;
 export type CaseAction =
@@ -66,7 +80,8 @@ export type Action =
   | { type: "cash"; value: CashChoice }
   | { type: "terms"; value: CostTerms }
   | { type: "number"; field: NumericField; value: NumberDraft }
-  | (CaseAction & { caseRevision: number });
+  | (CaseAction & { caseRevision: number })
+  | (TimingAction & { timingStamp: CashTimingRevision });
 
 function rejectedRevision(action: Action, current: number) {
   switch (action.type) {
@@ -86,12 +101,14 @@ export function emptyJourney(revision = 0): State {
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", numbers: blankNumbers,
     cashChoice: "unknown", costTerms: "partial", chosenHypothesis: null, issue: null, issueField: null,
-    plan: null, handover: null, payment: null, receipt: null };
+    plan: null, handover: null, payment: null, receipt: null,
+    outcomeRevision: 0, timingRevision: 0, receiptTiming: null };
 }
 
 function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change, revision: state.revision + 1, issue: null, issueField: null,
-    plan: null, receipt: null, handover: null, payment: null };
+    plan: null, receipt: null, handover: null, payment: null,
+    receiptTiming: null, timingRevision: state.timingRevision + 1 };
 }
 
 const heldDigits = /^[0-9\u0966-\u096f\u0c66-\u0c6f]*$/u;
@@ -183,7 +200,8 @@ function buildReceipt(state: State): Receipt | Issue {
   if (!plan || plan.packet.caseRevision !== revision || !handover) return "chooseHandover";
   if (handover === "handedOver" && !payment) return "choosePayment";
   const base = { version: receiptVersion, caseRevision: revision, kind: "practiceOnly" as const,
-    mode: plan.packet.intent, planned: plan, handover, payment: handover === "handedOver" ? payment : null, chosen: null };
+    outcomeRevision: state.outcomeRevision, mode: plan.packet.intent, planned: plan, handover,
+    payment: handover === "handedOver" ? payment : null, chosen: null };
   if (handover === "unknown") return { ...base, reason: "handoverUnknown", next: "checkHandover", suggested: "notYet" };
   if (handover === "notHandedOver") return { ...base, reason: "handoverMissed", next: "checkHandover", suggested: "revise" };
   if (payment === "unpaid" || payment === "partial" || payment === "unknown") return { ...base, reason: "collectionOpen", next: "confirmTender", suggested: "notYet" };
@@ -196,6 +214,86 @@ function reviewed(state: State): Plan | null {
   return state.stage === "review" && state.plan?.packet.caseRevision === state.revision ? state.plan : null;
 }
 
+export function cashTimingStamp(state: State): CashTimingRevision {
+  return { caseRevision: state.revision, outcomeRevision: state.outcomeRevision, timingRevision: state.timingRevision };
+}
+
+function blankTiming(): ReceiptTiming {
+  return { draft: { agreed: null, collection: { state: "unknown" }, otherFunds: { state: "unknown" },
+    nextSpendDay: "", outstandingDueDay: "", sameBatchUpfrontConfirmed: false }, result: null, issue: null };
+}
+
+function timingPatch(panel: ReceiptTiming, edit: TimingEdit): ReceiptTiming | null {
+  const d = panel.draft;
+  const update = (patch: Partial<TimingDraft>, issue: ReceiptTiming["issue"] = null): ReceiptTiming =>
+    ({ draft: { ...d, ...patch }, result: null, issue });
+  switch (edit.field) {
+    case "agreed": case "received": case "other": {
+      const ok = edit.value.text.length <= 10 && heldMoney.test(edit.value.text);
+      const value = ok ? edit.value : { text: "", locale: edit.value.locale };
+      const issue = ok ? null : edit.field;
+      if (edit.field === "agreed") return update({ agreed: ok ? value : null }, issue);
+      if (edit.field === "received") return d.collection.state === "received"
+        ? update({ collection: { ...d.collection, amount: value, availability: { state: "unknown" } } }, issue) : null;
+      return d.otherFunds.state === "confirmed" ? update({ otherFunds: { ...d.otherFunds, amount: value } }, issue) : null;
+    }
+    case "collection": {
+      if (edit.value === d.collection.state) return null;
+      if (edit.value === "received") return update({ collection: { state: "received", amount: { text: "", locale: edit.locale },
+        availability: { state: "unknown" } } });
+      return update({ collection: { state: edit.value } });
+    }
+    case "availability":
+      return d.collection.state !== "received" || !d.nextSpendDay ? null
+        : update({ collection: { ...d.collection, availability: edit.value === "unknown" ? { state: "unknown" }
+          : { state: edit.value, day: d.nextSpendDay } } });
+    case "confirmOther":
+      return edit.value && !d.nextSpendDay ? null
+        : update({ otherFunds: edit.value
+          ? { state: "confirmed", amount: { text: "", locale: edit.locale }, day: d.nextSpendDay, basis: "excludesThisPaymentAndCommittedFunds" }
+          : { state: "unknown" } });
+    case "sameBatch":
+      return update({ sameBatchUpfrontConfirmed: edit.value });
+    case "nextSpendDay": case "outstandingDueDay": {
+      const valid = checkCaseDay(edit.value) !== "invalid";
+      const value = valid ? edit.value : "";
+      return edit.field === "outstandingDueDay" ? update({ outstandingDueDay: value }, valid ? null : edit.field)
+        : update({ nextSpendDay: value, otherFunds: { state: "unknown" }, collection: d.collection.state === "received"
+          ? { ...d.collection, availability: { state: "unknown" } } : d.collection }, valid ? null : edit.field);
+    }
+  }
+}
+
+function advanceTiming(state: State, action: TimingAction & { timingStamp: CashTimingRevision }): State {
+  const receipt = state.receipt;
+  const expected = cashTimingStamp(state);
+  const stamp = action.timingStamp;
+  if (state.stage !== "receipt" || !receipt || receipt.handover !== "handedOver" || receipt.payment === null ||
+      receipt.caseRevision !== expected.caseRevision || receipt.outcomeRevision !== expected.outcomeRevision ||
+      !stamp || stamp.caseRevision !== expected.caseRevision || stamp.outcomeRevision !== expected.outcomeRevision ||
+      stamp.timingRevision !== expected.timingRevision) return state;
+  const nextRevision = state.timingRevision + 1;
+  if (action.type === "openTiming") return state.receiptTiming ? state
+    : { ...state, receiptTiming: blankTiming(), timingRevision: nextRevision };
+  if (!state.receiptTiming) return state;
+  if (action.type === "closeTiming") return { ...state, receiptTiming: null, timingRevision: nextRevision };
+  if (action.type === "editTimingOutcome") return { ...state, stage: "practice", receipt: null, receiptTiming: null,
+    outcomeRevision: state.outcomeRevision + 1, timingRevision: nextRevision };
+  if (action.type === "editTiming") {
+    const revised = timingPatch(state.receiptTiming, action.edit);
+    return revised ? { ...state, receiptTiming: revised, timingRevision: nextRevision } : state;
+  }
+  if (action.type !== "reviewTiming" || state.receiptTiming.issue) return state;
+  const result = reviewHandoverCashTiming(expected, {
+    kind: receipt.kind, caseRevision: receipt.caseRevision, outcomeRevision: receipt.outcomeRevision,
+    handover: receipt.handover, payment: receipt.payment, upfront: receipt.planned.cash,
+  }, { ...state.receiptTiming.draft, review: stamp });
+  const revise = result.state === "reviewed" && result.shortfallPaise > 0 &&
+    (receipt.chosen === "try" || receipt.chosen === "keepRunning");
+  return { ...state, receiptTiming: { ...state.receiptTiming, result },
+    receipt: revise ? { ...receipt, chosen: null } : receipt };
+}
+
 export function advanceJourney(state: State, action: Action): State {
   if (action.type === "clear") return emptyJourney(state.revision + 1);
   if (action.type === "adult" && state.stage === "adult") return { ...state, audience: "adultPractice", stage: "mode" };
@@ -203,6 +301,8 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision)) return state;
 
   switch (action.type) {
+    case "openTiming": case "closeTiming": case "editTiming": case "reviewTiming": case "editTimingOutcome":
+      return advanceTiming(state, action);
     case "mode":
       return state.stage === "mode" ? { ...state, mode: action.mode, stage: "offer" } : state;
     case "text": {
@@ -283,7 +383,8 @@ export function advanceJourney(state: State, action: Action): State {
       if (!plan || !blocksCurrentBatch(plan.binding)) return state;
       const reason = plan.binding === "both" ? "bothLimited" : plan.binding === "time" ? "timeLimited" : "cashLimited";
       return { ...state, stage: "receipt", receipt: { version: receiptVersion, caseRevision: state.revision,
-        kind: "practiceOnly", mode: plan.packet.intent, planned: plan, handover: null, payment: null, reason,
+        kind: "practiceOnly", outcomeRevision: state.outcomeRevision, mode: plan.packet.intent, planned: plan,
+        handover: null, payment: null, reason,
         next: "smallerOrPause", suggested: "decline", chosen: "decline" } };
     }
     case "beginPractice": {
@@ -291,19 +392,24 @@ export function advanceJourney(state: State, action: Action): State {
       return plan && canPractise(plan) ? { ...state, stage: "practice", issue: null } : state;
     }
     case "handover":
-      return state.stage === "practice" ? { ...state, handover: action.value, payment: null, issue: null } : state;
+      return state.stage === "practice" ? { ...state, handover: action.value, payment: null, issue: null,
+        outcomeRevision: state.outcomeRevision + 1, receiptTiming: null } : state;
     case "payment":
       return state.stage === "practice" && state.handover === "handedOver"
-        ? { ...state, payment: action.value, issue: null } : state;
+        ? { ...state, payment: action.value, issue: null, outcomeRevision: state.outcomeRevision + 1, receiptTiming: null } : state;
     case "reviewResult": {
       if (state.stage !== "practice") return state;
       const receipt = buildReceipt(state);
       return typeof receipt === "string" ? { ...state, issue: receipt } : { ...state, stage: "receipt", receipt, issue: null };
     }
-    case "choice":
+    case "choice": {
+      const timing = state.receiptTiming?.result;
+      const short = timing?.state === "reviewed" && timing.shortfallPaise > 0;
       return state.stage === "receipt" && state.receipt?.caseRevision === state.revision &&
+        (!short || action.value !== "try" && action.value !== "keepRunning") &&
         (!blocksCurrentBatch(state.receipt.planned.binding) || action.value === "decline" || action.value === "revise" || action.value === "pause")
         ? { ...state, receipt: { ...state.receipt, chosen: action.value } } : state;
+    }
     default:
       return state;
   }

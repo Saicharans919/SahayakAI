@@ -438,3 +438,204 @@ test("a route-only unknown role is not the same as N/A, and bad labelled text ne
   expect(get("begin-practice")).toBeVisible();
   expect(app.fetcher).not.toHaveBeenCalled();
 });
+
+function openPartialTiming() {
+  knownOffer();
+  click("review-offer");
+  click("begin-practice");
+  click("handover-handedOver");
+  click("payment-partial");
+  click("next-receipt");
+  expect(get("receipt")).toHaveAttribute("data-reason", "collectionOpen");
+  absent("timing-section");
+  click("timing-toggle");
+}
+
+function typePartialTiming() {
+  write("timing-agreed", "300");
+  click("timing-collection-received");
+  write("timing-received", "100");
+  write("timing-outstandingDueDay", "2028-07-21");
+  click("timing-sameBatch");
+  write("timing-nextSpendDay", "2028-07-20");
+  click("timing-available-yes");
+  click("timing-confirm-other");
+  write("timing-other", "50");
+}
+
+test("reviewed practice timing changes the next same-batch advice and never counts due money", async () => {
+  const app = await launch();
+  await start("operate");
+  openPartialTiming();
+  typePartialTiming();
+  absent("timing-gap");
+  click("timing-review");
+  expect(get("timing-result")).toHaveAttribute("data-state", "reviewed");
+  expect(get("timing-received-result")).toHaveTextContent("₹100.00");
+  expect(get("timing-due-result")).toHaveTextContent("₹200.00");
+  expect(get("timing-required")).toHaveTextContent("₹215.50");
+  expect(get("timing-spendable-payment")).toHaveTextContent("₹100.00");
+  expect(get("timing-spendable-other")).toHaveTextContent("₹50.00");
+  expect(get("timing-gap")).toHaveTextContent("₹65.50");
+  expect(get("receipt")).toHaveAttribute("data-suggested", "revise");
+  expect(get("receipt")).toHaveAttribute("data-reason", "nextBatchCashShort");
+  absent("choose-try");
+  expect(get("rehearsal-outcome")).toHaveTextContent("Paid only part");
+  write("timing-outstandingDueDay", "2028-07-19");
+  absent("timing-result");
+  expect(get("receipt")).toHaveAttribute("data-reason", "collectionOpen");
+  click("timing-review");
+  expect(get("timing-gap")).toHaveTextContent("₹65.50");
+  click("timing-available-no");
+  absent("timing-gap");
+  click("timing-review");
+  expect(get("timing-spendable-payment")).toHaveTextContent("₹0.00");
+  expect(get("timing-gap")).toHaveTextContent("₹165.50");
+  click("timing-available-unknown");
+  click("timing-review");
+  expect(get("timing-result")).toHaveAttribute("data-state", "needsCheck");
+  absent("timing-gap");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("zero explicitly received and zero other money differ from blank; date changes require review anew", async () => {
+  const app = await launch();
+  await start("critique");
+  knownOffer();
+  click("review-offer");
+  click("begin-practice");
+  click("handover-handedOver");
+  click("payment-unpaid");
+  click("next-receipt");
+  click("timing-toggle");
+  write("timing-agreed", "250");
+  click("timing-sameBatch");
+  write("timing-nextSpendDay", "2028-07-20");
+  click("timing-confirm-other");
+  write("timing-other", "0");
+  click("timing-review");
+  expect(get("timing-result")).toHaveAttribute("data-state", "needsCheck");
+  absent("timing-received-result");
+  absent("timing-gap");
+  click("timing-collection-none");
+  click("timing-review");
+  expect(get("timing-received-result")).toHaveTextContent("₹0.00");
+  expect(get("timing-gap")).toHaveTextContent("₹215.50");
+  write("timing-nextSpendDay", "2028-07-22");
+  expect(get("timing-confirm-other")).not.toBeChecked();
+  absent("timing-other");
+  absent("timing-result");
+  click("timing-review");
+  expect(get("timing-result")).toHaveAttribute("data-state", "needsCheck");
+  absent("timing-gap");
+  click("timing-toggle");
+  absent("timing-section");
+  click("timing-toggle");
+  expect(get("timing-agreed")).toHaveValue("");
+  absent("timing-result");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("no-spend remains a normal journey and means unknown next cost, not fabricated zero", async () => {
+  const app = await launch({ language: "te" });
+  await start("operate");
+  write("offer", "పాత బాగు ఎలా చేయాలో చూపుతాను");
+  click("cash-noSpend");
+  click("review-offer");
+  click("begin-practice");
+  click("handover-handedOver");
+  click("payment-unpaid");
+  click("next-receipt");
+  expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "noSpend");
+  absent("timing-section");
+  click("timing-toggle");
+  absent("timing-sameBatch");
+  write("timing-agreed", "౨౫౦");
+  click("timing-collection-none");
+  click("timing-review");
+  expect(get("timing-received-result")).toHaveTextContent("₹౦.౦౦");
+  expect(get("timing-result")).toHaveAttribute("data-state", "needsCheck");
+  absent("timing-required");
+  absent("timing-gap");
+  expect(get("receipt")).toHaveAttribute("data-reason", "collectionOpen");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("stale timing actions captured on the actual route cannot review again after draft, tender or case changes", async () => {
+  const actions: Array<(event: { type: "reviewTiming" | "closeTiming" }) => void> = [];
+  const moduleName = "../features/founder_local_journey/receipt-cash-timing";
+  vi.doMock("../features/founder_local_journey/receipt-cash-timing", async (original) => {
+    const actual = await original<typeof import("../features/founder_local_journey/receipt-cash-timing")>();
+    return {
+      ...actual,
+      ReceiptCashTiming: (props: Parameters<typeof actual.ReceiptCashTiming>[0]) => {
+        actions.push(props.onAction);
+        return <actual.ReceiptCashTiming {...props} />;
+      },
+    };
+  });
+  try {
+    const app = await launch();
+    await start("operate");
+    openPartialTiming();
+    typePartialTiming();
+    const beforeDraftEdit = actions.at(-1)!;
+    write("timing-other", "49.99");
+    act(() => beforeDraftEdit({ type: "reviewTiming" }));
+    absent("timing-result");
+    click("timing-review");
+    expect(get("timing-gap")).toHaveTextContent("₹65.51");
+    const beforeOutcome = actions.at(-1)!;
+    const oldOutcome = get("receipt").getAttribute("data-outcome-revision");
+    click("timing-edit-outcome");
+    absent("receipt");
+    click("payment-unpaid");
+    click("next-receipt");
+    expect(get("receipt")).not.toHaveAttribute("data-outcome-revision", oldOutcome);
+    click("timing-toggle");
+    act(() => beforeOutcome({ type: "closeTiming" }));
+    expect(get("timing-section")).toBeVisible();
+    expect(get("timing-agreed")).toHaveValue("");
+    const beforeCaseEdit = actions.at(-1)!;
+    click("edit");
+    expect(get("offer")).toHaveValue("Cycle brake adjust cheyyali");
+    click("review-offer");
+    click("begin-practice");
+    click("handover-handedOver");
+    click("payment-partial");
+    click("next-receipt");
+    click("timing-toggle");
+    act(() => beforeCaseEdit({ type: "reviewTiming" }));
+    absent("timing-result");
+    expect(get("timing-agreed")).toHaveValue("");
+    expect(app.fetcher).not.toHaveBeenCalled();
+  } finally {
+    vi.doUnmock(moduleName);
+  }
+});
+
+test("timing details never reach storage or network and clear on document hide", async () => {
+  const reads = vi.spyOn(Storage.prototype, "getItem");
+  const saves = vi.spyOn(Storage.prototype, "setItem");
+  const xhr = vi.spyOn(XMLHttpRequest.prototype, "open");
+  const app = await launch();
+  await start("operate");
+  openPartialTiming();
+  typePartialTiming();
+  click("timing-review");
+  expect(get("timing-gap")).toBeVisible();
+  write("timing-agreed", "Private Contact Marker");
+  expect(get("timing-agreed")).toHaveValue("");
+  expect(get("timing-issue")).toBeVisible();
+  expect(get("route")).not.toHaveTextContent("Private Contact Marker");
+  absent("timing-result");
+  expect(app.fetcher).not.toHaveBeenCalled();
+  expect(xhr).not.toHaveBeenCalled();
+  expect(reads).not.toHaveBeenCalled();
+  expect(saves).not.toHaveBeenCalled();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  absent("timing-section");
+  absent("receipt");
+  expect(get("adult")).toBeVisible();
+});

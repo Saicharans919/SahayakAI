@@ -260,3 +260,96 @@ export const placeCopy: Record<CanvasLocale, PlaceCopy> = {
     asOf: "ये अंदाज़े किस दिन के हैं? (भरना ज़रूरी नहीं)", dateError: "सही तारीख चुनें या खाली छोड़ें।",
   },
 };
+
+type TimingCopy = {
+  open: string; close: string; intro: string; editOutcome: string; review: string;
+  agreed: string; collection: string; unknown: string; none: string; received: string; receivedAmount: string;
+  due: string; spendDay: string; availability: string; spendable: string; notSpendable: string;
+  fundsAttestation: string; funds: string; sameBatch: string;
+  agreedResult: string; gotResult: string; outstandingResult: string; outstandingNote: string;
+  required: string; counted: string; otherCounted: string; gap: string; shorter: string; enough: string; noUpfront: string;
+  invalid: string; notCurrent: string;
+  checks: Record<"checkPaymentStatus" | "enterAgreedAmount" | "enterReceivedAmount" | "confirmSameBatchUpfront" |
+    "checkNextBatchCost" | "enterNextSpendDay" | "confirmOtherFundsForDay" | "confirmReceivedAvailabilityForDay", string>;
+};
+
+export const timingCopy: Record<CanvasLocale, TimingCopy> = {
+  en: {
+    open: "Check money for the next batch", close: "Close and clear this check",
+    intro: "This is still practice. Enter only amounts for this example; nothing is saved or collected.",
+    editOutcome: "Change the practice handover or payment", review: "Review this cash check",
+    agreed: "Amount agreed in practice (rupees)", collection: "What money actually came in during practice?",
+    unknown: "Not sure", none: "Received nothing (₹0)", received: "Received a known amount",
+    receivedAmount: "Received in this practice (rupees)", due: "Day the rest is expected (optional)",
+    spendDay: "Day the next batch needs to be paid for", availability: "Can this received money be used by that day?",
+    spendable: "Yes, it will be available and isn’t committed elsewhere",
+    notSpendable: "No, it won’t be available to spend by then",
+    fundsAttestation: "Count only other business money available by that day, excluding this payment and money already committed.",
+    funds: "Other business money you can use by then (rupees)", sameBatch: "The next batch has the same quantity and upfront cost you reviewed.",
+    agreedResult: "Agreed in practice", gotResult: "Received in practice", outstandingResult: "Still owed in practice",
+    outstandingNote: "Money still owed is not available to spend, even if it’s due by that day.",
+    required: "Upfront cost for the same batch", counted: "This payment available to spend", otherCounted: "Other money available to spend",
+    gap: "Still needed before the next batch", shorter: "Wait until the money is available, or review a smaller or no-spend batch.",
+    enough: "The money entered covers this practice batch. This isn’t a promise to repeat it.",
+    noUpfront: "This same batch has no upfront cost in your reviewed example. That doesn’t confirm any cash balance.",
+    invalid: "Check the amounts or dates. The money received must fit the practice payment and cannot exceed what was agreed.",
+    notCurrent: "That check no longer applies. Review the current practice again.",
+    checks: { checkPaymentStatus: "Check what happened to the practice payment first.", enterAgreedAmount: "Enter the amount agreed for this practice.",
+      enterReceivedAmount: "Enter what was received, or explicitly choose that nothing arrived.", confirmSameBatchUpfront: "Confirm the next batch really has the same upfront cost.",
+      checkNextBatchCost: "Check the next batch’s upfront cost. No-cost practice doesn’t tell us what a real batch would cost.",
+      enterNextSpendDay: "Choose the day you would have to pay for the next batch.", confirmOtherFundsForDay: "Check the other business money you can actually use by that day.",
+      confirmReceivedAvailabilityForDay: "Check whether that received money will be available to spend by then." },
+  },
+  te: {
+    open: "తర్వాతి పనికి డబ్బు సరిపోతుందో చూడండి", close: "మూసి ఈ వివరాలు తీసేయండి",
+    intro: "ఇది సాధన మాత్రమే. ఈ ఉదాహరణకి సంబంధించిన లెక్కలే రాయండి. ఏదీ సేవ్ చేయం, డబ్బు తీసుకోం.",
+    editOutcome: "సాధనలో ఇచ్చిన తీరు లేదా డబ్బు వివరాలు మార్చండి", review: "ఈ డబ్బు లెక్క చూసుకోండి",
+    agreed: "సాధనలో ఒప్పుకున్న మొత్తం (రూపాయల్లో)", collection: "సాధనలో ఎంత డబ్బు వచ్చింది?",
+    unknown: "ఇంకా తెలియదు", none: "డబ్బు రాలేదు (₹0)", received: "వచ్చిన మొత్తం తెలుసు",
+    receivedAmount: "ఈ సాధనలో వచ్చిన డబ్బు (రూపాయల్లో)", due: "మిగతా డబ్బు వచ్చే రోజు (తెలిస్తే)",
+    spendDay: "తర్వాతి పనికి డబ్బు పెట్టాల్సిన రోజు", availability: "వచ్చిన డబ్బు ఆ రోజుకి వాడగలరా?",
+    spendable: "అవును, ఆ రోజుకి ఉంటుంది. వేరే ఖర్చుకి పెట్టలేదు",
+    notSpendable: "లేదు, అప్పటికి ఖర్చు చేయలేం",
+    fundsAttestation: "ఆ రోజుకి వాడగల మిగతా వ్యాపార డబ్బే రాయండి. ఈ చెల్లింపు, వేరే ఖర్చులకు పెట్టిన డబ్బు కలపొద్దు.",
+    funds: "ఆ రోజుకి వాడగల మిగతా వ్యాపార డబ్బు (రూపాయల్లో)", sameBatch: "తర్వాతి పనికీ మీరు చూసిన సంఖ్య, ముందస్తు ఖర్చు అవే.",
+    agreedResult: "సాధనలో ఒప్పుకున్నది", gotResult: "సాధనలో వచ్చింది", outstandingResult: "సాధనలో ఇంకా రావాల్సింది",
+    outstandingNote: "రావాల్సిన డబ్బు ఆ రోజుకే ఇస్తామన్నా, వచ్చేవరకు ఖర్చుకు లేదు.",
+    required: "అదే పనికి ముందుగా కావాల్సిన డబ్బు", counted: "ఈ చెల్లింపులో వాడగల డబ్బు", otherCounted: "వాడగల మిగతా డబ్బు",
+    gap: "తర్వాతి పనికి ఇంకా కావాల్సిన డబ్బు", shorter: "డబ్బు వాడగలిగే వరకు ఆగండి. లేదా తక్కువగా, ఖర్చు లేకుండా ఎలా చేయాలో చూడండి.",
+    enough: "మీరు రాసిన డబ్బు ఈ సాధనకి సరిపోతుంది. ఇదే పని మళ్లీ చేస్తామని మాట కాదు.",
+    noUpfront: "మీరు చూసిన ఉదాహరణలో అదే పనికి ముందు ఖర్చు లేదు. చేతిలో ఎంత ఉందో దీంతో తెలియదు.",
+    invalid: "మొత్తాలు, తేదీలు చూసుకోండి. సాధనలో ఒప్పుకున్న దానికంటే ఎక్కువ వచ్చినట్టు రాయొద్దు.",
+    notCurrent: "ఆ లెక్క ఇప్పుడు వర్తించదు. ఇప్పటి సాధన మళ్లీ చూసుకోండి.",
+    checks: { checkPaymentStatus: "సాధనలో డబ్బు ఏమైందో ముందు చూసుకోండి.", enterAgreedAmount: "సాధనలో ఒప్పుకున్న మొత్తం రాయండి.",
+      enterReceivedAmount: "ఎంత వచ్చిందో రాయండి. ఏమీ రాకపోతే అది ఎంచుకోండి.", confirmSameBatchUpfront: "తర్వాతి పనికి కూడా ముందు ఖర్చు అంతేనో చూసుకోండి.",
+      checkNextBatchCost: "తర్వాతి పనికి ముందు ఎంత ఖర్చవుతుందో చూడండి. సాధనకి ఖర్చు లేకపోయినా నిజమైన పని ఖర్చు వేరై ఉండొచ్చు.",
+      enterNextSpendDay: "తర్వాతి పనికి డబ్బు పెట్టాల్సిన రోజును ఎంచుకోండి.", confirmOtherFundsForDay: "ఆ రోజుకి వాడగల మిగతా వ్యాపార డబ్బు ఎంతో చూడండి.",
+      confirmReceivedAvailabilityForDay: "వచ్చిన డబ్బు ఆ రోజుకి వాడగలరో చూడండి." },
+  },
+  hi: {
+    open: "अगले काम के लिए पैसे जाँचें", close: "बंद करें और ये जानकारी हटाएँ",
+    intro: "यह अभ्यास ही है। सिर्फ़ इस उदाहरण के पैसे लिखें। न कुछ सेव होगा, न पैसे लिए जाएँगे।",
+    editOutcome: "अभ्यास में क्या दिया या कितना मिला, बदलें", review: "पैसों का हिसाब देखें",
+    agreed: "अभ्यास में तय रकम (रुपये)", collection: "अभ्यास में कितना पैसा मिला?",
+    unknown: "पता नहीं", none: "कुछ नहीं मिला (₹0)", received: "मिली हुई रकम पता है",
+    receivedAmount: "इस अभ्यास में मिली रकम (रुपये)", due: "बाकी पैसा मिलने की तारीख (पता हो तो)",
+    spendDay: "अगले काम के लिए पैसे लगाने की तारीख", availability: "क्या मिला हुआ पैसा उस दिन तक लगा सकेंगे?",
+    spendable: "हाँ, तब तक मिल जाएगा और किसी दूसरे खर्च के लिए नहीं रखा है",
+    notSpendable: "नहीं, तब तक इसे खर्च नहीं कर पाएँगे",
+    fundsAttestation: "उस दिन काम में लगने वाले बाकी पैसे ही लिखें। इस भुगतान और दूसरे खर्चों के लिए रखे पैसे न जोड़ें।",
+    funds: "उस दिन तक लगा सकने वाले बाकी कारोबारी पैसे (रुपये)", sameBatch: "अगले काम की मात्रा और शुरुआती खर्च वही हैं जो आपने देखे थे।",
+    agreedResult: "अभ्यास में तय", gotResult: "अभ्यास में मिला", outstandingResult: "अभ्यास में बाकी",
+    outstandingNote: "बाकी पैसा उस दिन मिलने की बात हो, तब भी मिलने तक उसे खर्च नहीं कर सकते।",
+    required: "इसी काम का शुरुआती खर्च", counted: "इस भुगतान से खर्च कर सकने वाले पैसे", otherCounted: "खर्च कर सकने वाले बाकी पैसे",
+    gap: "अगले काम से पहले अभी इतने पैसे कम हैं", shorter: "पैसे हाथ में आने तक रुकें, या छोटा काम या बिना खर्च का टेस्ट देखें।",
+    enough: "लिखे हुए पैसे इस अभ्यास के लिए काफ़ी हैं। यह काम दोहराने का वादा नहीं है।",
+    noUpfront: "आपके देखे हुए उदाहरण में इसी काम के लिए पहले कोई खर्च नहीं है। इससे हाथ में कितने पैसे हैं, पता नहीं चलता।",
+    invalid: "रकम और तारीख जाँचें। मिली रकम, अभ्यास में तय रकम से ज़्यादा नहीं हो सकती।",
+    notCurrent: "वह हिसाब अब लागू नहीं है। मौजूदा अभ्यास फिर देखें।",
+    checks: { checkPaymentStatus: "पहले देखें कि अभ्यास में भुगतान का क्या हुआ।", enterAgreedAmount: "इस अभ्यास में तय रकम लिखें।",
+      enterReceivedAmount: "मिली रकम लिखें, या चुनें कि कुछ नहीं मिला।", confirmSameBatchUpfront: "जाँचें कि अगले काम का शुरुआती खर्च वही है।",
+      checkNextBatchCost: "अगले काम का शुरुआती खर्च जाँचें। बिना खर्च के अभ्यास से असल खर्च पता नहीं चलता।",
+      enterNextSpendDay: "वह तारीख चुनें जब अगले काम के लिए पैसे लगाने होंगे।", confirmOtherFundsForDay: "उस दिन तक काम में लगा सकने वाले बाकी पैसे जाँचें।",
+      confirmReceivedAvailabilityForDay: "जाँचें कि मिली रकम उस दिन तक खर्च कर सकेंगे या नहीं।" },
+  },
+};

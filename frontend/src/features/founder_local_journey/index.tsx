@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, blocksCurrentBatch, canPractise, emptyJourney, hypotheses,
+import { advanceJourney, blocksCurrentBatch, canPractise, cashTimingStamp, emptyJourney, hypotheses,
   type Action, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
-  type NumericField, type Payment, type TextField } from "./model";
+  type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
-import { journeyCopy, placeCopy, scenarioCopy } from "./copy";
+import { journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
+import { ReceiptCashTiming } from "./receipt-cash-timing";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -24,7 +25,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
 }) {
   const [locale, setLocale] = useState<CanvasLocale>(initialLocale ?? "te");
   const c = journeyCopy[locale];
-  const sc = scenarioCopy[locale], pc = placeCopy[locale];
+  const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -33,6 +34,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision });
+  const timingAction = (action: TimingAction) => dispatch({ ...action, timingStamp: cashTimingStamp(state) });
+  const timingResult = state.receiptTiming?.result;
+  const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage]);
   useLayoutEffect(() => {
     if (state.issue === "offer") offerField.current?.focus();
@@ -232,19 +236,32 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </>}
     {state.stage === "receipt" && state.receipt && <>
       {planSummary()}
-      <div className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision} data-reason={state.receipt.reason} data-suggested={state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
-        <p className="font-semibold">{c.decisions[state.receipt.suggested]}</p>
-        <p><strong>{c.binding}:</strong> {c.reasons[state.receipt.reason]}</p>
+      <div className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
+        data-outcome-revision={state.receipt.outcomeRevision}
+        data-reason={nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
+        data-suggested={nextBatchShort ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
+        <p className="font-semibold">{c.decisions[nextBatchShort ? "revise" : state.receipt.suggested]}</p>
+        <p><strong>{c.binding}:</strong> {nextBatchShort ? tc.shorter : c.reasons[state.receipt.reason]}</p>
         <p data-testid={name("rehearsal-outcome")}>{state.receipt.handover
           ? <>{c.handovers[state.receipt.handover]}{state.receipt.payment && <> · {c.payments[state.receipt.payment]}</>}</>
           : sc.noHandover}</p>
-        <p><strong>{c.next}:</strong> {c.steps[state.receipt.next]}</p>
+        <p><strong>{c.next}:</strong> {c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {choices.filter(value => !blocksCurrentBatch(state.receipt!.planned.binding) || value === "decline" || value === "revise" || value === "pause")
+        {choices.filter(value => (!nextBatchShort || value !== "try" && value !== "keepRunning") &&
+          (!blocksCurrentBatch(state.receipt!.planned.binding) || value === "decline" || value === "revise" || value === "pause"))
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
       {state.receipt.chosen && <p role="status">{c.decisions[state.receipt.chosen]}. {c.selected}</p>}
+      {state.receipt.handover === "handedOver" && state.receipt.payment && <>
+        <button type="button" className={btn} data-testid={name("timing-toggle")}
+          aria-expanded={state.receiptTiming !== null} aria-controls={state.receiptTiming ? name("timing-section") : undefined}
+          onClick={() => timingAction({ type: state.receiptTiming ? "closeTiming" : "openTiming" })}>
+          {state.receiptTiming ? tc.close : tc.open}
+        </button>
+        {state.receiptTiming && <ReceiptCashTiming panel={state.receiptTiming} locale={locale} payment={state.receipt.payment}
+          knownUpfront={state.receipt.planned.cash.state === "assumption"} onAction={timingAction} />}
+      </>}
       {action("edit", c.edit, current({ type: "editOffer" }))}
     </>}
     {state.issue && <p role="alert" data-testid={name("neutral-issue")}>{errorCopy[state.issue]}</p>}
