@@ -7,7 +7,7 @@
 | as (Assamese) | Not drafted here | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 196 |
 | bn (Bengali) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | en (English) | Internal active text | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
-| gu (Gujarati) | Not drafted here | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 196 |
+| gu (Gujarati) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | hi (Hindi) | Internal active text | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | kn (Kannada) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | ml (Malayalam) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
@@ -17,7 +17,7 @@
 | ta (Tamil) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | te (Telugu) | Internal active text | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 
-The report follows the exact committed keys, not word counts. It reads named Git blobs and the exact SHA-256-checked Tamil, Kannada, Marathi and Bengali review pairs added after the source pin. Only explicit manifest entries with test pairs count; it does not execute draft code or import legacy packs. Each older draft key is compared against all three historical/current source strings. No present draft key had source drift or a missing/mismatched token at this pin. Unknown/missing text is never filled from another locale or surface. `needs_recheck` is separate from `missing` and would withhold copy credit for changed source wording or mismatched placeholders. The quantity label `costRowFor` alone takes `{n}`; the existing pack tests verify the token reaches the correct React label.
+The report follows the exact committed keys, not word counts. It reads named Git blobs and the exact SHA-256-checked Tamil, Kannada, Marathi, Bengali and Gujarati review pairs added after the source pin. Only explicit manifest entries with test pairs count; it does not execute draft code or import legacy packs. Each older draft key is compared against all three historical/current source strings. No present draft key had source drift or a missing/mismatched token at this pin. Unknown/missing text is never filled from another locale or surface. `needs_recheck` is separate from `missing` and would withhold copy credit for changed source wording or mismatched placeholders. The quantity label `costRowFor` alone takes `{n}`; the existing pack tests verify the token reaches the correct React label.
 
 - **Tamil** combines the actual-app base (`998de7b`), written quote (`666e01b`) question/plan plus two deltas (`1371c7f`), and the verified 29 operating keys against `709e9b8`. All 196 bindings remain inactive review drafts.
 - **Kannada** combines the unchanged `207cadf` base with the verified `709e9b8` changes: `costRowFor`, `reviewAgain`, 23 question and 29 operating keys. All 196 bindings remain inactive review drafts.
@@ -28,7 +28,7 @@ The report follows the exact committed keys, not word counts. It reads named Git
 
 Copy parity does not prove the wording sounds natural, that a localized question routes safely, that native digit input/IME works, or that large text, keyboard/focus and assistive technology work on the device. The three internal locales have bounded offline synthetic routing evidence; this inventory proves no further routing, device/IME, AT, native review, ASR or TTS readiness. The exact-number module by itself proves neither localized input nor speech. The public-directory contract is closed and adds no current visible strings.
 
-**Next copy slice:** Choose one of the four actual-app packs without a draft and carry it through the same React surfaces. Keep Tamil, Kannada, Malayalam, Marathi and Bengali off even with complete copy. Native wording, language-specific routing/safety checks, and accessible rendering/input on the intended device are separate next gates.
+**Next copy slice:** Punjabi, Odia and Assamese still need drafts for the same React surfaces. Keep all six additional packs off even with complete copy. Native wording, language-specific routing/safety checks, and accessible rendering/input on the intended device are separate next gates.
 
 From the project root:
 ```sh

@@ -39,6 +39,7 @@ const drafts = [
     { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
   ["mr", "mr", "marathiFounderCanvasDraft", sourcePin, { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
   ["bn", "bn", "bengaliFounderCanvasDraft", sourcePin, { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
+  ["gu", "gu", "gujaratiFounderCanvasDraft", sourcePin, { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
 ];
 // These verified additive review pairs are newer than the React baseline.
 // Pin only its exact LF-normalized source/test bytes, not the live checkout.
@@ -46,6 +47,10 @@ const verifiedAdditions = Object.freeze({
   bn: Object.freeze({
     draft: "ee62554dfdc35d785cb587784a8ef81504c21cc408128e34397ae3fdb9337d81",
     test: "7b4beb98c264476b559d1d33ea9f24c8c319a5fbebfb4c48f6d4012f98b3ecab",
+  }),
+  gu: Object.freeze({
+    draft: "59b2450b1564d921c658678d1ab3dce80ee4f72d1017fc8098bc11d9c93a425e",
+    test: "f493dd82b29a0e9b6e0368dcebc90c1d212822ccc66a37cb6acca39f262ae2be",
   }),
   mr: Object.freeze({
     draft: "fcc504902bebbf3002683329ea9060496a7eb0cd91bc14f81b14868685c71697",

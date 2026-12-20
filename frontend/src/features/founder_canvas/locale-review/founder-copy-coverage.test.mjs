@@ -23,9 +23,9 @@ test("current pin reports 196 exact React bindings for each of the registered tw
   }
 });
 
-test("only Telugu, Hindi and English have internal active copy; all five complete additional drafts stay inactive", () => {
+test("only Telugu, Hindi and English have internal active copy; all six complete additional drafts stay inactive", () => {
   assert.deepEqual(report.rows.filter(row => row.copyClass === "internal_active_text").map(row => row.locale), ["en", "hi", "te"]);
-  for (const locale of ["en", "hi", "te", "bn", "kn", "ml", "mr", "ta"]) {
+  for (const locale of ["en", "hi", "te", "bn", "gu", "kn", "ml", "mr", "ta"]) {
     assert.equal(rows[locale].present, 196);
     assert.equal(rows[locale].missing, 0);
     assert.equal(rows[locale].recheck, 0);
@@ -35,6 +35,9 @@ test("only Telugu, Hindi and English have internal active copy; all five complet
   assert.equal(rows.kn.copyClass, "unreviewed_inactive_draft");
   assert.equal(rows.mr.copyClass, "unreviewed_inactive_draft");
   assert.equal(rows.bn.copyClass, "unreviewed_inactive_draft");
+  assert.equal(rows.gu.copyClass, "unreviewed_inactive_draft");
+  assert.deepEqual(Object.values(rows.gu.bySurface).map(item => item.present), [1, 57, 18, 44, 24, 23, 29]);
+  assert.equal(rows.gu.nonCopyEvidence.routing, "not_established_here");
   assert.equal(rows.ml.draftSources[0].sourceRevision, "b5e3a8561b18b7064aa1bf115f09ca594ff4d826");
 });
 
@@ -58,7 +61,7 @@ test("verified Tamil and Kannada deltas close the 29-key and 54-key gaps without
   assert.match(knAddition.test, /kn-question-operating\.test\.mjs$/u);
   assert.deepEqual(Object.keys(knAddition.pairSha256), ["draft", "test"]);
   for (const hash of Object.values(knAddition.pairSha256)) assert.match(hash, /^[0-9a-f]{64}$/u);
-  for (const locale of ["as", "gu", "or", "pa"]) {
+  for (const locale of ["as", "or", "pa"]) {
     assert.equal(rows[locale].copyClass, "not_drafted");
     assert.deepEqual([rows[locale].present, rows[locale].missing, rows[locale].recheck], [0, 196, 0]);
     assert.deepEqual(rows[locale].draftSources, []);
