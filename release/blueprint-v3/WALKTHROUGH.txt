@@ -1,0 +1,36 @@
+Three-minute home-idli rehearsal • Plain-text storyboard (not a video)
+Use the Telugu interface first. The English names below are navigation cues;
+the language switch is available if you want to compare the same step.
+
+0:00–1:00   Can I afford one small trial?
+Start the adult practice without an account. The sample founder has ₹6,000
+and keeps ₹2,000 for home: ₹4,000 remains before other commitments. Choose
+“Correct the reserve”: keeping ₹3,000 for home now leaves ₹3,000. Check that
+the other four topics remain available. Choose “Reset the sample budget” to
+return the household reserve to ₹2,000. This restores fixture data only.
+
+1:00–2:00   Would I buy this? Where would I ask?
+Open “Supplier quote”. Its printed total is ₹9,067 against ₹4,000 available:
+a ₹5,067 gap. Try the sample misread: packaging is misread as ₹1,500 and
+the preview rises to ₹10,417. In the packaging field type 150, recalculate,
+then cancel. The cancellation leaves the cashbook unchanged and queues
+nothing. Open the selling-place task, try Gachibowli 500032 and confirm the
+selling place. It is a postal candidate, not proof of jurisdiction. In
+counter rehearsal, practise asking the food desk which registration, papers
+and official fee apply. The lending desk is a different conversation.
+
+2:00–3:00   What do I take away?
+Open “Bilingual trial plan”. Under “Options and privacy”, hide the amounts,
+then download the local .txt plan: Telugu and English, with amounts omitted.
+Try the cricket example under “Sort a mixed request”: it redirects to the
+business task. End and clear the practice. From the welcome page, enter the
+separate notebook game: three sold at ₹15 return ₹45; two notebooks remain.
+This is cash received, not profit. Replay to reset the exercise.
+
+Optional replay without network: reopen the rehearsal and expand the source
+details. Compare the example marked 1 November 2026 with the example marked
+18 December 2026. These dates describe fictional records, not an official
+decision or a live retrieval. You never need to open an external site.
+
+The walkthrough describes one bounded scenario. It is not proof of voice
+capture, live OCR, registration, credit approval, fulfilment or field use.
