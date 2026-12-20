@@ -47,7 +47,7 @@ const current = (question, buyer, context = idea) =>
   guideFounderQuestion({ question, idea: context, buyer }, founderQuestionIntake);
 const noAction = question => ({ kind: "cannotAnswerOffline", question, reason: "unrecognized" });
 
-test("the adapter matches 44078ba apart from the exact guard and direct-Roman fallback changes", () => {
+test("the adapter matches 44078ba apart from the exact guard, direct Roman fallback, and reply veto", () => {
   const currentSource = readFileSync(new URL("./business-question-model.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const romanImport = 'import { isDirectRomanAcquisitionQuestion } from "./business-question-roman-acquisition.ts";\n';
   const romanFallback = [
@@ -75,10 +75,19 @@ test("the adapter matches 44078ba apart from the exact guard and direct-Roman fa
     '    return cannot(unscoped?.status === "clarify" && unscoped.intent === "scope" ? "unrelated" : "unrecognized");',
     "  }",
   ].join("\n") + "\n";
-  assert.equal(currentSource.split(romanImport).length, 2);
-  assert.equal(currentSource.split(romanFallback).length, 2);
-  const withoutRomanAddition = currentSource.replace(romanImport, "").replace(romanFallback, originalFallback);
   const mixedImport = 'import { guardMixedAcquisition } from "./business-question-acquisition-guard.ts";\n';
+  const replyImport = 'import { isNonRequestFounderReply } from "./business-question-reply-veto.ts";\n';
+  const replyVeto = '  if (only && isNonRequestFounderReply(question, clue.intent)) return cannot("otherDecision");\n';
+  const mixedGate = '  if (clue.intent === "multiple_intents" || clue.matchedIntents.length > 1) return cannot("mixed");\n';
+  const evidenceGate = '  if (clue.status === "evidence_needed") {\n';
+  assert.equal(currentSource.split(replyImport).length, 2);
+  assert.equal(currentSource.split(replyVeto).length, 2);
+  assert.ok(currentSource.includes(mixedImport + replyImport + romanImport));
+  assert.ok(currentSource.includes(mixedGate + replyVeto + evidenceGate));
+  const withoutReplyVeto = currentSource.replace(replyImport, "").replace(replyVeto, "");
+  assert.equal(withoutReplyVeto.split(romanImport).length, 2);
+  assert.equal(withoutReplyVeto.split(romanFallback).length, 2);
+  const withoutRomanAddition = withoutReplyVeto.replace(romanImport, "").replace(romanFallback, originalFallback);
   const mixedReturn =
     '  const admitted: QuestionGuide = { kind: "practice", question, next: buyerQuestion ? "firstCustomer" : "assumptionEstimate", buyerMissing };\n' +
     '  return clue.intent === "first_customer" ? guardMixedAcquisition(admitted) : admitted;\n';
@@ -92,6 +101,19 @@ test("the adapter matches 44078ba apart from the exact guard and direct-Roman fa
   assert.equal(withHelperRemoved.split(guard).length, 2);
   assert.equal(withHelperRemoved.replace(guard, ""), baselineSource.replace(/\r\n/g, "\n"));
 });
+
+test("the three complete non-request replies no longer inherit the historical action or evidence bucket", () => {
+  const budget = "avunu, but budget ledu";
+  const funding = "nahi, abhi loan nahi chahiye";
+  const order = "How do I find my first customer? Kadhu, I mean the customer who already ordered.";
+  assert.equal(old(budget, group).next, "assumptionEstimate");
+  assert.equal(old(funding, group).reason, "evidence");
+  assert.equal(old(order, group).next, "firstCustomer");
+  for (const question of [budget, funding, order]) {
+    assert.deepEqual(current(question, group), { kind: "cannotAnswerOffline", reason: "otherDecision", question });
+  }
+});
+
 
 test("explicit first-customer cancellations fall back with exact text in English, Telugu and Hindi", () => {
   for (const question of [

@@ -1,5 +1,6 @@
 import { authoredText } from "./model.ts";
 import { guardMixedAcquisition } from "./business-question-acquisition-guard.ts";
+import { isNonRequestFounderReply } from "./business-question-reply-veto.ts";
 import { isDirectRomanAcquisitionQuestion } from "./business-question-roman-acquisition.ts";
 import { isDirectFirstOrderQuestion } from "./question-engine/intake.js";
 
@@ -82,6 +83,7 @@ export function guideFounderQuestion(input: FounderQuestionInput, engine: Intake
 
   const only = clue.matchedIntents.length === 1 && clue.matchedIntents[0] === clue.intent;
   if (clue.intent === "multiple_intents" || clue.matchedIntents.length > 1) return cannot("mixed");
+  if (only && isNonRequestFounderReply(question, clue.intent)) return cannot("otherDecision");
   if (clue.status === "evidence_needed") {
     return clue.intent === "rate_evidence" && only && clue.nextStep === "current_evidence_unavailable_offline"
       ? { kind: "localPriceUnavailable", question, next: "writtenQuoteTerms" }
