@@ -17,7 +17,7 @@ const site = fs.realpathSync(process.argv[2] || path.join(root, 'frontend', 'ope
 assert(subpath(root, site), 'serve only from inside this repository');
 const entry = fs.realpathSync(path.join(site, 'index.html'));
 assert(subpath(site, entry), 'entry escaped the selected candidate');
-const allowFiles = new Set(['index.html', 'vernacular-clues.js', 'intake.js', 'operations.js', 'operations-view.js', 'next-step.js', 'evidence-checklist.js', 'evidence-view.js', 'evidence-record.js', 'evidence-record-view.js', 'first-order-close.js', 'first-order-close-view.js', 'app.js', 'style.css']);
+const allowFiles = new Set(['index.html', 'vernacular-clues.js', 'intake.js', 'operations.js', 'operations-view.js', 'next-step.js', 'evidence-checklist.js', 'evidence-view.js', 'evidence-record.js', 'evidence-record-view.js', 'first-order-close.js', 'first-order-close-view.js', 'typed-clear-intent.js', 'app.js', 'style.css']);
 for (const name of allowFiles) {
   const candidate = path.join(site, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked candidate asset: ' + name);

@@ -17,7 +17,7 @@ const site = fs.realpathSync(process.argv[2] || path.join(root, 'frontend', 'ope
 assert(subpath(root, site), 'serve only from inside this repository');
 const entry = fs.realpathSync(path.join(site, 'index.html'));
 assert(subpath(site, entry), 'entry escaped the selected candidate');
-const allowFiles = new Set(['index.html', 'intake.js', 'operations.js', 'operations-view.js', 'next-step.js', 'evidence-checklist.js', 'evidence-view.js', 'evidence-record.js', 'evidence-record-view.js', 'first-order-close.js', 'first-order-close-view.js', 'app.js', 'style.css']);
+const allowFiles = new Set(['index.html', 'intake.js', 'operations.js', 'operations-view.js', 'next-step.js', 'evidence-checklist.js', 'evidence-view.js', 'evidence-record.js', 'evidence-record-view.js', 'first-order-close.js', 'first-order-close-view.js', 'typed-clear-intent.js', 'app.js', 'style.css']);
 // `vernacular-clues.js` is the only optional new dependency across the two
 // independently verified privacy candidates. A referenced missing file still
 // fails the request guard; other files are never admitted.
