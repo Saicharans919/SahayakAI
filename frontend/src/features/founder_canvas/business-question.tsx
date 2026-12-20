@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { businessQuestionCopy } from "./business-question-copy";
 import { founderQuestionLimit, type QuestionGuide } from "./business-question-model";
+import { customerClarificationFor } from "./business-question-clarification";
 import { canvasCopy } from "./copy";
 import type { CanvasLocale } from "./model";
 
@@ -17,6 +18,7 @@ type PriceDecision = Readonly<{ guide: PriceGuide; locale: CanvasLocale; role: P
 const writerRoles = ["looking", "existing", "unsure"] as const;
 type WriterRole = typeof writerRoles[number];
 export function questionPracticeFor(guide: QuestionGuide | null): QuestionPractice | null {
+  if (customerClarificationFor(guide)) return null;
   return guide?.kind === "practice" || guide?.kind === "localPriceUnavailable" ? guide.next : null;
 }
 export function QuestionTrialCue({ locale, next }: { locale: CanvasLocale; next: QuestionPractice }) {
@@ -77,10 +79,12 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
   const outcome = useRef<HTMLDivElement>(null);
   // Match the exact accepted question (with the same CRLF normalization as authoredText).
   const question = value.replace(/\r\n/g, "\n");
+  const customerGuide = customerClarificationFor(guide);
+  const clarifyCustomer = customerGuide?.question === question;
   const priceGuide = guide?.kind === "localPriceUnavailable" && guide.question === question ? guide : null;
   const priceRole = priceGuide && priceDecision?.guide === priceGuide && priceDecision.locale === locale
     ? priceDecision.role : null;
-  const showIdeaPrompt = needsIdea && (guide?.kind !== "localPriceUnavailable" || priceRole === "buy");
+  const showIdeaPrompt = !clarifyCustomer && needsIdea && (guide?.kind !== "localPriceUnavailable" || priceRole === "buy");
   // Keep the existing quote path for the host; only an explicit Buy unlocks its CTA here.
   const next = guide?.kind === "localPriceUnavailable" && priceRole !== "buy" ? null : questionPracticeFor(guide);
   useEffect(() => { setPriceDecision(null); }, [priceGuide, locale]);
@@ -125,14 +129,22 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
             }} />
         </Suspense>}
         {guide && guide.kind !== "blocked" && (guide.kind !== "localPriceUnavailable" || priceGuide) &&
-          <div ref={outcome} tabIndex={-1} className="min-w-0 space-y-2 rounded-xl bg-surfaceSubtle p-3"
-          data-testid={id("result")} data-kind={guide.kind} data-reason={guide.kind === "cannotAnswerOffline" ? guide.reason : undefined}>
+          (!customerGuide || clarifyCustomer) && <div ref={outcome} tabIndex={-1} className="min-w-0 space-y-2 rounded-xl bg-surfaceSubtle p-3"
+          data-testid={id("result")} data-kind={clarifyCustomer ? "clarifyCustomer" : guide.kind}
+          data-reason={!clarifyCustomer && guide.kind === "cannotAnswerOffline" ? guide.reason : undefined}>
           {"question" in guide && <p data-testid={id("accepted")} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{guide.question}</p>}
           {guide.kind === "empty" && <p>{c.empty}</p>}
-          {needsIdea && <p id={id("prerequisite")} data-testid={id("prerequisite")} hidden={!showIdeaPrompt}>
+          {clarifyCustomer && <>
+            <p id={id("customer-clarification")}>{c.customerClarification}</p>
+            <button type="button" className={button} data-testid={id("edit-clarification")}
+              aria-describedby={id("customer-clarification")} onClick={() => input.current?.focus()}>
+              {c.editQuestion}
+            </button>
+          </>}
+          {!clarifyCustomer && needsIdea && <p id={id("prerequisite")} data-testid={id("prerequisite")} hidden={!showIdeaPrompt}>
             {showIdeaPrompt ? c.addIdea : null}
           </p>}
-          {guide.kind === "practice" && <>
+          {!clarifyCustomer && guide.kind === "practice" && <>
             <p>{c.notAnswer}</p><p>{guide.next === "operatingPlan" ? c.trialOperating : c[guide.next]}</p>
           </>}
           {priceGuide && <>
@@ -164,7 +176,7 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
               {priceRole === "unsure" && <p data-testid={id("price-unsure-note")}>{c.priceUnsureNote}</p>}
             </div>
           </>}
-          {guide.kind === "cannotAnswerOffline" && <>
+          {!clarifyCustomer && guide.kind === "cannotAnswerOffline" && <>
             <p>{c.offline}</p>
             <p>{guide.reason === "mixed" || guide.reason === "unrelated" || guide.reason === "evidence" ? c[guide.reason] : c.unknown}</p>
           </>}
