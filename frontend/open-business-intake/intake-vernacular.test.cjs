@@ -133,6 +133,27 @@ test("explicit loan opt-outs are local, not permission to drop actual funding, p
     ["funding_evidence", "policy_evidence", "regulated_evidence", "first_customer"]);
 });
 
+test("the standard Telugu loan term keeps affirmative funding but not an explicit opt-out", () => {
+  const affirmative = "ఈ పనికి రుణం ఎలా దొరుకుతుంది?";
+  const original = boot(["intake.js"]).intake(scenario(affirmative));
+  const added = wired.intake(scenario(affirmative));
+  for (const result of [original, added]) {
+    assert.equal(result.status, "evidence_needed");
+    assert.equal(result.intent, "funding_evidence");
+    assert.deepEqual(Array.from(result.matchedIntents), ["funding_evidence"]);
+    assert.ok(result.unknowns.includes("funding_terms_and_eligibility"));
+    assert.equal(result.facts.question, affirmative);
+  }
+  const optOut = "రుణం అవసరం లేదు. తొలి అమ్మకం ఎలా చేయాలి?";
+  const result = wired.intake(scenario(optOut));
+  assert.equal(result.status, "ready");
+  assert.equal(result.intent, "first_customer");
+  assert.deepEqual(Array.from(result.matchedIntents), ["first_customer"]);
+  assert.equal(result.facts.question, optOut);
+  const reversal = "రుణం వద్దు. కానీ రుణం ఎలా దొరుకుతుంది?";
+  assert.equal(wired.intake(scenario(reversal)).intent, "funding_evidence");
+});
+
 test("privacy, input/payload and safety gates run before the optional cue reads a question", () => {
   let calls = 0;
   const api = boot(["intake.js"], { OpenBusinessVernacularClues: {

@@ -38,7 +38,7 @@
 
   // Question clues, not an industry list or an understanding/eligibility model.
   // English word boundaries are not used for Devanagari or Telugu terms.
-  const fundingPattern = /\b(?:loans?|borrow(?:ing)?|subsid(?:y|ies)|government grants?|funding (?:options|eligibility)|get funding|credit eligibility|lenders?)\b|(?:कर्ज़?|ऋण|लोन|सब्सिडी|रుణం|లోన్|అప్పు|సబ్సిడీ)/iu;
+  const fundingPattern = /\b(?:loans?|borrow(?:ing)?|subsid(?:y|ies)|government grants?|funding (?:options|eligibility)|get funding|credit eligibility|lenders?)\b|(?:कर्ज़?|ऋण|लोन|सब्सिडी|రుణం|లోన్|అప్పు|సబ్సిడీ)/iu;
   const matchesLegacyFunding = (text) => fundingPattern.test(text);
   const evidence = [
     ["funding_evidence", "funding_terms_and_eligibility", fundingPattern],
