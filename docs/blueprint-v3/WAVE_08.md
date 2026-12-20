@@ -1,0 +1,11 @@
+# Wave 8: one next action and exact local number entry
+
+- Source revision `34aa9ede99c0995cf18471111c4ddb78ca053a25`. ZIP `SahayakAI-next-step-34aa9ede99c0.zip`, 352,242 bytes, 25 members. SHA-256 `0c2b97e096bb20a8ffe8d3d855ce53ee8b7c407b68caa8243015117b66595866`. All 24 listed member hashes matched.
+- Extract fully and open `web/open-business-intake/index.html` in Chrome. Prior ZIPs remain pinned and unchanged. The optional quote, first-customer and cost pages do not inherit typed context from the intake.
+- Build and distinct actual-archive verification each ran 13 Chrome 159 checks from fresh offline extractions: intake, quote and first-customer each at Telugu 360×800, Telugu 1366×768 and English 1280×800; cost at the same three plus Hindi 390×844. The cost suite typed actual Telugu, Devanagari and Latin digits.
+- The open canvas shows one inline next action. When an accepted buyer or operating area changes, the rehearsal asks for explicit review; returning from a companion tab is not evidence of a purchase or verified quote. The cost page preserves committed paise and unfinished raw text across language switches without silently rounding or making previously invalid text valid. Mixed scripts and unknown-versus-zero use separate outcomes. The quote comparison page has not yet adopted the shared parser in this release.
+- Pure parser tests cover all twelve planned digit mappings; this archive exposes only the existing Telugu/Hindi/English practice. Neither numeric proof nor current copy drafts release an extra language or demonstrate native comprehension, phone behavior, live voice, live prices, model/provider, real expenses, payment, authentication or deployment.
+
+## Continue independently
+
+Extend exact entry to quote comparison and put a neutral evidence checklist behind the existing evidence-needed route. Keep current private state in-page and ask only the next relevant question. User wording, locality roles and explicitly unknown costs must survive without fabricating official facts or asking for money first. Keep earlier ZIPs immutable. Continue [equal language gates](LANGUAGE_PACK_PARITY.md) per revised surface without waiting on unrelated external/device/field approvals.
