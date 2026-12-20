@@ -4,7 +4,7 @@
 
 | Locale | Copy status | Home (1) | Intake/cost (57) | Customer (18) | Written quote (44) | Plan review (24) | Question (23) | Operating (29) | Present | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| as (Assamese) | Not drafted here | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 196 |
+| as (Assamese) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | bn (Bengali) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | en (English) | Internal active text | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | gu (Gujarati) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
@@ -12,23 +12,23 @@
 | kn (Kannada) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | ml (Malayalam) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | mr (Marathi) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
-| or (Odia) | Not drafted here | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 196 |
-| pa (Punjabi) | Not drafted here | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 196 |
+| or (Odia) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
+| pa (Punjabi) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | ta (Tamil) | Inactive draft | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 | te (Telugu) | Internal active text | 1 | 57 | 18 | 44 | 24 | 23 | 29 | 196 | 0 |
 
-The report follows the exact committed keys, not word counts. It reads named Git blobs and the exact SHA-256-checked Tamil, Kannada, Marathi, Bengali and Gujarati review pairs added after the source pin. Only explicit manifest entries with test pairs count; it does not execute draft code or import legacy packs. Each older draft key is compared against all three historical/current source strings. No present draft key had source drift or a missing/mismatched token at this pin. Unknown/missing text is never filled from another locale or surface. `needs_recheck` is separate from `missing` and would withhold copy credit for changed source wording or mismatched placeholders. The quantity label `costRowFor` alone takes `{n}`; the existing pack tests verify the token reaches the correct React label.
+The report follows the exact committed keys, not word counts. It reads named Git blobs and the exact SHA-256-checked additional review pairs added after the source pin. Only explicit manifest entries with test pairs count; it does not execute draft code or import legacy packs. Each older draft key is compared against all three historical/current source strings. No present draft key had source drift or a missing/mismatched token at this pin. Unknown/missing text is never filled from another locale or surface. `needs_recheck` is separate from `missing` and would withhold copy credit for changed source wording or mismatched placeholders. The quantity label `costRowFor` alone takes `{n}`; the existing pack tests verify the token reaches the correct React label.
 
 - **Tamil** combines the actual-app base (`998de7b`), written quote (`666e01b`) question/plan plus two deltas (`1371c7f`), and the verified 29 operating keys against `709e9b8`. All 196 bindings remain inactive review drafts.
 - **Kannada** combines the unchanged `207cadf` base with the verified `709e9b8` changes: `costRowFor`, `reviewAgain`, 23 question and 29 operating keys. All 196 bindings remain inactive review drafts.
 - **Malayalam** matches copy through `b5e3a85`; all 196 bindings remain inactive review drafts.
 - **Marathi** has all 196 bindings at `709e9b8` as an inactive draft. It shares Devanagari with Hindi, not copy or routing.
 - **Bengali** has all 196 bindings at `709e9b8` as an inactive draft. It has its own copy, despite sharing decimal digits with Assamese.
-- **Other four** have no registered actual-app draft pair at the pin. Older demos and app-wide labels are not substitutes.
+- **Gujarati, Gurmukhi Punjabi, Odia and Assamese** each have all 196 pinned bindings as distinct inactive drafts. Assamese does not fall back to Bengali.
 
 Copy parity does not prove the wording sounds natural, that a localized question routes safely, that native digit input/IME works, or that large text, keyboard/focus and assistive technology work on the device. The three internal locales have bounded offline synthetic routing evidence; this inventory proves no further routing, device/IME, AT, native review, ASR or TTS readiness. The exact-number module by itself proves neither localized input nor speech. The public-directory contract is closed and adds no current visible strings.
 
-**Next copy slice:** Punjabi, Odia and Assamese still need drafts for the same React surfaces. Keep all six additional packs off even with complete copy. Native wording, language-specific routing/safety checks, and accessible rendering/input on the intended device are separate next gates.
+**Next language gate:** Keep all nine additional packs off. Review wording with native speakers in the rendered flow, then verify language-specific routing, accessible rendering and input on the intended device, and speech separately.
 
 From the project root:
 ```sh
