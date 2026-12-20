@@ -8,7 +8,7 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import type { DomainPackConfig } from "../api/client";
 import type { CoFounderSavedState } from "../app/coFounderStore";
@@ -23,6 +23,11 @@ import { formatInr, humanizePolicyOutcome } from "../i18n/humanize";
 
 export type MyBusinessTabId = "plan" | "ledger" | "profit" | "schemes";
 
+// Dedicated internal build opt-in: no registry/bootstrap, location or storage override.
+const LedgerCashClose = import.meta.env.VITE_ENABLE_LEDGER_CASH_CLOSE_PREVIEW === "true"
+  ? lazy(() => import("../features/f04_operate/cash-close"))
+  : null;
+
 interface MyBusinessViewProps {
   t: TranslationBundle;
   language: Language;
@@ -30,6 +35,7 @@ interface MyBusinessViewProps {
   hideAmounts: boolean;
   authToken: string | null;
   practiceMode: boolean;
+  cashCloseOwnerAllowed?: boolean;
   founderName: string;
   domainPacks: DomainPackConfig[];
   activePack: DomainPackConfig;
@@ -55,6 +61,7 @@ export function MyBusinessView({
   hideAmounts,
   authToken,
   practiceMode,
+  cashCloseOwnerAllowed = false,
   founderName,
   domainPacks,
   activePack,
@@ -266,6 +273,13 @@ export function MyBusinessView({
                 </div>
               ))}
             </section>
+          )}
+
+          {LedgerCashClose !== null && cashCloseOwnerAllowed && authToken && !practiceMode && !hideAmounts &&
+            (language === "te" || language === "hi" || language === "en") && (
+            <Suspense fallback={null}>
+              <LedgerCashClose locale={language} hideAmounts={hideAmounts} />
+            </Suspense>
           )}
 
           {hideAmounts ? hiddenPanel : (

@@ -592,6 +592,8 @@ function AppShell({
               hideAmounts={session.hideAmounts}
               authToken={session.authToken}
               practiceMode={session.practiceMode}
+              cashCloseOwnerAllowed={session.phase === "authenticated" &&
+                Boolean(session.authToken && session.founderId) && !session.practiceMode && !session.hydrating}
               founderName={session.founderName || t.appTitle}
               domainPacks={session.domainPacks}
               activePack={activePack}
