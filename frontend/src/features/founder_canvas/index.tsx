@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
+import IdeaDiscovery from "./idea-discovery";
 import { FounderBusinessQuestion, founderQuestionFixtureEnabled, QuestionTrialCue, questionPracticeFor, type QuestionPractice } from "./business-question";
 import { founderQuestionLimit, guideFounderQuestion, type QuestionGuide } from "./business-question-model";
 import { founderQuestionIntake } from "./question-engine/intake.js";
@@ -431,6 +432,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       {step === "idea" && <form onSubmit={checkIdea} noValidate className="space-y-3">
         <p className="text-sm text-inkMuted">{c.privacy}</p>
         {textInput("idea", true)}
+        {!hideAmounts && !context.idea.trim() && <IdeaDiscovery key={locale} locale={locale} onWriteIdea={focusQuestionIdea} />}
         <details open={extraOpen} data-testid={id("idea-context")} onToggle={event => setExtraOpen(event.currentTarget.open)}>
           <summary className="min-h-[48px] cursor-pointer rounded-xl py-2 font-semibold">{c.context}</summary>
           <div className="space-y-2 pb-2">{roleFields.map(field => textInput(field))}</div>
