@@ -15,6 +15,12 @@
   const hasText = (value) => typeof value === "string" && value.trim() !== "";
   const invalidControls = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/u;
 
+  // Same non-ASCII decimal blocks as locale-readiness/local-numbers.js.
+  // Each zero code point ends in hex 6. Inspect a short-lived digit-only
+  // projection with the existing shapes; don't normalize the authored value.
+  const inspectionDigits = /[\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]/gu;
+  const inspectPrivacy = value => value.replace(inspectionDigits,
+    digit => String((digit.charCodeAt(0) & 0xF) - 6));
   // Limited recognition of obvious personal identifiers, not general PII
   // detection. The demo never requires them and never copies those matches.
   const personal = [
@@ -70,7 +76,8 @@
         invalid = true;
         continue;
       }
-      if (personal.some((pattern) => pattern.test(value))) {
+      const inspection = inspectPrivacy(value);
+      if (personal.some((pattern) => pattern.test(inspection))) {
         privacy = true;
         continue;
       }

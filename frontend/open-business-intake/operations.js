@@ -23,6 +23,12 @@
     payment: ["do_not_mark_payment_received_when_unconfirmed", ["buyer", "sellingLocality"]],
   };
   const controls = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/u;
+  // Same non-ASCII decimal blocks as locale-readiness/local-numbers.js.
+  // Each zero code point ends in hex 6. Inspect a short-lived digit-only
+  // projection with the existing shapes; don't normalize the authored value.
+  const inspectionDigits = /[\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F]/gu;
+  const inspectPrivacy = value => value.replace(inspectionDigits,
+    digit => String((digit.charCodeAt(0) & 0xF) - 6));
   const privateText = /[\p{L}\p{N}.+_-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|(?:^|[^\d])(?:\+?91[ .-]?)?[6-9](?:[ ().-]?\d){9}(?!\d)|(?:^|[^\d])\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)|\b(?:OTP|account number|api key|password)\s*[:=]\s*\S+/iu;
   const noFact = new Set(["not sure", "unknown", "not observed", "-", "?", "पता नहीं", "తెలియదు"]);
   const object = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -35,7 +41,7 @@
       return null;
     }
     if (value.trim() === "" || noFact.has(value.trim().toLowerCase())) return null;
-    if (privateText.test(value)) {
+    if (privateText.test(inspectPrivacy(value))) {
       errors.private = true;
       return null;
     }
