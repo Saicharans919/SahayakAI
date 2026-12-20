@@ -8,7 +8,7 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   apiClient,
@@ -37,11 +37,17 @@ import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldC
 import { parsePositiveAmountInr } from "../entries/draft";
 import { PublicStorefrontShell } from "../storefront";
 
+// Only the internal build switch can construct the lazy preview.
+const CustomerOfferPreview = import.meta.env.VITE_ENABLE_CUSTOMER_OFFER_PREVIEW === "true"
+  ? lazy(() => import("./customer-offer"))
+  : null;
+
 interface F04OperateProps {
   t: TranslationBundle;
   language: Language;
   silentMode?: boolean;
   hideAmounts?: boolean;
+  privateCustomerOfferSlot?: boolean;
   authToken: string | null;
   founderName?: string;
   domainPack: DomainPackConfig;
@@ -98,6 +104,7 @@ export function F04OperateShell({
   language,
   silentMode = false,
   hideAmounts = false,
+  privateCustomerOfferSlot = false,
   authToken,
   founderName = "",
   domainPack,
@@ -911,6 +918,14 @@ export function F04OperateShell({
           className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
         >
           <h2 className="text-base font-bold text-ink">{t.flows.f04.ordersHeading}</h2>
+          {CustomerOfferPreview !== null && privateCustomerOfferSlot &&
+            session.phase === "authenticated" && session.founderId && authToken === session.authToken &&
+            !session.practiceMode && !session.hydrating && !session.hideAmounts && !hideAmounts &&
+            (language === "te" || language === "hi" || language === "en") && (
+            <Suspense fallback={null}>
+              <CustomerOfferPreview key={session.generation} locale={language} hideAmounts={hideAmounts} />
+            </Suspense>
+          )}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-1">

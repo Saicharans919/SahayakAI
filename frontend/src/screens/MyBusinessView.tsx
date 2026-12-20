@@ -284,6 +284,7 @@ export function MyBusinessView({
 
           {hideAmounts ? hiddenPanel : (
           <F04OperateShell
+            privateCustomerOfferSlot
             t={t}
             language={language}
             silentMode={silentMode}
