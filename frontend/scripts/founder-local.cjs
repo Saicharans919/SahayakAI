@@ -18,7 +18,8 @@ const contentTypes = {
   ".js": "application/javascript", ".css": "text/css", ".svg": "image/svg+xml",
   ".woff": "font/woff", ".woff2": "font/woff2", ".png": "image/png", ".webp": "image/webp",
 };
-const marker = "First trial, including setup";
+// The lazy view has this DOM marker in every locale; copy can change independently.
+const marker = "founder-canvas-view";
 
 function isPrivateIPv4(value) {
   if (typeof value !== "string" || !isIPv4(value)) return false;
@@ -160,8 +161,9 @@ async function build(ctx, scratch) {
     assert.equal(fs.realpathSync(icon), icon);
     assets.set("/icon.svg", { body: fs.readFileSync(icon), mime: contentTypes[".svg"] });
   }
-  const founder = [...assets].find(([, item]) => item.mime === "application/javascript" && item.body.toString().includes(marker));
-  assert.ok(founder, "Explicit opt-in must provide the actual founder chunk");
+  const founders = [...assets].filter(([, item]) => item.mime === "application/javascript" && item.body.toString().includes(marker));
+  assert.equal(founders.length, 1, "Explicit opt-in must provide exactly one founder view chunk");
+  const [founder] = founders;
   const page = readBuiltPage(dist, assets, ctx.mount);
   return { ...page, assets, founder: founder[0] };
 }

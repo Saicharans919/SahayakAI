@@ -76,9 +76,10 @@ async function buildRealApp(origin) {
     cacheDir: path.join(scratch, "build-cache"),
     build: { ...loaded.config.build, outDir: dist, emptyOutDir: false } });
   const assets = path.join(dist, "assets");
-  const canvasChunk = fs.readdirSync(assets).filter(name => name.endsWith(".js"))
-    .find(name => fs.readFileSync(path.join(assets, name), "utf8").includes("First trial, including setup"));
-  assert.ok(canvasChunk, "Opt-in Canvas must be a built asset");
+  const canvasChunks = fs.readdirSync(assets).filter(name => name.endsWith(".js"))
+    .filter(name => fs.readFileSync(path.join(assets, name), "utf8").includes("founder-canvas-view"));
+  assert.equal(canvasChunks.length, 1, "Opt-in must ship exactly one founder view chunk");
+  const [canvasChunk] = canvasChunks;
   return { canvasChunk, worker: "/sw.js" };
 }
 

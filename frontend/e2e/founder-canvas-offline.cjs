@@ -824,13 +824,14 @@ async function main() {
       cacheDir: path.join(run, "cache-" + kind),
       build: { ...loaded.config.build, outDir: dir, emptyOutDir: false } });
     const js = fs.readdirSync(path.join(dir, "assets")).filter(name => name.endsWith(".js"));
-    const chunk = js.find(name => fs.readFileSync(path.join(dir, "assets", name), "utf8").includes("First trial, including setup"));
+    const chunks = js.filter(name => fs.readFileSync(path.join(dir, "assets", name), "utf8").includes("founder-canvas-view"));
+    const [chunk] = chunks;
     const cache = fs.readFileSync(path.join(dir, "sw.js"), "utf8");
     if (kind === "default") {
-      assert.equal(chunk, undefined, "Default build must not ship the founder view chunk");
+      assert.equal(chunks.length, 0, "Default build must not ship the founder view chunk");
       assert.equal(cache.includes("founder-canvas-view"), false);
     } else {
-      assert.ok(chunk, "Opt-in must ship the founder view chunk");
+      assert.equal(chunks.length, 1, "Opt-in must ship exactly one founder view chunk");
       assert.ok(cache.includes("assets/" + chunk), "Inspect actual enabled Workbox precache entry");
       const cacheOff = fs.readFileSync(path.join(run, "default", "sw.js"), "utf8");
       assert.equal(cacheOff.includes("assets/" + chunk), false);
