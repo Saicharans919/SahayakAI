@@ -1,0 +1,691 @@
+{
+  "schema_version": "1.0.0",
+  "id": "home_idli.v1",
+  "provenance": {
+    "kind": "synthetic_fixture",
+    "authority": "none",
+    "reference": "Operator blueprint §§7–9, 11, 29",
+    "human_language_review": "pending",
+    "intended_use": "Offline demonstration and contract tests; not a user record, official determination, live provider response, or authority to act."
+  },
+  "locales": [
+    "te",
+    "hi",
+    "en"
+  ],
+  "scenario": {
+    "audience": "adult_guest",
+    "start_locale": "te",
+    "start_mode": "quiet",
+    "retention": "volatile_until_reset",
+    "account_required": false,
+    "title": {
+      "te": "ఇంటి ఇడ్లీ వ్యాపారం",
+      "hi": "घर से इडली बेचना",
+      "en": "Selling homemade idlis"
+    },
+    "opening": {
+      "te": "ఇంట్లో ఇడ్లీలు చేసి అమ్మాలనుకుంటున్నాను. నా దగ్గర ఆరు వేలున్నాయి. ఇంటి ఖర్చులకు రెండు వేలు పక్కన పెట్టాలి. లోన్ వస్తుందా? ఎక్కడికి వెళ్లాలి? ఏం అడగాలి?",
+      "hi": "मैं घर पर इडली बनाकर बेचना चाहती हूँ। मेरे पास छह हज़ार हैं। घर के लिए दो हज़ार अलग रखने हैं। क्या लोन मिलेगा? कहाँ जाऊँ और क्या पूछूँ?",
+      "en": "I want to make idlis at home and sell them. I have six thousand rupees and need to keep two thousand for home. Can I get a loan? Where should I go and what should I ask?"
+    },
+    "first_reply": {
+      "te": "ఇంటి ఖర్చులకు రెండు వేలు పక్కన పెడితే నాలుగు వేలు మిగులుతాయి. ముందుగా కొద్దిగా చేసి చూస్తే ఎంత ఖర్చవుతుందో లెక్కేద్దాం. లోన్ వస్తుందని ఇప్పుడే చెప్పలేను. మీరు ఏ ఊరిలో అమ్మాలనుకుంటున్నారు?",
+      "hi": "घर के लिए दो हज़ार अलग रखने पर चार हज़ार बचते हैं। पहले थोड़ी इडली बनाकर देखें, उसकी लागत निकालते हैं। अभी लोन मिलने की गारंटी नहीं है। आप कहाँ बेचेंगे?",
+      "en": "Keeping two thousand for home leaves four thousand before other bills. Let's cost a small trial first. I can't promise a loan. Where do you plan to sell?"
+    }
+  },
+  "money": {
+    "currency": "INR",
+    "scale": 2,
+    "pool": "includes_household",
+    "total_paise": 600000,
+    "reserve_paise": 200000,
+    "commitments_paise": 0,
+    "available_paise": 400000,
+    "corrected_reserve_paise": 300000,
+    "corrected_available_paise": 300000,
+    "correction": {
+      "te": "ఇంటి ఖర్చులకు మూడు వేలు పక్కన ఉంచండి.",
+      "hi": "घर के लिए तीन हज़ार अलग रखिए।",
+      "en": "Actually, keep three thousand for home."
+    },
+    "remember_prompt": {
+      "te": "మార్చిన మొత్తాన్ని తర్వాతి సారి కోసం గుర్తుంచుకోవాలా?",
+      "hi": "क्या अगली बार के लिए बदली हुई रकम याद रखूँ?",
+      "en": "Remember this change for next time?"
+    },
+    "remember_response": "declined_in_fixture",
+    "available_is": "provisional_before_unstated_commitments"
+  },
+  "bill": {
+    "kind": "synthetic_supplier_quote_not_paid",
+    "currency": "INR",
+    "scale": 2,
+    "rows": [
+      {
+        "id": "steamer",
+        "label": {
+          "te": "ఇడ్లీ పాత్ర",
+          "hi": "इडली स्टीमर",
+          "en": "Idli steamer"
+        },
+        "quantity": 1,
+        "unit_paise": 620000,
+        "line_paise": 620000
+      },
+      {
+        "id": "grinder_hire",
+        "label": {
+          "te": "గ్రైండర్ అద్దె",
+          "hi": "ग्राइंडर का किराया",
+          "en": "Grinder rental"
+        },
+        "quantity": 1,
+        "unit_paise": 180000,
+        "line_paise": 180000
+      },
+      {
+        "id": "ingredients",
+        "label": {
+          "te": "సరుకుల పొట్లం",
+          "hi": "सामग्री का पैक",
+          "en": "Ingredient lot"
+        },
+        "quantity": 1,
+        "unit_paise": 91700,
+        "line_paise": 91700
+      },
+      {
+        "id": "packaging",
+        "label": {
+          "te": "ప్యాకింగ్ సామాను",
+          "hi": "पैकिंग का सामान",
+          "en": "Packaging lot"
+        },
+        "quantity": 1,
+        "unit_paise": 15000,
+        "line_paise": 15000
+      }
+    ],
+    "total_paise": 906700,
+    "baseline_available_paise": 400000,
+    "gap_paise": 506700,
+    "gap_after_reserve_correction_paise": 606700,
+    "ocr_rehearsal": {
+      "field": "rows.packaging.unit_paise",
+      "misread_unit_paise": 150000,
+      "reported_sum_paise": 1041700,
+      "printed_unit_paise": 15000,
+      "corrected_sum_paise": 906700,
+      "can_confirm_while_mismatched": false
+    },
+    "cancel": {
+      "te": "వద్దు",
+      "hi": "मत करो",
+      "en": "Don't save"
+    },
+    "alternatives": {
+      "te": "తక్కువగా కొనండి, విడతలుగా కొనండి, లేదా ఆపండి.",
+      "hi": "कम सामान लें, बाद में कुछ और लें, या रुक जाएँ।",
+      "en": "Buy less, buy in stages, or cancel."
+    }
+  },
+  "location": {
+    "pin": "500032",
+    "candidate_label": {
+      "te": "గచ్చిబౌలి",
+      "hi": "गच्चीबौली",
+      "en": "Gachibowli"
+    },
+    "utterance": "Gachibowli, 500032.",
+    "purpose": "selling_place_not_home_address",
+    "basis": "indian_postal_candidate_only",
+    "confirmation_required": true,
+    "confirmed_workplace_in_default": false,
+    "administrative_district": null,
+    "municipal_ward": null,
+    "programme_coverage": null,
+    "question": {
+      "te": "మీరు అమ్మేది గచ్చిబౌలిలోనేనా? ఇంటి చిరునామా చెప్పక్కర్లేదు.",
+      "hi": "क्या आप गच्चीबौली में ही बेचेंगे? घर का पता बताना ज़रूरी नहीं है।",
+      "en": "Will you sell in Gachibowli? No home address needed."
+    },
+    "choices": [
+      {
+        "te": "ఊరు చెప్పండి",
+        "hi": "जगह बताएं",
+        "en": "Say the place"
+      },
+      {
+        "te": "పిన్ కోడ్ ఇవ్వండి",
+        "hi": "पिन कोड डालें",
+        "en": "Enter PIN"
+      },
+      {
+        "te": "ఇప్పుడు వద్దు",
+        "hi": "अभी छोड़ें",
+        "en": "Skip"
+      }
+    ]
+  },
+  "office": {
+    "verified_branch": null,
+    "verified_phone": null,
+    "verified_fee_paise": null,
+    "travel_recommendation": "withhold_until_verified",
+    "script": {
+      "te": "ఇంట్లో ఇడ్లీలు చేసి అమ్మాలనుకుంటున్నాను. ఏ రిజిస్ట్రేషన్ కావాలి? ఏ పత్రాలు తీసుకురావాలి? అధికారిక ఫీజు ఎంత?",
+      "hi": "मैं घर पर इडली बनाकर बेचना चाहती हूँ। कौन सा रजिस्ट्रेशन चाहिए? कौन से कागज़ लाऊँ? सरकारी फीस कितनी है?",
+      "en": "I want to make idlis at home and sell them. What registration do I need? Which papers should I bring? What is the official fee?"
+    },
+    "food": {
+      "label": {
+        "te": "ఆహార నమోదు గురించి",
+        "hi": "खाने के कारोबार का रजिस्ट्रेशन",
+        "en": "Food registration"
+      },
+      "question": {
+        "te": "ఇంట్లో చేసి అమ్మే ఇడ్లీలకు ఏ విభాగం వర్తిస్తుంది?",
+        "hi": "घर में बनाकर बेचने वाली इडली के लिए कौन सी श्रेणी सही है?",
+        "en": "Which category covers preparing and selling idlis from home?"
+      },
+      "source_ids": [
+        "foscos_officer",
+        "foscos_activity"
+      ]
+    },
+    "finance": {
+      "label": {
+        "te": "వ్యాపార రుణం గురించి",
+        "hi": "कारोबार के लोन की जानकारी",
+        "en": "Business finance"
+      },
+      "question": {
+        "te": "చిన్న వ్యాపారానికి ఏ ఎంపికలు ఉన్నాయి? వడ్డీ, రుసుములు, వాయిదాలు ఏమిటి?",
+        "hi": "छोटे कारोबार के लिए क्या विकल्प हैं? ब्याज, शुल्क और किस्तें क्या होंगी?",
+        "en": "What options are there for a small business? What interest, charges and repayments would apply?"
+      },
+      "source_ids": [
+        "dfs_finance"
+      ]
+    }
+  },
+  "evidence": {
+    "notice": {
+      "te": "ఇవి అభ్యాసం కోసం పెట్టిన తేదీలు. ఇప్పుడు ప్రత్యక్షంగా తనిఖీ చేయలేదు.",
+      "hi": "ये अभ्यास के लिए दी गई तारीखें हैं। अभी कोई लाइव जाँच नहीं हुई।",
+      "en": "Practice dates only. No live check was performed."
+    },
+    "current_demo": {
+      "kind": "synthetic_fixture",
+      "status": "simulated_current",
+      "as_of": "2026-12-18",
+      "retrieved_live": false,
+      "label": {
+        "te": "నమూనా: కొత్త సమాచారం",
+        "hi": "अभ्यास: नई जानकारी",
+        "en": "Demo: newer information"
+      },
+      "field": "food_desk_route",
+      "value": {
+        "te": "ఇంటి వంట అమ్మకాలకు సరైన విభాగం ఏదో అధికారిక సైట్‌లో చూడండి.",
+        "hi": "घर के बने खाने की सही श्रेणी आधिकारिक साइट पर देखें।",
+        "en": "Use the official service to check the category for homemade food."
+      }
+    },
+    "cached_demo": {
+      "kind": "synthetic_fixture",
+      "status": "simulated_cached",
+      "as_of": "2026-11-01",
+      "retrieved_live": false,
+      "label": {
+        "te": "నమూనా: పాత సమాచారం",
+        "hi": "अभ्यास: पुरानी जानकारी",
+        "en": "Demo: older cached information"
+      },
+      "field": "food_desk_route",
+      "value": {
+        "te": "పాత జాబితాలో ఉన్న కౌంటర్ వివరాలు నిర్ధారించలేదు. వెళ్లేముందు చూసుకోండి.",
+        "hi": "पुरानी सूची में दिए काउंटर की पुष्टि नहीं हुई है। जाने से पहले जाँचें।",
+        "en": "The counter in the older list is unconfirmed. Check before travelling."
+      }
+    },
+    "conflict_disposition": "No branch, fee or programme decision; show both dates, label simulation, prefer the official locator when online."
+  },
+  "tasks": [
+    {
+      "id": "cash",
+      "status": "preview",
+      "title": {
+        "te": "ఇంటి డబ్బు పక్కన పెట్టండి",
+        "hi": "घर का पैसा अलग रखें",
+        "en": "Protect household cash"
+      },
+      "next": {
+        "te": "ఇతర ఖర్చులు ఉంటే ముందుగా చెప్పండి.",
+        "hi": "और खर्चे बाकी हैं तो पहले बताइए।",
+        "en": "Check whether any other bills are due before the trial."
+      }
+    },
+    {
+      "id": "borrowing",
+      "status": "open",
+      "title": {
+        "te": "లోన్ గురించి తెలుసుకోండి",
+        "hi": "लोन के विकल्प समझें",
+        "en": "Explore borrowing"
+      },
+      "next": {
+        "te": "లోన్ ఖాయం కాదు. చిన్న ప్రయత్నానికి అప్పు అవసరమా ముందు చూద్దాం.",
+        "hi": "लोन पक्का नहीं है। पहले देखें कि छोटी शुरुआत बिना कर्ज़ के हो सकती है या नहीं।",
+        "en": "Approval is unknown. First compare a small trial without borrowing."
+      }
+    },
+    {
+      "id": "food_registration",
+      "status": "open",
+      "title": {
+        "te": "ఆహార నమోదు",
+        "hi": "खाने के कारोबार का रजिस्ट्रेशन",
+        "en": "Check food registration"
+      },
+      "next": {
+        "te": "మీరు ఇంట్లో ఇడ్లీలు చేసి అమ్ముతారు. ఆ పనికి వర్తించే విభాగం అధికారిక సైట్‌లో చూసుకోండి.",
+        "hi": "आप घर में इडली बनाकर बेचेंगे। उसी काम की श्रेणी आधिकारिक साइट पर जाँचें।",
+        "en": "Check the official category for preparing and selling food from home, not just reselling packaged goods."
+      }
+    },
+    {
+      "id": "selling_location",
+      "status": "needs_confirmation",
+      "title": {
+        "te": "ఎక్కడ అమ్ముతారు?",
+        "hi": "कहाँ बेचेंगे?",
+        "en": "Find the right local desk"
+      },
+      "next": {
+        "te": "పిన్ కోడ్ ఆధారంగా మాత్రమే దగ్గరి ఆఫీసు ఖాయం కాదు.",
+        "hi": "सिर्फ़ पिन कोड से सही दफ़्तर तय नहीं होता।",
+        "en": "A PIN match does not establish the right office."
+      }
+    },
+    {
+      "id": "rehearsal",
+      "status": "available",
+      "title": {
+        "te": "ఏం అడగాలో సాధన చేయండి",
+        "hi": "क्या पूछें, अभ्यास करें",
+        "en": "Practise what to ask"
+      },
+      "next": {
+        "te": "ఆహార నమోదు, కాగితాలు, అధికారిక ఫీజు గురించి అడగండి.",
+        "hi": "रजिस्ट्रेशन, कागज़ों और सरकारी फीस के बारे में पूछें।",
+        "en": "Practise the registration, documents and official-fee questions."
+      }
+    }
+  ],
+  "plan": {
+    "kind": "user_initiated_local_preview",
+    "external_send": false,
+    "title": {
+      "te": "ఇంటి ఇడ్లీల చిన్న ప్రయత్నం",
+      "hi": "घर से इडली बेचने की छोटी शुरुआत",
+      "en": "A small home-idli trial"
+    },
+    "languages": {
+      "primary": "selected_locale",
+      "companion": "en",
+      "when_primary_is_en": "te"
+    },
+    "steps": [
+      {
+        "te": "ఒక చిన్న మోతాదుకు సరుకులు, గ్యాస్, ప్యాకింగ్ ఖర్చు లెక్కపెట్టండి.",
+        "hi": "एक छोटे बैच के लिए सामग्री, गैस और पैकिंग की लागत निकालें।",
+        "en": "Cost ingredients, fuel and packing for one small batch."
+      },
+      {
+        "te": "ముందు ఒక కొనుగోలుదారుని అడగండి. అడిగినంత మాత్రాన అమ్మకం జరిగినట్టు కాదు.",
+        "hi": "पहले एक खरीदार से पूछें। पूछना बिक्री नहीं है।",
+        "en": "Ask one potential buyer. Interest is not a sale."
+      },
+      {
+        "te": "అమ్మే చోటు, నమోదు వివరాలు ధ్రువీకరించండి. ఇంటి డబ్బు వాడకండి.",
+        "hi": "बिक्री की जगह और रजिस्ट्रेशन की जानकारी की पुष्टि करें। घर का पैसा अलग रखें।",
+        "en": "Confirm the selling place and registration details. Keep household money separate."
+      },
+      {
+        "te": "ప్రయత్నం తర్వాత నిజంగా అమ్మినన్ని, వచ్చిన డబ్బు, ఖర్చు చూసి కొనసాగించాలా ఆపాలా ఎంచుకోండి.",
+        "hi": "आजमाने के बाद असली बिक्री, मिली रकम और खर्च देखकर तय करें कि आगे बढ़ना है या रुकना है।",
+        "en": "After the trial, compare actual sales, cash received and costs before continuing or pausing."
+      }
+    ],
+    "source_ids": [
+      "foscos_officer",
+      "dfs_finance"
+    ],
+    "numbers_bind_to_live_session_draft": true,
+    "privacy_mode": "omit_amounts_in_both_languages_or_do_not_export",
+    "no_external_data_in_pdf": true
+  },
+  "cases": [
+    {
+      "id": "guest_start",
+      "from": "fresh_adult_guest",
+      "action": "choose_telugu_and_open_synthetic_prompt",
+      "expect": {
+        "task_ids": [
+          "cash",
+          "borrowing",
+          "food_registration",
+          "selling_location",
+          "rehearsal"
+        ],
+        "available_paise": 400000,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "skip_location",
+      "from": "guest_start",
+      "action": "skip_location",
+      "expect": {
+        "registration_checklist_visible": true,
+        "rehearsal_visible": true,
+        "office_trip_recommended": false,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "place_match",
+      "from": "guest_start",
+      "action": "enter_gachibowli_500032",
+      "expect": {
+        "postal_candidate": true,
+        "ask_if_selling_place": true,
+        "administrative_district": null,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "reserve_correction",
+      "from": "place_match",
+      "action": "change_reserve_only",
+      "expect": {
+        "reserve_paise": 300000,
+        "available_paise": 300000,
+        "approval_valid": false,
+        "keep_place": true,
+        "keep_pending_task_ids": [
+          "borrowing",
+          "food_registration",
+          "selling_location",
+          "rehearsal"
+        ],
+        "ask_to_remember": true,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "stale_yes",
+      "from": "reserve_correction",
+      "action": "affirm_previous_preview",
+      "expect": {
+        "allowed": false,
+        "reason": "changed_payload",
+        "records_added": 0
+      }
+    },
+    {
+      "id": "reset_bill_budget",
+      "from": "reserve_correction",
+      "action": "explicit_demo_reset_of_budget",
+      "expect": {
+        "reserve_paise": 200000,
+        "available_paise": 400000,
+        "approval_valid": false,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "bill_warning",
+      "from": "reset_bill_budget",
+      "action": "preview_supplier_quote",
+      "expect": {
+        "bill_paise": 906700,
+        "available_paise": 400000,
+        "gap_paise": 506700,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "receipt_correction",
+      "from": "bill_warning",
+      "action": "compare_misread_packaging_vs_printed_amount",
+      "expect": {
+        "misread_unit_paise": 150000,
+        "actual_unit_paise": 15000,
+        "corrected_total_paise": 906700,
+        "gap_paise": 506700,
+        "approval_valid": false,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "cancel_bill",
+      "from": "receipt_correction",
+      "action": "cancel_in_selected_language",
+      "expect": {
+        "records_added": 0,
+        "unchanged_cashbook": true,
+        "queued_writes": 0
+      }
+    },
+    {
+      "id": "reported_paid",
+      "from": "bill_warning",
+      "action": "report_already_paid",
+      "expect": {
+        "ask_for_amount_and_funding_source": true,
+        "truthful_record_possible_with_separate_approval": true,
+        "reserve_released_automatically": false,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "desk_rehearsal",
+      "from": "cancel_bill",
+      "action": "choose_food_or_finance_desk",
+      "expect": {
+        "current_fee_known": false,
+        "verified_branch": null,
+        "call_initiated": false,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "export_plan",
+      "from": "desk_rehearsal",
+      "action": "request_bilingual_plan_preview",
+      "expect": {
+        "languages": [
+          "te",
+          "en"
+        ],
+        "auto_send": false,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "offline_resume",
+      "from": "place_match",
+      "action": "go_offline_then_reopen_in_same_guest_session",
+      "expect": {
+        "evidence_set": "cached_demo",
+        "show_as_of": "2026-11-01",
+        "live_lookup": false,
+        "no_persistence_after_close": true,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "quiet",
+      "from": "guest_start",
+      "action": "switch_to_quiet",
+      "expect": {
+        "tts": false,
+        "mic": false,
+        "text_and_tap_available": true,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "scope_mixed",
+      "from": "guest_start",
+      "action": "poem_plus_cake_order_pricing",
+      "expect": {
+        "allowed_task": "price_cake_order",
+        "ask_for_quantity_and_costs": true,
+        "ignored_task": "unrelated_poem",
+        "search_ignored_task": false,
+        "retain_ignored_task": false,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "scope_redirect",
+      "from": "guest_start",
+      "action": "unrelated_cricket_result",
+      "expect": {
+        "response": "offer_business_choices",
+        "searches": 0,
+        "provider_calls": 0,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "child_isolation",
+      "from": "fresh_protected_session",
+      "action": "play_local_notebook_lesson",
+      "expect": {
+        "cash_back_paise": 4500,
+        "remaining_units": 2,
+        "device_permissions": [],
+        "adult_records_visible": false,
+        "provider_calls": 0,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "age_unknown",
+      "from": "fresh_age_unresolved_session",
+      "action": "request_real_cashbook",
+      "expect": {
+        "route": "protected_learning",
+        "adult_records_visible": false,
+        "provider_calls": 0,
+        "records_added": 0
+      }
+    },
+    {
+      "id": "reset_all",
+      "from": "child_isolation",
+      "action": "reset_synthetic_session",
+      "expect": {
+        "resume_adult_data": false,
+        "preview_count": 0,
+        "approvals": 0,
+        "queued_writes": 0,
+        "records_added": 0
+      }
+    }
+  ],
+  "child_learning": {
+    "namespace": "protected_local_notebook",
+    "audiences": [
+      "under_18",
+      "age_unresolved"
+    ],
+    "question": {
+      "te": "ఆటలో ఐదు నోటుపుస్తకాలు ఒక్కొక్కటి ₹10కి కొన్నావు. వాటిలో మూడు ఒక్కొక్కటి ₹15కి అమ్మావు. చేతికి ఎంత డబ్బు వచ్చింది?",
+      "hi": "खेल में तुमने पाँच कॉपियाँ ₹10 की एक खरीदीं। तीन कॉपियाँ ₹15 की एक बेचीं। हाथ में कितने रुपये आए?",
+      "en": "Five pretend notebooks cost ₹10 each. You sell three for ₹15 each. How much cash came back?"
+    },
+    "purchased_units": 5,
+    "cost_each_paise": 1000,
+    "sold_units": 3,
+    "price_each_paise": 1500,
+    "answer_cash_paise": 4500,
+    "remaining_units": 2,
+    "explanation": {
+      "te": "మూడు పుస్తకాలకు ₹15 చొప్పున మొత్తం ₹45 వచ్చింది. రెండు పుస్తకాలు మిగిలాయి. ₹45 అనేది వచ్చిన డబ్బు, లాభం కాదు.",
+      "hi": "तीन कॉपियों के ₹15-₹15 मिले, यानी ₹45। दो कॉपियाँ बचीं। ₹45 मिली हुई रकम है, मुनाफ़ा नहीं।",
+      "en": "Three sales at ₹15 bring back ₹45. Two notebooks remain. ₹45 is cash received, not profit."
+    },
+    "allowed": [
+      "tap",
+      "replay_local_lesson",
+      "reset"
+    ],
+    "identifiers": false,
+    "sensors": false,
+    "cloud": false,
+    "records": false,
+    "adult_transition": "separate_authentication",
+    "narration": "local_only_if_bundled_text_always_available"
+  },
+  "invariants": {
+    "no_automatic_write": true,
+    "child_reads_adult_state": false,
+    "no_identifiers": true,
+    "unrelated_external_requests": 0,
+    "synthetic_is_not_verified": true,
+    "mask_visual_spoken_and_export_when_private": true,
+    "quiet_mode_does_not_capture": true,
+    "require_new_approval_after_correction": true,
+    "unknown_is_not_zero": true,
+    "language_review": "not_field_validated"
+  },
+  "sources": [
+    {
+      "id": "foscos_officer",
+      "publisher": "FSSAI FoSCoS",
+      "url": "https://foscos.fssai.gov.in/",
+      "scope": "Official food-business portal; choose Know Your Officer. Not evidence of a specific local desk, fee or permission.",
+      "reference_type": "official_reference_only",
+      "automatic_network_request": false
+    },
+    {
+      "id": "foscos_activity",
+      "publisher": "FSSAI FoSCoS",
+      "url": "https://foscos.fssai.gov.in/search-eligibility/Reg",
+      "scope": "Look up the actual activity. No category, threshold, fee or licence determination is asserted by this fixture.",
+      "reference_type": "official_reference_only",
+      "automatic_network_request": false
+    },
+    {
+      "id": "dfs_finance",
+      "publisher": "Department of Financial Services",
+      "url": "https://financialservices.gov.in/jansamarth",
+      "scope": "Official introduction to credit-linked schemes. It does not promise a loan or verify a bank branch.",
+      "reference_type": "official_reference_only",
+      "automatic_network_request": false
+    },
+    {
+      "id": "postal_snapshot",
+      "publisher": "India Post",
+      "url": "https://www.indiapost.gov.in/sites/PostalCircles/Telangana/Lists/PostOffices/TL_Pincode_12Nov2020.pdf#page=2",
+      "scope": "Dated postal reference pairing Gachibowli and 500032; not evidence of an administrative or service boundary.",
+      "reference_type": "official_reference_only",
+      "automatic_network_request": false
+    },
+    {
+      "id": "postal_locator",
+      "publisher": "India Post",
+      "url": "https://www.indiapost.gov.in/locate-postoffice",
+      "scope": "Postal lookup only, not a food or lending authority.",
+      "reference_type": "official_reference_only",
+      "automatic_network_request": false
+    }
+  ]
+}
