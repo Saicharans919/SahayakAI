@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CanvasLocale } from "./model";
 import { canvasCopy } from "./copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
+import { trialCapacityCopy } from "./trial-capacity-copy";
 import { editOperatingField, operatingLimits, reviewOperatingPlan, skipOperatingPlan,
   type OperatingDraft, type OperatingField, type OperatingIssue, type OperatingScope } from "./operating-plan-model";
 
@@ -16,6 +17,7 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
   onChange: (next: OperatingDraft | null) => void; onBack: () => void;
 }) {
   const c = operatingPlanCopy[locale];
+  const capacityCopy = trialCapacityCopy[locale];
   const [details, setDetails] = useState(false);
   const [editing, setEditing] = useState(draft.status !== "self_reviewed");
   const [issue, setIssue] = useState<OperatingIssue | null>(null);
@@ -87,6 +89,10 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
 
   return <div ref={root} className="min-w-0 space-y-3" data-testid={id("view")}>
     <p className="text-sm text-inkMuted">{c.note}</p>
+    {draft.scope.capacityNote && <div className="space-y-1 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
+      <p className="font-semibold">{capacityCopy.authored}</p>
+      <p className="whitespace-pre-wrap break-words" data-testid={id("capacity-note")}>{draft.scope.capacityNote}</p>
+    </div>}
     {reviewed ? (
       <div className="space-y-3 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3"
         data-testid={id("result")} data-status="self_reviewed">
@@ -111,6 +117,7 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
       <form noValidate onSubmit={submit} className="space-y-3">
         <p className="whitespace-pre-wrap font-semibold" data-testid={id("trial")}>{draft.scope.trial}</p>
         <p className="text-sm text-inkMuted">{c.stepHelp}</p>
+        {draft.scope.capacityNote && <p className="text-sm" data-testid={id("capacity-prepare")}>{capacityCopy.prepare}</p>}
         {basic.map(fieldInput)}
         <details open={details} onToggle={event => setDetails(event.currentTarget.open)}>
           <summary data-testid={id("details")} className="min-h-[48px] cursor-pointer py-2 font-semibold">{c.details}</summary>

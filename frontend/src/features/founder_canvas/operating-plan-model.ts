@@ -12,7 +12,12 @@ export const operatingLimits = Object.freeze({
   prepare: 120, do: 120, handover: 120, workArea: 70, handoverArea: 70, interruption: 120, response: 120,
 });
 
-export type OperatingScope = Readonly<{ idea: string; trial: string; revision: number }>;
+export const operatingCapacityLimit = 120;
+export function readOperatingCapacity(raw: unknown): ReturnType<typeof authoredText> {
+  return typeof raw === "string" ? authoredText(raw, operatingCapacityLimit, false, true) : { ok: false, issue: "format" };
+}
+
+export type OperatingScope = Readonly<{ idea: string; trial: string; revision: number; capacityNote?: string }>;
 type OperatingFields = Readonly<Record<OperatingField, string>>;
 type FieldIssue = Readonly<{ field: OperatingField; reason: TextIssue | "missing_step" | "interruption_needed" }>;
 type ScopeIssue = Readonly<{ field: null; reason: "scope_unavailable" | "scope_changed" | "skipped" | "unknown_field" }>;
@@ -49,8 +54,12 @@ function scopeOf(input: OperatingScope): OperatingScope | null {
       !Number.isSafeInteger(input.revision) || input.revision < 0) return null;
   const idea = authoredText(input.idea, 160, true, true);
   const trial = authoredText(input.trial, 160, true, true);
-  return idea.ok && trial.ok
-    ? Object.freeze({ idea: idea.value, trial: trial.value, revision: input.revision }) : null;
+  if (!idea.ok || !trial.ok) return null;
+  const capacity = readOperatingCapacity(input.capacityNote);
+  // Optional context cannot block an otherwise valid trial or carry rejected text.
+  return Object.freeze({ idea: idea.value, trial: trial.value, revision: input.revision,
+    ...(capacity.ok && capacity.value ? { capacityNote: capacity.value } : {}),
+  });
 }
 
 function makeDraft(scope: OperatingScope, fields = blankFields, status: "unchecked" | "skipped" = "unchecked"): OperatingDraft {
@@ -58,16 +67,19 @@ function makeDraft(scope: OperatingScope, fields = blankFields, status: "uncheck
 }
 
 /**
- * Pass only the current accepted idea/trial. Bump revision on every source
- * edit (including undo); discard this draft reference on whole-Canvas reset.
- * An old source revision cannot reopen a later draft. No other context,
- * especially existing selling or delivery areas, is read or copied.
+ * Pass only the current accepted idea/trial and optional practice note.
+ * Bump revision on every source edit (including undo); discard this draft on
+ * whole-Canvas reset. No buyer, place, cost or other context is read or copied.
  */
 export function openOperatingPlan(input: OperatingScope, previous: OperatingDraft | null = null): OperatingDraft | null {
   const scope = scopeOf(input);
   if (!scope || (previous && scope.revision < previous.scope.revision)) return null;
-  if (previous && scope.revision === previous.scope.revision &&
-      scope.idea === previous.scope.idea && scope.trial === previous.scope.trial) return previous;
+  if (previous && scope.idea === previous.scope.idea && scope.trial === previous.scope.trial) {
+    if (scope.revision === previous.scope.revision && scope.capacityNote === previous.scope.capacityNote) return previous;
+    // The founder can keep their own steps for the same trial, but a changed
+    // note/revision always makes them unchecked again, even after an undo.
+    return makeDraft(scope, previous.fields);
+  }
   return makeDraft(scope);
 }
 

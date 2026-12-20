@@ -8,7 +8,9 @@ import { WrittenQuotePractice } from "./written-quote";
 import { FounderPlanReview } from "./plan-review";
 import { OperatingPlan } from "./operating-plan";
 import { operatingPlanCopy } from "./operating-plan-copy";
-import { clearOperatingPlan, openOperatingPlan, type OperatingDraft } from "./operating-plan-model";
+import { clearOperatingPlan, openOperatingPlan, operatingCapacityLimit, readOperatingCapacity,
+  type OperatingDraft } from "./operating-plan-model";
+import { trialCapacityCopy } from "./trial-capacity-copy";
 import { planReviewCopy } from "./plan-review-copy";
 import { buildPlanReview, type CostProgress } from "./plan-review-model";
 import { firstCustomerCopy } from "./customer-copy";
@@ -40,10 +42,13 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const fc = firstCustomerCopy[locale];
   const reviewCopy = planReviewCopy[locale];
   const operatingCopy = operatingPlanCopy[locale];
+  const capacityCopy = trialCapacityCopy[locale];
   const [step, setStep] = useState<Step>("start");
   const [customerDraft, setCustomerDraft] = useState<CustomerDraft | null>(null);
   const [operatingDraft, setOperatingDraft] = useState<OperatingDraft | null>(null);
   const [operatingRevision, setOperatingRevision] = useState(0);
+  const [capacityNote, setCapacityNote] = useState("");
+  const [capacityIssue, setCapacityIssue] = useState<TextIssue | null>(null);
   const [question, setQuestion] = useState("");
   const [questionSampleRevision, setQuestionSampleRevision] = useState(0);
   const currentSampleRevision = useRef(0);
@@ -70,9 +75,9 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const result = useRef<HTMLDivElement>(null);
-  const operatingScope = { idea: context.idea, trial: context.trial, revision: operatingRevision };
-  const currentOperating = operatingDraft && openOperatingPlan(operatingScope, operatingDraft) === operatingDraft
-    ? operatingDraft : null;
+  const operatingScope = { idea: context.idea, trial: context.trial, revision: operatingRevision, capacityNote };
+  const latestOperating = operatingDraft && openOperatingPlan(operatingScope, operatingDraft);
+  const currentOperating = latestOperating === operatingDraft ? operatingDraft : null;
   const review = step === "review" ? buildPlanReview(context, customerDraft, costProgress, hideAmounts) : null;
   const questionNeedsIdea = !hideAmounts && !context.idea.trim() &&
     (questionGuide?.kind === "addIdea" || questionPracticeFor(questionGuide) !== null);
@@ -92,6 +97,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setCustomerDraft(null);
     setOperatingDraft(null);
     setOperatingRevision(revision => revision + 1);
+    clearCapacityNote();
     setQuestion("");
     setQuestionGuide(null);
     setQuestionNext(null);
@@ -143,15 +149,28 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       setQuestionGuide(null);
       setQuestionNext(null);
       setCustomerDraft(clearCustomerDecision);
+      clearCapacityNote();
     }
   }, [hideAmounts]);
 
+  function clearCapacityNote() {
+    setCapacityNote("");
+    setCapacityIssue(null);
+  }
+  function editCapacityNote(raw: string) {
+    if (hideAmounts) return;
+    const checked = readOperatingCapacity(raw);
+    setCapacityNote(checked.ok ? checked.value : "");
+    setCapacityIssue(checked.ok ? null : checked.issue);
+    if (raw !== capacityNote) setOperatingRevision(revision => revision + 1);
+  }
   function updateField(field: TextField, value: string) {
     setContext(old => ({ ...old, [field]: value }));
     if (issue?.field === field) setIssue(null);
     if (field === "idea" && value !== context.idea) {
       setContext(old => ({ ...old, trial: "", unit: "" }));
       setQuantity(blankNumber(locale));
+      clearCapacityNote();
       setCustomerDraft(null);
     } else if ((field === "trial" || field === "buyer") && value !== context[field]) {
       // Rebase the edited field only on the next explicit open. Never reuse a
@@ -425,6 +444,19 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         <p data-testid={id("idea-summary")} className="whitespace-pre-wrap font-semibold">{context.idea}</p>
         {!hideAmounts && questionNext && <QuestionTrialCue locale={locale} next={questionNext} />}
         {textInput("trial", true)}
+        {!hideAmounts && <details className="rounded-xl border border-borderSubtle px-3" data-testid={id("capacity-context")}>
+          <summary className="min-h-[48px] cursor-pointer py-2 font-semibold" data-testid={id("capacity-open")}>{capacityCopy.entry}</summary>
+          <div className="space-y-1 pb-3">
+            <label htmlFor={id("capacity-note")} className="block font-semibold">{capacityCopy.prompt}</label>
+            <p id={id("capacity-help")} className="text-sm text-inkMuted">{capacityCopy.help}</p>
+            <textarea id={id("capacity-note")} data-testid={id("capacity-note")} rows={2} maxLength={operatingCapacityLimit}
+              autoComplete="off" spellCheck={false} value={capacityNote} onChange={event => editCapacityNote(event.target.value)}
+              className={shortInput + " min-h-[76px] py-2"} aria-invalid={!!capacityIssue || undefined}
+              aria-describedby={id("capacity-help") + (capacityIssue ? " " + id("capacity-issue") : "")} />
+            {capacityIssue && <p id={id("capacity-issue")} data-testid={id("capacity-issue")} data-reason={capacityIssue}
+              role="alert" className="text-dangerInk">{c[capacityIssue]}</p>}
+          </div>
+        </details>}
         {textInput("unit")}
         {numberInput("qty", quantity, value => { setQuantity(value); clearCosts(); })}
         <div className="flex flex-wrap gap-2">
@@ -442,7 +474,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       {step === "operating" && !hideAmounts && currentOperating &&
         <OperatingPlan draft={currentOperating} scope={operatingScope} locale={locale}
           onChange={setOperatingDraft} onBack={() => go("trial")} />}
-      {review && <FounderPlanReview view={review} locale={locale} operatingStatus={currentOperating?.status ?? "notStarted"}
+      {review && <FounderPlanReview view={review} locale={locale} operatingStatus={latestOperating?.status ?? "notStarted"}
         onIdea={() => go("idea")} onTrial={() => go("trial")} onCustomer={openCustomer}
         onOperating={hideAmounts ? undefined : openOperating}
         onEstimate={hideAmounts ? undefined : openEstimate} onSkip={() => setCostProgress("skipped")} />}

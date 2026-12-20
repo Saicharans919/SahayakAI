@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  clearOperatingPlan, editOperatingField, openOperatingPlan, operatingFields, operatingLimits,
+  clearOperatingPlan, editOperatingField, openOperatingPlan, operatingCapacityLimit, operatingFields, operatingLimits, readOperatingCapacity,
   reviewOperatingPlan, skipOperatingPlan,
 } from "./operating-plan-model.ts";
 
@@ -171,4 +171,50 @@ test("reject risky or malformed field input without echo; the closed field names
     assert.equal(result.draft, good);
     assert.equal(Object.hasOwn(result.draft.fields, field), false);
   }
+});
+
+test("an optional exact capacity note supplements Prepare without setting a step, a place or an amount", () => {
+  const capacityNote = "  A small cutter is available.\r\nOnly a short window.  ";
+  const input = { ...scope, capacityNote, buyer: "Ignored group", sellingArea: "Ignored area", amount: 900 };
+  const draft = openOperatingPlan(input);
+  assert.equal(draft.scope.capacityNote, capacityNote.replace("\r\n", "\n"));
+  assert.equal(draft.fields.prepare, "");
+  assert.equal(draft.fields.workArea, "");
+  assert.equal(reviewOperatingPlan(input, draft).issue.reason, "missing_step");
+  const completedReview = reviewed(n(draft, "prepare", "Get the cutter ready."), input);
+  assert.equal(completedReview.review.scope.capacityNote, draft.scope.capacityNote);
+  assert.doesNotMatch(JSON.stringify(completedReview), /ignored|amount|900/iu);
+  for (const raw of ["", "  ", "sample@\nexample.invalid", "x".repeat(operatingCapacityLimit + 1)]) {
+    const optional = openOperatingPlan({ ...scope, capacityNote: raw });
+    assert.equal(optional.status, "unchecked");
+    assert.ok(!Object.hasOwn(optional.scope, "capacityNote"));
+    assert.ok(!Object.hasOwn(readyScope(optional), "capacityNote"));
+  }
+  assert.equal(readOperatingCapacity("sample@\nexample.invalid").issue, "private");
+  function readyScope(optional) {
+    return reviewed(n(optional, "prepare", "Find a spare cutter."), scope).review.scope;
+  }
+});
+
+test("capacity edit and undo retire self-review, but same-trial steps are still the founder's draft", () => {
+  const firstScope = { ...scope, capacityNote: "A short evening window." };
+  const original = reviewed(seeded(firstScope), firstScope);
+  const edited = { ...firstScope, capacityNote: "No tools yet.", revision: 2 };
+  const next = reviewOperatingPlan(edited, original);
+  assert.equal(next.ok, false);
+  assert.equal(next.issue.reason, "scope_changed");
+  assert.equal(next.draft.status, "unchecked");
+  assert.equal(next.draft.fields.prepare, original.fields.prepare);
+  assert.equal(next.draft.scope.capacityNote, edited.capacityNote);
+  assert.equal(next.draft.review, null);
+  assert.equal(openOperatingPlan(firstScope, next.draft), null);
+
+  const sameWordsAgain = { ...firstScope, revision: 3 };
+  const undone = openOperatingPlan(sameWordsAgain, original);
+  assert.equal(undone.status, "unchecked");
+  assert.equal(undone.review, null);
+  assert.equal(undone.fields.prepare, original.fields.prepare);
+  assert.equal(reviewed(undone, sameWordsAgain).review.scope.revision, 3);
+  const anotherTrial = openOperatingPlan({ ...sameWordsAgain, trial: "A different experiment.", revision: 4 }, undone);
+  assert.equal(anotherTrial.fields.prepare, "");
 });
