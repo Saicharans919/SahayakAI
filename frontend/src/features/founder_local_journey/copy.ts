@@ -24,7 +24,7 @@ export const journeyCopy: Record<CanvasLocale, Copy> = {
       showResult: "Show what a result would look like before buying anything" },
     noIdea: "Neither idea fits", rejected: "No idea chosen. You can watch what people do today rather than take an order.",
     offer: "What’s one small offer or test you could try?",
-    work: "Town or area where you would work", sell: "Town or area where the buyer would receive it",
+    work: "Town or area where you would work", sell: "Town or area where you would sell",
     context: "Add the places if you know them",
     cash: "How much cash would this whole trial need before anyone pays?",
     choices: { estimate: "Enter my own assumption", unknown: "I don’t know or I’m leaving this blank", noSpend: "Try without spending" },
@@ -65,7 +65,7 @@ export const journeyCopy: Record<CanvasLocale, Copy> = {
       showResult: "ఏమీ కొనకముందే పని అయ్యాక ఎలా ఉంటుందో చూపండి" },
     noIdea: "రెండూ సరిపోవు", rejected: "ఏ ఆలోచనా ఎంచుకోలేదు. ఆర్డర్ తీసుకోకుండా వాళ్లు ఇప్పుడు ఏం చేస్తున్నారో చూడొచ్చు.",
     offer: "చిన్నగా ఏం ఇచ్చి లేదా చేసి చూడాలనుకుంటున్నారు?",
-    work: "మీరు పని చేసే ఊరు లేదా ప్రాంతం", sell: "కొనేవాళ్లు తీసుకునే ఊరు లేదా ప్రాంతం",
+    work: "మీరు పని చేసే ఊరు లేదా ప్రాంతం", sell: "మీరు అమ్మే ఊరు లేదా ప్రాంతం",
     context: "తెలిస్తే రెండు ప్రాంతాలు చెప్పండి",
     cash: "ఎవరైనా డబ్బు ఇచ్చేముందు ఈ చిన్న పనికి మొత్తం ఎంత కావొచ్చు?",
     choices: { estimate: "నా అంచనా రాస్తాను", unknown: "తెలియదు లేదా తర్వాత చూస్తాను", noSpend: "ఖర్చు పెట్టకుండా చూసుకుందాం" },
@@ -107,7 +107,7 @@ export const journeyCopy: Record<CanvasLocale, Copy> = {
       showResult: "कुछ खरीदने से पहले दिखाएँ कि नतीजा कैसा होगा" },
     noIdea: "दोनों ठीक नहीं", rejected: "कोई विचार नहीं चुना। ऑर्डर लिए बिना देखें कि लोग अभी क्या करते हैं।",
     offer: "कौन सा एक छोटा काम या ऑफ़र आज़माएँगे?",
-    work: "काम करने का शहर या इलाका", sell: "ग्राहक को जहाँ मिलेगा, वह शहर या इलाका",
+    work: "काम करने का शहर या इलाका", sell: "वह इलाका जहाँ आप बेचेंगे",
     context: "पता हो तो दोनों जगह बताएँ",
     cash: "किसी से पैसे मिलने से पहले इस पूरे टेस्ट में कितने रुपये लग सकते हैं?",
     choices: { estimate: "अपना अंदाज़ा लिखें", unknown: "पता नहीं, या अभी नहीं बताना", noSpend: "बिना खर्च किए परखें" },
@@ -223,5 +223,40 @@ export const scenarioCopy: Record<CanvasLocale, ScenarioCopy> = {
     decline: "अभ्यास में यह ऑर्डर न लें",
     shortCount: "1 से 500 तक पूरी संख्या लिखें। पता नहीं तो खाली छोड़ें।",
     shortTime: "10,080 तक पूरे मिनट लिखें। एक करने में कम से कम 1 मिनट लगेगा। पता नहीं तो खाली छोड़ें।",
+  },
+};
+
+type PlaceCopy = {
+  scope: string; scopeHelp: string; summary: string; sourcing: string; delivery: string;
+  unknown: string; notApplicable: string; addPlace: string; asOf: string; dateError: string;
+};
+
+export const placeCopy: Record<CanvasLocale, PlaceCopy> = {
+  en: {
+    scope: "Places and date (optional)",
+    scopeHelp: "Use only towns or areas you know for this practice. A place you enter is not a verified source or boundary.",
+    summary: "Places and date you reviewed",
+    sourcing: "Town or area where you would buy what you need",
+    delivery: "Town or area where you would hand it over or deliver it",
+    unknown: "Not known", notApplicable: "Doesn’t apply to this test", addPlace: "Enter an area instead",
+    asOf: "Day these assumptions are for (optional)", dateError: "Choose a valid day, or leave it blank.",
+  },
+  te: {
+    scope: "ప్రాంతాలు, తేదీ (తెలిస్తే చెప్పండి)",
+    scopeHelp: "ఈ సాధన కోసం మీకు తెలిసిన ఊరు లేదా ప్రాంతం మాత్రమే రాయండి. మీరు చెప్పిన ప్రాంతాన్ని మేము చెక్ చేయలేదు.",
+    summary: "మీరు చూసుకున్న ప్రాంతాలు, తేదీ",
+    sourcing: "కావాల్సినవి మీరు కొనే ఊరు లేదా ప్రాంతం",
+    delivery: "కొనేవాళ్లకు మీరు ఇచ్చే ఊరు లేదా ప్రాంతం",
+    unknown: "తెలియదు", notApplicable: "ఈ పనికి వర్తించదు", addPlace: "బదులుగా ఒక ప్రాంతం రాయండి",
+    asOf: "ఈ అంచనాలు ఏ రోజువి? (తెలిస్తే చెప్పండి)", dateError: "సరైన తేదీ ఎంచుకోండి, లేదా ఖాళీగా వదలండి.",
+  },
+  hi: {
+    scope: "जगहें और तारीख (भरना ज़रूरी नहीं)",
+    scopeHelp: "इस अभ्यास के लिए बस वे शहर या इलाके लिखें जो आपको पता हैं। हमने बताई जगह की पुष्टि नहीं की है।",
+    summary: "अभ्यास के लिए आपकी बताई जगहें और तारीख",
+    sourcing: "वह इलाका जहाँ से ज़रूरत का सामान खरीदेंगे",
+    delivery: "वह इलाका जहाँ आप सामान पहुँचाएँगे या देंगे",
+    unknown: "पता नहीं", notApplicable: "इस काम पर लागू नहीं", addPlace: "इसकी जगह इलाका लिखें",
+    asOf: "ये अंदाज़े किस दिन के हैं? (भरना ज़रूरी नहीं)", dateError: "सही तारीख चुनें या खाली छोड़ें।",
   },
 };

@@ -184,7 +184,7 @@ test("existing operator bypasses discovery and may explicitly decline an infeasi
   expect(app.fetcher).not.toHaveBeenCalled();
 });
 
-test("selling area edit/undo clears scoped cash and receipt, not unrelated draft text; reload never restores inputs", async () => {
+test("selling area edit/undo retires scoped cash and receipt, not unrelated drafts; reload never restores inputs", async () => {
   const app = await launch();
   await start("critique");
   knownOffer();
@@ -199,7 +199,8 @@ test("selling area edit/undo clears scoped cash and receipt, not unrelated draft
   expect(get("offer")).toHaveValue("Cycle brake adjust cheyyali");
   expect(get("work")).toHaveValue("Practice town A");
   absent("receipt");
-  absent("unitCost");
+  expect(get("unitCost")).toHaveValue("95.25");
+  expect(get("terms-partial")).toHaveAttribute("aria-pressed", "true");
   expect(get("availableMinutes")).toHaveValue("60");
   expect(get("quantity")).toHaveValue("2");
   click("review-offer");
@@ -343,5 +344,97 @@ test("known zero business cash is not a missing balance; exact one-paise shortfa
   click("next-receipt");
   expect(get("authored-offer")).toHaveTextContent("बस्ता repair, first check");
   expect(get("receipt")).toHaveAttribute("data-suggested", "try");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("the actual app keeps four role slots distinct and reviewable with no resolved geography", async () => {
+  const app = await launch();
+  await start("operate");
+  knownOffer();
+  fireEvent.click(get("scope").querySelector("summary")!);
+  write("source", "Supply town C");
+  write("deliver", "Handover town D");
+  write("asOf", "2028-02-29");
+  click("terms-complete");
+  click("review-offer");
+  expect(get("accepted")).toHaveAttribute("data-case-version", "founder-local-case-v1");
+  expect(get("accepted")).toHaveAttribute("data-evidence", "noneAdmitted");
+  expect(get("accepted")).toHaveAttribute("data-intent", "operate");
+  const oldRev = get("accepted").getAttribute("data-case-revision");
+  fireEvent.click(get("reviewed-scope").querySelector("summary")!);
+  for (const [role, label] of [["work","Practice town A"],["sell","Practice town B"],["source","Supply town C"],["deliver","Handover town D"]]) {
+    expect(get("reviewed-" + role)).toHaveAttribute("data-status", "founderStated");
+    expect(get("reviewed-" + role)).toHaveTextContent(label);
+  }
+  expect(get("reviewed-day")).toHaveTextContent("2028-02-29");
+  expect(get("scenario-cash")).toHaveTextContent("₹215.50");
+  click("begin-practice");
+  click("handover-handedOver");
+  click("payment-digital");
+  click("next-receipt");
+  expect(get("receipt")).toHaveAttribute("data-case-revision", oldRev);
+  click("edit");
+  fireEvent.click(get("scope").querySelector("summary")!);
+  write("source", "Supply town E");
+  write("source", "Supply town C");
+  click("deliver-not-applicable");
+  write("asOf", "");
+  expect(get("offer")).toHaveValue("Cycle brake adjust cheyyali");
+  expect(get("availableMinutes")).toHaveValue("60");
+  expect(get("quantity")).toHaveValue("2");
+  expect(get("work")).toHaveValue("Practice town A");
+  expect(get("sell")).toHaveValue("Practice town B");
+  expect(get("source")).toHaveValue("Supply town C");
+  expect(get("unitCost")).toHaveValue("95.25");
+  expect(get("businessCash")).toHaveValue("216.00");
+  expect(get("terms-partial")).toHaveAttribute("aria-pressed", "true");
+  absent("receipt");
+  click("review-offer");
+  expect(get("accepted")).not.toHaveAttribute("data-case-revision", oldRev);
+  expect(get("accepted-capacity")).toHaveAttribute("data-capacity", "3");
+  expect(get("accepted-quantity")).toHaveTextContent("2 · repair");
+  expect(get("reviewed-source")).toHaveTextContent("Supply town C");
+  expect(get("reviewed-deliver")).toHaveAttribute("data-status", "notApplicable");
+  expect(get("reviewed-day")).toHaveAttribute("data-status", "unknown");
+  expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "unknown");
+  expect(get("scenario-cash")).not.toHaveTextContent("₹215.50");
+  absent("begin-practice");
+  click("no-spend");
+  click("review-offer");
+  expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "noSpend");
+  expect(get("reviewed-deliver")).toHaveAttribute("data-status", "notApplicable");
+  expect(get("reviewed-work")).toHaveTextContent("Practice town A");
+  click("begin-practice");
+  click("handover-unknown");
+  click("next-receipt");
+  expect(get("receipt")).toHaveAttribute("data-reason", "handoverUnknown");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("a route-only unknown role is not the same as N/A, and bad labelled text never enters a case", async () => {
+  const app = await launch({ language: "te" });
+  await start("discover");
+  write("skill", "Tool repair chestanu");
+  write("offer", "ఒక క్లిప్ ఎలా పనిచేస్తుందో చూపుతాను");
+  fireEvent.click(get("scope").querySelector("summary")!);
+  write("source", "Address: Fictional Private Source Marker");
+  expect(get("source")).toHaveValue("");
+  expect(get("route")).not.toHaveTextContent("Fictional Private Source Marker");
+  click("review-offer");
+  absent("accepted");
+  write("source", "ప్రాంతం సి");
+  click("deliver-not-applicable");
+  absent("deliver");
+  click("deliver-reset");
+  expect(get("deliver")).toHaveValue("");
+  click("cash-noSpend");
+  click("review-offer");
+  expect(get("reviewed-work")).toHaveAttribute("data-status", "unknown");
+  expect(get("reviewed-deliver")).toHaveAttribute("data-status", "unknown");
+  expect(get("reviewed-source")).toHaveTextContent("ప్రాంతం సి");
+  expect(get("reviewed-day")).toHaveAttribute("data-status", "unknown");
+  expect(get("accepted")).toHaveAttribute("data-evidence", "noneAdmitted");
+  expect(get("accepted")).not.toHaveTextContent("Tool repair chestanu");
+  expect(get("begin-practice")).toBeVisible();
   expect(app.fetcher).not.toHaveBeenCalled();
 });

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceJourney as run, canPractise, emptyJourney, hypotheses } from "./model.ts";
+import { advanceJourney, canPractise, emptyJourney, hypotheses } from "./model.ts";
+import { buildFounderCase, checkCaseDay } from "./case-packet.ts";
+const run = (state, action) => advanceJourney(state, { caseRevision: state.revision, ...action });
 const act = (type, extra) => ({ type, ...extra });
 const step = (state, ...actions) => actions.reduce(run, state);
 const opened = (mode = "critique") => step(emptyJourney(), act("adult"), act("mode", { mode }));
@@ -30,7 +32,7 @@ test("exact quantity × per-unit paise + fixed charges and exact business-cash g
   const { receipt } = result;
   assert.equal(receipt.kind, "practiceOnly");
   assert.equal(receipt.suggested, "try");
-  assert.equal(receipt.planned.quantity, 2);
+  assert.equal(receipt.planned.packet.requested.count, 2);
   assert.equal(receipt.planned.capacity, 3);
   assert.equal(receipt.planned.binding, "neither");
   assert.equal(receipt.planned.cash.paise, 21550);
@@ -93,7 +95,7 @@ test("operator bypasses discovery and knowingly reduces then reaffirms exact cos
   assert.equal(reduced.stage, "offer");
   assert.equal(reduced.numbers.quantity.text, "3");
   assert.equal(reduced.fields.offer, blocked.fields.offer);
-  assert.equal(reduced.fields.work, blocked.fields.work);
+  assert.deepEqual(reduced.places.work, blocked.places.work);
   assert.equal(reduced.plan, null);
   assert.equal(reduced.receipt, null);
   assert.equal(reduced.costTerms, "partial");
@@ -101,7 +103,7 @@ test("operator bypasses discovery and knowingly reduces then reaffirms exact cos
   const ready = step(reduced, terms("complete"));
   const result = finish(ready, "cash");
   assert.equal(result.receipt.suggested, "keepRunning");
-  assert.equal(result.receipt.planned.quantity, 3);
+  assert.equal(result.receipt.planned.packet.requested.count, 3);
   assert.equal(result.receipt.planned.cash.paise, 5250);
   assert.equal(result.receipt.planned.cash.shortfall, 0);
 });
@@ -143,7 +145,7 @@ test("unknown can choose a new no-spend review but not enter practice or become 
   const result = finish(changed, "unpaid");
   assert.equal(result.receipt.reason, "collectionOpen");
   assert.equal(result.receipt.planned.cash.state, "noSpend");
-  assert.equal(result.receipt.planned.quantity, null);
+  assert.equal(result.receipt.planned.packet.requested.state, "unknown");
   assert.equal(result.receipt.planned.capacity, null);
 });
 test("discovery examines stated time if provided and never chooses or fills an offer", () => {
@@ -160,13 +162,14 @@ test("review scopes invalidate on edit/undo while preserving independent inputs"
   const before = finish(filled(), "cash");
   const edit = step(before, act("editOffer"), text("sell", "Town C"), text("sell", "Town B market"));
   assert.equal(edit.fields.offer, before.fields.offer);
-  assert.equal(edit.fields.work, before.fields.work);
+  assert.deepEqual(edit.places.work, before.places.work);
   assert.equal(edit.numbers.quantity.text, "2");
   assert.equal(edit.numbers.availableMinutes.text, "60");
   assert.equal(edit.plan, null);
   assert.equal(edit.receipt, null);
-  assert.equal(edit.numbers.unitCost, null);
-  assert.equal(edit.numbers.businessCash, null);
+  assert.equal(edit.numbers.unitCost.text, "95.25");
+  assert.equal(edit.numbers.businessCash.text, "216");
+  assert.equal(edit.costTerms, "partial");
   assert.ok(edit.revision > before.revision);
   assert.equal(reviewed(edit).plan.cash.state, "unknown");
   const quantityEdit = step(before, act("editOffer"), num("quantity", "3"), num("quantity", "2"));
@@ -191,4 +194,76 @@ test("private rejected text and numeric pasted values are never retained, displa
   assert.equal(bad.numbers.unitCost, null);
   assert.equal(bad.stage, "offer");
   assert.equal(run(bad, act("clear")).audience, "unconfirmed");
+});
+
+test("packet input is explicitly confirmed, allowlisted and versioned without resolving any place or sending private terms", () => {
+  const places = { work: { state: "founderStated", label: "Town 1" }, sell: { state: "founderStated", label: "Town 2" },
+    source: { state: "founderStated", label: "Town 3" }, deliver: { state: "notApplicable", label: "DO NOT COPY" } };
+  const input = { caseRevision: 9, intent: "operate", offer: "बस्ता patch chestanu", unit: "bag", quantity: 2,
+    places, asOf: "2028-02-29", cashChoice: "estimate", costTerms: "complete", skill: "DO NOT COPY", businessCash: "DO NOT COPY",
+    evidence: ["DO NOT COPY"], token: "DO NOT COPY" };
+  const built = buildFounderCase(input);
+  assert.equal(built.ok, true);
+  assert.deepEqual(built.packet, { version: "founder-local-case-v1", caseRevision: 9, purpose: "privatePracticeOnly",
+    confirmation: "founderReviewedHere", intent: "operate", offer: "बस्ता patch chestanu",
+    places: { ...places, deliver: { state: "notApplicable" } },
+    requested: { state: "founderStated", count: 2, unit: "bag" },
+    asOf: { state: "founderStated", localDay: "2028-02-29" },
+    terms: { state: "founderAssumption", costTerms: "complete" }, evidence: "noneAdmitted" });
+  assert.doesNotMatch(JSON.stringify(built), /DO NOT COPY/);
+  assert.equal(buildFounderCase({ ...input, caseRevision: NaN }).ok, false);
+  assert.equal(buildFounderCase({ ...input, intent: "unknown" }).ok, false);
+  assert.equal(buildFounderCase({ ...input, quantity: -2 }).ok, false);
+  assert.equal(buildFounderCase({ ...input, asOf: "2026-02-29" }).reason, "badDate");
+  const privatePlace = { ...places, source: { state: "founderStated", label: "Address: Synthetic Private Marker" } };
+  assert.deepEqual(buildFounderCase({ ...input, places: privatePlace }), { ok: false, reason: "badWording" });
+  const unknown = buildFounderCase({ ...input, quantity: null, asOf: "", places: { ...places, source: { state: "unknown" } } }).packet;
+  assert.deepEqual(unknown.requested, { state: "unknown", unit: "bag" });
+  assert.deepEqual(unknown.places.source, { state: "unknown" });
+  assert.deepEqual(unknown.places.deliver, { state: "notApplicable" });
+  assert.deepEqual(unknown.asOf, { state: "unknown" });
+});
+
+test("date only scopes a founder scenario, not validity or a clock", () => {
+  assert.deepEqual(checkCaseDay(""), { state: "unknown" });
+  for (const day of ["1900-02-29", "2027-04-31", "0000-01-01", "2027-13-01", "2027-07-00", "2027-7-31", "2027-07-31T00:00:00+05:30", "2027-07-31\n"])
+    assert.equal(checkCaseDay(day), "invalid", day);
+  assert.deepEqual(checkCaseDay("2000-02-29"), { state: "founderStated", localDay: "2000-02-29" });
+  const withInvalidDay = reviewed(step(filled(), act("asOf", { value: "2026-02-29" })));
+  assert.equal(withInvalidDay.stage, "offer");
+  assert.equal(withInvalidDay.issue, "asOf");
+  const cleared = reviewed(step(withInvalidDay, act("asOf", { value: "" })));
+  assert.equal(cleared.plan.packet.asOf.state, "unknown");
+});
+
+test("source/delivery edit→undo invalidates the packet and receipt, including delayed or unstamped commands", () => {
+  const original = finish(filled({ mode: "operate" }), "cash");
+  const old = original.receipt.caseRevision;
+  assert.equal(original.receipt.planned.packet.caseRevision, old);
+  const edited = step(original, act("editOffer"), text("source", "New source town"), text("source", ""),
+    act("placeState", { role: "deliver", value: "notApplicable" }));
+  assert.equal(edited.receipt, null);
+  assert.equal(edited.plan, null);
+  assert.equal(edited.fields.offer, original.fields.offer);
+  assert.deepEqual(edited.places.work, original.places.work);
+  assert.deepEqual(edited.places.sell, original.places.sell);
+  assert.equal(edited.numbers.quantity.text, "2");
+  assert.equal(edited.numbers.availableMinutes.text, "60");
+  assert.equal(edited.numbers.businessCash.text, "216");
+  assert.equal(advanceJourney(edited, act("checkOffer", { caseRevision: old })), edited);
+  const resultingReview = reviewed(edited);
+  assert.equal(resultingReview.plan.packet.places.source.state, "unknown");
+  assert.equal(resultingReview.plan.packet.places.deliver.state, "notApplicable");
+  assert.equal(resultingReview.plan.cash.state, "unknown");
+  assert.equal(resultingReview.plan.capacity, 3);
+  assert.equal(resultingReview.plan.packet.requested.count, 2);
+  assert.equal(advanceJourney(resultingReview, act("beginPractice", { caseRevision: old })), resultingReview);
+  const noSpend = step(resultingReview, act("switchToNoSpend"), act("checkOffer"));
+  assert.equal(noSpend.plan.packet.terms.state, "noSpendRehearsal");
+  assert.equal(advanceJourney(noSpend, act("beginPractice")), noSpend);
+  assert.equal(advanceJourney(noSpend, act("beginPractice", { caseRevision: old })), noSpend);
+  const rehearse = run(noSpend, act("beginPractice"));
+  assert.equal(advanceJourney(rehearse, act("handover", { caseRevision: old, value: "handedOver" })), rehearse);
+  assert.equal(advanceJourney(rehearse, act("modelProposal", { caseRevision: old, conclusion: "approved" })), rehearse);
+  assert.equal(rehearse.handover, null);
 });

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, blocksCurrentBatch, canPractise, emptyJourney, hypotheses, textLimits,
-  type Action, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
+import { advanceJourney, blocksCurrentBatch, canPractise, emptyJourney, hypotheses,
+  type Action, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
   type NumericField, type Payment, type TextField } from "./model";
-import { journeyCopy, scenarioCopy } from "./copy";
+import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
+import { journeyCopy, placeCopy, scenarioCopy } from "./copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -23,14 +24,22 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
 }) {
   const [locale, setLocale] = useState<CanvasLocale>(initialLocale ?? "te");
   const c = journeyCopy[locale];
-  const sc = scenarioCopy[locale];
+  const sc = scenarioCopy[locale], pc = placeCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
   const heading = useRef<HTMLHeadingElement>(null);
   const offerField = useRef<HTMLTextAreaElement>(null);
+  const placesDisclosure = useRef<HTMLDetailsElement>(null);
+  const dayField = useRef<HTMLInputElement>(null);
+  const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
+  const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision });
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage]);
   useLayoutEffect(() => {
     if (state.issue === "offer") offerField.current?.focus();
+    if (state.issue === "asOf" && placesDisclosure.current) {
+      placesDisclosure.current.open = true;
+      dayField.current?.focus();
+    }
     if (state.issueField) document.getElementById(name(state.issueField))?.focus();
   }, [state.issue, state.issueField]);
   useEffect(() => {
@@ -46,24 +55,40 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
 
   const errorCopy: Record<Issue,string> = {
     wording: c.wordingError, offer: c.offerError, amount: c.amountError,
-    count: sc.shortCount, minutes: sc.shortTime,
+    count: sc.shortCount, minutes: sc.shortTime, asOf: pc.dateError,
     chooseHandover: c.handoverError, choosePayment: c.paymentError,
   };
   function action(test: string, label: string, next: Action, pressed?: boolean, main = false) {
     return <button key={test} type="button" className={main ? primary : btn} data-testid={name(test)}
       aria-pressed={pressed} onClick={() => dispatch(next)}>{label}</button>;
   }
-  function field(which: TextField, label: string) {
+  function field(which: Exclude<TextField, PlaceRole>, label: string) {
     const change = (value: string) => dispatch({ type: "text", field: which, value });
     const area = which === "skill" || which === "offer";
     return <div className="space-y-1">
       <label className="block font-semibold" htmlFor={name(which)}>{label}</label>
-      {area ? <textarea className={input + " min-h-[76px]"} rows={2} maxLength={textLimits[which]}
+      {area ? <textarea className={input + " min-h-[76px]"} rows={2} maxLength={caseTextLimits[which]}
         id={name(which)} data-testid={name(which)} ref={which === "offer" ? offerField : undefined}
         aria-invalid={which === "offer" && state.issue === "offer" || undefined}
         autoComplete="off" spellCheck={false} value={state.fields[which]} onChange={event => change(event.currentTarget.value)} />
-        : <input className={input} type="text" maxLength={textLimits[which]} id={name(which)} data-testid={name(which)}
+        : <input className={input} type="text" maxLength={caseTextLimits[which]} id={name(which)} data-testid={name(which)}
           autoComplete="off" spellCheck={false} value={state.fields[which]} onChange={event => change(event.currentTarget.value)} />}
+    </div>;
+  }
+  function placeField(role: PlaceRole) {
+    const value = state.places[role];
+    return <div className="space-y-1">
+      {value.state === "notApplicable"
+        ? <p><strong>{placeLabels[role]}:</strong> {pc.notApplicable}</p>
+        : <>
+          <label className="block font-semibold" htmlFor={name(role)}>{placeLabels[role]}</label>
+          <input className={input} type="text" maxLength={caseTextLimits[role]} id={name(role)} data-testid={name(role)}
+            autoComplete="off" spellCheck={false} value={value.state === "founderStated" ? value.label : ""}
+            onChange={event => dispatch({ type: "text", field: role, value: event.currentTarget.value })} />
+        </>}
+      {value.state === "notApplicable"
+        ? action(role + "-reset", pc.addPlace, { type: "placeState", role, value: "unknown" })
+        : action(role + "-not-applicable", pc.notApplicable, { type: "placeState", role, value: "notApplicable" })}
     </div>;
   }
   function numeric(which: NumericField, decimal = false) {
@@ -83,14 +108,26 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   function planSummary() {
     const plan = state.plan;
     if (!plan) return null;
-    return <div className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("accepted")}>
-      <p><strong>{c.youSaid}:</strong>{" "}<span className="whitespace-pre-wrap break-words" data-testid={name("authored-offer")}>{plan.offer}</span></p>
-      {plan.work && <p><strong>{c.work}:</strong> {plan.work}</p>}
-      {plan.sell && <p><strong>{c.sell}:</strong> {plan.sell}</p>}
-      <p data-testid={name("accepted-quantity")}>{plan.quantity === null ? sc.quantityUnknown
-        : <><strong>{sc.quantity}:</strong> {count(plan.quantity, plan.unit)}</>}</p>
+    const { packet } = plan;
+    return <div className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("accepted")}
+      data-case-version={packet.version} data-case-revision={packet.caseRevision} data-intent={packet.intent} data-evidence={packet.evidence}>
+      <p><strong>{c.youSaid}:</strong>{" "}<span className="whitespace-pre-wrap break-words" data-testid={name("authored-offer")}>{packet.offer}</span></p>
+      <details className="space-y-2" data-testid={name("reviewed-scope")}>
+        <summary className="min-h-[44px] cursor-pointer font-semibold">{pc.summary}</summary>
+        {placeRoles.map(role => {
+          const place = packet.places[role];
+          return <p key={role} data-testid={name("reviewed-" + role)} data-status={place.state}>
+            <strong>{placeLabels[role]}:</strong>{" "}{place.state === "founderStated" ? place.label
+              : place.state === "notApplicable" ? pc.notApplicable : pc.unknown}
+          </p>;
+        })}
+        <p data-testid={name("reviewed-day")} data-status={packet.asOf.state}><strong>{pc.asOf}:</strong>{" "}
+          {packet.asOf.state === "founderStated" ? packet.asOf.localDay : pc.unknown}</p>
+      </details>
+      <p data-testid={name("accepted-quantity")}>{packet.requested.state === "unknown" ? sc.quantityUnknown
+        : <><strong>{sc.quantity}:</strong> {count(packet.requested.count, packet.requested.unit)}</>}</p>
       <p data-testid={name("accepted-capacity")} data-capacity={plan.capacity ?? "unknown"}>{plan.capacity === null ? sc.capacityUnknown
-        : <><strong>{sc.capacity}:</strong> {count(plan.capacity, plan.unit)}</>}</p>
+        : <><strong>{sc.capacity}:</strong> {count(plan.capacity, packet.requested.unit ?? "")}</>}</p>
       <p data-testid={name("scenario-cash")} data-cash-state={plan.cash.state}>
         {plan.cash.state === "assumption" ? <><strong>{c.assumption}:</strong> {formatPaise(plan.cash.paise, locale)}</>
           : plan.cash.state === "noSpend" ? c.noSpendCash : plan.cash.reason === "scopeNotKnown" ? c.scopeUnknown
@@ -130,14 +167,14 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     {state.stage === "mode" && <div className="flex flex-wrap gap-2">
       {modes.map(mode => action("mode-" + mode, c.modes[mode], { type: "mode", mode }))}
     </div>}
-    {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); dispatch({ type: "checkOffer" }); }}>
+    {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); dispatch(current({ type: "checkOffer" })); }}>
       {state.mode === "discover" && <>
         {field("skill", c.skill)}
         {showOptions.length > 0 && <div className="space-y-2" data-testid={name("hypotheses")}>
           <p className="whitespace-pre-wrap">{c.youSaid}: <span>{state.fields.skill}</span></p>
           <div className="flex flex-wrap gap-2">
-            {showOptions.map(value => action("hypothesis-" + value, c.options[value], { type: "hypothesis", value }, state.chosenHypothesis === value))}
-            {action("hypothesis-none", c.noIdea, { type: "hypothesis", value: "none" }, state.chosenHypothesis === "none")}
+            {showOptions.map(value => action("hypothesis-" + value, c.options[value], current({ type: "hypothesis", value }), state.chosenHypothesis === value))}
+            {action("hypothesis-none", c.noIdea, current({ type: "hypothesis", value: "none" }), state.chosenHypothesis === "none")}
           </div>
           {state.chosenHypothesis === "none" && <p role="status">{c.rejected}</p>}
         </div>}
@@ -149,9 +186,16 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         {field("unit", sc.unit)}
         {numeric("quantity")}{numeric("availableMinutes")}{numeric("minutesPerUnit")}
       </fieldset>
-      <details className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("scope")}>
-        <summary className="min-h-[44px] cursor-pointer font-semibold">{c.context}</summary>
-        {field("work", c.work)}{field("sell", c.sell)}
+      <details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
+        <summary className="min-h-[44px] cursor-pointer font-semibold">{pc.scope}</summary>
+        <p className="text-sm">{pc.scopeHelp}</p>
+        {placeRoles.map(role => <div key={role}>{placeField(role)}</div>)}
+        <div className="space-y-1">
+          <label className="block font-semibold" htmlFor={name("asOf")}>{pc.asOf}</label>
+          <input className={input} type="date" id={name("asOf")} data-testid={name("asOf")} autoComplete="off"
+            ref={dayField} aria-invalid={state.issue === "asOf" || undefined} value={state.asOf}
+            onChange={event => dispatch({ type: "asOf", value: event.currentTarget.value })} />
+        </div>
       </details>
       {group(c.cash, cashOptions.map(value => action("cash-" + value, c.choices[value], { type: "cash", value }, state.cashChoice === value)))}
       {state.cashChoice === "estimate" && <div className="space-y-2 rounded-xl border border-borderSubtle p-3">
@@ -168,27 +212,27 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {planSummary()}
       <p className="text-sm">{c.noVerifiedFacts}</p>
       <div className="flex flex-wrap gap-2">
-        {state.plan.reducedQuantity !== null && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.unit),
-          { type: "reduce" }, undefined, true)}
-        {canPractise(state.plan) && action("begin-practice", c.start, { type: "beginPractice" }, undefined, true)}
-        {!canPractise(state.plan) && state.plan.binding === "unknown" && action("no-spend", sc.noSpend, { type: "switchToNoSpend" })}
-        {blocksCurrentBatch(state.plan.binding) && action("decline-review", sc.decline, { type: "declineReview" })}
-        {action("edit", c.edit, { type: "editOffer" })}
+        {state.plan.reducedQuantity !== null && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
+          current({ type: "reduce" }), undefined, true)}
+        {canPractise(state.plan) && action("begin-practice", c.start, current({ type: "beginPractice" }), undefined, true)}
+        {!canPractise(state.plan) && state.plan.binding === "unknown" && action("no-spend", sc.noSpend, current({ type: "switchToNoSpend" }))}
+        {blocksCurrentBatch(state.plan.binding) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
+        {action("edit", c.edit, current({ type: "editOffer" }))}
       </div>
     </>}
     {state.stage === "practice" && <>
       {planSummary()}<p>{c.practice}</p>
-      {group(c.handover, handovers.map(value => action("handover-" + value, c.handovers[value], { type: "handover", value }, state.handover === value)))}
+      {group(c.handover, handovers.map(value => action("handover-" + value, c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
       {state.handover === "handedOver" && group(c.payment,
-        payments.map(value => action("payment-" + value, c.payments[value], { type: "payment", value }, state.payment === value)))}
+        payments.map(value => action("payment-" + value, c.payments[value], current({ type: "payment", value }), state.payment === value)))}
       <div className="flex flex-wrap gap-2">
-        {action("next-receipt", c.result, { type: "reviewResult" }, undefined, true)}
-        {action("edit", c.edit, { type: "editOffer" })}
+        {action("next-receipt", c.result, current({ type: "reviewResult" }), undefined, true)}
+        {action("edit", c.edit, current({ type: "editOffer" }))}
       </div>
     </>}
     {state.stage === "receipt" && state.receipt && <>
       {planSummary()}
-      <div className="space-y-2" data-testid={name("receipt")} data-reason={state.receipt.reason} data-suggested={state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
+      <div className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision} data-reason={state.receipt.reason} data-suggested={state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
         <p className="font-semibold">{c.decisions[state.receipt.suggested]}</p>
         <p><strong>{c.binding}:</strong> {c.reasons[state.receipt.reason]}</p>
         <p data-testid={name("rehearsal-outcome")}>{state.receipt.handover
@@ -198,10 +242,10 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </div>
       <div className="flex flex-wrap gap-2">
         {choices.filter(value => !blocksCurrentBatch(state.receipt!.planned.binding) || value === "decline" || value === "revise" || value === "pause")
-          .map(value => action("choose-" + value, c.decisions[value], { type: "choice", value }, state.receipt?.chosen === value))}
+          .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
       {state.receipt.chosen && <p role="status">{c.decisions[state.receipt.chosen]}. {c.selected}</p>}
-      {action("edit", c.edit, { type: "editOffer" })}
+      {action("edit", c.edit, current({ type: "editOffer" }))}
     </>}
     {state.issue && <p role="alert" data-testid={name("neutral-issue")}>{errorCopy[state.issue]}</p>}
     <div className="flex flex-wrap gap-2 border-t border-borderSubtle pt-3">

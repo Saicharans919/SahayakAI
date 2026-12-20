@@ -1,20 +1,20 @@
-import { authoredText } from "../founder_canvas/model.ts";
 import { exactNumber, type NumberDraft } from "../../i18n/localNumbers.ts";
+import { buildFounderCase, isPlaceRole, safeCaseText, type CasePlace, type CaseTextField, type CostTerms,
+  type FounderCasePacket, type Intent, type PlaceRole, type ScenarioMode } from "./case-packet.ts";
 
-export const receiptVersion = "local-founder-receipt-v2" as const;
-export const textLimits = { skill: 110, offer: 160, work: 75, sell: 75, unit: 28 } as const;
+export const receiptVersion = "local-founder-receipt-v3" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
-export type TextField = keyof typeof textLimits;
+export type TextField = CaseTextField;
 export type NumericField = typeof numberFields[number];
-export type Mode = "critique" | "discover" | "operate";
-export type CashChoice = "estimate" | "unknown" | "noSpend";
-export type CostTerms = "partial" | "complete" | "noOther";
+export type Mode = Intent;
+export type CashChoice = ScenarioMode;
+export type { CostTerms } from "./case-packet.ts";
 export type Binding = "time" | "cash" | "both" | "neither" | "unknown";
 export type Handover = "unknown" | "handedOver" | "notHandedOver";
 export type Payment = "unknown" | "cash" | "digital" | "partial" | "unpaid";
 export type Choice = "try" | "revise" | "decline" | "notYet" | "pause" | "keepRunning";
 export type Hypothesis = "smallTask" | "showMethod" | "showResult";
-export type Issue = "wording" | "offer" | "amount" | "count" | "minutes" | "chooseHandover" | "choosePayment";
+export type Issue = "wording" | "offer" | "amount" | "count" | "minutes" | "asOf" | "chooseHandover" | "choosePayment";
 export type Stage = "adult" | "mode" | "offer" | "review" | "practice" | "receipt";
 
 type CashReason = "notGiven" | "scopeNotKnown" | "incompleteTerms";
@@ -24,8 +24,7 @@ type ScenarioCash =
   | Readonly<{ state: "assumption"; paise: number; scopeRev: number; businessCash: number | null; shortfall: number | null;
       reason: "upfrontBeforeAnyPayment" }>;
 type Plan = Readonly<{
-  revision: number; mode: Mode; offer: string; work: string; sell: string; unit: string;
-  quantity: number | null;
+  packet: FounderCasePacket;
   capacity: number | null;
   cash: ScenarioCash;
   binding: Binding;
@@ -43,24 +42,40 @@ export type Receipt = Readonly<{
 type Numbers = Readonly<Record<NumericField, NumberDraft | null>>;
 type State = Readonly<{
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
-  fields: Readonly<Record<TextField, string>>;
+  fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
+  places: Readonly<Record<PlaceRole, CasePlace>>;
+  asOf: string;
   numbers: Numbers; cashChoice: CashChoice; costTerms: CostTerms;
   chosenHypothesis: Hypothesis | "none" | null; issue: Issue | null; issueField: NumericField | null;
   plan: Plan | null; handover: Handover | null; payment: Payment | null; receipt: Receipt | null;
 }>;
 export type JourneyState = State;
-export type Action =
-  | { type: "clear" | "adult" | "notAdult" | "checkOffer" | "beginPractice" | "reviewResult" | "editOffer"
-      | "reduce" | "declineReview" | "switchToNoSpend" }
-  | { type: "mode"; mode: Mode }
-  | { type: "text"; field: TextField; value: string }
-  | { type: "cash"; value: CashChoice }
-  | { type: "terms"; value: CostTerms }
-  | { type: "number"; field: NumericField; value: NumberDraft }
+export type CaseAction =
+  | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "handover"; value: Handover }
   | { type: "payment"; value: Payment }
   | { type: "choice"; value: Choice };
+
+export type Action =
+  | { type: "clear" | "adult" | "notAdult" }
+  | { type: "mode"; mode: Mode }
+  | { type: "text"; field: TextField; value: string }
+  | { type: "placeState"; role: PlaceRole; value: "notApplicable" | "unknown" }
+  | { type: "asOf"; value: string }
+  | { type: "cash"; value: CashChoice }
+  | { type: "terms"; value: CostTerms }
+  | { type: "number"; field: NumericField; value: NumberDraft }
+  | (CaseAction & { caseRevision: number });
+
+function rejectedRevision(action: Action, current: number) {
+  switch (action.type) {
+    case "checkOffer": case "beginPractice": case "reviewResult": case "editOffer":
+    case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis":
+    case "handover": case "payment": case "choice": return action.caseRevision !== current;
+    default: return false;
+  }
+}
 
 const blankNumbers: Numbers = Object.freeze({
   quantity: null, availableMinutes: null, minutesPerUnit: null, unitCost: null, fixedCost: null, businessCash: null,
@@ -68,16 +83,10 @@ const blankNumbers: Numbers = Object.freeze({
 const clearMoney = { unitCost: null, fixedCost: null, businessCash: null } as const;
 export function emptyJourney(revision = 0): State {
   return { audience: "unconfirmed", stage: "adult", revision, mode: null,
-    fields: { skill: "", offer: "", work: "", sell: "", unit: "" }, numbers: blankNumbers,
+    fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
+      source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", numbers: blankNumbers,
     cashChoice: "unknown", costTerms: "partial", chosenHypothesis: null, issue: null, issueField: null,
     plan: null, handover: null, payment: null, receipt: null };
-}
-
-const privateOrLink = /(?:^|[\n;|,]\s*)(?:customer(?: name)?|address|phone|pan|aadhaar|otp|id|email|पता|ग्राहक का नाम|फ़ोन|కస్టమర్ పేరు|చిరునామా|ఫోన్)\s*[:=]|https?:\/\/|www\./iu;
-export function practiceText(field: TextField, raw: string) {
-  if (typeof raw !== "string" || privateOrLink.test(raw.normalize("NFKC"))) return { ok: false } as const;
-  const check = authoredText(raw, textLimits[field], false, field === "skill" || field === "offer");
-  return check.ok ? check : { ok: false } as const;
 }
 
 function invalidate(state: State, change: Partial<State>): State {
@@ -122,19 +131,23 @@ function buildPlan(state: State): Review {
     if (value === "invalid") return { ok: false, issue: numericIssue(field), field };
     values[field] = value;
   }
-  const { work, sell, offer, unit } = state.fields;
-  const quantity = unit ? values.quantity ?? null : null;
-  const capacity = unit && values.availableMinutes != null && values.minutesPerUnit != null
+  const built = buildFounderCase({ caseRevision: state.revision, intent: state.mode, offer: state.fields.offer, unit: state.fields.unit,
+    places: state.places, quantity: values.quantity ?? null, asOf: state.asOf, cashChoice: state.cashChoice, costTerms: state.costTerms });
+  if (!built.ok) return { ok: false, issue: built.reason === "badDate" ? "asOf" : built.reason === "badWording" ? "wording" : "offer" };
+  const { packet } = built;
+  const quantity = packet.requested.state === "founderStated" ? packet.requested.count : null;
+  const capacity = packet.requested.unit && values.availableMinutes != null && values.minutesPerUnit != null
     ? Math.floor(values.availableMinutes / values.minutesPerUnit) : null;
   let cash: ScenarioCash = { state: "unknown", reason: "notGiven" };
   let cashLimit: number | null = null;
-  if (state.cashChoice === "noSpend") cash = { state: "noSpend", reason: "explicitNoSpendTest" };
-  else if (state.cashChoice === "estimate") {
-    const fixedCost = state.costTerms === "noOther" ? 0 : values.fixedCost;
+  if (packet.terms.state === "noSpendRehearsal") cash = { state: "noSpend", reason: "explicitNoSpendTest" };
+  else if (packet.terms.state === "founderAssumption") {
+    const fixedCost = packet.terms.costTerms === "noOther" ? 0 : values.fixedCost;
     const unitCost = values.unitCost;
     const businessCash = values.businessCash ?? null;
-    if (!work || !sell) cash = { state: "unknown", reason: "scopeNotKnown" };
-    else if (state.costTerms === "partial") cash = { state: "unknown", reason: "incompleteTerms" };
+    if (packet.places.work.state !== "founderStated" || packet.places.sell.state !== "founderStated")
+      cash = { state: "unknown", reason: "scopeNotKnown" };
+    else if (packet.terms.costTerms === "partial") cash = { state: "unknown", reason: "incompleteTerms" };
     else if (quantity !== null && unitCost != null && fixedCost != null) {
       // Bounds: 500 * 99,999,999 paise + 99,999,999. All values stay exact,
       // well below Number.MAX_SAFE_INTEGER. No revenue, debt or credit offset.
@@ -144,7 +157,7 @@ function buildPlan(state: State): Review {
         cashLimit = businessCash < fixedCost ? 0
           : unitCost === 0 ? quantity : Math.floor((businessCash - fixedCost) / unitCost);
       }
-      cash = { state: "assumption", paise, scopeRev: state.revision, businessCash, shortfall,
+      cash = { state: "assumption", paise, scopeRev: packet.caseRevision, businessCash, shortfall,
         reason: "upfrontBeforeAnyPayment" };
     }
   }
@@ -155,8 +168,7 @@ function buildPlan(state: State): Review {
       ? "neither" : "unknown";
   const smaller = quantity === null ? 0 : Math.min(quantity, capacity ?? quantity, cashLimit ?? quantity);
   const reducedQuantity = quantity !== null && smaller > 0 && smaller < quantity ? smaller : null;
-  return { ok: true, plan: { revision: state.revision, mode: state.mode, offer, work, sell, unit, quantity,
-    capacity, cash, binding, reducedQuantity } };
+  return { ok: true, plan: { packet, capacity, cash, binding, reducedQuantity } };
 }
 
 export function blocksCurrentBatch(binding: Binding) {
@@ -168,34 +180,42 @@ export function canPractise(plan: Plan) {
 
 function buildReceipt(state: State): Receipt | Issue {
   const { plan, handover, payment, revision } = state;
-  if (!plan || plan.revision !== revision || !handover) return "chooseHandover";
+  if (!plan || plan.packet.caseRevision !== revision || !handover) return "chooseHandover";
   if (handover === "handedOver" && !payment) return "choosePayment";
   const base = { version: receiptVersion, caseRevision: revision, kind: "practiceOnly" as const,
-    mode: plan.mode, planned: plan, handover, payment: handover === "handedOver" ? payment : null, chosen: null };
+    mode: plan.packet.intent, planned: plan, handover, payment: handover === "handedOver" ? payment : null, chosen: null };
   if (handover === "unknown") return { ...base, reason: "handoverUnknown", next: "checkHandover", suggested: "notYet" };
   if (handover === "notHandedOver") return { ...base, reason: "handoverMissed", next: "checkHandover", suggested: "revise" };
   if (payment === "unpaid" || payment === "partial" || payment === "unknown") return { ...base, reason: "collectionOpen", next: "confirmTender", suggested: "notYet" };
   if (plan.binding === "unknown") return { ...base, reason: "factsUnknown", next: "capacityCheck", suggested: "notYet" };
   if (plan.cash.state === "noSpend") return { ...base, reason: "noSpendOnly", next: "repeatWithoutPromising", suggested: "try" };
-  return { ...base, reason: "paidOnlyInPractice", next: "repeatWithoutPromising", suggested: plan.mode === "operate" ? "keepRunning" : "try" };
+  return { ...base, reason: "paidOnlyInPractice", next: "repeatWithoutPromising", suggested: plan.packet.intent === "operate" ? "keepRunning" : "try" };
 }
 
 function reviewed(state: State): Plan | null {
-  return state.stage === "review" && state.plan?.revision === state.revision ? state.plan : null;
+  return state.stage === "review" && state.plan?.packet.caseRevision === state.revision ? state.plan : null;
 }
 
 export function advanceJourney(state: State, action: Action): State {
   if (action.type === "clear") return emptyJourney(state.revision + 1);
   if (action.type === "adult" && state.stage === "adult") return { ...state, audience: "adultPractice", stage: "mode" };
   if (action.type === "notAdult" && state.stage === "adult") return { ...emptyJourney(state.revision + 1), audience: "offlineOnly" };
-  if (state.audience !== "adultPractice") return state;
+  if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision)) return state;
 
   switch (action.type) {
     case "mode":
       return state.stage === "mode" ? { ...state, mode: action.mode, stage: "offer" } : state;
     case "text": {
       if (state.stage !== "offer" || action.field === "skill" && state.mode !== "discover") return state;
-      const check = practiceText(action.field, action.value);
+      const check = safeCaseText(action.field, action.value);
+      if (isPlaceRole(action.field)) {
+        const place: CasePlace = check.ok && check.value ? { state: "founderStated", label: check.value } : { state: "unknown" };
+        const previous = state.places[action.field];
+        if (check.ok && place.state === previous.state &&
+          (place.state !== "founderStated" || previous.state === "founderStated" && previous.label === place.label)) return state;
+        const next = invalidate(state, { places: { ...state.places, [action.field]: place }, costTerms: "partial" });
+        return { ...next, issue: check.ok ? null : "wording" };
+      }
       const changingScope = action.field !== "skill";
       const changesOffer = action.field === "offer";
       const changesUnitBasis = changesOffer || action.field === "unit";
@@ -206,6 +226,15 @@ export function advanceJourney(state: State, action: Action): State {
           cashChoice: "unknown" as const, costTerms: "partial" as const } : { chosenHypothesis: null }),
       });
       return { ...next, issue: check.ok ? null : "wording" };
+    }
+    case "placeState":
+      return state.stage === "offer" && state.places[action.role].state !== action.value
+        ? invalidate(state, { places: { ...state.places, [action.role]: { state: action.value } }, costTerms: "partial" }) : state;
+    case "asOf": {
+      if (state.stage !== "offer" || action.value === state.asOf && state.issue !== "asOf") return state;
+      const accepted = /^[0-9-]{0,10}$/u.test(action.value);
+      const next = invalidate(state, { asOf: accepted ? action.value : "", costTerms: "partial" });
+      return accepted ? next : { ...next, issue: "asOf" };
     }
     case "cash":
       return state.stage === "offer" && action.value !== state.cashChoice
@@ -232,7 +261,7 @@ export function advanceJourney(state: State, action: Action): State {
         (action.value === "none" || hypotheses(state).includes(action.value))
         ? invalidate(state, { chosenHypothesis: action.value }) : state;
     case "checkOffer": {
-      if (state.stage !== "offer" || state.issue === "wording" || state.issueField !== null && state.numbers[state.issueField] === null) return state;
+      if (state.stage !== "offer" || (state.issue === "wording" || state.issue === "asOf") || state.issueField !== null && state.numbers[state.issueField] === null) return state;
       const review = buildPlan(state);
       return review.ok ? { ...state, stage: "review", plan: review.plan, issue: null, issueField: null }
         : { ...state, issue: review.issue, issueField: review.field ?? null };
@@ -254,7 +283,7 @@ export function advanceJourney(state: State, action: Action): State {
       if (!plan || !blocksCurrentBatch(plan.binding)) return state;
       const reason = plan.binding === "both" ? "bothLimited" : plan.binding === "time" ? "timeLimited" : "cashLimited";
       return { ...state, stage: "receipt", receipt: { version: receiptVersion, caseRevision: state.revision,
-        kind: "practiceOnly", mode: plan.mode, planned: plan, handover: null, payment: null, reason,
+        kind: "practiceOnly", mode: plan.packet.intent, planned: plan, handover: null, payment: null, reason,
         next: "smallerOrPause", suggested: "decline", chosen: "decline" } };
     }
     case "beginPractice": {
