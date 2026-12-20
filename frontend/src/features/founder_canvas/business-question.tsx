@@ -14,6 +14,8 @@ const priceRoles = ["buy", "sell", "unsure"] as const;
 type PriceRole = typeof priceRoles[number];
 type PriceGuide = Extract<QuestionGuide, { kind: "localPriceUnavailable" }>;
 type PriceDecision = Readonly<{ guide: PriceGuide; locale: CanvasLocale; role: PriceRole }>;
+const writerRoles = ["looking", "existing", "unsure"] as const;
+type WriterRole = typeof writerRoles[number];
 export function questionPracticeFor(guide: QuestionGuide | null): QuestionPractice | null {
   return guide?.kind === "practice" || guide?.kind === "localPriceUnavailable" ? guide.next : null;
 }
@@ -24,8 +26,46 @@ export function QuestionTrialCue({ locale, next }: { locale: CanvasLocale; next:
       : next === "operatingPlan" ? c.trialOperating : c.trialQuote}
   </p>;
 }
-export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onChange, onCheck, onFollow, onAddIdea, sample }: {
-  locale: CanvasLocale; value: string; guide: QuestionGuide | null; needsIdea: boolean;
+// Optional writing tips only. The helper receives no authored text or answer.
+function CustomerQuestionWritingHelp({ locale, parentOpen }: { locale: CanvasLocale; parentOpen: () => boolean }) {
+  const c = businessQuestionCopy[locale];
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<WriterRole | null>(null);
+  return <div className="min-w-0" data-testid={id("writer-help")}>
+    <button type="button" data-testid={id("writer-help-toggle")} aria-expanded={open} aria-controls={id("writer-help-content")}
+      className="min-h-[48px] max-w-full break-words text-left text-sm font-semibold underline underline-offset-2"
+      onClick={() => {
+        if (!parentOpen()) return;
+        setChosen(null);
+        setOpen(!open);
+      }}>{c.writerHelpOpen}</button>
+    <div id={id("writer-help-content")} hidden={!open} className="min-w-0 space-y-2">
+      {open && <>
+        <fieldset data-testid={id("writer-help-roles")} className="min-w-0 space-y-2">
+          <legend className="max-w-full whitespace-normal break-words font-semibold">{c.writerHelpPrompt}</legend>
+          {writerRoles.map(role => <label key={role}
+            className="flex min-h-[48px] min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-borderStrong px-3 py-2">
+            <input type="radio" name={id("writer-help-role")} value={role} checked={chosen === role}
+              data-testid={id("writer-help-" + role)} className="h-5 w-5 shrink-0"
+              onChange={() => { if (parentOpen()) setChosen(role); }} />
+            <span className="min-w-0 break-words">
+              {role === "looking" ? c.writerHelpLooking : role === "existing" ? c.writerHelpExisting : c.writerHelpUnsure}
+            </span>
+          </label>)}
+        </fieldset>
+        <div aria-live="polite">
+          {chosen && <p data-testid={id("writer-help-note")}>
+            {chosen === "looking" ? c.writerHelpLookingNote
+              : chosen === "existing" ? c.writerHelpExistingNote : c.writerHelpUnsureNote}
+          </p>}
+        </div>
+      </>}
+    </div>
+  </div>;
+}
+
+export function FounderBusinessQuestion({ locale, value, guide, needsIdea, writerHelpRevision, onChange, onCheck, onFollow, onAddIdea, sample }: {
+  locale: CanvasLocale; value: string; guide: QuestionGuide | null; needsIdea: boolean; writerHelpRevision?: number;
   onChange: (value: string) => void; onCheck: () => void; onFollow: () => void; onAddIdea: () => void;
   sample?: Readonly<{ revision: number; insert: (value: string, revision: number) => boolean }>;
 }) {
@@ -36,7 +76,8 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
   const [priceDecision, setPriceDecision] = useState<PriceDecision | null>(null);
   const outcome = useRef<HTMLDivElement>(null);
   // Match the exact accepted question (with the same CRLF normalization as authoredText).
-  const priceGuide = guide?.kind === "localPriceUnavailable" && guide.question === value.replace(/\r\n/g, "\n") ? guide : null;
+  const question = value.replace(/\r\n/g, "\n");
+  const priceGuide = guide?.kind === "localPriceUnavailable" && guide.question === question ? guide : null;
   const priceRole = priceGuide && priceDecision?.guide === priceGuide && priceDecision.locale === locale
     ? priceDecision.role : null;
   const showIdeaPrompt = needsIdea && (guide?.kind !== "localPriceUnavailable" || priceRole === "buy");
@@ -51,7 +92,8 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
   return (
     <details ref={details} className="rounded-xl border border-borderSubtle px-3" data-testid={id("panel")}
       onToggle={event => {
-        if (QuestionSample) setOpen(event.currentTarget.open);
+        if (event.target !== event.currentTarget) return;
+        setOpen(event.currentTarget.open);
         if (!event.currentTarget.open) setPriceDecision(null);
       }}>
       <summary data-testid={id("open")} className="min-h-[48px] cursor-pointer py-2 font-semibold">{c.entry}</summary>
@@ -70,6 +112,9 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
           {value && <button type="button" data-testid={id("clear")} className={button}
             onClick={() => { onChange(""); input.current?.focus(); }}>{c.clear}</button>}
         </div>
+        {open && value === "" && guide === null && writerHelpRevision !== undefined &&
+          <CustomerQuestionWritingHelp key={locale + ":" + writerHelpRevision} locale={locale}
+            parentOpen={() => details.current?.open === true} />}
         {QuestionSample && locale === "te" && value === "" && open && sample && <Suspense fallback={null}>
           <QuestionSample key={sample.revision} revision={sample.revision}
             openNow={() => details.current?.open === true}

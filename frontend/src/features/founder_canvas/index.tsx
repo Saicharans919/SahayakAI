@@ -81,6 +81,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const latestOperating = operatingDraft && openOperatingPlan(operatingScope, operatingDraft);
   const currentOperating = latestOperating === operatingDraft ? operatingDraft : null;
   const review = step === "review" ? buildPlanReview(context, customerDraft, costProgress, hideAmounts) : null;
+  const writerHelpRevision = !hideAmounts && question === "" && authoredText(context.idea, textLimits.idea, true, true).ok
+    ? operatingRevision : undefined;
   const questionNeedsIdea = !hideAmounts && !context.idea.trim() &&
     (questionGuide?.kind === "addIdea" || questionPracticeFor(questionGuide) !== null);
 
@@ -443,7 +445,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           <div className="space-y-2 pb-2">{roleFields.map(field => textInput(field))}</div>
         </details>
         {!hideAmounts && <FounderBusinessQuestion locale={locale} value={question} guide={questionGuide} needsIdea={questionNeedsIdea}
-          onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} onAddIdea={focusQuestionIdea}
+          writerHelpRevision={writerHelpRevision} onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} onAddIdea={focusQuestionIdea}
           sample={founderQuestionFixtureEnabled && ageChoice ? { revision: questionSampleRevision, insert: insertQuestionSample } : undefined} />}
         <button type="submit" data-testid={id("next-trial")} className={primary}>{c.tryStep}</button>
       </form>}
