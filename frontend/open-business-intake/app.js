@@ -1,0 +1,306 @@
+/* Offline practice skin for a replaceable intake adapter. User text never enters HTML. */
+'use strict';
+(() => {
+  const locales = ['te', 'hi', 'en'];
+  const copy = {
+    language: ['భాష', 'भाषा', 'Language'],
+    kicker: ['వ్యాపార సాధన', 'कारोबार का अभ्यास', 'Business practice'],
+    hero: ['మీ ఆలోచనతో మొదలుపెట్టండి.', 'अपने आइडिया से शुरू करें।', 'Start with your idea.'],
+    heroText: ['పెద్ద ప్రణాళిక అవసరం లేదు. మీరు అనుకుంటున్న పని గురించి మీ మాటల్లో చెప్పండి.', 'बड़ा प्लान ज़रूरी नहीं है। जो काम सोच रहे हैं, अपने शब्दों में बताइए।', 'You don’t need a full plan. Tell us what you have in mind, in your own words.'],
+    demo: ['ఆఫ్‌లైన్ సాధన', 'बिना इंटरनेट का अभ्यास', 'Offline practice'],
+    businessTitle: ['ఏ వ్యాపారం చేయాలని అనుకుంటున్నారు?', 'आप कौन-सा कारोबार सोच रहे हैं?', 'What business are you thinking about?'],
+    businessHelp: ['ఒక వాక్యం చాలు. జాబితాలో ఏదీ ఎంచుకోవాల్సిన పని లేదు.', 'एक वाक्य काफ़ी है। किसी सूची से चुनना ज़रूरी नहीं।', 'One sentence is enough. You don’t need to select an example.'],
+    businessPlaceholder: ['ఉదా: మా ఊరిలో టీ బండి పెట్టాలనుకుంటున్నాను', 'जैसे: मैं अपने इलाके में चाय की दुकान शुरू करना चाहता हूँ', 'For example: I want to start a small tea stall'],
+    askBusiness: ['మీ వ్యాపారం గురించి అడగండి', 'अपने कारोबार के बारे में पूछें', 'Ask about your business'],
+    optionalDetails: ['మీ ప్రశ్న, ప్రాంతం లేదా కొనేవాళ్ల గురించి చెప్పండి (ఐచ్ఛికం)', 'अपना सवाल, इलाका या ग्राहक बताएँ (ज़रूरी नहीं)', 'Add your own question, area or buyer group (optional)'],
+    locality: ['ఏ ప్రాంతంలో?', 'किस इलाके में?', 'Which area?'],
+    localityPlaceholder: ['ఊరు లేదా మార్కెట్ చాలు', 'सिर्फ़ कस्बा या बाज़ार', 'Town or market only'],
+    buyer: ['ఎవరు కొనవచ్చు?', 'कौन खरीद सकता है?', 'Who might buy?'],
+    buyerPlaceholder: ['ఒక వర్గం, పేరు కాదు', 'ग्राहकों का समूह, नाम नहीं', 'A group, not a person’s name'],
+    initialQuestion: ['మీకు ఇప్పుడేం తెలుసుకోవాలి?', 'अभी आप क्या जानना चाहते हैं?', 'What would you like to ask?'],
+    examples: ['ఉదాహరణలు చూడండి', 'उदाहरण देखें', 'See examples'],
+    yourWords: ['మీరు చెప్పింది', 'आपने लिखा', 'Your words'],
+    yourQuestion: ['మీ ప్రశ్న', 'आपका सवाल', 'Your question'],
+    practiceReply: ['సాధన కోసం', 'अभ्यास के लिए', 'For practice'],
+    nextAction: ['ఇప్పుడు చేయగల చిన్న పని', 'अभी करने लायक छोटा काम', 'One thing to try next'],
+    useAnswer: ['ఈ జవాబు వాడండి', 'यह जवाब इस्तेमाल करें', 'Use this answer'],
+    askFollowup: ['మీ ప్రశ్న అడగండి', 'अपना सवाल पूछें', 'Ask your question'],
+    skip: ['ఇప్పటికి వదిలేయండి', 'अभी छोड़ें', 'Skip for now'],
+    reset: ['మళ్లీ మొదలుపెట్టండి', 'फिर से शुरू करें', 'Start over'],
+    privacy: ['సాధనకు కల్పిత ఉదాహరణలే వాడండి. పేర్లు, ఫోన్ నంబర్లు, పూర్తి చిరునామాలు పెట్టొద్దు.', 'अभ्यास के लिए काल्पनिक उदाहरण इस्तेमाल करें। नाम, फ़ोन नंबर या पूरा पता न लिखें।', 'Use fictional examples only. Leave out names, phone numbers and exact addresses.'],
+    boundary: ['ఈ పేజీ ఇంటర్నెట్‌కి ఏమీ పంపదు. ఇది ప్రత్యక్ష సలహా కాదు. పేజీని మూసినా, మళ్లీ తెరిచినా వివరాలు పోతాయి.', 'यह पेज कुछ भी इंटरनेट पर नहीं भेजता। यह असली सलाह नहीं है। पेज बंद या रीफ़्रेश करने पर जानकारी मिट जाती है।', 'This page sends nothing online. It is not live advice. Closing or refreshing clears what you enter.'],
+    typeIdea: ['మీ వ్యాపార ఆలోచన లేదా ప్రశ్న రాయండి.', 'अपना कारोबारी आइडिया या सवाल लिखें।', 'Enter a business idea or question.'],
+    typeFollowup: ['మీ జవాబు లేదా ప్రశ్న రాయండి.', 'अपना जवाब या सवाल लिखें।', 'Enter an answer or your own question.'],
+    alreadyTyped: ['మీ ఆలోచన అక్కడే ఉంది. మార్చాలంటే ఆ పెట్టెలో మార్చండి.', 'आपने अपना आइडिया लिखा है। बदलना हो तो उसी जगह लिखें।', 'Your idea is already there. Edit it in the box if you want to change it.'],
+    idleReady: ['మొదట ఒక పని ప్రయత్నించండి', 'पहले एक छोटा कदम आज़माएँ', 'Try one small next step'],
+    clarifyTitle: ['ముందు ఒక విషయం తెలుసుకుందాం', 'पहले एक बात साफ़ करें', 'One thing to clarify'],
+    evidenceTitle: ['ఇక్కడ ఆ విషయం నిర్ధారించలేం', 'यह बात यहाँ पक्की नहीं कर सकते', 'This needs evidence outside the demo'],
+    scopeTitle: ['ఈ సాధన ఇక్కడ ఆగుతుంది', 'इस सवाल पर अभ्यास यहीं रुकता है', 'This practice can’t help with that'],
+    unavailableTitle: ['సాధన తెరవలేకపోయాం', 'अभ्यास नहीं खुल पाया', 'This practice could not load'],
+    unavailableBody: ['ఫైళ్లన్నీ ఒకే ఫోల్డర్‌లో ఉన్నాయో చూసి మళ్లీ తెరవండి.', 'सारी फ़ाइलें एक ही फ़ोल्डर में रखकर पेज दोबारा खोलें।', 'Keep the demo files together in the extracted folder and reopen this page.'],
+    planningNote: ['ఇది ఆన్‌లైన్ సమాధానం కాదు. కొనేవాళ్లు ఉన్నారన్న నిర్ధారణ కూడా కాదు.', 'यह ऑनलाइन जवाब या ग्राहकों की माँग का प्रमाण नहीं है।', 'This is an offline practice step, not evidence of customer demand.'],
+    evidenceNote: ['ఈ పేజీలో తాజా రేట్లు, కార్యాలయాలు, నిబంధనలు లేదా అర్హతను చూసే సదుపాయం లేదు.', 'इस पेज पर ताज़ा दाम, दफ़्तर, नियम या पात्रता जाँचने की सुविधा नहीं है।', 'This page cannot check current prices, offices, rules or eligibility.'],
+    scopeNote: ['రోజువారీ, సురక్షితమైన వ్యాపార ప్రశ్నతో మళ్లీ ప్రయత్నించండి.', 'किसी साधारण और सुरक्षित कारोबारी सवाल से दोबारा कोशिश करें।', 'Try an ordinary, safe business question instead.'],
+    privacyNote: ['వ్యక్తిగత వివరాలున్న పెట్టెను ఖాళీ చేశాం. పేరు లేకుండా ఒక వర్గం లేదా ప్రాంతం చాలు.', 'निजी जानकारी वाला हिस्सा हटा दिया है। सिर्फ़ ग्राहक का प्रकार या इलाका लिखें।', 'The field with personal details was cleared. A general buyer group or area is enough.'],
+    clarifyFollowup: ['జవాబు రాయండి లేదా మీకున్న ప్రశ్న అడగండి', 'जवाब लिखें या अपना सवाल पूछें', 'Answer here or ask your own question'],
+    askMore: ['ఇంకేం తెలుసుకోవాలనుకుంటున్నారు?', 'और क्या जानना चाहते हैं?', 'What else would you like to ask?'],
+    skipped: ['ఆ వివరాన్ని ఇప్పటికి వదిలేశాం. తెలిసినట్టు ఊహించం.', 'अभी यह जानकारी छोड़ दी है। हम इसे मानकर नहीं चलेंगे।', 'We’ll leave that detail open rather than guess.'],
+    brainstorm: ['డబ్బు పెట్టకముందు, కొనేవాళ్లలో ఒక వర్గాన్ని ఎంచుకుని వాళ్లు ఇప్పుడు ఏది వాడుతున్నారో అడగండి.', 'पैसा लगाने से पहले, एक तरह के ग्राहक से पूछिए कि वे आज किस विकल्प का इस्तेमाल करते हैं।', 'Before spending, choose a buyer group and ask what they use today.'],
+    noInfo: ['ఈసారి మీ మాటలు చూపించడం లేదు.', 'इस बार आपका लिखा नहीं दिखाया जा रहा।', 'Your input is not shown for this turn.'],
+    quotePractice: ['ధర వివరాల సాధన తెరవండి', 'कोटेशन का अभ्यास खोलें', 'Open the quote practice'],
+    quoteNewTab: ['కొత్త ట్యాబ్‌లో తెరుస్తుంది. ఈ వివరాలేవీ అక్కడికి వెళ్లవు.', 'नया टैब खुलेगा। यहाँ का लिखा वहाँ नहीं जाएगा।', 'Opens in a new tab. None of your input is carried over.'],
+    useAsNewQuestion: ['కొత్త ప్రశ్నగా అడగండి', 'इसे नए सवाल की तरह पूछें', 'Use as a new question'],
+    needsFacts: ['కిందివి బయట నిర్ధారించాలి:', 'इन बातों की पुष्टि बाहर करनी होगी:', 'Still to verify outside this demo:'],
+    evidence_dated_matching_local_quotes: ['అదే ప్రాంతం, వస్తువు, కొలతకు తేదీ ఉన్న అసలు ధర వివరాలు', 'उसी इलाके, सामान और इकाई का तारीख़ वाला कोटेशन', 'A dated quote for the exact item, unit and area'],
+    evidence_current_policy_and_authority: ['తాజా నియమం, దానికి బాధ్యత ఉన్న అధికారిక సంస్థ', 'मौजूदा नियम और ज़िम्मेदार सरकारी विभाग', 'The current rule and the authority responsible for it'],
+    evidence_verified_office_or_service_area: ['అధికారికంగా నిర్ధారించిన కార్యాలయం లేదా పరిధి', 'पुष्ट दफ़्तर या उसके काम का क्षेत्र', 'A verified office or its service area'],
+    evidence_funding_terms_and_eligibility: ['రిణం లేదా సహాయం ఇచ్చే సంస్థ దగ్గర తాజా షరతులు, అర్హత', 'लोन या मदद देने वाले की मौजूदा शर्तें और पात्रता', 'Current terms and eligibility from the funding provider'],
+    evidence_qualified_professional_confirmation: ['అర్హత ఉన్న నిపుణుడి నిర్ధారణ', 'योग्य विशेषज्ञ की पुष्टि', 'Confirmation from a qualified professional'],
+    ask_business_idea_or_question: ['మీ ఆలోచన లేదా ప్రశ్న ఒక వాక్యంలో చెబుతారా?', 'अपना आइडिया या सवाल एक वाक्य में बताएँगे?', 'What idea or question would you like to start with?'],
+    ask_business_idea: ['ఇది ఏ వ్యాపారం గురించి?', 'यह किस कारोबार के बारे में है?', 'What business is this about?'],
+    ask_likely_buyer: ['మొదట ఎవరు కొనవచ్చని అనుకుంటున్నారు?', 'आपको लगता है, पहले कौन खरीद सकता है?', 'Who do you think might buy first?'],
+    ask_operating_locality: ['ఏ ఊరు లేదా మార్కెట్ గురించి అడుగుతున్నారు?', 'आप किस कस्बे या बाज़ार के बारे में पूछ रहे हैं?', 'Which town or market are you asking about?'],
+    ask_choose_first_question: ['ఏ ప్రశ్నను ముందుగా చూడాలి?', 'कौन-सा सवाल पहले लें?', 'Which question would you like to tackle first?'],
+    ask_desired_decision: ['ప్రస్తుతం ఏ నిర్ణయం తీసుకోవాలనుకుంటున్నారు?', 'अभी आप कौन-सा फ़ैसला लेना चाहते हैं?', 'What are you trying to decide right now?'],
+    ask_business_connection: ['ఈ ప్రశ్న మీ వ్యాపారానికి ఎలా సంబంధించినది?', 'यह सवाल आपके कारोबार से कैसे जुड़ा है?', 'How does this question relate to your business?'],
+    ask_replace_with_non_personal_context: ['వ్యక్తిగత వివరాలు లేకుండా మళ్లీ చెబుతారా?', 'निजी जानकारी हटाकर फिर से लिखेंगे?', 'Could you rephrase without personal details?'],
+    ask_brief_business_context: ['సాధారణ మాటల్లో చిన్న వాక్యం రాస్తారా?', 'सादे शब्दों में एक छोटा वाक्य लिखेंगे?', 'Could you use one short sentence in plain text?'],
+    step_try_one_customer_conversation: ['ఆ వర్గంలోని ఒకరిని వాళ్లు ఇప్పుడు ఏది కొనుగోలు చేస్తారో, ఎప్పుడు అవసరమవుతుందో అడగండి. ఇప్పుడే అమ్మాల్సిన పని లేదు.', 'उस समूह में किसी एक व्यक्ति से पूछें कि वे आज क्या खरीदते हैं और कब उसकी ज़रूरत होती है। अभी बेचने की ज़रूरत नहीं।', 'Ask one person in that buyer group what they buy today and when they need it. There’s no need to sell anything yet.'],
+    step_ask_about_current_choice_without_spending: ['ఖర్చు చేయకముందు, ఒక కొనుగోలుదారుని వాళ్లు ఇప్పుడు ఏది ఎంచుకుంటారో అడగండి. వాళ్లు చెప్పింది ఊహతో కలపొద్దు.', 'खर्च करने से पहले, एक ग्राहक से पूछिए कि वे अभी कौन-सा विकल्प चुनते हैं। उनके जवाब को अपने अनुमान से अलग रखें।', 'Before spending, ask a possible buyer what they choose today. Keep what they tell you separate from your assumptions.'],
+    step_list_cost_units_before_a_price_test: ['ఒక్క అమ్మకానికి ఏవి కావాలో, ఎంత పరిమాణం కావాలో రాయండి. అసలు ధరలు దొరికాకే అమ్మే ధరను పరీక్షించండి.', 'एक बिक्री में क्या और कितनी मात्रा चाहिए, लिखें। बेचने का दाम आज़माने से पहले असली दाम पता करें।', 'List what goes into one sale and in what units. Get actual costs before testing a selling price.'],
+    step_list_setup_and_recurring_inputs_without_prices: ['మొదట ఒక్కసారి కొనాల్సినవి, ప్రతి సారి అవసరమయ్యేవి రెండు జాబితాలుగా రాయండి. తెలియని ధరల్ని ఖాళీగా ఉంచండి.', 'एक बार खरीदने वाली चीज़ें और हर बार लगने वाली चीज़ें अलग लिखें। जो दाम नहीं पता, उन्हें खाली रखें।', 'List one-time setup separately from what each sale uses. Leave unknown prices blank.'],
+    step_write_one_order_from_request_to_delivery: ['ఒక్క నమూనా ఆర్డర్ తీసుకోండి. అడిగినప్పటి నుంచి అందించే వరకు ప్రతి పని రాసి, ఆలస్యం ఎక్కడ రావచ్చో చూడండి.', 'एक नमूना ऑर्डर लें। माँग आने से सामान देने तक के कदम लिखें और देखें कि देर कहाँ हो सकती है।', 'Trace one imaginary order from request to handover. Mark where the handover might get delayed.'],
+  };
+  const examples = [
+    ['చిన్న కేఫ్', 'छोटा कैफ़े', 'A small café'],
+    ['టీ బండి', 'चाय की दुकान', 'A tea stall'],
+    ['కూరగాయలు అమ్మడం', 'सब्ज़ियाँ बेचना', 'Selling vegetables'],
+    ['రైతుల దగ్గర నుంచి నేరుగా తీసుకుని అమ్మడం', 'किसानों से सीधे लेकर बेचना', 'Buying directly from farmers and selling'],
+    ['ఇళ్లకు వెళ్లి కుట్టు పని', 'घर जाकर सिलाई का काम', 'A mobile tailoring service'],
+  ];
+  const ids = id => document.getElementById(id);
+  const form = ids('intake-form'), followForm = ids('followup-form'), business = ids('business');
+  const response = ids('response'), followup = ids('followup');
+  const fields = { idea: business, locality: ids('locality'), buyer: ids('buyer'), question: ids('initial-question') };
+  const safeOnReset = [...Object.values(fields), followup];
+  const meta = { last: null, lastInput: null, skipped: false, lang: 'te' };
+  const T = k => copy[k]?.[locales.indexOf(meta.lang)] ?? '';
+  const fill = (el, text) => { el.textContent = text; el.hidden = !text; };
+  const present = v => typeof v === 'string' && Boolean(v.trim());
+  const isCode = v => typeof v === 'string' && /^[a-z_]+$/.test(v);
+  const supportedStatus = new Set(['ready', 'clarify', 'evidence_needed', 'not_supported']);
+  const personalTypes = new Set(['privacy', 'input_format']);
+  const announce = text => { ids('announcement').textContent = text; };
+  const clickActions = [...response.querySelectorAll('button[type="submit"]')];
+
+  function localize() {
+    document.documentElement.lang = meta.lang;
+    document.title = 'SahayakAI | ' + T('kicker');
+    document.querySelectorAll('[data-copy]').forEach(el => { el.textContent = T(el.dataset.copy); });
+    business.placeholder = T('businessPlaceholder');
+    fields.locality.placeholder = T('localityPlaceholder');
+    fields.buyer.placeholder = T('buyerPlaceholder');
+    const box = ids('example-list');
+    box.replaceChildren(...examples.map(example => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.example = 'true';
+      button.textContent = example[locales.indexOf(meta.lang)];
+      button.addEventListener('click', () => {
+        if (present(business.value)) announce(T('alreadyTyped'));
+        else { business.value = button.textContent; invalidate(); }
+        business.focus();
+      });
+      return button;
+    }));
+  }
+  function error(target, input, name = '') {
+    fill(target, name ? T(name) : '');
+    if (name) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+  function invalidate() {
+    meta.last = null;
+    meta.lastInput = null;
+    meta.skipped = false;
+    response.hidden = true;
+    response.dataset.state = 'idle';
+    response.removeAttribute('data-intent');
+    for (const id of ['business-readback', 'question-readback', 'clarification-question', 'response-explanation', 'next-action-text']) fill(ids(id), '');
+    ids('response-notes').replaceChildren();
+    ids('quote-handoff').replaceChildren();
+    ids('quote-handoff').hidden = true;
+    followup.value = '';
+    error(ids('form-error'), business);
+    error(ids('followup-error'), followup);
+  }
+  function restorePrimaryFocus() { business.focus(); }
+  function reset(focus = false) {
+    for (const el of safeOnReset) el.value = '';
+    ids('optional-details').open = false;
+    ids('examples').open = false;
+    invalidate();
+    announce('');
+    if (focus) restorePrimaryFocus();
+  }
+  function read() {
+    return Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]));
+  }
+  function checked(input) {
+    try {
+      const result = globalThis.OpenBusinessIntake?.intake(input);
+      if (!result || !supportedStatus.has(result.status) || result.offline !== true
+          || result.routingMode !== 'deterministic_clues' || !result.facts
+          || !Array.isArray(result.unknowns)) return null;
+      return result;
+    } catch { return null; }
+  }
+  function submit(input, focus = true) {
+    const last = checked(input);
+    meta.last = last;
+    meta.lastInput = Object.fromEntries(Object.keys(fields).map(key => [
+      key, last && typeof last.facts[key] === 'string' ? last.facts[key] : '',
+    ]));
+    meta.skipped = false;
+    if (last && personalTypes.has(last.intent)) {
+      for (const [key, el] of Object.entries(fields)) if (present(input[key]) && !meta.lastInput[key]) el.value = '';
+      // A direct question can originate in the main idea box.
+      if (present(input.question) && !meta.lastInput.question && business.value === input.question) business.value = '';
+    }
+    followup.value = '';
+    error(ids('followup-error'), followup);
+    render(focus);
+  }
+  function render(focus) {
+    const result = meta.last, state = result?.status ?? 'unavailable';
+    response.hidden = false;
+    response.dataset.state = state;
+    if (isCode(result?.intent)) response.dataset.intent = result.intent;
+    else response.removeAttribute('data-intent');
+
+    const show = state !== 'not_supported' && state !== 'unavailable';
+    const exactIdea = show && present(meta.lastInput?.idea) ? meta.lastInput.idea : '';
+    const exactQuestion = show && present(meta.lastInput?.question) ? meta.lastInput.question : '';
+    fill(ids('business-readback'), exactIdea || T('noInfo'));
+    fill(ids('question-readback'), exactQuestion);
+    ids('your-question-label').hidden = !exactQuestion;
+
+    const headingKey = state === 'ready' ? 'idleReady'
+      : state === 'clarify' ? 'clarifyTitle'
+      : state === 'evidence_needed' ? 'evidenceTitle'
+      : state === 'not_supported' ? 'scopeTitle' : 'unavailableTitle';
+    ids('response-title').textContent = T(headingKey);
+    const clarifyCode = meta.skipped ? null : result?.clarification;
+    const clarify = isCode(clarifyCode) ? T('ask_' + clarifyCode) : '';
+    fill(ids('clarification-question'), clarify);
+    const explanation = meta.skipped ? T('skipped')
+      : state === 'evidence_needed' ? T('evidenceNote')
+      : state === 'not_supported' ? T('scopeNote')
+      : state === 'unavailable' ? T('unavailableBody')
+      : result?.intent === 'privacy' ? T('privacyNote')
+      : state === 'ready' ? T('planningNote') : '';
+    fill(ids('response-explanation'), explanation);
+
+    const next = state === 'ready' && isCode(result?.nextStep)
+      ? T('step_' + result.nextStep)
+      : meta.skipped && state === 'clarify' ? T('brainstorm') : '';
+    fill(ids('next-action-text'), next);
+    ids('next-action').hidden = !next;
+    const notes = ids('response-notes');
+    notes.replaceChildren();
+    const notesLabel = state === 'evidence_needed' ? result.unknowns.filter(isCode)
+      .map(code => T('evidence_' + code)).filter(Boolean) : [];
+    if (notesLabel.length) {
+      for (const text of notesLabel) {
+        const note = document.createElement('li');
+        note.textContent = text;
+        notes.append(note);
+      }
+      notes.setAttribute('aria-label', T('needsFacts'));
+    } else notes.removeAttribute('aria-label');
+    notes.hidden = !notesLabel.length;
+    const quoteHandoff = ids('quote-handoff');
+    quoteHandoff.replaceChildren();
+    quoteHandoff.hidden = state !== 'ready' || result?.intent !== 'cost_plan';
+    if (!quoteHandoff.hidden) {
+      const link = document.createElement('a');
+      link.id = 'quote-practice';
+      link.href = '../local-quote-preview/index.html';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = T('quotePractice');
+      const hint = document.createElement('p');
+      hint.className = 'subtext';
+      hint.textContent = T('quoteNewTab');
+      quoteHandoff.append(link, hint);
+    }
+
+    followForm.hidden = state === 'unavailable';
+    ids('followup-label').textContent = T(clarify ? 'clarifyFollowup' : 'askMore');
+    const answerHere = Boolean(clarify) && !personalTypes.has(result?.intent);
+    ids('answer-clarification').hidden = !answerHere;
+    const retainsQuestion = ['likely_buyer', 'operating_locality', 'business_idea', 'business_idea_or_question'].includes(clarifyCode);
+    ids('answer-clarification').textContent = T(retainsQuestion ? 'useAnswer' : 'useAsNewQuestion');
+    ids('skip-clarification').hidden = !Boolean(clarify) || personalTypes.has(result?.intent);
+    ids('ask-followup').classList.toggle('primary', !answerHere);
+    for (const el of clickActions) el.disabled = false;
+    if (focus) ids('response-title').focus();
+  }
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const input = read();
+    if (!present(input.idea) && !present(input.question)) {
+      error(ids('form-error'), business, 'typeIdea');
+      restorePrimaryFocus();
+      return;
+    }
+    if (!present(input.question) && /[?？]\s*$/u.test(input.idea)) {
+      input.question = input.idea;
+      input.idea = '';
+    }
+    error(ids('form-error'), business);
+    submit(input);
+  });
+  followForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const text = followup.value;
+    if (!present(text)) {
+      error(ids('followup-error'), followup, 'typeFollowup');
+      followup.focus();
+      return;
+    }
+    const input = { ...(meta.lastInput ?? read()) };
+    const answer = event.submitter?.value === 'answer';
+    if (answer && !meta.skipped) {
+      const expected = meta.last?.clarification;
+      if (expected === 'likely_buyer') input.buyer = text;
+      else if (expected === 'operating_locality') input.locality = text;
+      else if (expected === 'business_idea' || expected === 'business_idea_or_question') input.idea = text;
+      else input.question = text;
+    } else input.question = text;
+    submit(input);
+  });
+  ids('skip-clarification').addEventListener('click', () => {
+    meta.skipped = true;
+    followup.value = '';
+    error(ids('followup-error'), followup);
+    render(true);
+  });
+  ids('language').addEventListener('change', event => {
+    const visible = !response.hidden;
+    meta.lang = locales.includes(event.target.value) ? event.target.value : 'te';
+    localize();
+    error(ids('form-error'), business);
+    error(ids('followup-error'), followup);
+    if (visible) render(false);
+  });
+  ids('reset').addEventListener('click', () => reset(true));
+  for (const el of Object.values(fields)) el.addEventListener('input', invalidate);
+  followup.addEventListener('input', () => error(ids('followup-error'), followup));
+  window.addEventListener('pageshow', event => { if (event.persisted) reset(false); });
+  form.noValidate = true;
+  ids('language').value = meta.lang;
+  reset(false);
+  localize();
+})();
