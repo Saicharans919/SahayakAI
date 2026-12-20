@@ -17,7 +17,7 @@ const site = fs.realpathSync(process.argv[2] || path.join(root, 'frontend', 'ope
 assert(subpath(root, site), 'serve only from inside this repository');
 const entry = fs.realpathSync(path.join(site, 'index.html'));
 assert(subpath(site, entry), 'entry escaped the selected candidate');
-const allowFiles = new Set(['index.html', 'intake.js', 'operations.js', 'operations-view.js', 'next-step.js', 'evidence-checklist.js', 'evidence-view.js', 'evidence-record.js', 'evidence-record-view.js', 'first-order-close.js', 'first-order-close-view.js', 'app.js', 'style.css']);
+const allowFiles = new Set(['index.html', 'vernacular-clues.js', 'intake.js', 'operations.js', 'operations-view.js', 'next-step.js', 'evidence-checklist.js', 'evidence-view.js', 'evidence-record.js', 'evidence-record-view.js', 'first-order-close.js', 'first-order-close-view.js', 'app.js', 'style.css']);
 for (const name of allowFiles) {
   const candidate = path.join(site, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked candidate asset: ' + name);
@@ -35,7 +35,7 @@ for (const name of quoteFiles) {
 const firstCustomer = fs.realpathSync(path.join(path.dirname(site), 'first-customer-practice'));
 assert.equal(firstCustomer, path.join(path.dirname(site), 'first-customer-practice'), 'first-customer sibling path escaped');
 assert(subpath(root, firstCustomer), 'first-customer fixture escaped checkout');
-const firstCustomerFiles = new Set(['index.html', 'test-plan.js', 'view.js', 'app.js', 'style.css']);
+const firstCustomerFiles = new Set(['index.html', 'test-plan.js', 'view.js', 'local-handover-numbers.js', 'app.js', 'style.css']);
 for (const name of firstCustomerFiles) {
   const candidate = path.join(firstCustomer, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked first-customer asset: ' + name);

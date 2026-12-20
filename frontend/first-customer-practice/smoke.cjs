@@ -17,11 +17,16 @@ const site = fs.realpathSync(process.argv[2] || path.join(root, 'frontend', 'fir
 assert(subpath(root, site), 'serve only from inside this repository');
 const entry = fs.realpathSync(path.join(site, 'index.html'));
 assert(subpath(site, entry), 'entry escaped the selected candidate');
-const allowFiles = new Set(['index.html', 'test-plan.js', 'view.js', 'app.js', 'style.css']);
+const allowFiles = new Set(['index.html', 'test-plan.js', 'view.js', 'local-handover-numbers.js', 'app.js', 'style.css']);
 for (const name of allowFiles) {
   const candidate = path.join(site, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked candidate asset: ' + name);
 }
+
+const allowedNumericPath = path.join(path.dirname(site), 'locale-readiness', 'local-numbers.js');
+const numericAsset = fs.realpathSync(allowedNumericPath);
+assert.equal(numericAsset, allowedNumericPath, 'numeric helper asset escaped candidate siblings');
+assert(subpath(root, numericAsset), 'numeric helper escaped the checkout');
 
 function directory(parent, name) {
   const child = path.join(parent, name);
@@ -54,7 +59,7 @@ async function openFixture(browser, viewport) {
     if (/^(?:https?|wss?):/i.test(url)) requests.push('external request attempted');
     if (url.startsWith('file:')) {
       const p = fileURLToPath(url);
-      if (path.dirname(p) !== site || !allowFiles.has(path.basename(p))) requests.push('unexpected file asset');
+      if (p !== numericAsset && (path.dirname(p) !== site || !allowFiles.has(path.basename(p)))) requests.push('unexpected file asset');
     }
   });
   await context.addInitScript(() => {
