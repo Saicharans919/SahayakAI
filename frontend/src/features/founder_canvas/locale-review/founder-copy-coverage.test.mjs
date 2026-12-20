@@ -23,23 +23,29 @@ test("current pin reports 196 exact React bindings for each of the registered tw
   }
 });
 
-test("only Telugu, Hindi and English have current internal active copy; complete Malayalam stays inactive", () => {
+test("only Telugu, Hindi and English have internal active copy; complete Tamil and Malayalam stay inactive", () => {
   assert.deepEqual(report.rows.filter(row => row.copyClass === "internal_active_text").map(row => row.locale), ["en", "hi", "te"]);
-  for (const locale of ["en", "hi", "te", "ml"]) {
+  for (const locale of ["en", "hi", "te", "ml", "ta"]) {
     assert.equal(rows[locale].present, 196);
     assert.equal(rows[locale].missing, 0);
     assert.equal(rows[locale].recheck, 0);
   }
   assert.equal(rows.ml.copyClass, "unreviewed_inactive_draft");
+  assert.equal(rows.ta.copyClass, "unreviewed_inactive_draft");
   assert.equal(rows.ml.draftSources[0].sourceRevision, "b5e3a8561b18b7064aa1bf115f09ca594ff4d826");
 });
 
-test("historical current-app drafts keep exact Tamil and Kannada gaps with no fabricated older coverage", () => {
-  assert.deepEqual([rows.ta.present, rows.ta.missing, rows.ta.recheck], [167, 29, 0]);
-  assert.equal(rows.ta.bySurface.operatingPlan.present, 0);
-  assert.ok(rows.ta.bySurface.operatingPlan.missing.includes("self_reviewed"));
-  assert.equal(rows.ta.draftSources.length, 3);
-  assert.deepEqual(rows.ta.draftSources.map(source => source.sourceRevision.slice(0, 7)), ["998de7b", "666e01b", "1371c7f"]);
+test("verified Tamil Operating Plan closes its 29-key gap; Kannada retains its exact older gaps", () => {
+  assert.deepEqual([rows.ta.present, rows.ta.missing, rows.ta.recheck], [196, 0, 0]);
+  assert.deepEqual(rows.ta.bySurface.operatingPlan, { expected: 29, present: 29, missing: [], recheck: [] });
+  assert.equal(rows.ta.draftSources.length, 4);
+  assert.deepEqual(rows.ta.draftSources.map(source => source.sourceRevision.slice(0, 7)),
+    ["998de7b", "666e01b", "1371c7f", "709e9b8"]);
+  const addition = rows.ta.draftSources[3];
+  assert.match(addition.draft, /ta-operating-plan\.mjs$/u);
+  assert.match(addition.test, /ta-operating-plan\.test\.mjs$/u);
+  assert.deepEqual(Object.keys(addition.pairSha256), ["draft", "test"]);
+  for (const hash of Object.values(addition.pairSha256)) assert.match(hash, /^[0-9a-f]{64}$/u);
 
   assert.deepEqual([rows.kn.present, rows.kn.missing, rows.kn.recheck], [142, 54, 0]);
   assert.deepEqual(rows.kn.bySurface.canvas.missing, ["costRowFor"]);

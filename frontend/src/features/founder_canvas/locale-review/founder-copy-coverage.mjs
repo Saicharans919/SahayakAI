@@ -1,6 +1,7 @@
 // Read-only inventory for one React source pin. Not an i18n runtime or release check.
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -30,10 +31,19 @@ const drafts = [
   ["ta", "ta-written-quote", "tamilFounderCanvasWrittenQuoteDraft", "666e01ba14f9a32f64b8a259d834554fa99ed2f5", null],
   ["ta", "ta-plan-question", "tamilFounderCanvasPlanQuestionDraft", "1371c7f5391ea8f46a6af72b9c7b02890b94f82e",
     { canvas: "canvasDelta", firstCustomer: "customerDelta", planReview: "planReview", question: "question" }],
+  ["ta", "ta-operating-plan", "tamilFounderCanvasOperatingDraft", sourcePin, { operatingPlan: "operatingPlan" }],
   ["kn", "kn", "kannadaFounderCanvasDraft", "207cadf90240e1bd1c006c6e0848fd027776b182", throughPlan],
   ["ml", "ml", "malayalamFounderCanvasDraft", "b5e3a8561b18b7064aa1bf115f09ca594ff4d826",
     { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
 ];
+// This one verified additive review pair is newer than the React baseline.
+// Pin only its exact LF-normalized source/test bytes, not the live checkout.
+const verifiedAdditions = Object.freeze({
+  "ta-operating-plan": Object.freeze({
+    draft: "382b78bee851a6d6d398f0fba8a383c37aa88bf3eab9af393e8107e5418cdd15",
+    test: "b965dfc618f3a88417c05121b1132e0c61fdf7c3c2a13ac5e37ba61e8fb6f0f0",
+  }),
+});
 const keys = value => Object.keys(value).sort();
 const sameKeys = (a, b) => JSON.stringify(keys(a)) === JSON.stringify([...b].sort());
 function requireMatch(condition, detail) {
@@ -52,7 +62,9 @@ function makeReader() {
     ...drafts.flatMap(([, stem]) => [base + "locale-review/" + stem + ".mjs", base + "locale-review/" + stem + ".test.mjs"]),
   ])]]);
   for (const [, , , pin, mapping] of drafts) {
-    allowed.set(pin, new Set(Object.keys(mapping ?? { writtenQuote: "copy" }).map(surface => surfaces[surface][0])));
+    const paths = allowed.get(pin) ?? new Set();
+    for (const surface of Object.keys(mapping ?? { writtenQuote: "copy" })) paths.add(surfaces[surface][0]);
+    allowed.set(pin, paths);
   }
   const memo = new Map();
   const env = {
@@ -67,6 +79,21 @@ function makeReader() {
       ["--no-pager", "--git-dir=" + git, "cat-file", "blob", reference], { cwd: repo, env, encoding: "utf8", maxBuffer: 350_000 }));
     return memo.get(reference);
   };
+}
+
+
+function readDraftBlob(read, stem, kind) {
+  requireMatch(drafts.some(([, name]) => name === stem) && (kind === "draft" || kind === "test"),
+    "unknown draft pair");
+  const file = base + "locale-review/" + stem + (kind === "draft" ? ".mjs" : ".test.mjs");
+  const expected = Object.hasOwn(verifiedAdditions, stem) ? verifiedAdditions[stem][kind] : undefined;
+  if (expected === undefined) return read(sourcePin, file);
+  const location = path.join(repo, file);
+  requireMatch(realpathSync(location) === location && statSync(location).isFile() && statSync(location).size <= 100_000,
+    "expected named verified addition in this project");
+  const text = readFileSync(location, "utf8").replace(/\r\n/g, "\n");
+  requireMatch(createHash("sha256").update(text, "utf8").digest("hex") === expected, file + " bytes changed");
+  return text;
 }
 
 // Read literal objects only; never import/evaluate a translation, JSX, model,
@@ -187,11 +214,11 @@ export function buildFounderCopyCoverage() {
   for (const [locale, stem, binding, pin, mapping] of drafts) {
     const file = base + "locale-review/" + stem + ".mjs";
     const test = base + "locale-review/" + stem + ".test.mjs";
-    const manifest = parse(read(sourcePin, file), file);
+    const manifest = parse(readDraftBlob(read, stem, "draft"), file);
     const entry = manifest.binding(binding);
     const stat = key => manifest.literal(manifest.property(entry, key));
     requireMatch(stat("locale") === locale && stat("sourceRevision") === pin &&
-      stat("status") === "unreviewed_copy_draft" && read(sourcePin, test).includes("./" + stem + ".mjs"),
+      stat("status") === "unreviewed_copy_draft" && readDraftBlob(read, stem, "test").includes("./" + stem + ".mjs"),
     file + " metadata and pinned test pair");
     const maps = mapping ? stat("copies") : { copy: stat("copy") };
     const desired = mapping ?? { writtenQuote: "copy" };
@@ -206,7 +233,9 @@ export function buildFounderCopyCoverage() {
         contributed.set(item, { text, before: Object.fromEntries(active.map(lang => [lang, before[lang][key]])) });
       }
     }
-    provenance.set(locale, [...(provenance.get(locale) ?? []), { sourceRevision: pin, draft: file, test }]);
+    const pair = { sourceRevision: pin, draft: file, test };
+    if (Object.hasOwn(verifiedAdditions, stem)) pair.pairSha256 = verifiedAdditions[stem];
+    provenance.set(locale, [...(provenance.get(locale) ?? []), pair]);
   }
 
   const rows = codes.map(locale => {
