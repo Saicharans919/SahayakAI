@@ -88,6 +88,11 @@ blockquote + .meta { margin-block-start: .65rem; }
 .estimate-handoff { margin-block-start: .45rem; }
 .evidence-handoff, .evidence-mount { margin-block: .75rem; min-inline-size: 0; }
 .evidence-handoff p { margin-block: .28rem 0; }
+.clarification-practice { margin-block: .6rem .8rem; min-inline-size: 0; }
+.clarification-practice .actions { gap: .42rem; margin-block: .38rem; }
+.clarification-practice [aria-pressed="true"] { background: var(--lime); color: var(--ink); border-color: var(--green); }
+.clarification-practice .quote-handoff { margin-block: .4rem .55rem; }
+#open-clarification-buyer-practice { color: var(--green); display: inline-flex; align-items: center; min-block-size: 48px; font-weight: 760; }
 .evidence-mount [data-evidence-focus]:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .evidence-mount [data-evidence-check] { overflow-wrap: anywhere; }
 .written-quote-review { margin-block: .65rem .9rem; min-inline-size: 0; overflow-wrap: anywhere; }

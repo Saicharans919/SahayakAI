@@ -67,6 +67,12 @@
     quotePractice: ['ధర వివరాల సాధన తెరవండి', 'कोटेशन का अभ्यास खोलें', 'Open the quote practice'],
     quoteNewTab: ['ఇదే భాషలో కొత్త ట్యాబ్ తెరుచుకుంటుంది. మీరు రాసినవి అక్కడికి వెళ్లవు.', 'नया टैब इसी भाषा में खुलेगा। आपका लिखा कुछ भी वहाँ नहीं जाएगा।', 'Opens in a new tab in this language. None of your entries carry over.'],
     useAsNewQuestion: ['కొత్త ప్రశ్నగా అడగండి', 'इसे नए सवाल की तरह पूछें', 'Use as a new question'],
+    clarificationPracticeHint: ['కావాలంటే ఒక సాధన ఎంచుకోండి. లేదా మీ మాటల్లో చెప్పండి.', 'चाहें तो एक अभ्यास चुनें। या अपनी बात अपने शब्दों में बताएँ।', 'Choose a practice if it helps, or tell me in your own words.'],
+    clarificationBuyer: ['మొదటి కొనుగోలుదారు', 'पहला ग्राहक', 'Find a first buyer'],
+    clarificationRate: ['స్థానిక ధర గురించి ఏం చూడాలి?', 'इलाके के दाम के लिए क्या देखें?', 'What to check for a local price'],
+    clarificationBuyerChosen: ['మీరు ఎంచుకున్న సాధన: మొదటి కొనుగోలుదారు.', 'आपका चुना अभ्यास: पहला ग्राहक।', 'Your choice: first-buyer practice.'],
+    clarificationRateChosen: ['మీరు స్థానిక ధర గురించి ఏం చూడాలో ఎంచుకున్నారు. ధర ఏదీ నిర్ధారించలేదు.', 'आपने चुना कि इलाके के दाम के लिए क्या देखना है। किसी दाम की पुष्टि नहीं हुई।', 'Your choice: what to check for a local price. No price was verified.'],
+    clarificationBuyerOpen: ['కొనుగోలుదారు సాధన తెరవండి', 'ग्राहक का अभ्यास खोलें', 'Open first-buyer practice'],
     evidenceOpen: ['ఏది చూసుకోవాలో చూడండి', 'देखें क्या जाँचना है', 'See what to verify'],
     evidenceHint: ['ఒక విషయం ఎంచుకోండి. ఏ ఆధారం చూడాలో చెప్పగలం; ఈ పేజీ దాన్ని నిర్ధారించదు.', 'एक विषय चुनें। किस तरह का स्रोत देखना है, बता सकते हैं; यहाँ उसकी पुष्टि नहीं होगी।', 'Choose one topic to see what to check. This practice does not verify it.'],
     evidenceCleared: ['సూచన తీసేశాం. ఏదీ నిర్ధారించలేదు.', 'सुझाव साफ़ हुआ। किसी बात की पुष्टि नहीं हुई।', 'Checklist cleared. Nothing was verified.'],
@@ -126,7 +132,8 @@
   const firstOrderDismiss = firstOrderOffer.querySelector('#close-first-order-close');
   const firstOrder = {view:null,language:null,pendingEdit:false,failed:false};
   const evidenceMount = ids('evidence-mount');
-  const evidence = {view:null,answer:null,language:null,failedAnswer:null,rateReference:false};
+  const evidence = {view:null,answer:null,language:null,failedAnswer:null,rateReference:false,mode:null};
+  const clarificationChoice = {receipt:null,kind:null};
   const writtenQuoteMount = ids('written-quote-review-mount');
   const writtenQuote = {view:null,language:null,failed:false};
   const operations = {view:null, context:null, lang:null};
@@ -338,6 +345,7 @@
     evidence.view=null;
     evidence.answer=null;
     evidence.language=null;
+    evidence.mode=null;
     if (!preserveFailure) evidence.failedAnswer=null;
     evidenceMount.replaceChildren();
     evidenceMount.hidden=true;
@@ -346,6 +354,7 @@
   }
   function invalidate({preserveOperations=false,preserveDecision=false}={}) {
     retireTypedClear();
+    revokeClarificationChoice();
     closeEvidence();
     closeFirstOrder();
     firstOrderOffer.hidden=true;
@@ -428,6 +437,7 @@
     return {places,issue};
   }
   function submit(input, focus = true, questionFromFollowup = false) {
+    revokeClarificationChoice();
     initialComposerEdited=false;
     closeEvidence();
     closeFirstOrder();
@@ -460,7 +470,69 @@
     }
     followup.value = '';
     error(ids('followup-error'), followup);
+    if (isUnroutedClarification(last)) {
+      const submittedForm=read();
+      if (!Object.values(submittedForm).some(scopeDenied)) {
+        clarificationChoice.receipt=Object.freeze({answer:last,input:meta.lastInput,form:Object.freeze(submittedForm)});
+      }
+    }
     render(focus);
+  }
+  function isUnroutedClarification(result) {
+    return result?.status==='clarify' && result.intent==='open_question'
+      && result.clarification==='desired_decision' && result.nextStep==='clarify_the_decision_without_guessing'
+      && result.offline===true && result.routingMode==='deterministic_clues'
+      && result.factSource==='user_provided_unverified'
+      && Array.isArray(result.assumptions) && result.assumptions.length===0
+      && Array.isArray(result.matchedIntents) && result.matchedIntents.length===0
+      && Array.isArray(result.unknowns) && result.unknowns.length===1 && result.unknowns[0]==='desired_decision';
+  }
+  function clarificationScope(result) {
+    const receipt=clarificationChoice.receipt;
+    if (!receipt || receipt.answer!==result || meta.last!==result || meta.lastInput!==receipt.input ||
+        meta.skipped || response.hidden || composerGuarded() || present(followup.value) ||
+        !isUnroutedClarification(result)) return null;
+    const f=result.facts;
+    if (!present(f?.idea) || !present(f?.question) || Object.values(receipt.input).some(scopeDenied)) return null;
+    const live=read();
+    if (Object.keys(live).some(key=>live[key]!==receipt.form[key])) return null;
+    const rechecked=checked(receipt.input);
+    // The existing question-only guard recognizes genuinely unrelated turns
+    // that otherwise look open-ended next to a business idea.
+    const alone=checked({question:f.question});
+    if (!isUnroutedClarification(rechecked) || !isUnroutedClarification(alone) ||
+        Object.keys(fields).some(key=>rechecked.facts[key]!==f[key])) return null;
+    const scope=safeEvidenceScope(result);
+    if (!scope) return null;
+    return {...scope,context:{idea:f.idea,question:f.question,locality:f.locality,buyer:f.buyer}};
+  }
+  function revokeClarificationChoice() {
+    clarificationChoice.receipt=null;
+    clarificationChoice.kind=null;
+    if (evidence.mode==='selected-rate') closeEvidence();
+    const box=ids('clarification-practice');
+    box.hidden=true;
+    for (const role of ['buyer','rate']) ids('choose-clarification-'+role).setAttribute('aria-pressed','false');
+    fill(ids('clarification-choice-status'),'');
+    const handoff=ids('clarification-buyer-handoff');
+    handoff.replaceChildren();
+    handoff.hidden=true;
+  }
+  function renderClarificationChoice(result) {
+    const offered=Boolean(clarificationScope(result));
+    if (!offered) {
+      ids('clarification-practice').hidden=true;
+      return;
+    }
+    const choice=clarificationChoice.kind;
+    ids('clarification-practice').hidden=false;
+    ids('choose-clarification-rate').hidden=typeof globalThis.OpenBusinessEvidenceChecklist?.create!=='function'
+      || typeof globalThis.OpenBusinessEvidenceView?.mount!=='function';
+    for (const role of ['buyer','rate']) ids('choose-clarification-'+role).setAttribute('aria-pressed',choice===role?'true':'false');
+    fill(ids('clarification-choice-status'),choice===null?'':T(choice==='buyer'?'clarificationBuyerChosen':'clarificationRateChosen'));
+    companion('clarification-buyer-handoff','open-clarification-buyer-practice','../first-customer-practice/index.html',
+      'clarificationBuyerOpen',choice==='buyer','quoteNewTab',
+      ()=>clarificationChoice.kind==='buyer' && Boolean(clarificationScope(result)));
   }
   function evidenceContext(result) {
     if (result?.status!=='evidence_needed' || result.offline!==true
@@ -469,6 +541,9 @@
         || !Array.isArray(result.matchedIntents)
         || !result.matchedIntents.some(k=>supportedEvidence.has(k))
         || !result.matchedIntents.every(k=>supportedEvidence.has(k)||safePlanning.has(k))) return null;
+    return safeEvidenceScope(result);
+  }
+  function safeEvidenceScope(result) {
     const ops=globalThis.OpenBusinessOperations;
     if (typeof ops?.plan!=='function') return null;
     const f=result.facts || {};
@@ -513,8 +588,9 @@
   function renderEvidenceOffer(result) {
     if (evidence.view && evidence.answer!==result) closeEvidence();
     const canOpen=canOfferEvidence(result);
-    if (!canOpen && evidence.view) closeEvidence({preserveFailure:true});
-    if (canOpen && evidence.view && evidence.language!==meta.lang) {
+    const selected=evidence.mode==='selected-rate' && clarificationChoice.kind==='rate' && Boolean(clarificationScope(result));
+    if (!canOpen && !selected && evidence.view) closeEvidence({preserveFailure:true});
+    if ((canOpen||selected) && evidence.view && evidence.language!==meta.lang) {
       try {
         evidence.view.setLanguage(meta.lang);
         evidence.language=meta.lang;
@@ -652,7 +728,7 @@
     ids('open-operations').setAttribute('aria-expanded',operations.view?'true':'false');
     renderFirstOrderOffer();
   }
-  function companion(id, anchorId, path, label, show, hintKey='quoteNewTab') {
+  function companion(id, anchorId, path, label, show, hintKey='quoteNewTab', guard=null) {
     const host=ids(id);
     host.replaceChildren();
     host.hidden=!show;
@@ -663,6 +739,9 @@
     link.href=path+'#ui='+uiLocale;
     link.target='_blank';
     link.rel='noopener noreferrer';
+    if (guard) for (const name of ['click','auxclick']) link.addEventListener(name,event=>{
+      if (!host.contains(link) || !guard()) event.preventDefault();
+    });
     link.textContent=T(label);
     const hint=document.createElement('p');
     hint.className='subtext';
@@ -717,6 +796,7 @@
     } else notes.removeAttribute('aria-label');
     notes.hidden = !notesLabel.length;
     renderEvidenceOffer(result);
+    renderClarificationChoice(result);
     const acceptedPractice = contextForOperations(result);
     const hasDecisionCue = renderDecisionCue(result, acceptedPractice);
     ids('next-action').hidden = !next && !hasDecisionCue;
@@ -791,6 +871,7 @@
     submit(input, true, field === 'question');
   });
   ids('skip-clarification').addEventListener('click', () => {
+    revokeClarificationChoice();
     meta.skipped = true;
     followup.value = '';
     error(ids('followup-error'), followup);
@@ -827,22 +908,45 @@
     const answer=meta.last;
     if (composerGuarded() || evidence.view || response.hidden || ids('evidence-handoff').hidden || !canOfferEvidence(answer)) return;
     const scope=evidenceContext(answer);
-    if (!scope) return;
+    if (scope) mountEvidence(answer,scope,false);
+  });
+  ids('choose-clarification-buyer').addEventListener('click',()=>{
+    const answer=meta.last;
+    if (!clarificationScope(answer) || ids('clarification-practice').hidden) return;
+    if (evidence.mode==='selected-rate') closeEvidence();
+    clarificationChoice.kind='buyer';
+    renderClarificationChoice(answer);
+    ids('open-clarification-buyer-practice')?.focus();
+  });
+  ids('choose-clarification-rate').addEventListener('click',()=>{
+    const answer=meta.last, scope=clarificationScope(answer);
+    if (!scope || ids('clarification-practice').hidden || ids('choose-clarification-rate').hidden) return;
+    if (evidence.mode==='selected-rate' && evidence.view) {
+      evidenceMount.querySelector('h2')?.focus();
+      return;
+    }
+    clarificationChoice.kind='rate';
+    renderClarificationChoice(answer);
+    mountEvidence(answer,scope,true);
+  });
+  function mountEvidence(answer,scope,selectedRate) {
     let engine;
     try {
       engine=globalThis.OpenBusinessEvidenceChecklist.create(globalThis.OpenBusinessIntake);
-      const entry=engine.begin({fictional:true,...scope});
+      const begin=input=>selectedRate?engine.beginSelectedRate({...input,selected:true}):engine.begin(input);
+      const entry=begin({fictional:true,...scope});
       if (entry?.status!=='choose_topic' || !entry.topics?.length) throw new Error('checklist not routed');
       evidence.view=globalThis.OpenBusinessEvidenceView.mount(evidenceMount,{
-        fictional:true,language:meta.lang,engine,entry,
+        fictional:true,language:meta.lang,engine,entry,selectedRatePractice:selectedRate,
         reviseDeliveryScope: raw=>{
           if (!evidence.view || evidence.answer!==answer || meta.last!==answer ||
-              composerGuarded() || response.hidden || !entry.topics.includes('rate_evidence'))
+              composerGuarded() || response.hidden || !entry.topics.includes('rate_evidence') ||
+              (selectedRate && (clarificationChoice.kind!=='rate' || !clarificationScope(answer))))
             return {status:'unavailable'};
           if (raw!==null && !broadDeliveryArea(raw)) return {status:'invalid'};
           // begin invalidates the former receipt. Carry an opaque indication
           // of broad-area entry only; never the entered text or an inferred role.
-          const receipt=engine.begin({
+          const receipt=begin({
             fictional:true,context:scope.context,
             scope:{...scope.scope,deliveryKey:raw===null?null:'entered-delivery-area'},
           });
@@ -857,17 +961,21 @@
       if (evidenceMount.hidden) throw new Error('checklist not mounted');
       evidence.answer=answer;
       evidence.language=meta.lang;
+      evidence.mode=selectedRate?'selected-rate':'routed';
       renderEvidenceOffer(answer);
-      evidenceMount.querySelector('h2')?.focus();
+      evidenceMount.querySelector(selectedRate?'[data-evidence-focus="role"]':'h2')?.focus();
     } catch {
       try { engine?.clear(); } catch { /* No alternate provider or fallback. */ }
       closeEvidence();
-      evidence.failedAnswer=answer;
+      if (selectedRate) {
+        clarificationChoice.kind=null;
+        renderClarificationChoice(answer);
+      } else evidence.failedAnswer=answer;
       renderEvidenceOffer(answer);
       announce(T('evidenceUnavailable'));
       ids('response-title').focus();
     }
-  });
+  }
   function returnToQuoteReference(){
     closeWrittenQuote();
     renderWrittenQuoteOffer();
@@ -904,10 +1012,14 @@
     if (!event.target.closest('[data-evidence-action="clear"]')||!evidence.view) return;
     event.preventDefault();
     event.stopPropagation();
+    const selectedRate=evidence.mode==='selected-rate';
     closeEvidence();
+    if (selectedRate) clarificationChoice.kind=null;
     renderEvidenceOffer(meta.last);
+    if (selectedRate) renderClarificationChoice(meta.last);
     announce(T('evidenceCleared'));
-    (ids('evidence-handoff').hidden?ids('response-title'):ids('open-evidence-checklist')).focus();
+    (selectedRate&&!ids('clarification-practice').hidden?ids('choose-clarification-rate'):
+      ids('evidence-handoff').hidden?ids('response-title'):ids('open-evidence-checklist')).focus();
   },true);
   ids('review-rehearsal-scope').addEventListener('click', () => {
     if (composerGuarded() || response.hidden || ids('rehearsal-cue').hidden || decision.last?.action!=='review_changed_plan') return;
@@ -919,6 +1031,7 @@
   });
   for (const [key, el] of Object.entries({...fields,...explicitLocations})) {
     el.addEventListener('input',()=>{
+      revokeClarificationChoice();
       // A question composer can contain a clear request in progress. Do not
       // destroy the accepted turn before classifying the submitted question.
       if (key==='question' && supportsTypedClear()) {
@@ -1003,6 +1116,7 @@
     reset(true);
   },true);
   followup.addEventListener('input', () => {
+    revokeClarificationChoice();
     error(ids('followup-error'), followup);
     if (supportsTypedClear()) {
       shieldQuestionDraft(followup.value);
@@ -1020,6 +1134,7 @@
     retireTypedClear(true);
     event.stopImmediatePropagation();
   },true);
+  window.addEventListener('pagehide', revokeClarificationChoice);
   window.addEventListener('pagehide', closeWrittenQuote);
   window.addEventListener('pagehide', closeFirstOrder);
   window.addEventListener('popstate', closeFirstOrder);

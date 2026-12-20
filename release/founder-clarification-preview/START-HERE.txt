@@ -1,0 +1,84 @@
+SAHAYAKAI | OFFLINE FOUNDER CLARIFICATION PREVIEW
+Use a made-up business, place and buyer group. Please leave out real details.
+
+1. Extract the whole ZIP and open web/open-business-intake/index.html in
+   desktop Chrome with JavaScript enabled. No server, account, microphone
+   or internet is needed. Choose Telugu (default), Hindi or English.
+2. Enter a fictional business. Open the optional details to ask a question.
+   Try "How much money will I need to get this going?" for a practice
+   estimate, or "How should I handle a request from booking to handover?"
+   for a workflow exercise. "Which office should I take the form to?"
+   leads to what to verify, not an address, rule, filing result or permission.
+   "How can I make my first sale?" leads to first-customer practice.
+   Questions about current prices, actual rules or funding still need
+   outside evidence. The preview recognizes some typed phrases, not all
+   wording, and does not invent a place, price, approval or source.
+3. If the app can't tell what you'd like to decide, keep your original
+   question and write more or Skip. For an accepted made-up business you
+   can instead choose "Find a first buyer" or "What to check for a local
+   price." Try "Who should I show the repair sample to first?" with an
+   invented repair business. Your choice doesn't change the app's original
+   clarification. Some unrecognized text, including unrelated questions,
+   can still show these optional choices. They do not mean the app
+   understood the question or found it relevant. Nothing opens unless
+   you choose. First-buyer practice opens separately, without your entries.
+   The price choice shows what to check, not a price, a verified quote,
+   or a purchase. Editing the original answers ends that choice.
+4. For the delivery-area step, ask "What are current local prices?"
+   Choose "See what to verify," the local-price topic, then "Delivery area
+   for supplies." Enter a made-up town or market area: where supplies should
+   arrive, not where you sell, work or source goods. Use a broad name only,
+   with no numbers, personal names, phone, email, house or street details.
+   Press Enter or choose "Use this delivery area." The reference checklist
+   confirms only that you supplied an area, not that the area or any price
+   is verified. It does not show or keep the name. You can leave it unknown.
+   Change the place role without choosing the topic again. "Change delivery
+   area" discards the earlier reference and open fictional written-quote
+   exercise. That exercise starts independently and receives no area.
+5. Try "Please clear this practice." in the question field or as a new
+   follow-up question. Entering the request does not clear anything.
+   Telugu: "నేను రాసింది తీసేయండి."
+   Hindi: "मैंने जो लिखा है उसे मिटा दीजिए।"
+   Choose "Keep it" or press Esc to leave the rehearsal in place. Choose
+   "Clear this practice" only to clear the entries, answer and open
+   practices on this page. It does not change other tabs or pages.
+   Ordinary text about cancellation is not a clear request. If confirmation
+   is unavailable, use the visible Start over control when you want to reset.
+
+Other practices
+- Use "Rehearse how the business would work" for a fictional workflow.
+  Its Finish step can offer a made-up first-order close. It starts blank
+  without your earlier words or amounts. Handover, digital payment, unpaid
+  balance and counted physical cash are separate. An unknown count is not
+  zero; a mismatch prompts a recount and does not invent a sale.
+- Optional tabs start separately in the selected interface language.
+  Only a one-time Telugu, Hindi or English choice goes in the local link;
+  the app removes it from the URL at launch. None of your entries carry
+  over. A directly opened or reloaded clean file defaults to Telugu:
+  web/first-customer-practice/index.html compares a fictional buyer's
+  options; web/business-cost-practice/index.html separates fictional
+  setup and operating costs; web/local-quote-preview/index.html compares
+  delivered terms. The optional in-page written-quote exercise is
+  unverified, checks terms only and does not feed a purchase or price.
+- In first-customer practice, typed quantities are 1 to 999 and a typed
+  time is one 24-hour HH:MM, with an ordinary colon (17:00 or ౧౭:౦౦).
+  Quote/cost practice quantities are 1 to 500. In their money fields use
+  an ordinary decimal dot and up to two fractional digits. Use only
+  keyboard digits or, in Telugu or Hindi, that language's digits. Don't
+  mix digit scripts, use spaces, separators, signs, or currency symbols.
+  Dates are separate. A blank amount is not zero.
+
+Limits and reset
+- The limited local privacy check is not a reason to enter names, real
+  addresses, actual quotes, personal identifiers or payment details.
+  A refused follow-up does not reuse a safe earlier question as a result.
+- Reloading or closing discards the page's practice. Keep extracted folders
+  together. If the preview won't open, re-extract the verified ZIP into
+  a fresh folder instead of turning off browser protections.
+- Rules-based text practice only: no live AI, voice, sensors, login, real
+  order, payment, contact, purchase, application, or ledger records.
+  Narrow Chrome checks and an emulated mobile keyboard-entry check are
+  not physical phone, native-copy or field validation.
+
+BUILD.json records the pinned source, exact assets and browser gates.
+SHA256SUMS.txt lists every other archive member's integrity hash.

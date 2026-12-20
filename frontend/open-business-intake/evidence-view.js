@@ -4,7 +4,8 @@
  *   2. invokes begin() with accepted fictional context and opaque place-role keys;
  *   3. just for a supported, explicit opt-in, passes its returned entry:
  * OpenBusinessEvidenceView.mount(node,{fictional:true, language:"te", engine, entry,
- *   onRateReferenceChange: optionalBooleanCallback, reviseDeliveryScope: optionalHostValidator})
+ *   onRateReferenceChange: optionalBooleanCallback, reviseDeliveryScope: optionalHostValidator,
+ *   selectedRatePractice: true only for the founder's explicit rate choice})
  * returns {setLanguage,clear,destroy}. The view reads closed enum codes and
  * preserves only the opaque draft receipt. The optional rate-only delivery
  * form passes the one broad label to its trusted validator on submit; it is
@@ -98,12 +99,14 @@
     return locales.includes(key)?key:"te";
   };
   const notVerified = value => value?.fictional===true && value.evidenceState==="not_verified" && value.value===null;
-  function routed(entry){
-    if (!notVerified(entry) || entry.status!=="choose_topic" || entry.reason!=="select_one_routed_topic"
+  function routed(entry,selectedRate){
+    const reason=selectedRate?"select_one_explicit_practice_topic":"select_one_routed_topic";
+    if (!notVerified(entry) || entry.status!=="choose_topic" || entry.reason!==reason
         || entry.draft?.kind!=="fictional_evidence_checklist_draft" || entry.draft.fictional!==true
         || !Array.isArray(entry.topics) || entry.topics.length<1 || entry.topics.length>4) return null;
     const topics=Array.from(entry.topics);
-    return topics.every(allowed)&&new Set(topics).size===topics.length?topics:null;
+    return topics.every(allowed)&&new Set(topics).size===topics.length
+      && (!selectedRate || (topics.length===1 && topics[0]==="rate_evidence"))?topics:null;
   }
 
   function mount(container,options={}){
@@ -113,6 +116,7 @@
     let language=languageOf(options.language), state="hidden", topics=null, draft=null, active=null;
     let chosenTopic="", chosenRole="", closed=false, lastRateReference=false, deliverySupplied=false, deliveryError=false;
     const canSupplyDelivery=typeof options.reviseDeliveryScope==="function";
+    const selectedRate=options.selectedRatePractice===true;
     function notifyRateReference(selected){
       if (selected===lastRateReference)return;
       lastRateReference=selected;
@@ -122,7 +126,7 @@
       }
     }
     if (options.fictional===true && typeof engine?.select==="function" && typeof engine?.clear==="function") {
-      const initial=routed(options.entry);
+      const initial=routed(options.entry,selectedRate);
       if (initial) { topics=initial;draft=options.entry.draft;state="topic"; }
     }
     const T=key=>copy[key]?.[locales.indexOf(language)]??"";
@@ -223,7 +227,7 @@
         render("delivery-field");
         return false;
       }
-      const reopened=reply?.status==="accepted"?routed(reply.entry):null;
+      const reopened=reply?.status==="accepted"?routed(reply.entry,selectedRate):null;
       if (!reopened || reply.entry.draft===draft || reopened.length!==topics.length ||
           !reopened.every((item,index)=>item===topics[index])) {
         closeInvalid();return false;
@@ -354,7 +358,8 @@
     const api=F({clear,destroy,setLanguage(value){if(!closed){language=languageOf(value);render();}}});
     mounts.set(container,api);
     win?.addEventListener("pageshow",onRestore);
-    render();
+    if (selectedRate && draft) choose("rate_evidence");
+    else render();
     return api;
   }
   return F({mount});

@@ -143,6 +143,45 @@
       return answer("choose_topic", "select_one_routed_topic", { draft, topics: allowed });
     }
 
+    function beginSelectedRate(input) {
+      clear();
+      if (own(input, "fictional") !== true || own(input, "selected") !== true) {
+        return answer("unknown", "explicit_rate_practice_required");
+      }
+      if (intake === null) return answer("unknown", "intake_unavailable");
+      const scope = chosenScope(own(input, "scope"));
+      const context = own(input, "context");
+      if (scope === null || !object(context)) return answer("unknown", "malformed_context");
+      const request = Object.fromEntries(["idea", "question", "locality", "buyer"].map(key => [key, own(context, key)]));
+      function isUnroutedDecision(result) {
+        return result?.status === "clarify" && result.intent === "open_question"
+          && result.clarification === "desired_decision" && result.nextStep === "clarify_the_decision_without_guessing"
+          && result.offline === true && result.routingMode === "deterministic_clues"
+          && result.factSource === "user_provided_unverified"
+          && Array.isArray(result.matchedIntents) && result.matchedIntents.length === 0
+          && Array.isArray(result.assumptions) && result.assumptions.length === 0
+          && Array.isArray(result.unknowns) && result.unknowns.length === 1 && result.unknowns[0] === "desired_decision"
+          && result.facts?.question === request.question;
+      }
+      try {
+        if (typeof request.idea !== "string" || !request.idea.trim() ||
+            typeof request.question !== "string" || !request.question.trim()) {
+          return answer("unknown", "no_open_decision_for_rate_practice");
+        }
+        const result = intake(request);
+        const alone = intake({question:request.question});
+        if (!isUnroutedDecision(result) || !isUnroutedDecision(alone) ||
+            Object.keys(request).some(key => result.facts[key] !== (request[key] || null))) {
+          return answer("unknown", "no_open_decision_for_rate_practice");
+        }
+      } catch { return answer("unknown", "intake_unavailable"); }
+      const allowed = freeze(["rate_evidence"]);
+      const draft = freeze({ kind: "fictional_evidence_checklist_draft", fictional: true });
+      // The topic came from a choice, not from a classified or amended answer.
+      active = { draft, scope, allowed };
+      return answer("choose_topic", "select_one_explicit_practice_topic", { draft, topics: allowed });
+    }
+
     function showStep() {
       const { topic, localityRole, practiceAmountState, index } = selection;
       const definition = topics[topic];
@@ -195,7 +234,7 @@
       return showStep();
     }
 
-    return freeze({ begin, select, next, clear });
+    return freeze({ begin, beginSelectedRate, select, next, clear });
   }
 
   return freeze({ create, topicIds });
