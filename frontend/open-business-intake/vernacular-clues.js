@@ -11,7 +11,8 @@
 })(globalThis, function createVernacularClues() {
   "use strict";
 
-  const none = Object.freeze({ firstCustomer: false, rateEvidence: false, suppressFunding: false });
+  const none = Object.freeze({ firstCustomer: false, rateEvidence: false, suppressFunding: false,
+    operatingPlan: false, setupPlan: false, locationEvidence: false });
   const invalidControls = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/u;
   const ignoredLead = /^(?:if\b|what if\b|suppose\b|imagine\b|hypothetically\b|pretend\b|(?:please\s+)?(?:don't|do not)\b|i(?:'m| am) not asking\b|अगर(?:\s|$)|मान लीजिए|कल्पना कीजिए|मत बताइए|ఒకవేళ|ఊహించండి|చెప్పొద్దు)/iu;
 
@@ -33,6 +34,30 @@
     || (enLocal.test(part) && enCurrent.test(part) && enAsksCost.test(part))
     || (hiScope.test(part) && hiAcquiring.test(part))
     || (teScope.test(part) && teAcquiring.test(part));
+
+  // A request-to-handover sequence and an estimate of what it takes to
+  // start are separate planning routes. Neither asks for observed facts.
+  const workflow = [
+    /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)\s+(?:handle|plan|manage|organi[sz]e|work through)|what\s+steps\s+(?:do|can|should)\s+(?:i|we)\s+(?:take|follow|use)|what\s+are\s+the\s+steps)\b[^.!?;,]{0,70}\bfrom\s+(?:booking|(?:taking|getting|receiving)\s+(?:an?|the)\s+(?:request|order)|(?:the\s+)?(?:first\s+)?(?:request|order))\s+(?:to|through)\s+(?:handover|handing\s+(?:it|the order)\s+over|(?:the\s+)?delivery)\b/iu,
+    /(?:काम\s+(?:माँगने|मांगने)|माँग\s+आने|ऑर्डर\s+(?:मिलने|आने|लेने))\s+से\s+[^.!?;,]{0,35}?(?:देने|सौंपने|पहुँचाने|पहुंचाने|काम\s+पूरा\s+करने)\s+तक\s+(?:कौन-कौन\s+से\s+कदम|कौन\s+से\s+कदम|क्या-क्या|क्या\s+कर|कैसे|किस\s+क्रम)/u,
+    /(?:పని\s+అడిగిన|ఆర్డర్\s+(?:అడిగిన|వచ్చిన|తీసుకున్న))(?:\s+దగ్గర|ప్పటి)?\s+(?:నుంచి|నుండి)\s+[^.!?;,]{0,35}?(?:ఇచ్చే|అందించే|అప్పగించే)\s+వరకు\s+(?:ఏం\s+చేయ|ఏమి\s+చేయ|ఎలా\s+చేయ|ఏయే\s+దశ|ఏ\s+దశ)/u,
+  ];
+  const setup = [
+    /\b(?:how much\s+money\s+(?:will|would|do|should)\s+(?:i|we)\s+(?:need|set aside)|how much\s+(?:will|would|does)\s+it\s+cost(?:\s+(?:me|us))?)\s+to\s+(?:(?:start|begin|launch|open)\s+(?:this|it|(?:my|our|a|the)\s+[\p{L}\p{M}][\p{L}\p{M}\s-]{0,28})|get\s+(?:this|it|things|(?:my|our|the)\s+(?:shop|workshop|business))\s+(?:going|started))\b/iu,
+    /(?:शुरू\s+करने|खोलने)\s+(?:में|के\s+लिए)\s+(?:कितने\s+(?:पैसे|रुपये)|कितना\s+(?:पैसा|खर्च))\s+(?:लगेंगे|लगेगा|लगता|लगे|आएगा|चाहिए)/u,
+    /(?:మొదలు\s*పెట్టడానికి|మొదలు\s*పెట్టాలంటే|ప్రారంభించడానికి|ప్రారంభించాలంటే|తెరవడానికి|తెరవాలంటే)\s+(?:ఎంత\s+(?:డబ్బు|ఖర్చు)|ఎన్ని\s+రూపాయలు)\s+(?:పడుతుంద|కావాల|అవసర|అవుతుంద)/u,
+  ];
+
+  const setupPaperwork = /\b(?:start|open|launch)\s+(?:(?:this|that|the|an?|my|our)\s+)?(?:application|form|account|permit|registration)\b|(?:आवेदन|पंजीकरण|फ़ॉर्म|फॉर्म|खाता)\s+(?:शुरू|खोलने)|(?:దరఖాస్తు|ఖాతా|రిజిస్ట్రేషన్)\s+(?:మొదలు\s*పెట్ట|తెరవ|ప్రారంభించ)/iu;
+
+  // Keep this narrower than a generic "where" or "office": official
+  // filing / application forms or an expressly official local office.
+  // Existing office clues are still handled by the caller's legacy rows.
+  const office = [
+    /\b(?:which\s+office\s+(?:should|do|can)\s+(?:i|we)\s+(?:take|bring|send)\s+(?:the|this|my|our)\s+(?:form|application)\s+to|where\s+(?:should|do|can)\s+(?:i|we)\s+(?:file|submit)\s+(?:the|this|my|our)\s+(?:(?:local council|municipal|government)\s+(?:form|application)|(?:form|application)\s+for\s+(?:this|my|our)\s+business)|where\s+(?:is|can\s+(?:i|we)\s+find)\s+(?:the\s+)?(?:nearest\s+|local\s+)?(?:municipal|government|local council)\s+office)\b/iu,
+    /(?:(?:इस\s+काम\s+(?:का|के\s+लिए)|नगरपालिका\s+का|पंचायत\s+का|सरकारी)\s+(?:फ़ॉर्म|फॉर्म|आवेदन)\s+(?:कहाँ|कहां|किस\s+(?:दफ़्तर|दफ्तर|कार्यालय)\s+में)\s+जमा|(?:नगरपालिका|पंचायत|सरकारी)\s+(?:का\s+)?(?:दफ़्तर|दफ्तर|कार्यालय)\s+(?:कहाँ|कहां))/u,
+    /(?:(?:ఈ\s+పని\s+కోసం|ఈ\s+వ్యాపారం\s+కోసం|(?:మున్సిపాలిటీ|పంచాయతీ|ప్రభుత్వ)\s+(?:కోసం\s+)?)\s*దరఖాస్తు\s+(?:ఎక్కడ|ఏ\s+(?:కార్యాలయంలో|ఆఫీసులో))\s+(?:ఇవ్వ|పెట్ట|సమర్పించ)|(?:మున్సిపల్|మున్సిపాలిటీ|పంచాయతీ|ప్రభుత్వ)\s+(?:కార్యాలయం|ఆఫీసు)\s+ఎక్కడ)/u,
+  ];
 
   // Match a whole direct opt-out, not a negation word beside a financing
   // noun, and never suppress for a question-form opt-out or quotation.
@@ -62,6 +87,10 @@
     const ordinary = clauses.filter((part) => !quotes.test(part.raw) && !ignoredLead.test(part.text));
     const firstCustomer = ordinary.some((part) => hasCustomer(part.text));
     const rateEvidence = ordinary.some((part) => rate(part.text));
+    const operatingPlan = ordinary.some((part) => workflow.some((pattern) => pattern.test(part.text)));
+    const setupPlan = ordinary.some((part) => !setupPaperwork.test(part.text)
+      && setup.some((pattern) => pattern.test(part.text)));
+    const locationEvidence = ordinary.some((part) => office.some((pattern) => pattern.test(part.text)));
     let suppressFunding = false;
     if (typeof legacyFundingMatches === "function" && !quotes.test(question) && !unresolved.test(question)) {
       const residual = clauses.filter((part) => part.asks || !loanOptOut.some((pattern) => pattern.test(part.text)));
@@ -75,8 +104,8 @@
         } catch { /* An unavailable legacy test must not hide any intent. */ }
       }
     }
-    return firstCustomer || rateEvidence || suppressFunding
-      ? Object.freeze({ firstCustomer, rateEvidence, suppressFunding }) : none;
+    return firstCustomer || rateEvidence || suppressFunding || operatingPlan || setupPlan || locationEvidence
+      ? Object.freeze({ firstCustomer, rateEvidence, suppressFunding, operatingPlan, setupPlan, locationEvidence }) : none;
   }
 
   return Object.freeze({ inspect });

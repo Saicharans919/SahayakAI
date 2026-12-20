@@ -16,8 +16,9 @@ const { inspect } = mod.exports;
 // independently authored financing classifier or a route merge.
 const funding = /\b(?:loans?|borrow(?:ing)?|subsid(?:y|ies)|government grants?|funding (?:options|eligibility)|get funding|credit eligibility|lenders?)\b|(?:कर्ज़?|ऋण|लोन|सब्सिडी|రుణం|లోన్|అప్పు|సబ్సిడీ)/iu;
 const legacy = (text) => funding.test(text);
-const flags = (firstCustomer = false, rateEvidence = false, suppressFunding = false) =>
-  ({ firstCustomer, rateEvidence, suppressFunding });
+const flags = (firstCustomer = false, rateEvidence = false, suppressFunding = false,
+  operatingPlan = false, setupPlan = false, locationEvidence = false) =>
+  ({ firstCustomer, rateEvidence, suppressFunding, operatingPlan, setupPlan, locationEvidence });
 
 test("addresses the audit's first-sale and everyday first-buyer cases without an industry list", () => {
   for (const text of [
@@ -45,8 +46,8 @@ test("everyday real-rate questions add an evidence clue only and never infer an 
   ]) {
     const found = inspect(text, legacy);
     assert.deepEqual(found, flags(false, true), text);
-    assert.deepEqual(Object.keys(found), ["firstCustomer", "rateEvidence", "suppressFunding"]);
-    assert.doesNotMatch(JSON.stringify(found), /price|location|amount|locality/iu);
+    assert.deepEqual(Object.keys(found), Object.keys(flags()));
+    assert.ok(Object.values(found).every((value) => typeof value === "boolean"));
   }
 });
 
@@ -75,16 +76,112 @@ test("advice, plans and unrelated/ambiguous text abstain instead of becoming a c
     "If boxes are selling for around here, what would I do?",
     "Don't tell me how much boxes are going for around here.",
     "The note reads “How much are boxes going for around here?”",
-    "How should I handle a request from booking to handover?",
     "What should I do if a buyer cancels the job?",
     "What should I look at if the paper looks like a different colour in the evening?",
-    "ఈ పని మొదలుపెట్టడానికి ఎంత ఖర్చు అవుతుంది?", "పెట్టెల్ని ఎంతకు అమ్మాలి?",
+    "పెట్టెల్ని ఎంతకు అమ్మాలి?",
     "మొదటి అమ్మకం రద్దు అయితే ఏం చేయాలి?", "ఈ పని కోసం ఆఫీసు ఏది?",
-    "कितने रुपये रखूँ?", "यहाँ काम शुरू करने में कितना खर्च आएगा?",
+    "कितने रुपये रखूँ?",
     "पहली बिक्री रद्द हो जाए तो क्या करूँ?", "एक ग्राहक ने पिछले साल क्या दिया था?",
     "अगर यहाँ डिब्बे कितने के मिल रहे हैं जानना हो तो सोचिए",
     "Stop and clear what I entered.",
   ]) assert.deepEqual(inspect(question, legacy), flags(), question);
+});
+
+test("Wave 12 workflow gaps and unseen request-to-handover paraphrases are operating planning only", () => {
+  for (const text of [
+    "ఒకరు పని అడిగిన దగ్గర నుంచి ఇచ్చే వరకు ఏం చేయాలి?",
+    "काम माँगने से सामान देने तक कौन-कौन से कदम रखूँ?",
+    "How should I handle a request from booking to handover?",
+    "ఆర్డర్ వచ్చినప్పటి నుంచి కస్టమర్‌కు అందించే వరకు ఏయే దశలు ఉంటాయి?",
+    "ऑर्डर मिलने से ग्राहक को सौंपने तक क्या-क्या करूँ?",
+    "What are the steps from taking an order to handing it over?",
+    "How can we manage this from the first request to delivery?",
+  ]) assert.deepEqual(inspect(text, legacy), flags(false, false, false, true), text);
+});
+
+test("Wave 12 setup-cost gaps are estimate planning, not buying, rate lookup or a loan route", () => {
+  for (const text of [
+    "ఈ పని మొదలుపెట్టడానికి ఎంత డబ్బు పడుతుంది?",
+    "यह काम शुरू करने में कितने पैसे लगेंगे?",
+    "How much money will I need to get this going?",
+    "ఈ పని మొదలుపెట్టడానికి ఎంత ఖర్చు అవుతుంది?",
+    "దుకాణం తెరవడానికి ఎంత డబ్బు కావాలి?",
+    "यहाँ काम शुरू करने में कितना खर्च आएगा?",
+    "दुकान खोलने के लिए कितना पैसा चाहिए?",
+    "How much money do we need to open our repair workshop?",
+    "How much would it cost to get the shop started?",
+  ]) assert.deepEqual(inspect(text, legacy), flags(false, false, false, false, true), text);
+});
+
+test("actual local official-office or filing queries produce only a location evidence clue", () => {
+  for (const text of [
+    "ఈ పని కోసం దరఖాస్తు ఎక్కడ ఇవ్వాలి?",
+    "इस काम का फ़ॉर्म कहाँ जमा करूँ?",
+    "Which office should I take the form to?",
+    "పంచాయతీ కార్యాలయం ఎక్కడ ఉంది?",
+    "ఈ వ్యాపారం కోసం దరఖాస్తు ఏ కార్యాలయంలో సమర్పించాలి?",
+    "नगरपालिका का फ़ॉर्म किस दफ़्तर में जमा करूँ?",
+    "सरकारी कार्यालय कहाँ है?",
+    "Where should I submit the local council application?",
+    "Where can I find the nearest municipal office?",
+  ]) {
+    const actual = inspect(text, legacy);
+    assert.deepEqual(actual, flags(false, false, false, false, false, true), text);
+    assert.ok(Object.values(actual).every((value) => typeof value === "boolean"));
+  }
+});
+
+test("nearby selling, private offices, customer returns, hypothetical, permit costs and old code-switch cues don't add new guesses", () => {
+  for (const text of [
+    "Where should I sell these boxes?",
+    "Which office should I deliver these boxes to?",
+    "Where can I buy office supplies?",
+    "What's a good area to set up my stand?",
+    "What office space can I rent near my workshop?",
+    "Where is the nearest office for this?", // Existing location clue owns this control.
+    "Can you help me with a delivery plan for this work?", // Existing operating clue.
+    "How much does it cost to start this permit application?",
+    "How much money do I need to borrow to open my shop?",
+    "How long did it take from booking to handover?",
+    "The note reads “Where should I submit the local council application?”",
+    "Don't tell me where I should submit the municipal form.",
+    "What if I need to find the municipal office someday?",
+    "सामान किस इलाके में बेचूँ?",
+    "किस दफ़्तर में ग्राहक का सामान पहुँचा दूँ?",
+    "फ़ॉर्म भरने में कितना समय लगेगा?",
+    "आवेदन शुरू करने में कितने पैसे लगेंगे?",
+    "मैं दुकान खोलने के लिए कितना उधार लूँ?",
+    "इस काम का delivery plan कैसे बनाऊँ?",
+    "ఈ పెట్టెలు ఎక్కడ అమ్మాలి?",
+    "మా ఆఫీసు కోసం సామాను ఎక్కడ దొరుకుతుంది?",
+    "పెట్టెలను ఏ ఆఫీసుకు పంపాలి?",
+    "దరఖాస్తు మొదలుపెట్టడానికి ఎంత డబ్బు కావాలి?",
+    "ఈ పనికి delivery plan ఎలా పెట్టుకోవాలి?",
+  ]) assert.deepEqual(inspect(text, legacy), flags(), text);
+});
+
+test("new flags preserve mixed observed-rate questions and cannot turn affirmative or official loan cues into opt-outs", () => {
+  const cases = [
+    ["How much money will I need to get this going? How much are hinges going for around here?",
+      flags(false, true, false, false, true)],
+    ["ऑर्डर मिलने से ग्राहक को सौंपने तक क्या-क्या करूँ? आज यहाँ डिब्बे कितने के मिल रहे हैं?",
+      flags(false, true, false, true)],
+    ["ఈ పని కోసం దరఖాస్తు ఎక్కడ ఇవ్వాలి? ఈ రోజు ఇక్కడ పెట్టెలు ఎంతకు దొరుకుతున్నాయి?",
+      flags(false, true, false, false, false, true)],
+    ["How much would it cost to get the shop started? What about a government grant?",
+      flags(false, false, false, false, true)],
+    ["लोन नहीं चाहिए। लेकिन क्या सब्सिडी मिलेगी? इस काम का फ़ॉर्म कहाँ जमा करूँ?",
+      flags(false, false, false, false, false, true)],
+    ["రుణం వద్దు. కానీ రుణం ఎలా దొరుకుతుంది? ఆర్డర్ వచ్చినప్పటి నుంచి కస్టమర్‌కు అందించే వరకు ఏయే దశలు ఉంటాయి?",
+      flags(false, false, false, true)],
+  ];
+  for (const [text, expected] of cases) {
+    const actual = inspect(text, legacy);
+    assert.deepEqual(actual, expected, text);
+    if (legacy(text)) assert.equal(actual.suppressFunding, false, text);
+  }
+  assert.deepEqual(inspect("No loans. Which office should I take the form to?", legacy),
+    flags(false, false, false, false, false, true));
 });
 
 test("only checked whole borrowing opt-outs drop the legacy funding cue in supported neighbouring clauses", () => {
