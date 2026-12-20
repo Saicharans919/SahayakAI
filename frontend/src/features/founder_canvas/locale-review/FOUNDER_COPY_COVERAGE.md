@@ -2,7 +2,7 @@
 
 **Source pin:** `709e9b82f0bf94d13a692e7cbc2e90b7611f7347`. This is not the earlier offline ZIP inventory, the app-wide language menu, or a release-readiness assessment. The existing Telugu, Hindi and English internal Canvas is still opt-in/default-off and the other nine locales are not enabled on this route. All twelve have the same release standard.
 
-**Newer source deltas:** The current Question flow adds `question.trialOperating` (`0ce896a`). The customer decision adds six `firstCustomer` bindings (`2521033`). The current Telugu, Hindi and English tables cover all 203 bindings. The table below remains a 196-key baseline; the seven newer bindings have not been added to the nine inactive drafts.
+**Current copy coverage (212 each):** The 196-key table below is the immutable baseline. Separately checked delta pairs `current-delta-south` and `current-delta-east` add the same 16 bindings in all nine inactive drafts: one operating question (`0ce896a`), six first-customer decision strings (`2521033`), and nine two-quote strings (`158666a`). Those bindings exist in the Telugu, Hindi and English internal build. The other nine remain disabled, and their delta files are never imported by the app.
 
 | Locale | Copy status | Home (1) | Intake/cost (57) | Customer (18) | Written quote (44) | Plan review (24) | Question (23) | Operating (29) | Present | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
