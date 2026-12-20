@@ -5,6 +5,7 @@ import { planReviewSignalCopy } from "./plan-review-signal-copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
 import { firstCustomerCopy } from "./customer-copy";
 import { FieldChecklist } from "./plan-review-takeaway";
+import { PostTestLearning } from "./plan-review-learning";
 import type { CustomerDecision } from "./customer-model";
 import type { OperatingDraft } from "./operating-plan-model";
 import type { PlanReview, UndecidedPlanReview } from "./plan-review-model";
@@ -37,6 +38,7 @@ export function FounderPlanReview({ locale, ...props }: SharedProps & { locale: 
     <FounderPlanReviewPanel {...props} copy={planReviewCopy[locale]} operatingCopy={operatingPlanCopy[locale]}
       signalReviewLabels={planReviewSignalCopy[locale]} decisionLabels={{ notSure: notSureNext, pause: pauseNext }} />
     {showChecklist && <FieldChecklist key={locale} locale={locale} />}
+    {showChecklist && <PostTestLearning key={"learning:" + locale} locale={locale} />}
   </>;
 }
 
