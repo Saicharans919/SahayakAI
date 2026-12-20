@@ -4,6 +4,7 @@ import { planReviewCopy } from "./plan-review-copy";
 import { planReviewSignalCopy } from "./plan-review-signal-copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
 import { firstCustomerCopy } from "./customer-copy";
+import { FieldChecklist } from "./plan-review-takeaway";
 import type { CustomerDecision } from "./customer-model";
 import type { OperatingDraft } from "./operating-plan-model";
 import type { PlanReview, UndecidedPlanReview } from "./plan-review-model";
@@ -30,8 +31,13 @@ type PanelProps = SharedProps & (
 
 export function FounderPlanReview({ locale, ...props }: SharedProps & { locale: CanvasLocale; view: PlanReview }) {
   const { notSureNext, pauseNext } = firstCustomerCopy[locale];
-  return <FounderPlanReviewPanel {...props} copy={planReviewCopy[locale]} operatingCopy={operatingPlanCopy[locale]}
-    signalReviewLabels={planReviewSignalCopy[locale]} decisionLabels={{ notSure: notSureNext, pause: pauseNext }} />;
+  const showChecklist = props.view.fields !== null && props.view.reviewed &&
+    !props.view.signalNeedsReview && props.view.next === "watchSignal";
+  return <>
+    <FounderPlanReviewPanel {...props} copy={planReviewCopy[locale]} operatingCopy={operatingPlanCopy[locale]}
+      signalReviewLabels={planReviewSignalCopy[locale]} decisionLabels={{ notSure: notSureNext, pause: pauseNext }} />
+    {showChecklist && <FieldChecklist key={locale} locale={locale} />}
+  </>;
 }
 
 // Same markup for both the live Canvas and the isolated synthetic copy review.
