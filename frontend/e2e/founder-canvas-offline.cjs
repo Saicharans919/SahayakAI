@@ -620,7 +620,7 @@ async function flow(page, origin, scenario) {
   if (scenario.locale === "te") {
     await keyboard(get(page, "edit-trial"));
     await reviewPlan(page, "incomplete", "not-reviewed");
-    await expect(plan(page, "next")).toHaveAttribute("data-next", "checkCosts");
+    await expect(plan(page, "next")).toHaveAttribute("data-next", "pickSignal");
     await keyboard(plan(page, "estimate"));
     await expect(get(page, "perUnit")).toHaveValue("");
     await get(page, "perUnit").fill(scenario.rate);

@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import FounderCanvasView from "./index";
+import { planReviewCopy } from "./plan-review-copy";
 import type { CanvasLocale } from "./model";
 
 afterEach(cleanup);
@@ -41,7 +42,9 @@ test.each<CanvasLocale>(["te", "hi", "en"])("reviewed customer card has optional
   expect(find("customer-decision-result")).not.toBeInTheDocument();
   click("customer-back");
   click("next-review");
-  expect(get("plan-review-next")).toHaveAttribute("data-next", "checkCosts");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "watchSignal");
+  expect(get("plan-review-cost-status")).toHaveAttribute("data-status", "incomplete");
+  expect(get("plan-review-estimate")).toBeEnabled();
   click("plan-review-customer");
   click("customer-decision-notSure");
   expect(get("customer-decision-notSure")).toHaveAttribute("aria-pressed", "true");
@@ -151,4 +154,37 @@ test("pause leaves the already-entered progress accessible without retaining lit
   click("plan-review-estimate");
   expect(get("setup")).toHaveValue("");
   expect(get("perUnit")).toHaveValue("");
+});
+
+test.each<CanvasLocale>(["te", "hi", "en"])("an incomplete estimate never interrupts the founder's next action in %s", locale => {
+  const c = planReviewCopy[locale];
+  render(<FounderCanvasView locale={locale} hideAmounts={false} onExit={noop} />);
+  startTrial();
+  click("next-cost");
+  type("setup", "0");
+  click("calculate");
+  click("edit-trial");
+  click("next-review");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "pickBuyer");
+  expect(get("plan-review-next")).toHaveTextContent(c.pickBuyer);
+  expect(get("plan-review-cost-status")).toHaveAttribute("data-status", "incomplete");
+  expect(get("plan-review-estimate")).toBeEnabled();
+
+  click("plan-review-edit-idea");
+  type("buyer", "Fictional adult binder makers");
+  click("next-trial");
+  // Confirming the edited trial may reset the cost status. Make it incomplete again.
+  type("trial", "Show a sample binder hinge");
+  click("next-cost");
+  click("calculate");
+  click("edit-trial");
+  click("next-review");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "pickSignal");
+  expect(get("plan-review-next")).toHaveTextContent(c.pickSignal);
+  expect(get("plan-review-cost-status")).toHaveAttribute("data-status", "incomplete");
+  click("plan-review-skip");
+  expect(get("plan-review-cost-status")).toHaveAttribute("data-status", "skipped");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "pickSignal");
+  click("plan-review-estimate");
+  expect(get("setup")).toHaveValue("");
 });

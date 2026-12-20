@@ -21,11 +21,17 @@ test("keeps accepted wording, and distinguishes a reviewed signal from typed dra
   assert.equal(buildPlanReview({ ...scope, buyer: "Other fictional buyers" }, reviewed, "notStarted", false).reviewed, false);
   assert.equal(buildPlanReview({ ...scope, trial: "New idea test" }, reviewed, "notStarted", false).reviewed, false);
 });
-test("skip is explicit, incomplete is not a total, and no review requires customer or cost work", () => {
+test("customer next steps stay first across optional cost statuses; incomplete is not a total", () => {
   const unknown = { ...scope, buyer: "" };
-  assert.equal(buildPlanReview(unknown, null, "notStarted", false).next, "pickBuyer");
-  assert.equal(buildPlanReview(scope, null, "skipped", false).costs, "skipped");
-  assert.equal(buildPlanReview(scope, reviewed, "incomplete", false).next, "checkCosts");
+  const draft = editCustomerField(openCustomerDraft(unknown, null), "buyer", "Unreviewed buyer wording");
+  for (const costs of ["notStarted", "incomplete", "entered", "skipped"]) {
+    const missingBuyer = buildPlanReview(unknown, draft, costs, false);
+    assert.equal(missingBuyer.next, "pickBuyer");
+    assert.equal(missingBuyer.costs, costs);
+    assert.equal(buildPlanReview(scope, null, costs, false).next, "pickSignal");
+    assert.equal(buildPlanReview(scope, reviewed, costs, false).next, "watchSignal");
+    assert.equal(buildPlanReview(unknown, reviewed, costs, false).next, "pickBuyer");
+  }
   assert.doesNotMatch(JSON.stringify(buildPlanReview(scope, reviewed, "incomplete", false)), /paise|amount|quote/i);
 });
 test("masked review has no free text data; invalid idea/step cannot be summarized", () => {
