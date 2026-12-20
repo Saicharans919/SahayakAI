@@ -138,11 +138,14 @@ export function reviewOperatingPlan(current: OperatingScope, draft: OperatingDra
   const fields = Object.freeze(accepted);
   const unchecked = () => makeDraft(draft.scope, fields);
   if (firstIssue) return blocked(unchecked(), firstIssue);
-  if (!steps.some(field => fields[field])) {
-    return blocked(unchecked(), { field: "prepare", reason: "missing_step" });
-  }
   if (fields.response && !fields.interruption) {
     return blocked(unchecked(), { field: "interruption", reason: "interruption_needed" });
+  }
+  // A founder may know one fallback before they can describe the main flow.
+  // Review that explicit pair in place; no Prepare/Do/Handover step is inferred.
+  const hasFallback = fields.interruption !== "" && fields.response !== "";
+  if (!hasFallback && !steps.some(field => fields[field])) {
+    return blocked(unchecked(), { field: "prepare", reason: "missing_step" });
   }
   const review: PracticeSnapshot = Object.freeze({
     scope: draft.scope,
