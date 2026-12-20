@@ -1,0 +1,252 @@
+/* Run from frontend: node e2e/founder-canvas-offline.cjs
+ * Builds the actual main entry twice with no dotenv, then tests a fresh Chrome
+ * profile against a disposable loopback static server (no backend starts).
+ */
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+
+const frontend = fs.realpathSync(path.join(__dirname, ".."));
+assert.equal(fs.realpathSync(process.cwd()), frontend, "Run from frontend");
+const outBase = path.join(frontend, "test-results");
+fs.mkdirSync(outBase, { recursive: true });
+assert.equal(fs.realpathSync(outBase), outBase, "Expected unlinked project scratch");
+const run = fs.mkdtempSync(path.join(outBase, "founder-canvas-"));
+assert.equal(fs.realpathSync(run), run);
+for (const key of ["TEMP", "TMP", "TMPDIR"]) process.env[key] = run;
+for (const key of Object.keys(process.env)) if (key.startsWith("VITE_")) delete process.env[key];
+const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+assert.ok(fs.statSync(chrome).isFile(), "Installed Chrome required");
+const { chromium } = require("playwright");
+const { expect } = require("@playwright/test");
+
+const mime = { ".html": "text/html", ".css": "text/css", ".js": "application/javascript", ".woff2": "font/woff2",
+  ".woff": "font/woff", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
+async function useServer(base, body) {
+  const server = http.createServer((req, res) => {
+    const fileName = new URL(req.url, "http://127.0.0.1").pathname;
+    const file = path.resolve(base, "." + (fileName === "/" ? "/index.html" : fileName));
+    if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404).end(); return;
+    }
+    res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream" });
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try { await body("http://127.0.0.1:" + server.address().port); }
+  finally { await new Promise(resolve => server.close(resolve)); }
+}
+
+const get = (page, suffix) => page.getByTestId("founder-canvas-" + suffix);
+const idea = "Moon Basket: mend odd handles\nTry an invented service";
+const trial = "Show one reversible joint\nAsk how it feels";
+const roles = { buyer: "Moon Grove learners", sell: "Paper Kite Market", work: "Cardboard Square", delivery: "Practice Bell Lane" };
+async function keyboard(control, key = "Enter") { await control.focus(); await control.press(key); }
+async function typeLines(page, control, value) {
+  const [line, next] = value.split("\n");
+  await control.fill(line);
+  await keyboard(control);
+  await page.keyboard.insertText(next);
+  await expect(control).toHaveValue(value);
+}
+async function expectPreservedLines(node, value) {
+  await expect(node).toHaveJSProperty("textContent", value);
+  await expect(node).toHaveCSS("white-space", "pre-wrap");
+}
+
+async function withPage(origin, scenario, fn) {
+  const context = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(run, "chrome-")), {
+    executablePath: chrome, headless: true, viewport: scenario.viewport,
+    serviceWorkers: "block", args: ["--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-pings",
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+  });
+  const outbound = [];
+  let bootstrapCount = 0;
+  try {
+    await context.addInitScript(locked => {
+      if (locked) sessionStorage.setItem("sahayak_session_locked", "1");
+      const calls = [];
+      window.canvasAudit = calls;
+      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = (..._args) => {
+        calls.push("microphone"); return Promise.reject(new Error("Test blocks sensor"));
+      };
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        calls.push(["storage", key, value]); return write.call(this, key, value);
+      };
+      for (const method of ["put", "add"]) {
+        const old = IDBObjectStore.prototype[method];
+        IDBObjectStore.prototype[method] = function (...args) {
+          calls.push(["idb", this.name, args[0]]); return old.apply(this, args);
+        };
+      }
+    }, Boolean(scenario.locked));
+    await context.route("**/*", async route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && route.request().method() === "GET") return route.continue();
+      if (url.origin === "https://founder-canvas.invalid" && url.pathname === "/v1/config/bootstrap") {
+        bootstrapCount += 1;
+        if (scenario.offline) return route.abort("internetdisconnected");
+        return route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" },
+          body: JSON.stringify({ qa_enabled: false, slices: { ENABLE_FOUNDER_CANVAS: true }, domain_packs: [] }) });
+      }
+      outbound.push(route.request().method() + " " + url.origin + url.pathname);
+      return route.abort("blockedbyclient");
+    });
+    const page = context.pages()[0] || await context.newPage();
+    await fn(page);
+    assert.ok(bootstrapCount > 0, "Observe existing shell bootstrap separately");
+    assert.deepEqual(outbound, [], "Unexpected non-static traffic");
+    const audit = await page.evaluate(() => window.canvasAudit);
+    assert.equal(audit.includes("microphone"), false);
+    assert.equal(audit.some(entry => entry[0] === "idb"), false);
+    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane/.test(JSON.stringify(entry))), false);
+    assert.ok(audit.filter(entry => entry[0] === "storage").every(entry => ["sahayak_lang", "sahayak_session_locked"].includes(entry[1])),
+      "Only known shell language / lock keys may appear");
+  } finally { await context.close(); }
+}
+
+async function flow(page, origin, scenario) {
+  const direct = scenario.direct ? "/#/founder-canvas" : "/";
+  await page.goto(origin + direct);
+  await keyboard(page.getByTestId("start-select-" + scenario.locale));
+  if (!scenario.direct) await keyboard(page.getByTestId("open-founder-canvas"));
+  await expect(page.getByTestId("founder-canvas-view")).toHaveAttribute("lang", scenario.locale);
+  await expect(page).toHaveURL(origin + "/#/founder-canvas");
+  await expect(get(page, "begin")).toBeDisabled();
+  await expect(get(page, "idea")).toHaveCount(0);
+  await keyboard(get(page, "adult"), "Space");
+  await keyboard(get(page, "begin"));
+  if (scenario.locale === "te") {
+    await typeLines(page, get(page, "idea"), "demo@\nexample.invalid");
+    await keyboard(get(page, "next-trial"));
+    await expect(get(page, "idea")).toHaveValue("");
+    await expect(get(page, "idea")).toBeFocused();
+    await expect(get(page, "idea")).toHaveAttribute("aria-invalid", "true");
+  }
+  await typeLines(page, get(page, "idea"), idea);
+  if (scenario.locale === "te") {
+    await keyboard(page.getByTestId("founder-canvas-view").locator("summary"));
+    for (const [field, value] of Object.entries(roles)) await get(page, field).fill(value);
+    await get(page, "delivery").fill("12 Example Road");
+    await keyboard(get(page, "next-trial"));
+    await expect(get(page, "delivery")).toBeFocused();
+    await expect(get(page, "delivery")).toHaveValue("");
+    await expect(get(page, "work")).toHaveValue(roles.work);
+    await get(page, "delivery").fill(roles.delivery);
+  }
+  await keyboard(get(page, "next-trial"));
+  await expectPreservedLines(get(page, "idea-summary"), idea);
+  await typeLines(page, get(page, "trial"), trial);
+  await get(page, "unit").fill("repair visits");
+  await get(page, "qty").fill(scenario.quantity);
+  await keyboard(get(page, "next-cost"));
+  await expectPreservedLines(get(page, "trial-summary"), trial);
+  await get(page, "perUnit").fill(scenario.rate);
+  await keyboard(get(page, "calculate"));
+  await expect(get(page, "estimate-result")).toHaveAttribute("data-status", "unknown");
+  await expect(get(page, "trialSum")).toHaveAttribute("data-paise", "30015");
+  await expect(get(page, "total")).not.toHaveAttribute("data-paise");
+  await get(page, "setup").fill(scenario.bad);
+  await keyboard(get(page, "calculate"));
+  await expect(get(page, "setup")).toBeFocused();
+  await expect(get(page, "setup")).toHaveAttribute("aria-invalid", "true");
+  await expect(get(page, "estimate-result")).toHaveCount(0);
+  if (scenario.locale === "hi") {
+    await keyboard(page.getByTestId("lang-pill"));
+    await keyboard(page.getByTestId("lang-option-en"));
+    await expect(get(page, "setup")).toHaveValue(scenario.bad);
+    await keyboard(get(page, "calculate"));
+    await expect(get(page, "setup")).toHaveAttribute("aria-invalid", "true");
+    await keyboard(page.getByTestId("lang-pill"));
+    await keyboard(page.getByTestId("lang-option-hi"));
+  }
+  await get(page, "setup").fill(scenario.zero);
+  await keyboard(get(page, "calculate"));
+  await expect(get(page, "setupSum")).toHaveAttribute("data-paise", "0");
+  await expect(get(page, "total")).toHaveText(scenario.output);
+  await expect(get(page, "total")).toHaveAttribute("data-paise", "30015");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+  if (scenario.locale === "te") {
+    await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = "2"; });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+    await keyboard(get(page, "edit-trial"));
+    await get(page, "unit").fill("repaired handles");
+    await keyboard(get(page, "next-cost"));
+    await expect(get(page, "setup")).toHaveValue("");
+    await expect(get(page, "perUnit")).toHaveValue("");
+    await expect(get(page, "estimate-result")).toHaveCount(0);
+  }
+  await keyboard(get(page, "reset"));
+  await expect(get(page, "adult")).not.toBeChecked();
+  await keyboard(get(page, "adult"), "Space");
+  await keyboard(get(page, "begin"));
+  await expect(get(page, "idea")).toHaveValue("");
+  await keyboard(get(page, "exit"));
+  await expect(page.getByTestId("open-founder-canvas")).toBeFocused();
+  await expect(page).toHaveURL(origin + "/");
+  await page.goto(origin + "/#/founder-canvas");
+  await page.reload();
+  await expect(get(page, "adult")).not.toBeChecked();
+}
+
+async function main() {
+  const { build, loadConfigFromFile } = await import("vite");
+  const loaded = await loadConfigFromFile({ command: "build", mode: "production" },
+    path.join(frontend, "vite.config.ts"), frontend, "silent", undefined, "runner");
+  assert.ok(loaded);
+  const results = {};
+  for (const [kind, optIn] of [["default", undefined], ["internal", "true"]]) {
+    if (optIn === undefined) delete process.env.VITE_ENABLE_FOUNDER_CANVAS;
+    else process.env.VITE_ENABLE_FOUNDER_CANVAS = optIn;
+    process.env.VITE_API_BASE_URL = "https://founder-canvas.invalid";
+    const dir = path.join(run, kind);
+    await build({ ...loaded.config, root: frontend, configFile: false, envDir: false, logLevel: "silent",
+      cacheDir: path.join(run, "cache-" + kind),
+      build: { ...loaded.config.build, outDir: dir, emptyOutDir: false } });
+    const js = fs.readdirSync(path.join(dir, "assets")).filter(name => name.endsWith(".js"));
+    const chunk = js.find(name => fs.readFileSync(path.join(dir, "assets", name), "utf8").includes("First trial, including setup"));
+    const cache = fs.readFileSync(path.join(dir, "sw.js"), "utf8");
+    if (kind === "default") {
+      assert.equal(chunk, undefined, "Default build must not ship the founder view chunk");
+      assert.equal(cache.includes("founder-canvas-view"), false);
+    } else {
+      assert.ok(chunk, "Opt-in must ship the founder view chunk");
+      assert.ok(cache.includes("assets/" + chunk), "Inspect actual enabled Workbox precache entry");
+      const cacheOff = fs.readFileSync(path.join(run, "default", "sw.js"), "utf8");
+      assert.equal(cacheOff.includes("assets/" + chunk), false);
+    }
+    results[kind] = { founderChunk: chunk || null };
+  }
+  await useServer(path.join(run, "default"), origin => withPage(origin, { viewport: { width: 1280, height: 800 } }, async page => {
+    await page.goto(origin + "/#/founder-canvas");
+    await keyboard(page.getByTestId("start-select-en"));
+    await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
+    await expect(page).toHaveURL(origin + "/");
+    await expect(page.getByTestId("open-founder-canvas")).toHaveCount(0);
+    await expect(page.getByTestId("founder-canvas-view")).toHaveCount(0);
+  }));
+
+  const matrix = [
+    { locale: "te", viewport: { width: 360, height: 800 }, quantity: "౩", rate: "౧౦౦.౦౫", bad: "౦0", zero: "౦", output: "₹౩౦౦.౧౫" },
+    { locale: "hi", viewport: { width: 390, height: 844 }, quantity: "३", rate: "१००.०५", bad: "०0", zero: "०", output: "₹३००.१५", direct: true },
+    { locale: "en", viewport: { width: 1280, height: 800 }, quantity: "3", rate: "100.05", bad: "0,0", zero: "0", output: "₹300.15", offline: true },
+  ];
+  await useServer(path.join(run, "internal"), async origin => {
+    for (const scenario of matrix) {
+      await withPage(origin, scenario, page => flow(page, origin, scenario));
+      console.log("PASS", scenario.locale, scenario.viewport, scenario.direct ? "direct" : "Home");
+    }
+    await withPage(origin, { locked: true, viewport: { width: 390, height: 844 } }, async page => {
+      await page.goto(origin + "/#/founder-canvas");
+      await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
+      await expect(page.getByTestId("founder-canvas-view")).toHaveCount(0);
+      await expect(page.getByTestId("open-founder-canvas")).toHaveCount(0);
+    });
+  });
+  console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, browserServiceWorkers: "blocked; emitted cache inspected" }));
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

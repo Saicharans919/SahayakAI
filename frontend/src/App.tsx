@@ -51,6 +51,12 @@ import { VoiceProvider, useVoice } from "./voice/VoiceProvider";
 
 export type { ThemeMode };
 
+// Internal build opt-in, independent of remote bootstrap and account state.
+// Keep the import in the constant branch so a normal PWA cannot precache it.
+const FounderCanvas = import.meta.env.VITE_ENABLE_FOUNDER_CANVAS === "true"
+  ? lazy(() => import("./features/founder_canvas"))
+  : null;
+
 interface AppProps {
   initialSliceFlags?: Record<string, boolean>;
   initialPath?: string;
@@ -152,6 +158,21 @@ function AppShell({
   });
 
   const language = session.effectiveLanguage;
+  const canvasLocale = language === "te" || language === "hi" || language === "en" ? language : null;
+  const canvasAllowed = FounderCanvas !== null && canvasLocale !== null;
+  const canvasActive = canvasAllowed && task.state.view === "founder-canvas";
+  const canvasEntry = useRef<HTMLButtonElement>(null);
+  const returnCanvasFocus = useRef(false);
+  const resetHome = task.resetHome;
+  const view = task.state.view;
+  useLayoutEffect(() => {
+    if (view === "founder-canvas" && !canvasAllowed) resetHome();
+    if (view === "home" && returnCanvasFocus.current) {
+      returnCanvasFocus.current = false;
+      canvasEntry.current?.focus();
+    }
+    if (canvasActive) audioController.stop(true);
+  }, [view, canvasAllowed, canvasActive, resetHome]);
   const t = getTranslations(language);
   const locked = session.phase === "locked";
   const authenticated = Boolean(session.authToken);
@@ -276,7 +297,7 @@ function AppShell({
     );
   }
 
-  const activeView = task.state.view;
+  const activeView = view === "founder-canvas" && !canvasAllowed ? "home" : view;
   const activeNavTab: "home" | "business" | "bill" =
     activeView === "bill"
       ? "bill"
@@ -425,7 +446,7 @@ function AppShell({
           />
 
           {/* Missing Indic OS Voice Caption Notice (never read Telugu/Hindi with an English voice!) */}
-          {!moneyModalOpen && audioState.notice && (
+          {!canvasActive && !moneyModalOpen && audioState.notice && (
             <div
               role="status"
               aria-live="polite"
@@ -444,7 +465,7 @@ function AppShell({
           )}
 
           {/* Spoken Caption Bar with Replay, Slow Replay & Stop Audio (Barge-In) */}
-          {!moneyModalOpen && task.state.caption && task.state.caption !== audioState.notice &&
+          {!canvasActive && !moneyModalOpen && task.state.caption && task.state.caption !== audioState.notice &&
             !(activeView === "home" && coFounderTurns.length && [coFounderTurns[coFounderTurns.length - 1]?.turn.assistant_reply, coFounderTurns[coFounderTurns.length - 1]?.turn.spoken_reply, t.home.summaryVoiceMasked].includes(task.state.caption)) && (
             <div
               role="status"
@@ -480,6 +501,21 @@ function AppShell({
                 )}
               </div>
             </div>
+          )}
+
+          {canvasAllowed && activeView === "home" && !moneyModalOpen && (
+            <button ref={canvasEntry} type="button" data-testid="open-founder-canvas"
+              onClick={() => task.navigate("founder-canvas")}
+              className="min-h-[48px] self-start rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold text-ink">
+              {canvasLocale === "te" ? "చిన్నగా బిజినెస్ ప్లాన్ చేసి చూద్దాం"
+                : canvasLocale === "hi" ? "छोटा कारोबार सोचकर देखें" : "Try a small business plan"}
+            </button>
+          )}
+          {canvasActive && FounderCanvas !== null && canvasLocale !== null && (
+            <Suspense fallback={null}>
+              <FounderCanvas locale={canvasLocale} hideAmounts={session.hideAmounts}
+                onExit={() => { returnCanvasFocus.current = true; resetHome(); }} />
+            </Suspense>
           )}
 
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
@@ -739,7 +775,7 @@ function AppShell({
           )}
 
           {/* Owner-scoped Offline Queue & Last Verified Receipt */}
-          {session.founderId && (
+          {!canvasActive && session.founderId && (
             <SyncStatus
               t={t}
               language={language}
