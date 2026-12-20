@@ -49,16 +49,9 @@ async function loadReview(scratch) {
   // Type-check complete inferred map keys against the actual presentation API.
   const tsc = unlinked(path.join(frontend, "node_modules", "typescript", "bin", "tsc"));
   execFileSync(process.execPath, [tsc, "--project", unlinked(path.join(review, "tsconfig.json"))], { stdio: "inherit" });
-  const marathiFile = unlinked(path.join(canvas, "locale-review", "mr.mjs"));
-  const { marathiFounderCanvasDraft: draft } = await import(pathToFileURL(marathiFile).href);
-  assert.equal(draft?.locale, "mr", "Only the Marathi copy draft belongs in this review");
-  assert.equal(draft.status, "unreviewed_copy_draft");
-  const { planReview, operatingPlan } = draft.copies;
-  for (const labels of [planReview, operatingPlan]) {
-    const strings = Object.values(labels);
-    assert.ok(strings.length && strings.every(label => typeof label === "string" && label.trim()),
-      "Every review label must be nonempty. No language fallback is available.");
-  }
+  const { resolveMarathiPlanReviewLabels } = await import(pathToFileURL(unlinked(path.join(review, "labels.mjs"))).href);
+  const labels = resolveMarathiPlanReviewLabels();
+  const { planReview, operatingPlan, decisionLabels } = labels;
 
   const installedFont = path.join(frontend, "node_modules", "@fontsource-variable", "anek-devanagari", "index.css");
   const hasFont = fs.existsSync(installedFont);
@@ -68,7 +61,7 @@ async function loadReview(scratch) {
     cacheDir: path.join(scratch, "build-cache"),
     esbuild: { jsx: "automatic" },
     resolve: { alias: { "@review-anek-devanagari": unlinked(hasFont ? installedFont : path.join(review, "review.css")) } },
-    define: { __MARATHI_REVIEW_LABELS__: JSON.stringify({ planReview, operatingPlan }) },
+    define: { __MARATHI_REVIEW_LABELS__: JSON.stringify(labels) },
     build: {
       outDir: path.join(scratch, "dist"), write: false, emptyOutDir: false, assetsInlineLimit: 0,
       sourcemap: false, modulePreload: false,
@@ -102,7 +95,10 @@ async function loadReview(scratch) {
   assert.ok([...runtimeSource].every(file => file === panel || file === path.join(source, "styles", "tokens.css")),
     "Unrelated application code reached the review bundle");
   const scripts = [...assets.values()].filter(asset => asset.type === types[".js"]).map(asset => asset.content).join("\n");
-  assert.ok(scripts.includes(planReview.title) && scripts.includes(operatingPlan.self_reviewed), "Missing Marathi review labels");
+  for (const text of [planReview.title, planReview.pickBuyer, planReview.pickSignal, operatingPlan.self_reviewed,
+    decisionLabels.notSure, decisionLabels.pause]) {
+    assert.ok(scripts.includes(text), "Missing current Marathi review label");
+  }
   assert.doesNotMatch(scripts, /\/v1\/config\/bootstrap|serviceWorker\.register|Your plan at a glance/);
   const fonts = [...assets.keys()].filter(name => name.endsWith(".woff2"));
   assert.ok(hasFont ? fonts.length && fonts.every(name => name.includes("anek-devanagari")) : !fonts.length,
@@ -176,8 +172,8 @@ async function selfTest(port, view) {
 
 async function main() {
   const args = process.argv.slice(2);
-  assert.ok(!args.length || (args.length === 1 && ["--self-test", "--browser-test"].includes(args[0])),
-    "Usage: node frontend/scripts/founder-marathi-review.cjs [--self-test|--browser-test]");
+  assert.ok(!args.length || (args.length === 1 && ["--build-test", "--self-test", "--browser-test"].includes(args[0])),
+    "Usage: node frontend/scripts/founder-marathi-review.cjs [--build-test|--self-test|--browser-test]");
   const scratch = createScratch();
   const stop = new AbortController();
   const end = () => stop.abort();
@@ -194,19 +190,23 @@ async function main() {
     process.chdir(frontend);
     const view = await loadReview(scratch);
     if (stop.signal.aborted) return;
-    server = await listen(view);
-    const { port } = server.address();
-    if (args.length) {
-      await selfTest(port, view);
-      const chrome = args[0] === "--browser-test"
-        ? await require("./founder-marathi-review/browser-test.cjs")(port, view.assets, scratch, view.hasFont) : null;
-      result = { result: "passed", htmlLang: "mr-IN", assets: view.assets.size,
-        font: view.hasFont ? "local Anek Devanagari" : "system font", routes: "loopback static only", ...(chrome && { chrome }) };
+    const built = { result: "passed", htmlLang: "mr-IN", assets: view.assets.size, font: view.hasFont ? "local Anek Devanagari" : "system font" };
+    if (args[0] === "--build-test") {
+      result = { ...built, routes: "not started" };
     } else {
-      console.log("Marathi Plan Review copy draft: http://127.0.0.1:" + port + "/");
-      console.log("Open in a fresh Guest tab if you choose. Ctrl+C stops it; it also stops after " + lifeMinutes + " minutes.");
-      timer = setTimeout(end, lifeMinutes * 60_000);
-      if (!stop.signal.aborted) await new Promise(resolve => stop.signal.addEventListener("abort", resolve, { once: true }));
+      server = await listen(view);
+      const { port } = server.address();
+      if (args.length) {
+        await selfTest(port, view);
+        const chrome = args[0] === "--browser-test"
+          ? await require("./founder-marathi-review/browser-test.cjs")(port, view.assets, scratch, view.hasFont) : null;
+        result = { ...built, routes: "loopback static only", ...(chrome && { chrome }) };
+      } else {
+        console.log("Marathi Plan Review copy draft: http://127.0.0.1:" + port + "/");
+        console.log("Open in a fresh Guest tab if you choose. Ctrl+C stops it; it also stops after " + lifeMinutes + " minutes.");
+        timer = setTimeout(end, lifeMinutes * 60_000);
+        if (!stop.signal.aborted) await new Promise(resolve => stop.signal.addEventListener("abort", resolve, { once: true }));
+      }
     }
   } finally {
     clearTimeout(timer);

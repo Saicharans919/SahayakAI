@@ -10,7 +10,7 @@ const { expect } = require("@playwright/test");
 const prefix = "founder-canvas-plan-review-";
 const cases = [
   ["notStarted", "notStarted", "not-reviewed", "pickBuyer"],
-  ["incomplete", "unchecked", "reviewed", "checkCosts"],
+  ["incomplete", "unchecked", "not-reviewed", "pickSignal"],
   ["entered", "self_reviewed", "reviewed", "watchSignal"],
   ["skipped", "skipped", "not-reviewed", "pickSignal"],
   ["masked", "self_reviewed", "reviewed", "watchSignal"],
@@ -98,6 +98,7 @@ module.exports = async function browserTest(port, assets, scratch, hasFont) {
     await study(page, "skip").press("Space");
     await expect(study(page, "cost-status")).toHaveAttribute("data-status", "skipped");
     await expect(study(page, "cost-status")).toBeFocused();
+    await expect(study(page, "next")).toHaveAttribute("data-next", "pickSignal");
     await page.reload();
     await expect(select).toHaveValue("incomplete");
     await expect(study(page, "cost-status")).toHaveAttribute("data-status", "incomplete");

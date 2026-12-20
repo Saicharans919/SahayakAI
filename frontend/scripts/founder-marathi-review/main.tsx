@@ -7,14 +7,16 @@ import { FounderPlanReviewPanel, type OperatingReviewLabels, type PlanReviewLabe
 import type { PlanReview } from "../../src/features/founder_canvas/plan-review-model";
 import type { OperatingDraft } from "../../src/features/founder_canvas/operating-plan-model";
 
-// The launcher injects only these two maps from the real Marathi copy draft.
-// Type-only reference: the complete draft never enters this browser graph.
-type MarathiDraft = typeof import("../../src/features/founder_canvas/locale-review/mr.mjs").marathiFounderCanvasDraft;
-declare const __MARATHI_REVIEW_LABELS__: Pick<MarathiDraft["copies"], "planReview" | "operatingPlan">;
+// Only checked label maps, not the drafts or resolver, enter this browser graph.
+type MarathiReviewLabels = ReturnType<typeof import("./labels.mjs").resolveMarathiPlanReviewLabels>;
+type DecisionLabels = NonNullable<Parameters<typeof FounderPlanReviewPanel>[0]["decisionLabels"]>;
+declare const __MARATHI_REVIEW_LABELS__: MarathiReviewLabels;
 type ExactLabels<Expected, Actual> = Exclude<keyof Actual, keyof Expected> extends never ? Expected : never;
-const { planReview: copy, operatingPlan: operatingCopy } = __MARATHI_REVIEW_LABELS__ satisfies {
-  planReview: ExactLabels<PlanReviewLabels, MarathiDraft["copies"]["planReview"]>;
-  operatingPlan: ExactLabels<OperatingReviewLabels, MarathiDraft["copies"]["operatingPlan"]>;
+
+const { planReview: copy, operatingPlan: operatingCopy, decisionLabels } = __MARATHI_REVIEW_LABELS__ satisfies {
+  planReview: ExactLabels<PlanReviewLabels, MarathiReviewLabels["planReview"]>;
+  operatingPlan: ExactLabels<OperatingReviewLabels, MarathiReviewLabels["operatingPlan"]>;
+  decisionLabels: ExactLabels<DecisionLabels, MarathiReviewLabels["decisionLabels"]>;
 };
 
 type ScenarioData = Readonly<{
@@ -32,7 +34,7 @@ const scenarios = {
   notStarted: { label: "अंदाज लिहिलेला नाही", operatingStatus: "notStarted",
     view: { fields: noSignal, reviewed: false, costs: "notStarted", next: "pickBuyer" } },
   incomplete: { label: "अंदाज अपुरा आहे", operatingStatus: "unchecked",
-    view: { fields: sample, reviewed: true, costs: "incomplete", next: "checkCosts" } },
+    view: { fields: noSignal, reviewed: false, costs: "incomplete", next: "pickSignal" } },
   entered: { label: "सरावाचा अंदाज लिहिला आहे", operatingStatus: "self_reviewed",
     view: { fields: sample, reviewed: true, costs: "entered", next: "watchSignal" } },
   skipped: { label: "अंदाज वगळला आहे", operatingStatus: "skipped",
@@ -51,7 +53,7 @@ function MarathiPlanReviewOnly() {
   const [selectedAction, setSelectedAction] = useState<string | null>(null);
   const { view: source, operatingStatus } = scenarios[scenario];
   const view: PlanReview = skipSample
-    ? { ...source, costs: "skipped", next: source.reviewed ? "watchSignal" : "pickBuyer" }
+    ? { ...source, costs: "skipped" }
     : source;
   return (
     <main className="mr-review">
@@ -74,7 +76,7 @@ function MarathiPlanReviewOnly() {
       <section aria-labelledby="mr-review-title" data-review-scenario={scenario}
         className="min-w-0 space-y-4 break-words rounded-2xl border border-borderSubtle bg-canvas px-3 py-4 text-ink sm:px-5">
         <h1 id="mr-review-title" className="text-xl font-extrabold outline-offset-4">{copy.title}</h1>
-        <FounderPlanReviewPanel view={view} copy={copy} operatingCopy={operatingCopy} operatingStatus={operatingStatus}
+        <FounderPlanReviewPanel view={view} copy={copy} operatingCopy={operatingCopy} decisionLabels={decisionLabels} operatingStatus={operatingStatus}
           onIdea={() => setSelectedAction(copy.editIdea)} onTrial={() => setSelectedAction(copy.editTrial)}
           onCustomer={() => setSelectedAction(copy.customer)}
           onOperating={view.fields ? () => setSelectedAction(operatingCopy.entry) : undefined}
