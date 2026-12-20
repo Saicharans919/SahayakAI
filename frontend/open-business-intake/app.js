@@ -70,6 +70,9 @@
     evidenceOpen: ['ఏది చూసుకోవాలో చూడండి', 'देखें क्या जाँचना है', 'See what to verify'],
     evidenceHint: ['ఒక విషయం ఎంచుకోండి. ఏ ఆధారం చూడాలో చెప్పగలం; ఈ పేజీ దాన్ని నిర్ధారించదు.', 'एक विषय चुनें। किस तरह का स्रोत देखना है, बता सकते हैं; यहाँ उसकी पुष्टि नहीं होगी।', 'Choose one topic to see what to check. This practice does not verify it.'],
     evidenceCleared: ['సూచన తీసేశాం. ఏదీ నిర్ధారించలేదు.', 'सुझाव साफ़ हुआ। किसी बात की पुष्टि नहीं हुई।', 'Checklist cleared. Nothing was verified.'],
+    writtenQuoteOpen: ['కల్పిత ధర వివరాలతో సాధన చేయండి', 'बनाए हुए लिखित भाव के नमूने से अभ्यास करें', 'Practise with a made-up written quote'],
+    writtenQuoteClose: ['ఏది చూడాలో చెప్పే సూచనకు తిరిగి వెళ్లండి', 'जाँच के सुझाव पर वापस जाएँ', 'Back to the reference checklist'],
+    writtenQuoteUnavailable: ['సాధన తెరుచుకోలేదు. పైన ఉన్న సూచన చూడండి.', 'अभ्यास नहीं खुला। ऊपर का सुझाव देखें।', 'The practice did not open. The checklist is still available.'],
     evidenceUnavailable: ['ఈ సూచన ఇప్పుడు తెరుచుకోలేదు. పైన ఉన్న వివరణ చూడండి.', 'यह जाँच अभी नहीं खुली। ऊपर का जवाब देखें।', 'The checklist did not open. The answer above is still available.'],
     needsFacts: ['కిందివి బయట నిర్ధారించాలి:', 'इन बातों की पुष्टि बाहर करनी होगी:', 'Still to verify outside this demo:'],
     evidence_dated_matching_local_quotes: ['అదే ప్రాంతం, వస్తువు, కొలతకు తేదీ ఉన్న అసలు ధర వివరాలు', 'उसी इलाके, सामान और इकाई का तारीख़ वाला कोटेशन', 'A dated quote for the exact item, unit and area'],
@@ -107,7 +110,9 @@
   const safeOnReset = [...Object.values(fields), ...Object.values(explicitLocations), followup];
   const operationsMount = ids('operations-mount');
   const evidenceMount = ids('evidence-mount');
-  const evidence = {view:null,answer:null,language:null,failedAnswer:null};
+  const evidence = {view:null,answer:null,language:null,failedAnswer:null,rateReference:false};
+  const writtenQuoteMount = ids('written-quote-review-mount');
+  const writtenQuote = {view:null,language:null,failed:false};
   const operations = {view:null, context:null, lang:null};
   const decision = {workflow:null, receipt:null, accepted:null, scope:null, last:null, seq:0};
   const decisionRoles = {offerKey:'idea',buyerKey:'buyer',sellingKey:'sellingLocality',operatingKey:'operatingLocality'};
@@ -173,7 +178,44 @@
     decision.seq=0;
     hideDecisionCue();
   }
+  function closeWrittenQuote() {
+    try { writtenQuote.view?.destroy(); } catch { /* Clear the view in all cases. */ }
+    writtenQuote.view=null;
+    writtenQuote.language=null;
+    writtenQuoteMount.replaceChildren();
+    writtenQuoteMount.hidden=true;
+    ids('written-quote-review-panel').hidden=true;
+    ids('open-written-quote-review').setAttribute('aria-expanded','false');
+  }
+  function quoteOnly(result) {
+    return result?.status==='evidence_needed' && result.intent==='rate_evidence'
+      && result.matchedIntents?.length===1 && result.matchedIntents[0]==='rate_evidence';
+  }
+  function canOfferWrittenQuote() {
+    return !response.hidden && Boolean(evidence.view) && evidence.answer===meta.last
+      && quoteOnly(meta.last) && evidence.rateReference && !present(followup.value) && !writtenQuote.failed
+      && typeof globalThis.OpenBusinessEvidenceRecord?.review==='function'
+      && typeof globalThis.OpenBusinessEvidenceRecordView?.mount==='function';
+  }
+  function renderWrittenQuoteOffer() {
+    const eligible=canOfferWrittenQuote();
+    if (!eligible) closeWrittenQuote();
+    else if (writtenQuote.view && writtenQuote.language!==meta.lang){
+      try {
+        writtenQuote.view.setLanguage(meta.lang);
+        writtenQuote.language=meta.lang;
+      } catch {
+        closeWrittenQuote();
+        writtenQuote.failed=true;
+      }
+    }
+    ids('written-quote-review-handoff').hidden=!eligible||writtenQuote.failed;
+  }
   function closeEvidence({preserveFailure=false}={}) {
+    evidence.rateReference=false;
+    closeWrittenQuote();
+    writtenQuote.failed=false;
+    ids('written-quote-review-handoff').hidden=true;
     try { evidence.view?.destroy(); } catch { /* The mount is still cleared. */ }
     evidence.view=null;
     evidence.answer=null;
@@ -333,6 +375,7 @@
     }
     ids('evidence-handoff').hidden=!canOpen||Boolean(evidence.view)||evidence.failedAnswer===result;
     ids('open-evidence-checklist').setAttribute('aria-expanded',evidence.view?'true':'false');
+    renderWrittenQuoteOffer();
   }
   function contextForOperations(result) {
     const f = result?.facts;
@@ -611,6 +654,11 @@
       if (entry?.status!=='choose_topic' || !entry.topics?.length) throw new Error('checklist not routed');
       evidence.view=globalThis.OpenBusinessEvidenceView.mount(evidenceMount,{
         fictional:true,language:meta.lang,engine,entry,
+        onRateReferenceChange: quoteOnly(answer) ? selected=>{
+          if (evidence.answer!==answer || meta.last!==answer) return;
+          evidence.rateReference=selected===true;
+          renderWrittenQuoteOffer();
+        } : undefined,
       });
       if (evidenceMount.hidden) throw new Error('checklist not mounted');
       evidence.answer=answer;
@@ -625,6 +673,38 @@
       announce(T('evidenceUnavailable'));
       ids('response-title').focus();
     }
+  });
+  function returnToQuoteReference(){
+    closeWrittenQuote();
+    renderWrittenQuoteOffer();
+    (ids('written-quote-review-handoff').hidden
+      ? evidenceMount.querySelector('[data-evidence-focus="check"]')||ids('response-title')
+      : ids('open-written-quote-review')).focus();
+  }
+  ids('open-written-quote-review').addEventListener('click',()=>{
+    if (!canOfferWrittenQuote() || ids('written-quote-review-handoff').hidden) return;
+    if (writtenQuote.view) { returnToQuoteReference(); return; }
+    try {
+      // This is a different, script-known practice scenario. Do not pass the
+      // founder's selected reference, role, text, localities, or draft.
+      writtenQuote.view=globalThis.OpenBusinessEvidenceRecordView.mount(writtenQuoteMount,{
+        fictional:true,language:meta.lang,
+      });
+      if (writtenQuoteMount.hidden) throw new Error('written quote practice not mounted');
+      writtenQuote.language=meta.lang;
+      ids('written-quote-review-panel').hidden=false;
+      ids('open-written-quote-review').setAttribute('aria-expanded','true');
+      writtenQuoteMount.querySelector('[data-written-quote-focus="title"]')?.focus();
+    } catch {
+      closeWrittenQuote();
+      writtenQuote.failed=true;
+      renderWrittenQuoteOffer();
+      announce(T('writtenQuoteUnavailable'));
+      (evidenceMount.querySelector('[data-evidence-focus="check"]')||ids('response-title')).focus();
+    }
+  });
+  ids('close-written-quote-review').addEventListener('click',()=>{
+    if (writtenQuote.view) returnToQuoteReference();
   });
   evidenceMount.addEventListener('click',event=>{
     if (!event.target.closest('[data-evidence-action="clear"]')||!evidence.view) return;
@@ -676,6 +756,7 @@
     if (evidence.view) closeEvidence();
     if (!response.hidden) renderEvidenceOffer(meta.last);
   });
+  window.addEventListener('pagehide', closeWrittenQuote);
   window.addEventListener('pageshow', event => { if (event.persisted) reset(false); });
   form.noValidate = true;
   ids('language').value = meta.lang;

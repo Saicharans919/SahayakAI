@@ -8,7 +8,7 @@ const src=["intake.js","evidence-checklist.js","evidence-view.js"].map(n=>fs.rea
 const base="A fictional tactile diagram lending service";
 
 function fixture({question="What are current local prices?",scope={deliveryKey:"delivery-1"},
-  locality,language="en",fakeRoute,allowMount=true}={}){
+  locality,language="en",fakeRoute,allowMount=true,onRateReferenceChange}={}){
   const dom=new JSDOM("<main id=spot></main>",{url:"https://evidence.example.invalid/",runScripts:"outside-only"});
   const w=dom.window, c=w.document.getElementById("spot"), used=[];
   for(const k of ["localStorage","sessionStorage","indexedDB","caches"])
@@ -22,7 +22,7 @@ function fixture({question="What are current local prices?",scope={deliveryKey:"
   let nextCalled=0;
   const engine={clear:()=>inner.clear(),select:input=>fakeRoute?fakeRoute(input,inner):inner.select(input),
     next(){nextCalled++;throw Error("this single-check view must not advance");}};
-  const api=w.OpenBusinessEvidenceView.mount(c,{fictional:allowMount,engine,entry,language});
+  const api=w.OpenBusinessEvidenceView.mount(c,{fictional:allowMount,engine,entry,language,onRateReferenceChange});
   const q=s=>c.querySelector(s), qa=s=>[...c.querySelectorAll(s)], text=s=>q(s).textContent;
   const click=key=>q('[data-evidence-action="'+key+'"]').click();
   function value(key,v){
@@ -186,4 +186,40 @@ test("locale switch retains a pending topic; clear and pageshow discard controls
     y.api.destroy();assert(y.c.hidden);assert.equal(y.c.childElementCount,0);
     noEscape(x);noEscape(y);
   }finally{x.w.close();y.w.close();}
+});
+
+test("optional rate-reference signal is false until explicit known role and carries only a boolean",()=>{
+  const signals=[];
+  const x=fixture({scope:{sellingKey:"opaque-selling"},onRateReferenceChange:(...args)=>signals.push(args)});
+  try {
+    x.choose("rate_evidence");
+    assert.deepEqual(signals,[]);
+    x.role("delivery");
+    x.click("leave-unknown");
+    assert.deepEqual(signals,[]);
+    x.click("change");
+    x.choose("rate_evidence");
+    x.role("selling");
+    assert.deepEqual(signals,[[true]]);
+    x.api.setLanguage("te");
+    assert.deepEqual(signals,[[true]]);
+    x.click("change");
+    assert.deepEqual(signals,[[true],[false]]);
+    x.choose("rate_evidence");
+    x.role("selling");
+    x.api.destroy();
+    assert.deepEqual(signals,[[true],[false],[true],[false]]);
+  } finally {x.w.close();}
+});
+test("policy never sends a positive signal and a caller failure does not break the rate checklist",()=>{
+  const fail=()=>{throw Error("host hook failure");};
+  const x=fixture({question:"Do I need a permit?",scope:{sellingKey:"opaque-selling"},onRateReferenceChange:fail});
+  const y=fixture({onRateReferenceChange:fail});
+  try {
+    x.choose("policy_evidence");x.role("selling");
+    assert.equal(x.q("[data-evidence-reference]").dataset.evidenceReference,"current_competent_authority_publication");
+    y.choose("rate_evidence");y.role("delivery");
+    assert.equal(y.q("[data-evidence-reference]").dataset.evidenceReference,"dated_local_quote");
+    assert.equal(y.w.document.activeElement.dataset.evidenceFocus,"check");
+  } finally {x.w.close();y.w.close();}
 });

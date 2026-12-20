@@ -13,6 +13,8 @@
   <script defer src="next-step.js"></script>
   <script defer src="evidence-checklist.js"></script>
   <script defer src="evidence-view.js"></script>
+  <script defer src="evidence-record.js"></script>
+  <script defer src="evidence-record-view.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -120,6 +122,13 @@
             <p class="subtext" data-copy="evidenceHint">ఒక విషయం ఎంచుకోండి. ఏ ఆధారం చూడాలో చెప్పగలం; ఈ పేజీ దాన్ని నిర్ధారించదు.</p>
           </div>
           <div class="evidence-mount" id="evidence-mount" hidden></div>
+          <div class="evidence-handoff" id="written-quote-review-handoff" hidden>
+            <button class="quiet" type="button" id="open-written-quote-review" aria-controls="written-quote-review-panel" aria-expanded="false" data-copy="writtenQuoteOpen">కల్పిత ధర వివరాలతో సాధన చేయండి</button>
+          </div>
+          <div class="written-quote-review" id="written-quote-review-panel" hidden>
+            <div id="written-quote-review-mount" hidden></div>
+            <button class="quiet" type="button" id="close-written-quote-review" data-copy="writtenQuoteClose">ఏది చూడాలో చెప్పే సూచనకు తిరిగి వెళ్లండి</button>
+          </div>
           <details id="quote-tools" class="quote-tools" hidden>
             <summary data-copy="quoteTools">రెండు కల్పిత ధరల్ని పోల్చడం</summary>
             <div id="quote-handoff" class="quote-handoff" hidden></div>

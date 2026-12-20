@@ -3,7 +3,8 @@
  *   1. creates a dedicated OpenBusinessEvidenceChecklist.create(OpenBusinessIntake);
  *   2. invokes begin() with accepted fictional context and opaque place-role keys;
  *   3. just for a supported, explicit opt-in, passes its returned entry:
- * OpenBusinessEvidenceView.mount(node,{fictional:true, language:"te", engine, entry})
+ * OpenBusinessEvidenceView.mount(node,{fictional:true, language:"te", engine, entry,
+ *   onRateReferenceChange: optionalBooleanCallback})
  * returns {setLanguage,clear,destroy}. The view reads closed enum codes and
  * preserves only the opaque draft receipt. It takes no founder input or facts.
  * Destroy this view before beginning another scope, and mount into a dedicated host.
@@ -100,7 +101,15 @@
     mounts.get(container)?.destroy();
     const engine=options.engine, doc=container.ownerDocument, win=doc.defaultView;
     let language=languageOf(options.language), state="hidden", topics=null, draft=null, active=null;
-    let chosenTopic="", chosenRole="", closed=false;
+    let chosenTopic="", chosenRole="", closed=false, lastRateReference=false;
+    function notifyRateReference(selected){
+      if (selected===lastRateReference)return;
+      lastRateReference=selected;
+      if (typeof options.onRateReferenceChange==="function"){
+        try {options.onRateReferenceChange(selected);}
+        catch { /* The reference checklist still works without the optional caller. */ }
+      }
+    }
     if (options.fictional===true && typeof engine?.select==="function" && typeof engine?.clear==="function") {
       const initial=routed(options.entry);
       if (initial) { topics=initial;draft=options.entry.draft;state="topic"; }
@@ -215,6 +224,7 @@
       if (closed)return;
       if (state==="hidden") {
         container.replaceChildren();container.hidden=true;
+        notifyRateReference(false);
         return;
       }
       container.hidden=false;
@@ -251,6 +261,8 @@
       }
       if(state!=="cleared")section.append(actions(btn("clear","clear",clear)));
       container.replaceChildren(section);
+      notifyRateReference(state==="check" && chosenTopic==="rate_evidence"
+        && active?.referenceType==="dated_local_quote");
       if(focus){
         const where=[...section.querySelectorAll("[data-evidence-focus]")].find(node=>node.getAttribute("data-evidence-focus")===focus);
         (where??section.querySelector("h2"))?.focus();
@@ -261,6 +273,7 @@
       if(closed)return;
       closed=true;
       release();
+      notifyRateReference(false);
       container.replaceChildren();container.hidden=true;
       win?.removeEventListener("pageshow",onRestore);
       mounts.delete(container);

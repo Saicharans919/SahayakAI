@@ -256,3 +256,39 @@ test("unexpected input and founder data do not enter DOM or cross the core bound
   assert.equal(host.querySelector("input, textarea, a, img, iframe, audio, video"), null);
   assert.doesNotMatch(result().textContent, /₹|paise|estimate|total|cash|eligibility/i);
 });
+
+test("fixture item, specification, unit, and quantity are exact and blank stays unknown", t => {
+  const { submit, result, select, finding, q, button } = boot(t);
+  const cases = [
+    ["itemRef","sample_item_b","item"], ["specRef","sample_spec_b","specification"],
+    ["unit","kg","unit"], ["unit","item","unit"], ["quantity","4","quantity"],
+  ];
+  for (const [key, value, marker] of cases) {
+    for (const [choice, expected] of [[value,"mismatch"],["","unknown"]]) {
+      button("clear").click();
+      select(key, choice);
+      submit();
+      assert.equal(result()?.dataset.writtenQuoteCompleteness, "incomplete");
+      assert.equal(q('[data-written-quote-check="' + marker + '"]').dataset.checkState, expected);
+      assert.ok(finding(marker));
+      if (marker === "unit") assert.match(finding(marker).textContent, /not been converted/);
+    }
+  }
+});
+
+test("the written date endpoints are inclusive and distinct from current real evidence", t => {
+  const { submit, result, select, q, finding, button } = boot(t);
+  for (const [date, state] of [
+    ["2026-01-10","current_in_rehearsal"], ["2026-01-31","current_in_rehearsal"],
+    ["2026-01-09","not_yet_valid"], ["2026-02-01","expired"], ["","unknown"],
+  ]) {
+    button("clear").click();
+    select("asOf", date);
+    submit();
+    assert.equal(q("[data-written-quote-dates]").dataset.writtenQuoteDates, state);
+    assert.equal(result()?.dataset.writtenQuoteResult, "not_verified");
+    assert.equal(Boolean(finding("date")), state !== "current_in_rehearsal");
+    assert.match(result().textContent, /Dispatch from example area C, delivery to example area A/);
+    assert.ok(q("[data-written-quote-requested]"));
+  }
+});

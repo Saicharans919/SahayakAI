@@ -90,6 +90,12 @@ blockquote + .meta { margin-block-start: .65rem; }
 .evidence-handoff p { margin-block: .28rem 0; }
 .evidence-mount [data-evidence-focus]:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .evidence-mount [data-evidence-check] { overflow-wrap: anywhere; }
+.written-quote-review { margin-block: .65rem .9rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.written-quote-review section { padding: clamp(.6rem, 2vw, 1rem); margin-block-end: .55rem; }
+.written-quote-review details { margin-block-end: .65rem; }
+.written-quote-review dd { margin: 0 0 .58rem; overflow-wrap: anywhere; }
+.written-quote-review dt { font-weight: 710; }
+.written-quote-review [data-written-quote-focus]:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .rehearsal-cue { margin-block-start: .65rem; padding-block-start: .55rem; border-block-start: 1px solid var(--line); }
 .rehearsal-cue p { color: var(--muted); font-weight: 520; font-size: .94rem; }
 .rehearsal-cue p:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
