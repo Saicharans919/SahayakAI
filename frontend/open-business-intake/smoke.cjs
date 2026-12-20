@@ -93,6 +93,7 @@ async function openFixture(browser, viewport) {
     }
   });
   await context.addInitScript(() => {
+    if (Object.hasOwn(window, '__intakeSmokeUses')) return;
     const uses = [];
     Object.defineProperty(window, '__intakeSmokeUses', { value: uses });
     for (const key of ['indexedDB', 'localStorage', 'sessionStorage', 'caches']) {
@@ -397,6 +398,12 @@ async function journey(browser, language, viewport) {
     const link = S(selector);
     await link.waitFor({ state: 'visible' });
     const expected = pathToFileURL(path.join(sibling, 'index.html')).href;
+    const uiLocale = await S('#language').inputValue();
+    assert(['te','hi','en'].includes(uiLocale), 'unexpected intake locale');
+    assert.equal(await link.getAttribute('href'), '../' + path.basename(sibling) + '/index.html#ui=' + uiLocale,
+      'only the exact allowlisted UI preference may be on the link');
+    assert.equal(await link.getAttribute('target'), '_blank');
+    assert.deepEqual((await link.getAttribute('rel')).split(/\s+/u).sort(), ['noopener','noreferrer']);
     const current = page.url(), pending = context.waitForEvent('page');
     const locked = Object.fromEntries(await Promise.all(
       ['buyer', 'locality', 'selling-locality', 'operating-locality'].map(async id => [id, await S('#' + id).inputValue()]),
@@ -412,8 +419,10 @@ async function journey(browser, language, viewport) {
       const linkState = await popup.evaluate(() => ({
         search: location.search, hash: location.hash,
         referrer: document.referrer, opener: window.opener === null,
+        language: document.documentElement.lang,
       }));
-      assert.deepEqual(linkState, { search: '', hash: '', referrer: '', opener: true });
+      assert.deepEqual(linkState, { search: '', hash: '', referrer: '', opener: true, language: uiLocale });
+      assert.equal(await popup.locator('#language').inputValue(), uiLocale, 'companion language picker did not match');
       const newPage = await popup.locator('body').innerText();
       const fields = await popup.locator('input, textarea').evaluateAll(nodes => nodes.map(e => e.value));
       for (const field of fields) for (const value of inputTexts) {
@@ -559,7 +568,7 @@ async function journey(browser, language, viewport) {
     await state('ready');
     assert.equal(await reply.getAttribute('data-intent'), 'cost_plan');
     const cueBefore = await verifyMissingCost();
-    await isolatedLink({ selector: '#cost-practice[href="../business-cost-practice/index.html"]',
+    await isolatedLink({ selector: '#cost-practice',
       sibling: businessCost, idea: novel, question: costQuestion, rehearseCost: true });
     assert.equal(await verifyMissingCost(), cueBefore, 'completed companion estimate invented a checked quote in intake');
     checks.push('completed fictional sibling estimate returns no checked quote or amount to the unchanged intake cue');
@@ -568,23 +577,23 @@ async function journey(browser, language, viewport) {
     const quoteSummary = quoteTools.locator('summary');
     await quoteSummary.focus();
     await quoteSummary.press('Enter');
-    await isolatedLink({ selector: '#quote-practice[href="../local-quote-preview/index.html"]',
+    await isolatedLink({ selector: '#quote-practice',
       sibling: quoteSite, idea: novel, question: costQuestion });
-    checks.push('optional quote practice opens exact sibling file without opener, referrer, query, hash or carried intake; original response remains');
+    checks.push('optional quote practice opens exact sibling with a one-time UI language; no retained fragment, opener, referrer, query or carried intake');
     const priceQuestion = 'What should I charge?';
     await ask(priceQuestion, novel);
     await state('ready');
     assert.equal(await reply.getAttribute('data-intent'), 'pricing_plan');
-    await isolatedLink({ selector: '#cost-practice[href="../business-cost-practice/index.html"]',
+    await isolatedLink({ selector: '#cost-practice',
       sibling: businessCost, idea: novel, question: priceQuestion });
     assert.equal(await reply.locator('#quote-practice').count(), 0, 'pricing must not present a specific quote checker');
     checks.push('cost and pricing open a blank isolated cost sibling only by explicit link, without founder text or context');
     await ask(buyerQuestion, novel);
     await state('ready');
     assert.equal(await reply.locator('#cost-practice').count(), 0, 'buyer rehearsal is not a cost/pricing request');
-    await isolatedLink({ selector: '#first-customer-practice[href="../first-customer-practice/index.html"]',
+    await isolatedLink({ selector: '#first-customer-practice',
       sibling: firstCustomer, idea: novel, question: buyerQuestion });
-    checks.push('optional first-customer practice opens exact sibling without opener, referrer, query, hash or founder text; original remains');
+    checks.push('optional first-customer practice opens the exact sibling in the selected language and carries no founder text; original remains');
     await reset();
 
     await drillDecision();

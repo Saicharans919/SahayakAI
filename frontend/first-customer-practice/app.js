@@ -95,7 +95,18 @@
   const fallback = {recheck_on_paper:'recheck',time_dry_run:'dry',roleplay:'role',sketch:'draw'};
   const panes = ['entry','context','variants','outcome'];
   const headings = {entry:'entry-heading',context:'context-heading',variants:'variants-heading',outcome:'outcome-heading'};
-  let lang = 'te', stage = 'entry', mount = null, validation = null, usedFallback = '', sample = false;
+  // One-time UI preference only. Consume the exact token on this file, and
+  // never copy query text, founder context, or a handoff receipt.
+  function initialUiLocale(){
+    const clean=location.href.split(/[?#]/u,1)[0];
+    const suffix=location.href.slice(clean.length);
+    if(!suffix)return 'te';
+    const match=locales.find(code=>suffix==='#ui='+code);
+    try {history.replaceState(null,'',clean);}
+    catch {return 'te';}
+    return match || 'te';
+  }
+  let lang = initialUiLocale(), stage = 'entry', mount = null, validation = null, usedFallback = '', sample = false;
   const numberRoles = ['a','b'];
   const numericFields = {a:'option-a',b:'option-b'};
   const numberDraft = Object.create(null);

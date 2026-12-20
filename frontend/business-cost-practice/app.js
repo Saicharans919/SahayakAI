@@ -31,7 +31,18 @@
   const idea = id('business-idea'), error = id('form-error'), container = id('cost-mount');
   const forbiddenControls = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/u;
   const privateText = /[\p{L}\p{N}.+_-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|(?:^|[^\d])(?:\+?91[ .-]?)?[6-9](?:[ ().-]?\d){9}(?!\d)|(?:^|[^\d])\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)|(?:\b(?:password|otp|api[ -]?key)\b)\s*[:=]\s*\S+/iu;
-  let language = 'te', stage = 'entry', mounted = null, errorKey = '';
+  // One-time UI preference only. Consume the exact token on this file, and
+  // never copy query text, founder context, or a handoff receipt.
+  function initialUiLocale(){
+    const clean=location.href.split(/[?#]/u,1)[0];
+    const suffix=location.href.slice(clean.length);
+    if(!suffix)return 'te';
+    const match=locales.find(code=>suffix==='#ui='+code);
+    try {history.replaceState(null,'',clean);}
+    catch {return 'te';}
+    return match || 'te';
+  }
+  let language = initialUiLocale(), stage = 'entry', mounted = null, errorKey = '';
   const T = key => copy[key]?.[locales.indexOf(language)] ?? '';
   const announce = key => { id('announcement').textContent = T(key); };
   function setError(key = '') {

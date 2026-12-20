@@ -62,10 +62,10 @@
     cue_sellingKey: ['అమ్మే లేదా ఇచ్చే ప్రాంతం', 'बेचने या सौंपने का इलाका', 'selling or handover locality'],
     cue_operatingKey: ['మీరు పని చేసే ప్రాంతం', 'काम करने का इलाका', 'operating locality'],
     estimatePractice: ['ఖర్చు అంచనా వేసి చూడండి', 'खर्च का अनुमान लगाकर देखें', 'Rehearse an estimate'],
-    estimateHint: ['కొత్త ట్యాబ్‌లో ఖాళీగా తెరుచుకుంటుంది. మీరు రాసినవి అక్కడికి వెళ్లవు. ఇది కల్పిత సాధన.', 'नया टैब खाली खुलेगा। आपकी लिखी बातें वहाँ नहीं जाएँगी। यह काल्पनिक अभ्यास है।', 'Opens a blank practice in a new tab. None of your input is carried over.'],
+    estimateHint: ['ఇదే భాషలో కొత్త ట్యాబ్‌లో సాధన మొదలవుతుంది. మీరు రాసినవి అక్కడికి వెళ్లవు.', 'नए टैब में अभ्यास इसी भाषा में शुरू होगा। आपका लिखा कुछ भी वहाँ नहीं जाएगा।', 'Starts a fresh practice in a new tab in this language. None of your entries carry over.'],
     quoteTools: ['రెండు కల్పిత ధరల్ని పోల్చడం', 'दो काल्पनिक दामों की तुलना', 'Compare two fictional quotes'],
     quotePractice: ['ధర వివరాల సాధన తెరవండి', 'कोटेशन का अभ्यास खोलें', 'Open the quote practice'],
-    quoteNewTab: ['కొత్త ట్యాబ్‌లో తెరుస్తుంది. ఈ వివరాలేవీ అక్కడికి వెళ్లవు.', 'नया टैब खुलेगा। यहाँ का लिखा वहाँ नहीं जाएगा।', 'Opens in a new tab. None of your input is carried over.'],
+    quoteNewTab: ['ఇదే భాషలో కొత్త ట్యాబ్ తెరుచుకుంటుంది. మీరు రాసినవి అక్కడికి వెళ్లవు.', 'नया टैब इसी भाषा में खुलेगा। आपका लिखा कुछ भी वहाँ नहीं जाएगा।', 'Opens in a new tab in this language. None of your entries carry over.'],
     useAsNewQuestion: ['కొత్త ప్రశ్నగా అడగండి', 'इसे नए सवाल की तरह पूछें', 'Use as a new question'],
     evidenceOpen: ['ఏది చూసుకోవాలో చూడండి', 'देखें क्या जाँचना है', 'See what to verify'],
     evidenceHint: ['ఒక విషయం ఎంచుకోండి. ఏ ఆధారం చూడాలో చెప్పగలం; ఈ పేజీ దాన్ని నిర్ధారించదు.', 'एक विषय चुनें। किस तरह का स्रोत देखना है, बता सकते हैं; यहाँ उसकी पुष्टि नहीं होगी।', 'Choose one topic to see what to check. This practice does not verify it.'],
@@ -659,7 +659,8 @@
     if (!show) return;
     const link=document.createElement('a');
     link.id=anchorId;
-    link.href=path;
+    const uiLocale=locales.includes(meta.lang)?meta.lang:'te';
+    link.href=path+'#ui='+uiLocale;
     link.target='_blank';
     link.rel='noopener noreferrer';
     link.textContent=T(label);

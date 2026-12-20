@@ -10,6 +10,8 @@
 
 The offline browser build uses deterministic support for a limited set of question intents, not a live model. For an unfamiliar question it keeps the question available and offers a conservative next step or a clarification instead of pretending to understand or refusing it merely because the industry is unfamiliar. Any future model integration should consume only the minimum approved context and apply the same business, evidence, privacy and action rules; no external provider, search, mic, outreach, finance transaction or legal filing is part of this preview.
 
+An optional offline quote, first-customer or cost page opens separately in the selected UI language. Only the exact one-use UI preference (`te`, `hi` or `en`) may travel in the link fragment; the browser page removes that fragment at startup. No founder draft, locality, receipt, question, opener, referrer or query value is passed. A direct or reloaded clean companion opens in Telugu; the choice is not saved.
+
 ## Acceptance by action, not by catalog
 
 - Start with a cafe, a tea stall, a vegetable shop, direct sales by a farmer, and a previously unseen lawful service. All must work without selecting a predefined card. Test a new follow-up question on each; the founder's idea should remain available.

@@ -77,7 +77,18 @@ function initial(lang='te') {
   return {lang,context:{destination:'gachibowli',market:'retail',spec:'container250',unit:'item',quantity:'10',asOf:'2026-12-20'},
     a:quoteInitial(),b:quoteInitial(),result:null,dirty:false,numberIssues:{},numberHolds:new Map()};
 }
-let s=initial();
+// One-time UI preference only. Consume the exact token on this file, and
+// never copy query text, founder context, or a handoff receipt.
+function initialUiLocale(){
+  const clean=location.href.split(/[?#]/u,1)[0];
+  const suffix=location.href.slice(clean.length);
+  if(!suffix)return 'te';
+  const match=locales.find(code=>suffix==='#ui='+code);
+  try {history.replaceState(null,'',clean);}
+  catch {return 'te';}
+  return match || 'te';
+}
+let s=initial(initialUiLocale());
 const T=k=>C[k]?.split('|')[locales.indexOf(s.lang)]??k;
 const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
