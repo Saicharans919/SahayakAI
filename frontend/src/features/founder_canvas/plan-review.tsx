@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CanvasLocale } from "./model";
 import { planReviewCopy } from "./plan-review-copy";
+import { planReviewSignalCopy } from "./plan-review-signal-copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
 import { firstCustomerCopy } from "./customer-copy";
 import type { CustomerDecision } from "./customer-model";
@@ -21,6 +22,7 @@ type SharedProps = {
 };
 
 type DecisionLabels = Readonly<Record<CustomerDecision, string>>;
+type SignalReviewLabels = Labels<typeof planReviewSignalCopy.en>;
 type PanelProps = SharedProps & (
   | { view: UndecidedPlanReview; decisionLabels?: never }
   | { view: PlanReview; decisionLabels: DecisionLabels }
@@ -29,16 +31,20 @@ type PanelProps = SharedProps & (
 export function FounderPlanReview({ locale, ...props }: SharedProps & { locale: CanvasLocale; view: PlanReview }) {
   const { notSureNext, pauseNext } = firstCustomerCopy[locale];
   return <FounderPlanReviewPanel {...props} copy={planReviewCopy[locale]} operatingCopy={operatingPlanCopy[locale]}
-    decisionLabels={{ notSure: notSureNext, pause: pauseNext }} />;
+    signalReviewLabels={planReviewSignalCopy[locale]} decisionLabels={{ notSure: notSureNext, pause: pauseNext }} />;
 }
 
 // Same markup for both the live Canvas and the isolated synthetic copy review.
 // This panel accepts neither a locale nor a route or translation fallback.
 export function FounderPlanReviewPanel({
   view, operatingStatus, onIdea, onTrial, onCustomer, onOperating, onEstimate, onSkip, copy: c, operatingCopy, decisionLabels,
-}: PanelProps & { copy: PlanReviewLabels; operatingCopy: OperatingReviewLabels }) {
+  signalReviewLabels,
+}: PanelProps & { copy: PlanReviewLabels; operatingCopy: OperatingReviewLabels; signalReviewLabels?: SignalReviewLabels }) {
   const status = useRef<HTMLElement>(null);
   const skipping = useRef(false);
+  const signalState = view.reviewed ? "reviewed" : view.signalNeedsReview ? "review-again" : "not-reviewed";
+  const next = view.next === "notSure" || view.next === "pause" ? decisionLabels?.[view.next]
+    : view.signalNeedsReview ? signalReviewLabels?.next : c[view.next];
   useEffect(() => {
     if (view.costs === "skipped" && skipping.current) {
       status.current?.focus();
@@ -56,15 +62,16 @@ export function FounderPlanReviewPanel({
           <div><dt className="font-bold">{c.trial}</dt>
             <dd className="whitespace-pre-wrap" data-testid={id("trial")}>{view.fields.trial}</dd></div>
         </>}
-        <div>
-          <dt className="font-bold">{c.signal}</dt>
-          <dd data-testid={id("signal")} data-status={view.reviewed ? "reviewed" : "not-reviewed"}>
+        {(!view.signalNeedsReview || signalReviewLabels) && <div>
+          <dt className="font-bold">{view.signalNeedsReview ? signalReviewLabels?.label : c.signal}</dt>
+          <dd data-testid={id("signal")} data-status={view.reviewed ? "reviewed" : "not-reviewed"}
+            data-signal-state={signalState}>
             {view.reviewed ? <>
               {view.fields?.signal && <p className="whitespace-pre-wrap" data-testid={id("signal-text")}>{view.fields.signal}</p>}
               <p className="text-sm">{c.planned}</p>
-            </> : c.noSignal}
+            </> : view.signalNeedsReview ? signalReviewLabels?.status : c.noSignal}
           </dd>
-        </div>
+        </div>}
         <div>
           <dt className="font-bold">{c.costs}</dt>
           <dd ref={status} tabIndex={-1} role="status" data-testid={id("cost-status")} data-status={view.costs}>{c[view.costs]}</dd>
@@ -76,7 +83,7 @@ export function FounderPlanReviewPanel({
       </dl>
       <div data-testid={id("next")} data-next={view.next}>
         <h2 className="font-bold">{c.next}</h2>
-        <p>{view.next === "notSure" || view.next === "pause" ? decisionLabels?.[view.next] : c[view.next]}</p>
+        {next && <p>{next}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} onClick={onTrial} data-testid={id("edit-trial")}>{c.editTrial}</button>
