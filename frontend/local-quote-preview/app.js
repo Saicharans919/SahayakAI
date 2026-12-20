@@ -38,6 +38,11 @@ const C={
   matchedHelp:'పన్ను, రవాణా కలిపిన మొత్తం ఇది. ధర తక్కువగా ఉన్నా కొనాలనే సలహా కాదు.|इन कुल रकमों में कर और ढुलाई शामिल हैं। कम दाम खरीदने की सलाह नहीं है।|These totals include tax and transport. A lower total is not a recommendation to buy.',
   blocked:'ఇంకా పోల్చలేం|अभी तुलना नहीं हो सकती|Not comparable yet',
   notCurrent:'వివరాలు మారాయి. మళ్లీ పోల్చండి.|ब्योरा बदला है। फिर तुलना करें।|Details changed. Compare again.',
+  quantityHint:'1–500: 0–9 లేదా ౦–౯. రెండూ కలపొద్దు.|1–500: 0–9 या ०–९। दोनों न मिलाएँ।|Whole numbers 1–500. Use 0–9.',
+  moneyHint:'12.50 లేదా ౧౨.౫౦. అంకెలు కలపొద్దు; కామాలు, + లేదా − వద్దు.|12.50 या १२.५०। अंक न मिलाएँ; कॉमा, + या − न लगाएँ।|Use 0–9 and a dot (12.50). No commas or signs.',
+  numberQuantity:'1 నుంచి 500 వరకు ఒకే రకం అంకెలతో రాయండి.|1 से 500 तक एक ही तरह के अंक लिखें।|Enter one whole number from 1 to 500.',
+  numberRupees:'చుక్క తర్వాత రెండు అంకెల వరకు రాయండి. గరిష్టం ₹999999.99.|दशमलव के बाद दो अंक तक लिखें। अधिकतम ₹999999.99।|Enter up to 999999.99 with at most two decimals.',
+  numberSwitch:'భాష మారింది. ఈ సంఖ్యను సరిచేసి మళ్లీ పోల్చండి.|भाषा बदल गई है। यह संख्या दोबारा लिखकर तुलना करें।|The language changed. Edit this number before comparing.',
   invalidContext:'పోలిక కోసం తేదీ, పరిమాణం (1–500) పెట్టండి.|तुलना के लिए तारीख और मात्रा (1–500) दें।|Enter an as-of date and a quantity from 1 to 500.',
   unavailable:'లెక్క తెరుచుకోలేదు. పేజీ, దాని ఫైళ్లు ఒకే ఫోల్డర్‌లో ఉన్నాయో చూడండి.|गणना नहीं खुली। पेज और बाकी फ़ाइलें एक फ़ोल्डर में रखें।|The calculator did not load. Keep the page and its companion files together.',
   noMatch:'ఇచ్చిన వివరాలను మరోసారి చూడండి. పూర్తి ధర లేకుండా తక్కువ ధర చెప్పం.|ब्योरा फिर जाँचें। पूरी कीमत के बिना कोई कम दाम नहीं बताएँगे।|Check the entries again. Without complete terms, no lower quote is shown.',
@@ -70,30 +75,56 @@ const keys=['origin','destination','channel','spec','unit','quantity','observed'
 const quoteInitial=()=>Object.fromEntries(keys.map(k=>[k,k==='tax'||k==='transport'?'unknown':'']));
 function initial(lang='te') {
   return {lang,context:{destination:'gachibowli',market:'retail',spec:'container250',unit:'item',quantity:'10',asOf:'2026-12-20'},
-    a:quoteInitial(),b:quoteInitial(),result:null,dirty:false};
+    a:quoteInitial(),b:quoteInitial(),result:null,dirty:false,numberIssues:{},numberHolds:new Map()};
 }
 let s=initial();
 const T=k=>C[k]?.split('|')[locales.indexOf(s.lang)]??k;
 const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
-const rupee=x=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:x%100?2:0,maximumFractionDigits:2}).format(x/100);
-function paise(v){
-  const norm=String(v).trim().replace(/[\u0966-\u096F\u0C66-\u0C6F]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<0x0C66?0x0966:0x0C66)));
-  if(!/^\d{1,6}(?:\.\d{1,2})?$/.test(norm))return null;
-  const [whole,fraction='']=norm.split('.');
-  return Number(whole)*100+Number(fraction.padEnd(2,'0'));
+const quoteNumbers=[['quantity','quantity'],['price','rupees'],['tax-extra','rupees'],['transport-extra','rupees']];
+const numberFields=[['quantity','quantity'],...['a','b'].flatMap(id=>quoteNumbers.map(([key,kind])=>[key+'-'+id,kind]))];
+const bounds={quantity:{min:1,max:500},rupees:{maxPaise:99999999}};
+const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:0});
+function rupeeParts(paise){
+ const exact=BigInt(paise), remainder=exact%100n;
+ return [exact/100n,remainder===0n?'':'.'+String(remainder).padStart(2,'0')];
+}
+const rupeesText=paise=>rupeeParts(paise).join('');
+const rupee=paise=>{const [whole,fraction]=rupeeParts(paise);return currency.format(whole)+fraction;};
+function parserReady(){
+ return typeof globalThis.LocalNumbers?.parseQuantity==='function'&&typeof globalThis.LocalNumbers?.parseRupees==='function';
+}
+function parseNumber(kind,raw,language=s.lang){
+ if(!parserReady())return {status:'invalid',value:null};
+ const scope={...bounds[kind],locale:language};
+ const parsed=kind==='quantity'?LocalNumbers.parseQuantity(raw,scope):LocalNumbers.parseRupees(raw,scope);
+ return {status:parsed.status,value:kind==='quantity'?parsed.value:parsed.paise};
+}
+function typedNumber(id,kind,raw){
+ if(s.numberHolds.get(id)===raw)return {value:null,problem:'numberSwitch'};
+ const parsed=parseNumber(kind,raw);
+ return parsed.status==='ok'?{value:parsed.value,problem:''}:
+   {value:null,problem:kind==='quantity'?'numberQuantity':'numberRupees'};
 }
 const validDate=x=>/^\d{4}-\d{2}-\d{2}$/.test(x) && !x.startsWith('0000') && Number.isFinite(Date.parse(x)) && new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
-const validQuantity=x=>/^\d{1,3}$/.test(x)&&Number(x)>=1&&Number(x)<=500;
-const field=(id,key,html)=>'<div class="field"><label for="'+id+'">'+E(T(key))+'</label>'+html+'</div>';
+const field=(id,key,html,after='')=>'<div class="field"><label for="'+id+'">'+E(T(key))+'</label>'+html+after+'</div>';
 function select(id,key,options,current,allowBlank=false){
  const choices=(allowBlank?['',...options]:options).map(x=>'<option value="'+E(x)+'"'+(x===current?' selected':'')+'>'+E(T(x||'choose'))+'</option>').join('');
  return field(id,key,'<select id="'+id+'">'+choices+'</select>');
 }
 const input=(id,key,value,type='text',extra='')=>field(id,key,'<input id="'+id+'" type="'+type+'" value="'+E(value)+'" autocomplete="off" '+extra+'>');
 const button=(action,key,primary=false)=>'<button type="button"'+(primary?' class="primary"':'')+' data-action="'+action+'">'+E(T(key))+'</button>';
-const cash=(id,key,value)=>input(id,key,value,'text','inputmode="decimal" maxlength="9" aria-describedby="charges"');
-const qty=(id,key,value)=>input(id,key,value,'number','min="1" max="500" step="1" inputmode="numeric"');
+function numberInput(id,key,value,kind){
+ const hintId=id+'-number-hint', errorId=id+'-number-error', issue=s.numberIssues[id];
+ const desc=hintId+' '+errorId+(kind==='rupees'?' charges':'');
+ const html='<input type="text" id="'+id+'" value="'+E(value)+'" autocomplete="off" spellcheck="false" data-quote-number="'+kind+'" inputmode="'+
+   (kind==='quantity'?'numeric':'decimal')+'" aria-describedby="'+desc+'"'+(issue?' aria-invalid="true"':'')+'>';
+ const help='<small id="'+hintId+'" class="number-hint" data-quote-number-hint>'+E(T(kind==='quantity'?'quantityHint':'moneyHint'))+'</small>'+
+   '<small id="'+errorId+'" class="number-error" role="alert" data-quote-number-error'+(issue?'':' hidden')+'>'+E(T(issue||''))+'</small>';
+ return field(id,key,html,help);
+}
+const cash=(id,key,value)=>numberInput(id,key,value,'rupees');
+const qty=(id,key,value)=>numberInput(id,key,value,'quantity');
 const qlabel=id=>id==='a'?'venueA':'venueB';
 function renderQuote(id) {
  const q=s[id], key=k=>k+'-'+id;
@@ -149,55 +180,98 @@ function saveForm(){
  for(const k of Object.keys(s.context))s.context[k]=$(k).value;
  for(const id of ['a','b'])for(const k of keys)s[id][k]=$(k+'-'+id).value;
 }
+function readNumbers(){
+ s.numberIssues={};
+ const read=(id,kind,raw)=>{
+   const entry=typedNumber(id,kind,raw);
+   if(entry.problem)s.numberIssues[id]=entry.problem;
+   return entry.value;
+ };
+ const numbers={quantity:read('quantity','quantity',s.context.quantity)};
+ for(const id of ['a','b']){
+   numbers[id]={};
+   for(const [key,kind] of quoteNumbers){
+     if((key==='tax-extra'&&s[id].tax!=='extra')||(key==='transport-extra'&&s[id].transport!=='extra'))continue;
+     numbers[id][key]=read(key+'-'+id,kind,s[id][key]);
+   }
+ }
+ return numbers;
+}
 // Separate comparability prerequisites from engine pricing; show every unmet term in the UI.
-function inspect(q,ctx){
+function inspect(q,ctx,values,quantity){
  const terms=[['destination','destination'],['channel','market'],['spec','spec'],['unit','unit'],['quantity','quantity']];
- const problems=terms.filter(([row,target])=>row==='quantity'?(!validQuantity(q[row])||Number(q[row])!==Number(ctx[target])):q[row]!==ctx[target]).map(([k])=>k);
+ const problems=terms.filter(([row,target])=>row==='quantity'?(values.quantity===null||quantity===null||values.quantity!==quantity):q[row]!==ctx[target]).map(([k])=>k);
  if(!areas.includes(q.origin))problems.push('origin');
- if(paise(q.price)===null)problems.push('price');
+ if(values.price===null)problems.push('price');
  if(!validDate(q.observed)||!validDate(q.valid)||q.observed>q.valid)problems.push('date');
  else if(validDate(ctx.asOf)){
    if(q.valid<ctx.asOf)problems.push('expired');
    if(q.observed>ctx.asOf)problems.push('future');
  }
  for(const c of ['tax','transport']){
-   if(q[c]!=='included'&&(q[c]!=='extra'||paise(q[c+'-extra'])===null))problems.push(c);
+   if(q[c]!=='included'&&(q[c]!=='extra'||values[c+'-extra']===null))problems.push(c);
  }
  return problems;
 }
-function quote(id,q) {
- const charge=k=>q[k]==='extra'?{mode:'extra',extraPaise:paise(q[k+'-extra'])}:{mode:q[k]};
+function quote(id,q,values) {
+ const charge=k=>q[k]==='extra'?{mode:'extra',extraPaise:values[k+'-extra']}:{mode:q[k]};
  return {synthetic:true,sourceType:'primary_quote',sourceRef:'fictional-quote-'+id,originId:q.origin,
-  destinationId:q.destination,channel:q.channel,itemRef:protoSpec[q.spec],specRef:q.spec,unit:q.unit,quantity:Number(q.quantity),
-  observedOn:q.observed,validThrough:q.valid,unitPaise:paise(q.price),tax:charge('tax'),transport:charge('transport')};
+  destinationId:q.destination,channel:q.channel,itemRef:protoSpec[q.spec],specRef:q.spec,unit:q.unit,quantity:values.quantity,
+  observedOn:q.observed,validThrough:q.valid,unitPaise:values.price,tax:charge('tax'),transport:charge('transport')};
 }
-function calc() {
- const ctx=s.context,ids=['a','b'],finder=Object.fromEntries(ids.map(id=>[id,inspect(s[id],ctx)]));
- if(!validDate(ctx.asOf)||!validQuantity(ctx.quantity))return {findings:finder,general:'invalidContext',totals:null};
+function calc(numbers) {
+ const ctx=s.context,ids=['a','b'];
+ if(!numbers||typeof globalThis.LocalQuotePreview?.preview!=='function')return {findings:{a:[],b:[]},general:'unavailable',totals:null};
+ const finder=Object.fromEntries(ids.map(id=>[id,inspect(s[id],ctx,numbers[id],numbers.quantity)]));
+ if(!validDate(ctx.asOf)||numbers.quantity===null)return {findings:finder,general:'invalidContext',totals:null};
  if(ids.some(id=>finder[id].length))return {findings:finder,general:'noMatch',totals:null};
- if(typeof globalThis.LocalQuotePreview?.preview!=='function')return {findings:finder,general:'unavailable',totals:null};
  const totals={};
  for(const id of ids){
    try{
-     const q=quote(id,s[id]), input={asOf:ctx.asOf,destinationId:ctx.destination,
-       rows:[{id:'quoted-'+id,phase:'recurring',itemRef:protoSpec[ctx.spec],specRef:ctx.spec,unit:ctx.unit,quantity:Number(ctx.quantity),quotes:[q]}]};
+     const q=quote(id,s[id],numbers[id]), input={asOf:ctx.asOf,destinationId:ctx.destination,
+       rows:[{id:'quoted-'+id,phase:'recurring',itemRef:protoSpec[ctx.spec],specRef:ctx.spec,unit:ctx.unit,quantity:numbers.quantity,quotes:[q]}]};
      const r=globalThis.LocalQuotePreview.preview(input).rows[0];
-     if(r?.status==='priced'&&Number.isSafeInteger(r.knownPaise)) totals[id]=r.knownPaise;
+     if(r?.status==='priced'&&Number.isSafeInteger(r.knownPaise)&&r.knownPaise>=0) totals[id]=r.knownPaise;
      else finder[id].push('unavailable');
    }catch{finder[id].push('unavailable');}
  }
  return {findings:finder,general:null,totals:ids.every(id=>Number.isSafeInteger(totals[id]))?totals:null};
 }
+function setLanguage(value){
+ saveForm();
+ const next=locales.includes(value)?value:'te';
+ if(next!==s.lang)for(const [id,kind] of numberFields){
+   const raw=$(id).value;
+   if(raw!==''&&(parseNumber(kind,raw).status==='invalid'||parseNumber(kind,raw,next).status==='invalid'))
+     s.numberHolds.set(id,raw);
+   if(s.numberHolds.get(id)===raw)s.numberIssues[id]='numberSwitch';
+ }
+ s.lang=next;render('language');
+}
+function acceptMatchedNumbers(numbers){
+ s.context.quantity=String(numbers.quantity);
+ for(const id of ['a','b'])for(const [key,kind] of quoteNumbers){
+   const value=numbers[id][key];
+   if(!Number.isSafeInteger(value))continue;
+   s[id][key]=kind==='quantity'?String(value):rupeesText(value);
+   s.numberHolds.delete(key+'-'+id);
+ }
+ s.numberHolds.delete('quantity');
+}
 document.addEventListener('change',e=>{
  const id=e.target.id;
- if(id==='language'){
-   saveForm();s.lang=locales.includes(e.target.value)?e.target.value:'te';render('language');return;
- }
+ if(id==='language'){setLanguage(e.target.value);return;}
  const match=/^(tax|transport)-(a|b)$/.exec(id);
  if(match)$(match[1]+'-row-'+match[2]).hidden=e.target.value!=='extra';
  if(e.target.closest('#quote-form')&&s.result){s.result=null;s.dirty=true;$('result').outerHTML=resultMarkup();}
 });
 document.addEventListener('input',e=>{
+ if(e.target.hasAttribute('data-quote-number')){
+   const id=e.target.id;
+   s.numberHolds.delete(id);delete s.numberIssues[id];
+   e.target.removeAttribute('aria-invalid');
+   const issue=$(id+'-number-error');issue.textContent='';issue.hidden=true;
+ }
  if(e.target.closest('#quote-form')&&s.result){s.result=null;s.dirty=true;$('result').outerHTML=resultMarkup();}
 });
 document.addEventListener('click',e=>{
@@ -206,18 +280,26 @@ document.addEventListener('click',e=>{
  if(a==='reset'){s=initial(s.lang);render('destination');return;}
  if(a!=='sample')return;
  saveForm();
- const k=s.context, qty=validQuantity(k.quantity)?k.quantity:'10';
+ const k=s.context,numeric=typedNumber('quantity','quantity',k.quantity);
+ const qty=numeric.value===null?'10':String(numeric.value);
  const base={origin:k.destination,destination:k.destination,channel:k.market,spec:k.spec,unit:k.unit,quantity:qty,
    observed:sampleObserved,valid:sampleValid,tax:'included','tax-extra':'',transport:'included','transport-extra':''};
  const pack=k.unit==='pack';
  s.a={...base,price:pack?'200':'8'};
  s.b={...base,origin:k.destination==='gachibowli'?'markapur':'gachibowli',price:pack?'175':'7',transport:'extra','transport-extra':'20'};
- s.context.quantity=qty;
+ // A deliberate example replaces the quote rows, not an invalid typed context.
+ s.numberIssues=numeric.problem?{quantity:numeric.problem}:{};
+ for(const [id] of numberFields)if(id!=='quantity')s.numberHolds.delete(id);
+ if(numeric.value!==null){s.context.quantity=qty;s.numberHolds.delete('quantity');}
  s.result=null;s.dirty=false;render('title-a');
 });
 document.addEventListener('submit',e=>{
  if(e.target.id!=='quote-form')return;
- e.preventDefault();saveForm();s.result=calc();s.dirty=false;render('result-title');
+ e.preventDefault();saveForm();
+ const parsed=parserReady()?readNumbers():null;
+ s.result=calc(parsed);
+ if(s.result.totals)acceptMatchedNumbers(parsed);
+ s.dirty=false;render('result-title');
 });
 window.addEventListener('pageshow',e=>{if(e.persisted){s=initial(s.lang);render('destination');}});
 render();
