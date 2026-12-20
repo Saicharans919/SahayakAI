@@ -7,10 +7,13 @@ type TextField = keyof typeof quoteTextLimits;
 export type QuoteScope = Readonly<Record<TextField, string> & { quantity: NumberDraft }>;
 export type ChargeMode = "unknown" | "included" | "additional";
 type Charge = Readonly<{ mode: ChargeMode; amount: NumberDraft }>;
-export type QuoteTerms = Readonly<{
-  asOf: string; issued: string; validThrough: string;
+export type QuotedOfferTerms = Readonly<{
+  issued: string; validThrough: string;
   basis: "" | "perUnit" | "wholeLot"; price: NumberDraft; tax: Charge; freight: Charge;
 }>;
+export type QuoteTerms = QuotedOfferTerms & Readonly<{ asOf: string }>;
+export type QuoteSide = "a" | "b";
+type QuotedOffer = Readonly<{ scope: QuoteScope; terms: QuotedOfferTerms }>;
 type TermField = "asOf" | "issued" | "validThrough" | "basis" | "price" | "tax" | "freight" | "taxAmount" | "freightAmount";
 type ScopeIssue = Readonly<{
   state: "check"; section: "request" | "offer"; field: QuoteField;
@@ -96,4 +99,23 @@ export function reviewWrittenQuote(request: QuoteScope, offer: QuoteScope, terms
   const totalPaise = goodsPaise + tax + freight;
   if (!Number.isSafeInteger(totalPaise)) return fail("price", "amountInvalid");
   return { state: "ready", goodsPaise, taxAddedPaise: tax, freightAddedPaise: freight, totalPaise };
+}
+
+export type QuotePairReview = Readonly<{ state: "check"; side: QuoteSide | "common"; issue: QuoteIssue }>
+  | Readonly<{ state: "ready"; aTotalPaise: number; bTotalPaise: number; equal: boolean }>;
+
+// One self-stated request and check date, not two unrelated “ready” amounts.
+// A failure never passes partial totals, a gap, source evidence or a winner.
+export function reviewWrittenQuotePair(request: QuoteScope, asOf: string, a: QuotedOffer, b: QuotedOffer): QuotePairReview {
+  function route(side: QuoteSide, issue: QuoteIssue): QuotePairReview {
+    return { state: "check", side: issue.section === "request" || issue.field === "asOf" ? "common" : side, issue };
+  }
+  const checkedA = reviewWrittenQuote(request, a.scope, { ...a.terms, asOf });
+  if (checkedA.state === "check") return route("a", checkedA);
+  const checkedB = reviewWrittenQuote(request, b.scope, { ...b.terms, asOf });
+  if (checkedB.state === "check") return route("b", checkedB);
+  return {
+    state: "ready", aTotalPaise: checkedA.totalPaise, bTotalPaise: checkedB.totalPaise,
+    equal: checkedA.totalPaise === checkedB.totalPaise,
+  };
 }
