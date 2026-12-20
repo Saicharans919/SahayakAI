@@ -17,7 +17,7 @@ const site = fs.realpathSync(process.argv[2] || path.join(root, 'frontend', 'ope
 assert(subpath(root, site), 'serve only from inside this repository');
 const entry = fs.realpathSync(path.join(site, 'index.html'));
 assert(subpath(site, entry), 'entry escaped the selected candidate');
-const allowFiles = new Set(['index.html', 'intake.js', 'operations.js', 'operations-view.js', 'app.js', 'style.css']);
+const allowFiles = new Set(['index.html', 'intake.js', 'operations.js', 'operations-view.js', 'next-step.js', 'app.js', 'style.css']);
 for (const name of allowFiles) {
   const candidate = path.join(site, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked candidate asset: ' + name);
@@ -49,6 +49,12 @@ for (const name of businessCostFiles) {
   const candidate = path.join(businessCost, name);
   assert.equal(fs.realpathSync(candidate), candidate, 'linked business-cost asset: ' + name);
 }
+
+
+const allowedNumericPath = path.join(path.dirname(site), 'locale-readiness', 'local-numbers.js');
+const numericAsset = fs.realpathSync(allowedNumericPath);
+assert.equal(numericAsset, allowedNumericPath, 'numeric helper asset escaped candidate siblings');
+assert(subpath(root, numericAsset), 'numeric helper escaped the checkout');
 
 function directory(parent, name) {
   const child = path.join(parent, name);
@@ -82,7 +88,7 @@ async function openFixture(browser, viewport) {
     if (url.startsWith('file:')) {
       const p = fileURLToPath(url);
       const folder = path.dirname(p), name = path.basename(p);
-      const allowed = (folder === site && allowFiles.has(name)) || (folder === quoteSite && quoteFiles.has(name)) || (folder === firstCustomer && firstCustomerFiles.has(name)) || (folder === businessCost && businessCostFiles.has(name));
+      const allowed = p === numericAsset || (folder === site && allowFiles.has(name)) || (folder === quoteSite && quoteFiles.has(name)) || (folder === firstCustomer && firstCustomerFiles.has(name)) || (folder === businessCost && businessCostFiles.has(name));
       if (!allowed) requests.push('unexpected file asset');
     }
   });
@@ -175,7 +181,34 @@ async function journey(browser, language, viewport) {
   };
   const exact = async (selector, value) => assert.equal(await S(selector).textContent(), value);
 
+
+  const cue = S('#rehearsal-cue');
+  const cueText = S('#rehearsal-cue-text');
+  const review = S('#review-rehearsal-scope');
+  const actionCue = async name => {
+    await S('#next-action #rehearsal-cue[data-rehearsal-action="' + name + '"]').waitFor({ state: 'visible' });
+    assert.equal(await S('#rehearsal-cue:visible').count(), 1, 'one inline cue, not an extra card');
+    assert.equal(await S('#next-action:visible').count(), 1);
+    assert((await cueText.innerText()).trim().length > 0);
+    assert.equal(await cueText.getAttribute('role'), 'status', 'cue needs an accessible status');
+    assert.equal(await review.isVisible(), name === 'review_changed_plan');
+  };
+  const cueCleared = async () => {
+    assert(!(await cue.isVisible()), 'a hidden/unsupported turn must not display a cue');
+    assert.equal(await cue.getAttribute('data-rehearsal-action'), null, 'stale cue action attribute');
+    assert.equal(await cueText.textContent(), '', 'stale cue contents');
+    assert(!(await review.isVisible()), 'a hidden cue cannot offer review');
+  };
+  const verifyMissingCost = async () => {
+    await actionCue('rehearse_small_no_spend');
+    const text = await cueText.innerText();
+    if (language === 'en') assert.match(text, /Check one cost.*No quote has been verified here/i);
+    assert.doesNotMatch(text, /[\u20b9]|\b\d{4,}\b/, 'no quote value or identifier in the next cue');
+    return text;
+  };
+
   const noIntegratedActions = async () => {
+    await cueCleared();
     assert.equal(await reply.locator('a[href]').count(), 0,
       'unsupported evidence must not show quote/customer links');
     assert.equal(await S('#open-operations:visible').count(), 0, 'unsupported intent exposed operations');
@@ -360,7 +393,7 @@ async function journey(browser, language, viewport) {
     assert.doesNotMatch(text.join('\n'), /[\u20b9]|\b(?:INR|Rs\.?)\s*\d|\b\d{6}\b/, 'unsupported local/rule/funding evidence must not invent figures or precise details');
     await noIntegratedActions();
   };
-  const isolatedLink = async ({ selector, sibling, idea, question }) => {
+  const isolatedLink = async ({ selector, sibling, idea, question, rehearseCost = false }) => {
     const link = S(selector);
     await link.waitFor({ state: 'visible' });
     const expected = pathToFileURL(path.join(sibling, 'index.html')).href;
@@ -393,6 +426,14 @@ async function journey(browser, language, viewport) {
       if (sibling === businessCost) {
         assert.equal(await popup.locator('#business-idea').inputValue(), '', 'cost sibling must start with a blank idea');
         assert.equal(await popup.locator('[data-cost-view="active"]').count(), 0, 'cost sibling must not run without an explicit start');
+        if (rehearseCost) {
+          await popup.locator('#cost-example').click();
+          for (const id of ['r1', 'r2']) {
+            await popup.locator('[data-cost-form="quote-' + id + '"] button[type="submit"]').click();
+            await popup.locator('[data-cost-action="select-' + id + '"]').click();
+          }
+          assert.match(await popup.locator('[data-cost-first-cycle]').innerText(), /\u20b9\s*370(?:\.00)?\b/);
+        }
       }
       assert.deepEqual(await popup.evaluate(() => window.__intakeSmokeUses), []);
       assert.equal(page.url(), current);
@@ -403,6 +444,78 @@ async function journey(browser, language, viewport) {
     }
   };
 
+
+  const drillDecision = async () => {
+    const own = 'Fictional courtyard songbook lending for rehearsal groups';
+    await start(own);
+    await state('clarify');
+    await single();
+    await cueCleared(); // The existing missing-buyer prompt must not be duplicated.
+    await ask('What are the setup costs?', own);
+    await state('ready');
+    await actionCue('clarify_buyer');
+    if (language === 'en') assert.match(await cueText.innerText(), /Name one group that might buy/i);
+    assert.equal(await S('#clarification-question:visible').count(), 0,
+      'the inline buyer request should not duplicate a visible clarification');
+
+    const buyer = 'Fictional rehearsal group';
+    const selling = 'Fictional handover stage';
+    const operating = 'Fictional rehearsal closet';
+    const detail = S('#optional-details');
+    if ((await detail.getAttribute('open')) === null) {
+      await detail.locator('summary').focus();
+      await detail.locator('summary').press('Enter');
+    }
+    await fill('buyer', buyer);
+    await fill('selling-locality', selling);
+    await fill('operating-locality', operating);
+    await cueCleared();
+    await click('ask-business');
+    await state('ready');
+    await actionCue('review_changed_plan');
+    const using = language === 'en' ? 'te' : 'en';
+    const prior = await cueText.textContent();
+    await S('#language').selectOption(using);
+    await actionCue('review_changed_plan');
+    assert.notEqual(await cueText.textContent(), prior, 'localized cue copy should update while review stays pending');
+    await exact('#business-readback', own);
+    assert.equal(await S('#buyer').inputValue(), buyer);
+    assert.equal(await S('#selling-locality').inputValue(), selling);
+    assert.equal(await S('#operating-locality').inputValue(), operating);
+    if (using === 'en') {
+      const text = await cueText.innerText();
+      for (const word of ['likely buyers', 'selling or handover locality', 'operating locality']) assert(text.includes(word));
+    }
+    await S('#language').selectOption(language);
+    await actionCue('review_changed_plan');
+    assert.equal(await cueText.textContent(), prior);
+    // A same-draft rerender must not acknowledge the correction.
+    await click('ask-business');
+    await actionCue('review_changed_plan');
+    await review.focus();
+    await review.press('Enter');
+    await actionCue('rehearse_small_no_spend');
+    assert(await cueText.evaluate(e => e.ownerDocument.activeElement === e), 'keyboard acknowledgment must focus the new cue');
+    if (language === 'en') assert.match(await cueText.innerText(), /one paper rehearsal.*Don['’]t spend/i);
+    await exact('#business-readback', own);
+
+    await fill('operating-locality', 'Fictional second rehearsal room');
+    await cueCleared();
+    await click('ask-business');
+    await actionCue('review_changed_plan');
+    if (language === 'en') {
+      const text = await cueText.innerText();
+      assert.match(text, /operating locality/i);
+      assert.doesNotMatch(text, /likely buyers|selling or handover locality/i,
+        'acknowledged unrelated scopes must not be re-added');
+    }
+    await reset();
+    await cueCleared();
+    await start('Fictional paper stand repair', { buyer: 'Fictional community performers' });
+    await actionCue('rehearse_small_no_spend');
+    await reset();
+  };
+
   try {
     await useLanguage();
     await verifyLayout(page, language);
@@ -410,6 +523,7 @@ async function journey(browser, language, viewport) {
     assert(await S('#ask-business').isVisible(), 'free-text ask must not depend on choosing an example');
     assert.deepEqual(await S('#intake-form [required]').evaluateAll(nodes => nodes.map(e => e.id)), ['business'],
       'no hidden category, cash, asset or demographic prerequisite');
+    await cueCleared();
     assert(await S('#ask-business').evaluate(e => (e.compareDocumentPosition(document.querySelector('#examples')) & 4) !== 0),
       'examples are secondary to the free-text action');
 
@@ -444,8 +558,11 @@ async function journey(browser, language, viewport) {
     await ask(costQuestion, novel);
     await state('ready');
     assert.equal(await reply.getAttribute('data-intent'), 'cost_plan');
+    const cueBefore = await verifyMissingCost();
     await isolatedLink({ selector: '#cost-practice[href="../business-cost-practice/index.html"]',
-      sibling: businessCost, idea: novel, question: costQuestion });
+      sibling: businessCost, idea: novel, question: costQuestion, rehearseCost: true });
+    assert.equal(await verifyMissingCost(), cueBefore, 'completed companion estimate invented a checked quote in intake');
+    checks.push('completed fictional sibling estimate returns no checked quote or amount to the unchanged intake cue');
     const quoteTools = S('#quote-tools');
     assert.equal(await quoteTools.getAttribute('open'), null, 'quote check must remain a secondary disclosure');
     const quoteSummary = quoteTools.locator('summary');
@@ -470,6 +587,8 @@ async function journey(browser, language, viewport) {
     checks.push('optional first-customer practice opens exact sibling without opener, referrer, query, hash or founder text; original remains');
     await reset();
 
+    await drillDecision();
+    checks.push('missing buyer gives one request; scope changes wait for keyboard review through locale switch, then clear cleanly');
     await drillOperations(novel, audience);
     checks.push('optional inline operating draft keeps authored terms and pending edits, tracks separate place roles, selectively reviews steps, and only rehearses unconfirmed events');
 
@@ -539,10 +658,11 @@ async function journey(browser, language, viewport) {
     assert.equal(await S('#business').inputValue(), '');
     assert.equal(await S('#followup').inputValue(), '');
     assert(!(await reply.isVisible()), 'reload should clear the entire rehearsal');
+    await cueCleared();
     await verifyIsolation(run);
     checks.push('no payment, identifying fields, observed network/storage or sensor use; reload clears all intake');
 
-    return { language, ...viewport, checks, integratedQuoteLink: true, integratedFirstCustomerLink: true, integratedOperations: true, integratedCostLink: true };
+    return { language, ...viewport, checks, integratedQuoteLink: true, integratedFirstCustomerLink: true, integratedOperations: true, integratedCostLink: true, integratedNextStep: true };
   } finally {
     await context.close();
   }
@@ -564,7 +684,8 @@ async function journey(browser, language, viewport) {
       integratedQuoteLink: results.every(run => run.integratedQuoteLink),
       integratedFirstCustomerLink: results.every(run => run.integratedFirstCustomerLink),
       integratedOperations: results.every(run => run.integratedOperations),
-      integratedCostLink: results.every(run => run.integratedCostLink), runs: results,
+      integratedCostLink: results.every(run => run.integratedCostLink),
+      integratedNextStep: results.every(run => run.integratedNextStep), runs: results,
     }));
   } finally {
     await browser.close();

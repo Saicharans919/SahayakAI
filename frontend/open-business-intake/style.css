@@ -86,6 +86,10 @@ blockquote + .meta { margin-block-start: .65rem; }
 .quote-handoff { margin-block: .65rem .9rem; }
 .quote-handoff p, .estimate-handoff p { margin-block: .2rem 0; font-size: .91rem; font-weight: 500; }
 .estimate-handoff { margin-block-start: .45rem; }
+.rehearsal-cue { margin-block-start: .65rem; padding-block-start: .55rem; border-block-start: 1px solid var(--line); }
+.rehearsal-cue p { color: var(--muted); font-weight: 520; font-size: .94rem; }
+.rehearsal-cue p:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.rehearsal-cue button { margin-block-start: .25rem; }
 .quote-tools { margin-block: .35rem .65rem; border-block-start: 1px solid var(--line); }
 .quote-tools .quote-handoff { margin-block: .1rem .65rem; }
 #cost-practice, #quote-practice, #first-customer-practice { display: inline-flex; align-items: center; min-block-size: 48px; padding: .35rem 0; color: var(--green); font-weight: 760; overflow-wrap: anywhere; }

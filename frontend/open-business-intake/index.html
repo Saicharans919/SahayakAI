@@ -10,6 +10,7 @@
   <script defer src="intake.js"></script>
   <script defer src="operations.js"></script>
   <script defer src="operations-view.js"></script>
+  <script defer src="next-step.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -105,6 +106,10 @@
           <div id="next-action" class="callout" hidden>
             <h3 data-copy="nextAction">ఇప్పుడు చేయగల చిన్న పని</h3>
             <p id="next-action-text"></p>
+            <div class="rehearsal-cue" id="rehearsal-cue" hidden>
+              <p id="rehearsal-cue-text" role="status" tabindex="-1"></p>
+              <button class="quiet" type="button" id="review-rehearsal-scope" data-copy="cueReviewed" hidden>మార్పు చూసాను</button>
+            </div>
             <div id="estimate-handoff" class="estimate-handoff" hidden></div>
           </div>
           <ul id="response-notes" hidden></ul>

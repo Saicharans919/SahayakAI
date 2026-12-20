@@ -52,6 +52,15 @@
     skipped: ['ఆ వివరాన్ని ఇప్పటికి వదిలేశాం. తెలిసినట్టు ఊహించం.', 'अभी यह जानकारी छोड़ दी है। हम इसे मानकर नहीं चलेंगे।', 'We’ll leave that detail open rather than guess.'],
     brainstorm: ['డబ్బు పెట్టకముందు, కొనేవాళ్లలో ఒక వర్గాన్ని ఎంచుకుని వాళ్లు ఇప్పుడు ఏది వాడుతున్నారో అడగండి.', 'पैसा लगाने से पहले, एक तरह के ग्राहक से पूछिए कि वे आज किस विकल्प का इस्तेमाल करते हैं।', 'Before spending, choose a buyer group and ask what they use today.'],
     noInfo: ['ఈసారి మీ మాటలు చూపించడం లేదు.', 'इस बार आपका लिखा नहीं दिखाया जा रहा।', 'Your input is not shown for this turn.'],
+    cueAskBuyer: ['కొనొచ్చని మీరు అనుకునే ఒక గుంపు చెప్పండి. ఎవరి పేరూ అవసరం లేదు.', 'एक ऐसा समूह बताइए जो खरीद सकता है। किसी का नाम ज़रूरी नहीं।', 'Name one group that might buy. No one’s name is needed.'],
+    cueNoSpend: ['డబ్బు పెట్టకుండా, ఒక కల్పిత కొనేవారికి ఏం ఇస్తారో కాగితం మీద సాధన చేయండి.', 'बिना खर्च किए, कागज़ पर एक काल्पनिक खरीदार के लिए अपना काम आज़माएँ।', 'Try one paper rehearsal for an imaginary buyer. Don’t spend anything for it.'],
+    cueMissingCost: ['ఒక్క ఖర్చు ఎంచుకోండి. ఎన్ని, ఏ యూనిట్, ఎక్కడికి, పన్ను–రవాణాతో ఎంత అన్నది తెలుసుకోవాలి. ఇక్కడ ఏ కోట్‌నూ నిర్ధారించలేదు.', 'एक खर्च चुनें और उसकी मात्रा, इकाई, पहुँचाने की जगह और कर-ढुलाई समेत दाम पता करें। यहाँ किसी कोटेशन की पुष्टि नहीं हुई है।', 'Check one cost for the exact unit, quantity, and delivery area, including tax and transport. No quote has been verified here.'],
+    cueReview: ['సాధన కొనసాగించే ముందు ఈ మార్పు చూడండి:', 'अभ्यास आगे बढ़ाने से पहले ये बदलाव देखें:', 'Review what changed before continuing the rehearsal:'],
+    cueReviewed: ['మార్పు చూసాను', 'बदलाव देख लिए', 'I reviewed the change'],
+    cue_offerKey: ['మీ వ్యాపార ఆలోచన', 'आपके काम का आइडिया', 'business idea'],
+    cue_buyerKey: ['కొనేవాళ్ల గుంపు', 'खरीदारों का समूह', 'likely buyers'],
+    cue_sellingKey: ['అమ్మే లేదా ఇచ్చే ప్రాంతం', 'बेचने या सौंपने का इलाका', 'selling or handover locality'],
+    cue_operatingKey: ['మీరు పని చేసే ప్రాంతం', 'काम करने का इलाका', 'operating locality'],
     estimatePractice: ['ఖర్చు అంచనా వేసి చూడండి', 'खर्च का अनुमान लगाकर देखें', 'Rehearse an estimate'],
     estimateHint: ['కొత్త ట్యాబ్‌లో ఖాళీగా తెరుచుకుంటుంది. మీరు రాసినవి అక్కడికి వెళ్లవు. ఇది కల్పిత సాధన.', 'नया टैब खाली खुलेगा। आपकी लिखी बातें वहाँ नहीं जाएँगी। यह काल्पनिक अभ्यास है।', 'Opens a blank practice in a new tab. None of your input is carried over.'],
     quoteTools: ['రెండు కల్పిత ధరల్ని పోల్చడం', 'दो काल्पनिक दामों की तुलना', 'Compare two fictional quotes'],
@@ -94,6 +103,8 @@
   const safeOnReset = [...Object.values(fields), ...Object.values(explicitLocations), followup];
   const operationsMount = ids('operations-mount');
   const operations = {view:null, context:null, lang:null};
+  const decision = {workflow:null, receipt:null, accepted:null, scope:null, last:null, seq:0};
+  const decisionRoles = {offerKey:'idea',buyerKey:'buyer',sellingKey:'sellingLocality',operatingKey:'operatingLocality'};
   const localDraftEdits = new WeakSet();
   const meta = { last: null, lastInput: null, skipped: false, lang: 'te' };
   const T = k => copy[k]?.[locales.indexOf(meta.lang)] ?? '';
@@ -140,7 +151,25 @@
     ids('operations-handoff').hidden = true;
     ids('open-operations').setAttribute('aria-expanded','false');
   }
-  function invalidate({preserveOperations=false}={}) {
+  function hideDecisionCue() {
+    decision.last=null;
+    const cue=ids('rehearsal-cue');
+    cue.hidden=true;
+    cue.removeAttribute('data-rehearsal-action');
+    ids('rehearsal-cue-text').textContent='';
+    ids('review-rehearsal-scope').hidden=true;
+  }
+  function clearDecisionCue() {
+    decision.workflow?.clear();
+    decision.receipt=null;
+    decision.accepted=null;
+    decision.scope=null;
+    decision.seq=0;
+    hideDecisionCue();
+  }
+  function invalidate({preserveOperations=false,preserveDecision=false}={}) {
+    if (preserveDecision) hideDecisionCue();
+    else clearDecisionCue();
     if (!preserveOperations) destroyOperations();
     else {
       operationsMount.hidden = true;
@@ -255,6 +284,58 @@
   function ordinaryResult(result) {
     return result?.status==='ready' && safePlanning.has(result.intent);
   }
+  function renderDecisionCue(result, accepted) {
+    hideDecisionCue();
+    const waitingForBuyer = result?.status==='clarify' && result.clarification==='likely_buyer'
+      && safePlanning.has(result.intent);
+    if (!accepted || !(ordinaryResult(result) || (waitingForBuyer && decision.receipt))) {
+      clearDecisionCue();
+      return false;
+    }
+    decision.workflow ??= globalThis.OpenBusinessNextStep?.create();
+    if (!decision.workflow) return false;
+    const captured = Object.fromEntries(Object.entries(decisionRoles).map(([role, field]) => [
+      role,present(accepted[field]) ? accepted[field] : null,
+    ]));
+    if (!decision.receipt || Object.keys(captured).some(key=>captured[key]!==decision.accepted?.[key])) {
+      // Compare accepted values in this tab only. The helper receives opaque
+      // role/revision numbers; it never sees ideas, places, buyer text or questions.
+      const scope=Object.fromEntries(Object.entries(captured).map(([role,value])=>[
+        role,value===null?null:value===decision.accepted?.[role]?decision.scope[role]:role.toLowerCase()+'-'+(++decision.seq),
+      ]));
+      decision.receipt = decision.receipt
+        ? decision.workflow.correct({draft:decision.receipt,scope})
+        : decision.workflow.begin({fictional:true,intent:'ordinary_planning',scope});
+      if (!decision.receipt) { clearDecisionCue(); return false; }
+      decision.accepted=captured;
+      decision.scope=scope;
+    }
+
+    // This intake has no quote or cash input. A visit to either companion tab
+    // cannot be used as a quote check, a sale, or a claim about available money.
+    const buyer=decision.scope.buyerKey ? {
+      draft:decision.receipt,basis:'unchecked_statement',state:'stated',buyerKey:decision.scope.buyerKey,
+    } : undefined;
+    const suggested=decision.workflow.recommend({draft:decision.receipt,buyer});
+    let text='';
+    if (suggested.action==='review_changed_plan') {
+      const affected=suggested.reviewFields.map(role=>T('cue_'+role)).filter(Boolean);
+      if (affected.length) text=T('cueReview')+' '+affected.join(' · ');
+    } else if (!waitingForBuyer && !meta.skipped) {
+      if (suggested.action==='clarify_buyer') text=T('cueAskBuyer');
+      else if (suggested.action==='rehearse_small_no_spend') {
+        text=T(['cost_plan','pricing_plan'].includes(result.intent)?'cueMissingCost':'cueNoSpend');
+      }
+    }
+    if (!text) return false;
+    decision.last=suggested;
+    const cue=ids('rehearsal-cue');
+    cue.setAttribute('data-rehearsal-action',suggested.action);
+    ids('rehearsal-cue-text').textContent=text;
+    ids('review-rehearsal-scope').hidden=suggested.action!=='review_changed_plan';
+    cue.hidden=false;
+    return true;
+  }
   function guardedOperations(request) {
     const engine = globalThis.OpenBusinessOperations;
     const out = engine.plan(request);
@@ -353,7 +434,6 @@
       ? T('step_' + result.nextStep)
       : meta.skipped && state === 'clarify' ? T('brainstorm') : '';
     fill(ids('next-action-text'), next);
-    ids('next-action').hidden = !next;
     const notes = ids('response-notes');
     notes.replaceChildren();
     const notesLabel = state === 'evidence_needed' ? result.unknowns.filter(isCode)
@@ -367,7 +447,10 @@
       notes.setAttribute('aria-label', T('needsFacts'));
     } else notes.removeAttribute('aria-label');
     notes.hidden = !notesLabel.length;
-    const practicesAllowed = ordinaryResult(result) && Boolean(contextForOperations(result));
+    const acceptedPractice = contextForOperations(result);
+    const hasDecisionCue = renderDecisionCue(result, acceptedPractice);
+    ids('next-action').hidden = !next && !hasDecisionCue;
+    const practicesAllowed = ordinaryResult(result) && Boolean(acceptedPractice);
     const estimateAllowed = practicesAllowed && ['cost_plan','pricing_plan'].includes(result.intent);
     const compareAllowed = practicesAllowed && result.intent==='cost_plan';
     companion('estimate-handoff','cost-practice','../business-cost-practice/index.html','estimatePractice',
@@ -441,8 +524,19 @@
     if (visible) render(false);
   });
   ids('reset').addEventListener('click', () => reset(true));
+  ids('review-rehearsal-scope').addEventListener('click', () => {
+    if (response.hidden || ids('rehearsal-cue').hidden || decision.last?.action!=='review_changed_plan') return;
+    const reviewed=decision.workflow?.acknowledge({draft:decision.receipt,reviewed:true});
+    if (!reviewed) return;
+    decision.receipt=reviewed;
+    render(false);
+    (ids('rehearsal-cue').hidden ? ids('response-title') : ids('rehearsal-cue-text')).focus();
+  });
   for (const [key, el] of Object.entries({...fields,...explicitLocations})) {
-    el.addEventListener('input',()=>invalidate({preserveOperations:['buyer','locality','sellingLocality','operatingLocality'].includes(key)}));
+    el.addEventListener('input',()=>invalidate({
+      preserveOperations:['buyer','locality','sellingLocality','operatingLocality'].includes(key),
+      preserveDecision:true,
+    }));
   }
   ids('open-operations').addEventListener('click', () => {
     if (operations.view || !ordinaryResult(meta.last) || !globalThis.OpenBusinessOperations?.plan || !globalThis.OpenBusinessOperationsView?.mount) return;
