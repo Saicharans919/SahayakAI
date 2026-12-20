@@ -114,6 +114,12 @@ blockquote + .meta { margin-block-start: .65rem; }
 .operations-mount [data-op-stage], .operations-mount [data-op-exceptions] { margin-block: .55rem; }
 .operations-mount [data-op-status="needs_review"] { border-inline-start: 4px solid var(--accent); }
 .operations-mount [data-op-next-review] { margin-block-start: .7rem; }
+.first-order-finish { margin-block-start: .75rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.first-order-close-panel { margin-block-start: .55rem; min-inline-size: 0; }
+.first-order-close-panel section { padding: clamp(.6rem, 2vw, 1rem); margin-block-end: .55rem; }
+.first-order-close-panel dd { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.first-order-close-panel dt { font-weight: 710; }
+.first-order-close-panel [data-first-order-focus]:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .quiet { border-color: #a8b4a5; color: var(--muted); font-size: .94rem; }
 .error { color: #862d17; padding-block-start: .28rem; margin-block-end: 0; font-weight: 680; }
 .footer { margin-block-start: .95rem; color: var(--muted); font-size: .91rem; }

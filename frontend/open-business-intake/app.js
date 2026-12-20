@@ -73,6 +73,9 @@
     writtenQuoteOpen: ['కల్పిత ధర వివరాలతో సాధన చేయండి', 'बनाए हुए लिखित भाव के नमूने से अभ्यास करें', 'Practise with a made-up written quote'],
     writtenQuoteClose: ['ఏది చూడాలో చెప్పే సూచనకు తిరిగి వెళ్లండి', 'जाँच के सुझाव पर वापस जाएँ', 'Back to the reference checklist'],
     writtenQuoteUnavailable: ['సాధన తెరుచుకోలేదు. పైన ఉన్న సూచన చూడండి.', 'अभ्यास नहीं खुला। ऊपर का सुझाव देखें।', 'The practice did not open. The checklist is still available.'],
+    firstOrderOpen: ['ఒక ఊహా ఆర్డర్‌ను ముగించే సాధన', 'एक काल्पनिक ऑर्डर पूरा करने का अभ्यास', 'Practise closing one made-up order'],
+    firstOrderClose: ['ముగింపు దశకు తిరిగి వెళ్లండి', 'काम पूरा करने वाले कदम पर लौटें', 'Back to the finish step'],
+    firstOrderUnavailable: ['ఈ సాధన తెరుచుకోలేదు. ముగింపు దశను ఇంకా చూడవచ్చు.', 'यह अभ्यास नहीं खुला। काम पूरा करने वाला कदम अब भी देख सकते हैं।', 'This practice did not open. The finish step is still available.'],
     evidenceUnavailable: ['ఈ సూచన ఇప్పుడు తెరుచుకోలేదు. పైన ఉన్న వివరణ చూడండి.', 'यह जाँच अभी नहीं खुली। ऊपर का जवाब देखें।', 'The checklist did not open. The answer above is still available.'],
     needsFacts: ['కిందివి బయట నిర్ధారించాలి:', 'इन बातों की पुष्टि बाहर करनी होगी:', 'Still to verify outside this demo:'],
     evidence_dated_matching_local_quotes: ['అదే ప్రాంతం, వస్తువు, కొలతకు తేదీ ఉన్న అసలు ధర వివరాలు', 'उसी इलाके, सामान और इकाई का तारीख़ वाला कोटेशन', 'A dated quote for the exact item, unit and area'],
@@ -109,6 +112,12 @@
   const explicitLocations = {sellingLocality:ids('selling-locality'),operatingLocality:ids('operating-locality')};
   const safeOnReset = [...Object.values(fields), ...Object.values(explicitLocations), followup];
   const operationsMount = ids('operations-mount');
+  const firstOrderOffer = document.importNode(ids('first-order-finish-template').content.firstElementChild,true);
+  const firstOrderLaunch = firstOrderOffer.querySelector('#open-first-order-close');
+  const firstOrderPanel = firstOrderOffer.querySelector('#first-order-close-panel');
+  const firstOrderMount = firstOrderOffer.querySelector('#first-order-close-mount');
+  const firstOrderDismiss = firstOrderOffer.querySelector('#close-first-order-close');
+  const firstOrder = {view:null,language:null,pendingEdit:false,failed:false};
   const evidenceMount = ids('evidence-mount');
   const evidence = {view:null,answer:null,language:null,failedAnswer:null,rateReference:false};
   const writtenQuoteMount = ids('written-quote-review-mount');
@@ -153,7 +162,43 @@
     if (name) input.setAttribute('aria-invalid', 'true');
     else input.removeAttribute('aria-invalid');
   }
+  function closeFirstOrder(){
+    try { firstOrder.view?.destroy(); } catch { /* Drop the panel even if an optional view failed. */ }
+    firstOrder.view=null;
+    firstOrder.language=null;
+    firstOrderMount.replaceChildren();
+    firstOrderMount.hidden=true;
+    firstOrderPanel.hidden=true;
+    firstOrderLaunch.setAttribute('aria-expanded','false');
+  }
+  function canOfferFirstOrder(){
+    return Boolean(operations.view) && !operationsMount.hidden && !response.hidden
+      && operationsMount.contains(firstOrderOffer) && ordinaryResult(meta.last)
+      && !present(followup.value) && !firstOrder.pendingEdit && !firstOrder.failed
+      && typeof globalThis.OpenBusinessFirstOrderClose?.review==='function'
+      && typeof globalThis.OpenBusinessFirstOrderCloseView?.mount==='function';
+  }
+  function renderFirstOrderOffer(){
+    const eligible=canOfferFirstOrder();
+    if (!eligible) closeFirstOrder();
+    else if (firstOrder.view && firstOrder.language!==meta.lang) {
+      try {
+        firstOrder.view.setLanguage(meta.lang);
+        firstOrder.language=meta.lang;
+      } catch {
+        closeFirstOrder();
+        firstOrder.failed=true;
+      }
+    }
+    firstOrderLaunch.textContent=T('firstOrderOpen');
+    firstOrderDismiss.textContent=T('firstOrderClose');
+    firstOrderOffer.hidden=!eligible||firstOrder.failed;
+  }
   function destroyOperations() {
+    closeFirstOrder();
+    firstOrderOffer.hidden=true;
+    firstOrder.pendingEdit=false;
+    firstOrder.failed=false;
     operations.view?.destroy();
     operations.view = null;
     operations.context = null;
@@ -228,6 +273,8 @@
   }
   function invalidate({preserveOperations=false,preserveDecision=false}={}) {
     closeEvidence();
+    closeFirstOrder();
+    firstOrderOffer.hidden=true;
     if (preserveDecision) hideDecisionCue();
     else clearDecisionCue();
     if (!preserveOperations) destroyOperations();
@@ -305,6 +352,9 @@
   }
   function submit(input, focus = true) {
     closeEvidence();
+    closeFirstOrder();
+    firstOrder.pendingEdit=false;
+    firstOrder.failed=false;
     const baseline = checked(input);
     const scope = acceptedScope(input);
     const last = baseline && scope.issue ? {...scope.issue, facts:baseline.facts} : baseline;
@@ -500,6 +550,7 @@
     updateOperationsLanguage();
     ids('operations-handoff').hidden = !canOpen || Boolean(operations.view);
     ids('open-operations').setAttribute('aria-expanded',operations.view?'true':'false');
+    renderFirstOrderOffer();
   }
   function companion(id, anchorId, path, label, show, hintKey='quoteNewTab') {
     const host=ids(id);
@@ -736,15 +787,63 @@
     operationsMount.hidden=false;
     operations.view=globalThis.OpenBusinessOperationsView.mount(operationsMount,{
       fictional:true,language:meta.lang,context,engine:{plan:guardedOperations},
+      finishAccessory:firstOrderOffer,
     });
     operations.context=context;
     operations.lang=meta.lang;
     ids('operations-handoff').hidden=true;
     ids('open-operations').setAttribute('aria-expanded','true');
+    renderFirstOrderOffer();
+  });
+  function returnToFinish(){
+    closeFirstOrder();
+    renderFirstOrderOffer();
+    (firstOrderOffer.hidden
+      ? operationsMount.querySelector('[data-op-focus="stage-finish"]')||ids('response-title')
+      : firstOrderLaunch).focus();
+  }
+  firstOrderLaunch.addEventListener('click',()=>{
+    if (!canOfferFirstOrder() || firstOrderOffer.hidden) return;
+    if (firstOrder.view) { returnToFinish(); return; }
+    try {
+      // The fictional sample never receives the founder's order, plan, terms or records.
+      firstOrder.view=globalThis.OpenBusinessFirstOrderCloseView.mount(firstOrderMount,{
+        fictional:true,language:meta.lang,
+      });
+      if (firstOrderMount.hidden) throw new Error('first-order practice not mounted');
+      firstOrder.language=meta.lang;
+      firstOrderPanel.hidden=false;
+      firstOrderLaunch.setAttribute('aria-expanded','true');
+      firstOrderMount.querySelector('[data-first-order-focus="title"]')?.focus();
+    } catch {
+      closeFirstOrder();
+      firstOrder.failed=true;
+      renderFirstOrderOffer();
+      announce(T('firstOrderUnavailable'));
+      (operationsMount.querySelector('[data-op-focus="stage-finish"]')||ids('response-title')).focus();
+    }
+  });
+  firstOrderDismiss.addEventListener('click',()=>{
+    if (firstOrder.view) returnToFinish();
   });
   for (const name of ['input','change']) operationsMount.addEventListener(name, e=>{
-    if (e.target.matches(operationsControlSelector)) localDraftEdits.add(e.target);
+    if (!e.target.matches(operationsControlSelector)) return;
+    localDraftEdits.add(e.target);
+    firstOrder.pendingEdit=true;
+    renderFirstOrderOffer();
   });
+  // The operations editor keeps its own context. Retire the exercise before
+  // any revision and reoffer a blank one only after the editor is accepted.
+  for (const [eventName,selector] of [['submit','[data-op-form]'],['click','[data-op-action^="restore-"]']]){
+    operationsMount.addEventListener(eventName,event=>{
+      if(event.target.closest(selector)) closeFirstOrder();
+    },true);
+    operationsMount.addEventListener(eventName,event=>{
+      if(!event.target.closest(selector)) return;
+      firstOrder.pendingEdit=false;
+      renderFirstOrderOffer();
+    });
+  }
   operationsMount.addEventListener('click',e=>{
     if (!e.target.closest('[data-op-action="stop"]')) return;
     e.preventDefault();
@@ -755,8 +854,12 @@
     error(ids('followup-error'), followup);
     if (evidence.view) closeEvidence();
     if (!response.hidden) renderEvidenceOffer(meta.last);
+    renderFirstOrderOffer();
   });
   window.addEventListener('pagehide', closeWrittenQuote);
+  window.addEventListener('pagehide', closeFirstOrder);
+  window.addEventListener('popstate', closeFirstOrder);
+  document.addEventListener('visibilitychange',()=>{ if (document.hidden) closeFirstOrder(); });
   window.addEventListener('pageshow', event => { if (event.persisted) reset(false); });
   form.noValidate = true;
   ids('language').value = meta.lang;

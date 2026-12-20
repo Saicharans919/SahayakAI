@@ -15,6 +15,8 @@
   <script defer src="evidence-view.js"></script>
   <script defer src="evidence-record.js"></script>
   <script defer src="evidence-record-view.js"></script>
+  <script defer src="first-order-close.js"></script>
+  <script defer src="first-order-close-view.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -154,6 +156,15 @@
     </section>
 
     <div class="operations-mount" id="operations-mount" hidden></div>
+    <template id="first-order-finish-template">
+      <div class="first-order-finish" hidden>
+        <button class="quiet" type="button" id="open-first-order-close" aria-controls="first-order-close-panel" aria-expanded="false" data-copy="firstOrderOpen">ఒక ఊహా ఆర్డర్‌ను ముగించే సాధన</button>
+        <div class="first-order-close-panel" id="first-order-close-panel" hidden>
+          <div id="first-order-close-mount" hidden></div>
+          <button class="quiet" type="button" id="close-first-order-close" data-copy="firstOrderClose">ముగింపు దశకు తిరిగి వెళ్లండి</button>
+        </div>
+      </div>
+    </template>
 
     <footer class="footer">
       <p id="privacy" data-copy="privacy">సాధనకు కల్పిత ఉదాహరణలే వాడండి. పేర్లు, ఫోన్ నంబర్లు, పూర్తి చిరునామాలు పెట్టొద్దు.</p>

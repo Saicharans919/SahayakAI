@@ -5,6 +5,8 @@
  * returns {updateContext(patch),setLanguage(language),clear(),destroy()}.
  * Use only fictional labels. The host owns its own inputs and must clear them
  * separately. No authored strings, engine results or status records are returned.
+ * A host-owned, optional finishAccessory element may sit below the Finish editor
+ * while the rehearsal is active and accepted; it receives no plan data.
  */
 (function install(root, create) {
   const api = create(root);
@@ -101,6 +103,9 @@
     if (!container || container.nodeType !== 1 || !container.ownerDocument) throw new TypeError("Mount needs a DOM element");
     mounts.get(container)?.destroy();
     const doc = container.ownerDocument, win = doc.defaultView;
+    const accessory = options.finishAccessory;
+    const finishAccessory = accessory?.nodeType === 1 && accessory.ownerDocument === doc
+      && !accessory.contains(container) ? accessory : null;
     const engine = options.engine ?? root.OpenBusinessOperations ??
       (typeof module === "object" && module.exports ? require("./operations.js") : null);
     let language = langOf(options.language), active = false, closed = false, stopped = false;
@@ -274,6 +279,7 @@
       }, "", "restore-"+p.id)));
       editor.append(f);
       card.append(editor);
+      if (p.id === "finish" && !problem && finishAccessory) card.append(finishAccessory);
       return card;
     }
     function renderException(section) {

@@ -191,3 +191,29 @@ test("no consent, stop, BFCache restoration and destroy never keep or redisplay 
     assert.deepEqual(x.forbidden,[]);
   } finally {x.dom.window.close();}
 });
+
+test("host accessory stays in accepted Finish only and does not receive plan or reset data",()=>{
+  const x=fixture();
+  const {win,c}=x;
+  try {
+    const accessory=win.document.createElement("div");
+    accessory.id="finish-accessory";
+    accessory.append(win.document.createElement("button"));
+    const mounted=win.OpenBusinessOperationsView.mount(c,{fictional:true,context:sample,finishAccessory:accessory});
+    assert.equal(c.querySelector('[data-op-stage=finish] #finish-accessory'),accessory);
+    assert.equal(c.querySelectorAll("#finish-accessory").length,1);
+    assert.doesNotMatch(accessory.textContent,/Tactile|Quarry|Touring/);
+    mounted.setLanguage("hi");
+    assert.equal(c.querySelector('[data-op-stage=finish] #finish-accessory'),accessory);
+    const contextForm=c.querySelector("[data-op-form=context]");
+    contextForm.querySelector("[data-op-field=buyer]").value="Private contact: sample@example.invalid";
+    contextForm.dispatchEvent(new win.Event("submit",{bubbles:true,cancelable:true}));
+    assert.equal(c.querySelector("#finish-accessory"),null);
+    assert.equal(mounted.updateContext({buyer:"Fictional stage crews"}),true);
+    assert.equal(c.querySelector('[data-op-stage=finish] #finish-accessory'),accessory);
+    mounted.clear();
+    assert.equal(c.querySelector("#finish-accessory"),null);
+    mounted.destroy();
+    assert.equal(c.children.length,0);
+  } finally {win.close();}
+});
