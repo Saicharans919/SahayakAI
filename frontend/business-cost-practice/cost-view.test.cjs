@@ -7,6 +7,7 @@ const {JSDOM}=createRequire(path.resolve(__dirname,"../package.json"))("jsdom");
 const scripts=[
   path.join(__dirname,"../local-quote-preview/quote.js"),
   path.join(__dirname,"cost-handoff.js"),
+  path.join(__dirname,"../locale-readiness/local-numbers.js"),
   path.join(__dirname,"cost-view.js"),
 ].map(f=>fs.readFileSync(f,"utf8"));
 function setup({example=false,fictional=true,language="en",context,planner}={}){
@@ -157,5 +158,70 @@ test("default Telugu, Hindi switch with pending edit, plain literal intake text 
     x.api.destroy();
     assert.equal(x.c.childElementCount,0);
     assert.deepEqual(x.forbidden,[]);
+  } finally {x.w.close();}
+});
+test("native quote and cash entry preserve exact paise through locale changes",()=>{
+  const x=setup({example:true,language:"te"});
+  try {
+    x.fill(x.fieldQ("r1","quantity"),"౧");
+    x.fill(x.fieldQ("r1","unitPrice"),"౨౭౫.౦౧");
+    x.fill(x.fieldQ("r1","taxExtra"),"౨౫");
+    x.select("r1");
+    assert.match(x.text('[data-cost-subtotal="startup"]'),/₹300\.01/);
+    x.api.setLanguage("hi");
+    assert.equal(x.fieldQ("r1","unitPrice").value,"275.01");
+    assert.match(x.text('[data-cost-subtotal="startup"]'),/₹300\.01/);
+    x.fill(x.fieldQ("r2","quantity"),"३");
+    x.fill(x.fieldQ("r2","unitPrice"),"२०.०३");
+    x.fill(x.fieldQ("r2","transportExtra"),"१०");
+    x.select("r2");
+    assert.match(x.text("[data-cost-first-cycle]"),/₹370\.10/);
+    x.action("open-funds");x.action("cash-positive");
+    x.fill(x.q("[data-cost-cash]"),"१००.०१");
+    x.submit("cash");
+    assert.match(x.text("[data-cost-gap]"),/₹270\.09/);
+    x.api.setLanguage("en");
+    assert.equal(x.q("[data-cost-cash]").value,"100.01");
+    assert.match(x.text("[data-cost-gap]"),/₹270\.09/);
+    assert.match(x.text("[data-cost-first-cycle]"),/₹370\.10/);
+    assert.deepEqual(x.forbidden,[]);
+  } finally {x.w.close();}
+});
+test("a language change never applies an unchanged formerly invalid or mixed token",()=>{
+  const x=setup({example:true,language:"te"});
+  try {
+    x.fill(x.field("add","label"),"Fictional display sleeve");
+    x.fill(x.field("add","specification"),"A single plain sleeve");
+    x.fill(x.field("add","quantity"),"१");
+    x.api.setLanguage("hi");
+    assert.equal(x.field("add","quantity").value,"१");
+    assert.equal(x.field("add","quantity").getAttribute("aria-invalid"),"true");
+    x.submit("add");
+    assert.equal(x.q("[data-cost-row=r3]"),null);
+    x.fill(x.field("add","quantity"),"०१");
+    x.fill(x.field("add","hypothetical"),"1२.50");
+    x.submit("add");
+    assert.equal(x.field("add","hypothetical").value,"1२.50");
+    assert.equal(x.q("[data-cost-row=r3]"),null);
+    x.fill(x.field("add","hypothetical"),"१२.५०");
+    x.submit("add");
+    assert.match(x.text("[data-cost-hypothetical=r3]"),/₹12\.50/);
+    assert.equal(x.q("[data-cost-row=r3]").dataset.costRowStatus,"unpriced");
+    assert.equal(x.q("[data-cost-first-cycle]"),null);
+  } finally {x.w.close();}
+});
+test("defensive display preserves the last paise even for a high safe-integer snapshot",()=>{
+  const largest=Number.MAX_SAFE_INTEGER;
+  const planner={
+    clear(){},
+    draft(input){
+      return {...input,rows:[],status:"complete",startupKnownPaise:largest,recurringKnownPaise:0,firstCyclePaise:largest};
+    },
+  };
+  // This injected result is not an accepted numeric input or a real price.
+  const x=setup({planner,context:{idea:"Fictional formatting fixture",destinationId:"market-a"}});
+  try {
+    const shown=x.text("[data-cost-first-cycle]");
+    assert.match(shown,/₹9,00,71,99,25,47,409\.91$/);
   } finally {x.w.close();}
 });

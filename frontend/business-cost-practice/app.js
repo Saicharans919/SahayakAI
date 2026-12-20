@@ -86,6 +86,8 @@
     }
     if (typeof globalThis.LocalQuotePreview?.preview !== 'function'
         || typeof globalThis.BusinessCostHandoff?.create !== 'function'
+        || typeof globalThis.LocalNumbers?.parseQuantity !== 'function'
+        || typeof globalThis.LocalNumbers?.parseRupees !== 'function'
         || typeof globalThis.BusinessCostPracticeView?.mount !== 'function') {
       setError('notLoaded');
       idea.focus();

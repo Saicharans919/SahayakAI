@@ -1,5 +1,5 @@
 /* Fictional business-cost rehearsal. Classic scripts: load BusinessCostHandoff
- * before this view. Mount with {fictional:true, language:"te"} after an explicit
+ * and LocalNumbers before this view. Mount with {fictional:true, language:"te"} after an explicit
  * choice. No real evidence, ledgers, payment, browser storage or provider calls. */
 (function install(root, create) {
   const api = create(root);
@@ -89,6 +89,12 @@
     compare: ["ఈ సాధన మొత్తంతో పోల్చండి", "अभ्यास के कुल से मिलाएँ", "Compare this rehearsal"],
     noGap: ["వ్యాపార డబ్బు తెలియకపోతే తేడా లెక్కించం.", "रकम पता न हो तो अंतर नहीं निकालेंगे।", "No gap is calculated without a cash amount."],
     gap: ["ఈ సాధనలో ఇంకా కావాల్సిన మొత్తం", "इस अभ्यास में बाकी रकम", "Remaining cost in this rehearsal"],
+    numberQuantityHint: ["1–500: 0–9 లేదా ౦–౯ వాడండి. రెండూ కలపొద్దు.", "1–500: 0–9 या ०–९ इस्तेमाल करें। दोनों न मिलाएँ।", "Whole numbers 1–500. Use 0–9."],
+    numberRupeesHint: ["12.50 లేదా ౧౨.౫౦. అంకెలు కలపొద్దు; కామాలు, + లేదా − వద్దు.", "12.50 या १२.५०। अंक न मिलाएँ; कॉमा, + या − न लगाएँ।", "Use 0–9 and a dot (12.50). No commas or signs."],
+    numberQuantity: ["1 నుంచి 500 వరకు రాయండి. రెండు రకాల అంకెలు కలపొద్దు.", "1 से 500 तक लिखें। दो तरह के अंक न मिलाएँ।", "Enter one whole number from 1 to 500."],
+    numberRupees: ["₹999999.99 లోపు రాయండి. చుక్క తర్వాత రెండు అంకెల వరకు, ఒకే రకం అంకెలు.", "₹999999.99 तक लिखें। दशमलव के बाद दो अंक तक; अंक न मिलाएँ।", "Enter up to 999999.99 with at most two decimals. No signs or grouping."],
+    numberSwitch: ["భాష మారింది. ఈ సంఖ్యను సరిచేసి మళ్లీ చూడండి.", "भाषा बदल गई है। यह संख्या दोबारा लिखकर जाँचें।", "The language changed. Edit this number before applying it."],
+    numberPositive: ["సున్నా అయితే ₹0 ఎంచుకోండి. లేకపోతే సున్నా కంటే ఎక్కువ రాయండి.", "शून्य के लिए ₹0 चुनें। वरना शून्य से ज़्यादा लिखें।", "Choose ₹0 for zero, or enter a positive amount."],
     stale: ["మార్పులు ఇంకా పెట్టలేదు. లెక్క చూసే ముందు వాటిని పెట్టండి.", "बदलाव अभी नहीं लगे। हिसाब से पहले उन्हें लगाएँ।", "Edits haven’t been applied. Apply them before using the estimate."],
   });
 
@@ -99,26 +105,28 @@
   const addModes = ["unknown","included","extra"];
   const dateFixture = "2026-12-20";
   const viewInstances = new WeakMap();
+  let viewSerial = 0;
   const money = v => Number.isSafeInteger(v) && v >= 0;
   const safeText = (v,limit) => typeof v === "string" && v.trim() !== "" && v.length <= limit &&
     !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]|[\p{L}\p{N}.+_-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|(?:^|[^\d])(?:\+?91[ .-]?)?[6-9](?:[ ().-]?\d){9}(?!\d)|(?:^|[^\d])\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)|\b(?:account number|api key|password|otp)\s*[:=]\s*\S+/iu.test(v);
-  const digits = v => String(v ?? "").trim().replace(/[\u0966-\u096F\u0C66-\u0C6F]/gu,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)<0x0C66?0x0966:0x0C66)));
-  const amount = v => {
-    const n = digits(v);
-    if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(n)) return null;
-    const [n1,n2=""]=n.split(".");
-    return Number(n1)*100+Number(n2.padEnd(2,"0"));
+  const numberLimits = Object.freeze({
+    quantity: Object.freeze({min:1,max:500}),
+    rupees: Object.freeze({maxPaise:99999999}),
+  });
+  const rupeeParts = paise => {
+    const exact = BigInt(paise), remainder = exact % 100n;
+    return [exact / 100n, remainder === 0n ? "" : "." + String(remainder).padStart(2,"0")];
   };
-  const quantity = v => {
-    const n=digits(v);
-    return /^\d{1,3}$/.test(n)&&Number(n)>=1&&Number(n)<=500?Number(n):null;
-  };
+  const amountText = paise => rupeeParts(paise).join("");
   const day = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !v.startsWith("0000")
     && Number.isFinite(Date.parse(v+"T00:00:00Z")) && new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
   const normalize = (v, allowed, fallback="") => allowed.includes(v) ? v : fallback;
   const locale = x => normalize(typeof x === "string" ? x.toLowerCase().split("-")[0] : "", localeKeys, "te");
-  const currency = new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:0,maximumFractionDigits:2});
-  const format = x => currency.format(x/100);
+  const currency = new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",minimumFractionDigits:0,maximumFractionDigits:0});
+  const format = paise => {
+    const [rupees, remainder] = rupeeParts(paise);
+    return currency.format(rupees) + remainder;
+  };
   const blankContext = () => ({idea:"",destinationId:"",asOf:dateFixture});
   const blankRow = () => ({label:"",specification:"",phase:"startup",unit:"item",quantity:"1",channel:"retail",hypothetical:""});
   const blankQuote = row => ({originId:"",destinationId:"",unit:row.unit,quantity:String(row.quantity),channel:row.channel,
@@ -134,10 +142,21 @@
     viewInstances.get(container)?.destroy();
     const doc=container.ownerDocument, win=doc.defaultView;
     const core=getCore(options);
+    const numbers=root.LocalNumbers;
+    const readyNumbers=typeof numbers?.parseQuantity==="function" && typeof numbers?.parseRupees==="function";
+    const instanceId=++viewSerial;
     let language=locale(options.language), active=false, stopped=false, destroyed=false, serial=0, stale=false;
     let context=blankContext(), authored=[], quoteForms=new Map(), assessments=new Map(), draft=null, fault="";
     let fundsOpen=false, fundsMode="", cashAmount="", gap=null;
-    const tracked=new WeakSet();
+    const tracked=new WeakSet(), numberHolds=new Map(), numberFaults=new WeakMap();
+    const numberKey=input=>input.getAttribute("data-cost-control");
+    const heldNumber=input=>numberHolds.get(numberKey(input))===input.value;
+    const parseNumber=(kind, raw, lang=language)=>{
+      if (!readyNumbers) return {status:"invalid",value:null};
+      const limits={...numberLimits[kind],locale:lang};
+      const result=kind==="quantity"?numbers.parseQuantity(raw,limits):numbers.parseRupees(raw,limits);
+      return {status:result.status, value:kind==="quantity"?result.value:result.paise};
+    };
     const T=k=>copy[k]?.[localeKeys.indexOf(language)]??"";
     const area=k=>T(areaText[k]??"choose");
     const txtUnit=k=>T(k==="item"?"itemUnit":k);
@@ -156,18 +175,46 @@
     };
     function control(group,name,id,key,value,opts={}) {
       const attrs={[group]:name,"data-cost-control":id+":"+name,autocomplete:"off"};
+      if(opts.number)attrs["data-cost-number"]=opts.number;
       let input;
       if (opts.choices) {
         input=el("select",null,attrs);
         for (const [v,label] of opts.choices) input.append(el("option",label,{value:v}));
       } else {
         input=el("input",null,{...attrs,type:opts.type??"text",spellcheck:"false",...(opts.max?{maxlength:opts.max}:{}),
-          ...(opts.decimal?{inputmode:"decimal"}:{})});
+          ...(opts.number?{inputmode:opts.number==="quantity"?"numeric":"decimal"}:{})});
       }
       input.value=value??"";
       const label=el("label",null,{class:"field"});
       label.append(el("span",T(key)),input);
+      if(opts.number){
+        const hintId="cost-number-"+instanceId+"-"+id+"-"+name;
+        label.firstElementChild.id=hintId+"-label";
+        input.setAttribute("aria-labelledby",hintId+"-label");
+        input.setAttribute("aria-describedby",hintId+" "+hintId+"-error");
+        label.append(el("small",T(opts.number==="quantity"?"numberQuantityHint":"numberRupeesHint"),
+          {id:hintId,class:"number-hint","data-cost-number-hint":""}));
+        const error=el("small","",{id:hintId+"-error",class:"number-error","data-cost-number-error":"",role:"alert"});
+        error.hidden=true;label.append(error);
+      }
       return {label,input};
+    }
+    function numberFeedback(input,key=""){
+      const hint=input.closest("label")?.querySelector("[data-cost-number-error]");
+      if(!hint)return;
+      hint.textContent=T(key);
+      hint.hidden=!key;
+      if(key){numberFaults.set(input,key);input.setAttribute("aria-invalid","true");}
+      else{numberFaults.delete(input);input.removeAttribute("aria-invalid");}
+    }
+    function readNumber(input,{required=false,positive=false}={}){
+      const kind=input.getAttribute("data-cost-number");
+      if(heldNumber(input))return {value:null,problem:"numberSwitch"};
+      const parsed=parseNumber(kind,input.value);
+      if(parsed.status==="invalid"||(required&&parsed.status==="missing"))
+        return {value:null,problem:kind==="quantity"?"numberQuantity":"numberRupees"};
+      if(positive&&parsed.value===0)return {value:null,problem:"numberPositive"};
+      return {value:parsed.value,problem:""};
     }
     const btn=(key,action,handler,primary=false)=>{
       const b=el("button",T(key),{type:"button","data-cost-action":action,...(primary?{class:"primary"}:{})});
@@ -198,7 +245,7 @@
       stale=false;
     }
     function nextDraft(nextContext=context,newRows=authored) {
-      if (!core || typeof core.draft!=="function") { fault="engine";return false; }
+      if (!core || typeof core.draft!=="function" || !readyNumbers) { fault="engine";return false; }
       const rawRows=newRows.map(r=>({id:r.id,phase:r.phase,itemRef:r.id+"-item-"+r.revision,specRef:r.id+"-spec-"+r.revision,
         unit:r.unit,quantity:r.quantity,channel:r.channel,label:r.label,
         hypotheticalTotalPaise:money(r.hypotheticalPaise)?r.hypotheticalPaise*r.quantity:null}));
@@ -216,7 +263,7 @@
       if (destroyed) return;
       core?.clear?.();
       active=true;stopped=false;serial=0;stale=false;authored=[];context=blankContext();
-      quoteForms.clear();assessments.clear();stripFunds();draft=null;fault="";
+      quoteForms.clear();assessments.clear();numberHolds.clear();stripFunds();draft=null;fault="";
       if (example) { loadExample(); return; }
       const idea=safeText(initial.idea,450)?initial.idea:"";
       const destinationId=normalize(initial.destinationId,areas);
@@ -227,13 +274,13 @@
     function clear() {
       core?.clear?.();
       active=false;stopped=true;serial=0;stale=false;authored=[];context=blankContext();
-      quoteForms.clear();assessments.clear();stripFunds();draft=null;fault="";
+      quoteForms.clear();assessments.clear();numberHolds.clear();stripFunds();draft=null;fault="";
       render("title");
     }
     function loadExample() {
       if (destroyed) return;
       if (!active) {active=true;stopped=false;}
-      core?.clear?.();draft=null;authored=[];quoteForms.clear();assessments.clear();stripFunds();
+      core?.clear?.();draft=null;authored=[];quoteForms.clear();assessments.clear();numberHolds.clear();stripFunds();
       const localCopy=[
         ["కల్పిత నమూనా పెట్టె","काल्पनिक नमूना डिब्बा","Fictional specimen box"],
         ["కల్పిత చిన్న ట్రయల్","काल्पनिक छोटा ट्रायल","Fictional small trial"],
@@ -267,30 +314,34 @@
       f.append(el("h3",T("scope")),fields(name.label,destinationId.label,asOf.label),actions(submitBtn("applyArea")));
       section.append(f);
     }
-    function modelRow(values,current, id) {
+    function modelRow(values,current,id,count,hyp) {
       if (!safeText(values.label,150)||!safeText(values.specification,100)) return null;
-      const count=quantity(values.quantity);if (count===null) return null;
-      const hyp = values.hypothetical.trim() ? amount(values.hypothetical) : null;
-      if (values.hypothetical.trim()&&hyp===null) return null;
       return {id,revision:current ? (current.label===values.label&&current.specification===values.specification?current.revision:current.revision+1):1,
         label:values.label,specification:values.specification,phase:normalize(values.phase,phases,"startup"),
         unit:normalize(values.unit,units,"item"),quantity:count,channel:normalize(values.channel,channels,"retail"),hypotheticalPaise:hyp};
     }
     function rowEdit(id,row=null) {
       const which=row?"edit-"+id:"add";
-      const current=row?{...row,hypothetical:row.hypotheticalPaise===null?"":String(row.hypotheticalPaise/100)}:blankRow();
+      const current=row?{...row,hypothetical:row.hypotheticalPaise===null?"":amountText(row.hypotheticalPaise)}:blankRow();
       const items={
         label:control("data-row-input","label",which,"item",current.label,{max:150}),
         specification:control("data-row-input","specification",which,"spec",current.specification,{max:100}),
         phase:control("data-row-input","phase",which,"phase",current.phase,{choices:selection(phases)}),
         unit:control("data-row-input","unit",which,"unit",current.unit,{choices:unitMenu()}),
-        quantity:control("data-row-input","quantity",which,"quantity",current.quantity,{max:3}),
+        quantity:control("data-row-input","quantity",which,"quantity",current.quantity,{number:"quantity"}),
         channel:control("data-row-input","channel",which,"channel",current.channel,{choices:selection(channels)}),
-        hypothetical:control("data-row-input","hypothetical",which,"assumptionPrice",current.hypothetical,{max:9,decimal:true}),
+        hypothetical:control("data-row-input","hypothetical",which,"assumptionPrice",current.hypothetical,{number:"rupees"}),
       };
       const f=form(which,()=>{
         const values=Object.fromEntries(Object.entries(items).map(([k,v])=>[k,v.input.value]));
-        const vr=modelRow(values,row,id??("r"+(serial+1)));
+        const ordered=readNumber(items.quantity.input,{required:true});
+        const assumption=readNumber(items.hypothetical.input);
+        numberFeedback(items.quantity.input,ordered.problem);
+        numberFeedback(items.hypothetical.input,assumption.problem);
+        if (ordered.problem||assumption.problem) {
+          (ordered.problem?items.quantity.input:items.hypothetical.input).focus();return;
+        }
+        const vr=modelRow(values,row,id??("r"+(serial+1)),ordered.value,assumption.value);
         if (!vr||(!row&&authored.length>=30)) {fault="invalid";applies("error");return;}
         if (!row) serial++;
         const original=draft?.rows.find(x=>x.id===vr.id);
@@ -303,22 +354,22 @@
       f.append(fields(...Object.values(items).map(x=>x.label)),note("assumptionHint"),actions(submitBtn(row?"apply":"add")));
       return f;
     }
-    function provisionalEvidence(r,raw){
+    function provisionalEvidence(r,raw,parsed){
       const coreRow=draft?.rows.find(v=>v.id===r.id);
-      const add=k=>({mode:normalize(raw[k],addModes,"unknown"),...(raw[k]==="extra"?{extraPaise:amount(raw[k+"Extra"])}:{})});
+      const add=k=>({mode:normalize(raw[k],addModes,"unknown"),...(raw[k]==="extra"?{extraPaise:parsed[k+"Extra"]?.value??null}:{})});
       return {synthetic:true,sourceType:"primary_quote",sourceRef:"practice-"+r.id,
         itemRef:coreRow?.itemRef,specRef:raw.specMatch==="same"?coreRow?.specRef:"not-the-same-spec",
         originId:normalize(raw.originId,areas),destinationId:normalize(raw.destinationId,areas),
-        unit:normalize(raw.unit,units),quantity:quantity(raw.quantity),channel:normalize(raw.channel,channels),
-        observedOn:raw.observedOn,validThrough:raw.validThrough,unitPaise:amount(raw.unitPrice),
+        unit:normalize(raw.unit,units),quantity:parsed.quantity.value,channel:normalize(raw.channel,channels),
+        observedOn:raw.observedOn,validThrough:raw.validThrough,unitPaise:parsed.unitPrice.value,
         tax:add("tax"),transport:add("transport")};
     }
-    function evidenceProblem(raw,r) {
+    function evidenceProblem(raw,r,parsed) {
       if (!context.destinationId||!day(context.asOf)) return "needArea";
       if (day(raw.validThrough)&&raw.validThrough<context.asOf) return "expired";
       if (raw.specMatch!=="same"||raw.destinationId!==context.destinationId||raw.unit!==r.unit||
-        quantity(raw.quantity)!==r.quantity||raw.channel!==r.channel||!raw.originId) return "mismatch";
-      if (["tax","transport"].some(k=>raw[k]!=="included"&&(raw[k]!=="extra"||amount(raw[k+"Extra"])===null)))return "charges";
+        parsed.quantity.value!==r.quantity||raw.channel!==r.channel||!raw.originId) return "mismatch";
+      if (["tax","transport"].some(k=>raw[k]!=="included"&&(raw[k]!=="extra"||!money(parsed[k+"Extra"]?.value))))return "charges";
       return "needed";
     }
     function renderedEvidence(choice) {
@@ -329,17 +380,38 @@
         ["valid",choice.validThrough],["tax",charge("tax")],["transport",charge("transport")],
         ["landed",money(choice.landedPaise)?format(choice.landedPaise):T("choose")]]);
     }
-    function check(r,raw) {
+    function check(r,raw,controls) {
       if (!draft) {fault="needArea";render("error");return;}
-      quoteForms.set(r.id,raw);
+      const keys=["quantity","unitPrice",...["tax","transport"].filter(k=>raw[k]==="extra").map(k=>k+"Extra")];
+      const parsed=Object.fromEntries(keys.map(key=>[key,readNumber(controls[key].input)]));
+      const bad=keys.filter(key=>parsed[key].problem);
+      const blocked=new Set(["quantity","unitPrice","taxExtra","transportExtra"]
+        .filter(key=>heldNumber(controls[key].input)));
+      const canonical={...raw};
+      // A valid checked input can be edited in any locale later. Preserve
+      // everything verbatim when the numeric submission was rejected.
+      if (!bad.length) {
+        for (const key of keys) if(money(parsed[key].value))
+          canonical[key]=key==="quantity"?String(parsed[key].value):amountText(parsed[key].value);
+      }
+      quoteForms.set(r.id,canonical);
       let assessment;
-      try {assessment=core.checkQuote({draft,rowId:r.id,quotes:[provisionalEvidence(r,raw)]});}
+      try {assessment=core.checkQuote({draft,rowId:r.id,quotes:bad.length?[]:[provisionalEvidence(r,raw,parsed)]});}
       catch {fault="engine";render("error");return;}
       if (assessment?.draft) adopt(assessment.draft);
       else adopt(null);
-      assessments.set(r.id,{result:assessment,problem:assessment?.status==="match_for_selection"?"":evidenceProblem(raw,r)});
+      assessments.set(r.id,{result:assessment,problem:assessment?.status==="match_for_selection"?""
+        :bad.length?parsed[bad[0]].problem:evidenceProblem(raw,r,parsed)});
       fault="";stale=false;
       render("quote-"+r.id);
+      const editor=container.querySelector('[data-cost-form="quote-'+r.id+'"]');
+      for (const key of new Set([...blocked,...bad])) {
+        const input=editor?.querySelector('[data-quote-input="'+key+'"]');
+        if (!input) continue;
+        if(blocked.has(key))numberHolds.set(numberKey(input),input.value);
+        if(bad.includes(key))numberFeedback(input,parsed[key].problem);
+      }
+      if (bad.length) editor?.querySelector('[data-quote-input="'+bad[0]+'"]')?.focus();
     }
     function chooseQuote(r,entry,choice) {
       let next;
@@ -366,18 +438,18 @@
         destinationId:control("data-quote-input","destinationId",id,"destination",raw.destinationId,{choices:areaMenu()}),
         specMatch:control("data-quote-input","specMatch",id,"spec",raw.specMatch,{choices:[["unknown",T("choose")],["same",r.specification],["different",T("mismatch")]]}),
         unit:control("data-quote-input","unit",id,"unit",raw.unit,{choices:unitMenu()}),
-        quantity:control("data-quote-input","quantity",id,"quantity",raw.quantity,{max:3}),
+        quantity:control("data-quote-input","quantity",id,"quantity",raw.quantity,{number:"quantity"}),
         channel:control("data-quote-input","channel",id,"channel",raw.channel,{choices:selection(channels)}),
         observedOn:control("data-quote-input","observedOn",id,"observed",raw.observedOn,{type:"date"}),
         validThrough:control("data-quote-input","validThrough",id,"valid",raw.validThrough,{type:"date"}),
-        unitPrice:control("data-quote-input","unitPrice",id,"basePrice",raw.unitPrice,{max:9,decimal:true}),
+        unitPrice:control("data-quote-input","unitPrice",id,"basePrice",raw.unitPrice,{number:"rupees"}),
         tax:control("data-quote-input","tax",id,"tax",raw.tax,{choices:addMenu()}),
-        taxExtra:control("data-quote-input","taxExtra",id,"taxExtra",raw.taxExtra,{max:9,decimal:true}),
+        taxExtra:control("data-quote-input","taxExtra",id,"taxExtra",raw.taxExtra,{number:"rupees"}),
         transport:control("data-quote-input","transport",id,"transport",raw.transport,{choices:addMenu()}),
-        transportExtra:control("data-quote-input","transportExtra",id,"transportExtra",raw.transportExtra,{max:9,decimal:true}),
+        transportExtra:control("data-quote-input","transportExtra",id,"transportExtra",raw.transportExtra,{number:"rupees"}),
       };
       const read=()=>Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.input.value]));
-      const f=form(id,()=>check(r,read()));
+      const f=form(id,()=>check(r,read(),controls));
       const update=()=>{for (const k of ["tax","transport"]) controls[k+"Extra"].label.hidden=controls[k].input.value!=="extra";};
       for (const k of ["tax","transport"]) controls[k].input.addEventListener("change",update);
       update();
@@ -436,12 +508,17 @@
                 btn("fundsPositive","cash-positive",()=>chooseFunds("positive"))));
       if (fundsMode==="unknown") payment.append(note("noGap"));
       else if (fundsMode==="positive"||fundsMode==="zero") {
-        const item=control("data-cost-cash","","cash","cashAmount",cashAmount,{max:9,decimal:true});
+        const item=control("data-cost-cash","","cash","cashAmount",cashAmount,{number:"rupees"});
         const f=form("cash",()=>{
-          const value=fundsMode==="zero"?0:amount(item.input.value);
-          if (fundsMode==="positive"&&(!money(value)||value===0)) {fault="invalid";render("error");return;}
-          cashAmount=fundsMode==="positive"?item.input.value:"";
-          gap=core.compareBusinessCash({draft,optedIn:true,cashPaise:value});
+          const parsed=fundsMode==="zero"?{value:0,problem:""}:readNumber(item.input,{required:true,positive:true});
+          numberFeedback(item.input,parsed.problem);
+          if(parsed.problem) {
+            gap=null;
+            payment.querySelector("[data-cost-gap]")?.remove();
+            item.input.focus();return;
+          }
+          cashAmount=fundsMode==="positive"?amountText(parsed.value):"";
+          gap=core.compareBusinessCash({draft,optedIn:true,cashPaise:parsed.value});
           fault="";render("funds");
         });
         if (fundsMode==="positive") f.append(item.label);
@@ -486,11 +563,17 @@
         section.append(actions(btn("start","start",()=>fresh(),true)));
       }
       container.replaceChildren(section);
+      for(const input of section.querySelectorAll("[data-cost-number]"))
+        if(heldNumber(input))numberFeedback(input,"numberSwitch");
       if (focus) ([...section.querySelectorAll("[data-cost-focus]")].find(e=>e.getAttribute("data-cost-focus")===focus)??section.querySelector("h2"))?.focus();
     }
     function noteEdit(e) {
       if (!e.target.hasAttribute?.("data-cost-control"))return;
       tracked.add(e.target);
+      if(e.type==="input"&&e.target.hasAttribute("data-cost-number")){
+        numberHolds.delete(numberKey(e.target));
+        numberFeedback(e.target);
+      }
       if(e.target.hasAttribute("data-cost-cash")) {
         gap=null;
         container.querySelector("[data-cost-gap]")?.remove();
@@ -502,14 +585,28 @@
     }
     function setLanguage(value) {
       if (destroyed)return;
-      const buffers=new Map();
-      for (const c of container.querySelectorAll("[data-cost-control]"))if(tracked.has(c))buffers.set(c.getAttribute("data-cost-control"),c.value);
+      const buffers=new Map(), nextLanguage=locale(value);
+      for (const c of container.querySelectorAll("[data-cost-control]")){
+        const kind=c.getAttribute("data-cost-number");
+        const key=numberKey(c);
+        // Retain raw unsubmitted text, but never authorize a former invalid
+        // token just because the new picker could parse it. The user edits it.
+        if(kind&&c.value!==""&&nextLanguage!==language
+          &&(parseNumber(kind,c.value).status==="invalid"||parseNumber(kind,c.value,nextLanguage).status==="invalid"))
+          numberHolds.set(key,c.value);
+        const problem=kind?(heldNumber(c)?"numberSwitch":numberFaults.get(c)):"";
+        if(tracked.has(c)||problem)buffers.set(key,{raw:c.value,problem,tracked:tracked.has(c)});
+      }
       const details=new Map([...container.querySelectorAll("details[data-cost-open]")].map(e=>[e.getAttribute("data-cost-open"),e.open]));
-      language=locale(value);
+      language=nextLanguage;
       render();
       for (const c of container.querySelectorAll("[data-cost-control]")){
-        const key=c.getAttribute("data-cost-control");
-        if(buffers.has(key)){c.value=buffers.get(key);tracked.add(c);}
+        const saved=buffers.get(numberKey(c));
+        if(saved){
+          c.value=saved.raw;
+          if(saved.tracked)tracked.add(c);
+          if(c.hasAttribute("data-cost-number"))numberFeedback(c,saved.problem);
+        }
       }
       for (const d of container.querySelectorAll("details[data-cost-open]")){
         const key=d.getAttribute("data-cost-open");

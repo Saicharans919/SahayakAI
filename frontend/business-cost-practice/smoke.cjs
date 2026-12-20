@@ -29,6 +29,11 @@ assert(subpath(root, quoteDirectory));
 const quoteAsset = path.join(quoteDirectory, 'quote.js');
 assert.equal(fs.realpathSync(quoteAsset), quoteAsset, 'checker asset must not be linked');
 
+const numeric = path.join(path.dirname(site), 'locale-readiness', 'local-numbers.js');
+const numericAsset = fs.realpathSync(numeric);
+assert.equal(numericAsset, numeric, 'numeric asset must not be linked or outside candidate');
+assert(subpath(root, numericAsset));
+
 function directory(parent, name) {
   const child = path.join(parent, name);
   fs.mkdirSync(child, { recursive: true });
@@ -60,7 +65,7 @@ async function openFixture(browser, viewport) {
     if (/^(?:https?|wss?):/i.test(url)) requests.push('external request attempted');
     if (url.startsWith('file:')) {
       const p = fileURLToPath(url);
-      if (p !== quoteAsset && (path.dirname(p) !== site || !allowFiles.has(path.basename(p)))) requests.push('unexpected file asset');
+      if (p !== quoteAsset && p !== numericAsset && (path.dirname(p) !== site || !allowFiles.has(path.basename(p)))) requests.push('unexpected file asset');
     }
   });
   await context.addInitScript(() => {
@@ -198,15 +203,100 @@ async function journey(browser, language, viewport) {
     await incomplete();
     await exactRupees(S('[data-cost-subtotal="startup"]'), 300);
   };
-  const funds = async mode => {
+  const funds = async (mode, raw = '100') => {
     const opener = action('open-funds');
     if (await opener.isVisible()) await click(opener);
     await click(action('cash-' + mode));
     if (mode === 'positive') {
-      await S('[data-cost-cash]').fill('100');
+      await S('[data-cost-cash]').fill(raw);
     }
     const submit = form('cash').locator('button[type="submit"]');
     if (await submit.isVisible()) await click(submit);
+  };
+
+
+  const digitScript = ({te:'telugu', hi:'devanagari', en:'latin'})[language];
+  const digits = { te:'\u0c66\u0c67\u0c68\u0c69\u0c6a\u0c6b\u0c6c\u0c6d\u0c6e\u0c6f',
+    hi:'\u0966\u0967\u0968\u0969\u096a\u096b\u096c\u096d\u096e\u096f', en:'0123456789' };
+  const typed = (text, locale = language) => text.replace(/[0-9]/g, digit => digits[locale][Number(digit)]);
+  const hintsFor = async (locator, mode) => {
+    assert.equal(await locator.getAttribute('data-cost-number'), mode);
+    const hint = locator.locator('xpath=ancestor::label[1]').locator('[data-cost-number-hint]');
+    await show(hint);
+    const copy = await hint.innerText();
+    if (language === 'te') assert.match(copy, /[\u0c66-\u0c6f]/, 'Telugu hint should demonstrate native digits');
+    if (language === 'hi') assert.match(copy, /[\u0966-\u096f]/, 'Hindi hint should demonstrate Devanagari digits');
+    if (mode === 'rupees') assert(copy.includes('12.50'), 'rupee hint should show the ungrouped decimal format');
+    else assert.match(copy, /500/, 'quantity hint should advertise the current 500 bound');
+    const id = await hint.getAttribute('id');
+    assert((await locator.getAttribute('aria-describedby')).split(/\s+/).includes(id),
+      'localized numeric hint must be associated with input');
+  };
+  const numberError = async (locator, verbatim) => {
+    assert.equal(await locator.inputValue(), verbatim, 'bad token was normalized or erased without correction');
+    assert.equal(await locator.getAttribute('aria-invalid'), 'true');
+    const localized = locator.locator('xpath=ancestor::label[1]').locator('[data-cost-number-error]');
+    await show(localized);
+    assert((await localized.innerText()).trim().length > 0, 'number error was not explained');
+  };
+  const numericDrill = async (lane) => {
+    assert(digitScript);
+    const picker = S('#language');
+    const other = language === 'hi' ? 'te' : 'hi';
+    await funds('positive', typed('100.05'));
+    const cash = S('[data-cost-cash]');
+    await hintsFor(cash, 'rupees');
+    await exactRupees(S('[data-cost-gap]'), 269.95);
+    assert.equal(await cash.inputValue(), '100.05', 'accepted amount should retain exact paise');
+    await picker.selectOption(other);
+    await exactRupees(S('[data-cost-first-cycle]'), acceptedTotal);
+    await exactRupees(S('[data-cost-gap]'), 269.95);
+    assert.equal(await cash.inputValue(), '100.05', 'locale switch changed accepted fictional cash');
+    await picker.selectOption(language);
+    await exactRupees(S('[data-cost-gap]'), 269.95);
+    const mixed = (language === 'en' ? digits.te : digits[language])[1] + '00.05';
+    for (const raw of [mixed, ' 100.05', '100.055']) {
+      await cash.fill(raw);
+      await apply('cash');
+      await numberError(cash, raw);
+      assert.equal(await S('[data-cost-gap]:visible').count(), 0, 'invalid cash must not show a computed gap');
+      await exactRupees(S('[data-cost-first-cycle]'), acceptedTotal);
+    }
+    await cash.fill('');
+    await apply('cash');
+    await numberError(cash, '');
+    assert.equal(await S('[data-cost-gap]:visible').count(), 0, 'blank positive cash cannot be confused with explicit zero');
+    await funds('zero');
+    await exactRupees(S('[data-cost-gap]'), acceptedTotal);
+    await funds('unknown');
+    assert.equal(await S('[data-cost-gap]:visible').count(), 0, 'unknown cannot inherit the zero calculation');
+
+    const selectedBefore = await row(lane).getAttribute('data-cost-row-status');
+    const rawForeign = typed('3', other);
+    let qty = await lineField(lane, 'quantity');
+    await hintsFor(qty, 'quantity');
+    await qty.fill(rawForeign);
+    await apply('edit-' + lane);
+    await numberError(qty, rawForeign);
+    assert.equal(await row(lane).getAttribute('data-cost-row-status'), selectedBefore);
+    await incomplete();
+    // This token is native in the destination locale but must remain held
+    // until the user edits it rather than silently becoming newly valid.
+    await picker.selectOption(other);
+    qty = await lineField(lane, 'quantity');
+    await numberError(qty, rawForeign);
+    await apply('edit-' + lane);
+    await numberError(qty, rawForeign);
+    await incomplete();
+    assert.equal(await row(lane).getAttribute('data-cost-row-status'), selectedBefore);
+    await qty.fill('3');
+    await apply('edit-' + lane);
+    await exactRupees(S('[data-cost-first-cycle]'), acceptedTotal);
+    assert.equal(await row(lane).getAttribute('data-cost-row-status'), selectedBefore);
+    assert.equal(await S('[data-cost-gap]:visible').count(), 0);
+    await picker.selectOption(language);
+    await exactRupees(S('[data-cost-first-cycle]'), acceptedTotal);
+    checks.push('local/ASCII exact paise; mixed scripts, whitespace and extra precision give visible errors; blank differs from zero; locale preserves prior accepted values and holds foreign drafts until retyped');
   };
 
   try {
@@ -280,9 +370,17 @@ async function journey(browser, language, viewport) {
     await setValue(await quoteField(lane, 'transport'), previousTransport);
     checks.push('wrong specification/unit/quantity/destination, stale/future/missing price, and unknown/blank charges block selection and full totals');
 
+    const nativeQuantity = await quoteField(lane, 'quantity');
+    const nativePrice = await quoteField(lane, 'unitPrice');
+    await hintsFor(nativeQuantity, 'quantity');
+    await hintsFor(nativePrice, 'rupees');
+    await setValue(nativeQuantity, typed('3'));
+    await setValue(nativePrice, typed('20.00'));
     await setValue(await quoteField(lane, 'tax'), 'extra');
-    await setValue(await quoteField(lane, 'taxExtra'), '0');
+    await setValue(await quoteField(lane, 'taxExtra'), typed('0'));
     await chooseQuote(lane);
+    assert.equal(await getValue(await quoteField(lane, 'quantity')), '3');
+    assert.equal(Number(await getValue(await quoteField(lane, 'unitPrice'))), 20);
     await show(S('[data-cost-total="complete"]'));
     await exactRupees(S('[data-cost-subtotal="recurring"]'), 70);
     await exactRupees(S('[data-cost-first-cycle]'), acceptedTotal);
@@ -295,6 +393,7 @@ async function journey(browser, language, viewport) {
     await funds('positive');
     await exactRupees(S('[data-cost-gap]'), acceptedTotal - 100);
     checks.push('both selected rows sum to ₹370; optional business-only unknown has no gap, explicit ₹0 gap ₹370, ₹100 gap ₹270');
+    await numericDrill(lane);
 
     await setValue(await lineField(lane, 'quantity'), '4');
     await apply('edit-' + lane);
@@ -368,7 +467,7 @@ async function journey(browser, language, viewport) {
     await verifyIsolation(run);
     checks.push('clear/reload remove rehearsal; freely typed unseen service and own cost row require no catalogue, identity, household amount, external calls or spend');
 
-    return { language, ...viewport, checks };
+    return { language, ...viewport, checks, testedDigitScript: digitScript, integratedLocalNumbers: true };
   } finally {
     await context.close();
   }
@@ -378,11 +477,11 @@ async function journey(browser, language, viewport) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     const runs = [];
-    for (const [language, width, height] of [['te', 360, 800], ['te', 1366, 768], ['en', 1280, 800]]) {
+    for (const [language, width, height] of [['te', 360, 800], ['te', 1366, 768], ['hi', 390, 844], ['en', 1280, 800]]) {
       try { runs.push(await journey(browser, language, { width, height })); }
       catch (error) { throw new Error(language + ' ' + width + 'x' + height + ': ' + error.message); }
     }
-    console.log(JSON.stringify({ result: 'passed', browser: 'Chrome ' + browser.version(), entry: 'offline file', runs }));
+    console.log(JSON.stringify({ result: 'passed', browser: 'Chrome ' + browser.version(), entry: 'offline file', integratedLocalNumbers: runs.every(run => run.integratedLocalNumbers), runs }));
   } finally {
     await browser.close();
   }
