@@ -1,4 +1,5 @@
 import type { QuestionGuide } from "./business-question-model";
+import { asksAboutCustomerInRomanizedText } from "./business-question-written-script.ts";
 
 const aboutCustomer = [
   /^(?:(?:(?:i )?need |(?:can|could) you |please )?help(?: me)? (?:with|about)|what (?:about|(?:should|can|do) (?:i|we) do(?: next)? about)) (?:(?:a|the|my|our) )?(?:(?:very )?first )?(?:customer|buyer)[.?!]?$/iu,
@@ -15,5 +16,6 @@ export function customerClarificationFor(guide: QuestionGuide | null): { questio
     (guide.kind === "cannotAnswerOffline" && guide.reason === "unrecognized")
   )) return null;
   const probe = guide.question.trim().normalize("NFC").replace(/ +/g, " ");
-  return aboutCustomer.some(rule => rule.test(probe)) ? { question: guide.question } : null;
+  return aboutCustomer.some(rule => rule.test(probe)) || asksAboutCustomerInRomanizedText(probe)
+    ? { question: guide.question } : null;
 }
