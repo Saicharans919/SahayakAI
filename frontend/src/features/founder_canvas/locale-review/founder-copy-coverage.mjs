@@ -38,10 +38,15 @@ const drafts = [
   ["ml", "ml", "malayalamFounderCanvasDraft", "b5e3a8561b18b7064aa1bf115f09ca594ff4d826",
     { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
   ["mr", "mr", "marathiFounderCanvasDraft", sourcePin, { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
+  ["bn", "bn", "bengaliFounderCanvasDraft", sourcePin, { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
 ];
 // These verified additive review pairs are newer than the React baseline.
 // Pin only its exact LF-normalized source/test bytes, not the live checkout.
 const verifiedAdditions = Object.freeze({
+  bn: Object.freeze({
+    draft: "ee62554dfdc35d785cb587784a8ef81504c21cc408128e34397ae3fdb9337d81",
+    test: "7b4beb98c264476b559d1d33ea9f24c8c319a5fbebfb4c48f6d4012f98b3ecab",
+  }),
   mr: Object.freeze({
     draft: "fcc504902bebbf3002683329ea9060496a7eb0cd91bc14f81b14868685c71697",
     test: "5594f0aa058e19405e6740394eb68df15a9acb841752ded91bd164f072d1c717",
