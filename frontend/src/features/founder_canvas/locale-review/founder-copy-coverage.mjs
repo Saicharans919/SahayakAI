@@ -33,12 +33,18 @@ const drafts = [
     { canvas: "canvasDelta", firstCustomer: "customerDelta", planReview: "planReview", question: "question" }],
   ["ta", "ta-operating-plan", "tamilFounderCanvasOperatingDraft", sourcePin, { operatingPlan: "operatingPlan" }],
   ["kn", "kn", "kannadaFounderCanvasDraft", "207cadf90240e1bd1c006c6e0848fd027776b182", throughPlan],
+  ["kn", "kn-question-operating", "kannadaFounderCanvasQuestionOperatingDraft", sourcePin,
+    { canvas: "canvasDelta", firstCustomer: "customerDelta", question: "question", operatingPlan: "operatingPlan" }],
   ["ml", "ml", "malayalamFounderCanvasDraft", "b5e3a8561b18b7064aa1bf115f09ca594ff4d826",
     { ...throughPlan, question: "question", operatingPlan: "operatingPlan" }],
 ];
-// This one verified additive review pair is newer than the React baseline.
+// These verified additive review pairs are newer than the React baseline.
 // Pin only its exact LF-normalized source/test bytes, not the live checkout.
 const verifiedAdditions = Object.freeze({
+  "kn-question-operating": Object.freeze({
+    draft: "f158a1e67e1718675ccb30c226b5e414dfabaf3e44b42673b3881a7a55e5917a",
+    test: "65d92bef143e49e492f257c5b9d10f1b4dd64ca08f8bc36bc3a5386d59e193b4",
+  }),
   "ta-operating-plan": Object.freeze({
     draft: "382b78bee851a6d6d398f0fba8a383c37aa88bf3eab9af393e8107e5418cdd15",
     test: "b965dfc618f3a88417c05121b1132e0c61fdf7c3c2a13ac5e37ba61e8fb6f0f0",

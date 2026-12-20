@@ -23,19 +23,20 @@ test("current pin reports 196 exact React bindings for each of the registered tw
   }
 });
 
-test("only Telugu, Hindi and English have internal active copy; complete Tamil and Malayalam stay inactive", () => {
+test("only Telugu, Hindi and English have internal active copy; all three complete additional drafts stay inactive", () => {
   assert.deepEqual(report.rows.filter(row => row.copyClass === "internal_active_text").map(row => row.locale), ["en", "hi", "te"]);
-  for (const locale of ["en", "hi", "te", "ml", "ta"]) {
+  for (const locale of ["en", "hi", "te", "kn", "ml", "ta"]) {
     assert.equal(rows[locale].present, 196);
     assert.equal(rows[locale].missing, 0);
     assert.equal(rows[locale].recheck, 0);
   }
   assert.equal(rows.ml.copyClass, "unreviewed_inactive_draft");
   assert.equal(rows.ta.copyClass, "unreviewed_inactive_draft");
+  assert.equal(rows.kn.copyClass, "unreviewed_inactive_draft");
   assert.equal(rows.ml.draftSources[0].sourceRevision, "b5e3a8561b18b7064aa1bf115f09ca594ff4d826");
 });
 
-test("verified Tamil Operating Plan closes its 29-key gap; Kannada retains its exact older gaps", () => {
+test("verified Tamil and Kannada deltas close the 29-key and 54-key gaps without marking other packs drafted", () => {
   assert.deepEqual([rows.ta.present, rows.ta.missing, rows.ta.recheck], [196, 0, 0]);
   assert.deepEqual(rows.ta.bySurface.operatingPlan, { expected: 29, present: 29, missing: [], recheck: [] });
   assert.equal(rows.ta.draftSources.length, 4);
@@ -47,12 +48,14 @@ test("verified Tamil Operating Plan closes its 29-key gap; Kannada retains its e
   assert.deepEqual(Object.keys(addition.pairSha256), ["draft", "test"]);
   for (const hash of Object.values(addition.pairSha256)) assert.match(hash, /^[0-9a-f]{64}$/u);
 
-  assert.deepEqual([rows.kn.present, rows.kn.missing, rows.kn.recheck], [142, 54, 0]);
-  assert.deepEqual(rows.kn.bySurface.canvas.missing, ["costRowFor"]);
-  assert.deepEqual(rows.kn.bySurface.firstCustomer.missing, ["reviewAgain"]);
-  assert.equal(rows.kn.bySurface.question.missing.length, 23);
-  assert.equal(rows.kn.bySurface.operatingPlan.missing.length, 29);
-  assert.equal(rows.kn.draftSources[0].sourceRevision.slice(0, 7), "207cadf");
+  assert.deepEqual([rows.kn.present, rows.kn.missing, rows.kn.recheck], [196, 0, 0]);
+  assert.deepEqual(Object.values(rows.kn.bySurface).map(item => item.present), [1, 57, 18, 44, 24, 23, 29]);
+  assert.deepEqual(rows.kn.draftSources.map(source => source.sourceRevision.slice(0, 7)), ["207cadf", "709e9b8"]);
+  const knAddition = rows.kn.draftSources[1];
+  assert.match(knAddition.draft, /kn-question-operating\.mjs$/u);
+  assert.match(knAddition.test, /kn-question-operating\.test\.mjs$/u);
+  assert.deepEqual(Object.keys(knAddition.pairSha256), ["draft", "test"]);
+  for (const hash of Object.values(knAddition.pairSha256)) assert.match(hash, /^[0-9a-f]{64}$/u);
   for (const locale of ["as", "bn", "gu", "mr", "or", "pa"]) {
     assert.equal(rows[locale].copyClass, "not_drafted");
     assert.deepEqual([rows[locale].present, rows[locale].missing, rows[locale].recheck], [0, 196, 0]);
