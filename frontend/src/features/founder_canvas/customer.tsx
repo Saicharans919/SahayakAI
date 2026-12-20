@@ -58,6 +58,13 @@ export function CustomerPractice({ draft, locale, allowDecision, onChange, onBac
     onChange(next.draft);
   }
 
+  function noSpendRehearsal(Heading: "h2" | "h3") {
+    return <div data-testid={hook("no-spend")}>
+      <Heading className="font-bold">{c.noSpendTitle}</Heading>
+      <p>{c.noSpend}</p>
+    </div>;
+  }
+
   return (
     <div ref={root} className="min-w-0 space-y-3" data-testid={hook("view")}>
       {confirmed ? (
@@ -70,10 +77,7 @@ export function CustomerPractice({ draft, locale, allowDecision, onChange, onBac
             </div>)}
           </dl>
           <p className="text-sm">{c.caution}</p>
-          <div data-testid={hook("no-spend")}>
-            <h3 className="font-bold">{c.noSpendTitle}</h3>
-            <p>{c.noSpend}</p>
-          </div>
+          {noSpendRehearsal("h3")}
           {allowDecision ? <div className="space-y-2" role="group" aria-labelledby={hook("decision-prompt")} data-testid={hook("decision")}>
             <p id={hook("decision-prompt")} className="font-semibold">{c.decisionPrompt}</p>
             <div className="flex flex-wrap gap-2">
@@ -90,6 +94,7 @@ export function CustomerPractice({ draft, locale, allowDecision, onChange, onBac
       ) : (
         <form onSubmit={review} noValidate className="space-y-3">
           <p className="text-sm text-inkMuted">{c.intro}</p>
+          {noSpendRehearsal("h2")}
           {draft.reviewAgain && <p className="rounded-xl bg-surfaceSubtle p-2 text-sm" role="status"
             data-testid={hook("review-again")}>{c.reviewAgain}</p>}
           {customerFields.map(field => {

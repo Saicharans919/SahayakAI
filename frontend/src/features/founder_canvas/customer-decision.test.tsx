@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import FounderCanvasView from "./index";
+import { firstCustomerCopy } from "./customer-copy";
 import { planReviewCopy } from "./plan-review-copy";
 import type { CanvasLocale } from "./model";
 
@@ -37,6 +38,8 @@ test.each<CanvasLocale>(["te", "hi", "en"])("reviewed customer card has optional
   click("edit-trial"); // Existing Back clears the entered amount, not the progress label.
   reviewCustomer();
   expect(within(get("customer-result")).getByRole("heading", { level: 2 })).toHaveFocus();
+  expect(screen.getAllByTestId("founder-canvas-customer-no-spend")).toHaveLength(1);
+  expect(within(get("customer-no-spend")).getByRole("heading", { level: 3 })).toHaveTextContent(firstCustomerCopy[locale].noSpendTitle);
   expect(get("customer-decision-notSure")).toHaveAttribute("aria-pressed", "false");
   expect(get("customer-decision-pause")).toHaveAttribute("aria-pressed", "false");
   expect(find("customer-decision-result")).not.toBeInTheDocument();
@@ -187,4 +190,32 @@ test.each<CanvasLocale>(["te", "hi", "en"])("an incomplete estimate never interr
   expect(get("plan-review-next")).toHaveAttribute("data-next", "pickSignal");
   click("plan-review-estimate");
   expect(get("setup")).toHaveValue("");
+});
+
+test.each<CanvasLocale>(["te", "hi", "en"])("solo rehearsal is available before a buyer is known in %s", locale => {
+  const c = firstCustomerCopy[locale];
+  render(<FounderCanvasView locale={locale} hideAmounts={false} onExit={noop} />);
+  startTrial();
+  click("next-review");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "pickBuyer");
+  click("plan-review-customer");
+  const buyer = get("customer-buyer");
+  expect(buyer).toHaveValue("");
+  expect(buyer).toHaveAttribute("aria-required", "true");
+  expect(screen.getAllByTestId("founder-canvas-customer-no-spend")).toHaveLength(1);
+  expect(within(get("customer-no-spend")).getByRole("heading", { level: 2 })).toHaveTextContent(c.noSpendTitle);
+  expect(get("customer-no-spend")).toHaveTextContent(c.noSpend);
+  expect(find("customer-result")).not.toBeInTheDocument();
+  expect(find("customer-decision")).not.toBeInTheDocument();
+
+  click("customer-review"); // The actual reviewed plan still needs a buyer.
+  expect(buyer).toHaveFocus();
+  expect(buyer).toHaveAttribute("aria-invalid", "true");
+  expect(find("customer-result")).not.toBeInTheDocument();
+  expect(get("customer-no-spend")).toBeVisible();
+  click("customer-back");
+  click("next-review");
+  expect(get("plan-review-next")).toHaveAttribute("data-next", "pickBuyer");
+  expect(get("plan-review-signal")).toHaveAttribute("data-status", "not-reviewed");
+  expect(get("plan-review-cost-status")).toHaveAttribute("data-status", "notStarted");
 });
