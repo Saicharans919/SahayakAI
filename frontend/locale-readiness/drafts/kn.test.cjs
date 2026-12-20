@@ -4,8 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { buildReport } = require("../locale-delta.cjs");
 
-const sourceRevision = "c717468a817cc30026ba9c9a83124bbeaf43ac92";
+const sourceRevision = "e3db06e84173add4e729f2d411f8b1966588c01a";
 const repo = path.resolve(__dirname, "..", "..", "..");
 const fromPinnedSource = (file) => execFileSync("git", [
   "show", `${sourceRevision}:frontend/open-business-intake/${file}`,
@@ -26,11 +27,11 @@ const kn = cjs.exports;
 const kannada = /\p{Script=Kannada}/u;
 const noPlaceholder = /(?:\uFFFD|\?\?\?|\b(?:TODO|TBD|placeholder|lorem ipsum|untranslated)\b)/iu;
 
-test("all 67 pinned app.js copy keys match and no translated value falls back", () => {
+test("all 72 pinned app.js copy keys match and no translated value falls back", () => {
   assert.equal(kn.sourceRevision, sourceRevision);
   assert.equal(kn.locale, "kn");
   assert.equal(kn.surface, "open-business-intake");
-  assert.equal(Object.keys(pinnedCopy).length, 67);
+  assert.equal(Object.keys(pinnedCopy).length, 72);
   assert.deepEqual(Object.keys(kn.copy).sort(), Object.keys(pinnedCopy).sort());
   for (const [key, group] of Object.entries(pinnedCopy)) {
     const translated = kn.copy[key];
@@ -45,9 +46,9 @@ test("all 67 pinned app.js copy keys match and no translated value falls back", 
   }
 });
 
-test("23 bound index labels, all five examples, Kannada endonym and no-script notice are present", () => {
+test("27 bound index labels, all five examples, Kannada endonym and no-script notice are present", () => {
   const domCopy = [...new Set([...index.matchAll(/data-copy="([^"]+)"/g)].map((match) => match[1]))];
-  assert.equal(domCopy.length, 23);
+  assert.equal(domCopy.length, 27);
   assert.ok(domCopy.every((key) => Object.hasOwn(kn.copy, key)));
   assert.equal(kn.examples.length, pinnedExamples.length);
   assert.equal(kn.examples.length, 5);
@@ -73,13 +74,35 @@ test("unknown keys, prototype keys, and arbitrary locale names never return fall
   });
 });
 
+test("integrated source separates the generic question area, explicit places, embedded rehearsal and both tabs", () => {
+  const inventory = buildReport();
+  assert.equal(inventory.integratedRevision, sourceRevision);
+  assert.equal(inventory.intake.integratedKeyCount, 72);
+  assert.equal(inventory.intake.markerKeys.to, 27);
+  assert.deepEqual(inventory.intake.added, [
+    "customerPractice", "operatingLocality", "operationsHint", "operationsOpen", "sellingLocality",
+  ]);
+  assert.match(app, /companion\('quote-handoff',/);
+  assert.match(app, /companion\('customer-handoff',/);
+  assert.match(app, /hint\.textContent=T\('quoteNewTab'\)/);
+  assert.match(index, /data-copy="operationsOpen"/);
+  assert.match(kn.copy.locality, /ಪ್ರಶ್ನೆ.+ಪ್ರದೇಶ/u);
+  assert.match(kn.copy.ask_operating_locality, /ಪ್ರಶ್ನೆಗೆ.+ಊರು.+ಮಾರುಕಟ್ಟೆ/u);
+  assert.match(kn.copy.sellingLocality, /ಮಾರುವ ಅಥವಾ ಒಪ್ಪಿಸುವ.+ಗೊತ್ತಿದ್ದರೆ/u);
+  assert.match(kn.copy.operatingLocality, /ಕೆಲಸ ಮಾಡುವ ಪ್ರದೇಶ.+ಗೊತ್ತಿದ್ದರೆ/u);
+  assert.match(kn.copy.operationsHint, /ಇದೇ ಪುಟದಲ್ಲಿ.+ಆರ್ಡರ್.+ಒಪ್ಪಿಸುವುದಿಲ್ಲ.+ಹಣ ಪಾವತಿಸುವುದಿಲ್ಲ/u);
+  assert.doesNotMatch(kn.copy.operationsHint, /ಟ್ಯಾಬ್/u);
+  assert.match(kn.copy.customerPractice, /ಮೊದಲ ಗ್ರಾಹಕರ.+ಅಭ್ಯಾಸ/u);
+  assert.match(kn.copy.quoteNewTab, /ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ.+ಅಭ್ಯಾಸಕ್ಕೆ ಹೋಗುವುದಿಲ್ಲ/u);
+});
+
 test("privacy, unavailable facts, no inferred demand, and no quote-tab transfer remain explicit", () => {
   assert.match(kn.copy.privacy, /ಕಲ್ಪಿತ.+ಹೆಸರು.+ಫೋನ್.+ವಿಳಾಸ.+ಬರೆಯಬೇಡಿ/u);
   assert.match(kn.copy.boundary, /ಇಂಟರ್ನೆಟ್‌ಗೆ ಕಳುಹಿಸುವುದಿಲ್ಲ.+ನೇರ ಸಲಹೆಯಲ್ಲ.+ಅಳಿಯುತ್ತದೆ/u);
   assert.match(kn.copy.planningNote, /ಸಾಕ್ಷಿಯಲ್ಲ/u);
   assert.match(kn.copy.evidenceNote, /ಬೆಲೆ.+ಕಚೇರಿ.+ನಿಯಮ.+ಅರ್ಹತೆ.+ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ/u);
   assert.match(kn.copy.skipped, /ಊಹೆ ಮಾಡುವುದಿಲ್ಲ/u);
-  assert.match(kn.copy.quoteNewTab, /ಯಾವುದೂ ಅಲ್ಲಿಗೆ ಹೋಗುವುದಿಲ್ಲ/u);
+  assert.match(kn.copy.quoteNewTab, /ಆ ಅಭ್ಯಾಸಕ್ಕೆ ಹೋಗುವುದಿಲ್ಲ/u);
   assert.match(kn.copy.step_list_setup_and_recurring_inputs_without_prices, /ಗೊತ್ತಿಲ್ಲದ ಬೆಲೆಗಳನ್ನು ಖಾಲಿ ಬಿಡಿ/u);
   assert.match(kn.copy.scopeNote, /ಸುರಕ್ಷಿತವಾದ ಬೇರೆ ಪ್ರಶ್ನೆ/u);
 });

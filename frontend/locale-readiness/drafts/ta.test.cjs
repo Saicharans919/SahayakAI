@@ -4,8 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { buildReport } = require("../locale-delta.cjs");
 
-const sourceRevision = "c717468a817cc30026ba9c9a83124bbeaf43ac92";
+const sourceRevision = "e3db06e84173add4e729f2d411f8b1966588c01a";
 const repo = path.resolve(__dirname, "..", "..", "..");
 const fromPinnedSource = (file) => execFileSync("git", [
   "show", `${sourceRevision}:frontend/open-business-intake/${file}`,
@@ -26,11 +27,11 @@ const ta = cjs.exports;
 const tamil = /\p{Script=Tamil}/u;
 const noPlaceholder = /(?:\uFFFD|\?\?\?|\b(?:TODO|TBD|placeholder|lorem ipsum|untranslated)\b)/iu;
 
-test("exactly all 67 pinned app.js copy keys match, including all route prefixes", () => {
+test("exactly all 72 pinned app.js copy keys match, including all route prefixes", () => {
   assert.equal(ta.sourceRevision, sourceRevision);
   assert.equal(ta.locale, "ta");
   assert.equal(ta.surface, "open-business-intake");
-  assert.equal(Object.keys(pinnedCopy).length, 67);
+  assert.equal(Object.keys(pinnedCopy).length, 72);
   assert.deepEqual(Object.keys(ta.copy).sort(), Object.keys(pinnedCopy).sort());
   for (const [key, group] of Object.entries(pinnedCopy)) {
     const translated = ta.copy[key];
@@ -47,7 +48,7 @@ test("exactly all 67 pinned app.js copy keys match, including all route prefixes
 
 test("every index data-copy label, all five examples, and static no-script notice are available", () => {
   const domCopy = [...new Set([...index.matchAll(/data-copy="([^"]+)"/g)].map((match) => match[1]))];
-  assert.equal(domCopy.length, 23);
+  assert.equal(domCopy.length, 27);
   assert.ok(domCopy.every((key) => Object.hasOwn(ta.copy, key)));
   assert.equal(ta.examples.length, pinnedExamples.length);
   assert.equal(ta.examples.length, 5);
@@ -71,6 +72,28 @@ test("no unknown key, prototype property or arbitrary language fallback is retur
   assert.deepEqual(ta.lookup("unavailableBody"), {
     status: "draft_text", text: ta.copy.unavailableBody,
   });
+});
+
+test("integrated source separates the generic question area, explicit places, embedded rehearsal and both tabs", () => {
+  const inventory = buildReport();
+  assert.equal(inventory.integratedRevision, sourceRevision);
+  assert.equal(inventory.intake.integratedKeyCount, 72);
+  assert.equal(inventory.intake.markerKeys.to, 27);
+  assert.deepEqual(inventory.intake.added, [
+    "customerPractice", "operatingLocality", "operationsHint", "operationsOpen", "sellingLocality",
+  ]);
+  assert.match(app, /companion\('quote-handoff',/);
+  assert.match(app, /companion\('customer-handoff',/);
+  assert.match(app, /hint\.textContent=T\('quoteNewTab'\)/);
+  assert.match(index, /data-copy="operationsOpen"/);
+  assert.match(ta.copy.locality, /கேள்வி.+பகுதி/u);
+  assert.match(ta.copy.ask_operating_locality, /கேள்வி.+ஊர்.+சந்தை/u);
+  assert.match(ta.copy.sellingLocality, /விற்கும் அல்லது ஒப்படைக்கும்.+தெரிந்தால்/u);
+  assert.match(ta.copy.operatingLocality, /வேலை செய்யும் பகுதி.+தெரிந்தால்/u);
+  assert.match(ta.copy.operationsHint, /இதே பக்கத்தில்.+ஆர்டர்.+ஒப்படைப்பதோ.+பணம்.+நடக்காது/u);
+  assert.doesNotMatch(ta.copy.operationsHint, /தாவல்/u);
+  assert.match(ta.copy.customerPractice, /முதல் வாடிக்கையாளர்.+ஒத்திகை/u);
+  assert.match(ta.copy.quoteNewTab, /புதிய தாவலில்.+அனுப்பப்படாது/u);
 });
 
 test("privacy, unknown data, evidence, no demand, and quote-tab separation remain explicit", () => {
