@@ -104,6 +104,7 @@ test("Hide Amounts, idea change and reset clear the note rather than concealing 
   type("capacity-note", note);
   click("edit-idea");
   type("idea", "A different invented service");
+  click("idea-replacement-apply");
   click("next-trial");
   click("capacity-open");
   expect(get("capacity-note")).toHaveValue("");

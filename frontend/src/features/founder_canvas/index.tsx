@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
 import IdeaDiscovery from "./idea-discovery";
+import { ideaReplacementCopy } from "./idea-replacement-copy";
+import { protectAuthoredTrial, replacementToApply, stageIdeaReplacement, type IdeaReplacement } from "./idea-replacement";
 import { FounderBusinessQuestion, founderQuestionFixtureEnabled, QuestionTrialCue, questionPracticeFor, type QuestionPractice } from "./business-question";
 import { founderQuestionLimit, guideFounderQuestion, type QuestionGuide } from "./business-question-model";
 import { founderQuestionIntake } from "./question-engine/intake.js";
@@ -45,6 +47,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const reviewCopy = planReviewCopy[locale];
   const operatingCopy = operatingPlanCopy[locale];
   const capacityCopy = trialCapacityCopy[locale];
+  const replaceCopy = ideaReplacementCopy[locale];
   const [step, setStep] = useState<Step>("start");
   const [customerDraft, setCustomerDraft] = useState<CustomerDraft | null>(null);
   const [operatingDraft, setOperatingDraft] = useState<OperatingDraft | null>(null);
@@ -62,6 +65,11 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const [questionNext, setQuestionNext] = useState<QuestionPractice | null>(null);
   const [ageChoice, setAgeChoice] = useState(false);
   const [context, setContext] = useState(baseContext);
+  const [ideaReplacement, setIdeaReplacement] = useState<IdeaReplacement | null>(null);
+  const [ideaReturn, setIdeaReturn] = useState<"trial" | "review" | null>(null);
+  const protectedTrial = step === "idea" && protectAuthoredTrial(context.trial, textLimits.trial);
+  const visibleIdeaReplacement = protectedTrial && !hideAmounts ? ideaReplacement : null;
+  const nextIdea = replacementToApply(visibleIdeaReplacement, context.idea, textLimits.idea);
   const acceptedSellingArea = useRef("");
   const [quantity, setQuantity] = useState(() => blankNumber(locale));
   const [setup, setSetup] = useState(() => blankNumber(locale));
@@ -96,6 +104,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setEstimate(null);
   }
   function clear() {
+    setIdeaReplacement(null);
+    setIdeaReturn(null);
     retireQuestionSample();
     setAgeChoice(false);
     setContext(baseContext);
@@ -115,7 +125,11 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setStep("start");
   }
   function go(next: Step) {
-    if (next !== "idea") retireQuestionSample();
+    if (next !== "idea") {
+      retireQuestionSample();
+      setIdeaReplacement(null);
+      setIdeaReturn(null);
+    }
     if (next === "customer" || next === "cost" || next === "operating") setQuestionNext(null);
     setIssue(null);
     setStep(next);
@@ -133,8 +147,15 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   }, [focusNewCost]);
   useEffect(() => {
     function onPageHide() { clear(); }
+    function onVisibility() {
+      if (document.visibilityState !== "visible") setIdeaReplacement(null);
+    }
     window.addEventListener("pagehide", onPageHide);
-    return () => window.removeEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
     // Never captures the draft; a blank field's locale is refreshed on entry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale]);
@@ -157,6 +178,10 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       setCustomerDraft(clearCustomerDecision);
       clearCapacityNote();
     }
+  }, [hideAmounts]);
+
+  useLayoutEffect(() => {
+    if (hideAmounts) setIdeaReplacement(null);
   }, [hideAmounts]);
 
   function clearCapacityNote() {
@@ -197,6 +222,37 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     }
     clearCosts();
   }
+  function editIdeaFrom(source: "trial" | "review") {
+    setIdeaReturn(source);
+    go("idea");
+  }
+  function editIdea(value: string) {
+    if (!ideaReplacement && !protectedTrial) {
+      updateField("idea", value);
+      return;
+    }
+    if (hideAmounts || (!ideaReplacement && value === context.idea)) return;
+    setIdeaReplacement(stageIdeaReplacement(value, textLimits.idea));
+    retireQuestionSample();
+    setQuestionGuide(null);
+    setQuestionNext(null);
+    setIssue(null);
+  }
+  function keepCurrentIdea() {
+    if (hideAmounts || !ideaReplacement) return;
+    setIdeaReplacement(null);
+    setIdeaReturn(null);
+    go(ideaReturn ?? "trial");
+  }
+  function applyNewIdea() {
+    if (hideAmounts || step !== "idea") return;
+    const value = replacementToApply(ideaReplacement, context.idea, textLimits.idea);
+    if (value === null) return;
+    setIdeaReplacement(null);
+    setIdeaReturn(null);
+    updateField("idea", value);
+    section.current?.querySelector<HTMLElement>("#" + id("idea"))?.focus();
+  }
   function checkText(fields: readonly TextField[]): boolean {
     for (const field of fields) {
       const textarea = field === "idea" || field === "trial";
@@ -222,6 +278,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   }
   function checkIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (ideaReplacement) return;
     if (checkText(["idea", ...roleFields])) {
       acceptSellingArea();
       setQuestionNext(null);
@@ -381,21 +438,26 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   }
 
   function textInput(field: TextField, useTextarea = false) {
-    const invalid = issue?.field === field;
+    const pending = field === "idea" ? visibleIdeaReplacement : null;
+    const reason = pending?.issue ?? (issue?.field === field ? issue.reason : null);
     const props = {
-      id: id(field), "data-testid": id(field), value: context[field], autoComplete: "off", spellCheck: false,
-      maxLength: textLimits[field], "aria-invalid": invalid || undefined,
-      "aria-describedby": [invalid && id(field + "-error"),
+      id: id(field), "data-testid": id(field), value: pending?.text ?? context[field], autoComplete: "off", spellCheck: false,
+      maxLength: textLimits[field], "aria-invalid": !!reason || undefined,
+      "aria-describedby": [reason && id(field + "-error"), pending && id("idea-replacement-detail"),
         field === "idea" && questionNeedsIdea && id("question-prerequisite")].filter(Boolean).join(" ") || undefined,
       "aria-required": field === "idea" || field === "trial" || undefined,
       className: shortInput + (useTextarea ? " min-h-[76px] py-2" : ""),
-      onChange: (event: { target: { value: string } }) => updateField(field, event.target.value),
+      disabled: field === "idea" && protectedTrial && hideAmounts,
+      onChange: (event: { target: { value: string } }) => {
+        if (field === "idea") editIdea(event.target.value);
+        else updateField(field, event.target.value);
+      },
     };
     return (
       <div key={field} className="space-y-1">
         <label className="block font-semibold" htmlFor={id(field)}>{c[field]}</label>
         {useTextarea ? <textarea {...props} rows={2} /> : <input {...props} type="text" />}
-        {invalid && <p role="alert" id={id(field + "-error")} className="text-dangerInk">{c[issue.reason]}</p>}
+        {reason && <p role="alert" id={id(field + "-error")} className="text-dangerInk">{c[reason]}</p>}
       </div>
     );
   }
@@ -450,6 +512,17 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         <p className="text-sm text-inkMuted">{c.privacy}</p>
         {textInput("idea", true)}
         {!hideAmounts && !context.idea.trim() && <IdeaDiscovery key={locale} locale={locale} onWriteIdea={focusQuestionIdea} />}
+        {visibleIdeaReplacement ? <section data-testid={id("idea-replacement")} aria-labelledby={id("idea-replacement-title")}
+          className="min-w-0 space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
+          <h2 id={id("idea-replacement-title")} className="font-bold">{replaceCopy.title}</h2>
+          <p id={id("idea-replacement-detail")} role="status">{replaceCopy.detail}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={primary} data-testid={id("idea-replacement-keep")} onClick={keepCurrentIdea}>{replaceCopy.keep}</button>
+            <button type="button" className={action + " disabled:opacity-50"} data-testid={id("idea-replacement-apply")}
+              onClick={applyNewIdea} disabled={nextIdea === null}>{replaceCopy.apply}</button>
+          </div>
+        </section> : <>
+          {hideAmounts && protectedTrial && <p role="status">{replaceCopy.masked}</p>}
         <details open={extraOpen} data-testid={id("idea-context")} onToggle={event => setExtraOpen(event.currentTarget.open)}>
           <summary className="min-h-[48px] cursor-pointer rounded-xl py-2 font-semibold">{c.context}</summary>
           <div className="space-y-2 pb-2">{roleFields.map(field => textInput(field))}</div>
@@ -458,6 +531,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           writerHelpRevision={writerHelpRevision} onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} onAddIdea={focusQuestionIdea}
           sample={founderQuestionFixtureEnabled && ageChoice ? { revision: questionSampleRevision, insert: insertQuestionSample } : undefined} />}
         <button type="submit" data-testid={id("next-trial")} className={primary}>{c.tryStep}</button>
+        </>}
       </form>}
       {step === "trial" && <form onSubmit={checkTrial} noValidate className="space-y-3">
         <p data-testid={id("idea-summary")} className="whitespace-pre-wrap font-semibold">{context.idea}</p>
@@ -487,7 +561,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           {hideAmounts && <p role="status">{c.masked}</p>}
           {!hideAmounts && <button type="button" data-testid={id("next-operating")} onClick={openOperating}
             className={action}>{operatingCopy.entry}</button>}
-          <button type="button" onClick={() => go("idea")} data-testid={id("edit-idea")} className={action}>{c.ideaBack}</button>
+          <button type="button" onClick={() => editIdeaFrom("trial")} data-testid={id("edit-idea")} className={action}>{c.ideaBack}</button>
         </div>
       </form>}
       {step === "customer" && customerDraft && <CustomerPractice draft={customerDraft} locale={locale} allowDecision={!hideAmounts}
@@ -496,7 +570,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         <OperatingPlan draft={currentOperating} scope={operatingScope} locale={locale}
           onChange={setOperatingDraft} onBack={() => go("trial")} />}
       {review && <FounderPlanReview view={review} locale={locale} operatingStatus={latestOperating?.status ?? "notStarted"}
-        onIdea={() => go("idea")} onTrial={() => go("trial")} onCustomer={openCustomer}
+        onIdea={() => editIdeaFrom("review")} onTrial={() => go("trial")} onCustomer={openCustomer}
         onOperating={hideAmounts ? undefined : openOperating}
         onEstimate={hideAmounts ? undefined : openEstimate} onSkip={() => setCostProgress("skipped")} />}
       {step === "cost" && !hideAmounts && <form onSubmit={showEstimate} noValidate className="space-y-3">
@@ -581,7 +655,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         <button type="button" data-testid={id("quote-only-back")} onClick={() => go("trial")} className={action}>{c.trialBack}</button>
       </div>}
       <div className="flex flex-wrap gap-2 pt-2">
-        {step !== "start" && <button type="button" data-testid={id("reset")} onClick={clear} className={action}>{c.reset}</button>}
+        {step !== "start" && !visibleIdeaReplacement && <button type="button" data-testid={id("reset")} onClick={clear} className={action}>{c.reset}</button>}
         <button type="button" data-testid={id("exit")} onClick={founderQuestionFixtureEnabled
           ? () => { retireQuestionSample(); onExit(); } : onExit} className={action}>{c.exit}</button>
       </div>
