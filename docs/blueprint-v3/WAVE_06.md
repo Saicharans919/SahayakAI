@@ -1,0 +1,11 @@
+# Wave 6: connected offline business practice
+
+- Source pin `e3db06e84173add4e729f2d411f8b1966588c01a`; artifact `SahayakAI-business-practice-e3db06e84173.zip`. 238,241 bytes; 18 allowlisted members; SHA-256 `ee40aa705ac124df42361b33aae603423431e2f375a0f29e841fdab0d8c89310`.
+- Extract the whole ZIP and open `web/open-business-intake/index.html` in desktop Chrome. Older ZIPs were not changed or used as scratch. Nothing was deployed.
+- Both fresh-extraction test sets passed nine Chrome 159 runs: each of the open canvas, quote practice and first-customer practice in Telugu at 360×800 and 1366×768, and English at 1280×800. All main runs confirmed in-page operations, isolated quote link and isolated first-customer link. Earlier source tests include Hindi and increased text; these are browser-sized viewports, not phone proof.
+- Type any fictional idea and ask a follow-up. The operating rehearsal keeps unchecked founder text separate from editable proposals, flags only affected steps when context changes, and preserves the draft through language changes. Fictional order, handover and payment exceptions stay unconfirmed. The two optional companion tabs receive no entered text. Independent tests reproduced and then verified the fix for a keyboard-choice stale status.
+- The complete [blueprint review](BLUEPRINT_REVIEW.md) is separate from these release checks. [Equal language quality](LANGUAGE_PACK_PARITY.md) is documented for all twelve. Tamil, Kannada and Malayalam drafts each cover the older pinned intake's 67 keys; they are not new active languages and are not complete translations of the current three-surface bundle. Native, rendered locale and actual voice evidence remain separate gates.
+
+## Next independent work
+
+Build an explicit sample local-cost handoff so a founder can choose a complete comparable fictional quote into a cost rehearsal, never assume a missing charge or accept a stale/mismatched locality, and never claim real spending. Keep upfront funding and household disclosure out. Track changed locale requirements per exact UI revision before promoting any pack. Continue these offline paths while native review, speech, actual local sources, Android installation and deployment remain closed. Leave delivered artifacts pinned.
