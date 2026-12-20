@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { CanvasLocale } from "./model";
+import { OperatingStockRehearsal } from "./operating-stock-rehearsal";
 import { closeCopy } from "./operating-order-close-copy";
 import { amounts, checkClose, rupees, type Handover } from "./operating-order-close-model";
 
@@ -41,6 +42,7 @@ function Example({ locale }: { locale: CanvasLocale }) {
   const [split, setSplit] = useState<keyof typeof amounts | "">("");
   const [count, setCount] = useState<number | null>(null);
   const [report, setReport] = useState<ReturnType<typeof checkClose> | null>(null);
+  const [checkNumber, setCheckNumber] = useState(0);
   const resultTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (report) resultTitle.current?.focus(); }, [report]);
   function line(key: "sale" | "received" | "cash" | "digital" | "unpaid" | "expected" | "counted" | "difference", n: number | null) {
@@ -79,8 +81,9 @@ function Example({ locale }: { locale: CanvasLocale }) {
         {countOptions.map(amount => <option key={amount} value={amount}>{rupees(amount)}</option>)}
       </select>
     </label>}
-    {stage && <button type="button" className={button} data-testid={id("check")} onClick={() =>
-      setReport(checkClose(stage, split ? amounts[split] : null, count))}>{c.check}</button>}
+    {stage && <button type="button" className={button} data-testid={id("check")} onClick={() => {
+      setCheckNumber(n => n + 1); setReport(checkClose(stage, split ? amounts[split] : null, count));
+    }}>{c.check}</button>}
     {report && <div data-testid={id("result")} className="space-y-2 rounded-xl bg-surfaceSubtle p-3">
       <h4 ref={resultTitle} tabIndex={-1} className="font-bold">{c.result}</h4>
       {report.kind === "noHandover" ? <p>{report.handover === "pending" ? c.waiting : c.stopped}</p> :
@@ -91,6 +94,7 @@ function Example({ locale }: { locale: CanvasLocale }) {
           </dl>
           <p>{c.why}</p>
           {report.difference !== null && <p>{report.difference === 0 ? c.match : c.recount}</p>}
+          {report.count !== null && report.difference === 0 && <OperatingStockRehearsal key={checkNumber} locale={locale} />}
         </>}
     </div>}
   </>;
