@@ -487,12 +487,22 @@
         scope:{
           sellingKey:present(accepted.facts.sellingLocality)?'known-selling':null,
           operatingKey:present(accepted.facts.operatingLocality)?'known-operating':null,
-          // A generic question locality is not a known selling/operating/
-          // delivery area. The intake does not collect delivery place here.
+          // Only an explicit broad-area entry inside the rate checklist
+          // may supply delivery. Main intake fields never stand in for it.
           deliveryKey:null,
         },
       };
     } catch { return null; }
+  }
+  function broadDeliveryArea(raw) {
+    if (typeof raw!=='string' || raw.length>60) return false;
+    const area=raw.trim();
+    // Town/market-sized examples only. No numbers, email/URL syntax, street
+    // directions, doors or house identifiers. Do not echo even valid text.
+    if (!/^[\p{L}][\p{L}\p{M}]*(?:[ -][\p{L}][\p{L}\p{M}]*){0,4}$/u.test(area)) return false;
+    const exactAddress = /\b(?:flats?|apartments?|apt|houses?|doors?|floors?|rooms?|plots?|units?|buildings?|towers?|streets?|roads?|lanes?|avenues?|suites?|near|next to|behind|opposite|po box|post office box|pin ?code|postal|address|phone|mobile)\b|(?:ఇల్లు|ఇంటి|వీధి|రోడ్డు|ఫ్లాట్|అపార్ట్\s?మెంట్|అపార్ట్‌మెంట్|పిన్\s?కోడ్|నంబరు|చిరునామా|మకాన్|मकान|गली|सड़क|फ्लैट|अपार्टमेंट|मंज़िल|पिन\s?कोड|पता|फ़ोन)/iu;
+    if (exactAddress.test(area) || scopeDenied(area)) return false;
+    return checked({locality:area})?.facts?.locality===area;
   }
   function canOfferEvidence(result) {
     return result!==evidence.failedAnswer && !unshieldedFollowup()
@@ -824,6 +834,19 @@
       if (entry?.status!=='choose_topic' || !entry.topics?.length) throw new Error('checklist not routed');
       evidence.view=globalThis.OpenBusinessEvidenceView.mount(evidenceMount,{
         fictional:true,language:meta.lang,engine,entry,
+        reviseDeliveryScope: raw=>{
+          if (!evidence.view || evidence.answer!==answer || meta.last!==answer ||
+              composerGuarded() || response.hidden || !entry.topics.includes('rate_evidence'))
+            return {status:'unavailable'};
+          if (raw!==null && !broadDeliveryArea(raw)) return {status:'invalid'};
+          // begin invalidates the former receipt. Carry an opaque indication
+          // of broad-area entry only; never the entered text or an inferred role.
+          const receipt=engine.begin({
+            fictional:true,context:scope.context,
+            scope:{...scope.scope,deliveryKey:raw===null?null:'entered-delivery-area'},
+          });
+          return {status:'accepted',entry:receipt};
+        },
         onRateReferenceChange: quoteOnly(answer) ? selected=>{
           if (evidence.answer!==answer || meta.last!==answer) return;
           evidence.rateReference=selected===true;

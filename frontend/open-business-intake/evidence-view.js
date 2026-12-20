@@ -4,9 +4,11 @@
  *   2. invokes begin() with accepted fictional context and opaque place-role keys;
  *   3. just for a supported, explicit opt-in, passes its returned entry:
  * OpenBusinessEvidenceView.mount(node,{fictional:true, language:"te", engine, entry,
- *   onRateReferenceChange: optionalBooleanCallback})
+ *   onRateReferenceChange: optionalBooleanCallback, reviseDeliveryScope: optionalHostValidator})
  * returns {setLanguage,clear,destroy}. The view reads closed enum codes and
- * preserves only the opaque draft receipt. It takes no founder input or facts.
+ * preserves only the opaque draft receipt. The optional rate-only delivery
+ * form passes the one broad label to its trusted validator on submit; it is
+ * never copied, retained or displayed after submit. A null revision revokes it.
  * Destroy this view before beginning another scope, and mount into a dedicated host.
  */
 (function install(root, create) {
@@ -44,6 +46,14 @@
     topicField:["చూడాల్సిన విషయం", "जाँच का विषय", "Evidence topic"],
     roleField:["ప్రాంతం రకం", "जगह की भूमिका", "Place role"],
     missingTitle:["ప్రాంతం ఇంకా తెలియదు", "इलाका अभी पता नहीं है", "The locality is still unknown"],
+    deliveryLabel:["సామాను రావాల్సిన ఊరు లేదా మార్కెట్ ప్రాంతం", "जहाँ सामान पहुँचना है, वह कस्बा या बाज़ार का इलाका", "Town or market that should receive the supplies"],
+    deliveryHelp:["ఊహలో ఓ ఊరు లేదా మార్కెట్ పేరు మాత్రమే రాయండి. సామాను రావాల్సిన ప్రాంతం చెప్పండి. తెచ్చే లేదా అమ్మే చోటు, పూర్తి చిరునామా వద్దు.", "अभ्यास के लिए बस एक काल्पनिक कस्बा या बाज़ार लिखें। जहाँ से सामान लेते या बेचते हैं, वह न लिखें। पूरा पता न दें।", "Use a made-up town or market area only. Not where you source or sell, and no exact address."],
+    deliveryInvalid:["ఊరు లేదా మార్కెట్ పేరు మాత్రమే రాయండి. నంబర్లు, వ్యక్తుల పేర్లు లేదా చిరునామా వద్దు.", "सिर्फ़ कस्बे या बाज़ार का नाम लिखें। नंबर, लोगों के नाम या पते न लिखें।", "Enter just a broad town or market area. Don’t enter numbers, names of people or addresses."],
+    useDelivery:["ఈ ప్రాంతం వాడండి", "इस इलाके का इस्तेमाल करें", "Use this delivery area"],
+    editDelivery:["సామాను రావాల్సిన ప్రాంతం మార్చండి", "सामान पहुँचने का इलाका बदलें", "Change delivery area"],
+    addDelivery:["సామాను రావాల్సిన ప్రాంతం రాయండి", "सामान पहुँचने का इलाका लिखें", "Add a delivery area"],
+    deliverySupplied:["సామాను రావాల్సిన ప్రాంతం చెప్పారు. అది ఇంకా నిర్ధారణ కాలేదు.", "आपने सामान पहुँचने का इलाका बताया है। इसकी पुष्टि नहीं हुई है।", "You supplied a delivery area. It has not been verified."],
+    changeRole:["వేరే ప్రాంతం రకం ఎంచుకోండి", "जगह की भूमिका बदलें", "Change place role"],
     chooseOne:["ఒకటి ఎంచుకోండి", "एक चुनें", "Choose one"],
     rate_evidence:["ప్రాంతానికి సరిపోయే ధర", "इलाके के लिए सही दाम", "A price for the exact area"],
     policy_evidence:["ప్రస్తుత నిబంధన", "अभी का नियम", "A current rule"],
@@ -101,7 +111,8 @@
     mounts.get(container)?.destroy();
     const engine=options.engine, doc=container.ownerDocument, win=doc.defaultView;
     let language=languageOf(options.language), state="hidden", topics=null, draft=null, active=null;
-    let chosenTopic="", chosenRole="", closed=false, lastRateReference=false;
+    let chosenTopic="", chosenRole="", closed=false, lastRateReference=false, deliverySupplied=false, deliveryError=false;
+    const canSupplyDelivery=typeof options.reviseDeliveryScope==="function";
     function notifyRateReference(selected){
       if (selected===lastRateReference)return;
       lastRateReference=selected;
@@ -124,7 +135,7 @@
     const para=(key,cls)=>el("p",T(key),cls?{class:cls}:{});
     const btn=(key,act,action)=>{
       const b=el("button",T(key),{type:"button","data-evidence-action":act});
-      b.addEventListener("click",action);
+      b.addEventListener("click",()=>{if(!closed && container.contains(b))action();});
       return b;
     };
     function actions(...children){
@@ -143,7 +154,7 @@
     }
     function submitForm(key,onSubmit){
       const f=el("form",null,{"data-evidence-form":key});
-      f.addEventListener("submit",event=>{event.preventDefault();onSubmit();});
+      f.addEventListener("submit",event=>{event.preventDefault();if(!closed && container.contains(f))onSubmit();});
       return f;
     }
     const submitButton=key=>el("button",T(key),{type:"submit",class:"primary"});
@@ -155,6 +166,7 @@
         catch { /* Local state must still be dropped. */ }
       }
       topics=null;draft=null;active=null;chosenRole="";chosenTopic="";
+      deliverySupplied=false;deliveryError=false;
     }
     function clear(){
       if (closed)return;
@@ -179,7 +191,7 @@
     }
     function choose(topic,role=null){
       if (!draft || !topics?.includes(topic)) return;
-      chosenTopic=topic;chosenRole=role??"";
+      chosenTopic=topic;chosenRole=role??"";deliveryError=false;
       let answer;
       try {answer=engine.select({draft,selected:true,topic,localityRole:role});}
       catch {closeInvalid();return;}
@@ -201,8 +213,61 @@
       }
       closeInvalid();
     }
+    function reviseDelivery(raw){
+      if (!canSupplyDelivery || !draft || chosenTopic!=="rate_evidence" || chosenRole!=="delivery") return false;
+      let reply;
+      try {reply=options.reviseDeliveryScope(raw);}
+      catch {closeInvalid();return false;}
+      if (reply?.status==="invalid" && raw!==null) {
+        deliveryError=true;
+        render("delivery-field");
+        return false;
+      }
+      const reopened=reply?.status==="accepted"?routed(reply.entry):null;
+      if (!reopened || reply.entry.draft===draft || reopened.length!==topics.length ||
+          !reopened.every((item,index)=>item===topics[index])) {
+        closeInvalid();return false;
+      }
+      draft=reply.entry.draft;
+      deliverySupplied=raw!==null;
+      return true;
+    }
+    function switchRole(){
+      if (!draft || chosenTopic!=="rate_evidence")return;
+      if (deliverySupplied && !reviseDelivery(null))return;
+      choose(chosenTopic);
+    }
+    function replaceDelivery(){
+      if (state!=="check" || !deliverySupplied || !reviseDelivery(null))return;
+      choose("rate_evidence","delivery");
+      container.querySelector('[data-evidence-field="delivery-area"]')?.focus();
+    }
+    function deliveryForm(){
+      const label=el("label",null,{class:"field"});
+      const input=el("input",null,{type:"text", maxlength:"60", autocomplete:"off", spellcheck:"false",
+        inputmode:"text", enterkeyhint:"done", "data-evidence-field":"delivery-area",
+        "aria-describedby":"evidence-delivery-help evidence-delivery-error",
+        ...(deliveryError?{"aria-invalid":"true"}:{})});
+      label.append(el("span",T("deliveryLabel")),input);
+      const form=submitForm("delivery",()=>{
+        if (state!=="missing" || chosenTopic!=="rate_evidence" || chosenRole!=="delivery" ||
+            !container.contains(form))return;
+        const area=input.value;
+        input.value="";
+        if (reviseDelivery(area))choose("rate_evidence","delivery");
+      });
+      const help=el("p",T("deliveryHelp"),{id:"evidence-delivery-help",class:"subtext"});
+      const error=el("p",deliveryError?T("deliveryInvalid"):"",{id:"evidence-delivery-error",class:"error",role:"status"});
+      error.hidden=!deliveryError;
+      form.append(help,label,error,actions(submitButton("useDelivery")));
+      return form;
+    }
+    const roleActions=()=> chosenTopic==="rate_evidence"
+      ? [btn("changeRole","change-role",switchRole),btn("change","change",again)]
+      : [btn("change","change",again)];
     function again(){
       if (!draft)return;
+      if (deliverySupplied && !reviseDelivery(null))return;
       let answer;
       try {answer=engine.select({draft,selected:false});}
       catch {closeInvalid();return;}
@@ -245,10 +310,14 @@
         section.append(h("h3","roleTitle","role"),para("roleHelp","subtext"),form,
           actions(btn("change","change",again)));
       } else if (state==="missing"){
-        section.append(h("h3","missingTitle","missing"),el("p",T("missing_"+chosenRole),{"data-evidence-missing-role":chosenRole}),
-          actions(btn("leave","leave-unknown",leave),btn("change","change",again)));
+        section.append(h("h3","missingTitle","missing"),el("p",T("missing_"+chosenRole),{"data-evidence-missing-role":chosenRole}));
+        if(canSupplyDelivery && chosenTopic==="rate_evidence" && chosenRole==="delivery")section.append(deliveryForm());
+        section.append(actions(btn("leave","leave-unknown",leave),...roleActions()));
       } else if (state==="left_unknown") {
-        section.append(h("h3","roleUnknown","left_unknown"),actions(btn("change","change",again)));
+        section.append(h("h3","roleUnknown","left_unknown"));
+        if(canSupplyDelivery && chosenTopic==="rate_evidence" && chosenRole==="delivery")
+          section.append(actions(btn("addDelivery","add-delivery",()=>choose("rate_evidence","delivery"))));
+        section.append(actions(...roleActions()));
       } else if (state==="check"){
         const content=el("article",null,{class:"callout","data-evidence-check":active.check,
           "data-evidence-topic":chosenTopic, "data-evidence-state":"not_verified"});
@@ -257,7 +326,10 @@
           active.localityRole===null?para("generic","subtext"):
             el("p",T("designated")+": "+T(active.localityRole),{"data-evidence-role":active.localityRole}),
           el("p",T("validityLabel")+": "+T(definitions[chosenTopic].detail),{class:"subtext"}));
-        section.append(content,actions(btn("change","change",again)));
+        if(deliverySupplied && active.localityRole==="delivery"){
+          content.append(para("deliverySupplied","subtext"));
+          section.append(content,actions(btn("editDelivery","edit-delivery",replaceDelivery),...roleActions()));
+        }else section.append(content,actions(...roleActions()));
       }
       if(state!=="cleared")section.append(actions(btn("clear","clear",clear)));
       container.replaceChildren(section);
@@ -265,7 +337,8 @@
         && active?.referenceType==="dated_local_quote");
       if(focus){
         const where=[...section.querySelectorAll("[data-evidence-focus]")].find(node=>node.getAttribute("data-evidence-focus")===focus);
-        (where??section.querySelector("h2"))?.focus();
+        (focus==="delivery-field"?section.querySelector('[data-evidence-field="delivery-area"]'):
+          where??section.querySelector("h2"))?.focus();
       }
     }
     function onRestore(e){if(e.persisted&&draft)clear();}
