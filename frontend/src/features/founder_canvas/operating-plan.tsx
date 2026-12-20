@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import FulfilmentReadiness from "../fulfilment_readiness";
 import type { CanvasLocale } from "./model";
 import { canvasCopy } from "./copy";
 import { operatingPlanCopy } from "./operating-plan-copy";
@@ -138,6 +139,9 @@ export function OperatingPlan({ draft, scope, locale, onChange, onBack }: {
         <button type="submit" className={button + " border-primary bg-primarySoft text-ink"} data-testid={id("review")}>{c.review}</button>
       </form>
     )}
+    {/* Optional fictional check before review; kept outside both operating outcomes and the plan form. */}
+    {!reviewed && (locale === "en" || locale === "te" || locale === "hi") &&
+      <FulfilmentReadiness key={scope.revision} locale={locale} />}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={button} data-testid={id("back")} onClick={onBack}>{c.back}</button>
       <button type="button" className={button} data-testid={id("skip")} onClick={() => {
