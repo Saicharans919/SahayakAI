@@ -102,7 +102,7 @@ async function withPage(origin, scenario, fn) {
     assert.deepEqual(outbound, [], "Unexpected non-static traffic");
     assert.equal(audit.includes("microphone"), false);
     assert.equal(audit.some(entry => entry[0] === "idb"), false);
-    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab|Moon Carton|Extra ribbon|Fictional liner|Paper Market/.test(JSON.stringify(entry))), false);
+    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab|Moon Carton|Extra ribbon|Fictional liner|Paper Market|Fictional hinge question/.test(JSON.stringify(entry))), false);
     assert.ok(audit.filter(entry => entry[0] === "storage").every(entry => ["sahayak_lang", "sahayak_session_locked"].includes(entry[1])),
       "Only known shell language / lock keys may appear");
   } finally { await context.close(); }
@@ -321,6 +321,66 @@ async function reviewPlan(page, costState, signalState) {
   await expect(plan(page, "signal")).toHaveAttribute("data-status", signalState);
   await expect(plan(page, "view").locator("[data-paise]")).toHaveCount(0);
 }
+async function practiceBusinessQuestion(page, scenario) {
+  const q = field => get(page, "question-" + field);
+  const oldClue = {
+    te: { question: "నా మొదటి కస్టమర్ ఎలా దొరుకుతారు?", route: "firstCustomer", kind: "practice" },
+    hi: { question: "शुरू करने में कितना खर्च लगेगा?", route: "assumptionEstimate", kind: "practice" },
+    en: { question: "What are the local prices for an invented pack?", route: "writtenQuoteTerms", kind: "localPriceUnavailable" },
+  }[scenario.locale];
+
+  await keyboard(q("open"));
+  await expect(q("input")).toHaveValue("");
+  await keyboard(q("check"));
+  await expect(q("result")).toHaveAttribute("data-kind", "empty");
+  await expect(q("follow")).toHaveCount(0);
+  const unknown = "Fictional hinge question: should the tab face inward?\nI'm still thinking.";
+  await typeLines(page, q("input"), unknown);
+  await keyboard(q("check"));
+  await expect(q("result")).toHaveAttribute("data-kind", "cannotAnswerOffline");
+  await expect(q("result")).toHaveAttribute("data-reason", "unrecognized");
+  await expectPreservedLines(q("accepted"), unknown);
+  await expect(q("follow")).toHaveCount(0);
+  await expect(get(page, "trial")).toHaveCount(0);
+
+  if (scenario.locale === "te") {
+    await typeLines(page, q("input"), "demo@\nexample.invalid");
+    await keyboard(q("check"));
+    await expect(q("input")).toBeFocused();
+    await expect(q("input")).toHaveValue("");
+    await expect(q("error")).toHaveAttribute("data-issue", "private");
+    await expect(q("accepted")).toHaveCount(0);
+  }
+  await q("input").fill("How do I find my first customer and what loan do I qualify for?");
+  await keyboard(q("check"));
+  await expect(q("result")).toHaveAttribute("data-reason", "mixed");
+  await expect(q("follow")).toHaveCount(0);
+
+  await q("input").fill(oldClue.question);
+  await keyboard(q("check"));
+  await expect(q("result")).toBeFocused();
+  await expect(q("result")).toHaveAttribute("data-kind", oldClue.kind);
+  await expect(q("follow")).toHaveAttribute("data-practice", oldClue.route);
+  await expect(get(page, "trial")).toHaveCount(0);
+  // Both direct question edits and upstream idea corrections revoke the prior read.
+  await q("input").fill(oldClue.question + " ");
+  await expect(q("result")).toHaveCount(0);
+  await q("input").fill(oldClue.question);
+  await keyboard(q("check"));
+  await get(page, "idea").fill(idea + " ");
+  await expect(q("follow")).toHaveCount(0);
+  await get(page, "idea").fill(idea);
+  await expect(q("result")).toHaveCount(0);
+  await keyboard(q("check"));
+  await expectPreservedLines(q("accepted"), oldClue.question);
+  await keyboard(q("follow"));
+  await expect(q("trial-cue")).toHaveAttribute("data-practice", oldClue.route);
+  await expect(get(page, "trial")).toHaveValue("");
+  await expect(get(page, "customer-view")).toHaveCount(0);
+  await expect(get(page, "written-quote-panel")).toHaveCount(0);
+  await expect(get(page, "setup")).toHaveCount(0);
+}
+
 async function flow(page, origin, scenario) {
   const direct = scenario.direct ? "/#/founder-canvas" : "/";
   await page.goto(origin + direct);
@@ -341,7 +401,7 @@ async function flow(page, origin, scenario) {
   }
   await typeLines(page, get(page, "idea"), idea);
   if (scenario.locale === "te") {
-    await keyboard(page.getByTestId("founder-canvas-view").locator("summary"));
+    await keyboard(get(page, "idea-context").locator("summary"));
     for (const [field, value] of Object.entries(roles)) await get(page, field).fill(value);
     await get(page, "delivery").fill("12 Example Road");
     await keyboard(get(page, "next-trial"));
@@ -350,7 +410,7 @@ async function flow(page, origin, scenario) {
     await expect(get(page, "work")).toHaveValue(roles.work);
     await get(page, "delivery").fill(roles.delivery);
   }
-  await keyboard(get(page, "next-trial"));
+  await practiceBusinessQuestion(page, scenario);
   await expectPreservedLines(get(page, "idea-summary"), idea);
   await typeLines(page, get(page, "trial"), trial);
   await reviewPlan(page, "notStarted", "not-reviewed");
@@ -437,6 +497,9 @@ async function flow(page, origin, scenario) {
   await keyboard(get(page, "adult"), "Space");
   await keyboard(get(page, "begin"));
   await expect(get(page, "idea")).toHaveValue("");
+  await keyboard(get(page, "question-open"));
+  await expect(get(page, "question-input")).toHaveValue("");
+  await expect(get(page, "question-result")).toHaveCount(0);
   await keyboard(get(page, "exit"));
   await expect(page.getByTestId("open-founder-canvas")).toBeFocused();
   await expect(page).toHaveURL(origin + "/");
@@ -500,7 +563,7 @@ async function main() {
     });
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
-    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true,
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true,
     browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

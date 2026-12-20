@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
+import { FounderBusinessQuestion, QuestionTrialCue, questionPracticeFor, type QuestionPractice } from "./business-question";
+import { founderQuestionLimit, guideFounderQuestion, type QuestionGuide } from "./business-question-model";
+import { founderQuestionIntake } from "./question-engine/intake.js";
 import { CustomerPractice } from "./customer";
 import { WrittenQuotePractice } from "./written-quote";
 import { FounderPlanReview } from "./plan-review";
@@ -35,6 +38,9 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const reviewCopy = planReviewCopy[locale];
   const [step, setStep] = useState<Step>("start");
   const [customerDraft, setCustomerDraft] = useState<CustomerDraft | null>(null);
+  const [question, setQuestion] = useState("");
+  const [questionGuide, setQuestionGuide] = useState<QuestionGuide | null>(null);
+  const [questionNext, setQuestionNext] = useState<QuestionPractice | null>(null);
   const [ageChoice, setAgeChoice] = useState(false);
   const [context, setContext] = useState(baseContext);
   const [quantity, setQuantity] = useState(() => blankNumber(locale));
@@ -66,6 +72,9 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setAgeChoice(false);
     setContext(baseContext);
     setCustomerDraft(null);
+    setQuestion("");
+    setQuestionGuide(null);
+    setQuestionNext(null);
     setCostProgress("notStarted");
     setQuantity(blankNumber(locale));
     clearCosts();
@@ -74,6 +83,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setStep("start");
   }
   function go(next: Step) {
+    if (next === "customer" || next === "cost") setQuestionNext(null);
     setIssue(null);
     setStep(next);
   }
@@ -103,6 +113,14 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hideAmounts, step]);
 
+  useEffect(() => {
+    if (hideAmounts) {
+      setQuestion("");
+      setQuestionGuide(null);
+      setQuestionNext(null);
+    }
+  }, [hideAmounts]);
+
   function updateField(field: TextField, value: string) {
     setContext(old => ({ ...old, [field]: value }));
     if (issue?.field === field) setIssue(null);
@@ -115,7 +133,13 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       // reviewed plan after an edit, even if the text is then restored.
       setCustomerDraft(old => old?.plan ? { ...old, plan: null } : old);
     }
-    if (value !== context[field]) setCostProgress("notStarted");
+    if (value !== context[field]) {
+      setCostProgress("notStarted");
+      if (field === "idea" || roleFields.some(role => role === field)) {
+        setQuestionGuide(null);
+        setQuestionNext(null);
+      }
+    }
     clearCosts();
   }
   function checkText(fields: readonly TextField[]): boolean {
@@ -135,7 +159,47 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   }
   function checkIdea(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (checkText(["idea", ...roleFields])) go("trial");
+    if (checkText(["idea", ...roleFields])) {
+      setQuestionNext(null);
+      go("trial");
+    }
+  }
+  function editQuestion(value: string) {
+    setQuestion(value);
+    setQuestionGuide(null);
+    setQuestionNext(null);
+  }
+  function checkQuestion() {
+    if (hideAmounts) return;
+    setQuestionNext(null);
+    // Catch input at its own field, without projecting or echoing private text.
+    const ownText = authoredText(question, founderQuestionLimit, false, true);
+    if (!ownText.ok) {
+      if (ownText.issue === "private" || ownText.issue === "unsupported") setQuestion("");
+      setQuestionGuide({ kind: "blocked", issue: ownText.issue === "missing" ? "format" : ownText.issue });
+      return;
+    }
+    if (!checkText(context.idea.trim() ? ["idea", ...roleFields] : roleFields)) {
+      setQuestionGuide(null);
+      return;
+    }
+    const checked = guideFounderQuestion({ question, idea: context.idea, buyer: context.buyer }, founderQuestionIntake);
+    if (checked.kind === "blocked" && (checked.issue === "private" || checked.issue === "unsupported")) setQuestion("");
+    setQuestionGuide(checked);
+  }
+  function followQuestion() {
+    if (hideAmounts || !questionGuide) return;
+    const requested = questionPracticeFor(questionGuide);
+    if (!requested) return;
+    const current = guideFounderQuestion({ question, idea: context.idea, buyer: context.buyer }, founderQuestionIntake);
+    if (questionPracticeFor(current) !== requested || !("question" in current) ||
+        !("question" in questionGuide) || current.question !== questionGuide.question) {
+      setQuestionGuide(null);
+      return;
+    }
+    if (!checkText(["idea", ...roleFields])) return;
+    setQuestionNext(requested);
+    go("trial");
   }
   function openEstimate() {
     if (hideAmounts) return;
@@ -291,14 +355,17 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       {step === "idea" && <form onSubmit={checkIdea} noValidate className="space-y-3">
         <p className="text-sm text-inkMuted">{c.privacy}</p>
         {textInput("idea", true)}
-        <details open={extraOpen} onToggle={event => setExtraOpen(event.currentTarget.open)}>
+        <details open={extraOpen} data-testid={id("idea-context")} onToggle={event => setExtraOpen(event.currentTarget.open)}>
           <summary className="min-h-[48px] cursor-pointer rounded-xl py-2 font-semibold">{c.context}</summary>
           <div className="space-y-2 pb-2">{roleFields.map(field => textInput(field))}</div>
         </details>
+        {!hideAmounts && <FounderBusinessQuestion locale={locale} value={question} guide={questionGuide}
+          onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} />}
         <button type="submit" data-testid={id("next-trial")} className={primary}>{c.tryStep}</button>
       </form>}
       {step === "trial" && <form onSubmit={checkTrial} noValidate className="space-y-3">
         <p data-testid={id("idea-summary")} className="whitespace-pre-wrap font-semibold">{context.idea}</p>
+        {!hideAmounts && questionNext && <QuestionTrialCue locale={locale} next={questionNext} />}
         {textInput("trial", true)}
         {textInput("unit")}
         {numberInput("qty", quantity, value => { setQuantity(value); clearCosts(); })}

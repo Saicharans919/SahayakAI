@@ -1,0 +1,70 @@
+import { useEffect, useRef } from "react";
+import { businessQuestionCopy } from "./business-question-copy";
+import { founderQuestionLimit, type QuestionGuide } from "./business-question-model";
+import { canvasCopy } from "./copy";
+import type { CanvasLocale } from "./model";
+
+export type QuestionPractice = "firstCustomer" | "assumptionEstimate" | "writtenQuoteTerms";
+const id = (part: string) => "founder-canvas-question-" + part;
+const button = "min-h-[48px] max-w-full break-words rounded-xl border border-borderStrong px-4 py-2 text-left font-semibold";
+export function questionPracticeFor(guide: QuestionGuide | null): QuestionPractice | null {
+  return guide?.kind === "practice" || guide?.kind === "localPriceUnavailable" ? guide.next : null;
+}
+export function QuestionTrialCue({ locale, next }: { locale: CanvasLocale; next: QuestionPractice }) {
+  const c = businessQuestionCopy[locale];
+  return <p data-testid={id("trial-cue")} data-practice={next} className="rounded-xl bg-surfaceSubtle p-3 text-sm">
+    {next === "firstCustomer" ? c.trialFirst : next === "assumptionEstimate" ? c.trialEstimate : c.trialQuote}
+  </p>;
+}
+export function FounderBusinessQuestion({ locale, value, guide, onChange, onCheck, onFollow }: {
+  locale: CanvasLocale; value: string; guide: QuestionGuide | null;
+  onChange: (value: string) => void; onCheck: () => void; onFollow: () => void;
+}) {
+  const c = businessQuestionCopy[locale];
+  const input = useRef<HTMLTextAreaElement>(null);
+  const outcome = useRef<HTMLDivElement>(null);
+  const next = questionPracticeFor(guide);
+  useEffect(() => {
+    if (guide?.kind === "blocked") input.current?.focus();
+    else if (guide) outcome.current?.focus();
+  }, [guide]);
+
+  return (
+    <details className="rounded-xl border border-borderSubtle px-3" data-testid={id("panel")}>
+      <summary data-testid={id("open")} className="min-h-[48px] cursor-pointer py-2 font-semibold">{c.entry}</summary>
+      <div className="space-y-2 pb-3">
+        <p className="text-sm text-inkMuted" id={id("hint")}>{c.note}</p>
+        <label htmlFor={id("input")} className="block font-semibold">{c.label}</label>
+        <textarea ref={input} id={id("input")} data-testid={id("input")} value={value} maxLength={founderQuestionLimit}
+          autoComplete="off" spellCheck={false} rows={2} aria-invalid={guide?.kind === "blocked" || undefined}
+          aria-describedby={id("hint") + (guide?.kind === "blocked" ? " " + id("error") : "")}
+          className="min-h-[76px] w-full min-w-0 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base"
+          onChange={event => onChange(event.target.value)} />
+        {guide?.kind === "blocked" && <p role="alert" id={id("error")} data-testid={id("error")}
+          data-issue={guide.issue} className="text-dangerInk">{canvasCopy[locale][guide.issue]}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-testid={id("check")} className={button} onClick={onCheck}>{c.submit}</button>
+          {value && <button type="button" data-testid={id("clear")} className={button}
+            onClick={() => { onChange(""); input.current?.focus(); }}>{c.clear}</button>}
+        </div>
+        {guide && guide.kind !== "blocked" && <div ref={outcome} tabIndex={-1} className="space-y-2 rounded-xl bg-surfaceSubtle p-3"
+          data-testid={id("result")} data-kind={guide.kind} data-reason={guide.kind === "cannotAnswerOffline" ? guide.reason : undefined}>
+          {"question" in guide && <p data-testid={id("accepted")} className="whitespace-pre-wrap">{guide.question}</p>}
+          {guide.kind === "empty" && <p>{c.empty}</p>}
+          {guide.kind === "addIdea" && <p>{c.addIdea}</p>}
+          {guide.kind === "practice" && <>
+            <p>{c.notAnswer}</p><p>{c[guide.next]}</p>
+          </>}
+          {guide.kind === "localPriceUnavailable" && <p>{c.writtenQuoteTerms}</p>}
+          {guide.kind === "cannotAnswerOffline" && <>
+            <p>{c.offline}</p>
+            <p>{guide.reason === "mixed" || guide.reason === "unrelated" || guide.reason === "evidence" ? c[guide.reason] : c.unknown}</p>
+          </>}
+          {next && <button type="button" data-testid={id("follow")} className={button} data-practice={next} onClick={onFollow}>
+            {next === "firstCustomer" ? c.chooseFirst : next === "assumptionEstimate" ? c.chooseEstimate : c.chooseQuote}
+          </button>}
+        </div>}
+      </div>
+    </details>
+  );
+}
