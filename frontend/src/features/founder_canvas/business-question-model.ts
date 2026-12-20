@@ -1,4 +1,5 @@
 import { authoredText } from "./model.ts";
+import { guardMixedAcquisition } from "./business-question-acquisition-guard.ts";
 import { isDirectFirstOrderQuestion } from "./question-engine/intake.js";
 
 export const founderQuestionLimit = 300;
@@ -120,5 +121,6 @@ export function guideFounderQuestion(input: FounderQuestionInput, engine: Intake
     "list_cost_units_before_a_price_test";
   if (clue.status === "ready" && clue.nextStep !== expectedReady) return cannot("otherDecision");
 
-  return { kind: "practice", question, next: buyerQuestion ? "firstCustomer" : "assumptionEstimate", buyerMissing };
+  const admitted: QuestionGuide = { kind: "practice", question, next: buyerQuestion ? "firstCustomer" : "assumptionEstimate", buyerMissing };
+  return clue.intent === "first_customer" ? guardMixedAcquisition(admitted) : admitted;
 }

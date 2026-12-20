@@ -47,10 +47,18 @@ const current = (question, buyer, context = idea) =>
   guideFounderQuestion({ question, idea: context, buyer }, founderQuestionIntake);
 const noAction = question => ({ kind: "cannotAnswerOffline", question, reason: "unrecognized" });
 
-test("the adapter is exactly the 44078ba baseline apart from the cancellation helper and one guard", () => {
+test("the adapter matches 44078ba apart from the precise native and mixed cancellation/denial guards", () => {
   const currentSource = readFileSync(new URL("./business-question-model.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-  const withHelperRemoved = currentSource.replace(/^\/\/ Narrow exception for a reported cancellation[\s\S]+?(?=^\/\/ This adapter consumes)/m, "");
-  assert.notEqual(withHelperRemoved, currentSource);
+  const mixedImport = 'import { guardMixedAcquisition } from "./business-question-acquisition-guard.ts";\n';
+  const mixedReturn =
+    '  const admitted: QuestionGuide = { kind: "practice", question, next: buyerQuestion ? "firstCustomer" : "assumptionEstimate", buyerMissing };\n' +
+    '  return clue.intent === "first_customer" ? guardMixedAcquisition(admitted) : admitted;\n';
+  const originalReturn = '  return { kind: "practice", question, next: buyerQuestion ? "firstCustomer" : "assumptionEstimate", buyerMissing };\n';
+  assert.equal(currentSource.split(mixedImport).length, 2);
+  assert.equal(currentSource.split(mixedReturn).length, 2);
+  const withoutMixedGuard = currentSource.replace(mixedImport, "").replace(mixedReturn, originalReturn);
+  const withHelperRemoved = withoutMixedGuard.replace(/^\/\/ Narrow exception for a reported cancellation[\s\S]+?(?=^\/\/ This adapter consumes)/m, "");
+  assert.notEqual(withHelperRemoved, withoutMixedGuard);
   const guard = '  if (clue.intent === "first_customer" && reportsCancelledFirstOrder(question)) return cannot("unrecognized");\n';
   assert.equal(withHelperRemoved.split(guard).length, 2);
   assert.equal(withHelperRemoved.replace(guard, ""), baselineSource.replace(/\r\n/g, "\n"));
