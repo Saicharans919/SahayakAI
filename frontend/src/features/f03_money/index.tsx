@@ -312,7 +312,8 @@ export function F03MoneyShell({
     const effectiveUnitCost = shock20 ? Math.round(unitCostInr * 1.2) : unitCostInr;
     const requestedFulfilled = Math.max(0, dailyUnits - cancelledUnits);
     const fulfilledUnits =
-      domainPack.economic_archetype === "service_time" && hours > 0
+      // Zero is known capacity; an unavailable duration is not a zero-hour choice.
+      domainPack.economic_archetype === "service_time" && Number.isFinite(hours) && hours >= 0
         ? Math.min(requestedFulfilled, Math.floor(hours / 0.5))
         : requestedFulfilled;
     const revenue = fulfilledUnits * priceInr;
