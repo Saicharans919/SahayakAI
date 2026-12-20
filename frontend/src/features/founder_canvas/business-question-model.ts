@@ -30,6 +30,30 @@ function runIntake(engine: IntakeClues, input: Parameters<IntakeClues>[0]): Clue
   }
 }
 
+// Narrow exception for a reported cancellation of an existing first order.
+// A question about acquiring a buyer or any other follow-up keeps legacy routing.
+const cancelledFirstOrder = [
+  {
+    statement: /^(?:my|our) first (?:(?:customer|buyer) (?:has )?cancel(?:led|ed)(?: (?:(?:my|our|their|the|that) )?(?:first )?order)?|(?:(?:customer|buyer)'s order|order) (?:was|has been|got) cancel(?:led|ed))$/iu,
+    followUp: /^(?:how (?:should|do|can) (?:i|we) (?:handle|deal with) (?:it|this|that|the cancellation)(?: now)?|what (?:should|do|can) (?:i|we) do(?: now)?|what now)$/iu,
+  },
+  {
+    statement: /^(?:(?:(?:मेरा|हमारा) )?पहला (?:ग्राहक|खरीदार)|(?:(?:मेरे|हमारे) )?पहले (?:ग्राहक|खरीदार) ने) (?:(?:अपना|मेरा|हमारा|वह|वो) )?ऑर्डर रद्द (?:कर चुका है|कर दिया(?: है)?)$/u,
+    followUp: /^अब (?:(?:मैं|हम) )?क्या (?:करूँ|करूं|करें|करना चाहिए)$/u,
+  },
+  {
+    statement: /^(?:(?:నా|మా|మన) )?(?:మొదటి|తొలి) కస్టమర్ (?:(?:తన|వాళ్ల) )?ఆర్డర్(?:\u200c?(?:ను|ని))? (?:రద్దు|క్యాన్సిల్) (?:చేశారు|చేశాడు|చేసింది)$/u,
+    followUp: /^(?:నేను )?ఇప్పుడు (?:ఏం|ఏమి) (?:చేయాలి|చెయ్యాలి)$/u,
+  },
+];
+
+function reportsCancelledFirstOrder(question: string): boolean {
+  const text = question.trim().normalize("NFC").replace(/\u2019/gu, "'").replace(/\s+/gu, " ");
+  const parts = /^([^.!?।？！]+)(?:[.।!！](?: ([^.!?।？！]+)[?？]?)?)?$/u.exec(text);
+  return parts !== null && cancelledFirstOrder.some(({ statement, followUp }) =>
+    statement.test(parts[1]) && (!parts[2] || followUp.test(parts[2])));
+}
+
 // This adapter consumes existing Wave15 outcomes and the canonical clue's
 // stricter opt-in proof for a direct first-order question.
 // The host binds the result to the submitted scope, revokes it on edit and
@@ -80,6 +104,7 @@ export function guideFounderQuestion(input: FounderQuestionInput, engine: Intake
     }
     return cannot("otherDecision");
   }
+  if (clue.intent === "first_customer" && reportsCancelledFirstOrder(question)) return cannot("unrecognized");
   const buyerQuestion = clue.intent === "first_customer" || clue.intent === "demand_test";
   const costQuestion = clue.intent === "cost_plan" || clue.intent === "pricing_plan";
   if (!(buyerQuestion || costQuestion)) return cannot("otherDecision");

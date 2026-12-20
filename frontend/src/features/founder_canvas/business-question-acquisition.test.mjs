@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { compileFunction } from "node:vm";
+import ts from "typescript";
+
+import { guideFounderQuestion } from "./business-question-model.ts";
+import { authoredText } from "./model.ts";
+import { founderQuestionIntake, isDirectFirstOrderQuestion } from "./question-engine/intake.js";
+
+const revision = "44078babeda89e324b65659e60dfcab30a1085dc";
+const scope = "frontend/src/features/founder_canvas/";
+const repo = realpathSync(fileURLToPath(new URL("../../../..", import.meta.url)));
+const git = path.join(repo, ".git");
+const objects = path.join(git, "objects");
+const blankConfig = path.join(git, "copy-review-no-global-config");
+if (realpathSync(git) !== git || realpathSync(objects) !== objects ||
+    existsSync(path.join(git, "commondir")) || existsSync(path.join(objects, "info", "alternates")) ||
+    existsSync(blankConfig)) throw new Error("Expected the local project Git store");
+const baselineSource = execFileSync("git", ["--no-pager", "--git-dir=" + git,
+  "cat-file", "blob", revision + ":" + scope + "business-question-model.ts"], {
+  cwd: repo, encoding: "utf8", maxBuffer: 40_000,
+  env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: blankConfig, GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1",
+    GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
+});
+const { outputText } = ts.transpileModule(baselineSource, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+});
+const baselineModule = { exports: {} };
+const dependencies = Object.freeze({
+  "./model.ts": { authoredText },
+  "./question-engine/intake.js": { isDirectFirstOrderQuestion },
+});
+compileFunction(outputText, ["module", "exports", "require"])(baselineModule, baselineModule.exports, name => {
+  assert.ok(Object.hasOwn(dependencies, name), "Unexpected baseline dependency");
+  return dependencies[name];
+});
+const baseline = baselineModule.exports.guideFounderQuestion;
+const idea = "Restore a make-believe paper clasp";
+const group = "Imagined local readers";
+const old = (question, buyer, context = idea) => baseline({ question, idea: context, buyer }, founderQuestionIntake);
+const current = (question, buyer, context = idea) =>
+  guideFounderQuestion({ question, idea: context, buyer }, founderQuestionIntake);
+const noAction = question => ({ kind: "cannotAnswerOffline", question, reason: "unrecognized" });
+
+test("the adapter is exactly the 44078ba baseline apart from the cancellation helper and one guard", () => {
+  const currentSource = readFileSync(new URL("./business-question-model.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const withHelperRemoved = currentSource.replace(/^\/\/ Narrow exception for a reported cancellation[\s\S]+?(?=^\/\/ This adapter consumes)/m, "");
+  assert.notEqual(withHelperRemoved, currentSource);
+  const guard = '  if (clue.intent === "first_customer" && reportsCancelledFirstOrder(question)) return cannot("unrecognized");\n';
+  assert.equal(withHelperRemoved.split(guard).length, 2);
+  assert.equal(withHelperRemoved.replace(guard, ""), baselineSource.replace(/\r\n/g, "\n"));
+});
+
+test("explicit first-customer cancellations fall back with exact text in English, Telugu and Hindi", () => {
+  for (const question of [
+    "My first customer has cancelled. How do I handle that?",
+    "నా మొదటి కస్టమర్ ఆర్డర్ రద్దు చేశారు. ఇప్పుడు ఏం చేయాలి?",
+    "पहला ग्राहक ऑर्डर रद्द कर चुका है। अब क्या करूँ?",
+    "  My first customer’s order was canceled. What should I do now?  ",
+    "Our first buyer cancelled their order.",
+    "మా మొదటి కస్టమర్ తన ఆర్డర్‌ను క్యాన్సిల్ చేశారు. ఇప్పుడు ఏమి చేయాలి?",
+    "मेरा पहला ग्राहक अपना ऑर्डर रद्द कर चुका है। अब मैं क्या करूँ?",
+  ]) {
+    for (const buyer of ["", group]) {
+      assert.equal(old(question, buyer).next, "firstCustomer", question);
+      assert.deepEqual(current(question, buyer), noAction(question), question);
+    }
+    assert.equal(old(question, "", "").kind, "addIdea", question);
+    assert.deepEqual(current(question, "", ""), noAction(question), question);
+  }
+});
+
+test("the original legitimate questions and long service descriptions keep the full baseline result", () => {
+  for (const question of [
+    "How can I find my first customer?",
+    "నా మొదటి కస్టమర్ ఎలా దొరుకుతారు?",
+    "पहला ग्राहक कैसे मिलेगा?",
+    "How can I land my first buyer for these woven trays?",
+    "How do I land my first paid order?",
+    "నా తొలి అమ్మకం ఎలా చేయాలి?",
+    "पहला खरीदार कहाँ ढूँढूँ?",
+    "पहली बिक्री कैसे करूँ?",
+    "మొదటి కస్టమర్‌ని ఎలా వెతకాలి?",
+    "మొదటి కస్టమర్ నాకు ఎలా దొరుకుతారు?",
+    "మా కూలర్ మరమ్మతు పనికి మొదటి కస్టమర్ ఎలా దొరుకుతారు?",
+    "मेरा पहला ग्राहक कैसे ढूँढ़ूँ?",
+    "पहला ग्राहक कैसे मिल सकता है?",
+    "मेरी सिलाई स्टैंड की मरम्मत के काम का पहला ग्राहक कैसे मिलेगा?",
+    "How should I find my first customer for my lamp and bracket repairs?",
+    "How can I find my first customer for a shop that sells invoicing templates?",
+    "How can I find my first customer for invoice design and billing templates?",
+    "How can I find my first customer for a refund processing service?",
+    "How can I find my first customer for my lamp and bracket repairs that people can do with leftover parts?",
+    "How can I test the idea without spending money?",
+  ]) {
+    for (const buyer of ["", group]) {
+      const expected = old(question, buyer);
+      assert.equal(expected.next, "firstCustomer", question);
+      assert.deepEqual(current(question, buyer), expected);
+    }
+    assert.deepEqual(current(question, "", ""), old(question, "", ""), question);
+  }
+});
+
+test("the narrow guard leaves separate acquisition, evidence, operating, safety and unresolved legacy cases untouched", () => {
+  for (const question of [
+    "My first customer has cancelled. How can I find a new buyer?",
+    "My first customer has not cancelled. How do I handle that?",
+    "If my first customer cancels, how do I handle that?",
+    "Someone wrote, ‘My first customer has cancelled. How do I handle that?’",
+    "Someone asked me “How can I get my first customer?”",
+    "How can I reach my first customer for their full refund?",
+    "How can I find my first customer for the unpaid invoice?",
+    "My first customer has cancelled. How do I apply for a loan?",
+    "My first customer has cancelled. What are the current local prices?",
+    "My first customer has cancelled. How do I handle that? sample@example.invalid",
+    "No loans. How can I find my first customer?",
+    "How can I find my first customer and what loan do I qualify for?",
+    "మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    "How should I handle my first order from taking the request to handover?",
+  ]) for (const buyer of ["", group]) assert.deepEqual(current(question, buyer), old(question, buyer), question);
+});
