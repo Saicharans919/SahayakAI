@@ -1,0 +1,56 @@
+SAHAYAKAI | OFFLINE NEXT-STEP PREVIEW
+Your own business idea first. All costs, quotes and customer responses are fictional.
+
+1. Extract the entire ZIP together. Open web/open-business-intake/index.html
+   in desktop Chrome with JavaScript enabled. Do not open the HTML inside
+   the ZIP viewer. No server, account, installation or internet is needed.
+2. Choose Telugu (default), Hindi or English. These are the only languages
+   in this preview. Enter a made-up business idea or question in your own
+   words. One sentence is enough. Leave out names, contact details and exact
+   addresses. A buyer group or broad fictional locality is optional.
+3. Read the existing answer and its small rehearsal cue. The cue may ask
+   for one likely buyer group, suggest trying one example on paper without
+   spending, or point out one cost to check. It does not say that a buyer,
+   quote, expense or sale has been verified. If you change an accepted buyer
+   group, offer or place, the cue asks you to review what changed. The in-page
+   operating rehearsal remains optional.
+4. Ask about setup costs or pricing to open the optional estimate tab. It
+   starts blank and receives no words, locality, costs or other intake data.
+   Direct file: web/business-cost-practice/index.html
+   - Separate one-time costs from costs for one trial. A typed assumption
+     is not a quote. A blank or unknown amount is not zero.
+   - On the fictional example, check the sample terms and explicitly select
+     each quote. The two selected parts are Rs 300 setup and Rs 70 recurring
+     for a made-up first-trial total of Rs 370. These are not market prices.
+     Changing a scoped term or unselecting a quote can remove a total.
+   - In the estimate's quantity and money fields, use plain keyboard digits
+     or all Telugu digits in Telugu, or all Devanagari digits in Hindi. In
+     English use keyboard digits. Use one digit script per number. Quantity
+     is a whole number from 1 to 500. For rupees use an ordinary decimal dot
+     and at most two fractional digits. Do not use commas, spaces, currency
+     symbols or signs. These rules apply to the estimate's typed numbers,
+     not to date entry, speech, or other unreleased language packs.
+   - Optional cash comparison appears only after a complete fictional total.
+     "Not sure" and explicit zero differ. Do not enter household funds or real
+     business cash. Nothing is bought or paid.
+5. The other optional tabs also start without your intake:
+   - web/local-quote-preview/index.html compares delivered terms. The
+     older comparison is under a secondary disclosure on the cost answer.
+   - web/first-customer-practice/index.html rehearses a fictional decision.
+     "Not sure", "neither", and the buyer's usual way remain valid options.
+
+Limits and reset
+- Deterministic local rules, not an AI model or a verified price, permit,
+  office, customer demand or eligibility service. No live data, voice,
+  sensors, payment, purchase, publication, application, booking or contact.
+- Use Stop and clear / Start over, reload or close the tab to discard local
+  practice details. Do not put real supplier quotes, credentials or personal
+  information into this demonstration.
+- Verification uses offline desktop Chrome, including narrow browser
+  layouts. It is not Android, physical phone, speech or field validation.
+- Keep sibling folders together. If a page is blank, close it and re-extract
+  the entire archive to a fresh folder. Do not start a server or weaken
+  browser settings to make the demo work.
+
+BUILD.json identifies the exact source, runtime assets and browser gates.
+SHA256SUMS.txt lists integrity checks for every other archive member.
