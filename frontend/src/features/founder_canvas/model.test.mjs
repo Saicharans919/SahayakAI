@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { authoredText, exactNumber, firstTrialEstimate, formatPaise } from "./model.ts";
+import { authoredText, estimateWithAddedCosts, exactNumber, firstTrialEstimate, formatPaise } from "./model.ts";
 
 function offlineModule(relative) {
   const scope = { module: { exports: {} } };
@@ -74,4 +74,45 @@ test("known zero, unknown inputs, exact minor units and localized display", () =
   assert.equal(formatPaise(30015, "te"), "₹౩౦౦.౧౫");
   assert.equal(formatPaise(30015, "hi"), "₹३००.१५");
   assert.equal(formatPaise(30015, "en"), "₹300.15");
+});
+
+test("optional rows keep exact totals and do not silently equate blank and zero", () => {
+  const qty = exactNumber({ text: "౩", locale: "te" }, "quantity");
+  const fixed = exactNumber({ text: "०", locale: "hi" }, "rupees");
+  const rate = exactNumber({ text: "100.05", locale: "en" }, "rupees");
+  const row = (id, phase, item, unit, text) => ({ id, phase, item, unit, amount: { text, locale: "hi" } });
+  const one = row(1, "oneTime", "carton", "box", "२.००");
+  const repeat = row(2, "perTrialUnit", "wrap", "basket", "०.०५");
+  const blank = row(3, "oneTime", "existing tools", "", "");
+  const full = estimateWithAddedCosts(fixed, qty, rate, [one, repeat], "basket");
+  assert.equal(full.setupPaise, 200);
+  assert.equal(full.trialPaise, 30030);
+  assert.equal(full.totalPaise, 30230);
+  assert.deepEqual(full.lines.map(x => x.paise), [200, 15]);
+
+  const partial = estimateWithAddedCosts(fixed, qty, rate, [one, repeat, blank], "basket");
+  assert.equal(partial.setupPaise, 200);
+  assert.equal(partial.setupPartial, true);
+  assert.equal(partial.trialPartial, false);
+  assert.equal(partial.totalPaise, null);
+  assert.equal(partial.lines[2].missing, "amountMissing");
+  const zero = estimateWithAddedCosts(fixed, qty, rate, [one, repeat, { ...blank, amount: { text: "0", locale: "en" } }], "basket");
+  assert.equal(zero.lines[2].paise, 0);
+  assert.equal(zero.totalPaise, 30230);
+});
+
+test("wrong units, no quantity, invalid scope and missing names never make a complete amount", () => {
+  const money = text => exactNumber({ text, locale: "en" }, "rupees");
+  const qty = exactNumber({ text: "2", locale: "en" }, "quantity");
+  const missingQty = exactNumber({ text: "", locale: "en" }, "quantity");
+  const line = { id: 1, phase: "perTrialUnit", item: "moving materials", unit: "job", amount: { text: "1", locale: "en" } };
+  const wrong = estimateWithAddedCosts(money("0"), qty, money("10"), [line], "visit");
+  assert.equal(wrong.trialPaise, 2000);
+  assert.equal(wrong.trialPartial, true);
+  assert.equal(wrong.totalPaise, null);
+  assert.equal(wrong.lines[0].missing, "unitMismatch");
+  assert.equal(estimateWithAddedCosts(money("0"), missingQty, money("10"), [line], "job").lines[0].missing, "quantityMissing");
+  assert.equal(estimateWithAddedCosts(money("0"), qty, money("10"), [{ ...line, item: "" }], "job").lines[0].missing, "nameMissing");
+  assert.equal(estimateWithAddedCosts(money("0"), qty, money("10"), [line, line], "job").totalPaise, null);
+  assert.equal(estimateWithAddedCosts(money(""), qty, money("10"), [{ ...line, phase: "oneTime" }], "job").setupPartial, true);
 });

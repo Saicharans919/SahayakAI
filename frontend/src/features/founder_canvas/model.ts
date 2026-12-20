@@ -98,6 +98,60 @@ export function firstTrialEstimate(setup: CanvasNumber, quantity: CanvasNumber, 
   };
 }
 
+export const maxAddedCosts = 3;
+export const addedCostLimits = { item: 80, unit: 40 } as const;
+export type AddedCost = Readonly<{
+  id: number;
+  phase: "oneTime" | "perTrialUnit";
+  item: string;
+  unit: string;
+  amount: NumberDraft;
+}>;
+type MissingCost = "nameMissing" | "amountMissing" | "unitMismatch" | "quantityMissing";
+
+export function estimateWithAddedCosts(
+  setup: CanvasNumber, quantity: CanvasNumber, perUnit: CanvasNumber,
+  added: readonly AddedCost[], trialUnit: string,
+) {
+  const base = firstTrialEstimate(setup, quantity, perUnit);
+  let setupPaise = base.setupPaise;
+  let trialPaise = base.trialPaise;
+  const validRows = added.length <= maxAddedCosts && new Set(added.map(row => row.id)).size === added.length;
+  let setupPartial = setupPaise === null || !validRows;
+  let trialPartial = trialPaise === null || !validRows;
+
+  // Sum only amounts whose named item and basis are usable. No rate/volume
+  // conversions, and no empty row (including a deliberately named item) is zero.
+  const lines = (validRows ? added : []).map(row => {
+    const name = authoredText(row.item, addedCostLimits.item, true);
+    const unit = authoredText(row.unit, addedCostLimits.unit);
+    const amount = exactNumber(row.amount, "rupees");
+    const once = row.phase === "oneTime";
+    let missing: MissingCost | null = null;
+    let paise: number | null = null;
+    if (!name.ok) missing = "nameMissing";
+    else if (!unit.ok || (!once && unit.value.trim() && unit.value.trim() !== trialUnit.trim())) missing = "unitMismatch";
+    else if (amount.status !== "ok") missing = "amountMissing";
+    else if (!once && quantity.status !== "ok") missing = "quantityMissing";
+    else if (once) paise = amount.value;
+    else if (quantity.status === "ok") paise = quantity.value * amount.value;
+
+    if (paise !== null && !Number.isSafeInteger(paise)) { paise = null; missing = "amountMissing"; }
+    if (paise === null) {
+      if (once) setupPartial = true;
+      else trialPartial = true;
+    } else if (once) setupPaise = (setupPaise ?? 0) + paise;
+    else trialPaise = (trialPaise ?? 0) + paise;
+    return { id: row.id, paise, missing };
+  });
+  const combined = !setupPartial && !trialPartial && setupPaise !== null && trialPaise !== null
+    ? setupPaise + trialPaise : null;
+  return {
+    setupPaise, trialPaise, setupPartial, trialPartial, lines,
+    totalPaise: combined !== null && Number.isSafeInteger(combined) ? combined : null,
+  };
+}
+
 export function formatPaise(value: number, locale: CanvasLocale): string {
   const nativeDigits = { en: "latn", hi: "deva", te: "telu" };
   const formatter = new Intl.NumberFormat(locale, { numberingSystem: nativeDigits[locale], useGrouping: false });

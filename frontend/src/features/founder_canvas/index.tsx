@@ -3,7 +3,8 @@ import { canvasCopy } from "./copy";
 import { CustomerPractice } from "./customer";
 import { firstCustomerCopy } from "./customer-copy";
 import { openCustomerDraft, type CustomerDraft } from "./customer-model";
-import { authoredText, exactNumber, firstTrialEstimate, formatPaise, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
+import { addedCostLimits, authoredText, estimateWithAddedCosts, exactNumber, formatPaise, maxAddedCosts,
+  type AddedCost, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
 
 type Step = "start" | "idea" | "trial" | "customer" | "cost";
 const textLimits = { idea: 160, buyer: 80, sell: 80, work: 80, delivery: 80, trial: 160, unit: 40 };
@@ -11,6 +12,8 @@ type TextField = keyof typeof textLimits;
 type NumberField = "qty" | "setup" | "perUnit";
 type Field = TextField | NumberField;
 type Issue = { field: Field; reason: TextIssue | "wholeError" | "moneyError" };
+type CostField = "item" | "unit" | "amount";
+type CostIssue = { line: number; field: CostField; reason: TextIssue | "moneyError" };
 const baseContext = { idea: "", buyer: "", sell: "", work: "", delivery: "", trial: "", unit: "" };
 const roleFields = ["buyer", "sell", "work", "delivery"] as const;
 const shortInput = "min-h-[48px] w-full min-w-0 rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base text-ink";
@@ -18,6 +21,7 @@ const action = "min-h-[48px] max-w-full break-words rounded-xl border border-bor
 const primary = action + " border-primary bg-primarySoft text-ink";
 const blankNumber = (locale: CanvasLocale): NumberDraft => ({ text: "", locale });
 const id = (field: string) => "founder-canvas-" + field;
+const costId = (key: number, field: string) => id("cost-line-" + key + "-" + field);
 
 export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   locale: CanvasLocale; hideAmounts: boolean; onExit: () => void;
@@ -33,7 +37,12 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const [perUnit, setPerUnit] = useState(() => blankNumber(locale));
   const [issue, setIssue] = useState<Issue | null>(null);
   const [extraOpen, setExtraOpen] = useState(false);
-  const [estimate, setEstimate] = useState<ReturnType<typeof firstTrialEstimate> | null>(null);
+  const [estimate, setEstimate] = useState<ReturnType<typeof estimateWithAddedCosts> | null>(null);
+  const [addedCosts, setAddedCosts] = useState<readonly AddedCost[]>([]);
+  const [costIssue, setCostIssue] = useState<CostIssue | null>(null);
+  const [focusNewCost, setFocusNewCost] = useState<number | null>(null);
+  const addCostButton = useRef<HTMLButtonElement>(null);
+  const nextCostId = useRef(1);
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const result = useRef<HTMLDivElement>(null);
@@ -41,6 +50,9 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   function clearCosts() {
     setSetup(blankNumber(locale));
     setPerUnit(blankNumber(locale));
+    setAddedCosts([]);
+    setCostIssue(null);
+    setFocusNewCost(null);
     setEstimate(null);
   }
   function clear() {
@@ -62,6 +74,12 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     if (issue) section.current?.querySelector<HTMLElement>("#" + id(issue.field))?.focus();
   }, [issue]);
   useEffect(() => { if (estimate && !hideAmounts) result.current?.focus(); }, [estimate, hideAmounts]);
+  useEffect(() => {
+    if (costIssue) section.current?.querySelector<HTMLElement>("#" + costId(costIssue.line, costIssue.field))?.focus();
+  }, [costIssue]);
+  useEffect(() => {
+    if (focusNewCost !== null) section.current?.querySelector<HTMLElement>("#" + costId(focusNewCost, "item"))?.focus();
+  }, [focusNewCost]);
   useEffect(() => {
     function onPageHide() { clear(); }
     window.addEventListener("pagehide", onPageHide);
@@ -126,6 +144,28 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setCustomerDraft(draft);
     go("customer");
   }
+  function addCost() {
+    if (addedCosts.length >= maxAddedCosts || hideAmounts) return;
+    const key = nextCostId.current++;
+    setAddedCosts(lines => lines.length < maxAddedCosts
+      ? [...lines, { id: key, phase: "oneTime", item: "", unit: "", amount: blankNumber(locale) }] : lines);
+    setFocusNewCost(key);
+    setCostIssue(null);
+    setEstimate(null);
+  }
+  function updateCost(key: number, patch: Partial<Omit<AddedCost, "id">>) {
+    setAddedCosts(lines => lines.map(row => row.id === key ? { ...row, ...patch } : row));
+    setCostIssue(null);
+    setEstimate(null);
+  }
+  function removeCost(key: number) {
+    setAddedCosts(lines => lines.filter(row => row.id !== key));
+    setCostIssue(null);
+    setEstimate(null);
+    // The add button remains mounted when the cap is reached.
+    requestAnimationFrame(() => addCostButton.current?.focus());
+  }
+  function leaveCost() { clearCosts(); go("trial"); }
   function showEstimate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (hideAmounts) return;
@@ -137,7 +177,26 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       return;
     }
     setIssue(null);
-    setEstimate(firstTrialEstimate(fixed, exactNumber(quantity, "quantity"), unitCost));
+    for (const line of addedCosts) {
+      for (const field of ["item", "unit"] as const) {
+        const checked = authoredText(line[field], addedCostLimits[field]);
+        if (!checked.ok) {
+          if (checked.issue === "private" || checked.issue === "unsupported") {
+            updateCost(line.id, { [field]: "" });
+          }
+          setCostIssue({ line: line.id, field, reason: checked.issue });
+          setEstimate(null);
+          return;
+        }
+      }
+      if (exactNumber(line.amount, "rupees").status === "invalid") {
+        setCostIssue({ line: line.id, field: "amount", reason: "moneyError" });
+        setEstimate(null);
+        return;
+      }
+    }
+    setCostIssue(null);
+    setEstimate(estimateWithAddedCosts(fixed, exactNumber(quantity, "quantity"), unitCost, addedCosts, context.unit));
   }
 
   function textInput(field: TextField, useTextarea = false) {
@@ -175,10 +234,13 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       </div>
     );
   }
-  function amount(field: "setupSum" | "trialSum" | "total", paise: number | null) {
+  function amount(field: "setupSum" | "trialSum" | "total", paise: number | null, partial = false) {
+    const label = paise !== null && partial && field === "setupSum" ? c.partialSetup
+      : paise !== null && partial && field === "trialSum" ? c.partialTrial : c[field];
     return <div className="flex flex-wrap justify-between gap-x-3">
-      <dt>{c[field]}</dt>
-      <dd className="font-bold" data-testid={id(field)} data-paise={paise === null ? undefined : paise}>
+      <dt data-testid={id(field + "-label")}>{label}</dt>
+      <dd className="font-bold" data-testid={id(field)} data-paise={paise === null ? undefined : paise}
+        data-partial={partial && paise !== null || undefined}>
         {paise === null ? c.unknown : formatPaise(paise, locale)}
       </dd>
     </div>;
@@ -229,15 +291,68 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         <p className="text-sm">{c.quantitySummary}: {quantity.text || c.unknown}{context.unit && <> · {context.unit}</>}</p>
         {numberInput("setup", setup, setSetup)}
         {numberInput("perUnit", perUnit, setPerUnit)}
+        {addedCosts.map((line, index) => {
+          const lineResult = estimate?.lines.find(row => row.id === line.id);
+          const error = costIssue?.line === line.id ? costIssue : null;
+          function costInput(field: CostField) {
+            const invalid = error?.field === field;
+            const help = field === "unit" && line.phase === "perTrialUnit";
+            return <div className="space-y-1">
+              <label className="block font-semibold" htmlFor={costId(line.id, field)}>
+                {field === "item" ? c.costItem : field === "unit" ? c.costUnit : c.costAmount}
+              </label>
+              {help && <p className="text-sm text-inkMuted" id={costId(line.id, "unit-hint")}>{c.unitHint}</p>}
+              <input id={costId(line.id, field)} data-testid={costId(line.id, field)} className={shortInput} type="text"
+                inputMode={field === "amount" ? "decimal" : undefined} autoComplete="off" spellCheck={false}
+                maxLength={field === "amount" ? 32 : addedCostLimits[field]}
+                aria-invalid={invalid || undefined}
+                aria-describedby={[help && costId(line.id, "unit-hint"), invalid && costId(line.id, field + "-error")].filter(Boolean).join(" ") || undefined}
+                value={field === "amount" ? line.amount.text : line[field]}
+                onChange={event => {
+                  const value = event.target.value;
+                  updateCost(line.id, field === "amount" ? { amount: { text: value, locale } } : { [field]: value });
+                }} />
+              {invalid && <p role="alert" id={costId(line.id, field + "-error")} className="text-dangerInk">{c[error.reason]}</p>}
+            </div>;
+          }
+          return <fieldset key={line.id} className="min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3"
+            data-testid={costId(line.id, "row")}>
+            <legend className="px-1 font-bold">{c.costRow} {new Intl.NumberFormat(locale).format(index + 1)}</legend>
+            {costInput("item")}
+            <div className="space-y-1">
+              <label className="block font-semibold" htmlFor={costId(line.id, "phase")}>{c.costBasis}</label>
+              <select id={costId(line.id, "phase")} data-testid={costId(line.id, "phase")} className={shortInput} value={line.phase}
+                onChange={event => {
+                  const phase = event.target.value === "perTrialUnit" ? "perTrialUnit" : "oneTime";
+                  updateCost(line.id, { phase, unit: phase === "perTrialUnit" ? context.unit : "", amount: blankNumber(locale) });
+                }}>
+                <option value="oneTime">{c.oneTime}</option>
+                <option value="perTrialUnit">{c.perTrialUnit}</option>
+              </select>
+            </div>
+            {costInput("unit")}
+            {costInput("amount")}
+            {lineResult && <p className="text-sm" data-testid={costId(line.id, "result")}
+              data-reason={lineResult.missing || undefined} data-paise={lineResult.paise ?? undefined}>
+              {lineResult.paise === null ? c[lineResult.missing ?? "amountMissing"] : formatPaise(lineResult.paise, locale)}
+            </p>}
+            <button type="button" className={action} data-testid={costId(line.id, "remove")}
+              aria-label={c.removeCost + " " + (index + 1)} onClick={() => removeCost(line.id)}>{c.removeCost}</button>
+          </fieldset>;
+        })}
         <div className="flex flex-wrap gap-2">
           <button type="submit" data-testid={id("calculate")} className={primary}>{c.math}</button>
-          <button type="button" onClick={() => go("trial")} data-testid={id("edit-trial")} className={action}>{c.trialBack}</button>
+          <button ref={addCostButton} type="button" onClick={addCost} data-testid={id("add-cost")}
+            className={action + " disabled:opacity-50"} disabled={addedCosts.length >= maxAddedCosts}
+            aria-describedby={addedCosts.length >= maxAddedCosts ? id("cost-limit") : undefined}>{c.addCost}</button>
+          <button type="button" onClick={leaveCost} data-testid={id("edit-trial")} className={action}>{c.trialBack}</button>
         </div>
+        {addedCosts.length >= maxAddedCosts && <p id={id("cost-limit")} className="text-sm text-inkMuted">{c.costLimit}</p>}
         {estimate && <div ref={result} tabIndex={-1} className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3"
           data-testid={id("estimate-result")} data-status={estimate.totalPaise === null ? "unknown" : "complete"}>
           <dl className="space-y-2">
-            {amount("setupSum", estimate.setupPaise)}
-            {amount("trialSum", estimate.trialPaise)}
+            {amount("setupSum", estimate.setupPaise, estimate.setupPartial)}
+            {amount("trialSum", estimate.trialPaise, estimate.trialPartial)}
             {amount("total", estimate.totalPaise)}
           </dl>
           {estimate.totalPaise === null && <p className="mt-2 text-sm">{c.partial}</p>}

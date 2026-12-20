@@ -102,7 +102,7 @@ async function withPage(origin, scenario, fn) {
     assert.deepEqual(outbound, [], "Unexpected non-static traffic");
     assert.equal(audit.includes("microphone"), false);
     assert.equal(audit.some(entry => entry[0] === "idb"), false);
-    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab/.test(JSON.stringify(entry))), false);
+    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab|Moon Carton|Extra ribbon/.test(JSON.stringify(entry))), false);
     assert.ok(audit.filter(entry => entry[0] === "storage").every(entry => ["sahayak_lang", "sahayak_session_locked"].includes(entry[1])),
       "Only known shell language / lock keys may appear");
   } finally { await context.close(); }
@@ -162,6 +162,75 @@ async function practiceCustomer(page, scenario) {
     await expect(f("signal")).toHaveValue("One visitor points to the removable part");
     await expect(f("show")).toHaveValue(trial);
     await keyboard(f("back"));
+  }
+}
+
+async function practiceAddedCosts(page, scenario) {
+  const add = get(page, "add-cost");
+  const row = (key, field) => get(page, "cost-line-" + key + "-" + field);
+  const calc = get(page, "calculate");
+  const total = get(page, "total");
+  const result = get(page, "estimate-result");
+  const extras = {
+    te: { fixed: "౨.౦౦", penny: "౦.౦౫" },
+    hi: { fixed: "२.००", penny: "०.०५" },
+    en: { fixed: "2.00", penny: "0.05" },
+  }[scenario.locale];
+  await expect(row(1, "row")).toHaveCount(0);
+  await keyboard(add);
+  await expect(row(1, "item")).toBeFocused();
+  await expect(result).toHaveCount(0);
+  await row(1, "item").fill("Moon Carton");
+  await row(1, "unit").fill("one delivery bag");
+  await row(1, "amount").fill(extras.fixed);
+  await keyboard(calc);
+  await expect(total).toHaveAttribute("data-paise", "30215");
+
+  await keyboard(add);
+  await row(2, "item").fill("Extra ribbon");
+  await row(2, "phase").selectOption("perTrialUnit");
+  await expect(row(2, "unit")).toHaveValue("repair visits");
+  await row(2, "unit").fill("per hour");
+  await row(2, "amount").fill(extras.penny);
+  await keyboard(calc);
+  await expect(row(2, "result")).toHaveAttribute("data-reason", "unitMismatch");
+  await expect(get(page, "trialSum")).toHaveAttribute("data-partial", "true");
+  await expect(get(page, "trialSum")).toHaveAttribute("data-paise", "30015");
+  await expect(total).not.toHaveAttribute("data-paise");
+  await row(2, "unit").fill("repair visits");
+  await expect(result).toHaveCount(0);
+  await keyboard(calc);
+  await expect(row(2, "result")).toHaveAttribute("data-paise", "15");
+  await expect(total).toHaveAttribute("data-paise", "30230");
+
+  await keyboard(add);
+  await expect(add).toBeDisabled();
+  await row(3, "item").fill("Existing tray");
+  await keyboard(calc);
+  await expect(row(3, "result")).toHaveAttribute("data-reason", "amountMissing");
+  await expect(get(page, "setupSum")).toHaveAttribute("data-partial", "true");
+  await expect(get(page, "setupSum")).toHaveAttribute("data-paise", "200");
+  await expect(total).not.toHaveAttribute("data-paise");
+  await row(3, "amount").fill(scenario.zero);
+  await keyboard(calc);
+  await expect(row(3, "result")).toHaveAttribute("data-paise", "0");
+  await expect(total).toHaveAttribute("data-paise", "30230");
+  await keyboard(row(3, "remove"));
+  await expect(add).toBeFocused();
+  await expect(row(3, "row")).toHaveCount(0);
+  await expect(result).toHaveCount(0);
+  await keyboard(calc);
+  await expect(total).toHaveAttribute("data-paise", "30230");
+  if (scenario.locale === "hi") {
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+    await expect(row(1, "row")).toHaveCount(0);
+    await expect(result).toHaveCount(0);
+    await expect(get(page, "trial")).toHaveValue(trial);
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+    await keyboard(get(page, "next-cost"));
+    await expect(row(1, "row")).toHaveCount(0);
+    await expect(get(page, "setup")).toHaveValue("");
+    await expect(get(page, "perUnit")).toHaveValue("");
   }
 }
 
@@ -226,6 +295,7 @@ async function flow(page, origin, scenario) {
   await expect(get(page, "setupSum")).toHaveAttribute("data-paise", "0");
   await expect(get(page, "total")).toHaveText(scenario.output);
   await expect(get(page, "total")).toHaveAttribute("data-paise", "30015");
+  await practiceAddedCosts(page, scenario);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
   if (scenario.locale === "te") {
     await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = "2"; });
@@ -305,7 +375,7 @@ async function main() {
     });
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
-    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true,
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true,
     browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
