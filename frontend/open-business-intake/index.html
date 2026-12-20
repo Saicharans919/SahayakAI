@@ -18,6 +18,7 @@
   <script defer src="evidence-record-view.js"></script>
   <script defer src="first-order-close.js"></script>
   <script defer src="first-order-close-view.js"></script>
+  <script defer src="typed-clear-intent.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -174,5 +175,13 @@
     <div id="announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     <noscript>ఈ సాధన కోసం JavaScript అవసరం. / इस अभ्यास के लिए JavaScript चालू करें। / JavaScript is required for this practice.</noscript>
   </main>
+  <dialog id="typed-clear-confirmation" class="surface typed-clear-confirmation" aria-labelledby="typed-clear-title" aria-describedby="typed-clear-help">
+    <h2 id="typed-clear-title" data-copy="typedClearTitle">ఈ సాధనలో రాసింది తీసేయాలా?</h2>
+    <p id="typed-clear-help" data-copy="typedClearHelp">ఈ పేజీలోని వివరాలు, జవాబు, తెరిచిన సాధనలు ఖాళీ అవుతాయి. వేరే పేజీలకు మార్పు ఉండదు.</p>
+    <div class="actions">
+      <button type="button" id="keep-typed-clear" autofocus data-copy="typedClearKeep">ఇలాగే ఉంచండి</button>
+      <button type="button" id="confirm-typed-clear" class="typed-clear-confirm" data-copy="typedClearConfirm">ఈ సాధన తుడిచేయండి</button>
+    </div>
+  </dialog>
 </body>
 </html>

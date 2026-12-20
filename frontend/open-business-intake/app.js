@@ -76,6 +76,11 @@
     firstOrderOpen: ['ఒక ఊహా ఆర్డర్‌ను ముగించే సాధన', 'एक काल्पनिक ऑर्डर पूरा करने का अभ्यास', 'Practise closing one made-up order'],
     firstOrderClose: ['ముగింపు దశకు తిరిగి వెళ్లండి', 'काम पूरा करने वाले कदम पर लौटें', 'Back to the finish step'],
     firstOrderUnavailable: ['ఈ సాధన తెరుచుకోలేదు. ముగింపు దశను ఇంకా చూడవచ్చు.', 'यह अभ्यास नहीं खुला। काम पूरा करने वाला कदम अब भी देख सकते हैं।', 'This practice did not open. The finish step is still available.'],
+    typedClearTitle: ['ఈ సాధనలో రాసింది తీసేయాలా?', 'क्या इस अभ्यास में लिखा मिटाएँ?', 'Clear this practice?'],
+    typedClearHelp: ['ఈ పేజీలోని వివరాలు, జవాబు, తెరిచిన సాధనలు ఖాళీ అవుతాయి. వేరే పేజీలకు మార్పు ఉండదు.', 'इस पेज की जानकारी, जवाब और खुले अभ्यास मिट जाएँगे। दूसरे पेज नहीं बदलेंगे।', 'This clears the entries, answer and open practices on this page. Other pages won’t change.'],
+    typedClearUnavailable: ['నిర్ధారణ తెరుచుకోలేదు. కావాలంటే ఈ పేజీలోని మళ్లీ మొదలు బటన్ వాడండి.', 'पुष्टि की खिड़की नहीं खुली। चाहें तो इस पेज का फिर से शुरू करने वाला बटन इस्तेमाल करें।', 'Confirmation did not open. You can still use Start over on this page.'],
+    typedClearKeep: ['ఇలాగే ఉంచండి', 'जैसा है रहने दें', 'Keep it'],
+    typedClearConfirm: ['ఈ సాధన తుడిచేయండి', 'इस अभ्यास को साफ़ करें', 'Clear this practice'],
     evidenceUnavailable: ['ఈ సూచన ఇప్పుడు తెరుచుకోలేదు. పైన ఉన్న వివరణ చూడండి.', 'यह जाँच अभी नहीं खुली। ऊपर का जवाब देखें।', 'The checklist did not open. The answer above is still available.'],
     needsFacts: ['కిందివి బయట నిర్ధారించాలి:', 'इन बातों की पुष्टि बाहर करनी होगी:', 'Still to verify outside this demo:'],
     evidence_dated_matching_local_quotes: ['అదే ప్రాంతం, వస్తువు, కొలతకు తేదీ ఉన్న అసలు ధర వివరాలు', 'उसी इलाके, सामान और इकाई का तारीख़ वाला कोटेशन', 'A dated quote for the exact item, unit and area'],
@@ -112,6 +117,8 @@
   const explicitLocations = {sellingLocality:ids('selling-locality'),operatingLocality:ids('operating-locality')};
   const safeOnReset = [...Object.values(fields), ...Object.values(explicitLocations), followup];
   const operationsMount = ids('operations-mount');
+  const clearDialog=ids('typed-clear-confirmation');
+  let pendingClear=null, acceptedInitialQuestion='', initialComposerEdited=false;
   const firstOrderOffer = document.importNode(ids('first-order-finish-template').content.firstElementChild,true);
   const firstOrderLaunch = firstOrderOffer.querySelector('#open-first-order-close');
   const firstOrderPanel = firstOrderOffer.querySelector('#first-order-close-panel');
@@ -157,6 +164,72 @@
       return button;
     }));
   }
+  function supportsTypedClear(){
+    return typeof globalThis.OpenBusinessTypedClearIntent?.detect==='function'
+      && typeof clearDialog?.showModal==='function' && typeof clearDialog?.close==='function';
+  }
+  function composerState(){
+    const enabled=supportsTypedClear() && Boolean(meta.last);
+    return {
+      initial:enabled && initialComposerEdited && fields.question.value!==acceptedInitialQuestion,
+      followup:enabled && present(followup.value),
+    };
+  }
+  function composerGuarded(){
+    const dirty=composerState();
+    return dirty.initial||dirty.followup;
+  }
+  function syncComposerGuard(){
+    const dirty=composerState();
+    response.classList.toggle('typed-clear-initial-draft',dirty.initial);
+    response.classList.toggle('typed-clear-followup-draft',dirty.followup);
+    response.inert=dirty.initial;
+    for (const part of response.querySelectorAll('.response-inner > .readback, .reply > :not(#followup-form)')) part.inert=dirty.followup;
+    operationsMount.inert=dirty.initial||dirty.followup;
+  }
+  function unshieldedFollowup(){
+    return !supportsTypedClear() && present(followup.value);
+  }
+  function shieldQuestionDraft(text){
+    // Preserve the prior rehearsal for ordinary draft text, but keep the
+    // existing eager teardown when the local guard sees a protected route.
+    if (scopeDenied(text)) {
+      closeEvidence();
+      closeFirstOrder();
+    }
+    syncComposerGuard();
+    if (!response.hidden && !composerGuarded()) {
+      renderEvidenceOffer(meta.last);
+      renderFirstOrderOffer();
+    }
+  }
+  function retireTypedClear(focus=false){
+    const current=pendingClear;
+    pendingClear=null;
+    if (clearDialog?.open) clearDialog.close();
+    if (focus && current?.source?.getClientRects().length) current.source.focus();
+    else if (focus && current) (response.hidden?business:ids('response-title')).focus();
+  }
+  function maybeRequestTypedClear(source){
+    if (!supportsTypedClear()) return false;
+    try {
+      if (globalThis.OpenBusinessTypedClearIntent.detect(source.value)!=='request_confirmation') return false;
+    } catch { return false; }
+    // Consume the recognized phrase before invoking the UI. It never becomes
+    // an intake question, even if the browser cannot open the confirmation.
+    source.value=source===fields.question?acceptedInitialQuestion:'';
+    if (source===fields.question) initialComposerEdited=false;
+    syncComposerGuard();
+    try {
+      pendingClear={source,answer:meta.last,language:meta.lang};
+      clearDialog.showModal();
+      ids('keep-typed-clear').focus();
+    } catch {
+      retireTypedClear(true);
+      announce(T('typedClearUnavailable'));
+    }
+    return true;
+  }
   function error(target, input, name = '') {
     fill(target, name ? T(name) : '');
     if (name) input.setAttribute('aria-invalid', 'true');
@@ -174,7 +247,7 @@
   function canOfferFirstOrder(){
     return Boolean(operations.view) && !operationsMount.hidden && !response.hidden
       && operationsMount.contains(firstOrderOffer) && ordinaryResult(meta.last)
-      && !present(followup.value) && !firstOrder.pendingEdit && !firstOrder.failed
+      && !unshieldedFollowup() && !firstOrder.pendingEdit && !firstOrder.failed
       && typeof globalThis.OpenBusinessFirstOrderClose?.review==='function'
       && typeof globalThis.OpenBusinessFirstOrderCloseView?.mount==='function';
   }
@@ -238,7 +311,7 @@
   }
   function canOfferWrittenQuote() {
     return !response.hidden && Boolean(evidence.view) && evidence.answer===meta.last
-      && quoteOnly(meta.last) && evidence.rateReference && !present(followup.value) && !writtenQuote.failed
+      && quoteOnly(meta.last) && evidence.rateReference && !unshieldedFollowup() && !writtenQuote.failed
       && typeof globalThis.OpenBusinessEvidenceRecord?.review==='function'
       && typeof globalThis.OpenBusinessEvidenceRecordView?.mount==='function';
   }
@@ -272,6 +345,7 @@
     ids('open-evidence-checklist').setAttribute('aria-expanded','false');
   }
   function invalidate({preserveOperations=false,preserveDecision=false}={}) {
+    retireTypedClear();
     closeEvidence();
     closeFirstOrder();
     firstOrderOffer.hidden=true;
@@ -301,9 +375,12 @@
     followup.value = '';
     error(ids('form-error'), business);
     error(ids('followup-error'), followup);
+    syncComposerGuard();
   }
   function restorePrimaryFocus() { business.focus(); }
   function reset(focus = false) {
+    acceptedInitialQuestion='';
+    initialComposerEdited=false;
     for (const el of safeOnReset) el.value = '';
     ids('optional-details').open = false;
     ids('examples').open = false;
@@ -351,6 +428,7 @@
     return {places,issue};
   }
   function submit(input, focus = true, questionFromFollowup = false) {
+    initialComposerEdited=false;
     closeEvidence();
     closeFirstOrder();
     firstOrder.pendingEdit=false;
@@ -417,7 +495,7 @@
     } catch { return null; }
   }
   function canOfferEvidence(result) {
-    return result!==evidence.failedAnswer && !present(followup.value)
+    return result!==evidence.failedAnswer && !unshieldedFollowup()
       && typeof globalThis.OpenBusinessEvidenceChecklist?.create==='function'
       && typeof globalThis.OpenBusinessEvidenceView?.mount==='function'
       && Boolean(evidenceContext(result));
@@ -653,11 +731,15 @@
     ids('skip-clarification').hidden = !Boolean(clarify) || personalTypes.has(result?.intent);
     ids('ask-followup').classList.toggle('primary', !answerHere);
     for (const el of clickActions) el.disabled = false;
-    if (focus) ids('response-title').focus();
+    syncComposerGuard();
+    if (focus && !composerGuarded()) ids('response-title').focus();
   }
 
   form.addEventListener('submit', event => {
     event.preventDefault();
+    retireTypedClear();
+    if (maybeRequestTypedClear(fields.question)) return;
+    const submittedQuestion=fields.question.value;
     const input = read();
     if (!present(input.idea) && !present(input.question)) {
       error(ids('form-error'), business, 'typeIdea');
@@ -670,9 +752,14 @@
     }
     error(ids('form-error'), business);
     submit(input);
+    const accepted=meta.lastInput?.question;
+    acceptedInitialQuestion=present(submittedQuestion) && present(accepted)
+      ? submittedQuestion.trim()===accepted?submittedQuestion:accepted : '';
+    syncComposerGuard();
   });
   followForm.addEventListener('submit', event => {
     event.preventDefault();
+    retireTypedClear();
     const text = followup.value;
     if (!present(text)) {
       error(ids('followup-error'), followup, 'typeFollowup');
@@ -688,6 +775,7 @@
       else if (expected === 'operating_locality') field = 'locality';
       else if (expected === 'business_idea' || expected === 'business_idea_or_question') field = 'idea';
     }
+    if (field==='question' && maybeRequestTypedClear(followup)) return;
     input[field] = text;
     submit(input, true, field === 'question');
   });
@@ -706,9 +794,27 @@
     if (visible) render(false);
   });
   ids('reset').addEventListener('click', () => reset(true));
+  ids('keep-typed-clear').addEventListener('click',()=>retireTypedClear(true));
+  ids('confirm-typed-clear').addEventListener('click',()=>{
+    const current=pendingClear;
+    if (!clearDialog.open || !current) return;
+    if (current.answer!==meta.last || current.language!==meta.lang) {
+      retireTypedClear(true);
+      return;
+    }
+    reset(true);
+  });
+  clearDialog.addEventListener('cancel',event=>{
+    event.preventDefault();
+    retireTypedClear(true);
+  });
+  clearDialog.addEventListener('close',()=>{
+    if (!clearDialog.open) pendingClear=null;
+  });
+  for (const name of ['input','change']) document.addEventListener(name,()=>retireTypedClear(),true);
   ids('open-evidence-checklist').addEventListener('click',()=>{
     const answer=meta.last;
-    if (evidence.view || response.hidden || ids('evidence-handoff').hidden || !canOfferEvidence(answer)) return;
+    if (composerGuarded() || evidence.view || response.hidden || ids('evidence-handoff').hidden || !canOfferEvidence(answer)) return;
     const scope=evidenceContext(answer);
     if (!scope) return;
     let engine;
@@ -746,7 +852,7 @@
       : ids('open-written-quote-review')).focus();
   }
   ids('open-written-quote-review').addEventListener('click',()=>{
-    if (!canOfferWrittenQuote() || ids('written-quote-review-handoff').hidden) return;
+    if (composerGuarded() || !canOfferWrittenQuote() || ids('written-quote-review-handoff').hidden) return;
     if (writtenQuote.view) { returnToQuoteReference(); return; }
     try {
       // This is a different, script-known practice scenario. Do not pass the
@@ -780,7 +886,7 @@
     (ids('evidence-handoff').hidden?ids('response-title'):ids('open-evidence-checklist')).focus();
   },true);
   ids('review-rehearsal-scope').addEventListener('click', () => {
-    if (response.hidden || ids('rehearsal-cue').hidden || decision.last?.action!=='review_changed_plan') return;
+    if (composerGuarded() || response.hidden || ids('rehearsal-cue').hidden || decision.last?.action!=='review_changed_plan') return;
     const reviewed=decision.workflow?.acknowledge({draft:decision.receipt,reviewed:true});
     if (!reviewed) return;
     decision.receipt=reviewed;
@@ -788,13 +894,22 @@
     (ids('rehearsal-cue').hidden ? ids('response-title') : ids('rehearsal-cue-text')).focus();
   });
   for (const [key, el] of Object.entries({...fields,...explicitLocations})) {
-    el.addEventListener('input',()=>invalidate({
-      preserveOperations:['buyer','locality','sellingLocality','operatingLocality'].includes(key),
-      preserveDecision:true,
-    }));
+    el.addEventListener('input',()=>{
+      // A question composer can contain a clear request in progress. Do not
+      // destroy the accepted turn before classifying the submitted question.
+      if (key==='question' && supportsTypedClear()) {
+        initialComposerEdited=true;
+        shieldQuestionDraft(el.value);
+        return;
+      }
+      invalidate({
+        preserveOperations:['buyer','locality','sellingLocality','operatingLocality'].includes(key),
+        preserveDecision:true,
+      });
+    });
   }
   ids('open-operations').addEventListener('click', () => {
-    if (operations.view || !ordinaryResult(meta.last) || !globalThis.OpenBusinessOperations?.plan || !globalThis.OpenBusinessOperationsView?.mount) return;
+    if (composerGuarded() || operations.view || !ordinaryResult(meta.last) || !globalThis.OpenBusinessOperations?.plan || !globalThis.OpenBusinessOperationsView?.mount) return;
     const context=contextForOperations(meta.last);
     if (!context) return;
     operationsMount.hidden=false;
@@ -816,7 +931,7 @@
       : firstOrderLaunch).focus();
   }
   firstOrderLaunch.addEventListener('click',()=>{
-    if (!canOfferFirstOrder() || firstOrderOffer.hidden) return;
+    if (composerGuarded() || !canOfferFirstOrder() || firstOrderOffer.hidden) return;
     if (firstOrder.view) { returnToFinish(); return; }
     try {
       // The fictional sample never receives the founder's order, plan, terms or records.
@@ -865,10 +980,22 @@
   },true);
   followup.addEventListener('input', () => {
     error(ids('followup-error'), followup);
+    if (supportsTypedClear()) {
+      shieldQuestionDraft(followup.value);
+      return;
+    }
     if (evidence.view) closeEvidence();
     if (!response.hidden) renderEvidenceOffer(meta.last);
     renderFirstOrderOffer();
   });
+  window.addEventListener('pagehide',()=>retireTypedClear());
+  window.addEventListener('popstate',event=>{
+    if (!pendingClear || !clearDialog.open) return;
+    // A same-document Back while confirming dismisses only the prompt.
+    // Ordinary history and BFCache behavior stays unchanged otherwise.
+    retireTypedClear(true);
+    event.stopImmediatePropagation();
+  },true);
   window.addEventListener('pagehide', closeWrittenQuote);
   window.addEventListener('pagehide', closeFirstOrder);
   window.addEventListener('popstate', closeFirstOrder);

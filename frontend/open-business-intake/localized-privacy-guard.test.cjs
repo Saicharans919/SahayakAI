@@ -140,7 +140,7 @@ function entry() {
   }
   w.fetch = () => { touches.push("fetch"); throw new Error("Unexpected API"); };
   w.XMLHttpRequest.prototype.open = () => { touches.push("xhr"); throw new Error("Unexpected API"); };
-  const approved = new Set(["vernacular-clues.js", "intake.js", "operations.js", "operations-view.js", "next-step.js",
+  const approved = new Set(["typed-clear-intent.js", "vernacular-clues.js", "intake.js", "operations.js", "operations-view.js", "next-step.js",
     "evidence-checklist.js", "evidence-view.js", "evidence-record.js", "evidence-record-view.js",
     "first-order-close.js", "first-order-close-view.js", "app.js"]);
   const scripts = [...d.querySelectorAll("script[defer][src]")].map(el => el.getAttribute("src"));
