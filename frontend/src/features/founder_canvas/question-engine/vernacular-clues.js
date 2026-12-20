@@ -50,10 +50,49 @@ export function createVernacularClues() {
   // A request-to-handover sequence and an estimate of what it takes to
   // start are separate planning routes. Neither asks for observed facts.
   const workflow = [
-    /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)\s+(?:handle|plan|manage|organi[sz]e|work through)|what\s+steps\s+(?:do|can|should)\s+(?:i|we)\s+(?:take|follow|use)|what\s+are\s+the\s+steps)\b[^.!?;,]{0,70}\bfrom\s+(?:booking|(?:taking|getting|receiving)\s+(?:an?|the)\s+(?:request|order)|(?:the\s+)?(?:first\s+)?(?:request|order))\s+(?:to|through)\s+(?:handover|handing\s+(?:it|the order)\s+over|(?:the\s+)?delivery)\b/iu,
-    /(?:काम\s+(?:माँगने|मांगने)|माँग\s+आने|ऑर्डर\s+(?:मिलने|आने|लेने))\s+से\s+[^.!?;,]{0,35}?(?:देने|सौंपने|पहुँचाने|पहुंचाने|काम\s+पूरा\s+करने)\s+तक\s+(?:कौन-कौन\s+से\s+कदम|कौन\s+से\s+कदम|क्या-क्या|क्या\s+कर|कैसे|किस\s+क्रम)/u,
-    /(?:పని\s+అడిగిన|ఆర్డర్\s+(?:అడిగిన|వచ్చిన|తీసుకున్న))(?:\s+దగ్గర|ప్పటి)?\s+(?:నుంచి|నుండి)\s+[^.!?;,]{0,35}?(?:ఇచ్చే|అందించే|అప్పగించే)\s+వరకు\s+(?:ఏం\s+చేయ|ఏమి\s+చేయ|ఎలా\s+చేయ|ఏయే\s+దశ|ఏ\s+దశ)/u,
+    /\b(?:how\s+(?:do|can|should|would)\s+(?:i|we)\s+(?:handle|plan|manage|organi[sz]e|work through)|what\s+steps\s+(?:do|can|should)\s+(?:i|we)\s+(?:take|follow|use)|what\s+are\s+the\s+steps)\b(?<object>[^.!?;,]{0,70})\bfrom\s+(?:booking|(?:taking|getting|receiving)\s+(?:an?|the)\s+(?:request|order)|(?:the\s+)?(?:first\s+)?(?:request|order))\s+(?:to|through)\s+(?:handover|handing\s+(?:it|the order)\s+over|(?:the\s+)?delivery)\b/iu,
+    /(?:काम\s+(?:माँगने|मांगने)|माँग\s+आने|ऑर्डर\s+(?:मिलने|आने|लेने))\s+से\s+(?<object>[^.!?;,]{0,35}?)(?<handover>देने|सौंपने|पहुँचाने|पहुंचाने|काम\s+पूरा\s+करने)\s+तक\s+(?:कौन-कौन\s+से\s+कदम|कौन\s+से\s+कदम|क्या-क्या|क्या\s+कर|कैसे|किस\s+क्रम)/u,
+    /(?:పని\s+అడిగిన|ఆర్డర్\s+(?:అడిగిన|వచ్చిన|తీసుకున్న))(?:\s+దగ్గర|ప్పటి)?\s+(?:నుంచి|నుండి)\s+(?<object>[^.!?;,]{0,35}?)(?:ఇచ్చే|అందించే|అప్పగించే)\s+వరకు\s+(?:ఏం\s+చేయ|ఏమి\s+చేయ|ఎలా\s+చేయ|ఏయే\s+దశ|ఏ\s+దశ)/u,
   ];
+  // BEGIN active direct first-order question proof
+  // The broad legacy tuple, and even a substring workflow match, can occur
+  // inside a quote or a conditional. A practice link needs a whole direct
+  // question about one order, with the same existing request/handover clues.
+  const singleQuestion = /^([^.!?;,\n\r।？！"'“”‘’«»„()[\]{}:…]+)[?？]$/u;
+  const enSingleOrder = /\b(?:first|one) (?:booking|order|request)\b/iu;
+  const enOrderObject = /^(?:(?:my |our |the )?(?:first|one) (?:booking|order|request)|(?:the )?(?:steps|process|workflow)(?: for (?:my |our |the )?(?:first|one) (?:booking|order|request))?)?$/iu;
+  const hiSingleOrder = /^(?:(?:मेरे|हमारे|अपने|अपना|मैं) )?(?:पहला|पहले|पहली|एक)$/u;
+  const hiTransferObject = /^(?:(?:उसे|इसे|उन्हें|सामान|ऑर्डर|काम|नमूना)(?: |$))?(?:(?:ग्राहक|खरीदार) को)?$/u;
+  const hiHandover = /^(?:देने|सौंपने|पहुँचाने|पहुंचाने)$/u;
+  const hiDirectEnd = /^(?:(?:कौन(?:-कौन)? से कदम|क्या-क्या) (?:उठाऊँ|उठाऊं|उठाएँ|उठाएं|लूँ|लूं|लें|करूँ|करूं|करें)|क्या (?:करूँ|करूं|करें|करना चाहिए)|कैसे (?:करूँ|करूं|करें|करना चाहिए|आगे बढ़ूँ|आगे बढ़ें)|किस क्रम में (?:चलूँ|चलूं|चलें|करूँ|करूं|करें|काम करूँ|काम करें))$/u;
+  const teSingleOrder = /^(?:(?:నా|మా|మన) )?(?:మొదటి|తొలి|ఒక|ఒక్క)$/u;
+  const teTransferObject = /^(?:(?:అది|దాన్ని|దానిని|ఆర్డర్‌?ని|ఆర్డరును|వస్తువును|నమూనాను)(?: |$))?(?:కస్టమర్‌?(?:కి|కు)|కొనేవారికి|వాళ్లకి|వారికి)?$/u;
+  const teDirectEnd = /^(?:(?:ఏం|ఏమి|ఎలా) (?:చేయాలి|చెయ్యాలి|చేయడం మంచిది)|ఏ(?:యే)? దశలు (?:ఉంటాయి|ఉండాలి|పాటించాలి|వేయాలి|తీసుకోవాలి))$/u;
+
+  function isDirectFirstOrderQuestion(question) {
+    if (typeof question !== "string" || question.length > 600 || invalidControls.test(question)) return false;
+    const direct = singleQuestion.exec(question.trim().normalize("NFC"));
+    if (!direct) return false;
+    const text = direct[1].trim().replace(/\s+/gu, " ");
+    if (ignoredLead.test(text) || quotes.test(text)) return false;
+
+    // Constrain the previously open-ended slots to an order object or a
+    // plain recipient. Don't try to list every way to negate a request.
+    const en = workflow[0].exec(text);
+    if (en?.[0] === text && enSingleOrder.test(text) && enOrderObject.test(en.groups.object.trim())) return true;
+
+    const hi = workflow[1].exec(text);
+    const hiEnd = text.lastIndexOf(" तक ");
+    if (hi && hiEnd >= 0 && hiSingleOrder.test(text.slice(0, hi.index).trim()) &&
+        hiHandover.test(hi.groups.handover) && hiTransferObject.test(hi.groups.object.trim()) &&
+        hiDirectEnd.test(text.slice(hiEnd + " तक ".length))) return true;
+
+    const te = workflow[2].exec(text);
+    const teEnd = text.lastIndexOf(" వరకు ");
+    return !!te && teEnd >= 0 && teSingleOrder.test(text.slice(0, te.index).trim()) &&
+      teTransferObject.test(te.groups.object.trim()) && teDirectEnd.test(text.slice(teEnd + " వరకు ".length));
+  }
+  // END active direct first-order question proof
   const setup = [
     /\b(?:how much\s+money\s+(?:will|would|do|should)\s+(?:i|we)\s+(?:need|set aside)|how much\s+(?:will|would|does)\s+it\s+cost(?:\s+(?:me|us))?)\s+to\s+(?:(?:start|begin|launch|open)\s+(?:this|it|(?:my|our|a|the)\s+[\p{L}\p{M}][\p{L}\p{M}\s-]{0,28})|get\s+(?:this|it|things|(?:my|our|the)\s+(?:shop|workshop|business))\s+(?:going|started))\b/iu,
     /(?:शुरू\s+करने|खोलने)\s+(?:में|के\s+लिए)\s+(?:कितने\s+(?:पैसे|रुपये)|कितना\s+(?:पैसा|खर्च))\s+(?:लगेंगे|लगेगा|लगता|लगे|आएगा|चाहिए)/u,
@@ -120,5 +159,7 @@ export function createVernacularClues() {
       ? Object.freeze({ firstCustomer, rateEvidence, suppressFunding, operatingPlan, setupPlan, locationEvidence }) : none;
   }
 
-  return Object.freeze({ inspect });
+  return Object.freeze({ inspect, isDirectFirstOrderQuestion });
 }
+
+export const founderVernacularClues = createVernacularClues();

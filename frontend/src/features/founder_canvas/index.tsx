@@ -96,7 +96,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setStep("start");
   }
   function go(next: Step) {
-    if (next === "customer" || next === "cost") setQuestionNext(null);
+    if (next === "customer" || next === "cost" || next === "operating") setQuestionNext(null);
     setIssue(null);
     setStep(next);
   }

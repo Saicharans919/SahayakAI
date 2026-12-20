@@ -1,5 +1,5 @@
 // Active main-app factory promoted from the historical Wave15 offline preview. Only maintain intent rules here.
-import { createVernacularClues } from "./vernacular-clues.js";
+import { founderVernacularClues } from "./vernacular-clues.js";
 
 export function createOpenBusinessIntake(vernacularClues) {
   "use strict";
@@ -174,4 +174,5 @@ export function createOpenBusinessIntake(vernacularClues) {
   return freeze({ intake });
 }
 
-export const founderQuestionIntake = createOpenBusinessIntake(createVernacularClues()).intake;
+export const founderQuestionIntake = createOpenBusinessIntake(founderVernacularClues).intake;
+export const isDirectFirstOrderQuestion = founderVernacularClues.isDirectFirstOrderQuestion;

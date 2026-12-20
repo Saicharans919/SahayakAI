@@ -4,7 +4,7 @@ import { founderQuestionLimit, type QuestionGuide } from "./business-question-mo
 import { canvasCopy } from "./copy";
 import type { CanvasLocale } from "./model";
 
-export type QuestionPractice = "firstCustomer" | "assumptionEstimate" | "writtenQuoteTerms";
+export type QuestionPractice = "firstCustomer" | "assumptionEstimate" | "writtenQuoteTerms" | "operatingPlan";
 const id = (part: string) => "founder-canvas-question-" + part;
 const button = "min-h-[48px] max-w-full break-words rounded-xl border border-borderStrong px-4 py-2 text-left font-semibold";
 export function questionPracticeFor(guide: QuestionGuide | null): QuestionPractice | null {
@@ -13,7 +13,8 @@ export function questionPracticeFor(guide: QuestionGuide | null): QuestionPracti
 export function QuestionTrialCue({ locale, next }: { locale: CanvasLocale; next: QuestionPractice }) {
   const c = businessQuestionCopy[locale];
   return <p data-testid={id("trial-cue")} data-practice={next} className="rounded-xl bg-surfaceSubtle p-3 text-sm">
-    {next === "firstCustomer" ? c.trialFirst : next === "assumptionEstimate" ? c.trialEstimate : c.trialQuote}
+    {next === "firstCustomer" ? c.trialFirst : next === "assumptionEstimate" ? c.trialEstimate
+      : next === "operatingPlan" ? c.trialOperating : c.trialQuote}
   </p>;
 }
 export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onChange, onCheck, onFollow, onAddIdea }: {
@@ -53,7 +54,7 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
           {guide.kind === "empty" && <p>{c.empty}</p>}
           {needsIdea && <p id={id("prerequisite")} data-testid={id("prerequisite")}>{c.addIdea}</p>}
           {guide.kind === "practice" && <>
-            <p>{c.notAnswer}</p><p>{c[guide.next]}</p>
+            <p>{c.notAnswer}</p><p>{guide.next === "operatingPlan" ? c.trialOperating : c[guide.next]}</p>
           </>}
           {guide.kind === "localPriceUnavailable" && <p>{c.writtenQuoteTerms}</p>}
           {guide.kind === "cannotAnswerOffline" && <>
@@ -63,7 +64,8 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onCha
           {needsIdea && <button type="button" data-testid={id("add-idea")} className={button}
             aria-describedby={id("prerequisite")} onClick={onAddIdea}>{c.addIdeaAction}</button>}
           {next && !needsIdea && <button type="button" data-testid={id("follow")} className={button} data-practice={next} onClick={onFollow}>
-            {next === "firstCustomer" ? c.chooseFirst : next === "assumptionEstimate" ? c.chooseEstimate : c.chooseQuote}
+            {next === "firstCustomer" ? c.chooseFirst : next === "assumptionEstimate" ? c.chooseEstimate
+              : next === "operatingPlan" ? canvasCopy[locale].tryStep : c.chooseQuote}
           </button>}
         </div>}
       </div>

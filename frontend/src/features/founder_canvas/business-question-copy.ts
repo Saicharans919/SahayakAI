@@ -22,6 +22,7 @@ export const businessQuestionCopy = {
     chooseQuote: "Continue toward a written-quote check",
     trialFirst: "Write your small trial, then choose first-customer practice.",
     trialEstimate: "Write your small trial, then choose Sketch costs.",
+    trialOperating: "Write a small trial first. Then choose ‘Plan how to run the trial’ to practise taking one order and handing it over.",
     trialQuote: "Write your small trial, choose Sketch costs, then open Check written quote terms. You don’t need to enter costs first.",
   },
   te: {
@@ -47,6 +48,7 @@ export const businessQuestionCopy = {
     chooseQuote: "రాత కోట్ వివరాలు చూసే వైపు వెళ్లండి",
     trialFirst: "చిన్నగా ఎలా చేసి చూస్తారో రాయండి. తర్వాత మొదటి కస్టమర్ ప్రాక్టీస్ ఎంచుకోండి.",
     trialEstimate: "చిన్నగా ఎలా చేసి చూస్తారో రాయండి. తర్వాత ఖర్చు లెక్క వేసి చూడండి.",
+    trialOperating: "చిన్నగా ఏం చేసి చూస్తారో ముందు రాయండి. తర్వాత «చిన్న పని ఎలా చేయాలో ప్లాన్ చేయండి» ఎంచుకోండి. ఒక ఆర్డర్ తీసుకోవడం నుంచి ఇచ్చే వరకు ఎలా చేస్తారో చూసుకోవచ్చు.",
     trialQuote: "చిన్నగా ఎలా చేసి చూస్తారో రాయండి. తర్వాత ఖర్చు లెక్కలో రాత కోట్ వివరాలు తెరవండి. ముందు ఖర్చులు రాయాల్సిన పనిలేదు.",
   },
   hi: {
@@ -72,6 +74,7 @@ export const businessQuestionCopy = {
     chooseQuote: "लिखित कोटेशन देखने की ओर बढ़ें",
     trialFirst: "पहले अपनी छोटी कोशिश लिखें। फिर पहले ग्राहक की तैयारी चुनें।",
     trialEstimate: "पहले अपनी छोटी कोशिश लिखें। फिर खर्च का अंदाज़ा चुनें।",
+    trialOperating: "पहले अपनी छोटी कोशिश लिखें। फिर «कोशिश कैसे करेंगे, इसकी योजना बनाएँ» चुनें। एक ऑर्डर लेने से उसे सौंपने तक का अभ्यास कर सकते हैं।",
     trialQuote: "पहले अपनी छोटी कोशिश लिखें। फिर खर्च का अंदाज़ा खोलें और लिखित कोटेशन की शर्तें देखें। पहले कोई रकम भरना ज़रूरी नहीं।",
   },
 } as const;

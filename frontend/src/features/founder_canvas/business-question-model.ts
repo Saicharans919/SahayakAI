@@ -1,4 +1,5 @@
 import { authoredText } from "./model.ts";
+import { isDirectFirstOrderQuestion } from "./question-engine/intake.js";
 
 export const founderQuestionLimit = 300;
 export type IntakeClues = (input: Readonly<{ question: string; idea?: string; buyer?: string }>) => unknown;
@@ -9,7 +10,7 @@ export type QuestionGuide =
   | Readonly<{ kind: "empty" }>
   | Readonly<{ kind: "blocked"; issue: BlockReason }>
   | Readonly<{ kind: "addIdea"; question: string }>
-  | Readonly<{ kind: "practice"; question: string; next: "firstCustomer" | "assumptionEstimate"; buyerMissing: boolean }>
+  | Readonly<{ kind: "practice"; question: string; next: "firstCustomer" | "assumptionEstimate" | "operatingPlan"; buyerMissing: boolean }>
   | Readonly<{ kind: "localPriceUnavailable"; question: string; next: "writtenQuoteTerms" }>
   | Readonly<{ kind: "cannotAnswerOffline"; question: string; reason: OfflineReason }>;
 
@@ -29,7 +30,8 @@ function runIntake(engine: IntakeClues, input: Parameters<IntakeClues>[0]): Clue
   }
 }
 
-// This adapter consumes existing Wave15 outcomes, not the words in a question.
+// This adapter consumes existing Wave15 outcomes and the canonical clue's
+// stricter opt-in proof for a direct first-order question.
 // The host binds the result to the submitted scope, revokes it on edit and
 // requires a second explicit click for any existing practice step.
 export function guideFounderQuestion(input: FounderQuestionInput, engine: IntakeClues | null): QuestionGuide {
@@ -68,6 +70,16 @@ export function guideFounderQuestion(input: FounderQuestionInput, engine: Intake
     return cannot(unscoped?.status === "clarify" && unscoped.intent === "scope" ? "unrelated" : "unrecognized");
   }
   if (!only) return cannot("otherDecision");
+  if (clue.intent === "operating_plan") {
+    if (!isDirectFirstOrderQuestion(question)) return cannot("otherDecision");
+    if (!idea.value && clue.status === "clarify" && clue.nextStep === "add_short_business_context") {
+      return { kind: "addIdea", question };
+    }
+    if (idea.value && clue.status === "ready" && clue.nextStep === "write_one_order_from_request_to_delivery") {
+      return { kind: "practice", question, next: "operatingPlan", buyerMissing: false };
+    }
+    return cannot("otherDecision");
+  }
   const buyerQuestion = clue.intent === "first_customer" || clue.intent === "demand_test";
   const costQuestion = clue.intent === "cost_plan" || clue.intent === "pricing_plan";
   if (!(buyerQuestion || costQuestion)) return cannot("otherDecision");
