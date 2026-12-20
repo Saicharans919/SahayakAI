@@ -1,0 +1,8 @@
+# Wave 10: rehearse checking a written quote
+
+- Source revision `07a11d5846fc84f0ce618aecaad0daff34c0e202`. ZIP `SahayakAI-written-quote-07a11d5846fc.zip`, 444,306 bytes, 29 unique members. SHA-256 `6f3d178e4315360a105712cba5eb26c7d44b5a595d3fa2a60c19a6700c31c1fe`. The independent check matched all CRCs, 28 listed member hashes and 27 build-payload hashes.
+- Extract all files and open `web/open-business-intake/index.html` in desktop Chrome. Earlier release files are unchanged.
+- A rate-only question can offer a separate fictional written-quote exercise after the founder explicitly chooses a known-role reference check. The sample does not inherit the founder's text or locality. The review compares item, specification, unit, quantity, date and explicit delivery scope, distinguishes written zero from an unstated fee, and shows one next check. Nothing is marked verified or passed into pricing, a purchase, or funding. Edits, close and reset retire old results.
+- The build and a distinct verification ran 22 offline Chrome 159 journeys each from fresh extractions: intake 3, evidence 4, written quote 4, quote comparison 4, first customer 3, cost 4. The written quote ran at Telugu 360x800 (with 200% CSS reflow), Telugu 1366x768, Hindi 390x844, English 1280x800. Four separate omissions tested removal of either evidence script and either written-quote script without losing the earlier answer.
+- No Android, microphone, native-speaker review, new live language, live supplier data or deployment is implied. The separate private Tamil copy fixture and synthetic transcript panel are not in this ZIP.
+- Reproduce without rebuilding: `python -B release/written-quote-preview/package.py verify --revision 07a11d5846fc84f0ce618aecaad0daff34c0e202`.
