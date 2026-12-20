@@ -125,10 +125,14 @@
     }
     const matches = evidence.filter(([intent, , pattern]) => {
       if (intent === "funding_evidence" && clues?.suppressFunding === true) return false;
-      return pattern.test(knownQuestion) || (intent === "rate_evidence" && clues?.rateEvidence === true);
+      return pattern.test(knownQuestion)
+        || (intent === "rate_evidence" && clues?.rateEvidence === true)
+        || (intent === "location_evidence" && clues?.locationEvidence === true);
     });
     const plans = planning.filter(([intent, , pattern]) => pattern.test(knownQuestion)
-      || (intent === "first_customer" && clues?.firstCustomer === true));
+      || (intent === "first_customer" && clues?.firstCustomer === true)
+      || (intent === "cost_plan" && clues?.setupPlan === true)
+      || (intent === "operating_plan" && clues?.operatingPlan === true));
     const all = [...matches, ...plans].map(([intent]) => intent);
     if (matches.length) {
       const missing = matches.map(([, missingFact]) => missingFact);
