@@ -58,6 +58,8 @@ export function CustomerPractice({ draft, locale, onChange, onBack }: {
       ) : (
         <form onSubmit={review} noValidate className="space-y-3">
           <p className="text-sm text-inkMuted">{c.intro}</p>
+          {draft.reviewAgain && <p className="rounded-xl bg-surfaceSubtle p-2 text-sm" role="status"
+            data-testid={hook("review-again")}>{c.reviewAgain}</p>}
           {customerFields.map(field => {
             const invalid = issue?.field === field;
             const hint = field === "show" ? c.reuse : field === "watch" ? c.watchHint : field === "signal" ? c.signalHint : null;

@@ -5,7 +5,7 @@ export const customerFields = ["show", "buyer", "watch", "signal"] as const;
 export type CustomerField = typeof customerFields[number];
 type Fields = Readonly<Record<CustomerField, string>>;
 type Source = Readonly<{ idea: string; trial: string; buyer: string }>;
-export type CustomerDraft = Readonly<{ source: Source; fields: Fields; plan: Fields | null }>;
+export type CustomerDraft = Readonly<{ source: Source; fields: Fields; plan: Fields | null; reviewAgain: boolean }>;
 export type CustomerIssue = Readonly<{ field: CustomerField; reason: TextIssue }>;
 
 // Accepted-in-practice wording, not identities, verified facts or leads.
@@ -16,7 +16,7 @@ export function openCustomerDraft(input: Source, previous: CustomerDraft | null)
   if (!idea.ok || !trial.ok || !buyer.ok) return null;
   const source = { idea: idea.value, trial: trial.value, buyer: buyer.value };
   if (!previous || previous.source.idea !== source.idea) {
-    return { source, fields: { show: source.trial, buyer: source.buyer, watch: "", signal: "" }, plan: null };
+    return { source, fields: { show: source.trial, buyer: source.buyer, watch: "", signal: "" }, plan: null, reviewAgain: false };
   }
   const trialChanged = previous.source.trial !== source.trial;
   const buyerChanged = previous.source.buyer !== source.buyer;
@@ -29,6 +29,7 @@ export function openCustomerDraft(input: Source, previous: CustomerDraft | null)
       buyer: buyerChanged ? source.buyer : previous.fields.buyer,
     },
     plan: null,
+    reviewAgain: true,
   };
 }
 
@@ -47,5 +48,5 @@ export function confirmCustomerPlan(draft: CustomerDraft):
     }
     fields[field] = checked.value;
   }
-  return { ok: true, draft: { ...draft, fields, plan: fields } };
+  return { ok: true, draft: { ...draft, fields, plan: fields, reviewAgain: false } };
 }

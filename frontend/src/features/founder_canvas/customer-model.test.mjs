@@ -26,9 +26,12 @@ test("clears a stale plan and reuses only editable independent wording", () => {
   assert.equal(otherBuyers.fields.show, source.trial);
   assert.equal(otherBuyers.fields.signal, original.fields.signal);
   assert.equal(otherBuyers.plan, null);
+  assert.equal(otherBuyers.reviewAgain, true);
+  assert.equal(confirmCustomerPlan(otherBuyers).draft.reviewAgain, false);
   const otherTrial = openCustomerDraft({ ...source, trial: "A drawing on scrap" }, original);
   assert.equal(otherTrial.fields.show, "A drawing on scrap");
   assert.equal(otherTrial.plan, null);
+  assert.equal(otherTrial.reviewAgain, true);
   const otherIdea = openCustomerDraft({ ...source, idea: "Repair sample bag handles" }, original);
   assert.equal(otherIdea.fields.signal, "");
   assert.equal(otherIdea.plan, null);

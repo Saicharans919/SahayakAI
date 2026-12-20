@@ -16,9 +16,9 @@ export function QuestionTrialCue({ locale, next }: { locale: CanvasLocale; next:
     {next === "firstCustomer" ? c.trialFirst : next === "assumptionEstimate" ? c.trialEstimate : c.trialQuote}
   </p>;
 }
-export function FounderBusinessQuestion({ locale, value, guide, onChange, onCheck, onFollow }: {
-  locale: CanvasLocale; value: string; guide: QuestionGuide | null;
-  onChange: (value: string) => void; onCheck: () => void; onFollow: () => void;
+export function FounderBusinessQuestion({ locale, value, guide, needsIdea, onChange, onCheck, onFollow, onAddIdea }: {
+  locale: CanvasLocale; value: string; guide: QuestionGuide | null; needsIdea: boolean;
+  onChange: (value: string) => void; onCheck: () => void; onFollow: () => void; onAddIdea: () => void;
 }) {
   const c = businessQuestionCopy[locale];
   const input = useRef<HTMLTextAreaElement>(null);
@@ -51,7 +51,7 @@ export function FounderBusinessQuestion({ locale, value, guide, onChange, onChec
           data-testid={id("result")} data-kind={guide.kind} data-reason={guide.kind === "cannotAnswerOffline" ? guide.reason : undefined}>
           {"question" in guide && <p data-testid={id("accepted")} className="whitespace-pre-wrap">{guide.question}</p>}
           {guide.kind === "empty" && <p>{c.empty}</p>}
-          {guide.kind === "addIdea" && <p>{c.addIdea}</p>}
+          {needsIdea && <p id={id("prerequisite")} data-testid={id("prerequisite")}>{c.addIdea}</p>}
           {guide.kind === "practice" && <>
             <p>{c.notAnswer}</p><p>{c[guide.next]}</p>
           </>}
@@ -60,7 +60,9 @@ export function FounderBusinessQuestion({ locale, value, guide, onChange, onChec
             <p>{c.offline}</p>
             <p>{guide.reason === "mixed" || guide.reason === "unrelated" || guide.reason === "evidence" ? c[guide.reason] : c.unknown}</p>
           </>}
-          {next && <button type="button" data-testid={id("follow")} className={button} data-practice={next} onClick={onFollow}>
+          {needsIdea && <button type="button" data-testid={id("add-idea")} className={button}
+            aria-describedby={id("prerequisite")} onClick={onAddIdea}>{c.addIdeaAction}</button>}
+          {next && !needsIdea && <button type="button" data-testid={id("follow")} className={button} data-practice={next} onClick={onFollow}>
             {next === "firstCustomer" ? c.chooseFirst : next === "assumptionEstimate" ? c.chooseEstimate : c.chooseQuote}
           </button>}
         </div>}

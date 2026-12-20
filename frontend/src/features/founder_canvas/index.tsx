@@ -59,6 +59,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const review = step === "review" ? buildPlanReview(context, customerDraft, costProgress, hideAmounts) : null;
+  const questionNeedsIdea = !hideAmounts && !context.idea.trim() &&
+    (questionGuide?.kind === "addIdea" || questionPracticeFor(questionGuide) !== null);
 
   function clearCosts() {
     setSetup(blankNumber(locale));
@@ -131,7 +133,7 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     } else if ((field === "trial" || field === "buyer") && value !== context[field]) {
       // Rebase the edited field only on the next explicit open. Never reuse a
       // reviewed plan after an edit, even if the text is then restored.
-      setCustomerDraft(old => old?.plan ? { ...old, plan: null } : old);
+      setCustomerDraft(old => old?.plan ? { ...old, plan: null, reviewAgain: true } : old);
     }
     if (value !== context[field]) {
       setCostProgress("notStarted");
@@ -187,8 +189,13 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     if (checked.kind === "blocked" && (checked.issue === "private" || checked.issue === "unsupported")) setQuestion("");
     setQuestionGuide(checked);
   }
+  function focusQuestionIdea() {
+    if (issue?.field === "idea" && issue.reason === "missing") setIssue(null);
+    section.current?.querySelector<HTMLElement>("#" + id("idea"))?.focus();
+  }
   function followQuestion() {
     if (hideAmounts || !questionGuide) return;
+    if (questionNeedsIdea) { focusQuestionIdea(); return; }
     const requested = questionPracticeFor(questionGuide);
     if (!requested) return;
     const current = guideFounderQuestion({ question, idea: context.idea, buyer: context.buyer }, founderQuestionIntake);
@@ -293,7 +300,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     const props = {
       id: id(field), "data-testid": id(field), value: context[field], autoComplete: "off", spellCheck: false,
       maxLength: textLimits[field], "aria-invalid": invalid || undefined,
-      "aria-describedby": invalid ? id(field + "-error") : undefined,
+      "aria-describedby": [invalid && id(field + "-error"),
+        field === "idea" && questionNeedsIdea && id("question-prerequisite")].filter(Boolean).join(" ") || undefined,
       "aria-required": field === "idea" || field === "trial" || undefined,
       className: shortInput + (useTextarea ? " min-h-[76px] py-2" : ""),
       onChange: (event: { target: { value: string } }) => updateField(field, event.target.value),
@@ -359,8 +367,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           <summary className="min-h-[48px] cursor-pointer rounded-xl py-2 font-semibold">{c.context}</summary>
           <div className="space-y-2 pb-2">{roleFields.map(field => textInput(field))}</div>
         </details>
-        {!hideAmounts && <FounderBusinessQuestion locale={locale} value={question} guide={questionGuide}
-          onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} />}
+        {!hideAmounts && <FounderBusinessQuestion locale={locale} value={question} guide={questionGuide} needsIdea={questionNeedsIdea}
+          onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} onAddIdea={focusQuestionIdea} />}
         <button type="submit" data-testid={id("next-trial")} className={primary}>{c.tryStep}</button>
       </form>}
       {step === "trial" && <form onSubmit={checkTrial} noValidate className="space-y-3">
@@ -431,7 +439,10 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
             {costInput("amount")}
             {lineResult && <p className="text-sm" data-testid={costId(line.id, "result")}
               data-reason={lineResult.missing || undefined} data-paise={lineResult.paise ?? undefined}>
-              {lineResult.paise === null ? c[lineResult.missing ?? "amountMissing"] : formatPaise(lineResult.paise, locale)}
+              {lineResult.paise === null ? c[lineResult.missing ?? "amountMissing"] : <>
+                {line.phase === "perTrialUnit" && <>{c.costRowFor.replace("{n}", quantity.text)}: </>}
+                {formatPaise(lineResult.paise, locale)}
+              </>}
             </p>}
             <button type="button" className={action} data-testid={costId(line.id, "remove")}
               aria-label={c.removeCost + " " + (index + 1)} onClick={() => removeCost(line.id)}>{c.removeCost}</button>

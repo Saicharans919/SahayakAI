@@ -158,6 +158,7 @@ async function practiceCustomer(page, scenario) {
     await keyboard(get(page, "next-trial"));
     await keyboard(get(page, "next-customer"));
     await expect(f("result")).toHaveCount(0);
+    await expect(f("review-again")).toBeVisible();
     await expect(f("buyer")).toHaveValue(newGroup);
     await expect(f("signal")).toHaveValue("One visitor points to the removable part");
     await expect(f("show")).toHaveValue(trial);
@@ -201,6 +202,7 @@ async function practiceAddedCosts(page, scenario) {
   await expect(result).toHaveCount(0);
   await keyboard(calc);
   await expect(row(2, "result")).toHaveAttribute("data-paise", "15");
+  await expect(row(2, "result")).toContainText(scenario.quantity);
   await expect(total).toHaveAttribute("data-paise", "30230");
 
   await keyboard(add);
@@ -321,6 +323,41 @@ async function reviewPlan(page, costState, signalState) {
   await expect(plan(page, "signal")).toHaveAttribute("data-status", signalState);
   await expect(plan(page, "view").locator("[data-paise]")).toHaveCount(0);
 }
+async function checkQuestionPrerequisite(page, scenario) {
+  const q = field => get(page, "question-" + field);
+  const eligible = {
+    te: "నా మొదటి కస్టమర్ ఎలా దొరుకుతారు?",
+    hi: "शुरू करने में कितना खर्च लगेगा?",
+    en: "What are the local prices for an invented pack?",
+  }[scenario.locale];
+  const ideaField = get(page, "idea");
+  await expect(ideaField).toHaveValue("");
+  await keyboard(q("open"));
+  await q("input").fill(eligible);
+  await keyboard(q("check"));
+  await expect(q("result")).toHaveAttribute("data-kind", scenario.locale === "en" ? "localPriceUnavailable" : "addIdea");
+  await expect(q("prerequisite")).toBeVisible();
+  await expectPreservedLines(q("accepted"), eligible);
+  await expect(q("follow")).toHaveCount(0);
+  await expect(q("add-idea")).toBeVisible();
+  await keyboard(q("add-idea"));
+  await expect(ideaField).toBeFocused();
+  await expect(ideaField).not.toHaveAttribute("aria-invalid");
+  await expect(ideaField).toHaveAttribute("aria-describedby", "founder-canvas-question-prerequisite");
+  await expect(get(page, "trial")).toHaveCount(0);
+  await ideaField.fill("Invented paper clamps");
+  await expect(q("input")).toHaveValue(eligible);
+  await expect(q("result")).toHaveCount(0);
+  await expect(get(page, "trial")).toHaveCount(0);
+  await keyboard(q("check"));
+  await expect(q("follow")).toBeVisible();
+  await expect(q("add-idea")).toHaveCount(0);
+  await ideaField.fill("");
+  await expect(q("result")).toHaveCount(0);
+  await keyboard(q("clear"));
+  await keyboard(q("open"));
+}
+
 async function practiceBusinessQuestion(page, scenario) {
   const q = field => get(page, "question-" + field);
   const oldClue = {
@@ -392,6 +429,7 @@ async function flow(page, origin, scenario) {
   await expect(get(page, "idea")).toHaveCount(0);
   await keyboard(get(page, "adult"), "Space");
   await keyboard(get(page, "begin"));
+  await checkQuestionPrerequisite(page, scenario);
   if (scenario.locale === "te") {
     await typeLines(page, get(page, "idea"), "demo@\nexample.invalid");
     await keyboard(get(page, "next-trial"));
@@ -563,7 +601,7 @@ async function main() {
     });
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
-    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true,
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true, explicitQuestionIdeaPrerequisite: true,
     browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
