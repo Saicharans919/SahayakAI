@@ -1,6 +1,6 @@
 /* Malayalam COPY DRAFT ONLY. Not a release manifest or active language pack.
- * Scope: pinned Open Business Intake only, not its linked quote preview.
- * Independent native-copy, rendered walkthrough and voice reviews not done.
+ * Scope: pinned integrated intake shell only, not operating rehearsal, first-
+ * customer practice, or quote-preview copy. No independent native, render or voice review.
  */
 (function install(root, create) {
   const draft = create();
@@ -19,9 +19,14 @@
     businessHelp: "ഒരു വാചകം മതി. ഉദാഹരണങ്ങളിൽനിന്ന് ഒന്നും തിരഞ്ഞെടുക്കണമെന്നില്ല.",
     businessPlaceholder: "ഉദാ: നാട്ടിൽ ഒരു ചെറിയ ചായക്കട തുടങ്ങണം",
     askBusiness: "നിങ്ങളുടെ ബിസിനസിനെക്കുറിച്ച് ചോദിക്കൂ",
-    optionalDetails: "ചോദ്യം, സ്ഥലം, അല്ലെങ്കിൽ ആരാണ് വാങ്ങാൻ സാധ്യത എന്നത് ചേർക്കാം; നിർബന്ധമില്ല",
-    locality: "ഏത് പ്രദേശത്താണ്?",
-    localityPlaceholder: "ഊരിന്റെയോ ചന്തയുടെയോ പേര് മതി",
+    optionalDetails: "ചോദ്യം, പ്രദേശങ്ങൾ, വാങ്ങാൻ സാധ്യതയുള്ളവർ എന്നിവയെക്കുറിച്ച് പറയാം; നിർബന്ധമില്ല",
+    locality: "ഈ ചോദ്യം ഏത് പ്രദേശത്തെക്കുറിച്ചാണ്?",
+    localityPlaceholder: "ബന്ധപ്പെട്ട ഊരിന്റെയോ ചന്തയുടെയോ പേര് മതി",
+    sellingLocality: "വിൽക്കുന്ന അല്ലെങ്കിൽ കൈമാറുന്ന പ്രദേശം (അറിയാമെങ്കിൽ)",
+    operatingLocality: "നിങ്ങൾ ജോലി ചെയ്യുന്ന പ്രദേശം (അറിയാമെങ്കിൽ)",
+    operationsOpen: "ബിസിനസ് എങ്ങനെ നടത്താമെന്ന് പരിശീലിക്കാം",
+    operationsHint: "ഇത് പരിശീലനം മാത്രമാണ്. ഓർഡർ നൽകിയിട്ടില്ല, ഒന്നും കൈമാറിയിട്ടില്ല, പണം അടച്ചിട്ടില്ല.",
+    customerPractice: "ആദ്യ ഉപഭോക്താവിനെ സമീപിക്കുന്നത് പരിശീലിക്കൂ",
     buyer: "ആരാണ് വാങ്ങാൻ സാധ്യത?",
     buyerPlaceholder: "ഏതുതരം ആളുകളെന്ന് മാത്രം; ആരുടെയും പേര് വേണ്ട",
     initialQuestion: "ഇപ്പോൾ എന്താണ് അറിയേണ്ടത്?",
@@ -55,7 +60,7 @@
     brainstorm: "പണം മുടക്കും മുമ്പ് ഏതുതരം ആളുകൾ വാങ്ങുമെന്ന് കരുതുന്നുവോ, അവർ ഇപ്പോൾ എന്താണ് ഉപയോഗിക്കുന്നതെന്ന് ചോദിക്കൂ.",
     noInfo: "ഈ തവണ നിങ്ങൾ എഴുതിയത് ഇവിടെ കാണിക്കുന്നില്ല.",
     quotePractice: "വിലവിവരങ്ങൾ താരതമ്യം ചെയ്യുന്ന പരിശീലനം തുറക്കൂ",
-    quoteNewTab: "പുതിയ ടാബിൽ തുറക്കും. ഇവിടെ എഴുതിയതൊന്നും അവിടേക്ക് പോകില്ല.",
+    quoteNewTab: "പരിശീലനം പുതിയ ടാബിൽ തുറക്കും. ഇവിടെ എഴുതിയതൊന്നും അവിടേക്ക് അയയ്ക്കില്ല.",
     useAsNewQuestion: "ഇത് പുതിയ ചോദ്യമായി ചോദിക്കൂ",
     needsFacts: "ഈ പരിശീലനത്തിന് പുറത്ത് ഇനിയും പരിശോധിക്കേണ്ടത്:",
     evidence_dated_matching_local_quotes: "അതേ സാധനം, അതേ അളവിന്റെ യൂണിറ്റ്, അതേ പ്രദേശം എന്നിവയ്ക്കുള്ള തീയതി രേഖപ്പെടുത്തിയ വിലവിവരം",
@@ -66,7 +71,7 @@
     ask_business_idea_or_question: "ഏത് ആശയത്തിൽനിന്നോ ചോദ്യത്തിൽനിന്നോ തുടങ്ങണം?",
     ask_business_idea: "ഇത് ഏത് ബിസിനസിനെക്കുറിച്ചാണ്?",
     ask_likely_buyer: "ആദ്യം ആരാണ് വാങ്ങാൻ സാധ്യതയെന്ന് നിങ്ങൾ കരുതുന്നു?",
-    ask_operating_locality: "ഏത് ഊരിനെക്കുറിച്ചോ ചന്തയെക്കുറിച്ചോ ആണ് ചോദിക്കുന്നത്?",
+    ask_operating_locality: "ഈ ചോദ്യത്തിന് ബന്ധപ്പെട്ട ഊരോ ചന്തയോ ഏതാണ്?",
     ask_choose_first_question: "ഏത് ചോദ്യം ആദ്യം എടുക്കാം?",
     ask_desired_decision: "ഇപ്പോൾ എന്താണ് തീരുമാനിക്കാനുള്ളത്?",
     ask_business_connection: "ഈ ചോദ്യത്തിന് നിങ്ങളുടെ ബിസിനസുമായി എന്ത് ബന്ധമാണ്?",
@@ -103,7 +108,7 @@
     locale: "ml",
     localeName: "മലയാളം",
     surface: "open-business-intake",
-    sourceRevision: "c717468a817cc30026ba9c9a83124bbeaf43ac92",
+    sourceRevision: "e3db06e84173add4e729f2d411f8b1966588c01a",
     status: "unreviewed_copy_draft",
     copy, examples, staticCopy, lookup,
   });

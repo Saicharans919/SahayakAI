@@ -7,7 +7,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const revision = "c717468a817cc30026ba9c9a83124bbeaf43ac92";
+const revision = "e3db06e84173add4e729f2d411f8b1966588c01a";
 const repo = path.resolve(__dirname, "..", "..", "..");
 const pinned = (file) => execFileSync("git", [
   "show", `${revision}:frontend/open-business-intake/${file}`,
@@ -35,13 +35,13 @@ function verifyString(text, label) {
   assert.doesNotMatch(text, /[A-Za-z]/u, label);
 }
 
-test("all 67 pinned source keys have deliberate Malayalam text including all route states", () => {
+test("all 72 integrated intake keys have deliberate Malayalam text including all route states", () => {
   assert.equal(ml.sourceRevision, revision);
   assert.equal(ml.locale, "ml");
   assert.equal(ml.localeName, "മലയാളം");
   assert.equal(ml.surface, "open-business-intake");
   assert.equal(ml.status, "unreviewed_copy_draft");
-  assert.equal(Object.keys(originalCopy).length, 67);
+  assert.equal(Object.keys(originalCopy).length, 72);
   assert.deepEqual(Object.keys(ml.copy).sort(), Object.keys(originalCopy).sort());
   for (const [key, previous] of Object.entries(originalCopy)) {
     const text = ml.copy[key];
@@ -57,7 +57,7 @@ test("all DOM labels, assigned placeholders, five optional chips and no-script n
   const labels = [...new Set([...html.matchAll(/data-copy="([^"]+)"/g)].map((match) => match[1]))];
   const placeholders = [...new Set([...app.matchAll(/\.placeholder\s*=\s*T\('([^']+)'\)/g)]
     .map((match) => match[1]))].sort();
-  assert.equal(labels.length, 23);
+  assert.equal(labels.length, 27);
   assert.ok(labels.every((key) => Object.hasOwn(ml.copy, key)));
   assert.deepEqual(placeholders, ["businessPlaceholder", "buyerPlaceholder", "localityPlaceholder"]);
   for (const placeholder of placeholders) verifyString(ml.copy[placeholder], placeholder);
@@ -79,12 +79,28 @@ test("uncertainty, applicability, simulation and privacy guardrails remain expli
   assert.match(ml.copy.planningNote, /ആളുകൾ വാങ്ങുമെന്നതിന് ഇത് തെളിവല്ല/u);
   assert.match(ml.copy.evidenceNote, /വില.+ഓഫീസ്.+നിയമങ്ങൾ.+അർഹത.+പരിശോധിക്കാനാവില്ല/u);
   assert.match(ml.copy.skipped, /അറിയാത്തത് ഊഹിക്കില്ല/u);
-  assert.match(ml.copy.quoteNewTab, /എഴുതിയതൊന്നും അവിടേക്ക് പോകില്ല/u);
+  assert.match(ml.copy.quoteNewTab, /എഴുതിയതൊന്നും അവിടേക്ക് അയയ്ക്കില്ല/u);
   assert.match(ml.copy.evidence_dated_matching_local_quotes, /സാധനം.+യൂണിറ്റ്.+പ്രദേശം.+തീയതി/u);
   assert.match(ml.copy.step_list_setup_and_recurring_inputs_without_prices, /അറിയാത്ത വിലകൾ ഒഴിച്ചിടൂ/u);
   assert.match(ml.copy.step_write_one_order_from_request_to_delivery, /സാങ്കൽപ്പിക ഓർഡർ/u);
   assert.match(ml.copy.optionalDetails, /നിർബന്ധമില്ല/u);
   assert.match(ml.copy.scopeNote, /സുരക്ഷിതമായ മറ്റൊരു.+ചോദ്യം/u);
+});
+
+test("intake now distinguishes two optional locality roles and both isolated tab handoffs", () => {
+  const labels = [...html.matchAll(/data-copy="([^"]+)"/g)].map((match) => match[1]);
+  const added = ["customerPractice", "operatingLocality", "operationsHint", "operationsOpen", "sellingLocality"];
+  for (const key of added) verifyString(ml.copy[key], key);
+  assert.ok(added.filter((key) => key !== "customerPractice").every((key) => labels.includes(key)));
+  assert.match(ml.copy.locality, /ഈ ചോദ്യം/u);
+  assert.match(ml.copy.sellingLocality, /വിൽക്കുന്ന അല്ലെങ്കിൽ കൈമാറുന്ന.+അറിയാമെങ്കിൽ/u);
+  assert.match(ml.copy.operatingLocality, /നിങ്ങൾ ജോലി ചെയ്യുന്ന.+അറിയാമെങ്കിൽ/u);
+  assert.equal(new Set([ml.copy.locality, ml.copy.sellingLocality, ml.copy.operatingLocality]).size, 3);
+  assert.match(ml.copy.operationsHint, /പരിശീലനം മാത്രമാണ്.+ഓർഡർ നൽകിയിട്ടില്ല.+കൈമാറിയിട്ടില്ല.+പണം അടച്ചിട്ടില്ല/u);
+  assert.match(ml.copy.quoteNewTab, /പുതിയ ടാബിൽ തുറക്കും.+അയയ്ക്കില്ല/u);
+  assert.match(app, /companion\('quote-handoff','quote-practice'/);
+  assert.match(app, /companion\('customer-handoff','first-customer-practice'/);
+  assert.match(app, /hint\.textContent=T\('quoteNewTab'\)/);
 });
 
 test("unrecognized keys never echo or invoke a cross-locale fallback", () => {
