@@ -2,9 +2,11 @@
 
 **Source pin:** `709e9b82f0bf94d13a692e7cbc2e90b7611f7347`. This is not the earlier offline ZIP inventory, the app-wide language menu, or a release-readiness assessment. The existing Telugu, Hindi and English internal Canvas is still opt-in/default-off and the other nine locales are not enabled on this route. All twelve have the same release standard.
 
-**Current scoped copy coverage (241 each, at `afeb8b0`):** The 196-key table below is the immutable baseline. The first checked review overlay (`current-delta-south` and `current-delta-east`) adds 16. The novice overlay (`novice-delta-south` and `novice-delta-east`) adds 29 and replaces two existing bindings: the direct written-quote cue and the primary Trial Review label. Telugu, Hindi and English have internal runtime bindings. The other nine remain disabled; none of their review files is imported by the app. The separately gated, sample-only Telugu transcript panel is outside the shared scope.
+**Prior scoped copy coverage (241 each, at `afeb8b0`):** The 196-key table below is the immutable baseline. The first checked review overlay (`current-delta-south` and `current-delta-east`) adds 16. The novice overlay (`novice-delta-south` and `novice-delta-east`) adds 29 and replaces two existing bindings: the direct written-quote cue and the primary Trial Review label. Telugu, Hindi and English have internal runtime bindings. The other nine remain disabled; none of their review files is imported by the app. The separately gated, sample-only Telugu transcript panel is outside the shared scope.
 
 **Later wording:** The internal build changes `planReview.pickBuyer` and `planReview.pickSignal` at `21da493` without adding a binding. The checked `recap-next-step-delta` pair covers these two replacements in all nine inactive drafts; it is not imported by the app.
+
+**Writer and solo rehearsal overlay (249 shared bindings at `b358dce`):** `writer-delta-east` and `writer-delta-south` add eight blank-editor wording-help bindings and replace `firstCustomer.noSpend` with the solo rehearsal wording from `82c26e9`. Review-only drafts, not available in the runtime.
 
 | Locale | Copy status | Home (1) | Intake/cost (57) | Customer (18) | Written quote (44) | Plan review (24) | Question (23) | Operating (29) | Present | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
