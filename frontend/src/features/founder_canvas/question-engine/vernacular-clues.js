@@ -69,12 +69,42 @@ export function createVernacularClues() {
   const teTransferObject = /^(?:(?:అది|దాన్ని|దానిని|ఆర్డర్‌?ని|ఆర్డరును|వస్తువును|నమూనాను)(?: |$))?(?:కస్టమర్‌?(?:కి|కు)|కొనేవారికి|వాళ్లకి|వారికి)?$/u;
   const teDirectEnd = /^(?:(?:ఏం|ఏమి|ఎలా) (?:చేయాలి|చెయ్యాలి|చేయడం మంచిది)|ఏ(?:యే)? దశలు (?:ఉంటాయి|ఉండాలి|పాటించాలి|వేయాలి|తీసుకోవాలి))$/u;
 
-  function isDirectFirstOrderQuestion(question) {
-    if (typeof question !== "string" || question.length > 600 || invalidControls.test(question)) return false;
+  function directQuestionText(question) {
+    if (typeof question !== "string" || question.length > 600 || invalidControls.test(question)) return null;
     const direct = singleQuestion.exec(question.trim().normalize("NFC"));
-    if (!direct) return false;
+    if (!direct) return null;
     const text = direct[1].trim().replace(/\s+/gu, " ");
-    if (ignoredLead.test(text) || quotes.test(text)) return false;
+    return ignoredLead.test(text) || quotes.test(text) ? null : text;
+  }
+
+  function provesTeluguOrder(text) {
+    const te = workflow[2].exec(text);
+    const teEnd = text.lastIndexOf(" వరకు ");
+    return !!te && teEnd >= 0 && teSingleOrder.test(text.slice(0, te.index).trim()) &&
+      teTransferObject.test(te.groups.object.trim()) && teDirectEnd.test(text.slice(teEnd + " వరకు ".length));
+  }
+
+  const teEndpointAlias = / (?:వరకూ|దాకా)(?= )/gu;
+  function provesTeluguEndpointAlias(text) {
+    const [alias, extra] = [...text.matchAll(teEndpointAlias)];
+    if (!alias || extra) return false;
+    // Normalize a proof-only copy. Never broaden the legacy substring clue or rewrite founder text.
+    return provesTeluguOrder(text.slice(0, alias.index) + " వరకు" + text.slice(alias.index + alias[0].length));
+  }
+
+  function hasTeluguEndpointAliasQuestion(question) {
+    // A plain sequence of separately asked questions can contribute a real co-intent.
+    // Don't reconstruct an affirmative question from an embedded quote, a fragment, or lost punctuation.
+    const trimmed = question.trim();
+    if (quotes.test(trimmed) || /(?<!\p{L})['’]|['’](?!\p{L})/u.test(trimmed)) return false;
+    const parts = trimmed.match(/[^?？]+[?？]/gu);
+    return !!parts && parts.join("") === trimmed &&
+      parts.some(part => provesTeluguEndpointAlias(directQuestionText(part) ?? ""));
+  }
+
+  function isDirectFirstOrderQuestion(question) {
+    const text = directQuestionText(question);
+    if (!text) return false;
 
     // Constrain the previously open-ended slots to an order object or a
     // plain recipient. Don't try to list every way to negate a request.
@@ -87,10 +117,7 @@ export function createVernacularClues() {
         hiHandover.test(hi.groups.handover) && hiTransferObject.test(hi.groups.object.trim()) &&
         hiDirectEnd.test(text.slice(hiEnd + " तक ".length))) return true;
 
-    const te = workflow[2].exec(text);
-    const teEnd = text.lastIndexOf(" వరకు ");
-    return !!te && teEnd >= 0 && teSingleOrder.test(text.slice(0, te.index).trim()) &&
-      teTransferObject.test(te.groups.object.trim()) && teDirectEnd.test(text.slice(teEnd + " వరకు ".length));
+    return provesTeluguOrder(text) || provesTeluguEndpointAlias(text);
   }
   // END active direct first-order question proof
   const setup = [
@@ -138,7 +165,8 @@ export function createVernacularClues() {
     const ordinary = clauses.filter((part) => !quotes.test(part.raw) && !ignoredLead.test(part.text));
     const firstCustomer = ordinary.some((part) => hasCustomer(part.text));
     const rateEvidence = ordinary.some((part) => rate(part.text));
-    const operatingPlan = ordinary.some((part) => workflow.some((pattern) => pattern.test(part.text)));
+    const operatingPlan = ordinary.some((part) => workflow.some((pattern) => pattern.test(part.text)))
+      || hasTeluguEndpointAliasQuestion(question);
     const setupPlan = ordinary.some((part) => !setupPaperwork.test(part.text)
       && setup.some((pattern) => pattern.test(part.text)));
     const locationEvidence = ordinary.some((part) => office.some((pattern) => pattern.test(part.text)));

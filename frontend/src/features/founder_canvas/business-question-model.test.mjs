@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { guideFounderQuestion } from "./business-question-model.ts";
-import { createOpenBusinessIntake, founderQuestionIntake } from "./question-engine/intake.js";
+import { createOpenBusinessIntake, founderQuestionIntake, isDirectFirstOrderQuestion } from "./question-engine/intake.js";
 import { createVernacularClues } from "./question-engine/vernacular-clues.js";
 
 const world = {};
@@ -39,6 +39,8 @@ test("preserves the exact historical factory bodies outside the reviewed Telugu 
           String.raw`\s+से\s+[^.!?;,]{0,35}?(?:देने|सौंपने|पहुँचाने|पहुंचाने|काम\s+पूरा\s+करने)`],
         [String.raw`(?:నుంచి|నుండి)\s+(?<object>[^.!?;,]{0,35}?)(?:ఇచ్చే|అందించే|అప్పగించే)`,
           String.raw`(?:నుంచి|నుండి)\s+[^.!?;,]{0,35}?(?:ఇచ్చే|అందించే|అప్పగించే)`],
+        ["    const operatingPlan = ordinary.some((part) => workflow.some((pattern) => pattern.test(part.text)))\n      || hasTeluguEndpointAliasQuestion(question);",
+          "    const operatingPlan = ordinary.some((part) => workflow.some((pattern) => pattern.test(part.text)));"],
         ["return Object.freeze({ inspect, isDirectFirstOrderQuestion });", "return Object.freeze({ inspect });"],
       ]) {
         assert.equal(promoted.split(newText).length, 2, "Each deliberate call or capture delta must occur exactly once");
@@ -223,4 +225,66 @@ test("direct wording cannot bypass the exact operating tuple, privacy, permits, 
   ]) assert.equal(guide(question + " " + tail).reason, "mixed", tail);
   assert.equal(guide("I don’t want a loan. " + question).reason, "mixed",
     "The existing opt-out is not broadened to a new practice route");
+});
+
+test("the three Telugu endpoint spellings preserve the single-order handover gate and its abstentions", () => {
+  const suffixes = ["వరకు", "వరకూ", "దాకా"];
+  for (const connector of suffixes) {
+    const question = `మొదటి ఆర్డర్ వచ్చిన దగ్గర నుంచి అది కస్టమర్‌కి అందించే ${connector} ఏం చేయాలి?`;
+    assert.equal(isDirectFirstOrderQuestion(question), true, question);
+    const tuple = founderQuestionIntake({ question, idea, buyer });
+    assert.equal(tuple.status, "ready");
+    assert.equal(tuple.intent, "operating_plan");
+    assert.deepEqual(tuple.matchedIntents, ["operating_plan"]);
+    assert.equal(tuple.nextStep, "write_one_order_from_request_to_delivery");
+    assert.deepEqual(guide(question, { buyer: "" }),
+      { kind: "practice", question, next: "operatingPlan", buyerMissing: false });
+    assert.deepEqual(guide(question, { idea: "", buyer: "" }), { kind: "addIdea", question });
+    assert.equal(guide(question, {}, () => ({ ...tuple, nextStep: "another_step" })).kind, "cannotAnswerOffline");
+    assert.equal(guide(question, {}, () => ({ ...tuple, matchedIntents: ["operating_plan", "first_customer"] })).kind, "cannotAnswerOffline");
+
+    for (const unrelated of [
+      "“" + question + "”",
+      "ఒకవేళ " + question,
+      question.replace("ఆర్డర్ వచ్చిన", "ఆర్డర్ రద్దయిన"),
+      question.replace("అది కస్టమర్‌కి", "ఇవ్వకూడదని చెప్పి"),
+      question.replace("మొదటి ", ""),
+      question.replace("ఏం చేయాలి?", "ఏం చేయాలి రద్దయితే?"),
+      question.replace("?", ""),
+      question.replace(connector, connector + "నా"),
+    ]) {
+      assert.equal(isDirectFirstOrderQuestion(unrelated), false, unrelated);
+      const output = guide(unrelated);
+      assert.equal(output.kind, "cannotAnswerOffline", unrelated);
+      assert.equal(guide(unrelated, { idea: "" }).kind, "cannotAnswerOffline", unrelated);
+    }
+    // A malformed alias phrase must not hide otherwise valid cost or price guidance.
+    if (connector !== "వరకు") {
+      const roleLess = question.replace("మొదటి ", "");
+      const refused = question.replace("అది కస్టమర్‌కి", "ఇవ్వకూడదని చెప్పి");
+      const cost = "మొదలు పెట్టడానికి ఎంత ఖర్చు పడుతుంది?";
+      const price = "మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?";
+      for (const fragment of [roleLess, refused, "“" + question + "”", "ఒకవేళ " + question]) {
+        for (const separator of fragment.startsWith("“") ? ["; "] : [" ", "; "]) {
+          const joinedCost = fragment + separator + cost;
+          const joinedPrice = fragment + separator + price;
+          assert.deepEqual(founderQuestionIntake({ question: joinedCost, idea, buyer }).matchedIntents, ["cost_plan"]);
+          assert.deepEqual(guide(joinedCost), { kind: "practice", next: "assumptionEstimate", question: joinedCost, buyerMissing: false });
+          assert.deepEqual(founderQuestionIntake({ question: joinedPrice, idea, buyer }).matchedIntents, ["rate_evidence"]);
+          assert.deepEqual(guide(joinedPrice), { kind: "localPriceUnavailable", next: "writtenQuoteTerms", question: joinedPrice });
+        }
+      }
+    }
+    assert.deepEqual(guide(question + " demo@example.invalid"), { kind: "blocked", issue: "private" });
+    for (const distinct of [
+      "Which business permits do I need?",
+      "Can I get a loan?",
+      "మొదలు పెట్టడానికి ఎంత ఖర్చు పడుతుంది?",
+      "మా సంతలో మొక్కజొన్న కంకికి ఇప్పుడు ఎంత ఇస్తున్నారు?",
+    ]) {
+      const compound = question + " " + distinct;
+      assert.equal(isDirectFirstOrderQuestion(compound), false, compound);
+      assert.equal(guide(compound).reason, "mixed", compound);
+    }
+  }
 });
