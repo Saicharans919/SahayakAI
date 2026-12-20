@@ -102,7 +102,7 @@ async function withPage(origin, scenario, fn) {
     assert.deepEqual(outbound, [], "Unexpected non-static traffic");
     assert.equal(audit.includes("microphone"), false);
     assert.equal(audit.some(entry => entry[0] === "idb"), false);
-    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab|Moon Carton|Extra ribbon|Fictional liner|Paper Market|Fictional hinge question/.test(JSON.stringify(entry))), false);
+    assert.equal(audit.some(entry => /Moon Basket|reversible joint|Cardboard Square|Practice Bell Lane|River Circle readers|sliding tab|Moon Carton|Extra ribbon|Fictional liner|Paper Market|Fictional hinge question|spare paper latch|Card Market/.test(JSON.stringify(entry))), false);
     assert.ok(audit.filter(entry => entry[0] === "storage").every(entry => ["sahayak_lang", "sahayak_session_locked"].includes(entry[1])),
       "Only known shell language / lock keys may appear");
   } finally { await context.close(); }
@@ -313,6 +313,89 @@ async function practiceWrittenQuote(page, scenario) {
 }
 
 const plan = (page, name) => get(page, "plan-review-" + name);
+async function practiceOperatingPlan(page, scenario) {
+  const op = name => get(page, "operating-" + name);
+  await expect(op("view")).toHaveCount(0);
+  await keyboard(get(page, "next-operating"));
+  await expectPreservedLines(op("trial"), trial);
+  await expect(op("result")).toHaveCount(0);
+  await keyboard(op("review"));
+  await expect(op("issue")).toHaveAttribute("data-reason", "missing_step");
+  await expect(op("prepare")).toBeFocused();
+  if (scenario.locale === "te") {
+    await op("prepare").fill("test@\nexample.invalid");
+    await expect(op("issue")).toHaveAttribute("data-reason", "private");
+    await expect(op("prepare")).toHaveValue("");
+  }
+  const prepared = "Set out a spare paper latch";
+  await op("prepare").fill(prepared);
+  await op("do").fill("Try the clasp without buying anything");
+  await op("handover").fill("Show the loose sample without sending it");
+  await keyboard(op("details"));
+  await expect(op("workArea")).toHaveValue("");
+  await expect(op("handoverArea")).toHaveValue("");
+  if (scenario.locale === "te") {
+    await op("workArea").fill("12 Example Road");
+    await expect(op("issue")).toHaveAttribute("data-reason", "private");
+    await expect(op("workArea")).toHaveValue("");
+  }
+  await op("workArea").fill("Paper District");
+  await op("handoverArea").fill("Card Market");
+  await op("response").fill("Leave the sample aside");
+  await keyboard(op("review"));
+  await expect(op("issue")).toHaveAttribute("data-reason", "interruption_needed");
+  await expect(op("interruption")).toBeFocused();
+  await op("interruption").fill("The latch does not fit");
+  await keyboard(op("review"));
+  await expect(op("result")).toHaveAttribute("data-status", "self_reviewed");
+  await expect(op("result").locator("h2")).toBeFocused();
+  await expect(op("result-workArea")).toHaveText("Paper District");
+  await expect(op("result-handoverArea")).toHaveText("Card Market");
+  await expect(op("result-response")).toHaveText("Leave the sample aside");
+  await expect(op("result").locator("a")).toHaveCount(0);
+  await expect(op("result").locator("[data-paise]")).toHaveCount(0);
+
+  await keyboard(op("edit"));
+  await expect(op("prepare")).toBeFocused();
+  await op("prepare").fill("Try another made-up latch");
+  await op("prepare").fill(prepared);
+  await expect(op("result")).toHaveCount(0);
+  await keyboard(op("review"));
+  await expect(op("result")).toBeVisible();
+  await keyboard(op("back"));
+  await keyboard(get(page, "next-review"));
+  await expect(plan(page, "operating-status")).toHaveAttribute("data-status", "self_reviewed");
+  await expect(plan(page, "view")).not.toContainText("Paper District");
+  await keyboard(plan(page, "operating"));
+  await expect(op("result-handover")).toHaveText("Show the loose sample without sending it");
+
+  if (scenario.locale === "te") {
+    await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = "2"; });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1));
+    await page.getByTestId("founder-canvas-view").evaluate(el => { el.style.zoom = ""; });
+    await keyboard(op("back"));
+    await get(page, "trial").fill("Try a different invented sample");
+    await get(page, "trial").fill(trial);
+    await keyboard(get(page, "next-operating"));
+    await expect(op("prepare")).toHaveValue("");
+    await expect(op("result")).toHaveCount(0);
+    await op("prepare").fill(prepared);
+    await keyboard(op("review"));
+    await expect(op("result")).toHaveCount(1);
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+    await expect(op("view")).toHaveCount(0);
+    await expect(get(page, "next-operating")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText(prepared);
+    await keyboard(page.getByTestId("header-privacy-toggle"));
+    await keyboard(get(page, "next-operating"));
+    await expect(op("prepare")).toHaveValue("");
+    await expect(op("result")).toHaveCount(0);
+  }
+  await keyboard(op("skip"));
+  await keyboard(get(page, "next-review"));
+  await expect(plan(page, "operating-status")).toHaveAttribute("data-status", "skipped");
+  await keyboard(plan(page, "edit-trial"));
+}
 async function reviewPlan(page, costState, signalState) {
   await expect(plan(page, "view")).toHaveCount(0);
   await keyboard(get(page, "next-review"));
@@ -459,6 +542,7 @@ async function flow(page, origin, scenario) {
   await reviewPlan(page, "skipped", "not-reviewed");
   await keyboard(plan(page, "edit-trial"));
   await practiceCustomer(page, scenario);
+  await practiceOperatingPlan(page, scenario);
   await get(page, "unit").fill("repair visits");
   await get(page, "qty").fill(scenario.quantity);
   await keyboard(get(page, "next-cost"));
@@ -601,7 +685,7 @@ async function main() {
     });
   });
   console.log(JSON.stringify({ result: "passed", main: "real React production entry", chrome: true, results, rows: matrix,
-    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true, explicitQuestionIdeaPrerequisite: true,
+    lockedDirectDenied: true, remoteFlagCannotEnable: true, optionalFirstCustomer: true, optionalAddedCosts: true, optionalWrittenQuote: true, optionalPlanReview: true, optionalBusinessQuestion: true, explicitQuestionIdeaPrerequisite: true, optionalOperatingPlan: true,
     browserServiceWorkers: "blocked; emitted cache inspected" }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

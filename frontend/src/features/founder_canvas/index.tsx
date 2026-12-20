@@ -6,6 +6,9 @@ import { founderQuestionIntake } from "./question-engine/intake.js";
 import { CustomerPractice } from "./customer";
 import { WrittenQuotePractice } from "./written-quote";
 import { FounderPlanReview } from "./plan-review";
+import { OperatingPlan } from "./operating-plan";
+import { operatingPlanCopy } from "./operating-plan-copy";
+import { clearOperatingPlan, openOperatingPlan, type OperatingDraft } from "./operating-plan-model";
 import { planReviewCopy } from "./plan-review-copy";
 import { buildPlanReview, type CostProgress } from "./plan-review-model";
 import { firstCustomerCopy } from "./customer-copy";
@@ -13,7 +16,7 @@ import { openCustomerDraft, type CustomerDraft } from "./customer-model";
 import { addedCostLimits, authoredText, estimateWithAddedCosts, exactNumber, formatPaise, maxAddedCosts,
   type AddedCost, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
 
-type Step = "start" | "idea" | "trial" | "customer" | "cost" | "review";
+type Step = "start" | "idea" | "trial" | "customer" | "cost" | "review" | "operating";
 const textLimits = { idea: 160, buyer: 80, sell: 80, work: 80, delivery: 80, trial: 160, unit: 40 };
 type TextField = keyof typeof textLimits;
 type NumberField = "qty" | "setup" | "perUnit";
@@ -36,8 +39,11 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const c = canvasCopy[locale];
   const fc = firstCustomerCopy[locale];
   const reviewCopy = planReviewCopy[locale];
+  const operatingCopy = operatingPlanCopy[locale];
   const [step, setStep] = useState<Step>("start");
   const [customerDraft, setCustomerDraft] = useState<CustomerDraft | null>(null);
+  const [operatingDraft, setOperatingDraft] = useState<OperatingDraft | null>(null);
+  const [operatingRevision, setOperatingRevision] = useState(0);
   const [question, setQuestion] = useState("");
   const [questionGuide, setQuestionGuide] = useState<QuestionGuide | null>(null);
   const [questionNext, setQuestionNext] = useState<QuestionPractice | null>(null);
@@ -58,6 +64,9 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const result = useRef<HTMLDivElement>(null);
+  const operatingScope = { idea: context.idea, trial: context.trial, revision: operatingRevision };
+  const currentOperating = operatingDraft && openOperatingPlan(operatingScope, operatingDraft) === operatingDraft
+    ? operatingDraft : null;
   const review = step === "review" ? buildPlanReview(context, customerDraft, costProgress, hideAmounts) : null;
   const questionNeedsIdea = !hideAmounts && !context.idea.trim() &&
     (questionGuide?.kind === "addIdea" || questionPracticeFor(questionGuide) !== null);
@@ -74,6 +83,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setAgeChoice(false);
     setContext(baseContext);
     setCustomerDraft(null);
+    setOperatingDraft(null);
+    setOperatingRevision(revision => revision + 1);
     setQuestion("");
     setQuestionGuide(null);
     setQuestionNext(null);
@@ -108,9 +119,12 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale]);
   useEffect(() => {
-    if (hideAmounts && step === "cost") {
-      clearCosts();
-      go("trial");
+    if (hideAmounts) {
+      setOperatingDraft(null);
+      if (step === "cost") {
+        clearCosts();
+        go("trial");
+      } else if (step === "operating") go("trial");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hideAmounts, step]);
@@ -137,6 +151,10 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     }
     if (value !== context[field]) {
       setCostProgress("notStarted");
+      if (field === "idea" || field === "trial") {
+        setOperatingRevision(revision => revision + 1);
+        setOperatingDraft(null);
+      }
       if (field === "idea" || roleFields.some(role => role === field)) {
         setQuestionGuide(null);
         setQuestionNext(null);
@@ -226,6 +244,14 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     if (!checkText(["trial"])) return;
     if (!buildPlanReview(context, customerDraft, costProgress, hideAmounts)) return;
     go("review");
+  }
+  function openOperating() {
+    if (hideAmounts) return;
+    if (!checkText(["trial"])) { setStep("trial"); return; }
+    const draft = openOperatingPlan(operatingScope, operatingDraft);
+    if (!draft) { setOperatingDraft(null); go("idea"); return; }
+    setOperatingDraft(draft.status === "skipped" ? clearOperatingPlan(draft) : draft);
+    go("operating");
   }
   function openCustomer() {
     if (!checkText(["trial"])) return;
@@ -349,7 +375,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       className="min-w-0 space-y-4 break-words rounded-2xl border border-borderSubtle bg-canvas px-3 py-4 text-ink sm:px-5">
       <h1 ref={heading} tabIndex={-1} id={id("title")} className="text-xl font-extrabold outline-offset-4">
         {step === "start" ? c.title : step === "idea" ? c.ideaHead : step === "trial" ? c.tryStep
-          : step === "customer" ? fc.title : step === "review" ? reviewCopy.title : c.estimateHead}
+          : step === "customer" ? fc.title : step === "review" ? reviewCopy.title
+            : step === "operating" ? operatingCopy.title : c.estimateHead}
       </h1>
       <p className="text-sm text-inkMuted">{c.note}</p>
       {step === "start" && <form className="space-y-3" onSubmit={event => { event.preventDefault(); if (ageChoice) go("idea"); }}>
@@ -381,14 +408,20 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
           <button type="button" data-testid={id("next-customer")} onClick={openCustomer} className={action}>{fc.entry}</button>
           {!hideAmounts && <button type="submit" data-testid={id("next-cost")} className={primary}>{c.estimate}</button>}
           {hideAmounts && <p role="status">{c.masked}</p>}
+          {!hideAmounts && <button type="button" data-testid={id("next-operating")} onClick={openOperating}
+            className={action}>{operatingCopy.entry}</button>}
           <button type="button" data-testid={id("next-review")} onClick={openReview} className={action}>{reviewCopy.entry}</button>
           <button type="button" onClick={() => go("idea")} data-testid={id("edit-idea")} className={action}>{c.ideaBack}</button>
         </div>
       </form>}
       {step === "customer" && customerDraft && <CustomerPractice draft={customerDraft} locale={locale}
         onChange={setCustomerDraft} onBack={() => go("trial")} />}
-      {review && <FounderPlanReview view={review} locale={locale}
+      {step === "operating" && !hideAmounts && currentOperating &&
+        <OperatingPlan draft={currentOperating} scope={operatingScope} locale={locale}
+          onChange={setOperatingDraft} onBack={() => go("trial")} />}
+      {review && <FounderPlanReview view={review} locale={locale} operatingStatus={currentOperating?.status ?? "notStarted"}
         onIdea={() => go("idea")} onTrial={() => go("trial")} onCustomer={openCustomer}
+        onOperating={hideAmounts ? undefined : openOperating}
         onEstimate={hideAmounts ? undefined : openEstimate} onSkip={() => setCostProgress("skipped")} />}
       {step === "cost" && !hideAmounts && <form onSubmit={showEstimate} noValidate className="space-y-3">
         <p className="text-sm text-inkMuted">{c.assumption}</p>
