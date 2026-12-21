@@ -7,6 +7,7 @@ import { reviewSmallerAlternative, sameAlternativeRevision, type AlternativeDraf
   type AlternativeResult, type AlternativeStamp } from "./smaller-batch-alternative.ts";
 
 import { retainBuyerBasisDraft, reviewBuyerBasis, type BuyerBasis, type BuyerBasisReview, type BuyerCaseScope } from "./buyer-basis.ts";
+import { makePrivateTrialReview, type PrivateTrialReview, type TrialBuyerBasis } from "./private-trial-rationale.ts";
 
 export const receiptVersion = "local-founder-receipt-v6" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
@@ -523,6 +524,22 @@ function advanceBuyer(state: State, action: BuyerAction): State {
   }
   const checked = reviewBuyerBasis(scope, { scope, basis: state.buyerBasis });
   return checked.state === "reviewed" ? { ...state, buyerCheck: checked } : state;
+}
+
+/** Use only a current, accepted local plan and matching reviewed buyer basis. */
+export function currentPrivateTrialReview(state: JourneyState): PrivateTrialReview | null {
+  const plan = reviewed(state);
+  if (!plan || state.audience !== "adultPractice" || state.amountsHidden) return null;
+  const check = state.buyerCheck;
+  const scope = check?.scope;
+  const currentBasis = scope?.caseRevision === state.revision && scope.intent === plan.packet.intent &&
+    scope.activityRevision === state.buyerDependencies.activityRevision && scope.sellRevision === state.buyerDependencies.sellRevision &&
+    scope.offerRevision === state.buyerDependencies.offerRevision ? check?.basis : null;
+  if (!currentBasis && plan.resource === null) return null;
+  const buyer: TrialBuyerBasis = !currentBasis ? "notReviewed" : currentBasis.state === "founderHypothesis" ? "hypothesis"
+    : currentBasis.state === "unknown" ? "unknown" : currentBasis.signal === "existingWorkaround" ? "observedWorkaround" : "observedOther";
+  return makePrivateTrialReview({ caseRevision: state.revision, displayRevision: state.displayRevision },
+    { tool: plan.resource ?? "notReported", buyer });
 }
 
 function hideAmounts(state: State): State {

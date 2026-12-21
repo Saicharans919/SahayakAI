@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
-  handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
+  currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
@@ -14,6 +14,8 @@ import { handoverRecoveryCopy } from "./handover-recovery-copy";
 import { resourceReadinessCopy } from "./resource-readiness-copy";
 import { hideAmountsCopy } from "./hide-amounts-copy";
 import { sellingChannelCopy } from "./selling-channel-copy";
+import { deterministicTrialRationale } from "./private-trial-rationale";
+import { privateTrialCopy } from "./private-trial-rationale-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -204,6 +206,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     adult: c.title, mode: c.modeTitle, offer: c.offer, review: c.review, practice: c.handover, receipt: c.receipt,
   }[state.stage];
   const showOptions = hypotheses(state);
+  const trialReview = currentPrivateTrialReview(state);
+  const rationale = trialReview ? deterministicTrialRationale(trialReview) : null;
+  const why = privateTrialCopy[locale];
   const isOfflineOnly = state.audience === "offlineOnly";
 
   return <main lang={locale} data-testid={name("route")}
@@ -302,6 +307,13 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {planSummary()}
       {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&
         <BuyerBasisCheck locale={locale} reviewed={state.buyerCheck} />}
+      {trialReview && rationale && <details className="space-y-2 rounded-xl border border-borderSubtle p-3"
+        key={trialReview.scope.caseRevision + ":" + trialReview.scope.displayRevision} data-testid={name("private-trial-rationale")}>
+        <summary className="flex min-h-[48px] cursor-pointer items-center font-semibold">{why.open}</summary>
+        <p data-testid={name("private-trial-reason")}>{why.reasons[rationale.reason]}</p>
+        <p data-testid={name("private-trial-next")}>{why.steps[rationale.next]}</p>
+        <p className="text-sm text-inkMuted">{why.boundary}</p>
+      </details>}
       <p className="text-sm">{c.noVerifiedFacts}</p>
       {resourceNeedsCheck(state.plan.resource) && <p className="rounded-xl bg-surfaceSubtle p-3"
         data-testid={name("resource-next")} role="status">
