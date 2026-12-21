@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewNoNamedSkillObservation, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
-  currentDecisionBasis, currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
+  currentDecisionBasis, currentPrivateTrialReview, currentTrialCostBasis, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type JourneyState, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
   type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
@@ -22,6 +22,7 @@ import { skillObservationCopy } from "./skill-observation-copy";
 import { openingLineCopy } from "./opening-line-copy";
 import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
 import { languageSwitchCopy } from "./language-switch-copy";
+import { ReviewedPurchaseLine } from "./reviewed-purchase-line";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -222,6 +223,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     const plan = state.plan;
     if (!plan) return null;
     const { packet } = plan;
+    const trialCost = currentTrialCostBasis(state);
     const channel = packet.sellingChannel?.state === "founderStated" ? packet.sellingChannel.channel : packet.sellingChannel?.state;
     return <div className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("accepted")}
       data-case-version={packet.version} data-case-revision={packet.caseRevision} data-intent={packet.intent} data-evidence={packet.evidence}>
@@ -260,6 +262,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <p><strong>{sc.businessCash}:</strong> {formatPaise(plan.cash.businessCash, locale)}</p>
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
+      {trialCost && <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
+        locale={locale} basis={trialCost} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
+        onNoSpend={canSwitchToNoSpend(plan) ? () => send(current({ type: "switchToNoSpend" })) : undefined} />}
       <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
         ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</>
         : plan.binding === "unknown" && resourceNeedsCheck(plan.resource) ? resources.figuresUnknown : sc.binding[plan.binding]}</p>

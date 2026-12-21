@@ -1,4 +1,5 @@
 import { exactNumber, type NumberDraft } from "../../i18n/localNumbers.ts";
+import type { TrialCostBasis } from "./reviewed-cost-line.ts";
 import { buildFounderCase, checkCaseDay, isPlaceRole, isSellingChannel, safeCaseText, type CasePlace, type CaseTextField, type CostTerms,
   type FounderCasePacket, type Intent, type PlaceRole, type ScenarioMode, type SellingChannel } from "./case-packet.ts";
 import { reviewHandoverCashTiming, type CashTimingDraft, type CashTimingResult, type CashTimingRevision } from "./handover-cash-timing.ts";
@@ -297,6 +298,21 @@ function buildReceipt(state: State): Receipt | Issue {
 
 function reviewed(state: State): Plan | null {
   return state.stage === "review" && state.plan?.packet.caseRevision === state.revision ? state.plan : null;
+}
+
+export function currentTrialCostBasis(state: State): TrialCostBasis | null {
+  const plan = reviewed(state);
+  if (!plan || state.amountsHidden) return null;
+  const { packet, cash } = plan;
+  const reported = packet.terms.state === "founderAssumption" ? parse("businessCash", state.numbers.businessCash) : null;
+  return {
+    caseRevision: packet.caseRevision, displayRevision: state.displayRevision, intent: packet.intent,
+    asOf: packet.asOf.state === "founderStated" ? packet.asOf.localDay : null,
+    plannedQuantity: packet.requested.state === "founderStated" ? packet.requested.count : null,
+    capacity: plan.capacity, resourceHold: resourceNeedsCheck(plan.resource),
+    cash: { reportedPaise: typeof reported === "number" ? reported : null,
+      assumedTotalPaise: cash.state === "assumption" ? cash.paise : null, noSpend: cash.state === "noSpend" },
+  };
 }
 
 function closedSellerCheck(state: State): State["sellerCheck"] {
