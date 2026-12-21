@@ -3,8 +3,8 @@ import type { CanvasLocale } from "../founder_canvas/model";
 import { formatPaise } from "../../i18n/localNumbers";
 import { currentProcurementQuoteReader } from "./procurement-quote-port";
 import { cycleEstimateCopy } from "./first-cycle-copy";
-import { allowedCycleCharges, cycleFields, emptyCycle, manualChoices, manualRow, quoteRowIsCurrent, replaceNamedCycleCost, reviewFirstCycle, safeCycleAmount,
-  type AcceptedPurchase, type CycleChargeRole, type CycleChoice, type CycleDraft, type CycleField, type CycleRow, type FirstCycleReview } from "./first-cycle-estimate";
+import { allowedCycleCharges, cycleFields, emptyCycle, manualChoices, manualRow, quoteRowIsCurrent, replaceNamedCycleCost, reviewFirstCycleDecision, safeCycleAmount,
+  type AcceptedPurchase, type CycleChargeRole, type CycleChoice, type CycleDraft, type CycleField, type CycleRow, type FirstCycleAuthority, type FirstCycleReview } from "./first-cycle-estimate";
 import { checkPurchaseText, type PurchaseDraft, type TrialCostBasis } from "./reviewed-cost-line";
 
 const id = (part: string) => "local-founder-cycle-" + part;
@@ -18,9 +18,10 @@ type Form = Readonly<{
 const initial = (purchase: PurchaseDraft, open = false): Form =>
   ({ open, purchase, draft: emptyCycle(), result: null, changedQuote: false, rejectedLimits: { cap: false, availableCash: false } });
 
-export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurrent, retireQuote }: {
+export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurrent, retireQuote, estimateRevision, reviewCurrent, onCycleReview }: {
   locale: CanvasLocale; basis: TrialCostBasis; purchase: PurchaseDraft; accepted: AcceptedPurchase | null;
-  isCurrent: () => boolean; retireQuote: () => void;
+  isCurrent: () => boolean; retireQuote: () => void; estimateRevision: number; reviewCurrent: boolean;
+  onCycleReview: (authority: FirstCycleAuthority | null) => void;
 }) {
   const [form, setForm] = useState(() => initial(purchase));
   const lease = useRef<Form | null>(null);
@@ -28,7 +29,7 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
   const retiredPurchase = form.purchase !== purchase;
   const retiredQuote = !quoteRowIsCurrent(named, accepted);
   const retireNamed = retiredQuote || retiredPurchase && (named.kind === "quote" || named.kind === "wholeCycle");
-  const result = retiredPurchase || retiredQuote ? null : form.result;
+  const result = retiredPurchase || retiredQuote || form.result?.status === "complete" && !reviewCurrent ? null : form.result;
   useLayoutEffect(() => {
     if (retiredPurchase || retiredQuote) {
       const next: Form = { ...form, purchase, result: null, changedQuote: retiredQuote,
@@ -41,11 +42,12 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
   }, [form, purchase, retiredPurchase, retiredQuote, retireNamed]);
   const c = cycleEstimateCopy[locale];
 
-  function update(project: () => Form) {
+  function update(project: () => Form, reviewedAuthority?: () => FirstCycleAuthority | null) {
     if (lease.current !== form || !isCurrent()) return;
     const next = project();
     lease.current = next;
     setForm(next);
+    onCycleReview(reviewedAuthority ? reviewedAuthority() : null);
   }
   const writeRow = (field: CycleField, row: CycleRow): Form => ({ ...form, result: null, changedQuote: false,
     draft: { ...form.draft, complete: false, rows: { ...form.draft.rows, [field]: row } } });
@@ -55,21 +57,24 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
       draft: { ...form.draft, [which]: valid ? value : "" } };
   });
   function review() {
+    let authority: FirstCycleAuthority | null = null;
     update(() => {
       const rejected = form.rejectedLimits.cap ? "invalidCap" : form.rejectedLimits.availableCash ? "invalidCash" : null;
       if (rejected) return { ...form, result: { status: "incomplete", issue: rejected }, changedQuote: false };
-      const checked = reviewFirstCycle(basis, form.draft, purchase, locale, accepted, currentProcurementQuoteReader);
+      const { result: checked, authority: reviewed } = reviewFirstCycleDecision(
+        basis, estimateRevision, form.draft, purchase, locale, accepted, currentProcurementQuoteReader);
+      authority = reviewed;
       if (checked.status === "incomplete" && checked.issue === "quoteChanged") {
         retireQuote();
         return { ...writeRow("namedPurchase", { kind: "unknown" }), result: checked, changedQuote: true };
       }
       return { ...form, result: checked, changedQuote: false };
-    });
+    }, () => authority);
   }
 
   return <section className="space-y-2 border-t border-borderSubtle pt-3" data-testid={id("check")}>
     <button type="button" className={btn} data-testid={id("toggle")} aria-expanded={form.open}
-      aria-controls={form.open ? id("body") : undefined} onClick={() => update(() => ({ ...form, open: !form.open }))}>
+      aria-controls={form.open ? id("body") : undefined} onClick={() => update(() => ({ ...form, open: !form.open, result: null }))}>
       {form.open ? c.close : c.title}
     </button>
     {form.open && <form id={id("body")} noValidate className="space-y-3" onSubmit={event => { event.preventDefault(); review(); }}>

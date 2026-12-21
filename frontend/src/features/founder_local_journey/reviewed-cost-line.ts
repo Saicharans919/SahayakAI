@@ -9,6 +9,7 @@ export const emptyPurchase: PurchaseDraft = Object.freeze({ item: "", spec: "", 
 export const purchaseLimits: Readonly<Record<PurchaseField, number>> = { item: 70, spec: 100, unit: 35, quantity: 4, delivery: 70 };
 export type TrialCostBasis = Readonly<{
   caseRevision: number; displayRevision: number; intent: Intent; asOf: string | null;
+  reviewIdentity?: object; // local-only identity; never sent to a quote reader
   plannedQuantity: number | null; capacity: number | null; resourceHold: boolean;
   cash: Readonly<{ reportedPaise: number | null; assumedTotalPaise: number | null; noSpend: boolean }>;
 }>;

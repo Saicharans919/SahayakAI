@@ -7,6 +7,7 @@ import { checkPurchaseText, checkReviewedPurchase, confirmPurchase, emptyPurchas
   type TrialCostBasis } from "./reviewed-cost-line";
 import { trialCostCopy } from "./trial-cost-copy";
 import { FirstCycleEstimate } from "./first-cycle-estimate-view";
+import type { FirstCycleAuthority } from "./first-cycle-estimate";
 
 const id = (part: string) => "local-founder-purchase-" + part;
 const btn = "rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-left min-h-[48px]";
@@ -15,8 +16,9 @@ type Checked = Readonly<{ request: ConfirmedPurchase; result: PurchaseCostCheck;
 type Panel = Readonly<{ open: boolean; draft: PurchaseDraft; issue: boolean; checked: Checked | null }>;
 const clean: Panel = { open: false, draft: emptyPurchase, issue: false, checked: null };
 
-export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend }: {
+export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycleSelected, reviewCurrent, estimateRevision, onCycleReview }: {
   locale: CanvasLocale; basis: TrialCostBasis; isCurrent: () => boolean; onNoSpend?: () => void;
+  cycleSelected: boolean; reviewCurrent: boolean; estimateRevision: number; onCycleReview: (authority: FirstCycleAuthority | null) => void;
 }) {
   const [panel, setPanel] = useState<Panel>(clean);
   const lease = useRef<Panel | null>(null);
@@ -25,11 +27,13 @@ export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend }: {
     return () => { lease.current = null; };
   }, [panel]);
   const c = trialCostCopy[locale];
-  function update(project: () => Panel) {
+  function update(project: () => Panel, publish = true) {
     if (lease.current !== panel || !isCurrent()) return;
     const next = project();
     lease.current = next;
     setPanel(next);
+    if (publish && cycleSelected && (next.draft !== panel.draft || panel.checked?.accepted && next.checked !== panel.checked))
+      onCycleReview(null);
   }
   const change = (field: PurchaseField, raw: string) => update(() => {
     const value = checkPurchaseText(field, raw);
@@ -91,15 +95,16 @@ export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend }: {
           })}>{c.use}</button>}
       </div> : <p data-testid={id("evidence")} data-status="unknown">{c.unavailable}</p>}
       <p data-testid={id("verified-total")} data-status="unknown">{c.totalUnverified}</p>
-      <p role="status" data-testid={id("next")} data-next={next}>{c.next[next]}</p>
+      {!cycleSelected && <p role="status" data-testid={id("next")} data-next={next}>{c.next[next]}</p>}
       {onNoSpend && !accepted && <button type="button" className={btn} data-testid={id("no-spend")} onClick={() => update(() => {
         onNoSpend();
         return { ...clean };
       })}>{c.noSpendAction}</button>}
     </div>}
     <FirstCycleEstimate locale={locale} basis={basis} purchase={panel.draft}
+      estimateRevision={estimateRevision} reviewCurrent={reviewCurrent} onCycleReview={onCycleReview}
       accepted={accepted && checked ? { request: checked.request, line: accepted } : null}
       isCurrent={() => lease.current === panel && isCurrent()}
-      retireQuote={() => update(() => ({ ...panel, checked: null }))} />
+      retireQuote={() => update(() => ({ ...panel, checked: null }), false)} />
   </div>;
 }

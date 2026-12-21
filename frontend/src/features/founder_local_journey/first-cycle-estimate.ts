@@ -69,6 +69,42 @@ export type FirstCycleReview = Readonly<{ status: "incomplete"; issue: CycleIssu
     next: "noSpend" | "checkResource" | "reduceForTime" | "checkTime" | "overCap" | "overCash" | "overBoth" | "needLimits" | "fitsThisCycle";
   }>;
 
+// Journey may consume an issued coarse result, never an arbitrary fit string
+// or the itemized cost rows. Source freshness remains separate from the reducer.
+export type FirstCycleGrade = "incomplete" | Extract<FirstCycleReview, { status: "complete" }>["next"];
+export type FirstCycleAuthority = Readonly<{ grade: FirstCycleGrade }>;
+type AuthorityScope = Pick<TrialCostBasis, "caseRevision" | "displayRevision" | "intent" | "asOf" | "plannedQuantity" | "capacity" | "resourceHold" | "reviewIdentity">;
+const authorities = new WeakMap<FirstCycleAuthority, { scope: AuthorityScope; estimateRevision: number; quote: AcceptedPurchase | null }>();
+
+export function reviewFirstCycleDecision(basis: TrialCostBasis, estimateRevision: number, draft: CycleDraft, purchase: PurchaseDraft, locale: CanvasLocale,
+    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader) {
+  const result = reviewFirstCycle(basis, draft, purchase, locale, accepted, read);
+  const { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity } = basis;
+  const authority: FirstCycleAuthority = Object.freeze({ grade: result.status === "complete" ? result.next : "incomplete" });
+  const named = authority.grade === "fitsThisCycle" ? draft.rows.namedPurchase : null;
+  authorities.set(authority, {
+    estimateRevision,
+    scope: { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity },
+    quote: named?.kind === "quote" ? named.selection.basis : null,
+  });
+  return { result, authority };
+}
+
+export function firstCycleMatches(authority: FirstCycleAuthority, basis: AuthorityScope, estimateRevision: number): boolean {
+  const issued = authorities.get(authority);
+  if (!issued) return false;
+  const { scope } = issued;
+  return !!scope.reviewIdentity && scope.reviewIdentity === basis.reviewIdentity && issued.estimateRevision === estimateRevision &&
+    scope.caseRevision === basis.caseRevision && scope.displayRevision === basis.displayRevision &&
+    scope.intent === basis.intent && scope.asOf === basis.asOf && scope.plannedQuantity === basis.plannedQuantity &&
+    scope.capacity === basis.capacity && scope.resourceHold === basis.resourceHold;
+}
+
+export function firstCycleSourceIsCurrent(authority: FirstCycleAuthority, read?: IndependentlyStewardedQuoteReader): boolean {
+  const issued = authorities.get(authority);
+  return !!issued && (!issued.quote || sameCheckedLine(issued.quote.line, checkReviewedPurchase(issued.quote.request, read)));
+}
+
 function keys(value: unknown, expected: readonly string[]): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);

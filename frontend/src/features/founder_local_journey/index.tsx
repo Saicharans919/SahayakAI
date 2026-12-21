@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewNoNamedSkillObservation, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
-  currentDecisionBasis, currentPrivateTrialReview, currentTrialCostBasis, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
+import { advanceJourney, activeFirstCycleAuthority, alternativeContext, alternativeStamp, canBeginCurrentPractice, canChooseNoSpendReview, canContinueCurrentPractice, canDeclineReview, canReviewNoNamedSkillObservation, canReviewSkillObservation, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
+  currentDecisionBasis, currentPrivateTrialReview, currentTrialCostBasis, firstCycleDecision, firstCyclePaperOnly, firstCycleStamp, handoverOutcomes, journeyAllowsReceiptChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type JourneyState, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
-  type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction } from "./model";
+  type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction, usesFirstCycle } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
 import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
 import { ReceiptCashTiming } from "./receipt-cash-timing";
@@ -23,6 +23,9 @@ import { openingLineCopy } from "./opening-line-copy";
 import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
 import { languageSwitchCopy } from "./language-switch-copy";
 import { ReviewedPurchaseLine } from "./reviewed-purchase-line";
+import { cycleEstimateCopy, firstCycleDecisionCopy } from "./first-cycle-copy";
+import { firstCycleSourceIsCurrent } from "./first-cycle-estimate";
+import { currentProcurementQuoteReader } from "./procurement-quote-port";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -67,6 +70,18 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     };
   }, [commandRender, state.stage, state.amountsHidden]);
   function send(next: Action) {
+    if (next.type === "beginPractice" || next.type === "reviewResult" ||
+        next.type === "choice" && (next.value === "try" || next.value === "keepRunning")) {
+      if (committedCommandRender.current !== commandRender) return;
+      const live = queuedJourney.current ?? state;
+      const authority = activeFirstCycleAuthority(live);
+      if (authority?.grade === "fitsThisCycle" && next.caseRevision === live.revision &&
+          next.outcomeRevision === live.outcomeRevision && next.estimateRevision === live.firstCycle?.revision &&
+          !firstCycleSourceIsCurrent(authority, currentProcurementQuoteReader)) {
+        send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority });
+        return;
+      }
+    }
     const stamped = { ...next, displayRevision: state.displayRevision };
     if (next.type === "mode" || next.type === "editOpeningLine" ||
         next.type === "skipOpeningLine" || next.type === "confirmOpeningMode") {
@@ -127,7 +142,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
-  const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision, outcomeRevision: state.outcomeRevision });
+  const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision,
+    outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision });
   const buyerAction = (action: BuyerAction) => send(current(action));
   const { activityRevision, sellRevision, offerRevision } = state.buyerDependencies;
   const timingAction = (action: TimingAction) => send({ ...action, timingStamp: cashTimingStamp(state) });
@@ -141,6 +157,11 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const smallerAction = (action: AlternativeAction) => send({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
   const holdForCash = nextBatchShort || state.timingReviewRequired;
+  const cycle = firstCycleDecision(state), cycleCopy = firstCycleDecisionCopy[locale];
+  const itemized = usesFirstCycle(state), paperOnly = firstCyclePaperOnly(state);
+  const cycleHold = cycle !== null && cycle !== "fitsThisCycle" && state.receipt?.reason !== "buyerCancelled";
+  const cycleNote = cycle === "reviewRequired" ? cycleCopy.reviewRequired : cycle === "incomplete" ? cycleCopy.incomplete
+    : cycle === null ? null : cycleEstimateCopy[locale].next[cycle];
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage, locale]);
   useLayoutEffect(() => { if (requestedLocale !== null) stayInLanguage.current?.focus(); }, [requestedLocale]);
   useLayoutEffect(() => {
@@ -251,6 +272,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </p>}
       <p data-testid={name("accepted-capacity")} data-capacity={plan.capacity ?? "unknown"}>{plan.capacity === null ? sc.capacityUnknown
         : <><strong>{sc.capacity}:</strong> {count(plan.capacity, packet.requested.unit ?? "")}</>}</p>
+      {itemized && <p className="text-sm" data-testid={name("earlier-cash-basis")}>{cycleCopy.earlier}</p>}
       <p data-testid={name("scenario-cash")} data-cash-state={plan.cash.state}>
         {plan.cash.state === "assumption" ? <><strong>{plan.cash.reason === "founderConfirmedExactSmallerLot" ? ac.exactLot : c.assumption}:</strong> {formatPaise(plan.cash.paise, locale)}</>
           : plan.cash.state === "noSpend" ? c.noSpendCash : plan.cash.reason === "scopeNotKnown" ? c.scopeUnknown
@@ -264,10 +286,14 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         </>)}
       {trialCost && <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
         locale={locale} basis={trialCost} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
-        onNoSpend={canSwitchToNoSpend(plan) ? () => send(current({ type: "switchToNoSpend" })) : undefined} />}
-      <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
-        ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</>
-        : plan.binding === "unknown" && resourceNeedsCheck(plan.resource) ? resources.figuresUnknown : sc.binding[plan.binding]}</p>
+        cycleSelected={itemized} reviewCurrent={activeFirstCycleAuthority(state) !== null}
+        estimateRevision={firstCycleStamp(state).estimateRevision}
+        onCycleReview={authority => send({ type: "reviewFirstCycle", firstCycleStamp: firstCycleStamp(state), authority })}
+        onNoSpend={!itemized && canChooseNoSpendReview(state) ? () => send(current({ type: "switchToNoSpend" })) : undefined} />}
+      {itemized ? <p role="status" data-testid={name("cycle-authority")} data-status={cycle}>{cycleNote}</p>
+        : <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
+          ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</>
+          : plan.binding === "unknown" && resourceNeedsCheck(plan.resource) ? resources.figuresUnknown : sc.binding[plan.binding]}</p>}
     </div>;
   }
   const observation = currentSkillObservation(state), observationCopy = skillObservationCopy[locale];
@@ -439,7 +465,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         {state.plan.resource === "unavailable" ? resources.unavailableNext : resources.unsureNext}
       </p>}
       {sellerScope && <SellerEvidenceCheck locale={locale} scope={sellerScope} open={state.sellerCheck.open}
-        canChooseNoSpend={canSwitchToNoSpend(state.plan)}
+        canChooseNoSpend={!itemized && canChooseNoSpendReview(state)}
         onAction={type => send(current({ type, epoch: state.sellerCheck.epoch }))} />}
       {(deliveryScope === "founderStated" || deliveryScope === "unknown") &&
         <DeliveryAreaCheck locale={locale} scope={deliveryScope} open={state.deliveryCheck.open}
@@ -448,45 +474,53 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
               send(current({ type, epoch: state.deliveryCheck.epoch }));
           }} />}
       <div className="flex flex-wrap gap-2">
-        {state.plan.reducedQuantity !== null && !resourceNeedsCheck(state.plan.resource) && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
+        {!itemized && state.plan.reducedQuantity !== null && !resourceNeedsCheck(state.plan.resource) && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
           current({ type: "reduce" }), undefined, true)}
-        {canPractise(state.plan) && action("begin-practice", c.start, current({ type: "beginPractice" }), undefined, true)}
-        {canSwitchToNoSpend(state.plan) && !state.sellerCheck.open &&
-          action("no-spend", sc.noSpend, current({ type: "switchToNoSpend" }))}
-        {canDeclineReview(state.plan) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
-        {action("edit", c.edit, current({ type: "editOffer" }))}
+        {canBeginCurrentPractice(state) && action("begin-practice", paperOnly ? cycleCopy.startPaper : c.start,
+          current({ type: "beginPractice" }), undefined, true)}
+        {canChooseNoSpendReview(state) && (itemized || !state.sellerCheck.open) &&
+          action("no-spend", itemized ? cycleCopy.switchToPaper : sc.noSpend, current({ type: "switchToNoSpend" }))}
+        {!itemized && canDeclineReview(state.plan) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
+        {action("edit", itemized ? cycleCopy.revise : c.edit, current({ type: "editOffer" }))}
       </div>
     </>}
     {state.stage === "practice" && <>
-      {planSummary()}<p>{c.practice}</p>
-      {state.retryCue && <p className="rounded-xl bg-surfaceSubtle p-3" data-testid={name("recovery-practice")}>
-        <strong>{rc.practice}</strong> {rc.steps[state.retryCue]}
-      </p>}
-      {group(c.handover, (state.mode === "operate" ? handoverOutcomes : nonOperatorHandovers).map(value => action("handover-" + value, c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
-      {state.handover === "handedOver" && group(c.payment,
-        payments.map(value => action("payment-" + value, c.payments[value], current({ type: "payment", value }), state.payment === value)))}
+      {planSummary()}
+      {paperOnly ? <>
+        <p role="status" data-testid={name("cycle-paper-step")}>{state.firstCyclePaperPaused ? cycleCopy.paperPaused : cycleCopy.paperStep}</p>
+        {!state.firstCyclePaperPaused && action("cycle-paper-pause", c.decisions.pause, current({ type: "pauseFirstCyclePaper" }))}
+      </> : canContinueCurrentPractice(state) && <>
+        <p>{c.practice}</p>
+        {state.retryCue && <p className="rounded-xl bg-surfaceSubtle p-3" data-testid={name("recovery-practice")}>
+          <strong>{rc.practice}</strong> {rc.steps[state.retryCue]}
+        </p>}
+        {group(c.handover, (state.mode === "operate" ? handoverOutcomes : nonOperatorHandovers).map(value =>
+          action("handover-" + value, c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
+        {state.handover === "handedOver" && group(c.payment,
+          payments.map(value => action("payment-" + value, c.payments[value], current({ type: "payment", value }), state.payment === value)))}
+      </>}
       <div className="flex flex-wrap gap-2">
-        {action("next-receipt", c.result, current({ type: "reviewResult" }), undefined, true)}
-        {action("edit", c.edit, current({ type: "editOffer" }))}
+        {canContinueCurrentPractice(state) && action("next-receipt", c.result, current({ type: "reviewResult" }), undefined, true)}
+        {action("edit", itemized ? cycleCopy.revise : c.edit, current({ type: "editOffer" }))}
       </div>
     </>}
     {state.stage === "receipt" && state.receipt && <>
       {state.receipt.reason !== "buyerCancelled" && planSummary()}
       <div ref={receiptSummary} tabIndex={-1} className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
         data-outcome-revision={state.receipt.outcomeRevision}
-        data-reason={state.timingReviewRequired ? "cashTimingReviewRequired" : nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
-        data-suggested={holdForCash ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
-        <p className="font-semibold">{c.decisions[holdForCash ? "revise" : state.receipt.suggested]}</p>
-        <p><strong>{c.binding}:</strong> {state.timingReviewRequired ? privacy.cashRecheck : nextBatchShort ? tc.shorter : c.reasons[state.receipt.reason]}</p>
+        data-reason={cycleHold ? "firstCycleReviewRequired" : state.timingReviewRequired ? "cashTimingReviewRequired" : nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
+        data-suggested={holdForCash || cycleHold ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
+        <p className="font-semibold">{c.decisions[holdForCash || cycleHold ? "revise" : state.receipt.suggested]}</p>
+        <p><strong>{c.binding}:</strong> {cycleHold ? cycleNote : state.timingReviewRequired ? privacy.cashRecheck : nextBatchShort ? tc.shorter : c.reasons[state.receipt.reason]}</p>
         <p data-testid={name("rehearsal-outcome")}>{state.receipt.handover
           ? <>{c.handovers[state.receipt.handover]}{state.receipt.payment && <> · {c.payments[state.receipt.payment]}</>}</>
           : sc.noHandover}</p>
-        <p><strong>{c.next}:</strong> {state.timingReviewRequired ? privacy.cashNext : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
+        <p><strong>{c.next}:</strong> {cycleHold ? cycleCopy.revise : state.timingReviewRequired ? privacy.cashNext
+          : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
       {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} />}
       <div className="flex flex-wrap gap-2">
-        {choices.filter(value => receiptAllowsChoice(state.receipt!, value) && (!holdForCash || value !== "try" && value !== "keepRunning") &&
-          (!blocksCurrentBatch(state.receipt!.planned.binding) || value === "decline" || value === "revise" || value === "pause"))
+        {choices.filter(value => journeyAllowsReceiptChoice(state, value))
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
       {state.receipt.chosen && <p role="status">{c.decisions[state.receipt.chosen]}. {c.selected}</p>}
@@ -516,7 +550,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           </>}
         </div>
       </section>}
-      {state.receipt.handover === "handedOver" && state.receipt.payment && <>
+      {itemized && state.receipt.handover === "handedOver" && <p data-testid={name("cycle-timing-unavailable")}>{cycleCopy.timing}</p>}
+      {!itemized && state.receipt.handover === "handedOver" && state.receipt.payment && <>
         <button type="button" className={btn} data-testid={name("timing-toggle")}
           aria-expanded={state.receiptTiming !== null} aria-controls={state.receiptTiming ? name("timing-section") : undefined}
           onClick={() => timingAction({ type: state.receiptTiming ? "closeTiming" : "openTiming" })}>

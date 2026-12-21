@@ -35,7 +35,8 @@ afterEach(() => {
 });
 
 async function mount(locale: Locale, reader?: (request: ConfirmedPurchase) => unknown,
-    options: { date?: boolean; terms?: "complete" | "partial"; funds?: string } = {}) {
+    options: { date?: boolean; terms?: "complete" | "partial"; funds?: string; mode?: "critique" | "operate";
+      capacity?: string; tool?: "available" | "unavailable" } = {}) {
   vi.resetModules();
   if (reader) vi.doMock("../features/founder_local_journey/procurement-quote-port", () => ({ currentProcurementQuoteReader: reader }));
   else vi.doUnmock("../features/founder_local_journey/procurement-quote-port");
@@ -55,7 +56,7 @@ async function mount(locale: Locale, reader?: (request: ConfirmedPurchase) => un
   render(<App initialLanguage={locale} />);
   await screen.findByTestId("local-founder-adult", {}, { timeout: 5000 });
   click("adult");
-  click("mode-critique");
+  click("mode-" + (options.mode ?? "critique"));
   write("offer", "Fictional output: packaged repairs");
   write("unit", "finished repair");
   fireEvent.click(get("scope").querySelector("summary")!);
@@ -63,15 +64,16 @@ async function mount(locale: Locale, reader?: (request: ConfirmedPurchase) => un
     write(role, place);
   if (options.date !== false) write("asOf", scopedDate);
   write("quantity", "2");
-  write("availableMinutes", "60");
+  if (options.capacity !== "") write("availableMinutes", options.capacity ?? "60");
   write("minutesPerUnit", "20");
+  if (options.tool) click("resource-" + options.tool);
   click("cash-estimate");
   write("unitCost", "95.25");
   write("fixedCost", "25");
   write("businessCash", options.funds ?? "216");
   if (options.terms !== "partial") click("terms-complete");
   click("review-offer");
-  expect(get("accepted")).toHaveAttribute("data-intent", "critique");
+  expect(get("accepted")).toHaveAttribute("data-intent", options.mode ?? "critique");
   click("purchase-toggle");
   return () => {
     for (const spy of [fetch, db, worker, socket, xhr, writes, reads]) expect(spy).not.toHaveBeenCalled();
@@ -449,5 +451,232 @@ test("actual Review with ₹20 supplier freight rejects duplicate unclassified O
   expect(get("cycle-cash-gap")).toHaveTextContent(formatPaise(3000, "en"));
   expect(get("cycle-next")).toHaveAttribute("data-next", "overBoth");
   expect(get("purchase-verified-total")).toHaveAttribute("data-status", "unknown");
+  noIO();
+});
+
+function serviceCycle(cap: string, cash: string, disposition = "wholeCycle") {
+  click("cycle-toggle");
+  for (const field of ["namedPurchase", "otherInputs", "buyerSide", "otherUpfront"])
+    cycleBasis(field, "notApplicable");
+  cycleBasis("paidWork", disposition);
+  if (disposition === "wholeCycle") write("cycle-paidWork-amount", "259.50");
+  write("cycle-cap", cap);
+  write("cycle-cash", cash);
+  click("cycle-coverage");
+  click("cycle-review");
+}
+
+function payInPractice() {
+  click("handover-handedOver");
+  click("payment-cash");
+  click("next-receipt");
+}
+
+test.each([
+  ["overCap", "250", "300", "wholeCycle"],
+  ["overCash", "300", "250", "wholeCycle"],
+  ["overBoth", "0", "0", "wholeCycle"],
+  ["needLimits", "", "", "wholeCycle"],
+  ["incomplete", "300", "300", "unknown"],
+  ["incomplete", "300", "300", "deferred"],
+] as const)("itemized %s (%s / %s, %s) overrides a legacy fit and survives closing, editing and Hide", async (status, cap, cash, disposition) => {
+  const noIO = await mount("en", undefined, { mode: "operate" });
+  expect(get("constraint")).toHaveAttribute("data-binding", "neither");
+  const oldStart = retain("begin-practice"), open = retain("cycle-toggle");
+  act(() => { open(); oldStart(); });
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  click("cycle-toggle"); // close empty panel; cannot restore legacy
+  serviceCycle(cap, cash, disposition);
+  expect(get("cycle-authority")).toHaveAttribute("data-status", status);
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  expect(find("decline-review")).not.toBeInTheDocument();
+  click("cycle-toggle");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  click("amounts-visibility");
+  expect(find("cycle-authority")).not.toBeInTheDocument();
+  click("amounts-visibility");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  const pauseOrRevise = get("edit");
+  expect(pauseOrRevise).toBeInTheDocument();
+  click("edit");
+  write("quantity", "1");
+  click("review-offer");
+  expect(get("accepted-quantity")).toHaveTextContent("1");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  expect(find("receipt")).not.toBeInTheDocument();
+  noIO();
+});
+
+test.each(locales)("%s actual App: exact itemized fit supersedes an over-cash earlier assumption; current receipt choices only", async locale => {
+  const noIO = await mount(locale, undefined, { funds: "50", mode: "operate" });
+  expect(get("constraint")).toHaveAttribute("data-binding", "cash");
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  serviceCycle("259.50", "259.50");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "fitsThisCycle");
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(25_950, locale));
+  expect(get("earlier-cash-basis")).toBeInTheDocument();
+  expect(find("constraint")).not.toBeInTheDocument();
+  expect(find("reduce")).not.toBeInTheDocument();
+  const startFit = retain("begin-practice");
+  act(() => { write("cycle-cash", "20"); startFit(); });
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
+  click("cycle-review");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "overCash");
+  write("cycle-cash", "259.50");
+  click("cycle-review");
+  act(startFit);
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
+  click("begin-practice");
+  payInPractice();
+  expect(get("receipt")).toHaveAttribute("data-suggested", "keepRunning");
+  expect(get("cycle-timing-unavailable")).toBeInTheDocument();
+  expect(find("timing-toggle")).not.toBeInTheDocument();
+  const oldKeep = retain("choose-keepRunning");
+  click("choose-keepRunning");
+  expect(get("receipt")).toHaveAttribute("data-chosen", "keepRunning");
+  click("amounts-visibility");
+  click("amounts-visibility");
+  act(oldKeep);
+  expect(get("receipt")).toHaveAttribute("data-reason", "firstCycleReviewRequired");
+  expect(get("receipt")).toHaveAttribute("data-suggested", "revise");
+  expect(get("receipt")).not.toHaveAttribute("data-chosen");
+  expect(get("rehearsal-outcome")).toBeInTheDocument();
+  expect(find("choose-keepRunning")).not.toBeInTheDocument();
+  expect(find("choose-try")).not.toBeInTheDocument();
+  click("choose-pause");
+  expect(get("receipt")).toHaveAttribute("data-chosen", "pause");
+  click("choose-revise");
+  expect(get("receipt")).toHaveAttribute("data-chosen", "revise");
+  noIO();
+});
+
+test("ordinary no-opt-in operator retains the legacy rehearsal and next-batch timing controls", async () => {
+  const noIO = await mount("en", undefined, { mode: "operate" });
+  expect(find("cycle-authority")).not.toBeInTheDocument();
+  click("begin-practice");
+  payInPractice();
+  expect(get("receipt")).toHaveAttribute("data-suggested", "keepRunning");
+  expect(get("timing-toggle")).toBeInTheDocument();
+  expect(find("cycle-timing-unavailable")).not.toBeInTheDocument();
+  noIO();
+});
+
+test("explicit no-spend from a held paid cycle reaches a paper step, never a settlement or receipt", async () => {
+  const noIO = await mount("hi");
+  serviceCycle("250", "300");
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  click("no-spend");
+  expect(get("cash-noSpend")).toHaveAttribute("aria-pressed", "true");
+  expect(find("unitCost")).not.toBeInTheDocument();
+  click("review-offer");
+  click("begin-practice");
+  expect(get("cycle-paper-step")).toBeInTheDocument();
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
+  expect(find("next-receipt")).not.toBeInTheDocument();
+  expect(find("receipt")).not.toBeInTheDocument();
+  click("cycle-paper-pause");
+  expect(find("cycle-paper-pause")).not.toBeInTheDocument();
+  click("edit");
+  click("cash-estimate");
+  write("unitCost", "100");
+  write("businessCash", "500");
+  click("terms-noOther");
+  click("review-offer");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  noIO();
+});
+
+test.each([
+  ["checkTime", { capacity: "" }],
+  ["reduceForTime", { capacity: "20" }],
+  ["checkResource", { tool: "unavailable" }],
+] as const)("money fit is not sufficient when %s", async (status, options) => {
+  const noIO = await mount("te", undefined, options);
+  serviceCycle("300", "300");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", status);
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  noIO();
+});
+
+test.each(["start", "receipt", "repeat"] as const)("withdrawal of source after a quoted fit blocks current %s", async at => {
+  let approved = true;
+  const reader = vi.fn((request: ConfirmedPurchase) => approved ? snapshot(request) : { ...snapshot(request), state: "withdrawn" });
+  const noIO = await mount("en", reader);
+  fill("en");
+  click("purchase-review");
+  click("purchase-use");
+  click("cycle-toggle");
+  for (const field of ["otherInputs", "paidWork", "buyerSide", "otherUpfront"]) cycleBasis(field, "notApplicable");
+  write("cycle-cap", "260");
+  write("cycle-cash", "260");
+  click("cycle-replace-quote");
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "fitsThisCycle");
+  expect(reader).toHaveBeenCalledTimes(4);
+  if (at === "start") {
+    approved = false;
+    click("begin-practice");
+    expect(find("handover-handedOver")).not.toBeInTheDocument();
+    expect(find("begin-practice")).not.toBeInTheDocument();
+    expect(find("cycle-total")).not.toBeInTheDocument();
+  } else if (at === "receipt") {
+    click("begin-practice");
+    click("handover-handedOver");
+    click("payment-cash");
+    approved = false;
+    click("next-receipt");
+    expect(find("receipt")).not.toBeInTheDocument();
+    expect(find("next-receipt")).not.toBeInTheDocument();
+  } else {
+    click("begin-practice");
+    payInPractice();
+    approved = false;
+    click("choose-try");
+    expect(get("receipt")).toHaveAttribute("data-suggested", "revise");
+    expect(get("receipt")).not.toHaveAttribute("data-chosen");
+    expect(find("choose-try")).not.toBeInTheDocument();
+  }
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  expect(reader).toHaveBeenCalledTimes(at === "start" ? 5 : at === "receipt" ? 6 : 7);
+  noIO();
+});
+
+
+test("the smaller batch needs its own rows and time review; nothing is prorated or copied", async () => {
+  const noIO = await mount("en");
+  serviceCycle("200", "210");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "overBoth");
+  click("edit");
+  write("quantity", "1");
+  click("review-offer");
+  click("cycle-toggle");
+  expect(get("cycle-paidWork-basis")).toHaveValue("unknown");
+  expect(get("cycle-cap")).toHaveValue("");
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  for (const field of ["namedPurchase", "buyerSide", "otherUpfront"]) cycleBasis(field, "notApplicable");
+  cycleBasis("otherInputs", "perOutput");
+  write("cycle-otherInputs-amount", "12.25");
+  cycleBasis("paidWork", "wholeCycle");
+  write("cycle-paidWork-amount", "120");
+  write("cycle-cap", "132.25");
+  write("cycle-cash", "132.25");
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(13_225, "en"));
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "fitsThisCycle");
+  const oldStart = retain("begin-practice");
+  click("clear");
+  click("adult");
+  click("mode-critique");
+  act(oldStart);
+  expect(get("offer")).toHaveValue("");
+  expect(find("cycle-authority")).not.toBeInTheDocument();
+  expect(find("receipt")).not.toBeInTheDocument();
   noIO();
 });

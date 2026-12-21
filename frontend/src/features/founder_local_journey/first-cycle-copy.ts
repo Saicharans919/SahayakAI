@@ -2,6 +2,43 @@ import type { CanvasLocale } from "../founder_canvas/model";
 import type { CycleChargeRole, CycleChoice, CycleField, CycleIssue, FirstCycleReview } from "./first-cycle-estimate";
 type Decision = Extract<FirstCycleReview, {status: "complete"}>["next"];
 
+type AuthorityCopy = Readonly<{
+  earlier: string; reviewRequired: string; incomplete: string; revise: string; switchToPaper: string;
+  startPaper: string; paperStep: string; paperPaused: string; timing: string;
+}>;
+export const firstCycleDecisionCopy: Readonly<Record<CanvasLocale, AuthorityCopy>> = {
+  en: {
+    earlier: "Earlier batch figures are shown separately. They do not decide whether this itemized cycle fits.",
+    reviewRequired: "Review the current first-cycle costs, spending limit and business cash before trying this batch. Check any quote again.",
+    incomplete: "The first-cycle check is incomplete. Confirm the missing information, revise the batch, or choose a no-spend paper step.",
+    revise: "Revise this batch and review it again", switchToPaper: "Choose a no-spend paper step",
+    startPaper: "See the no-spend paper step",
+    paperStep: "On paper, write down one question that would tell you whether someone needs this offer. Do not buy anything or contact anyone.",
+    paperPaused: "Paused. No purchase, handover or payment was recorded.",
+    timing: "This review covers the first cycle only. It does not check cash for the next batch.",
+  },
+  te: {
+    earlier: "ముందు చెప్పిన బ్యాచ్ లెక్కలు వేరు. ఈసారి విడివిడిగా చూసిన ఖర్చులు సరిపోతాయో ఆ పాత లెక్కలు చెప్పవు.",
+    reviewRequired: "ఈ బ్యాచ్‌ని ప్రయత్నించే ముందు ఇప్పటి ఖర్చులు, ఖర్చు పరిమితి, చేతిలో ఉన్న వ్యాపార డబ్బు మళ్లీ చూడండి. కోట్ ఉంటే దాన్నీ మళ్లీ చూడండి.",
+    incomplete: "మొదటి బ్యాచ్ ఖర్చుల లెక్క పూర్తి కాలేదు. మిగిలిన వివరాలు చూడండి, బ్యాచ్ మార్చండి లేదా ఖర్చు లేని కాగితం పని ఎంచుకోండి.",
+    revise: "బ్యాచ్ మార్చి మళ్లీ చూడండి", switchToPaper: "ఖర్చు లేని కాగితం పని ఎంచుకోండి",
+    startPaper: "ఖర్చు లేని కాగితం పని చూడండి",
+    paperStep: "మీరు ఇవ్వాలనుకున్నది ఎవరికైనా అవసరమో తెలుసుకునే ఒక ప్రశ్నను కాగితం మీద రాయండి. ఏదీ కొనకండి, ఎవరినీ సంప్రదించకండి.",
+    paperPaused: "ఆపారు. కొనుగోలు, సరుకు అందించడం లేదా చెల్లింపు నమోదు కాలేదు.",
+    timing: "ఈ లెక్క మొదటి బ్యాచ్‌కి మాత్రమే. తర్వాతి బ్యాచ్‌కి డబ్బు సరిపోతుందో ఇది చెప్పదు.",
+  },
+  hi: {
+    earlier: "पहले बैच का हिसाब अलग दिखाया गया है। उससे तय नहीं होता कि इस बार के अलग-अलग खर्च पूरे हो पाएँगे।",
+    reviewRequired: "यह बैच आज़माने से पहले मौजूदा खर्च, खर्च की सीमा और कारोबार के लिए उपलब्ध पैसे फिर से जाँचें। कोई कोटेशन है तो उसे भी फिर से जाँचें।",
+    incomplete: "पहले बैच का हिसाब अधूरा है। बची जानकारी जाँचें, बैच बदलें या बिना खर्च वाला कागज़ का कदम चुनें।",
+    revise: "बैच बदलें और फिर जाँचें", switchToPaper: "बिना खर्च वाला कागज़ का कदम चुनें",
+    startPaper: "बिना खर्च वाला कागज़ का कदम देखें",
+    paperStep: "कागज़ पर एक सवाल लिखें जिससे पता चले कि किसी को आपके काम की ज़रूरत है या नहीं। कुछ न खरीदें, किसी से संपर्क न करें।",
+    paperPaused: "रुक गए। कोई खरीद, सामान सौंपना या भुगतान दर्ज नहीं हुआ।",
+    timing: "यह हिसाब सिर्फ़ पहले बैच का है। यह नहीं बताता कि अगले बैच के लिए पैसे होंगे या नहीं।",
+  },
+};
+
 type Copy = Readonly<{
   title: string; close: string; scope: string; separate: string; fields: Readonly<Record<CycleField, string>>;
   choice: Readonly<Record<CycleChoice | "quote", string>>; amount: string; cap: string; cash: string; coverage: string; capOverage: string; cashGap: string;

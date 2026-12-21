@@ -1,5 +1,6 @@
 import { exactNumber, type NumberDraft } from "../../i18n/localNumbers.ts";
 import type { TrialCostBasis } from "./reviewed-cost-line.ts";
+import { firstCycleMatches, type FirstCycleAuthority, type FirstCycleGrade } from "./first-cycle-estimate.ts";
 import { buildFounderCase, checkCaseDay, isPlaceRole, isSellingChannel, safeCaseText, type CasePlace, type CaseTextField, type CostTerms,
   type FounderCasePacket, type Intent, type PlaceRole, type ScenarioMode, type SellingChannel } from "./case-packet.ts";
 import { reviewHandoverCashTiming, type CashTimingDraft, type CashTimingResult, type CashTimingRevision } from "./handover-cash-timing.ts";
@@ -90,7 +91,10 @@ export type DeliveryCheckAction = { type: "openDeliveryCheck" | "closeDeliveryCh
 type OpeningLine = Readonly<{ text: string; selected: Mode | null; issue: boolean }>;
 const blankOpeningLine: OpeningLine = Object.freeze({ text: "", selected: null, issue: false });
 type TimingReentryBasis = Readonly<{ caseRevision: number; plan: Plan; payment: Payment }>;
+type FirstCycleStamp = Readonly<{ caseRevision: number; displayRevision: number; estimateRevision: number }>;
+type FirstCycleState = Readonly<{ revision: number; accepted: Readonly<{ plan: Plan; authority: FirstCycleAuthority }> | null }>;
 type State = Readonly<{
+  firstCycle: FirstCycleState | null; firstCyclePaperPaused: boolean;
   displayRevision: number; amountsHidden: boolean; displayWasMasked: boolean; timingReviewRequired: boolean;
   timingReentryBasis: TimingReentryBasis | null;
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
@@ -114,7 +118,7 @@ export type OpeningAction = { type: "editOpeningLine"; value: string } | { type:
   | { type: "skipOpeningLine" | "confirmOpeningMode" };
 export type CaseAction =
   | OpeningAction
-  | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" }
+  | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" | "pauseFirstCyclePaper" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "text"; field: TextField; value: string }
   | { type: "placeState"; role: PlaceRole; value: "notApplicable" | "unknown" }
@@ -130,7 +134,8 @@ export type CaseAction =
 
 export type Action = (
   | { type: "clear" | "adult" | "notAdult" | "hideAmounts" | "reviewAndShowAmounts" }
-  | (CaseAction & { caseRevision: number; outcomeRevision: number })
+  | (CaseAction & { caseRevision: number; outcomeRevision: number; estimateRevision?: number })
+  | { type: "reviewFirstCycle" | "expireFirstCycle"; firstCycleStamp: FirstCycleStamp; authority: FirstCycleAuthority | null }
   | (TimingAction & { timingStamp: CashTimingRevision })
   | (AlternativeAction & { alternativeStamp: AlternativeStamp })
   | (RecoveryAction & { recoveryStamp: RecoveryStamp })
@@ -140,7 +145,7 @@ export type Action = (
 function rejectedRevision(action: Action, current: number, displayRevision: number) {
   switch (action.type) {
     case "checkOffer": case "beginPractice": case "reviewResult": case "editOffer":
-    case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis": case "resource": case "sellingChannel":
+    case "reduce": case "declineReview": case "switchToNoSpend": case "pauseFirstCyclePaper": case "hypothesis": case "resource": case "sellingChannel":
     case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
     case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":
     case "cash": case "terms":
@@ -160,7 +165,7 @@ const blankNumbers: Numbers = Object.freeze({
 });
 const clearMoney = { unitCost: null, fixedCost: null, businessCash: null } as const;
 export function emptyJourney(revision = 0, displayRevision = 0): State {
-  return { displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false, timingReentryBasis: null,
+  return { firstCycle: null, firstCyclePaperPaused: false, displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false, timingReentryBasis: null,
     audience: "unconfirmed", stage: "adult", revision, mode: null, openingLine: blankOpeningLine,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", sellingChannel: null, numbers: blankNumbers,
@@ -175,6 +180,7 @@ export function emptyJourney(revision = 0, displayRevision = 0): State {
 
 function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change, revision: state.revision + 1, issue: null, issueField: null,
+    firstCycle: retireFirstCycle(state), firstCyclePaperPaused: false,
     plan: null, receipt: null, handover: null, payment: null,
     receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: false, timingReentryBasis: null,
     alternative: null, alternativeRevision: state.alternativeRevision + 1,
@@ -291,7 +297,7 @@ function buildReceipt(state: State): Receipt | Issue {
   if (handover === "notHandedOver") return { ...base, reason: "handoverMissed", next: "checkHandover", suggested: "revise" };
   if (handover === "buyerCancelled") return { ...base, reason: "buyerCancelled", next: "afterBuyerCancelled", suggested: "pause" };
   if (payment === "unpaid" || payment === "partial" || payment === "unknown") return { ...base, reason: "collectionOpen", next: "confirmTender", suggested: "notYet" };
-  if (plan.binding === "unknown") return { ...base, reason: "factsUnknown", next: "capacityCheck", suggested: "notYet" };
+  if (!usesFirstCycle(state) && plan.binding === "unknown") return { ...base, reason: "factsUnknown", next: "capacityCheck", suggested: "notYet" };
   if (plan.cash.state === "noSpend") return { ...base, reason: "noSpendOnly", next: "repeatWithoutPromising", suggested: "try" };
   return { ...base, reason: "paidOnlyInPractice", next: "repeatWithoutPromising", suggested: plan.packet.intent === "operate" ? "keepRunning" : "try" };
 }
@@ -302,17 +308,95 @@ function reviewed(state: State): Plan | null {
 
 export function currentTrialCostBasis(state: State): TrialCostBasis | null {
   const plan = reviewed(state);
-  if (!plan || state.amountsHidden) return null;
+  return plan && !state.amountsHidden ? trialCostBasis(state, plan) : null;
+}
+
+const trialReviewIdentities = new WeakMap<Plan, object>();
+function trialCostBasis(state: State, plan: Plan): TrialCostBasis {
+  let reviewIdentity = trialReviewIdentities.get(plan);
+  if (!reviewIdentity) {
+    reviewIdentity = Object.freeze({});
+    trialReviewIdentities.set(plan, reviewIdentity);
+  }
   const { packet, cash } = plan;
   const reported = packet.terms.state === "founderAssumption" ? parse("businessCash", state.numbers.businessCash) : null;
   return {
-    caseRevision: packet.caseRevision, displayRevision: state.displayRevision, intent: packet.intent,
+    caseRevision: packet.caseRevision, displayRevision: state.displayRevision, intent: packet.intent, reviewIdentity,
     asOf: packet.asOf.state === "founderStated" ? packet.asOf.localDay : null,
     plannedQuantity: packet.requested.state === "founderStated" ? packet.requested.count : null,
     capacity: plan.capacity, resourceHold: resourceNeedsCheck(plan.resource),
     cash: { reportedPaise: typeof reported === "number" ? reported : null,
       assumedTotalPaise: cash.state === "assumption" ? cash.paise : null, noSpend: cash.state === "noSpend" },
   };
+}
+
+export function firstCycleStamp(state: State): FirstCycleStamp {
+  return { caseRevision: state.revision, displayRevision: state.displayRevision, estimateRevision: state.firstCycle?.revision ?? 0 };
+}
+
+function retireFirstCycle(state: State): FirstCycleState | null {
+  return state.firstCycle ? { revision: state.firstCycle.revision + 1, accepted: null } : null;
+}
+
+export function usesFirstCycle(state: State): boolean {
+  return state.firstCycle !== null && !!state.plan && state.plan.cash.state !== "noSpend";
+}
+
+export function firstCyclePaperOnly(state: State): boolean {
+  return state.firstCycle !== null && state.plan?.cash.state === "noSpend";
+}
+
+export function activeFirstCycleAuthority(state: State): FirstCycleAuthority | null {
+  const accepted = state.firstCycle?.accepted;
+  const plan = state.plan;
+  return !state.amountsHidden && state.firstCycle && plan && accepted?.plan === plan && plan.packet.caseRevision === state.revision &&
+    firstCycleMatches(accepted.authority, trialCostBasis(state, plan), state.firstCycle.revision - 1) ? accepted.authority : null;
+}
+
+export function firstCycleDecision(state: State): FirstCycleGrade | "reviewRequired" | null {
+  return usesFirstCycle(state) ? activeFirstCycleAuthority(state)?.grade ?? "reviewRequired" : null;
+}
+
+export function canBeginCurrentPractice(state: State): boolean {
+  const plan = reviewed(state);
+  if (!plan) return false;
+  if (firstCyclePaperOnly(state)) return true;
+  if (!usesFirstCycle(state)) return canPractise(plan);
+  const quantity = plan.packet.requested;
+  return activeFirstCycleAuthority(state)?.grade === "fitsThisCycle" && !resourceNeedsCheck(plan.resource) &&
+    quantity.state === "founderStated" && plan.capacity !== null && quantity.count <= plan.capacity;
+}
+
+export function canContinueCurrentPractice(state: State): boolean {
+  return !firstCyclePaperOnly(state) && (!usesFirstCycle(state) || activeFirstCycleAuthority(state)?.grade === "fitsThisCycle");
+}
+
+export function journeyAllowsReceiptChoice(state: State, choice: Choice): boolean {
+  const receipt = state.receipt;
+  if (!receipt || !receiptAllowsChoice(receipt, choice)) return false;
+  const timing = state.receiptTiming?.result;
+  const short = state.timingReviewRequired || (timing?.state === "reviewed" && timing.shortfallPaise > 0);
+  if ((short || usesFirstCycle(state) && activeFirstCycleAuthority(state)?.grade !== "fitsThisCycle") &&
+      (choice === "try" || choice === "keepRunning")) return false;
+  return usesFirstCycle(state) || !blocksCurrentBatch(receipt.planned.binding) ||
+    choice === "decline" || choice === "revise" || choice === "pause";
+}
+
+function advanceFirstCycle(state: State, action: Extract<Action, { firstCycleStamp: FirstCycleStamp }>): State {
+  const expected = firstCycleStamp(state), stamp = action.firstCycleStamp;
+  if (!stamp || stamp.caseRevision !== expected.caseRevision || stamp.displayRevision !== expected.displayRevision ||
+      stamp.estimateRevision !== expected.estimateRevision) return state;
+  if (action.type === "expireFirstCycle") {
+    if (!state.firstCycle || !action.authority || activeFirstCycleAuthority(state) !== action.authority) return state;
+    const receipt = state.receipt;
+    return { ...state, firstCycle: retireFirstCycle(state),
+      receipt: receipt && (receipt.chosen === "try" || receipt.chosen === "keepRunning") ? { ...receipt, chosen: null } : receipt };
+  }
+  const plan = reviewed(state);
+  if (!plan || action.authority && (!state.firstCycle ||
+      !firstCycleMatches(action.authority, trialCostBasis(state, plan), expected.estimateRevision))) return state;
+  return { ...state, firstCycle: { revision: expected.estimateRevision + 1,
+    accepted: action.authority ? { plan, authority: action.authority } : null } };
 }
 
 function closedSellerCheck(state: State): State["sellerCheck"] {
@@ -351,9 +435,13 @@ export function canSwitchToNoSpend(plan: Plan) {
   return !resourceNeedsCheck(plan.resource) && plan.binding === "unknown" && plan.cash.state !== "noSpend";
 }
 
-function switchToNoSpend(state: State): State {
+export function canChooseNoSpendReview(state: State): boolean {
   const plan = reviewed(state);
-  return plan && canSwitchToNoSpend(plan)
+  return !!plan && (usesFirstCycle(state) || canSwitchToNoSpend(plan));
+}
+
+function switchToNoSpend(state: State): State {
+  return canChooseNoSpendReview(state)
     ? invalidate(state, { stage: "offer", cashChoice: "noSpend", costTerms: "partial", numbers: { ...state.numbers, ...clearMoney } }) : state;
 }
 
@@ -363,7 +451,7 @@ function advanceSellerCheck(state: State, action: SellerCheckAction): State {
     : { ...state, sellerCheck: { epoch: state.sellerCheck.epoch + 1, open: true } };
   if (!state.sellerCheck.open) return state;
   return action.type === "closeSellerCheck" ? { ...state, sellerCheck: closedSellerCheck(state) }
-    : switchToNoSpend(state);
+    : usesFirstCycle(state) ? state : switchToNoSpend(state);
 }
 
 export function cashTimingStamp(state: State): CashTimingRevision {
@@ -427,7 +515,7 @@ function advanceTiming(state: State, action: TimingAction & { timingStamp: CashT
   const receipt = state.receipt;
   const expected = cashTimingStamp(state);
   const stamp = action.timingStamp;
-  if (state.stage !== "receipt" || !receipt || receipt.handover !== "handedOver" || receipt.payment === null ||
+  if (usesFirstCycle(state) || state.stage !== "receipt" || !receipt || receipt.handover !== "handedOver" || receipt.payment === null ||
       receipt.caseRevision !== expected.caseRevision || receipt.outcomeRevision !== expected.outcomeRevision ||
       !stamp || stamp.caseRevision !== expected.caseRevision || stamp.outcomeRevision !== expected.outcomeRevision ||
       stamp.timingRevision !== expected.timingRevision) return state;
@@ -472,7 +560,7 @@ export function alternativeStamp(state: State): AlternativeStamp {
 export function alternativeContext(state: State) {
   const receipt = state.receipt, timing = state.receiptTiming?.result;
   const requested = receipt?.planned.packet.requested;
-  if (state.stage !== "receipt" || !receipt || receipt.handover !== "handedOver" || receipt.caseRevision !== state.revision ||
+  if (usesFirstCycle(state) || state.stage !== "receipt" || !receipt || receipt.handover !== "handedOver" || receipt.caseRevision !== state.revision ||
       receipt.outcomeRevision !== state.outcomeRevision || timing?.state !== "reviewed" || timing.shortfallPaise <= 0 ||
       timing.review.caseRevision !== state.revision || timing.review.outcomeRevision !== state.outcomeRevision ||
       timing.review.timingRevision !== state.timingRevision || requested?.state !== "founderStated" || requested.count < 2) return null;
@@ -686,10 +774,14 @@ export function currentDecisionBasis(state: JourneyState): DecisionBasis | null 
       (plan.cash.state === "assumption" && plan.cash.scopeRev !== state.revision)) return null;
 
   const scope = { caseRevision: state.revision, displayRevision: state.displayRevision };
+  const cycle = firstCycleDecision(state);
   const grades = {
     quantityKnown: plan.packet.requested.state === "founderStated", capacityKnown: plan.capacity !== null,
-    resourceHold: resourceNeedsCheck(plan.resource), binding: plan.binding, cost: plan.cash.state,
-    fundsKnown: plan.cash.state === "assumption" && plan.cash.businessCash !== null,
+    resourceHold: resourceNeedsCheck(plan.resource),
+    binding: cycle === null ? plan.binding : cycle === "fitsThisCycle" ? "neither" as const
+      : cycle === "reduceForTime" ? "time" as const : cycle === "overCash" || cycle === "overCap" || cycle === "overBoth" ? "cash" as const : "unknown" as const,
+    cost: cycle === null ? plan.cash.state : cycle === "reviewRequired" || cycle === "incomplete" ? "unknown" as const : "assumption" as const,
+    fundsKnown: cycle === null ? plan.cash.state === "assumption" && plan.cash.businessCash !== null : cycle === "fitsThisCycle",
   };
   if (state.stage === "review" && receipt === null) return projectDecisionBasis(scope, grades);
   if (state.stage !== "receipt" || !receipt || receipt.kind !== "practiceOnly" || receipt.version !== receiptVersion ||
@@ -744,7 +836,11 @@ function advanceOpeningLine(state: State, action: OpeningAction): State {
 function hideAmounts(state: State): State {
   const timing = state.receiptTiming;
   const alternative = state.alternative;
+  const receipt = state.receipt;
   return { ...state, amountsHidden: true, displayWasMasked: true, displayRevision: state.displayRevision + 1,
+    firstCycle: retireFirstCycle(state),
+    receipt: usesFirstCycle(state) && receipt && (receipt.chosen === "try" || receipt.chosen === "keepRunning")
+      ? { ...receipt, chosen: null } : receipt,
     ...(state.stage === "observation" ? { stage: "offer" as const, buyerCheck: null } : {}),
     ...(state.stage === "mode" && state.openingLine.selected ? { openingLine: { ...state.openingLine, selected: null } } : {}),
     skillObservationRevision: state.skillObservationRevision + 1, skillObservation: null,
@@ -786,6 +882,8 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision, state.displayRevision)) return state;
 
   switch (action.type) {
+    case "reviewFirstCycle": case "expireFirstCycle":
+      return advanceFirstCycle(state, action);
     case "reviewSkillObservation": case "reviewNoNamedSkillObservation": case "pauseSkillObservation": case "authorOwnOffer":
     case "backToDiscovery":
       return advanceSkillObservation(state, action);
@@ -885,19 +983,20 @@ export function advanceJourney(state: State, action: Action): State {
         : { ...state, issue: review.issue, issueField: review.field ?? null };
     }
     case "editOffer":
-      return action.outcomeRevision === state.outcomeRevision && ["review", "practice", "receipt"].includes(state.stage)
+      return action.outcomeRevision === state.outcomeRevision &&
+        (!state.firstCycle || action.estimateRevision === state.firstCycle.revision) && ["review", "practice", "receipt"].includes(state.stage)
         ? invalidate(state, { stage: "offer" }) : state;
     case "reduce": {
       const plan = reviewed(state);
-      return plan?.reducedQuantity && !resourceNeedsCheck(plan.resource)
+      return !usesFirstCycle(state) && plan?.reducedQuantity && !resourceNeedsCheck(plan.resource)
         ? invalidate(state, { stage: "offer", costTerms: "partial",
         numbers: { ...state.numbers, quantity: { text: String(plan.reducedQuantity), locale: "en" } } }) : state;
     }
     case "switchToNoSpend":
-      return switchToNoSpend(state);
+      return !state.firstCycle || action.estimateRevision === state.firstCycle.revision ? switchToNoSpend(state) : state;
     case "declineReview": {
       const plan = reviewed(state);
-      if (!plan || !canDeclineReview(plan)) return state;
+      if (!plan || usesFirstCycle(state) || !canDeclineReview(plan)) return state;
       const reason = plan.binding === "both" ? "bothLimited" : plan.binding === "time" ? "timeLimited" : "cashLimited";
       return { ...state, stage: "receipt", sellerCheck: closedSellerCheck(state), deliveryCheck: closedDeliveryCheck(state),
         receipt: { version: receiptVersion, caseRevision: state.revision,
@@ -906,20 +1005,23 @@ export function advanceJourney(state: State, action: Action): State {
         next: "smallerOrPause", suggested: "decline", chosen: "decline" } };
     }
     case "beginPractice": {
-      const plan = reviewed(state);
-      return plan && canPractise(plan)
+      return canBeginCurrentPractice(state) && (!state.firstCycle || action.estimateRevision === state.firstCycle.revision)
         ? { ...state, stage: "practice", issue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state), deliveryCheck: closedDeliveryCheck(state) } : state;
     }
+    case "pauseFirstCyclePaper":
+      return state.stage === "practice" && firstCyclePaperOnly(state) && !state.firstCyclePaperPaused &&
+        action.estimateRevision === state.firstCycle?.revision ? { ...state, firstCyclePaperPaused: true } : state;
     case "handover":
-      return state.stage === "practice" && action.outcomeRevision === state.outcomeRevision &&
+      return state.stage === "practice" && canContinueCurrentPractice(state) && action.outcomeRevision === state.outcomeRevision &&
         handoverOutcomes.includes(action.value) && (action.value !== "buyerCancelled" || state.mode === "operate")
         ? { ...state, handover: action.value, payment: null, issue: null,
         outcomeRevision: state.outcomeRevision + 1, receiptTiming: null } : state;
     case "payment":
-      return state.stage === "practice" && action.outcomeRevision === state.outcomeRevision && state.handover === "handedOver"
+      return state.stage === "practice" && canContinueCurrentPractice(state) && action.outcomeRevision === state.outcomeRevision && state.handover === "handedOver"
         ? { ...state, payment: action.value, issue: null, outcomeRevision: state.outcomeRevision + 1, receiptTiming: null } : state;
     case "reviewResult": {
-      if (state.stage !== "practice" || action.outcomeRevision !== state.outcomeRevision) return state;
+      if (state.stage !== "practice" || action.outcomeRevision !== state.outcomeRevision || !canContinueCurrentPractice(state) ||
+          state.firstCycle && action.estimateRevision !== state.firstCycle.revision) return state;
       const receipt = buildReceipt(state);
       if (typeof receipt === "string") return { ...state, issue: receipt };
       const prior = state.timingReentryBasis;
@@ -929,13 +1031,11 @@ export function advanceJourney(state: State, action: Action): State {
         timingReviewRequired, timingReentryBasis: null };
     }
     case "choice": {
-      const timing = state.receiptTiming?.result;
-      const short = state.timingReviewRequired || (timing?.state === "reviewed" && timing.shortfallPaise > 0);
       return state.stage === "receipt" && action.outcomeRevision === state.outcomeRevision &&
         state.receipt?.caseRevision === state.revision && state.receipt.outcomeRevision === state.outcomeRevision &&
-        receiptAllowsChoice(state.receipt, action.value) &&
-        (!short || action.value !== "try" && action.value !== "keepRunning") &&
-        (!blocksCurrentBatch(state.receipt.planned.binding) || action.value === "decline" || action.value === "revise" || action.value === "pause")
+        journeyAllowsReceiptChoice(state, action.value) &&
+        (!usesFirstCycle(state) || action.value !== "try" && action.value !== "keepRunning" ||
+          action.estimateRevision === state.firstCycle?.revision)
         ? { ...state, ...retireRecovery(state), receipt: { ...state.receipt, chosen: action.value } } : state;
     }
     default:
