@@ -9,6 +9,7 @@ import { reviewSmallerAlternative, sameAlternativeRevision, type AlternativeDraf
 import { retainBuyerBasisDraft, reviewBuyerBasis, type BuyerBasis, type BuyerBasisReview, type BuyerCaseScope } from "./buyer-basis.ts";
 import { makePrivateTrialReview, type PrivateTrialReview, type TrialBuyerBasis } from "./private-trial-rationale.ts";
 import { projectDecisionBasis, type DecisionBasis, type PracticeOutcomeGrade } from "./decision-basis.ts";
+import { projectSkillObservation, sameSkillObservation, skillObservationVersion, type SkillObservation, type SkillObservationStamp } from "./skill-observation.ts";
 
 export const receiptVersion = "local-founder-receipt-v6" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
@@ -25,6 +26,7 @@ export type Handover = typeof handoverOutcomes[number];
 export const recoveryCauses = ["timing", "instructions", "unknown"] as const;
 export type RecoveryCause = typeof recoveryCauses[number];
 type RetryCue = Exclude<RecoveryCause, "unknown">;
+export type SkillObservationAction = { type: "reviewSkillObservation" | "pauseSkillObservation" | "authorOwnOffer" };
 type RecoveryStamp = Readonly<{ caseRevision: number; outcomeRevision: number; recoveryRevision: number }>;
 export type RecoveryAction =
   | { type: "openRecovery" | "closeRecovery" | "startRecovery" | "pauseRecovery" }
@@ -33,7 +35,7 @@ export type Payment = "unknown" | "cash" | "digital" | "partial" | "unpaid";
 export type Choice = "try" | "revise" | "decline" | "notYet" | "pause" | "keepRunning";
 export type Hypothesis = "smallTask" | "showMethod" | "showResult";
 export type Issue = "wording" | "offer" | "amount" | "count" | "minutes" | "asOf" | "chooseHandover" | "choosePayment";
-export type Stage = "adult" | "mode" | "offer" | "review" | "practice" | "receipt";
+export type Stage = "adult" | "mode" | "offer" | "observation" | "review" | "practice" | "receipt";
 
 type CashReason = "notGiven" | "scopeNotKnown" | "incompleteTerms";
 type ScenarioCash =
@@ -93,6 +95,7 @@ type State = Readonly<{
   outcomeRevision: number; timingRevision: number; receiptTiming: ReceiptTiming | null;
   alternativeRevision: number; alternative: AlternativePanel | null;
   recoveryRevision: number; recovery: Readonly<{ cause: RecoveryCause | null }> | null; retryCue: RetryCue | null;
+  skillObservationRevision: number; skillObservation: SkillObservation | null;
   buyerDependencies: BuyerDependencies; buyerBasis: BuyerBasis | null; buyerCheck: AcceptedBuyerCheck | null;
   sellerCheck: Readonly<{ epoch: number; open: boolean }>;
 }>;
@@ -100,6 +103,9 @@ export type JourneyState = State;
 export type CaseAction =
   | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
+  | { type: "text"; field: TextField; value: string }
+  | { type: "placeState"; role: PlaceRole; value: "notApplicable" | "unknown" }
+  | { type: "asOf"; value: string }
   | { type: "resource"; value: ResourceAvailability | null }
   | { type: "sellingChannel"; value: SellingChannel | null }
   | { type: "cash"; value: CashChoice }
@@ -112,16 +118,14 @@ export type CaseAction =
 export type Action = (
   | { type: "clear" | "adult" | "notAdult" | "hideAmounts" | "reviewAndShowAmounts" }
   | { type: "mode"; mode: Mode }
-  | { type: "text"; field: TextField; value: string }
-  | { type: "placeState"; role: PlaceRole; value: "notApplicable" | "unknown" }
-  | { type: "asOf"; value: string }
   | (CaseAction & { caseRevision: number; outcomeRevision: number })
   | (TimingAction & { timingStamp: CashTimingRevision })
   | (AlternativeAction & { alternativeStamp: AlternativeStamp })
   | (RecoveryAction & { recoveryStamp: RecoveryStamp })
+  | (SkillObservationAction & { skillObservationStamp: SkillObservationStamp })
 ) & { displayRevision?: number };
 
-function rejectedRevision(action: Action, current: number) {
+function rejectedRevision(action: Action, current: number, displayRevision: number) {
   switch (action.type) {
     case "checkOffer": case "beginPractice": case "reviewResult": case "editOffer":
     case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis": case "resource": case "sellingChannel":
@@ -129,9 +133,10 @@ function rejectedRevision(action: Action, current: number) {
     case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":
     case "cash": case "terms":
     case "handover": case "payment": case "choice": return action.caseRevision !== current;
-    // Amount edits belong to the current fee basis. Keep independent numeric
-    // quantity/time entry behavior unchanged.
-    case "number": return isMoney(action.field) && action.caseRevision !== current;
+    // Every author-form input belongs to the exact current visible case,
+    // including after the observation route returns to a newly authored draft.
+    case "number": case "text": case "placeState": case "asOf":
+      return action.caseRevision !== current || action.displayRevision !== displayRevision;
     default: return false;
   }
 }
@@ -149,6 +154,7 @@ export function emptyJourney(revision = 0, displayRevision = 0): State {
     plan: null, handover: null, payment: null, receipt: null,
     outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null,
     recoveryRevision: 0, recovery: null, retryCue: null,
+    skillObservationRevision: 0, skillObservation: null,
     buyerDependencies: { activityRevision: 0, sellRevision: 0, offerRevision: 0 }, buyerBasis: null, buyerCheck: null,
     sellerCheck: { epoch: 0, open: false } };
 }
@@ -158,7 +164,8 @@ function invalidate(state: State, change: Partial<State>): State {
     plan: null, receipt: null, handover: null, payment: null,
     receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: false,
     alternative: null, alternativeRevision: state.alternativeRevision + 1,
-    ...retireRecovery(state), retryCue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state) };
+    ...retireRecovery(state), retryCue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state),
+    skillObservationRevision: state.skillObservationRevision + 1, skillObservation: null };
 }
 
 const heldDigits = /^[0-9\u0966-\u096f\u0c66-\u0c6f]*$/u;
@@ -527,15 +534,58 @@ function advanceBuyer(state: State, action: BuyerAction): State {
   return checked.state === "reviewed" ? { ...state, buyerCheck: checked } : state;
 }
 
+function currentReviewedBuyerBasis(state: State, intent: Intent): BuyerBasis | null {
+  const check = state.buyerCheck;
+  if (!check) return null;
+  const scope = check.scope;
+  return scope.caseRevision === state.revision && scope.intent === intent &&
+    scope.activityRevision === state.buyerDependencies.activityRevision && scope.sellRevision === state.buyerDependencies.sellRevision &&
+    scope.offerRevision === state.buyerDependencies.offerRevision ? check.basis : null;
+}
+
+export function skillObservationStamp(state: JourneyState): SkillObservationStamp {
+  return { caseRevision: state.revision, displayRevision: state.displayRevision, choiceRevision: state.skillObservationRevision };
+}
+
+function hasSafeSkillWithoutOffer(state: JourneyState): boolean {
+  if (state.audience !== "adultPractice" || state.amountsHidden || state.mode !== "discover" || state.fields.offer ||
+      state.issue === "wording" || state.plan !== null || state.receipt !== null) return false;
+  const checked = safeCaseText("skill", state.fields.skill);
+  return checked.ok && checked.value !== "" && checked.value === state.fields.skill;
+}
+
+export function canReviewSkillObservation(state: JourneyState): boolean {
+  return state.stage === "offer" && state.skillObservation === null && hasSafeSkillWithoutOffer(state);
+}
+
+export function currentSkillObservation(state: JourneyState): SkillObservation | null {
+  const item = state.skillObservation;
+  return state.stage === "observation" && hasSafeSkillWithoutOffer(state) &&
+    item?.version === skillObservationVersion && sameSkillObservation(item.stamp, skillObservationStamp(state)) ? item : null;
+}
+
+function advanceSkillObservation(state: State, action: SkillObservationAction & { skillObservationStamp: SkillObservationStamp; displayRevision?: number }): State {
+  const stamp = skillObservationStamp(state);
+  if (action.displayRevision === undefined || !sameSkillObservation(action.skillObservationStamp, stamp)) return state;
+  const choiceRevision = state.skillObservationRevision + 1;
+  if (action.type === "reviewSkillObservation") {
+    if (!canReviewSkillObservation(state)) return state;
+    const basis = currentReviewedBuyerBasis(state, "discover");
+    return { ...state, stage: "observation", chosenHypothesis: "none", issue: null, issueField: null,
+      skillObservationRevision: choiceRevision, skillObservation: projectSkillObservation({ ...stamp, choiceRevision }, basis) };
+  }
+  const current = currentSkillObservation(state);
+  if (!current) return state;
+  if (action.type === "authorOwnOffer") return invalidate(state, { stage: "offer", chosenHypothesis: null });
+  return current.paused ? state : { ...state, skillObservationRevision: choiceRevision,
+    skillObservation: { ...current, stamp: { ...stamp, choiceRevision }, paused: true } };
+}
+
 /** Use only a current, accepted local plan and matching reviewed buyer basis. */
 export function currentPrivateTrialReview(state: JourneyState): PrivateTrialReview | null {
   const plan = reviewed(state);
   if (!plan || state.audience !== "adultPractice" || state.amountsHidden) return null;
-  const check = state.buyerCheck;
-  const scope = check?.scope;
-  const currentBasis = scope?.caseRevision === state.revision && scope.intent === plan.packet.intent &&
-    scope.activityRevision === state.buyerDependencies.activityRevision && scope.sellRevision === state.buyerDependencies.sellRevision &&
-    scope.offerRevision === state.buyerDependencies.offerRevision ? check?.basis : null;
+  const currentBasis = currentReviewedBuyerBasis(state, plan.packet.intent);
   if (!currentBasis && plan.resource === null) return null;
   const buyer: TrialBuyerBasis = !currentBasis ? "notReviewed" : currentBasis.state === "founderHypothesis" ? "hypothesis"
     : currentBasis.state === "unknown" ? "unknown" : currentBasis.signal === "existingWorkaround" ? "observedWorkaround" : "observedOther";
@@ -586,6 +636,8 @@ function hideAmounts(state: State): State {
   const timing = state.receiptTiming;
   const alternative = state.alternative;
   return { ...state, amountsHidden: true, displayWasMasked: true, displayRevision: state.displayRevision + 1,
+    ...(state.stage === "observation" ? { stage: "offer" as const, buyerCheck: null } : {}),
+    skillObservationRevision: state.skillObservationRevision + 1, skillObservation: null,
     timingRevision: state.timingRevision + 1,
     // Do not turn a known shortfall into permission merely by hiding its figures.
     timingReviewRequired: state.timingReviewRequired || (timing?.result?.state === "reviewed" && timing.result.shortfallPaise > 0),
@@ -621,9 +673,11 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.amountsHidden) return state;
   if (action.type === "adult" && state.stage === "adult") return { ...state, audience: "adultPractice", stage: "mode" };
   if (action.type === "notAdult" && state.stage === "adult") return { ...emptyJourney(state.revision + 1, state.displayRevision + 1), audience: "offlineOnly" };
-  if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision)) return state;
+  if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision, state.displayRevision)) return state;
 
   switch (action.type) {
+    case "reviewSkillObservation": case "pauseSkillObservation": case "authorOwnOffer":
+      return advanceSkillObservation(state, action);
     case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
       return advanceBuyer(state, action);
     case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":

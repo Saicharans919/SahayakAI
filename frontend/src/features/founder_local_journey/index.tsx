@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, emptyJourney, hypotheses, sellerCheckScope, skillObservationStamp,
   currentDecisionBasis, currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue, type Mode,
-  type NumericField, type Payment, type TextField, type TimingAction } from "./model";
+  type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
 import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
 import { ReceiptCashTiming } from "./receipt-cash-timing";
@@ -17,6 +17,7 @@ import { sellingChannelCopy } from "./selling-channel-copy";
 import { deterministicTrialRationale } from "./private-trial-rationale";
 import { privateTrialCopy } from "./private-trial-rationale-copy";
 import { DecisionBasisReadout } from "./decision-basis-view";
+import { skillObservationCopy } from "./skill-observation-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -71,6 +72,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const buyerAction = (action: BuyerAction) => send(current(action));
   const { activityRevision, sellRevision, offerRevision } = state.buyerDependencies;
   const timingAction = (action: TimingAction) => send({ ...action, timingStamp: cashTimingStamp(state) });
+  const skillAction = (action: SkillObservationAction): Action => ({ ...action, skillObservationStamp: skillObservationStamp(state) });
   const timingResult = state.receiptTiming?.result;
   const smaller = alternativeContext(state);
   const canRecover = recoveryContext(state) !== null;
@@ -114,7 +116,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       }}>{label}</button>;
   }
   function field(which: Exclude<TextField, PlaceRole>, label: string) {
-    const change = (value: string) => send({ type: "text", field: which, value });
+    const change = (value: string) => send(current({ type: "text", field: which, value }));
     const area = which === "skill" || which === "offer";
     return <div className="space-y-1">
       <label className="block font-semibold" htmlFor={name(which)}>{label}</label>
@@ -135,11 +137,11 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <label className="block font-semibold" htmlFor={name(role)}>{placeLabels[role]}</label>
           <input className={input} type="text" maxLength={caseTextLimits[role]} id={name(role)} data-testid={name(role)}
             autoComplete="off" spellCheck={false} value={value.state === "founderStated" ? value.label : ""}
-            onChange={event => send({ type: "text", field: role, value: event.currentTarget.value })} />
+            onChange={event => send(current({ type: "text", field: role, value: event.currentTarget.value }))} />
         </>}
       {value.state === "notApplicable"
-        ? action(role + "-reset", pc.addPlace, { type: "placeState", role, value: "unknown" })
-        : action(role + "-not-applicable", pc.notApplicable, { type: "placeState", role, value: "notApplicable" })}
+        ? action(role + "-reset", pc.addPlace, current({ type: "placeState", role, value: "unknown" }))
+        : action(role + "-not-applicable", pc.notApplicable, current({ type: "placeState", role, value: "notApplicable" }))}
     </div>;
   }
   function numeric(which: NumericField, decimal = false) {
@@ -203,8 +205,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         : plan.binding === "unknown" && resourceNeedsCheck(plan.resource) ? resources.figuresUnknown : sc.binding[plan.binding]}</p>
     </div>;
   }
+  const observation = currentSkillObservation(state), observationCopy = skillObservationCopy[locale];
   const stageTitle = {
-    adult: c.title, mode: c.modeTitle, offer: c.offer, review: c.review, practice: c.handover, receipt: c.receipt,
+    adult: c.title, mode: c.modeTitle, offer: c.offer, observation: observationCopy.title, review: c.review, practice: c.handover, receipt: c.receipt,
   }[state.stage];
   const showOptions = hypotheses(state);
   const basis = currentDecisionBasis(state);
@@ -257,6 +260,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           </div>
           {state.chosenHypothesis === "none" && <p role="status">{c.rejected}</p>}
         </div>}
+        {canReviewSkillObservation(state) && action("skill-observation-open", observationCopy.open,
+          skillAction({ type: "reviewSkillObservation" }))}
       </>}
       {field("offer", c.offer)}
       {state.buyerBasis
@@ -284,7 +289,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <label className="block font-semibold" htmlFor={name("asOf")}>{pc.asOf}</label>
           <input className={input} type="date" id={name("asOf")} data-testid={name("asOf")} autoComplete="off"
             ref={dayField} aria-invalid={state.issue === "asOf" || undefined} value={state.asOf}
-            onChange={event => send({ type: "asOf", value: event.currentTarget.value })} />
+            onChange={event => send(current({ type: "asOf", value: event.currentTarget.value }))} />
         </div>
       </details>
       <details className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("resource-section")}>
@@ -305,6 +310,20 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </div>}
       <button type="submit" className={primary} data-testid={name("review-offer")}>{c.check}</button>
     </form>}
+    {observation && <section className="space-y-3 rounded-xl border border-borderSubtle p-4"
+      aria-label={observationCopy.title} data-testid={name("skill-observation")} data-status={observation.paused ? "paused" : "reviewed"}>
+      <p><strong>{observationCopy.skill}:</strong>{" "}<span className="whitespace-pre-wrap break-words"
+        data-testid={name("skill-observation-words")}>{state.fields.skill}</span></p>
+      {observation.paused ? <p role="status">{observationCopy.paused}</p> : <>
+        <p className="text-sm">{observationCopy.boundary}</p>
+        <p data-testid={name("skill-observation-basis")}>{observationCopy.basis[observation.basis]}</p>
+        <p data-testid={name("skill-observation-step")}>{observationCopy.steps[observation.basis]}</p>
+      </>}
+      <div className="flex flex-wrap gap-2">
+        {!observation.paused && action("skill-observation-pause", observationCopy.pause, skillAction({ type: "pauseSkillObservation" }))}
+        {action("skill-observation-author", observationCopy.author, skillAction({ type: "authorOwnOffer" }))}
+      </div>
+    </section>}
     {state.stage === "review" && state.plan && <>
       {planSummary()}
       {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advanceJourney, canPractise, emptyJourney, hypotheses } from "./model.ts";
 import { buildFounderCase, checkCaseDay } from "./case-packet.ts";
-const run = (state, action) => advanceJourney(state, { caseRevision: state.revision, outcomeRevision: state.outcomeRevision, ...action });
+const run = (state, action) => advanceJourney(state, { caseRevision: state.revision, displayRevision: state.displayRevision, outcomeRevision: state.outcomeRevision, ...action });
 const act = (type, extra) => ({ type, ...extra });
 const step = (state, ...actions) => actions.reduce(run, state);
 const opened = (mode = "critique") => step(emptyJourney(), act("adult"), act("mode", { mode }));
