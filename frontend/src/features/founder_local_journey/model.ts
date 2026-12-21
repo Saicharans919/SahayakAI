@@ -67,6 +67,7 @@ export type AlternativePanel = Readonly<{ draft: AlternativeDraft; result: Alter
 export type AcceptedBuyerCheck = Extract<BuyerBasisReview, { state: "reviewed" }>;
 export type BuyerAction = { type: "openBuyer" | "closeBuyer" | "reviewBuyer" } | { type: "selectBuyer"; basis: BuyerBasis };
 type BuyerDependencies = Pick<BuyerCaseScope, "activityRevision" | "sellRevision" | "offerRevision">;
+export type SellerCheckAction = { type: "openSellerCheck" | "closeSellerCheck" | "sellerCheckNoSpend"; epoch: number };
 type State = Readonly<{
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
@@ -78,6 +79,7 @@ type State = Readonly<{
   outcomeRevision: number; timingRevision: number; receiptTiming: ReceiptTiming | null;
   alternativeRevision: number; alternative: AlternativePanel | null;
   buyerDependencies: BuyerDependencies; buyerBasis: BuyerBasis | null; buyerCheck: AcceptedBuyerCheck | null;
+  sellerCheck: Readonly<{ epoch: number; open: boolean }>;
 }>;
 export type JourneyState = State;
 export type CaseAction =
@@ -85,7 +87,7 @@ export type CaseAction =
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "handover"; value: Handover }
   | { type: "payment"; value: Payment }
-  | { type: "choice"; value: Choice } | BuyerAction;
+  | { type: "choice"; value: Choice } | BuyerAction | SellerCheckAction;
 
 export type Action =
   | { type: "clear" | "adult" | "notAdult" }
@@ -105,6 +107,7 @@ function rejectedRevision(action: Action, current: number) {
     case "checkOffer": case "beginPractice": case "reviewResult": case "editOffer":
     case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis":
     case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
+    case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":
     case "handover": case "payment": case "choice": return action.caseRevision !== current;
     default: return false;
   }
@@ -121,14 +124,15 @@ export function emptyJourney(revision = 0): State {
     cashChoice: "unknown", costTerms: "partial", chosenHypothesis: null, issue: null, issueField: null,
     plan: null, handover: null, payment: null, receipt: null,
     outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null,
-    buyerDependencies: { activityRevision: 0, sellRevision: 0, offerRevision: 0 }, buyerBasis: null, buyerCheck: null };
+    buyerDependencies: { activityRevision: 0, sellRevision: 0, offerRevision: 0 }, buyerBasis: null, buyerCheck: null,
+    sellerCheck: { epoch: 0, open: false } };
 }
 
 function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change, revision: state.revision + 1, issue: null, issueField: null,
     plan: null, receipt: null, handover: null, payment: null,
     receiptTiming: null, timingRevision: state.timingRevision + 1, alternative: null, alternativeRevision: state.alternativeRevision + 1,
-    buyerCheck: null };
+    buyerCheck: null, sellerCheck: closedSellerCheck(state) };
 }
 
 const heldDigits = /^[0-9\u0966-\u096f\u0c66-\u0c6f]*$/u;
@@ -232,6 +236,34 @@ function buildReceipt(state: State): Receipt | Issue {
 
 function reviewed(state: State): Plan | null {
   return state.stage === "review" && state.plan?.packet.caseRevision === state.revision ? state.plan : null;
+}
+
+function closedSellerCheck(state: State): State["sellerCheck"] {
+  return { epoch: state.sellerCheck.epoch + 1, open: false };
+}
+
+export function sellerCheckScope(state: State): "areaUnknown" | "marketUnresolved" | null {
+  const place = reviewed(state)?.packet.places.sell;
+  return place?.state === "unknown" ? "areaUnknown" : place?.state === "founderStated" ? "marketUnresolved" : null;
+}
+
+export function canSwitchToNoSpend(plan: Plan) {
+  return plan.binding === "unknown" && plan.cash.state !== "noSpend";
+}
+
+function switchToNoSpend(state: State): State {
+  const plan = reviewed(state);
+  return plan && canSwitchToNoSpend(plan)
+    ? invalidate(state, { stage: "offer", cashChoice: "noSpend", costTerms: "partial", numbers: { ...state.numbers, ...clearMoney } }) : state;
+}
+
+function advanceSellerCheck(state: State, action: SellerCheckAction): State {
+  if (sellerCheckScope(state) === null || action.epoch !== state.sellerCheck.epoch) return state;
+  if (action.type === "openSellerCheck") return state.sellerCheck.open ? state
+    : { ...state, sellerCheck: { epoch: state.sellerCheck.epoch + 1, open: true } };
+  if (!state.sellerCheck.open) return state;
+  return action.type === "closeSellerCheck" ? { ...state, sellerCheck: closedSellerCheck(state) }
+    : switchToNoSpend(state);
 }
 
 export function cashTimingStamp(state: State): CashTimingRevision {
@@ -408,6 +440,8 @@ export function advanceJourney(state: State, action: Action): State {
   switch (action.type) {
     case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
       return advanceBuyer(state, action);
+    case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":
+      return advanceSellerCheck(state, action);
     case "openTiming": case "closeTiming": case "editTiming": case "reviewTiming": case "editTimingOutcome":
       return advanceTiming(state, action);
     case "openAlternative": case "cancelAlternative": case "reviewAlternative": case "startAlternative": case "waitAlternative": case "editAlternative":
@@ -487,23 +521,22 @@ export function advanceJourney(state: State, action: Action): State {
       return plan?.reducedQuantity ? invalidate(state, { stage: "offer", costTerms: "partial",
         numbers: { ...state.numbers, quantity: { text: String(plan.reducedQuantity), locale: "en" } } }) : state;
     }
-    case "switchToNoSpend": {
-      const plan = reviewed(state);
-      return plan && plan.binding === "unknown" && plan.cash.state !== "noSpend"
-        ? invalidate(state, { stage: "offer", cashChoice: "noSpend", costTerms: "partial", numbers: { ...state.numbers, ...clearMoney } }) : state;
-    }
+    case "switchToNoSpend":
+      return switchToNoSpend(state);
     case "declineReview": {
       const plan = reviewed(state);
       if (!plan || !blocksCurrentBatch(plan.binding)) return state;
       const reason = plan.binding === "both" ? "bothLimited" : plan.binding === "time" ? "timeLimited" : "cashLimited";
-      return { ...state, stage: "receipt", receipt: { version: receiptVersion, caseRevision: state.revision,
+      return { ...state, stage: "receipt", sellerCheck: closedSellerCheck(state),
+        receipt: { version: receiptVersion, caseRevision: state.revision,
         kind: "practiceOnly", outcomeRevision: state.outcomeRevision, mode: plan.packet.intent, planned: plan,
         handover: null, payment: null, reason,
         next: "smallerOrPause", suggested: "decline", chosen: "decline" } };
     }
     case "beginPractice": {
       const plan = reviewed(state);
-      return plan && canPractise(plan) ? { ...state, stage: "practice", issue: null, buyerCheck: null } : state;
+      return plan && canPractise(plan)
+        ? { ...state, stage: "practice", issue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state) } : state;
     }
     case "handover":
       return state.stage === "practice" ? { ...state, handover: action.value, payment: null, issue: null,

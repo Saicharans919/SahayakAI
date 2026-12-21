@@ -963,3 +963,132 @@ test("a stale buyer action after a scope edit cannot revive new output; close an
     vi.doUnmock("../features/founder_local_journey/buyer-basis-panel");
   }
 });
+
+test("the optional seller check never resolves a named area or changes reviewed Buyer and cash", async () => {
+  const app = await launch();
+  await start("critique");
+  knownOffer();
+  absent("seller-check-open");
+  click("buyer-open");
+  click("buyer-hypothesis");
+  click("buyer-review");
+  click("review-offer");
+  const rev = get("accepted").getAttribute("data-case-revision");
+  absent("seller-check-panel");
+  click("seller-check-open");
+  expect(get("seller-check-panel")).toHaveAttribute("data-status", "noVerifiedPrice");
+  expect(get("seller-check-panel")).toHaveAttribute("data-scope", "marketUnresolved");
+  expect(get("seller-check-status")).toHaveFocus();
+  expect(get("seller-check-question")).toHaveTextContent("exact market and trading day");
+  expect(get("seller-check-basis")).toHaveTextContent("trading date, not the date it was posted");
+  expect(get("seller-check-panel")).not.toHaveTextContent("Practice town B");
+  expect(get("seller-check-panel")).not.toHaveTextContent(/₹|215.50/);
+  expect(get("seller-check-panel").querySelectorAll("a,input,textarea")).toHaveLength(0);
+  expect(get("buyer-result")).toHaveAttribute("data-basis", "founderHypothesis");
+  expect(get("scenario-cash")).toHaveTextContent("₹215.50");
+  expect(get("accepted")).toHaveAttribute("data-case-revision", rev);
+  absent("seller-check-no-spend");
+  click("seller-check-close");
+  absent("seller-check-panel");
+  expect(get("seller-check-open")).toHaveFocus();
+  expect(get("accepted")).toHaveAttribute("data-case-revision", rev);
+  click("begin-practice");
+  absent("seller-check-open");
+  expect(get("scenario-cash")).toHaveTextContent("₹215.50");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("Telugu checks the unknown selling area rather than all other roles and can choose no-spend", async () => {
+  const app = await launch({ language: "te" });
+  await start("operate");
+  write("offer", "ఒక క్లిప్ ఎలా పనిచేస్తుందో చూపుతాను");
+  fireEvent.click(get("scope").querySelector("summary")!);
+  write("work", "Other work area");
+  write("source", "Other source area");
+  write("deliver", "Other delivery area");
+  click("review-offer");
+  click("seller-check-open");
+  expect(get("seller-check-panel")).toHaveAttribute("data-scope", "areaUnknown");
+  expect(get("seller-check-question")).toHaveTextContent("మీరు ఏ ప్రాంతంలో అమ్మాలనుకుంటున్నారు?");
+  expect(get("seller-check-panel")).not.toHaveTextContent(/Other|₹/);
+  absent("seller-check-basis");
+  absent("no-spend");
+  click("seller-check-no-spend");
+  absent("seller-check-panel");
+  expect(get("offer")).toHaveValue("ఒక క్లిప్ ఎలా పనిచేస్తుందో చూపుతాను");
+  expect(get("cash-noSpend")).toHaveAttribute("aria-pressed", "true");
+  click("review-offer");
+  expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "noSpend");
+  expect(get("begin-practice")).toBeVisible();
+  absent("seller-check-panel");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("Hindi seller eligibility distinguishes explicitly not applicable from an unresolved area", async () => {
+  const app = await launch({ language: "hi" });
+  await start("operate");
+  write("offer", "साइकिल की घंटी ठीक करके दिखाऊँ");
+  fireEvent.click(get("scope").querySelector("summary")!);
+  write("work", "Workshop practice area");
+  click("sell-not-applicable");
+  click("review-offer");
+  expect(get("reviewed-sell")).toHaveAttribute("data-status", "notApplicable");
+  absent("seller-check-open");
+  expect(get("no-spend")).toBeVisible();
+  click("edit");
+  fireEvent.click(get("scope").querySelector("summary")!);
+  click("sell-reset");
+  write("sell", "Selling practice area");
+  click("review-offer");
+  click("seller-check-open");
+  expect(get("seller-check-status")).toHaveTextContent("यहाँ बेचने का कोई भाव पक्का नहीं है");
+  expect(get("seller-check-basis")).toHaveTextContent("सौदे की तारीख देखें, रिपोर्ट डालने की नहीं");
+  expect(get("seller-check-panel")).not.toHaveTextContent("Selling practice area");
+  click("seller-check-close");
+  absent("seller-check-panel");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("captured seller commands cannot act after cancel, back, edit/undo or a later review", async () => {
+  const handlers: Array<(action: "closeSellerCheck" | "sellerCheckNoSpend") => void> = [];
+  vi.doMock("../features/founder_local_journey/seller-evidence-check", async original => {
+    const actual = await original<typeof import("../features/founder_local_journey/seller-evidence-check")>();
+    return { ...actual, SellerEvidenceCheck: (props: Parameters<typeof actual.SellerEvidenceCheck>[0]) => {
+      if (props.open) handlers.push(props.onAction);
+      return <actual.SellerEvidenceCheck {...props} />;
+    } };
+  });
+  try {
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    const app = await launch();
+    await start("operate");
+    write("offer", "Fictional bicycle bell correction");
+    write("sell", "Practice area A");
+    click("review-offer");
+    click("seller-check-open");
+    const old = handlers.at(-1)!;
+    click("seller-check-close");
+    click("seller-check-open");
+    act(() => old("sellerCheckNoSpend"));
+    act(() => old("closeSellerCheck"));
+    expect(get("seller-check-panel")).toBeVisible();
+    const back = handlers.at(-1)!;
+    click("edit");
+    write("sell", "Practice area B");
+    write("sell", "Practice area A");
+    click("review-offer");
+    absent("seller-check-panel");
+    click("seller-check-open");
+    act(() => back("sellerCheckNoSpend"));
+    expect(get("seller-check-panel")).toBeVisible();
+    expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "unknown");
+    expect(app.fetcher).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    absent("seller-check-panel");
+    expect(get("adult")).toBeVisible();
+  } finally {
+    vi.doUnmock("../features/founder_local_journey/seller-evidence-check");
+  }
+});

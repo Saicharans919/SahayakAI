@@ -497,3 +497,33 @@ export const buyerCopy: Record<CanvasLocale, BuyerCopy> = {
     },
   },
 };
+
+export const sellerCheckCopy = {
+  en: {
+    open: "Check a selling price (optional)", close: "Close this check",
+    noPrice: "No selling price is verified here.",
+    areaUnknown: "Which area would you actually sell in?",
+    marketUnresolved: "Which exact market and trading day would a report need to match?",
+    basis: "If you use a market report, check the trading date, not the date it was posted. Compare the same variety or grade and the same unit.",
+    noSpend: "Set up no-spend practice",
+    next: "You can continue the practice without using a market price.",
+  },
+  te: {
+    open: "అమ్మే ధర గురించి చూసుకుందాం (కావాలంటే)", close: "ఈ చెక్ మూసేయండి",
+    noPrice: "ఇక్కడ అమ్మే ధర ఏదీ ఖాయం కాలేదు.",
+    areaUnknown: "మీరు ఏ ప్రాంతంలో అమ్మాలనుకుంటున్నారు?",
+    marketUnresolved: "రిపోర్ట్ ఏ సంత లేదా మార్కెట్‌ది, ఏ రోజు అమ్మకాలు జరిగినది కావాలి?",
+    basis: "మార్కెట్ రిపోర్ట్ చూస్తే, అది పెట్టిన తేదీ కాదు, అమ్మకాలు జరిగిన తేదీ చూడండి. అదే రకం లేదా నాణ్యత, అదే కొలత ఉండాలి.",
+    noSpend: "ఖర్చు లేకుండా సాధనకు మారండి",
+    next: "మార్కెట్ ధర వాడకుండానే సాధన కొనసాగించొచ్చు.",
+  },
+  hi: {
+    open: "बेचने का भाव जाँचें (ज़रूरी नहीं)", close: "यह जाँच बंद करें",
+    noPrice: "यहाँ बेचने का कोई भाव पक्का नहीं है।",
+    areaUnknown: "आप किस इलाके में बेचेंगे?",
+    marketUnresolved: "रिपोर्ट किस मंडी और किस दिन के सौदों की होनी चाहिए?",
+    basis: "मंडी की रिपोर्ट देखें तो सौदे की तारीख देखें, रिपोर्ट डालने की नहीं। किस्म या दर्जा और इकाई एक ही हों।",
+    noSpend: "बिना खर्च का अभ्यास चुनें",
+    next: "मंडी का भाव इस्तेमाल किए बिना अभ्यास जारी रख सकते हैं।",
+  },
+} as const satisfies Record<CanvasLocale, Record<"open" | "close" | "noPrice" | "areaUnknown" | "marketUnresolved" | "basis" | "noSpend" | "next", string>>;

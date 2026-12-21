@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canPractise, cashTimingStamp, emptyJourney, hypotheses,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
@@ -8,6 +8,7 @@ import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timin
 import { ReceiptCashTiming } from "./receipt-cash-timing";
 import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
 import { BuyerBasisCheck, BuyerBasisPanel } from "./buyer-basis-panel";
+import { SellerEvidenceCheck } from "./seller-evidence-check";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -41,6 +42,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const timingAction = (action: TimingAction) => dispatch({ ...action, timingStamp: cashTimingStamp(state) });
   const timingResult = state.receiptTiming?.result;
   const smaller = alternativeContext(state);
+  const sellerScope = sellerCheckScope(state);
   const smallerAction = (action: AlternativeAction) => dispatch({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage]);
@@ -229,11 +231,15 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&
         <BuyerBasisCheck locale={locale} reviewed={state.buyerCheck} />}
       <p className="text-sm">{c.noVerifiedFacts}</p>
+      {sellerScope && <SellerEvidenceCheck locale={locale} scope={sellerScope} open={state.sellerCheck.open}
+        canChooseNoSpend={canSwitchToNoSpend(state.plan)}
+        onAction={type => dispatch(current({ type, epoch: state.sellerCheck.epoch }))} />}
       <div className="flex flex-wrap gap-2">
         {state.plan.reducedQuantity !== null && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
           current({ type: "reduce" }), undefined, true)}
         {canPractise(state.plan) && action("begin-practice", c.start, current({ type: "beginPractice" }), undefined, true)}
-        {!canPractise(state.plan) && state.plan.binding === "unknown" && action("no-spend", sc.noSpend, current({ type: "switchToNoSpend" }))}
+        {canSwitchToNoSpend(state.plan) && !state.sellerCheck.open &&
+          action("no-spend", sc.noSpend, current({ type: "switchToNoSpend" }))}
         {blocksCurrentBatch(state.plan.binding) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
         {action("edit", c.edit, current({ type: "editOffer" }))}
       </div>
