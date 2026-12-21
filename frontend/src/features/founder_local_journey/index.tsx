@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
+  recoveryCauses, recoveryContext, recoveryStamp, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
@@ -9,6 +10,7 @@ import { ReceiptCashTiming } from "./receipt-cash-timing";
 import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
 import { BuyerBasisCheck, BuyerBasisPanel } from "./buyer-basis-panel";
 import { SellerEvidenceCheck } from "./seller-evidence-check";
+import { handoverRecoveryCopy } from "./handover-recovery-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -27,11 +29,12 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   initialLocale?: CanvasLocale; onExit: () => void;
 }) {
   const [locale, setLocale] = useState<CanvasLocale>(initialLocale ?? "te");
-  const c = journeyCopy[locale];
+  const c = journeyCopy[locale], rc = handoverRecoveryCopy[locale];
   const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
   const heading = useRef<HTMLHeadingElement>(null);
+  const receiptSummary = useRef<HTMLDivElement>(null);
   const offerField = useRef<HTMLTextAreaElement>(null);
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
@@ -42,6 +45,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const timingAction = (action: TimingAction) => dispatch({ ...action, timingStamp: cashTimingStamp(state) });
   const timingResult = state.receiptTiming?.result;
   const smaller = alternativeContext(state);
+  const canRecover = recoveryContext(state) !== null;
+  const recoveryAction = (action: RecoveryAction): Action => ({ ...action, recoveryStamp: recoveryStamp(state) });
   const sellerScope = sellerCheckScope(state);
   const smallerAction = (action: AlternativeAction) => dispatch({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
@@ -246,6 +251,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </>}
     {state.stage === "practice" && <>
       {planSummary()}<p>{c.practice}</p>
+      {state.retryCue && <p className="rounded-xl bg-surfaceSubtle p-3" data-testid={name("recovery-practice")}>
+        <strong>{rc.practice}</strong> {rc.steps[state.retryCue]}
+      </p>}
       {group(c.handover, handovers.map(value => action("handover-" + value, c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
       {state.handover === "handedOver" && group(c.payment,
         payments.map(value => action("payment-" + value, c.payments[value], current({ type: "payment", value }), state.payment === value)))}
@@ -256,7 +264,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </>}
     {state.stage === "receipt" && state.receipt && <>
       {planSummary()}
-      <div className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
+      <div ref={receiptSummary} tabIndex={-1} className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
         data-outcome-revision={state.receipt.outcomeRevision}
         data-reason={nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
         data-suggested={nextBatchShort ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
@@ -273,6 +281,31 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
       {state.receipt.chosen && <p role="status">{c.decisions[state.receipt.chosen]}. {c.selected}</p>}
+      {canRecover && <section className="min-w-0 space-y-2">
+        <button type="button" className={btn} data-testid={name("recovery-toggle")}
+          aria-expanded={state.recovery !== null} aria-controls={name("recovery-section")}
+          onClick={() => dispatch(recoveryAction({ type: state.recovery ? "closeRecovery" : "openRecovery" }))}>
+          {state.recovery ? rc.close : rc.open}
+        </button>
+        <div id={name("recovery-section")} hidden={!state.recovery} className="min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
+          {state.recovery && <>
+            <p>{rc.boundary}</p>
+            {group(rc.prompt, recoveryCauses.map(cause => action("recovery-" + cause, rc.choices[cause],
+              recoveryAction({ type: "selectRecovery", cause }), state.recovery?.cause === cause)))}
+            <div role="status">
+              {state.recovery.cause && <p data-testid={name("recovery-next")}>{rc.steps[state.recovery.cause]}</p>}
+            </div>
+            {state.recovery.cause && <div className="flex flex-wrap gap-2">
+              {state.recovery.cause !== "unknown" &&
+                action("recovery-start", rc.start, recoveryAction({ type: "startRecovery" }), undefined, true)}
+              <button type="button" className={btn} data-testid={name("recovery-pause")} onClick={() => {
+                receiptSummary.current?.focus();
+                dispatch(recoveryAction({ type: "pauseRecovery" }));
+              }}>{rc.pause}</button>
+            </div>}
+          </>}
+        </div>
+      </section>}
       {state.receipt.handover === "handedOver" && state.receipt.payment && <>
         <button type="button" className={btn} data-testid={name("timing-toggle")}
           aria-expanded={state.receiptTiming !== null} aria-controls={state.receiptTiming ? name("timing-section") : undefined}

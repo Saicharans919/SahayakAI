@@ -17,6 +17,13 @@ export type CashChoice = ScenarioMode;
 export type { CostTerms } from "./case-packet.ts";
 export type Binding = "time" | "cash" | "both" | "neither" | "unknown";
 export type Handover = "unknown" | "handedOver" | "notHandedOver";
+export const recoveryCauses = ["timing", "instructions", "unknown"] as const;
+export type RecoveryCause = typeof recoveryCauses[number];
+type RetryCue = Exclude<RecoveryCause, "unknown">;
+type RecoveryStamp = Readonly<{ caseRevision: number; outcomeRevision: number; recoveryRevision: number }>;
+export type RecoveryAction =
+  | { type: "openRecovery" | "closeRecovery" | "startRecovery" | "pauseRecovery" }
+  | { type: "selectRecovery"; cause: RecoveryCause };
 export type Payment = "unknown" | "cash" | "digital" | "partial" | "unpaid";
 export type Choice = "try" | "revise" | "decline" | "notYet" | "pause" | "keepRunning";
 export type Hypothesis = "smallTask" | "showMethod" | "showResult";
@@ -78,6 +85,7 @@ type State = Readonly<{
   plan: Plan | null; handover: Handover | null; payment: Payment | null; receipt: Receipt | null;
   outcomeRevision: number; timingRevision: number; receiptTiming: ReceiptTiming | null;
   alternativeRevision: number; alternative: AlternativePanel | null;
+  recoveryRevision: number; recovery: Readonly<{ cause: RecoveryCause | null }> | null; retryCue: RetryCue | null;
   buyerDependencies: BuyerDependencies; buyerBasis: BuyerBasis | null; buyerCheck: AcceptedBuyerCheck | null;
   sellerCheck: Readonly<{ epoch: number; open: boolean }>;
 }>;
@@ -100,7 +108,8 @@ export type Action =
   | { type: "number"; field: NumericField; value: NumberDraft }
   | (CaseAction & { caseRevision: number })
   | (TimingAction & { timingStamp: CashTimingRevision })
-  | (AlternativeAction & { alternativeStamp: AlternativeStamp });
+  | (AlternativeAction & { alternativeStamp: AlternativeStamp })
+  | (RecoveryAction & { recoveryStamp: RecoveryStamp });
 
 function rejectedRevision(action: Action, current: number) {
   switch (action.type) {
@@ -124,6 +133,7 @@ export function emptyJourney(revision = 0): State {
     cashChoice: "unknown", costTerms: "partial", chosenHypothesis: null, issue: null, issueField: null,
     plan: null, handover: null, payment: null, receipt: null,
     outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null,
+    recoveryRevision: 0, recovery: null, retryCue: null,
     buyerDependencies: { activityRevision: 0, sellRevision: 0, offerRevision: 0 }, buyerBasis: null, buyerCheck: null,
     sellerCheck: { epoch: 0, open: false } };
 }
@@ -132,7 +142,7 @@ function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change, revision: state.revision + 1, issue: null, issueField: null,
     plan: null, receipt: null, handover: null, payment: null,
     receiptTiming: null, timingRevision: state.timingRevision + 1, alternative: null, alternativeRevision: state.alternativeRevision + 1,
-    buyerCheck: null, sellerCheck: closedSellerCheck(state) };
+    ...retireRecovery(state), retryCue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state) };
 }
 
 const heldDigits = /^[0-9\u0966-\u096f\u0c66-\u0c6f]*$/u;
@@ -412,6 +422,57 @@ function advanceAlternative(state: State, action: AlternativeAction & { alternat
       businessCash: null, shortfall: null } } };
 }
 
+function retireRecovery(state: State) {
+  return { recoveryRevision: state.recoveryRevision + 1, recovery: null } as const;
+}
+
+export function recoveryStamp(state: State): RecoveryStamp {
+  return { caseRevision: state.revision, outcomeRevision: state.outcomeRevision, recoveryRevision: state.recoveryRevision };
+}
+
+export function recoveryContext(state: State): Receipt | null {
+  const { receipt } = state;
+  return state.audience === "adultPractice" && state.stage === "receipt" && state.mode === "operate" &&
+    receipt?.kind === "practiceOnly" && receipt.mode === "operate" && receipt.reason === "handoverMissed" &&
+    receipt.handover === "notHandedOver" && state.handover === "notHandedOver" &&
+    receipt.payment === null && state.payment === null &&
+    receipt.caseRevision === state.revision && receipt.outcomeRevision === state.outcomeRevision &&
+    receipt.planned === state.plan && receipt.planned.packet.caseRevision === state.revision &&
+    (receipt.chosen === null || receipt.chosen === "revise") ? receipt : null;
+}
+
+function advanceRecovery(state: State, action: RecoveryAction & { recoveryStamp: RecoveryStamp }): State {
+  const receipt = recoveryContext(state);
+  const stamp = recoveryStamp(state);
+  if (!receipt || action.recoveryStamp?.caseRevision !== stamp.caseRevision ||
+      action.recoveryStamp.outcomeRevision !== stamp.outcomeRevision ||
+      action.recoveryStamp.recoveryRevision !== stamp.recoveryRevision) return state;
+  if (action.type === "openRecovery") return state.recovery ? state
+    : { ...state, ...retireRecovery(state), recovery: { cause: null } };
+  if (!state.recovery) return state;
+  if (action.type === "closeRecovery") return { ...state, ...retireRecovery(state) };
+  if (action.type === "selectRecovery") return recoveryCauses.includes(action.cause)
+    ? { ...state, ...retireRecovery(state), recovery: { cause: action.cause } } : state;
+  const { cause } = state.recovery;
+  if (!cause) return state;
+  if (action.type === "pauseRecovery") return {
+    ...state, ...retireRecovery(state), receipt: { ...receipt, chosen: "pause" },
+  };
+  if (action.type !== "startRecovery" || cause === "unknown") return state;
+
+  // Keep the founder's inputs for future edits; change only the active
+  // rehearsal to paper-only. Neither the old outcome nor its money is copied.
+  const next = invalidate(state, { stage: "practice", outcomeRevision: state.outcomeRevision + 1 });
+  const { packet, capacity } = receipt.planned;
+  const count = packet.requested.state === "founderStated" ? packet.requested.count : null;
+  const binding = count === null || capacity === null ? "unknown" : count > capacity ? "time" : "neither";
+  const plan: Plan = {
+    packet: { ...packet, caseRevision: next.revision, terms: { state: "noSpendRehearsal" } },
+    capacity, binding, reducedQuantity: null, cash: { state: "noSpend", reason: "explicitNoSpendTest" },
+  };
+  return canPractise(plan) ? { ...next, plan, retryCue: cause } : state;
+}
+
 function buyerDependenciesChanged(state: State, field: keyof BuyerDependencies): Partial<State> {
   return { buyerDependencies: { ...state.buyerDependencies, [field]: state.buyerDependencies[field] + 1 },
     buyerBasis: state.buyerBasis ? { state: "unknown" } : null };
@@ -446,6 +507,8 @@ export function advanceJourney(state: State, action: Action): State {
       return advanceTiming(state, action);
     case "openAlternative": case "cancelAlternative": case "reviewAlternative": case "startAlternative": case "waitAlternative": case "editAlternative":
       return advanceAlternative(state, action);
+    case "openRecovery": case "closeRecovery": case "selectRecovery": case "startRecovery": case "pauseRecovery":
+      return advanceRecovery(state, action);
     case "mode":
       return state.stage === "mode" ? { ...state, mode: action.mode, stage: "offer" } : state;
     case "text": {
@@ -547,7 +610,7 @@ export function advanceJourney(state: State, action: Action): State {
     case "reviewResult": {
       if (state.stage !== "practice") return state;
       const receipt = buildReceipt(state);
-      return typeof receipt === "string" ? { ...state, issue: receipt } : { ...state, stage: "receipt", receipt, issue: null };
+      return typeof receipt === "string" ? { ...state, issue: receipt } : { ...state, stage: "receipt", receipt, retryCue: null, issue: null };
     }
     case "choice": {
       const timing = state.receiptTiming?.result;
@@ -555,7 +618,7 @@ export function advanceJourney(state: State, action: Action): State {
       return state.stage === "receipt" && state.receipt?.caseRevision === state.revision &&
         (!short || action.value !== "try" && action.value !== "keepRunning") &&
         (!blocksCurrentBatch(state.receipt.planned.binding) || action.value === "decline" || action.value === "revise" || action.value === "pause")
-        ? { ...state, receipt: { ...state.receipt, chosen: action.value } } : state;
+        ? { ...state, ...retireRecovery(state), receipt: { ...state.receipt, chosen: action.value } } : state;
     }
     default:
       return state;
