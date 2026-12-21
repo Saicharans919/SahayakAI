@@ -1,5 +1,6 @@
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { timingCopy } from "./copy";
+import { ReceiptTwoPaymentDays } from "./receipt-two-payment-days";
 import type { Payment, ReceiptTiming, TimingAction, TimingEdit } from "./model";
 
 const id = (suffix: string) => "local-founder-timing-" + suffix;
@@ -101,5 +102,8 @@ export function ReceiptCashTiming({ panel, locale, payment, knownUpfront, onActi
         <p>{result.shortfallPaise > 0 ? c.shorter : c.enough}</p>
       </>}
     </div>}
+    {result?.state === "reviewed" && <ReceiptTwoPaymentDays
+      key={`${locale}:${result.review.caseRevision}:${result.review.outcomeRevision}:${result.review.timingRevision}`}
+      first={{ day: result.nextSpendDay, paise: result.requiredPaise }} locale={locale} />}
   </section>;
 }
