@@ -1,0 +1,181 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import type { CanvasLocale } from "../founder_canvas/model";
+import { formatPaise } from "../../i18n/localNumbers";
+import { currentProcurementQuoteReader } from "./procurement-quote-port";
+import { cycleEstimateCopy } from "./first-cycle-copy";
+import { allowedCycleCharges, cycleFields, emptyCycle, manualChoices, manualRow, quoteRowIsCurrent, replaceNamedCycleCost, reviewFirstCycle, safeCycleAmount,
+  type AcceptedPurchase, type CycleChargeRole, type CycleChoice, type CycleDraft, type CycleField, type CycleRow, type FirstCycleReview } from "./first-cycle-estimate";
+import { checkPurchaseText, type PurchaseDraft, type TrialCostBasis } from "./reviewed-cost-line";
+
+const id = (part: string) => "local-founder-cycle-" + part;
+const btn = "rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-left min-h-[48px]";
+const input = "w-full rounded-xl border border-borderStrong px-3 py-2 min-h-[48px]";
+type LimitField = "cap" | "availableCash";
+type Form = Readonly<{
+  open: boolean; purchase: PurchaseDraft; draft: CycleDraft; result: FirstCycleReview | null; changedQuote: boolean;
+  rejectedLimits: Readonly<Record<LimitField, boolean>>;
+}>;
+const initial = (purchase: PurchaseDraft, open = false): Form =>
+  ({ open, purchase, draft: emptyCycle(), result: null, changedQuote: false, rejectedLimits: { cap: false, availableCash: false } });
+
+export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurrent, retireQuote }: {
+  locale: CanvasLocale; basis: TrialCostBasis; purchase: PurchaseDraft; accepted: AcceptedPurchase | null;
+  isCurrent: () => boolean; retireQuote: () => void;
+}) {
+  const [form, setForm] = useState(() => initial(purchase));
+  const lease = useRef<Form | null>(null);
+  const named = form.draft.rows.namedPurchase;
+  const retiredPurchase = form.purchase !== purchase;
+  const retiredQuote = !quoteRowIsCurrent(named, accepted);
+  const retireNamed = retiredQuote || retiredPurchase && (named.kind === "quote" || named.kind === "wholeCycle");
+  const result = retiredPurchase || retiredQuote ? null : form.result;
+  useLayoutEffect(() => {
+    if (retiredPurchase || retiredQuote) {
+      const next: Form = { ...form, purchase, result: null, changedQuote: retiredQuote,
+        draft: { ...form.draft, complete: false, rows: retireNamed
+          ? { ...form.draft.rows, namedPurchase: { kind: "unknown" } } : form.draft.rows } };
+      lease.current = next;
+      setForm(next);
+    } else lease.current = form;
+    return () => { lease.current = null; };
+  }, [form, purchase, retiredPurchase, retiredQuote, retireNamed]);
+  const c = cycleEstimateCopy[locale];
+
+  function update(project: () => Form) {
+    if (lease.current !== form || !isCurrent()) return;
+    const next = project();
+    lease.current = next;
+    setForm(next);
+  }
+  const writeRow = (field: CycleField, row: CycleRow): Form => ({ ...form, result: null, changedQuote: false,
+    draft: { ...form.draft, complete: false, rows: { ...form.draft.rows, [field]: row } } });
+  const changeLimit = (which: LimitField, value: string) => update(() => {
+    const valid = safeCycleAmount(value);
+    return { ...form, result: null, rejectedLimits: { ...form.rejectedLimits, [which]: !valid },
+      draft: { ...form.draft, [which]: valid ? value : "" } };
+  });
+  function review() {
+    update(() => {
+      const rejected = form.rejectedLimits.cap ? "invalidCap" : form.rejectedLimits.availableCash ? "invalidCash" : null;
+      if (rejected) return { ...form, result: { status: "incomplete", issue: rejected }, changedQuote: false };
+      const checked = reviewFirstCycle(basis, form.draft, purchase, locale, accepted, currentProcurementQuoteReader);
+      if (checked.status === "incomplete" && checked.issue === "quoteChanged") {
+        retireQuote();
+        return { ...writeRow("namedPurchase", { kind: "unknown" }), result: checked, changedQuote: true };
+      }
+      return { ...form, result: checked, changedQuote: false };
+    });
+  }
+
+  return <section className="space-y-2 border-t border-borderSubtle pt-3" data-testid={id("check")}>
+    <button type="button" className={btn} data-testid={id("toggle")} aria-expanded={form.open}
+      aria-controls={form.open ? id("body") : undefined} onClick={() => update(() => ({ ...form, open: !form.open }))}>
+      {form.open ? c.close : c.title}
+    </button>
+    {form.open && <form id={id("body")} noValidate className="space-y-3" onSubmit={event => { event.preventDefault(); review(); }}>
+      <p>{c.scope}</p>
+      <p className="text-sm">{c.separate}</p>
+      {cycleFields.map(field => {
+        const row = retireNamed && field === "namedPurchase" ? { kind: "unknown" as const } : form.draft.rows[field];
+        const fieldId = id(field + "-basis");
+        return <div key={field} className="space-y-1 border-t border-borderSubtle pt-2">
+          <label className="block font-semibold" htmlFor={fieldId}>{c.fields[field]}</label>
+          <select className={input} id={fieldId} data-testid={fieldId} value={row.kind} onChange={event => {
+            const kind = event.currentTarget.value as CycleChoice;
+            if (manualChoices.includes(kind)) update(() => writeRow(field, manualRow(field, kind)));
+          }}>
+            {manualChoices.filter(kind => kind !== "perOutput" || field !== "namedPurchase")
+              .map(kind => <option key={kind} value={kind}>{c.choice[kind]}</option>)}
+            {row.kind === "quote" && <option value="quote" disabled>{c.choice.quote}</option>}
+          </select>
+          {(row.kind === "wholeCycle" || row.kind === "perOutput") && <>
+            {field !== "namedPurchase" && named.kind === "quote" && !retireNamed && <>
+              <label htmlFor={id(field + "-charge")}>{c.chargeRole}</label>
+              <select className={input} id={id(field + "-charge")} data-testid={id(field + "-charge")}
+                value={row.charge?.role ?? ""} onChange={event => {
+                  const role = event.currentTarget.value as CycleChargeRole;
+                  const bare = { kind: row.kind, amount: "" };
+                  update(() => writeRow(field, !(allowedCycleCharges[field] as readonly CycleChargeRole[]).includes(role) ? bare
+                    : { ...bare, charge: role === "additionalGoods" ? { role, item: "", spec: "" } : { role } }));
+                }}>
+                <option value="">{c.chooseCharge}</option>
+                {allowedCycleCharges[field].map(role => <option key={role} value={role}>{c.charges[role]}</option>)}
+              </select>
+              {row.charge?.role === "additionalGoods" && ["item", "spec"].map(key => {
+                const fieldName = key as "item" | "spec";
+                const details = row.charge;
+                if (details?.role !== "additionalGoods") return null;
+                return <div key={key}>
+                  <label htmlFor={id("separate-" + key)}>{c.distinctGoods[fieldName]}</label>
+                  <input className={input} id={id("separate-" + key)} data-testid={id("separate-" + key)}
+                    autoComplete="off" spellCheck={false} maxLength={key === "item" ? 70 : 100} value={details[fieldName]}
+                    onChange={event => {
+                      const value = checkPurchaseText(fieldName, event.currentTarget.value) ?? "";
+                      update(() => writeRow(field, { ...row, amount: "", charge: { ...details, [fieldName]: value } }));
+                    }} />
+                </div>;
+              })}
+            </>}
+            <label htmlFor={id(field + "-amount")}>{c.amount}</label>
+            <input className={input} id={id(field + "-amount")} data-testid={id(field + "-amount")} type="text"
+              inputMode="decimal" maxLength={10} autoComplete="off" value={row.amount} onChange={event => {
+                const value = event.currentTarget.value;
+                update(() => writeRow(field, { ...row, amount: safeCycleAmount(value) ? value : "" }));
+              }} />
+          </>}
+          {field === "namedPurchase" && accepted && row.kind !== "quote" && <button type="button" className={btn}
+            data-testid={id("replace-quote")} onClick={() => update(() => {
+              const replacement = replaceNamedCycleCost(basis, accepted, currentProcurementQuoteReader);
+              if (replacement) return writeRow(field, replacement);
+              retireQuote();
+              return { ...form, result: null, changedQuote: true };
+            })}>{c.useQuote}</button>}
+        </div>;
+      })}
+      <div className="space-y-1">
+        <label htmlFor={id("cap")}>{c.cap}</label>
+        <input className={input} id={id("cap")} data-testid={id("cap")} type="text" inputMode="decimal" maxLength={10}
+          autoComplete="off" value={form.draft.cap} onChange={event => changeLimit("cap", event.currentTarget.value)} />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={id("cash")}>{c.cash}</label>
+        <input className={input} id={id("cash")} data-testid={id("cash")} type="text" inputMode="decimal" maxLength={10}
+          autoComplete="off" value={form.draft.availableCash} onChange={event => changeLimit("availableCash", event.currentTarget.value)} />
+      </div>
+      <label className="flex min-h-[48px] items-start gap-2">
+        <input type="checkbox" className="mt-1 size-5" data-testid={id("coverage")} checked={form.draft.complete}
+          onChange={event => {
+            const complete = event.currentTarget.checked;
+            update(() => ({ ...form, result: null, draft: { ...form.draft, complete } }));
+          }} />
+        <span>{c.coverage}</span>
+      </label>
+      <button type="submit" className={btn} data-testid={id("review")}>{c.review}</button>
+      {result?.status === "incomplete" && <p role="status" data-testid={id("result")} data-status="incomplete"
+        data-reason={result.issue} data-row={result.row}>
+        {result.row && <strong>{c.fields[result.row]}: </strong>}{c.issues[result.issue]}
+      </p>}
+      {!result && form.changedQuote && <p role="status" data-testid={id("result")} data-status="incomplete"
+        data-reason="quoteChanged">{c.issues.quoteChanged}</p>}
+      {result?.status === "complete" && <div role="status" className="space-y-2" data-testid={id("result")} data-status="complete"
+        data-cap={result.cap} data-cash={result.cash}>
+        <p data-testid={id("total")}><strong>{c.total}:</strong> {formatPaise(result.totalPaise, locale)}</p>
+        {result.lines.map(line => line.paise === null ? null :
+          <p key={line.field} data-testid={id("priced-" + line.field)} data-source={line.source} data-charge-role={line.chargeRole}>
+            {line.source === "oneReviewedQuote" ? c.lineBasis : c.estimate} · {c.fields[line.field]}: {formatPaise(line.paise, locale)}
+          </p>)}
+        <p data-testid={id("cap-check")}>{c.cap}: {result.capPaise === null ? c.limits.unknown
+          : formatPaise(result.capPaise, locale) + " · " + c.limits[result.cap]}</p>
+        <p data-testid={id("cash-check")}>{c.cash}: {result.availableCashPaise === null ? c.limits.unknown
+          : formatPaise(result.availableCashPaise, locale) + " · " + c.limits[result.cash]}</p>
+        {result.capOveragePaise !== null && <p data-testid={id("cap-overage")}>
+          <strong>{c.capOverage}:</strong> {formatPaise(result.capOveragePaise, locale)}
+        </p>}
+        {result.cashGapPaise !== null && <p data-testid={id("cash-gap")}>
+          <strong>{c.cashGap}:</strong> {formatPaise(result.cashGapPaise, locale)}
+        </p>}
+        <p data-testid={id("next")} data-next={result.next}>{c.next[result.next]}</p>
+      </div>}
+    </form>}
+  </section>;
+}

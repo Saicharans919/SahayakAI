@@ -6,6 +6,7 @@ import { checkPurchaseText, checkReviewedPurchase, confirmPurchase, emptyPurchas
   recommendTrialCost, sameCheckedLine, type ConfirmedPurchase, type PurchaseCostCheck, type PurchaseDraft, type PurchaseField,
   type TrialCostBasis } from "./reviewed-cost-line";
 import { trialCostCopy } from "./trial-cost-copy";
+import { FirstCycleEstimate } from "./first-cycle-estimate-view";
 
 const id = (part: string) => "local-founder-purchase-" + part;
 const btn = "rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-left min-h-[48px]";
@@ -96,5 +97,9 @@ export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend }: {
         return { ...clean };
       })}>{c.noSpendAction}</button>}
     </div>}
+    <FirstCycleEstimate locale={locale} basis={basis} purchase={panel.draft}
+      accepted={accepted && checked ? { request: checked.request, line: accepted } : null}
+      isCurrent={() => lease.current === panel && isCurrent()}
+      retireQuote={() => update(() => ({ ...panel, checked: null }))} />
   </div>;
 }
