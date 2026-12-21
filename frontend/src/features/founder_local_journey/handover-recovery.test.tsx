@@ -134,6 +134,9 @@ test("other modes do not get recovery and changing language clears an open recov
   click("recovery-instructions");
   expect(get("recovery-start")).toBeVisible();
   click("language-te");
+  expect(get("route")).toHaveAttribute("lang", "en");
+  expect(get("recovery-start")).toBeVisible();
+  click("language-switch-clear");
   expect(get("route")).toHaveAttribute("lang", "te");
   expect(get("adult")).toBeVisible();
   expect(find("recovery-start")).not.toBeInTheDocument();

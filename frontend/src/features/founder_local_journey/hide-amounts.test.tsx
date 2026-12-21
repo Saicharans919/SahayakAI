@@ -177,6 +177,9 @@ test("retired language and Exit callbacks cannot clear, switch, or leave while m
   expect(get("route")).toHaveAttribute("lang", "en");
   expect(get("offer")).toHaveValue(offers.en);
   click("language-hi");
+  expect(get("route")).toHaveAttribute("lang", "en");
+  expect(get("offer")).toHaveValue(offers.en);
+  click("language-switch-clear");
   expect(get("route")).toHaveAttribute("lang", "hi");
   expect(get("adult")).toBeVisible();
   click("exit");

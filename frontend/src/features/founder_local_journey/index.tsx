@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewNoNamedSkillObservation, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, deliveryCheckScope, emptyJourney, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewNoNamedSkillObservation, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
   currentDecisionBasis, currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
-  type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
+  type Action, type JourneyState, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
   type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
 import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
@@ -20,12 +20,15 @@ import { privateTrialCopy } from "./private-trial-rationale-copy";
 import { DecisionBasisReadout } from "./decision-basis-view";
 import { skillObservationCopy } from "./skill-observation-copy";
 import { openingLineCopy } from "./opening-line-copy";
+import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
+import { languageSwitchCopy } from "./language-switch-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
 const input = "w-full min-w-0 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 min-h-[48px] text-base";
 const primary = btn + " bg-primarySoft border-primary";
 const locales: readonly CanvasLocale[] = ["te", "hi", "en"];
+const languageNames: Readonly<Record<CanvasLocale, string>> = { te: "తెలుగు", hi: "हिन्दी", en: "English" };
 const allTerms: readonly CostTerms[] = ["partial", "complete", "noOther"];
 const cashOptions: readonly CashChoice[] = ["unknown", "estimate", "noSpend"];
 const nonOperatorHandovers = handoverOutcomes.filter(value => value !== "buyerCancelled");
@@ -36,19 +39,26 @@ const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-
 export default function FounderLocalJourney({ initialLocale, onExit }: {
   initialLocale?: CanvasLocale; onExit: () => void;
 }) {
-  const [locale, setLocale] = useState<CanvasLocale>(initialLocale ?? "te");
+  const [frame, dispatch] = useReducer(advanceJourneyLanguage, initialLocale ?? "te", openJourneyLanguage);
+  const { locale, journey: state, requestedLocale } = frame;
+  const languageChange = languageSwitchCopy[locale];
   const c = journeyCopy[locale], rc = handoverRecoveryCopy[locale], resources = resourceReadinessCopy[locale];
   const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
-  const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
   const privacy = hideAmountsCopy[locale], channels = sellingChannelCopy[locale];
   // A retired render cannot be allowed to do something outside the reducer.
   // Publish both leases only on commit, including after Hide/reveal.
   const commandRender = {};
   const committedCommandRender = useRef<object | null>(null);
   const openingCommandRender = useRef<object | null>(null);
+  const queuedJourney = useRef<JourneyState | null>(null);
+  const queuedLanguageDecision = useRef(false);
+  const stayInLanguage = useRef<HTMLButtonElement>(null);
+  const languageButtons = useRef<Partial<Record<CanvasLocale, HTMLButtonElement | null>>>({});
   useLayoutEffect(() => {
     committedCommandRender.current = commandRender;
+    queuedJourney.current = null;
+    queuedLanguageDecision.current = false;
     openingCommandRender.current = state.stage === "mode" && !state.amountsHidden ? commandRender : null;
     return () => {
       committedCommandRender.current = null;
@@ -67,13 +77,42 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       openingCommandRender.current = null;
       if (accepted.stage === "offer") committedCommandRender.current = null;
     }
-    dispatch(stamped);
+    // Track accepted work synchronously: a retained language button must not
+    // clear newer work queued earlier in the same batch or consume its lease.
+    const basis = queuedJourney.current ?? state;
+    const nextJourney = advanceJourney(basis, stamped);
+    if (nextJourney !== basis) queuedJourney.current = nextJourney;
+    dispatch({ type: "journey", action: stamped });
   }
   function clearFromCurrentRender() {
     if (committedCommandRender.current !== commandRender) return false;
     committedCommandRender.current = null;
     send({ type: "clear" });
     return true;
+  }
+  function selectLanguage(language: CanvasLocale) {
+    if (committedCommandRender.current !== commandRender || queuedJourney.current || queuedLanguageDecision.current ||
+        language === locale || language === requestedLocale) return;
+    queuedLanguageDecision.current = true;
+    if (!mustConfirmLanguageSwitch(state)) committedCommandRender.current = null;
+    dispatch({ type: "selectLanguage", basis: frame, locale: language });
+  }
+  function answerLanguage(confirm: boolean) {
+    if (committedCommandRender.current !== commandRender || queuedJourney.current || queuedLanguageDecision.current ||
+        requestedLocale === null) return;
+    queuedLanguageDecision.current = true;
+    if (confirm) committedCommandRender.current = null;
+    dispatch({ type: "answerLanguage", basis: frame, confirm });
+    if (!confirm) languageButtons.current[requestedLocale]?.focus();
+  }
+  function continuedEditing(event: SyntheticEvent<HTMLElement>) {
+    if (requestedLocale === null || committedCommandRender.current !== commandRender || queuedLanguageDecision.current ||
+        !(event.target instanceof Element) || event.target.closest("[data-language-control]") ||
+        event.type === "click" && !event.target.closest("button, input, textarea, select, label, summary")) return;
+    // Some nested practice fields are owned by the mounted child, not the
+    // Journey reducer. A new real editing gesture also withdraws consent.
+    queuedLanguageDecision.current = true;
+    dispatch({ type: "answerLanguage", basis: frame, confirm: false });
   }
   function toggleAmounts() {
     if (committedCommandRender.current !== commandRender) return;
@@ -101,7 +140,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const smallerAction = (action: AlternativeAction) => send({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
   const holdForCash = nextBatchShort || state.timingReviewRequired;
-  useLayoutEffect(() => { heading.current?.focus(); }, [state.stage]);
+  useLayoutEffect(() => { heading.current?.focus(); }, [state.stage, locale]);
+  useLayoutEffect(() => { if (requestedLocale !== null) stayInLanguage.current?.focus(); }, [requestedLocale]);
   useLayoutEffect(() => {
     if (state.issue === "offer") offerField.current?.focus();
     if (state.issue === "asOf" && placesDisclosure.current) {
@@ -111,7 +151,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     if (state.issueField) document.getElementById(name(state.issueField))?.focus();
   }, [state.issue, state.issueField]);
   useEffect(() => {
-    const clear = () => { committedCommandRender.current = null; dispatch({ type: "clear" }); };
+    const clear = () => { committedCommandRender.current = null; dispatch({ type: "journey", action: { type: "clear" } }); };
     const hidden = () => { if (document.visibilityState !== "visible") clear(); };
     window.addEventListener("pagehide", clear);
     document.addEventListener("visibilitychange", hidden);
@@ -237,14 +277,27 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const why = privateTrialCopy[locale];
   const isOfflineOnly = state.audience === "offlineOnly";
 
-  return <main lang={locale} data-testid={name("route")}
+  return <main lang={locale} data-testid={name("route")} onClickCapture={continuedEditing}
+    onChangeCapture={continuedEditing} onSubmitCapture={continuedEditing}
     className="mx-auto min-w-0 max-w-2xl space-y-4 break-words rounded-2xl border border-borderSubtle bg-canvas p-4 text-ink sm:p-6">
-    <div className="flex flex-wrap gap-2">
-      {locales.map((language, i) => <button key={language} type="button" className={btn} aria-pressed={locale === language}
-        data-testid={name("language-" + language)} onClick={() => {
-          if (locale !== language && clearFromCurrentRender()) setLocale(language);
-        }}>{["తెలుగు", "हिन्दी", "English"][i]}</button>)}
+    <div className="flex flex-wrap gap-2" data-language-control="">
+      {locales.map(language => <button key={language} type="button" className={btn} aria-pressed={locale === language}
+        ref={button => { languageButtons.current[language] = button; }} data-testid={name("language-" + language)}
+        lang={language} onClick={() => selectLanguage(language)}>{languageNames[language]}</button>)}
     </div>
+    {requestedLocale !== null && <section className="space-y-2 rounded-xl border border-borderStrong p-3"
+      role="group" aria-labelledby={name("language-switch-title")} aria-describedby={name("language-switch-notice")}
+      data-testid={name("language-switch")} data-language-control="">
+      <h2 id={name("language-switch-title")} className="font-bold">{languageChange.title}</h2>
+      <p>{languageChange.target} <span lang={requestedLocale}>{languageNames[requestedLocale]}</span></p>
+      <p id={name("language-switch-notice")}>{languageChange.notice}</p>
+      <div className="flex flex-wrap gap-2">
+        <button ref={stayInLanguage} type="button" className={primary} data-testid={name("language-switch-stay")}
+          onClick={() => answerLanguage(false)}>{languageChange.stay}</button>
+        <button type="button" className={btn} data-testid={name("language-switch-clear")}
+          onClick={() => answerLanguage(true)}>{languageChange.clear}</button>
+      </div>
+    </section>}
     <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
     <p className="text-sm text-inkMuted">{c.privatePractice}</p>
     {state.audience === "adultPractice" && <button type="button" className={btn} data-testid={name("amounts-visibility")}
