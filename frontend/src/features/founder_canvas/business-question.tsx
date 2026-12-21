@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { businessQuestionCopy } from "./business-question-copy";
 import { founderQuestionLimit, type QuestionGuide } from "./business-question-model";
 import { customerClarificationFor } from "./business-question-clarification";
 import { hasPolicyVerificationReceipt } from "./business-question-policy-verification-model";
 import { PolicyVerificationHelp } from "./business-question-policy-verification";
+import { QuestionPaperPracticeHelp } from "./business-question-paper-help";
 import { canvasCopy } from "./copy";
 import type { CanvasLocale } from "./model";
 
@@ -78,12 +79,29 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
   const details = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
   const [priceDecision, setPriceDecision] = useState<PriceDecision | null>(null);
+  const [paperEpoch, setPaperEpoch] = useState(0);
+  const committedPaperReceipt = useRef<object | null>(null);
+  function retirePaperHelp() {
+    committedPaperReceipt.current = null;
+    setPaperEpoch(epoch => epoch + 1);
+  }
   const outcome = useRef<HTMLDivElement>(null);
   // Match the exact accepted question (with the same CRLF normalization as authoredText).
   const question = value.replace(/\r\n/g, "\n");
   const customerGuide = customerClarificationFor(guide);
   const clarifyCustomer = customerGuide?.question === question;
   const priceGuide = guide?.kind === "localPriceUnavailable" && guide.question === question ? guide : null;
+  // The guide cannot distinguish every safe but compound request from a
+  // standalone refusal. Offer neutral options separately; never a prescribed
+  // customer route. Blocked, unrelated and specifically clarified results stay out.
+  const offerPaperHelp = open && !clarifyCustomer && guide?.kind === "cannotAnswerOffline" &&
+    guide.question === question && question.trim() !== "" &&
+    (guide.reason === "unrecognized" || guide.reason === "mixed" || guide.reason === "evidence");
+  const paperReceipt = useMemo(() => offerPaperHelp ? {} : null, [offerPaperHelp, guide, locale, paperEpoch, question]);
+  useLayoutEffect(() => {
+    committedPaperReceipt.current = paperReceipt;
+    return () => { committedPaperReceipt.current = null; };
+  }, [paperReceipt]);
   // Only an opaque identity reaches the optional helper; never authored text.
   const policyReceipt = useMemo(() => open && hasPolicyVerificationReceipt(guide, question) ? {} : null,
     [guide, locale, open, question]);
@@ -103,9 +121,18 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
       onToggle={event => {
         if (event.target !== event.currentTarget) return;
         setOpen(event.currentTarget.open);
-        if (!event.currentTarget.open) setPriceDecision(null);
+        if (!event.currentTarget.open) {
+          setPriceDecision(null);
+          retirePaperHelp();
+        }
       }}>
-      <summary data-testid={id("open")} className="min-h-[48px] cursor-pointer py-2 font-semibold">{c.entry}</summary>
+      <summary data-testid={id("open")} className="min-h-[48px] cursor-pointer py-2 font-semibold"
+        onClick={event => {
+          // Mouse and native keyboard activation both click this actual
+          // summary. Revoke before the default close; a quick reopening can
+          // coalesce toggle events, so the toggle listener alone is not enough.
+          if (!event.defaultPrevented && details.current?.open) retirePaperHelp();
+        }}>{c.entry}</summary>
       <div className="space-y-2 pb-3">
         <p className="text-sm text-inkMuted" id={id("hint")}>{c.note}</p>
         <label htmlFor={id("input")} className="block font-semibold">{c.label}</label>
@@ -113,13 +140,13 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
           autoComplete="off" spellCheck={false} rows={2} aria-invalid={guide?.kind === "blocked" || undefined}
           aria-describedby={id("hint") + (guide?.kind === "blocked" ? " " + id("error") : "")}
           className="min-h-[76px] w-full min-w-0 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base"
-          onChange={event => onChange(event.target.value)} />
+          onChange={event => { retirePaperHelp(); onChange(event.target.value); }} />
         {guide?.kind === "blocked" && <p role="alert" id={id("error")} data-testid={id("error")}
           data-issue={guide.issue} className="text-dangerInk">{canvasCopy[locale][guide.issue]}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" data-testid={id("check")} className={button} onClick={onCheck}>{c.submit}</button>
+          <button type="button" data-testid={id("check")} className={button} onClick={() => { retirePaperHelp(); onCheck(); }}>{c.submit}</button>
           {value && <button type="button" data-testid={id("clear")} className={button}
-            onClick={() => { onChange(""); input.current?.focus(); }}>{c.clear}</button>}
+            onClick={() => { retirePaperHelp(); onChange(""); input.current?.focus(); }}>{c.clear}</button>}
         </div>
         {open && value === "" && guide === null && writerHelpRevision !== undefined &&
           <CustomerQuestionWritingHelp key={locale + ":" + writerHelpRevision} locale={locale}
@@ -193,6 +220,8 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
               : next === "operatingPlan" ? canvasCopy[locale].tryStep : c.chooseQuote}
           </button>}
         </div>}
+        {paperReceipt && <QuestionPaperPracticeHelp locale={locale} receipt={paperReceipt}
+          current={() => committedPaperReceipt.current === paperReceipt && details.current?.open === true} />}
       </div>
     </details>
   );
