@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceJourney, canPractise, emptyJourney, hypotheses } from "./model.ts";
+import { advanceJourney, canPractise, emptyJourney, hypotheses, receiptAllowsChoice } from "./model.ts";
 import { buildFounderCase, checkCaseDay } from "./case-packet.ts";
 const run = (state, action) => advanceJourney(state, { caseRevision: state.revision, displayRevision: state.displayRevision, outcomeRevision: state.outcomeRevision, ...action });
 const act = (type, extra) => ({ type, ...extra });
@@ -340,4 +340,33 @@ test("an Edit stamped before cancellation cannot discard the new outcome, but a 
   assert.equal(edited.receipt, null);
   assert.equal(edited.handover, null);
   assert.equal(edited.fields.offer, receipt.fields.offer);
+});
+
+
+test("the current receipt choice predicate and reducer reserve keepRunning for operators", () => {
+  const standard = ["try", "revise", "decline", "notYet", "pause"];
+  for (const mode of ["discover", "critique", "operate"]) {
+    const ready = working(filled({ mode }));
+    for (const [handover, payment, reason, suggestion] of [
+      ["notHandedOver", null, "handoverMissed", "revise"],
+      ["unknown", null, "handoverUnknown", "notYet"],
+      ["handedOver", "unpaid", "collectionOpen", "notYet"],
+      ["handedOver", "cash", "paidOnlyInPractice", mode === "operate" ? "keepRunning" : "try"],
+    ]) {
+      const initial = run(ready, act("handover", { value: handover }));
+      const state = run(payment ? run(initial, act("payment", { value: payment })) : initial, act("reviewResult"));
+      const label = mode + " / " + reason;
+      assert.equal(state.receipt.mode, mode, label);
+      assert.equal(state.receipt.reason, reason, label);
+      assert.equal(state.receipt.suggested, suggestion, label);
+      assert.equal(receiptAllowsChoice(state.receipt, "keepRunning"), mode === "operate", label);
+      const chosen = run(state, act("choice", { value: "keepRunning" }));
+      if (mode === "operate") assert.equal(chosen.receipt.chosen, "keepRunning", label);
+      else assert.equal(chosen, state, label); // Reject even the exact current case/outcome/display stamp.
+      for (const value of standard) {
+        assert.equal(receiptAllowsChoice(state.receipt, value), true, label + " / " + value);
+        assert.equal(run(state, act("choice", { value })).receipt.chosen, value, label);
+      }
+    }
+  }
 });

@@ -273,6 +273,7 @@ export function canPractise(plan: Plan) {
 }
 
 export function receiptAllowsChoice(receipt: Receipt, next: Choice): boolean {
+  if (next === "keepRunning" && receipt.mode !== "operate") return false;
   return receipt.reason !== "buyerCancelled" || next === "pause" || next === "revise";
 }
 
