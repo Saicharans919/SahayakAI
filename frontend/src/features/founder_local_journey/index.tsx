@@ -12,6 +12,7 @@ import { BuyerBasisCheck, BuyerBasisPanel } from "./buyer-basis-panel";
 import { SellerEvidenceCheck } from "./seller-evidence-check";
 import { handoverRecoveryCopy } from "./handover-recovery-copy";
 import { resourceReadinessCopy } from "./resource-readiness-copy";
+import { hideAmountsCopy } from "./hide-amounts-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -34,6 +35,28 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
+  const privacy = hideAmountsCopy[locale];
+  const send = (next: Action) => dispatch({ ...next, displayRevision: state.displayRevision });
+  // A retired render cannot be allowed to do something outside the reducer.
+  // Publish the token only on commit, including after Hide/reveal.
+  const commandRender = {};
+  const committedCommandRender = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    committedCommandRender.current = commandRender;
+    return () => { committedCommandRender.current = null; };
+  }, [commandRender]);
+  function clearFromCurrentRender() {
+    if (committedCommandRender.current !== commandRender) return false;
+    committedCommandRender.current = null;
+    send({ type: "clear" });
+    return true;
+  }
+  function toggleAmounts() {
+    if (committedCommandRender.current !== commandRender) return;
+    // Retire pre-Hide handlers immediately, even before React commits the mask.
+    if (!state.amountsHidden) committedCommandRender.current = null;
+    send({ type: state.amountsHidden ? "reviewAndShowAmounts" : "hideAmounts" });
+  }
   const heading = useRef<HTMLHeadingElement>(null);
   const receiptSummary = useRef<HTMLDivElement>(null);
   const offerField = useRef<HTMLTextAreaElement>(null);
@@ -41,16 +64,17 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision });
-  const buyerAction = (action: BuyerAction) => dispatch(current(action));
+  const buyerAction = (action: BuyerAction) => send(current(action));
   const { activityRevision, sellRevision, offerRevision } = state.buyerDependencies;
-  const timingAction = (action: TimingAction) => dispatch({ ...action, timingStamp: cashTimingStamp(state) });
+  const timingAction = (action: TimingAction) => send({ ...action, timingStamp: cashTimingStamp(state) });
   const timingResult = state.receiptTiming?.result;
   const smaller = alternativeContext(state);
   const canRecover = recoveryContext(state) !== null;
   const recoveryAction = (action: RecoveryAction): Action => ({ ...action, recoveryStamp: recoveryStamp(state) });
   const sellerScope = sellerCheckScope(state);
-  const smallerAction = (action: AlternativeAction) => dispatch({ ...action, alternativeStamp: alternativeStamp(state) });
+  const smallerAction = (action: AlternativeAction) => send({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
+  const holdForCash = nextBatchShort || state.timingReviewRequired;
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage]);
   useLayoutEffect(() => {
     if (state.issue === "offer") offerField.current?.focus();
@@ -61,7 +85,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     if (state.issueField) document.getElementById(name(state.issueField))?.focus();
   }, [state.issue, state.issueField]);
   useEffect(() => {
-    const clear = () => dispatch({ type: "clear" });
+    const clear = () => { committedCommandRender.current = null; dispatch({ type: "clear" }); };
     const hidden = () => { if (document.visibilityState !== "visible") clear(); };
     window.addEventListener("pagehide", clear);
     document.addEventListener("visibilitychange", hidden);
@@ -78,10 +102,10 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   };
   function action(test: string, label: string, next: Action, pressed?: boolean, main = false) {
     return <button key={test} type="button" className={main ? primary : btn} data-testid={name(test)}
-      aria-pressed={pressed} onClick={() => dispatch(next)}>{label}</button>;
+      aria-pressed={pressed} onClick={() => next.type === "clear" ? clearFromCurrentRender() : send(next)}>{label}</button>;
   }
   function field(which: Exclude<TextField, PlaceRole>, label: string) {
-    const change = (value: string) => dispatch({ type: "text", field: which, value });
+    const change = (value: string) => send({ type: "text", field: which, value });
     const area = which === "skill" || which === "offer";
     return <div className="space-y-1">
       <label className="block font-semibold" htmlFor={name(which)}>{label}</label>
@@ -102,7 +126,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <label className="block font-semibold" htmlFor={name(role)}>{placeLabels[role]}</label>
           <input className={input} type="text" maxLength={caseTextLimits[role]} id={name(role)} data-testid={name(role)}
             autoComplete="off" spellCheck={false} value={value.state === "founderStated" ? value.label : ""}
-            onChange={event => dispatch({ type: "text", field: role, value: event.currentTarget.value })} />
+            onChange={event => send({ type: "text", field: role, value: event.currentTarget.value })} />
         </>}
       {value.state === "notApplicable"
         ? action(role + "-reset", pc.addPlace, { type: "placeState", role, value: "unknown" })
@@ -115,7 +139,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       <input className={input} type="text" inputMode={decimal ? "decimal" : "numeric"} maxLength={10}
         id={name(which)} data-testid={name(which)} aria-invalid={state.issueField === which || undefined}
         autoComplete="off" spellCheck={false} value={state.numbers[which]?.text ?? ""}
-        onChange={event => dispatch({ type: "number", field: which, value: { text: event.currentTarget.value, locale } })} />
+        onChange={event => send({ type: "number", field: which, value: { text: event.currentTarget.value, locale } })} />
     </div>;
   }
   function group(label: string, content: ReactNode) {
@@ -176,11 +200,25 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     <div className="flex flex-wrap gap-2">
       {locales.map((language, i) => <button key={language} type="button" className={btn} aria-pressed={locale === language}
         data-testid={name("language-" + language)} onClick={() => {
-          if (locale !== language) { dispatch({ type: "clear" }); setLocale(language); }
+          if (locale !== language && clearFromCurrentRender()) setLocale(language);
         }}>{["తెలుగు", "हिन्दी", "English"][i]}</button>)}
     </div>
-    <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{stageTitle}</h1>
+    <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
     <p className="text-sm text-inkMuted">{c.privatePractice}</p>
+    {state.audience === "adultPractice" && <button type="button" className={btn} data-testid={name("amounts-visibility")}
+      aria-describedby={name("amounts-scope")}
+      onClick={toggleAmounts}>
+      {state.amountsHidden ? privacy.reviewShow : privacy.hide}
+    </button>}
+    {state.audience === "adultPractice" && <p id={name("amounts-scope")} role="status" className="text-sm text-inkMuted">
+      {state.amountsHidden ? privacy.paused : privacy.scope}
+    </p>}
+    {state.amountsHidden ? <>
+      {state.receipt?.handover && <p data-testid={name("masked-outcome")}>
+        <strong>{privacy.priorPractice}:</strong> {c.handovers[state.receipt.handover]}
+        {state.receipt.payment && <> · {c.payments[state.receipt.payment]}</>}
+      </p>}
+    </> : <>
     {state.stage === "adult" && (isOfflineOnly
       ? <p role="status" data-testid={name("offline-only")}>{c.offlineOnly}</p>
       : <div className="flex flex-wrap gap-2">
@@ -190,7 +228,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     {state.stage === "mode" && <div className="flex flex-wrap gap-2">
       {modes.map(mode => action("mode-" + mode, c.modes[mode], { type: "mode", mode }))}
     </div>}
-    {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); dispatch(current({ type: "checkOffer" })); }}>
+    {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); send(current({ type: "checkOffer" })); }}>
       {state.mode === "discover" && <>
         {field("skill", c.skill)}
         {showOptions.length > 0 && <div className="space-y-2" data-testid={name("hypotheses")}>
@@ -222,7 +260,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <label className="block font-semibold" htmlFor={name("asOf")}>{pc.asOf}</label>
           <input className={input} type="date" id={name("asOf")} data-testid={name("asOf")} autoComplete="off"
             ref={dayField} aria-invalid={state.issue === "asOf" || undefined} value={state.asOf}
-            onChange={event => dispatch({ type: "asOf", value: event.currentTarget.value })} />
+            onChange={event => send({ type: "asOf", value: event.currentTarget.value })} />
         </div>
       </details>
       <details className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("resource-section")}>
@@ -254,7 +292,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </p>}
       {sellerScope && <SellerEvidenceCheck locale={locale} scope={sellerScope} open={state.sellerCheck.open}
         canChooseNoSpend={canSwitchToNoSpend(state.plan)}
-        onAction={type => dispatch(current({ type, epoch: state.sellerCheck.epoch }))} />}
+        onAction={type => send(current({ type, epoch: state.sellerCheck.epoch }))} />}
       <div className="flex flex-wrap gap-2">
         {state.plan.reducedQuantity !== null && !resourceNeedsCheck(state.plan.resource) && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
           current({ type: "reduce" }), undefined, true)}
@@ -282,17 +320,17 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {planSummary()}
       <div ref={receiptSummary} tabIndex={-1} className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
         data-outcome-revision={state.receipt.outcomeRevision}
-        data-reason={nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
-        data-suggested={nextBatchShort ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
-        <p className="font-semibold">{c.decisions[nextBatchShort ? "revise" : state.receipt.suggested]}</p>
-        <p><strong>{c.binding}:</strong> {nextBatchShort ? tc.shorter : c.reasons[state.receipt.reason]}</p>
+        data-reason={state.timingReviewRequired ? "cashTimingReviewRequired" : nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
+        data-suggested={holdForCash ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
+        <p className="font-semibold">{c.decisions[holdForCash ? "revise" : state.receipt.suggested]}</p>
+        <p><strong>{c.binding}:</strong> {state.timingReviewRequired ? privacy.cashRecheck : nextBatchShort ? tc.shorter : c.reasons[state.receipt.reason]}</p>
         <p data-testid={name("rehearsal-outcome")}>{state.receipt.handover
           ? <>{c.handovers[state.receipt.handover]}{state.receipt.payment && <> · {c.payments[state.receipt.payment]}</>}</>
           : sc.noHandover}</p>
-        <p><strong>{c.next}:</strong> {c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
+        <p><strong>{c.next}:</strong> {state.timingReviewRequired ? privacy.cashNext : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {choices.filter(value => (!nextBatchShort || value !== "try" && value !== "keepRunning") &&
+        {choices.filter(value => (!holdForCash || value !== "try" && value !== "keepRunning") &&
           (!blocksCurrentBatch(state.receipt!.planned.binding) || value === "decline" || value === "revise" || value === "pause"))
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
@@ -300,7 +338,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {canRecover && <section className="min-w-0 space-y-2">
         <button type="button" className={btn} data-testid={name("recovery-toggle")}
           aria-expanded={state.recovery !== null} aria-controls={name("recovery-section")}
-          onClick={() => dispatch(recoveryAction({ type: state.recovery ? "closeRecovery" : "openRecovery" }))}>
+          onClick={() => send(recoveryAction({ type: state.recovery ? "closeRecovery" : "openRecovery" }))}>
           {state.recovery ? rc.close : rc.open}
         </button>
         <div id={name("recovery-section")} hidden={!state.recovery} className="min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
@@ -315,8 +353,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
               {state.recovery.cause !== "unknown" &&
                 action("recovery-start", rc.start, recoveryAction({ type: "startRecovery" }), undefined, true)}
               <button type="button" className={btn} data-testid={name("recovery-pause")} onClick={() => {
+                if (committedCommandRender.current !== commandRender) return;
                 receiptSummary.current?.focus();
-                dispatch(recoveryAction({ type: "pauseRecovery" }));
+                send(recoveryAction({ type: "pauseRecovery" }));
               }}>{rc.pause}</button>
             </div>}
           </>}
@@ -339,9 +378,10 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {action("edit", c.edit, current({ type: "editOffer" }))}
     </>}
     {state.issue && <p role="alert" data-testid={name("neutral-issue")}>{errorCopy[state.issue]}</p>}
+    </>}
     <div className="flex flex-wrap gap-2 border-t border-borderSubtle pt-3">
       {(state.audience !== "unconfirmed" || state.stage !== "adult") && action("clear", c.clear, { type: "clear" })}
-      <button type="button" className={btn} data-testid={name("exit")} onClick={() => { dispatch({ type: "clear" }); onExit(); }}>{c.exit}</button>
+      <button type="button" className={btn} data-testid={name("exit")} onClick={() => { if (clearFromCurrentRender()) onExit(); }}>{c.exit}</button>
     </div>
   </main>;
 }

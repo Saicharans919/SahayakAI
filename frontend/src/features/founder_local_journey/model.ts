@@ -79,6 +79,7 @@ export type BuyerAction = { type: "openBuyer" | "closeBuyer" | "reviewBuyer" } |
 type BuyerDependencies = Pick<BuyerCaseScope, "activityRevision" | "sellRevision" | "offerRevision">;
 export type SellerCheckAction = { type: "openSellerCheck" | "closeSellerCheck" | "sellerCheckNoSpend"; epoch: number };
 type State = Readonly<{
+  displayRevision: number; amountsHidden: boolean; displayWasMasked: boolean; timingReviewRequired: boolean;
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
   places: Readonly<Record<PlaceRole, CasePlace>>;
@@ -101,8 +102,8 @@ export type CaseAction =
   | { type: "payment"; value: Payment }
   | { type: "choice"; value: Choice } | BuyerAction | SellerCheckAction;
 
-export type Action =
-  | { type: "clear" | "adult" | "notAdult" }
+export type Action = (
+  | { type: "clear" | "adult" | "notAdult" | "hideAmounts" | "reviewAndShowAmounts" }
   | { type: "mode"; mode: Mode }
   | { type: "text"; field: TextField; value: string }
   | { type: "placeState"; role: PlaceRole; value: "notApplicable" | "unknown" }
@@ -113,7 +114,8 @@ export type Action =
   | (CaseAction & { caseRevision: number })
   | (TimingAction & { timingStamp: CashTimingRevision })
   | (AlternativeAction & { alternativeStamp: AlternativeStamp })
-  | (RecoveryAction & { recoveryStamp: RecoveryStamp });
+  | (RecoveryAction & { recoveryStamp: RecoveryStamp })
+) & { displayRevision?: number };
 
 function rejectedRevision(action: Action, current: number) {
   switch (action.type) {
@@ -130,8 +132,9 @@ const blankNumbers: Numbers = Object.freeze({
   quantity: null, availableMinutes: null, minutesPerUnit: null, unitCost: null, fixedCost: null, businessCash: null,
 });
 const clearMoney = { unitCost: null, fixedCost: null, businessCash: null } as const;
-export function emptyJourney(revision = 0): State {
-  return { audience: "unconfirmed", stage: "adult", revision, mode: null,
+export function emptyJourney(revision = 0, displayRevision = 0): State {
+  return { displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false,
+    audience: "unconfirmed", stage: "adult", revision, mode: null,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", numbers: blankNumbers,
     cashChoice: "unknown", costTerms: "partial", resource: null, chosenHypothesis: null, issue: null, issueField: null,
@@ -145,7 +148,8 @@ export function emptyJourney(revision = 0): State {
 function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change, revision: state.revision + 1, issue: null, issueField: null,
     plan: null, receipt: null, handover: null, payment: null,
-    receiptTiming: null, timingRevision: state.timingRevision + 1, alternative: null, alternativeRevision: state.alternativeRevision + 1,
+    receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: false,
+    alternative: null, alternativeRevision: state.alternativeRevision + 1,
     ...retireRecovery(state), retryCue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state) };
 }
 
@@ -353,7 +357,7 @@ function advanceTiming(state: State, action: TimingAction & { timingStamp: CashT
   if (!state.receiptTiming) return state;
   if (action.type === "closeTiming") return { ...state, ...retireAlternative, receiptTiming: null, timingRevision: nextRevision };
   if (action.type === "editTimingOutcome") return { ...state, ...retireAlternative, stage: "practice", receipt: null, receiptTiming: null,
-    outcomeRevision: state.outcomeRevision + 1, timingRevision: nextRevision };
+    outcomeRevision: state.outcomeRevision + 1, timingRevision: nextRevision, timingReviewRequired: false };
   if (action.type === "editTiming") {
     const revised = timingPatch(state.receiptTiming, action.edit);
     return revised ? { ...state, ...retireAlternative, receiptTiming: revised, timingRevision: nextRevision } : state;
@@ -365,7 +369,10 @@ function advanceTiming(state: State, action: TimingAction & { timingStamp: CashT
   }, { ...state.receiptTiming.draft, review: stamp });
   const revise = result.state === "reviewed" && result.shortfallPaise > 0 &&
     (receipt.chosen === "try" || receipt.chosen === "keepRunning");
-  return { ...state, ...retireAlternative, receiptTiming: { ...state.receiptTiming, result },
+  const maskedDraft = state.timingReviewRequired && result.state === "reviewed" && result.shortfallPaise > 0
+    ? state.alternative : null;
+  return { ...state, ...retireAlternative, alternative: maskedDraft, receiptTiming: { ...state.receiptTiming, result },
+    timingReviewRequired: state.timingReviewRequired && result.state !== "reviewed",
     receipt: revise ? { ...receipt, chosen: null } : receipt };
 }
 
@@ -506,10 +513,45 @@ function advanceBuyer(state: State, action: BuyerAction): State {
   return checked.state === "reviewed" ? { ...state, buyerCheck: checked } : state;
 }
 
+function hideAmounts(state: State): State {
+  const timing = state.receiptTiming;
+  const alternative = state.alternative;
+  return { ...state, amountsHidden: true, displayWasMasked: true, displayRevision: state.displayRevision + 1,
+    timingRevision: state.timingRevision + 1,
+    // Do not turn a known shortfall into permission merely by hiding its figures.
+    timingReviewRequired: state.timingReviewRequired || (timing?.result?.state === "reviewed" && timing.result.shortfallPaise > 0),
+    receiptTiming: timing && { ...timing, result: null },
+    alternativeRevision: state.alternativeRevision + 1,
+    alternative: alternative && { ...alternative, result: null,
+      draft: { ...alternative.draft, confirmLotUpfront: false, confirmSameDaySpendable: false } },
+    ...retireRecovery(state), sellerCheck: closedSellerCheck(state),
+  };
+}
+
+function reviewAndShowAmounts(state: State): State {
+  const { stage, plan, receipt } = state;
+  if ((stage === "review" || stage === "practice" || stage === "receipt") && plan?.packet.caseRevision !== state.revision) return state;
+  // Recheck a current offer, but never recompute a re-sized trial or rewrite its historical outcome from the draft.
+  const fresh = stage === "review" ? buildPlan(state) : null;
+  if (fresh && !fresh.ok) return state;
+  if (stage === "receipt" && (!receipt || receipt.caseRevision !== state.revision || receipt.planned !== plan ||
+      receipt.outcomeRevision !== state.outcomeRevision)) return state;
+  return { ...state, amountsHidden: false, displayRevision: state.displayRevision + 1, plan: fresh?.plan ?? plan };
+}
+
 export function advanceJourney(state: State, action: Action): State {
-  if (action.type === "clear") return emptyJourney(state.revision + 1);
+  if (action.displayRevision !== undefined && action.displayRevision !== state.displayRevision) return state;
+  // Lifecycle clear may run without a rendered button, including while masked.
+  if (action.type === "clear") return emptyJourney(state.revision + 1, state.displayRevision + 1);
+  if (state.displayWasMasked && action.displayRevision === undefined) return state;
+  if (action.type === "hideAmounts" || action.type === "reviewAndShowAmounts") {
+    if (action.displayRevision === undefined || state.audience !== "adultPractice" || state.stage === "adult") return state;
+    if (state.amountsHidden) return action.type === "reviewAndShowAmounts" ? reviewAndShowAmounts(state) : state;
+    return action.type === "hideAmounts" ? hideAmounts(state) : state;
+  }
+  if (state.amountsHidden) return state;
   if (action.type === "adult" && state.stage === "adult") return { ...state, audience: "adultPractice", stage: "mode" };
-  if (action.type === "notAdult" && state.stage === "adult") return { ...emptyJourney(state.revision + 1), audience: "offlineOnly" };
+  if (action.type === "notAdult" && state.stage === "adult") return { ...emptyJourney(state.revision + 1, state.displayRevision + 1), audience: "offlineOnly" };
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision)) return state;
 
   switch (action.type) {
@@ -636,7 +678,7 @@ export function advanceJourney(state: State, action: Action): State {
     }
     case "choice": {
       const timing = state.receiptTiming?.result;
-      const short = timing?.state === "reviewed" && timing.shortfallPaise > 0;
+      const short = state.timingReviewRequired || (timing?.state === "reviewed" && timing.shortfallPaise > 0);
       return state.stage === "receipt" && state.receipt?.caseRevision === state.revision &&
         (!short || action.value !== "try" && action.value !== "keepRunning") &&
         (!blocksCurrentBatch(state.receipt.planned.binding) || action.value === "decline" || action.value === "revise" || action.value === "pause")
