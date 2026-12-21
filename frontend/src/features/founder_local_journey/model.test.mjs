@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advanceJourney, canPractise, emptyJourney, hypotheses } from "./model.ts";
 import { buildFounderCase, checkCaseDay } from "./case-packet.ts";
-const run = (state, action) => advanceJourney(state, { caseRevision: state.revision, ...action });
+const run = (state, action) => advanceJourney(state, { caseRevision: state.revision, outcomeRevision: state.outcomeRevision, ...action });
 const act = (type, extra) => ({ type, ...extra });
 const step = (state, ...actions) => actions.reduce(run, state);
 const opened = (mode = "critique") => step(emptyJourney(), act("adult"), act("mode", { mode }));
@@ -11,10 +11,10 @@ const num = (field, text, locale = "en") => act("number", { field, value: { text
 const cash = value => act("cash", { value });
 const terms = value => act("terms", { value });
 const reviewed = state => run(state, act("checkOffer"));
-const named = (mode = "critique") => step(opened(mode), text("offer", "Check a desk hinge"),
+const named = (mode = "critique", offer = "Check a desk hinge") => step(opened(mode), text("offer", offer),
   text("work", "Town A workshop"), text("sell", "Town B market"), text("unit", "hinge"));
-const filled = ({ mode = "critique", q = "2", time = "60", each = "20", unit = "95.25", fixed = "25", balance = "216", costTerms = "complete" } = {}) =>
-  step(named(mode), num("quantity", q), num("availableMinutes", time), num("minutesPerUnit", each),
+const filled = ({ mode = "critique", q = "2", time = "60", each = "20", unit = "95.25", fixed = "25", balance = "216", costTerms = "complete", offer } = {}) =>
+  step(named(mode, offer), num("quantity", q), num("availableMinutes", time), num("minutesPerUnit", each),
     cash("estimate"), num("unitCost", unit), num("fixedCost", fixed), num("businessCash", balance), terms(costTerms));
 const working = state => run(reviewed(state), act("beginPractice"));
 const finish = (state, payment) => step(working(state), act("handover", { value: "handedOver" }), act("payment", { value: payment }), act("reviewResult"));
@@ -266,4 +266,78 @@ test("source/delivery edit→undo invalidates the packet and receipt, including 
   assert.equal(advanceJourney(rehearse, act("handover", { caseRevision: old, value: "handedOver" })), rehearse);
   assert.equal(advanceJourney(rehearse, act("modelProposal", { caseRevision: old, conclusion: "approved" })), rehearse);
   assert.equal(rehearse.handover, null);
+});
+
+test("an explicit operating practice cancellation is distinct from a missed or unknown handover and an unpaid delivery", () => {
+  const ready = working(filled({ mode: "operate" }));
+  assert.equal(ready.stage, "practice");
+  assert.equal(advanceJourney(ready, act("handover", { caseRevision: ready.revision, value: "buyerCancelled" })), ready);
+  const reported = run(ready, act("handover", { value: "buyerCancelled" }));
+  for (const value of ["cash", "digital", "partial", "unpaid", "unknown"])
+    assert.equal(run(reported, act("payment", { value })), reported);
+  const decision = run(reported, act("reviewResult"));
+  assert.equal(decision.receipt.kind, "practiceOnly");
+  assert.equal(decision.receipt.handover, "buyerCancelled");
+  assert.equal(decision.receipt.payment, null);
+  assert.equal(decision.receipt.reason, "buyerCancelled");
+  assert.equal(decision.receipt.suggested, "pause");
+  assert.equal(decision.receipt.next, "afterBuyerCancelled");
+  assert.equal(decision.receipt.planned, ready.plan);
+  assert.equal(decision.numbers, ready.numbers);
+  assert.equal(decision.receiptTiming, null);
+  assert.equal(decision.alternative, null);
+  for (const value of ["try", "keepRunning", "decline", "notYet"])
+    assert.equal(run(decision, act("choice", { value })), decision);
+  for (const value of ["pause", "revise"])
+    assert.equal(run(decision, act("choice", { value })).receipt.chosen, value);
+  for (const [value, reason] of [["notHandedOver", "handoverMissed"], ["unknown", "handoverUnknown"]])
+    assert.equal(step(ready, act("handover", { value }), act("reviewResult")).receipt.reason, reason);
+  assert.equal(step(ready, act("handover", { value: "handedOver" }), act("payment", { value: "unpaid" }), act("reviewResult")).receipt.reason, "collectionOpen");
+});
+
+test("free text cannot report a cancellation and other entry paths do not gain the operator outcome", () => {
+  const draft = filled({ mode: "operate", offer: "The buyer cancelled before handover" });
+  const ready = working(draft);
+  assert.equal(ready.handover, null);
+  assert.equal(run(ready, act("reviewResult")).issue, "chooseHandover");
+  for (const mode of ["critique", "discover"]) {
+    const other = working(filled({ mode }));
+    assert.equal(other.stage, "practice");
+    assert.equal(run(other, act("handover", { value: "buyerCancelled" })), other);
+  }
+});
+
+test("retired outcome actions cannot apply to a later draft after cancellation then reselection", () => {
+  const ready = working(filled({ mode: "operate" }));
+  const reported = run(ready, act("handover", { value: "handedOver" }));
+  const carried = type => ({ type, caseRevision: reported.revision,
+    outcomeRevision: reported.outcomeRevision, displayRevision: reported.displayRevision });
+  const staleCash = { ...carried("payment"), value: "cash" };
+  const staleReview = carried("reviewResult");
+  const staleMissed = { ...carried("handover"), value: "notHandedOver" };
+  const cancelled = run(reported, act("handover", { value: "buyerCancelled" }));
+  const reselected = run(cancelled, act("handover", { value: "handedOver" }));
+  assert.equal(reselected.payment, null);
+  for (const state of [cancelled, reselected]) {
+    for (const command of [staleCash, staleReview, staleMissed]) assert.equal(advanceJourney(state, command), state);
+  }
+  const currentUnpaid = run(reselected, act("payment", { value: "unpaid" }));
+  assert.equal(run(currentUnpaid, act("reviewResult")).receipt.reason, "collectionOpen");
+});
+
+test("an Edit stamped before cancellation cannot discard the new outcome, but a current Edit can", () => {
+  const ready = working(filled({ mode: "operate" }));
+  const handedOver = run(ready, act("handover", { value: "handedOver" }));
+  const oldEdit = { type: "editOffer", caseRevision: handedOver.revision,
+    displayRevision: handedOver.displayRevision, outcomeRevision: handedOver.outcomeRevision };
+  const cancelled = run(handedOver, act("handover", { value: "buyerCancelled" }));
+  assert.equal(advanceJourney(cancelled, oldEdit), cancelled);
+  const receipt = run(cancelled, act("reviewResult"));
+  assert.equal(receipt.receipt.reason, "buyerCancelled");
+  assert.equal(advanceJourney(receipt, oldEdit), receipt);
+  const edited = run(receipt, act("editOffer"));
+  assert.equal(edited.stage, "offer");
+  assert.equal(edited.receipt, null);
+  assert.equal(edited.handover, null);
+  assert.equal(edited.fields.offer, receipt.fields.offer);
 });

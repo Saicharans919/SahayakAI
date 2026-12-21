@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
-  recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
-  type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
+  handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
+  type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
 import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
@@ -22,7 +22,7 @@ const locales: readonly CanvasLocale[] = ["te", "hi", "en"];
 const modes: readonly Mode[] = ["critique", "discover", "operate"];
 const allTerms: readonly CostTerms[] = ["partial", "complete", "noOther"];
 const cashOptions: readonly CashChoice[] = ["unknown", "estimate", "noSpend"];
-const handovers: readonly Handover[] = ["handedOver", "notHandedOver", "unknown"];
+const nonOperatorHandovers = handoverOutcomes.filter(value => value !== "buyerCancelled");
 const payments: readonly Payment[] = ["cash", "digital", "partial", "unpaid", "unknown"];
 const choices: readonly Choice[] = ["try", "revise", "decline", "notYet", "pause", "keepRunning"];
 const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-deva", te: "te-IN-u-nu-telu" };
@@ -63,7 +63,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
-  const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision });
+  const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision, outcomeRevision: state.outcomeRevision });
   const buyerAction = (action: BuyerAction) => send(current(action));
   const { activityRevision, sellRevision, offerRevision } = state.buyerDependencies;
   const timingAction = (action: TimingAction) => send({ ...action, timingStamp: cashTimingStamp(state) });
@@ -102,7 +102,12 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   };
   function action(test: string, label: string, next: Action, pressed?: boolean, main = false) {
     return <button key={test} type="button" className={main ? primary : btn} data-testid={name(test)}
-      aria-pressed={pressed} onClick={() => next.type === "clear" ? clearFromCurrentRender() : send(next)}>{label}</button>;
+      aria-pressed={pressed} onClick={() => {
+        if (next.type === "clear") { clearFromCurrentRender(); return; }
+        if ((next.type === "handover" || next.type === "payment" || next.type === "reviewResult" || next.type === "choice" || next.type === "editOffer") &&
+            committedCommandRender.current !== commandRender) return;
+        send(next);
+      }}>{label}</button>;
   }
   function field(which: Exclude<TextField, PlaceRole>, label: string) {
     const change = (value: string) => send({ type: "text", field: which, value });
@@ -308,7 +313,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {state.retryCue && <p className="rounded-xl bg-surfaceSubtle p-3" data-testid={name("recovery-practice")}>
         <strong>{rc.practice}</strong> {rc.steps[state.retryCue]}
       </p>}
-      {group(c.handover, handovers.map(value => action("handover-" + value, c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
+      {group(c.handover, (state.mode === "operate" ? handoverOutcomes : nonOperatorHandovers).map(value => action("handover-" + value, c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
       {state.handover === "handedOver" && group(c.payment,
         payments.map(value => action("payment-" + value, c.payments[value], current({ type: "payment", value }), state.payment === value)))}
       <div className="flex flex-wrap gap-2">
@@ -317,7 +322,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </div>
     </>}
     {state.stage === "receipt" && state.receipt && <>
-      {planSummary()}
+      {state.receipt.reason !== "buyerCancelled" && planSummary()}
       <div ref={receiptSummary} tabIndex={-1} className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
         data-outcome-revision={state.receipt.outcomeRevision}
         data-reason={state.timingReviewRequired ? "cashTimingReviewRequired" : nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
@@ -330,7 +335,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         <p><strong>{c.next}:</strong> {state.timingReviewRequired ? privacy.cashNext : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {choices.filter(value => (!holdForCash || value !== "try" && value !== "keepRunning") &&
+        {choices.filter(value => receiptAllowsChoice(state.receipt!, value) && (!holdForCash || value !== "try" && value !== "keepRunning") &&
           (!blocksCurrentBatch(state.receipt!.planned.binding) || value === "decline" || value === "revise" || value === "pause"))
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>

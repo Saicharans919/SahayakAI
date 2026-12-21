@@ -3,7 +3,7 @@ import test from "node:test";
 import { advanceJourney, alternativeStamp, cashTimingStamp, emptyJourney } from "./model.ts";
 
 const cmd = (state, type, opts = {}) => ({
-  type, caseRevision: state.revision, displayRevision: state.displayRevision, ...opts,
+  type, caseRevision: state.revision, displayRevision: state.displayRevision, outcomeRevision: state.outcomeRevision, ...opts,
 });
 const run = (state, type, opts) => advanceJourney(state, cmd(state, type, opts));
 const input = text => ({ text, locale: "en" });

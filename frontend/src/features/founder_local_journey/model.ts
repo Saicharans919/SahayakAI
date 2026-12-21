@@ -8,7 +8,7 @@ import { reviewSmallerAlternative, sameAlternativeRevision, type AlternativeDraf
 
 import { retainBuyerBasisDraft, reviewBuyerBasis, type BuyerBasis, type BuyerBasisReview, type BuyerCaseScope } from "./buyer-basis.ts";
 
-export const receiptVersion = "local-founder-receipt-v5" as const;
+export const receiptVersion = "local-founder-receipt-v6" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
 export type TextField = CaseTextField;
 export type NumericField = typeof numberFields[number];
@@ -18,7 +18,8 @@ export type { CostTerms } from "./case-packet.ts";
 export type Binding = "time" | "cash" | "both" | "neither" | "unknown";
 export const resourceAvailabilities = ["available", "unavailable", "unsure"] as const;
 export type ResourceAvailability = typeof resourceAvailabilities[number];
-export type Handover = "unknown" | "handedOver" | "notHandedOver";
+export const handoverOutcomes = ["handedOver", "notHandedOver", "buyerCancelled", "unknown"] as const;
+export type Handover = typeof handoverOutcomes[number];
 export const recoveryCauses = ["timing", "instructions", "unknown"] as const;
 export type RecoveryCause = typeof recoveryCauses[number];
 type RetryCue = Exclude<RecoveryCause, "unknown">;
@@ -50,8 +51,8 @@ export type Receipt = Readonly<{
   version: typeof receiptVersion; caseRevision: number; outcomeRevision: number; kind: "practiceOnly"; mode: Mode; planned: Plan;
   handover: Handover | null; payment: Payment | null;
   reason: "timeLimited" | "cashLimited" | "bothLimited" | "factsUnknown" | "handoverUnknown" | "handoverMissed"
-    | "collectionOpen" | "cashUnknown" | "noSpendOnly" | "paidOnlyInPractice";
-  next: "smallerOrPause" | "capacityCheck" | "checkHandover" | "confirmTender" | "oneCostOrNoSpend" | "repeatWithoutPromising";
+    | "buyerCancelled" | "collectionOpen" | "cashUnknown" | "noSpendOnly" | "paidOnlyInPractice";
+  next: "smallerOrPause" | "capacityCheck" | "checkHandover" | "afterBuyerCancelled" | "confirmTender" | "oneCostOrNoSpend" | "repeatWithoutPromising";
   suggested: Choice; chosen: Choice | null;
 }>;
 
@@ -111,7 +112,7 @@ export type Action = (
   | { type: "cash"; value: CashChoice }
   | { type: "terms"; value: CostTerms }
   | { type: "number"; field: NumericField; value: NumberDraft }
-  | (CaseAction & { caseRevision: number })
+  | (CaseAction & { caseRevision: number; outcomeRevision: number })
   | (TimingAction & { timingStamp: CashTimingRevision })
   | (AlternativeAction & { alternativeStamp: AlternativeStamp })
   | (RecoveryAction & { recoveryStamp: RecoveryStamp })
@@ -245,6 +246,10 @@ export function canPractise(plan: Plan) {
     (plan.cash.state === "noSpend" && !blocksCurrentBatch(plan.binding) || plan.binding === "neither");
 }
 
+export function receiptAllowsChoice(receipt: Receipt, next: Choice): boolean {
+  return receipt.reason !== "buyerCancelled" || next === "pause" || next === "revise";
+}
+
 function buildReceipt(state: State): Receipt | Issue {
   const { plan, handover, payment, revision } = state;
   if (!plan || plan.packet.caseRevision !== revision || !handover) return "chooseHandover";
@@ -254,6 +259,7 @@ function buildReceipt(state: State): Receipt | Issue {
     payment: handover === "handedOver" ? payment : null, chosen: null };
   if (handover === "unknown") return { ...base, reason: "handoverUnknown", next: "checkHandover", suggested: "notYet" };
   if (handover === "notHandedOver") return { ...base, reason: "handoverMissed", next: "checkHandover", suggested: "revise" };
+  if (handover === "buyerCancelled") return { ...base, reason: "buyerCancelled", next: "afterBuyerCancelled", suggested: "pause" };
   if (payment === "unpaid" || payment === "partial" || payment === "unknown") return { ...base, reason: "collectionOpen", next: "confirmTender", suggested: "notYet" };
   if (plan.binding === "unknown") return { ...base, reason: "factsUnknown", next: "capacityCheck", suggested: "notYet" };
   if (plan.cash.state === "noSpend") return { ...base, reason: "noSpendOnly", next: "repeatWithoutPromising", suggested: "try" };
@@ -641,7 +647,8 @@ export function advanceJourney(state: State, action: Action): State {
         : { ...state, issue: review.issue, issueField: review.field ?? null };
     }
     case "editOffer":
-      return ["review", "practice", "receipt"].includes(state.stage) ? invalidate(state, { stage: "offer" }) : state;
+      return action.outcomeRevision === state.outcomeRevision && ["review", "practice", "receipt"].includes(state.stage)
+        ? invalidate(state, { stage: "offer" }) : state;
     case "reduce": {
       const plan = reviewed(state);
       return plan?.reducedQuantity && !resourceNeedsCheck(plan.resource)
@@ -666,20 +673,24 @@ export function advanceJourney(state: State, action: Action): State {
         ? { ...state, stage: "practice", issue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state) } : state;
     }
     case "handover":
-      return state.stage === "practice" ? { ...state, handover: action.value, payment: null, issue: null,
+      return state.stage === "practice" && action.outcomeRevision === state.outcomeRevision &&
+        handoverOutcomes.includes(action.value) && (action.value !== "buyerCancelled" || state.mode === "operate")
+        ? { ...state, handover: action.value, payment: null, issue: null,
         outcomeRevision: state.outcomeRevision + 1, receiptTiming: null } : state;
     case "payment":
-      return state.stage === "practice" && state.handover === "handedOver"
+      return state.stage === "practice" && action.outcomeRevision === state.outcomeRevision && state.handover === "handedOver"
         ? { ...state, payment: action.value, issue: null, outcomeRevision: state.outcomeRevision + 1, receiptTiming: null } : state;
     case "reviewResult": {
-      if (state.stage !== "practice") return state;
+      if (state.stage !== "practice" || action.outcomeRevision !== state.outcomeRevision) return state;
       const receipt = buildReceipt(state);
       return typeof receipt === "string" ? { ...state, issue: receipt } : { ...state, stage: "receipt", receipt, retryCue: null, issue: null };
     }
     case "choice": {
       const timing = state.receiptTiming?.result;
       const short = state.timingReviewRequired || (timing?.state === "reviewed" && timing.shortfallPaise > 0);
-      return state.stage === "receipt" && state.receipt?.caseRevision === state.revision &&
+      return state.stage === "receipt" && action.outcomeRevision === state.outcomeRevision &&
+        state.receipt?.caseRevision === state.revision && state.receipt.outcomeRevision === state.outcomeRevision &&
+        receiptAllowsChoice(state.receipt, action.value) &&
         (!short || action.value !== "try" && action.value !== "keepRunning") &&
         (!blocksCurrentBatch(state.receipt.planned.binding) || action.value === "decline" || action.value === "revise" || action.value === "pause")
         ? { ...state, ...retireRecovery(state), receipt: { ...state.receipt, chosen: action.value } } : state;

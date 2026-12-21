@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { advanceJourney, emptyJourney, recoveryContext, recoveryStamp } from "./model.ts";
 
-const run = (state, type, props = {}) => advanceJourney(state, { type, caseRevision: state.revision, ...props });
+const run = (state, type, props = {}) => advanceJourney(state, { type, caseRevision: state.revision, outcomeRevision: state.outcomeRevision, ...props });
 const recovery = (state, type, props = {}) => run(state, type, { recoveryStamp: recoveryStamp(state), ...props });
 const text = (state, field, value) => run(state, "text", { field, value });
 const num = (state, field, value) => run(state, "number", { field, value: { text: value, locale: "en" } });

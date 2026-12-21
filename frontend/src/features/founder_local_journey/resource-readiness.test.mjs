@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { advanceJourney, canDeclineReview, canPractise, canSwitchToNoSpend, emptyJourney } from "./model.ts";
 
-const run = (state, type, props = {}) => advanceJourney(state, { type, caseRevision: state.revision, ...props });
+const run = (state, type, props = {}) => advanceJourney(state, { type, caseRevision: state.revision, outcomeRevision: state.outcomeRevision, ...props });
 const resource = (state, value) => run(state, "resource", { value });
 const text = (state, field, value) => run(state, "text", { field, value });
 const number = (state, field, value) => run(state, "number", { field, value: { locale: "en", text: value } });
