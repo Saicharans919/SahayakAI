@@ -8,6 +8,7 @@ import { reviewSmallerAlternative, sameAlternativeRevision, type AlternativeDraf
 
 import { retainBuyerBasisDraft, reviewBuyerBasis, type BuyerBasis, type BuyerBasisReview, type BuyerCaseScope } from "./buyer-basis.ts";
 import { makePrivateTrialReview, type PrivateTrialReview, type TrialBuyerBasis } from "./private-trial-rationale.ts";
+import { projectDecisionBasis, type DecisionBasis, type PracticeOutcomeGrade } from "./decision-basis.ts";
 
 export const receiptVersion = "local-founder-receipt-v6" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
@@ -540,6 +541,45 @@ export function currentPrivateTrialReview(state: JourneyState): PrivateTrialRevi
     : currentBasis.state === "unknown" ? "unknown" : currentBasis.signal === "existingWorkaround" ? "observedWorkaround" : "observedOther";
   return makePrivateTrialReview({ caseRevision: state.revision, displayRevision: state.displayRevision },
     { tool: plan.resource ?? "notReported", buyer });
+}
+
+/** The same current plan is projected at its review and its fictional receipt. */
+export function currentDecisionBasis(state: JourneyState): DecisionBasis | null {
+  const { plan, receipt } = state;
+  if (state.audience !== "adultPractice" || state.amountsHidden || !plan ||
+      plan.packet.caseRevision !== state.revision || plan.packet.intent !== state.mode ||
+      plan.packet.purpose !== "privatePracticeOnly" || plan.packet.evidence !== "noneAdmitted" ||
+      (plan.cash.state === "assumption" && plan.cash.scopeRev !== state.revision)) return null;
+
+  const scope = { caseRevision: state.revision, displayRevision: state.displayRevision };
+  const grades = {
+    quantityKnown: plan.packet.requested.state === "founderStated", capacityKnown: plan.capacity !== null,
+    resourceHold: resourceNeedsCheck(plan.resource), binding: plan.binding, cost: plan.cash.state,
+    fundsKnown: plan.cash.state === "assumption" && plan.cash.businessCash !== null,
+  };
+  if (state.stage === "review" && receipt === null) return projectDecisionBasis(scope, grades);
+  if (state.stage !== "receipt" || !receipt || receipt.kind !== "practiceOnly" || receipt.version !== receiptVersion ||
+      receipt.planned !== plan || receipt.caseRevision !== state.revision || receipt.mode !== state.mode ||
+      receipt.outcomeRevision !== state.outcomeRevision || receipt.handover !== state.handover ||
+      receipt.payment !== state.payment || receipt.handover === null) return null;
+
+  let status: PracticeOutcomeGrade;
+  if (receipt.handover === "handedOver") {
+    if (receipt.payment === "cash" || receipt.payment === "digital") status = "paidInPractice";
+    else if (receipt.payment === "partial" || receipt.payment === "unpaid" || receipt.payment === "unknown") status = "unsettled";
+    else return null;
+  } else {
+    if (receipt.payment !== null) return null;
+    if (receipt.handover === "buyerCancelled") status = "cancelled";
+    else if (receipt.handover === "notHandedOver") status = "missed";
+    else if (receipt.handover === "unknown") status = "unknownHandover";
+    else return null;
+  }
+  const timing = state.receiptTiming?.result;
+  const needsDatedReview = state.timingReviewRequired || (timing?.state === "reviewed" && timing.shortfallPaise > 0 &&
+    timing.review.caseRevision === state.revision && timing.review.outcomeRevision === state.outcomeRevision &&
+    timing.review.timingRevision === state.timingRevision);
+  return projectDecisionBasis(scope, grades, { revision: state.outcomeRevision, status, needsDatedReview });
 }
 
 function hideAmounts(state: State): State {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
-  currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
+  currentDecisionBasis, currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
@@ -16,6 +16,7 @@ import { hideAmountsCopy } from "./hide-amounts-copy";
 import { sellingChannelCopy } from "./selling-channel-copy";
 import { deterministicTrialRationale } from "./private-trial-rationale";
 import { privateTrialCopy } from "./private-trial-rationale-copy";
+import { DecisionBasisReadout } from "./decision-basis-view";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -206,6 +207,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     adult: c.title, mode: c.modeTitle, offer: c.offer, review: c.review, practice: c.handover, receipt: c.receipt,
   }[state.stage];
   const showOptions = hypotheses(state);
+  const basis = currentDecisionBasis(state);
   const trialReview = currentPrivateTrialReview(state);
   const rationale = trialReview ? deterministicTrialRationale(trialReview) : null;
   const why = privateTrialCopy[locale];
@@ -314,7 +316,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         <p data-testid={name("private-trial-next")}>{why.steps[rationale.next]}</p>
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
-      <p className="text-sm">{c.noVerifiedFacts}</p>
+      {basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} />
+        : <p className="text-sm">{c.noVerifiedFacts}</p>}
       {resourceNeedsCheck(state.plan.resource) && <p className="rounded-xl bg-surfaceSubtle p-3"
         data-testid={name("resource-next")} role="status">
         {state.plan.resource === "unavailable" ? resources.unavailableNext : resources.unsureNext}
@@ -358,6 +361,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           : sc.noHandover}</p>
         <p><strong>{c.next}:</strong> {state.timingReviewRequired ? privacy.cashNext : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
+      {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} />}
       <div className="flex flex-wrap gap-2">
         {choices.filter(value => receiptAllowsChoice(state.receipt!, value) && (!holdForCash || value !== "try" && value !== "keepRunning") &&
           (!blocksCurrentBatch(state.receipt!.planned.binding) || value === "decline" || value === "revise" || value === "pause"))
