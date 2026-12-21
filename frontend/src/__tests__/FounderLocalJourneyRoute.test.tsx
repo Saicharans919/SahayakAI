@@ -827,3 +827,139 @@ test("dated funds can justify one smaller rehearsal, but never become its undate
   absent("shortfall");
   expect(app.fetcher).not.toHaveBeenCalled();
 });
+
+test("discovery with a blank offer can review a private unknown, hypothesis, or first-hand basis without acting", async () => {
+  const app = await launch({ language: "te" });
+  await start("discover");
+  absent("buyer-panel");
+  write("skill", "bag zip మార్చగలను");
+  click("buyer-open");
+  expect(get("buyer-panel")).toHaveAccessibleName("కొనేవాళ్లకు ఏం కావాలో చూడండి (కావాలంటే)");
+  expect(get("buyer-panel").querySelectorAll("input,textarea")).toHaveLength(0);
+  click("buyer-review");
+  expect(get("buyer-result")).toHaveAttribute("data-check", "noticeOneRepeatedTask");
+  expect(get("buyer-result")).toHaveAttribute("data-source-status", "notDemandEvidence");
+  click("buyer-hypothesis");
+  absent("buyer-result");
+  click("buyer-review");
+  expect(get("buyer-result")).toHaveAttribute("data-check", "compareTwoUsesOfSameAbility");
+  click("buyer-observed");
+  expect(get("buyer-review")).toBeDisabled();
+  absent("buyer-result");
+  click("buyer-repeatedQuestion");
+  click("buyer-review");
+  expect(get("buyer-result")).toHaveAttribute("data-basis", "founderObserved");
+  expect(get("buyer-result")).toHaveAttribute("data-check", "compareOneAbilityToRepeatedQuestion");
+  expect(get("route")).toHaveTextContent("వాళ్లు కొంటారని దీంతో ఖాయం కాదు");
+  expect(get("offer")).toHaveValue("");
+  expect(get("skill")).toHaveValue("bag zip మార్చగలను");
+  absent("receipt");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("optional reviewed buyer check enters the same exact case review without changing cost, capacity or later receipt", async () => {
+  const app = await launch();
+  await start("critique");
+  knownOffer();
+  click("buyer-open");
+  click("buyer-observed");
+  click("buyer-existingWorkaround");
+  click("buyer-review");
+  expect(get("buyer-result")).toHaveAttribute("data-check", "compareIdeaAgainstObservedWorkaround");
+  click("review-offer");
+  expect(get("buyer-result")).toHaveAttribute("data-basis", "founderObserved");
+  expect(get("buyer-result")).toHaveTextContent("not proof that people will buy");
+  expect(get("scenario-cash")).toHaveTextContent("₹215.50");
+  expect(get("accepted-capacity")).toHaveAttribute("data-capacity", "3");
+  expect(get("accepted")).toHaveAttribute("data-evidence", "noneAdmitted");
+  click("begin-practice");
+  absent("buyer-result");
+  click("handover-handedOver");
+  click("payment-partial");
+  click("next-receipt");
+  absent("buyer-result");
+  expect(get("rehearsal-outcome")).toHaveTextContent("Paid only part");
+  click("timing-toggle");
+  expect(get("timing-agreed")).toHaveValue("");
+  expect(get("scenario-cash")).toHaveTextContent("₹215.50");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("independent capacity edits retain only the unreviewed basis; activity, selling role and offer edit/undo retire it", async () => {
+  await launch({ language: "hi" });
+  await start("discover");
+  knownOffer();
+  write("skill", "repair kar sakta hoon");
+  click("buyer-open");
+  click("buyer-observed");
+  click("buyer-directFeedback");
+  click("buyer-review");
+  expect(get("buyer-result")).toHaveAttribute("data-check", "compareOneAbilityToObservedConcern");
+  write("availableMinutes", "61");
+  absent("buyer-result");
+  expect(get("buyer-directFeedback")).toHaveAttribute("aria-pressed", "true");
+  click("buyer-review");
+  expect(get("buyer-result")).toHaveAttribute("data-basis", "founderObserved");
+  write("sell", "Practice town C");
+  write("sell", "Practice town B");
+  absent("buyer-result");
+  absent("buyer-directFeedback");
+  expect(get("buyer-unknown")).toHaveAttribute("aria-pressed", "true");
+  expect(get("offer")).toHaveValue("Cycle brake adjust cheyyali");
+  expect(get("work")).toHaveValue("Practice town A");
+  expect(get("unitCost")).toHaveValue("95.25");
+  expect(get("availableMinutes")).toHaveValue("61");
+  click("buyer-hypothesis");
+  click("buyer-review");
+  write("skill", "motor repair");
+  write("skill", "repair kar sakta hoon");
+  absent("buyer-result");
+  expect(get("buyer-unknown")).toHaveAttribute("aria-pressed", "true");
+  click("buyer-hypothesis");
+  click("buyer-review");
+  write("offer", "Bike chain check");
+  write("offer", "Cycle brake adjust cheyyali");
+  absent("buyer-result");
+  expect(get("buyer-unknown")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a stale buyer action after a scope edit cannot revive new output; close and hide clear the optional choice", async () => {
+  const callbacks: Array<(action: { type: "reviewBuyer" }) => void> = [];
+  vi.doMock("../features/founder_local_journey/buyer-basis-panel", async original => {
+    const actual = await original<typeof import("../features/founder_local_journey/buyer-basis-panel")>();
+    return { ...actual, BuyerBasisPanel: (props: Parameters<typeof actual.BuyerBasisPanel>[0]) => {
+      callbacks.push(props.onAction);
+      return <actual.BuyerBasisPanel {...props} />;
+    } };
+  });
+  try {
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    const app = await launch();
+    await start("operate");
+    knownOffer();
+    click("buyer-open");
+    click("buyer-hypothesis");
+    click("buyer-review");
+    expect(get("buyer-result")).toHaveAttribute("data-check", "rehearseOneSmallChangePrivately");
+    const old = callbacks.at(-1)!;
+    write("sell", "Practice town C");
+    write("sell", "Practice town B");
+    act(() => old({ type: "reviewBuyer" }));
+    absent("buyer-result");
+    click("buyer-close");
+    absent("buyer-panel");
+    click("buyer-open");
+    expect(get("buyer-unknown")).toHaveAttribute("aria-pressed", "true");
+    click("buyer-review");
+    expect(get("buyer-result")).toHaveAttribute("data-check", "replayMostRecentRelevantStep");
+    expect(app.fetcher).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    absent("buyer-result");
+    absent("buyer-panel");
+    expect(get("adult")).toBeVisible();
+  } finally {
+    vi.doUnmock("../features/founder_local_journey/buyer-basis-panel");
+  }
+});

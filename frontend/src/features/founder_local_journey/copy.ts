@@ -1,3 +1,4 @@
+import type { BuyerObservation, BuyerValidationCheck } from "./buyer-basis";
 import type { CanvasLocale } from "../founder_canvas/model";
 import type { Choice, Handover, Hypothesis, Mode, Payment, CashChoice, Receipt, Binding, NumericField, CostTerms } from "./model";
 
@@ -407,5 +408,92 @@ export const alternativeCopy: Record<CanvasLocale, AlternativeCopy> = {
     start: "इसी मात्रा से नया अभ्यास शुरू करें", cancel: "कम मात्रा का हिसाब छोड़ें", wait: "पहला अभ्यास जैसा है वैसा रखें और रुकें",
     exactLot: "इस छोटे काम का आपका तय किया कुल शुरुआती खर्च",
     datedPractice: "जिस दिन के लिए कम मात्रा का हिसाब देखा",
+  },
+};
+
+type BuyerCopy = {
+  title: string; close: string; intro: string; basis: string; unknown: string; hypothesis: string; observed: string;
+  signals: Record<BuyerObservation,string>; review: string; checkTitle: string; notDemand: string;
+  checks: Record<BuyerValidationCheck,string>;
+};
+
+export const buyerCopy: Record<CanvasLocale, BuyerCopy> = {
+  en: {
+    title: "Check what buyers might need (optional)", close: "Skip and clear this check",
+    intro: "Pick only what you know. No names, contact details or spending are needed.",
+    basis: "What have you noticed for this offer or skill?", unknown: "I’m not sure yet", hypothesis: "I think this might be a need",
+    observed: "I noticed it myself", signals: { repeatedQuestion: "People asked the same thing more than once",
+      existingWorkaround: "I saw how people handle it now", directFeedback: "I heard feedback myself" },
+    review: "Review one no-spend check", checkTitle: "One thing to check without spending",
+    notDemand: "This is a check, not proof that people will buy.",
+    checks: {
+      noticeCurrentAlternative: "Notice what people use now before assuming they would switch to your offer.",
+      noticeOneRepeatedTask: "Notice one task people keep doing that your skill could make easier.",
+      replayMostRecentRelevantStep: "Think through one recent handover or sale from memory. Note where it took extra work.",
+      sketchBeforeAfterWithoutSpending: "Sketch what changes with your idea, then check if the improvement is easy to show.",
+      compareTwoUsesOfSameAbility: "Compare two ways to use your skill. Keep the one you can demonstrate with what you already have.",
+      rehearseOneSmallChangePrivately: "Privately rehearse one small change to how you take or complete a request.",
+      testIfOfferAnswersRepeatedQuestion: "Check on paper whether your offer answers that repeated question.",
+      compareOneAbilityToRepeatedQuestion: "Match one part of your skill to the repeated question. Sketch what you could show.",
+      practiseAnsweringRepeatedQuestion: "Practise how you would answer that repeated question in your usual work.",
+      compareIdeaAgainstObservedWorkaround: "Compare your idea with the workaround you saw. Mark one thing it already does well.",
+      findOneStepAbilityCouldSimplify: "Pick one step in the workaround you saw that your skill could simplify.",
+      rehearseOneChangeToObservedWorkaround: "Rehearse one change to the workaround you saw, without changing the rest of your process.",
+      sketchResponseToOneObservedConcern: "Sketch one change that would address a concern you heard.",
+      compareOneAbilityToObservedConcern: "See whether one of your skills could address a concern you heard. Sketch a way to show it.",
+      rehearseOneChangeForObservedConcern: "Privately rehearse one change to your process that would address a concern you heard.",
+    },
+  },
+  te: {
+    title: "కొనేవాళ్లకు ఏం కావాలో చూడండి (కావాలంటే)", close: "ఈ వివరాలు తీసేసి దాటేయండి",
+    intro: "మీకు తెలిసినదే ఎంచుకోండి. పేర్లు, ఫోన్ నంబర్లు అవసరం లేదు. డబ్బూ పెట్టాల్సిన పని లేదు.",
+    basis: "ఈ పని గురించి మీరు ఏం గమనించారు?", unknown: "ఇంకా తెలియదు", hypothesis: "ఈ పని వాళ్లకు అవసరం ఉండొచ్చని అనుకుంటున్నాను",
+    observed: "నేనే గమనించాను", signals: { repeatedQuestion: "ఒకే విషయం మళ్లీ మళ్లీ అడిగారు",
+      existingWorkaround: "ఇప్పుడు వాళ్లు అది ఎలా చేస్తున్నారో చూశాను", directFeedback: "వాళ్లు చెప్పినది నేనే విన్నాను" },
+    review: "ఖర్చు లేకుండా చూసే ఒక పని ఎంచుకుందాం", checkTitle: "డబ్బు పెట్టకుండా చూడాల్సిన ఒక విషయం",
+    notDemand: "ఇది చూసుకోవడానికి మాత్రమే. వాళ్లు కొంటారని దీంతో ఖాయం కాదు.",
+    checks: {
+      noticeCurrentAlternative: "మీ పని తీసుకుంటారని అనుకునే ముందు, ఇప్పుడు వాళ్లు ఏం వాడుతున్నారో గమనించండి.",
+      noticeOneRepeatedTask: "వాళ్లు తరచూ చేసే పనుల్లో, మీకు వచ్చిన పనితో సులభం చేయగలది ఒకటి గమనించండి.",
+      replayMostRecentRelevantStep: "ఇటీవల ఇచ్చిన లేదా అమ్మిన ఒక పని గుర్తు చేసుకోండి. ఎక్కడ ఎక్కువ కష్టం అయిందో చూడండి.",
+      sketchBeforeAfterWithoutSpending: "మీ ఆలోచనతో ఏం మారుతుందో కాగితం మీద చూపించండి. ఆ మార్పు చూపించడం సులభమో చూడండి.",
+      compareTwoUsesOfSameAbility: "మీకు వచ్చిన పనిని రెండు విధాలుగా ఎలా వాడొచ్చో చూడండి. ఉన్న వాటితో చూపించగలదాన్ని ఎంచుకోండి.",
+      rehearseOneSmallChangePrivately: "పని ఒప్పుకోవడంలో లేదా చేయడంలో ఒక చిన్న మార్పును మీరే సాధన చేయండి.",
+      testIfOfferAnswersRepeatedQuestion: "వాళ్లు మళ్లీ అడిగిన దానికి మీ పని జవాబు ఇస్తుందో కాగితం మీద చూసుకోండి.",
+      compareOneAbilityToRepeatedQuestion: "వాళ్లు మళ్లీ అడిగిన దానికి మీకు వచ్చిన పనిలో ఏ భాగం ఉపయోగపడుతుందో గమనించండి.",
+      practiseAnsweringRepeatedQuestion: "మీ రోజువారీ పనిలో వాళ్లు మళ్లీ అడిగిన దానికి ఎలా జవాబు చెప్తారో సాధన చేయండి.",
+      compareIdeaAgainstObservedWorkaround: "వాళ్లు ఇప్పుడు చేసే పద్ధతితో మీ ఆలోచనను పోల్చండి. ఆ పద్ధతిలో ఇప్పటికే బాగా జరిగే ఒకటి గుర్తించండి.",
+      findOneStepAbilityCouldSimplify: "వాళ్లు చేసే పనిలో, మీకు వచ్చిన పనితో ఏ ఒక్క దశ సులభం అవుతుందో చూడండి.",
+      rehearseOneChangeToObservedWorkaround: "వాళ్లు ఇప్పుడు చేసే పద్ధతిలో ఒక్క మార్పే చేసి ఎలా ఉంటుందో సాధన చేయండి.",
+      sketchResponseToOneObservedConcern: "మీరు విన్న ఒక సమస్యకి ఉపయోగపడే మార్పు ఏంటో కాగితం మీద చూపించండి.",
+      compareOneAbilityToObservedConcern: "మీరు విన్న ఒక సమస్యకి మీకు వచ్చిన పని ఉపయోగపడుతుందో చూడండి. దాన్ని ఎలా చూపించాలో రాయండి.",
+      rehearseOneChangeForObservedConcern: "మీరు విన్న ఒక సమస్య తగ్గేలా మీ పనిలో ఒక్క మార్పును మీరే సాధన చేయండి.",
+    },
+  },
+  hi: {
+    title: "खरीदार की ज़रूरत समझें (ज़रूरी नहीं)", close: "ये जवाब हटाकर आगे बढ़ें",
+    intro: "सिर्फ़ वही चुनें जो पता है। नाम, फ़ोन नंबर या खर्च की ज़रूरत नहीं।",
+    basis: "इस काम के बारे में आपने क्या देखा?", unknown: "अभी पता नहीं", hypothesis: "मुझे लगता है इसकी ज़रूरत हो सकती है",
+    observed: "मैंने खुद देखा या सुना है", signals: { repeatedQuestion: "लोगों ने वही बात बार-बार पूछी",
+      existingWorkaround: "मैंने देखा कि लोग अभी यह काम कैसे करते हैं", directFeedback: "मैंने उनकी बात खुद सुनी" },
+    review: "बिना खर्च की एक जाँच देखें", checkTitle: "बिना खर्च जाँचने की एक बात",
+    notDemand: "यह सिर्फ़ जाँच है। इससे यह साबित नहीं होता कि लोग खरीदेंगे।",
+    checks: {
+      noticeCurrentAlternative: "यह मानने से पहले कि लोग आपके पास आएँगे, देखें वे अभी क्या इस्तेमाल करते हैं।",
+      noticeOneRepeatedTask: "ऐसा एक काम देखें जो लोग बार-बार करते हैं और जिसे आपका हुनर आसान बना सकता है।",
+      replayMostRecentRelevantStep: "हाल का एक काम या बिक्री याद करें। देखें कहाँ ज़्यादा मेहनत लगी।",
+      sketchBeforeAfterWithoutSpending: "कागज़ पर दिखाएँ कि आपके विचार से क्या बदलेगा। देखें कि यह फ़र्क़ आसानी से दिखता है या नहीं।",
+      compareTwoUsesOfSameAbility: "अपने हुनर के दो इस्तेमाल सोचें। वही रखें जो आपके पास मौजूद चीज़ों से दिख सके।",
+      rehearseOneSmallChangePrivately: "काम लेने या पूरा करने के तरीके में एक छोटा बदलाव खुद करके देखें।",
+      testIfOfferAnswersRepeatedQuestion: "कागज़ पर देखें कि आपका काम उनके बार-बार पूछे सवाल का जवाब देता है या नहीं।",
+      compareOneAbilityToRepeatedQuestion: "अपने हुनर का एक हिस्सा उस बार-बार पूछे सवाल से जोड़कर देखें।",
+      practiseAnsweringRepeatedQuestion: "अपने रोज़ के काम में उस बार-बार पूछे सवाल का जवाब देने का अभ्यास करें।",
+      compareIdeaAgainstObservedWorkaround: "अपने विचार की तुलना उस तरीके से करें जो आपने देखा। उस तरीके की एक अच्छी बात नोट करें।",
+      findOneStepAbilityCouldSimplify: "उनके मौजूदा तरीके का एक कदम चुनें जिसे आपका हुनर आसान कर सकता है।",
+      rehearseOneChangeToObservedWorkaround: "देखे हुए तरीके में एक बदलाव करके अभ्यास करें। बाकी तरीका वैसा ही रखें।",
+      sketchResponseToOneObservedConcern: "सुनी हुई एक दिक्कत के लिए एक बदलाव कागज़ पर दिखाएँ।",
+      compareOneAbilityToObservedConcern: "देखें आपका कोई हुनर सुनी हुई दिक्कत में मदद कर सकता है। उसे दिखाने का एक तरीका लिखें।",
+      rehearseOneChangeForObservedConcern: "सुनी हुई एक दिक्कत के लिए अपने काम में एक बदलाव का अभ्यास करें।",
+    },
   },
 };

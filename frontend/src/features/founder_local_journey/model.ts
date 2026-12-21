@@ -6,6 +6,8 @@ import { reviewHandoverCashTiming, type CashTimingDraft, type CashTimingResult, 
 import { reviewSmallerAlternative, sameAlternativeRevision, type AlternativeDraft, type AlternativeNumberField,
   type AlternativeResult, type AlternativeStamp } from "./smaller-batch-alternative.ts";
 
+import { retainBuyerBasisDraft, reviewBuyerBasis, type BuyerBasis, type BuyerBasisReview, type BuyerCaseScope } from "./buyer-basis.ts";
+
 export const receiptVersion = "local-founder-receipt-v5" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
 export type TextField = CaseTextField;
@@ -62,6 +64,9 @@ export type AlternativeAction =
   | { type: "openAlternative" | "cancelAlternative" | "reviewAlternative" | "startAlternative" | "waitAlternative" }
   | { type: "editAlternative"; edit: AlternativeEdit };
 export type AlternativePanel = Readonly<{ draft: AlternativeDraft; result: AlternativeResult | null; issue: AlternativeNumberField | null }>;
+export type AcceptedBuyerCheck = Extract<BuyerBasisReview, { state: "reviewed" }>;
+export type BuyerAction = { type: "openBuyer" | "closeBuyer" | "reviewBuyer" } | { type: "selectBuyer"; basis: BuyerBasis };
+type BuyerDependencies = Pick<BuyerCaseScope, "activityRevision" | "sellRevision" | "offerRevision">;
 type State = Readonly<{
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
@@ -72,6 +77,7 @@ type State = Readonly<{
   plan: Plan | null; handover: Handover | null; payment: Payment | null; receipt: Receipt | null;
   outcomeRevision: number; timingRevision: number; receiptTiming: ReceiptTiming | null;
   alternativeRevision: number; alternative: AlternativePanel | null;
+  buyerDependencies: BuyerDependencies; buyerBasis: BuyerBasis | null; buyerCheck: AcceptedBuyerCheck | null;
 }>;
 export type JourneyState = State;
 export type CaseAction =
@@ -79,7 +85,7 @@ export type CaseAction =
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "handover"; value: Handover }
   | { type: "payment"; value: Payment }
-  | { type: "choice"; value: Choice };
+  | { type: "choice"; value: Choice } | BuyerAction;
 
 export type Action =
   | { type: "clear" | "adult" | "notAdult" }
@@ -98,6 +104,7 @@ function rejectedRevision(action: Action, current: number) {
   switch (action.type) {
     case "checkOffer": case "beginPractice": case "reviewResult": case "editOffer":
     case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis":
+    case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
     case "handover": case "payment": case "choice": return action.caseRevision !== current;
     default: return false;
   }
@@ -113,13 +120,15 @@ export function emptyJourney(revision = 0): State {
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", numbers: blankNumbers,
     cashChoice: "unknown", costTerms: "partial", chosenHypothesis: null, issue: null, issueField: null,
     plan: null, handover: null, payment: null, receipt: null,
-    outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null };
+    outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null,
+    buyerDependencies: { activityRevision: 0, sellRevision: 0, offerRevision: 0 }, buyerBasis: null, buyerCheck: null };
 }
 
 function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change, revision: state.revision + 1, issue: null, issueField: null,
     plan: null, receipt: null, handover: null, payment: null,
-    receiptTiming: null, timingRevision: state.timingRevision + 1, alternative: null, alternativeRevision: state.alternativeRevision + 1 };
+    receiptTiming: null, timingRevision: state.timingRevision + 1, alternative: null, alternativeRevision: state.alternativeRevision + 1,
+    buyerCheck: null };
 }
 
 const heldDigits = /^[0-9\u0966-\u096f\u0c66-\u0c6f]*$/u;
@@ -371,6 +380,25 @@ function advanceAlternative(state: State, action: AlternativeAction & { alternat
       businessCash: null, shortfall: null } } };
 }
 
+function buyerDependenciesChanged(state: State, field: keyof BuyerDependencies): Partial<State> {
+  return { buyerDependencies: { ...state.buyerDependencies, [field]: state.buyerDependencies[field] + 1 },
+    buyerBasis: state.buyerBasis ? { state: "unknown" } : null };
+}
+
+function advanceBuyer(state: State, action: BuyerAction): State {
+  if (state.stage !== "offer" || state.mode === null) return state;
+  if (action.type === "openBuyer") return state.buyerBasis ? state : invalidate(state, { buyerBasis: { state: "unknown" } });
+  if (!state.buyerBasis) return state;
+  if (action.type === "closeBuyer") return invalidate(state, { buyerBasis: null });
+  const scope: BuyerCaseScope = { caseRevision: state.revision, intent: state.mode, ...state.buyerDependencies };
+  if (action.type === "selectBuyer") {
+    const canonical = retainBuyerBasisDraft(scope, { scope, basis: action.basis });
+    return canonical ? invalidate(state, { buyerBasis: canonical.basis }) : state;
+  }
+  const checked = reviewBuyerBasis(scope, { scope, basis: state.buyerBasis });
+  return checked.state === "reviewed" ? { ...state, buyerCheck: checked } : state;
+}
+
 export function advanceJourney(state: State, action: Action): State {
   if (action.type === "clear") return emptyJourney(state.revision + 1);
   if (action.type === "adult" && state.stage === "adult") return { ...state, audience: "adultPractice", stage: "mode" };
@@ -378,6 +406,8 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision)) return state;
 
   switch (action.type) {
+    case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
+      return advanceBuyer(state, action);
     case "openTiming": case "closeTiming": case "editTiming": case "reviewTiming": case "editTimingOutcome":
       return advanceTiming(state, action);
     case "openAlternative": case "cancelAlternative": case "reviewAlternative": case "startAlternative": case "waitAlternative": case "editAlternative":
@@ -392,14 +422,18 @@ export function advanceJourney(state: State, action: Action): State {
         const previous = state.places[action.field];
         if (check.ok && place.state === previous.state &&
           (place.state !== "founderStated" || previous.state === "founderStated" && previous.label === place.label)) return state;
-        const next = invalidate(state, { places: { ...state.places, [action.field]: place }, costTerms: "partial" });
+        const next = invalidate(state, { places: { ...state.places, [action.field]: place }, costTerms: "partial",
+          ...(action.field === "sell" ? buyerDependenciesChanged(state, "sellRevision") : {}) });
         return { ...next, issue: check.ok ? null : "wording" };
       }
       const changingScope = action.field !== "skill";
       const changesOffer = action.field === "offer";
       const changesUnitBasis = changesOffer || action.field === "unit";
+      const value = check.ok ? check.value : "";
+      const buyerField = action.field === "offer" ? "offerRevision" : action.field === "skill" ? "activityRevision" : null;
       const next = invalidate(state, {
-        fields: { ...state.fields, ...(changesOffer ? { unit: "" } : {}), [action.field]: check.ok ? check.value : "" },
+        ...(buyerField && value !== state.fields[action.field] ? buyerDependenciesChanged(state, buyerField) : {}),
+        fields: { ...state.fields, ...(changesOffer ? { unit: "" } : {}), [action.field]: value },
         ...(changingScope ? { numbers: { ...state.numbers, ...clearMoney,
           ...(changesUnitBasis ? { quantity: null, minutesPerUnit: null } : {}) },
           cashChoice: "unknown" as const, costTerms: "partial" as const } : { chosenHypothesis: null }),
@@ -408,7 +442,8 @@ export function advanceJourney(state: State, action: Action): State {
     }
     case "placeState":
       return state.stage === "offer" && state.places[action.role].state !== action.value
-        ? invalidate(state, { places: { ...state.places, [action.role]: { state: action.value } }, costTerms: "partial" }) : state;
+        ? invalidate(state, { places: { ...state.places, [action.role]: { state: action.value } }, costTerms: "partial",
+          ...(action.role === "sell" ? buyerDependenciesChanged(state, "sellRevision") : {}) }) : state;
     case "asOf": {
       if (state.stage !== "offer" || action.value === state.asOf && state.issue !== "asOf") return state;
       const accepted = /^[0-9-]{0,10}$/u.test(action.value);
@@ -468,7 +503,7 @@ export function advanceJourney(state: State, action: Action): State {
     }
     case "beginPractice": {
       const plan = reviewed(state);
-      return plan && canPractise(plan) ? { ...state, stage: "practice", issue: null } : state;
+      return plan && canPractise(plan) ? { ...state, stage: "practice", issue: null, buyerCheck: null } : state;
     }
     case "handover":
       return state.stage === "practice" ? { ...state, handover: action.value, payment: null, issue: null,

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canPractise, cashTimingStamp, emptyJourney, hypotheses,
-  type Action, type AlternativeAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
+  type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
-import { alternativeCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
+import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
 import { ReceiptCashTiming } from "./receipt-cash-timing";
 import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
+import { BuyerBasisCheck, BuyerBasisPanel } from "./buyer-basis-panel";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -26,7 +27,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
 }) {
   const [locale, setLocale] = useState<CanvasLocale>(initialLocale ?? "te");
   const c = journeyCopy[locale];
-  const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale];
+  const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -35,6 +36,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision });
+  const buyerAction = (action: BuyerAction) => dispatch(current(action));
+  const { activityRevision, sellRevision, offerRevision } = state.buyerDependencies;
   const timingAction = (action: TimingAction) => dispatch({ ...action, timingStamp: cashTimingStamp(state) });
   const timingResult = state.receiptTiming?.result;
   const smaller = alternativeContext(state);
@@ -188,6 +191,11 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         </div>}
       </>}
       {field("offer", c.offer)}
+      {state.buyerBasis
+        ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale}
+            basis={state.buyerBasis} check={state.buyerCheck} onAction={buyerAction} />
+        : <button type="button" className={btn} data-testid={name("buyer-open")} aria-expanded={false}
+            onClick={() => buyerAction({ type: "openBuyer" })}>{bc.title}</button>}
       <fieldset className="space-y-2 rounded-xl border border-borderSubtle p-3">
         <legend className="font-semibold">{sc.size}</legend>
         <p className="text-sm">{sc.sizeHelp}</p>
@@ -218,6 +226,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </form>}
     {state.stage === "review" && state.plan && <>
       {planSummary()}
+      {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&
+        <BuyerBasisCheck locale={locale} reviewed={state.buyerCheck} />}
       <p className="text-sm">{c.noVerifiedFacts}</p>
       <div className="flex flex-wrap gap-2">
         {state.plan.reducedQuantity !== null && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
