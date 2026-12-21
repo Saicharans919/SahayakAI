@@ -7,6 +7,14 @@ export const caseTextLimits = { skill: 110, offer: 160, unit: 28, work: 75, sell
 export type CaseTextField = keyof typeof caseTextLimits;
 export type Intent = "critique" | "discover" | "operate";
 export type ScenarioMode = "unknown" | "estimate" | "noSpend";
+export const sellingChannels = ["direct", "marketplace", "unsure"] as const;
+export type SellingChannel = typeof sellingChannels[number];
+export type ReviewedSellingChannel =
+  | Readonly<{ state: "founderStated"; channel: "direct" | "marketplace" }>
+  | Readonly<{ state: "unsure" }>;
+export function isSellingChannel(value: unknown): value is SellingChannel {
+  return value === "direct" || value === "marketplace" || value === "unsure";
+}
 export type CostTerms = "partial" | "complete" | "noOther";
 
 type Unknown = Readonly<{ state: "unknown" }>;
@@ -28,12 +36,14 @@ export type FounderCasePacket = Readonly<{
   requested: CaseQuantity;
   asOf: CaseDate;
   terms: ScenarioTerms;
+  sellingChannel?: ReviewedSellingChannel;
   evidence: "noneAdmitted";
 }>;
 
 type PacketInput = Readonly<{
   caseRevision: number; intent: Intent; offer: string;
   places: Readonly<Record<PlaceRole, CasePlace>>;
+  sellingChannel?: SellingChannel | null;
   quantity: number | null; unit: string;
   asOf: string; cashChoice: ScenarioMode; costTerms: CostTerms;
 }>;
@@ -96,9 +106,18 @@ export function buildFounderCase(input: PacketInput): PacketCheck {
     terms = { state: "founderAssumption", costTerms: input.costTerms };
   } else if (input.cashChoice === "noSpend") terms = { state: "noSpendRehearsal" };
   else if (input.cashChoice !== "unknown") return { ok: false, reason: "badBasis" };
+  // Optional founder scope only. Absence (including a deliberately skipped
+  // choice) preserves the original packet shape; no access or coverage proof.
+  const channelField = Object.getOwnPropertyDescriptor(input, "sellingChannel");
+  if (channelField && !Object.hasOwn(channelField, "value")) return { ok: false, reason: "badBasis" };
+  const channel: unknown = channelField?.value;
+  if (channel != null && !isSellingChannel(channel)) return { ok: false, reason: "badBasis" };
+  const sellingChannel: ReviewedSellingChannel | null = channel === "unsure" ? { state: "unsure" }
+    : channel ? { state: "founderStated", channel } : null;
   const requested: CaseQuantity = input.quantity === null || !unit.value
     ? { state: "unknown", unit: unit.value || null } : { state: "founderStated", count: input.quantity, unit: unit.value };
   return { ok: true, packet: { version: founderCaseVersion, caseRevision: input.caseRevision, purpose: "privatePracticeOnly",
     confirmation: "founderReviewedHere", intent: input.intent, offer: offer.value,
-    places: { work, sell, source, deliver }, requested, asOf: date, terms, evidence: "noneAdmitted" } };
+    places: { work, sell, source, deliver }, requested, asOf: date, terms,
+    ...(sellingChannel ? { sellingChannel } : {}), evidence: "noneAdmitted" } };
 }

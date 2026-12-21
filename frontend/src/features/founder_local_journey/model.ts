@@ -1,6 +1,6 @@
 import { exactNumber, type NumberDraft } from "../../i18n/localNumbers.ts";
-import { buildFounderCase, checkCaseDay, isPlaceRole, safeCaseText, type CasePlace, type CaseTextField, type CostTerms,
-  type FounderCasePacket, type Intent, type PlaceRole, type ScenarioMode } from "./case-packet.ts";
+import { buildFounderCase, checkCaseDay, isPlaceRole, isSellingChannel, safeCaseText, type CasePlace, type CaseTextField, type CostTerms,
+  type FounderCasePacket, type Intent, type PlaceRole, type ScenarioMode, type SellingChannel } from "./case-packet.ts";
 import { reviewHandoverCashTiming, type CashTimingDraft, type CashTimingResult, type CashTimingRevision } from "./handover-cash-timing.ts";
 
 import { reviewSmallerAlternative, sameAlternativeRevision, type AlternativeDraft, type AlternativeNumberField,
@@ -84,7 +84,7 @@ type State = Readonly<{
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
   places: Readonly<Record<PlaceRole, CasePlace>>;
-  asOf: string;
+  asOf: string; sellingChannel: SellingChannel | null;
   numbers: Numbers; cashChoice: CashChoice; costTerms: CostTerms; resource: ResourceAvailability | null;
   chosenHypothesis: Hypothesis | "none" | null; issue: Issue | null; issueField: NumericField | null;
   plan: Plan | null; handover: Handover | null; payment: Payment | null; receipt: Receipt | null;
@@ -99,6 +99,10 @@ export type CaseAction =
   | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "resource"; value: ResourceAvailability | null }
+  | { type: "sellingChannel"; value: SellingChannel | null }
+  | { type: "cash"; value: CashChoice }
+  | { type: "terms"; value: CostTerms }
+  | { type: "number"; field: NumericField; value: NumberDraft }
   | { type: "handover"; value: Handover }
   | { type: "payment"; value: Payment }
   | { type: "choice"; value: Choice } | BuyerAction | SellerCheckAction;
@@ -109,9 +113,6 @@ export type Action = (
   | { type: "text"; field: TextField; value: string }
   | { type: "placeState"; role: PlaceRole; value: "notApplicable" | "unknown" }
   | { type: "asOf"; value: string }
-  | { type: "cash"; value: CashChoice }
-  | { type: "terms"; value: CostTerms }
-  | { type: "number"; field: NumericField; value: NumberDraft }
   | (CaseAction & { caseRevision: number; outcomeRevision: number })
   | (TimingAction & { timingStamp: CashTimingRevision })
   | (AlternativeAction & { alternativeStamp: AlternativeStamp })
@@ -121,10 +122,14 @@ export type Action = (
 function rejectedRevision(action: Action, current: number) {
   switch (action.type) {
     case "checkOffer": case "beginPractice": case "reviewResult": case "editOffer":
-    case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis": case "resource":
+    case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis": case "resource": case "sellingChannel":
     case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
     case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":
+    case "cash": case "terms":
     case "handover": case "payment": case "choice": return action.caseRevision !== current;
+    // Amount edits belong to the current fee basis. Keep independent numeric
+    // quantity/time entry behavior unchanged.
+    case "number": return isMoney(action.field) && action.caseRevision !== current;
     default: return false;
   }
 }
@@ -137,7 +142,7 @@ export function emptyJourney(revision = 0, displayRevision = 0): State {
   return { displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false,
     audience: "unconfirmed", stage: "adult", revision, mode: null,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
-      source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", numbers: blankNumbers,
+      source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", sellingChannel: null, numbers: blankNumbers,
     cashChoice: "unknown", costTerms: "partial", resource: null, chosenHypothesis: null, issue: null, issueField: null,
     plan: null, handover: null, payment: null, receipt: null,
     outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null,
@@ -192,7 +197,8 @@ function buildPlan(state: State): Review {
     values[field] = value;
   }
   const built = buildFounderCase({ caseRevision: state.revision, intent: state.mode, offer: state.fields.offer, unit: state.fields.unit,
-    places: state.places, quantity: values.quantity ?? null, asOf: state.asOf, cashChoice: state.cashChoice, costTerms: state.costTerms });
+    places: state.places, sellingChannel: state.sellingChannel, quantity: values.quantity ?? null, asOf: state.asOf,
+    cashChoice: state.cashChoice, costTerms: state.costTerms });
   if (!built.ok) return { ok: false, issue: built.reason === "badDate" ? "asOf" : built.reason === "badWording" ? "wording" : "offer" };
   const { packet } = built;
   const quantity = packet.requested.state === "founderStated" ? packet.requested.count : null;
@@ -606,6 +612,14 @@ export function advanceJourney(state: State, action: Action): State {
         ? invalidate(state, { places: { ...state.places, [action.role]: { state: action.value } }, costTerms: "partial",
           ...(action.role === "work" ? { resource: null } : {}),
           ...(action.role === "sell" ? buyerDependenciesChanged(state, "sellRevision") : {}) }) : state;
+    case "sellingChannel":
+      if (state.stage !== "offer" || action.displayRevision !== state.displayRevision ||
+          action.outcomeRevision !== state.outcomeRevision || action.value === state.sellingChannel ||
+          (action.value !== null && !isSellingChannel(action.value))) return state;
+      // Switching how the buyer would find the offer can change buyer and fee
+      // assumptions, but does not revise the stated work, places, or capacity.
+      return invalidate(state, { sellingChannel: action.value, costTerms: "partial",
+        ...buyerDependenciesChanged(state, "sellRevision") });
     case "asOf": {
       if (state.stage !== "offer" || action.value === state.asOf && state.issue !== "asOf") return state;
       const accepted = /^[0-9-]{0,10}$/u.test(action.value);

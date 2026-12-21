@@ -4,7 +4,7 @@ import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatc
   handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
-import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
+import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
 import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
 import { ReceiptCashTiming } from "./receipt-cash-timing";
 import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
@@ -13,6 +13,7 @@ import { SellerEvidenceCheck } from "./seller-evidence-check";
 import { handoverRecoveryCopy } from "./handover-recovery-copy";
 import { resourceReadinessCopy } from "./resource-readiness-copy";
 import { hideAmountsCopy } from "./hide-amounts-copy";
+import { sellingChannelCopy } from "./selling-channel-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -35,7 +36,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
-  const privacy = hideAmountsCopy[locale];
+  const privacy = hideAmountsCopy[locale], channels = sellingChannelCopy[locale];
   const send = (next: Action) => dispatch({ ...next, displayRevision: state.displayRevision });
   // A retired render cannot be allowed to do something outside the reducer.
   // Publish the token only on commit, including after Hide/reveal.
@@ -144,7 +145,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       <input className={input} type="text" inputMode={decimal ? "decimal" : "numeric"} maxLength={10}
         id={name(which)} data-testid={name(which)} aria-invalid={state.issueField === which || undefined}
         autoComplete="off" spellCheck={false} value={state.numbers[which]?.text ?? ""}
-        onChange={event => send({ type: "number", field: which, value: { text: event.currentTarget.value, locale } })} />
+        onChange={event => send(current({ type: "number", field: which, value: { text: event.currentTarget.value, locale } }))} />
     </div>;
   }
   function group(label: string, content: ReactNode) {
@@ -156,6 +157,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     const plan = state.plan;
     if (!plan) return null;
     const { packet } = plan;
+    const channel = packet.sellingChannel?.state === "founderStated" ? packet.sellingChannel.channel : packet.sellingChannel?.state;
     return <div className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("accepted")}
       data-case-version={packet.version} data-case-revision={packet.caseRevision} data-intent={packet.intent} data-evidence={packet.evidence}>
       <p><strong>{c.youSaid}:</strong>{" "}<span className="whitespace-pre-wrap break-words" data-testid={name("authored-offer")}>{packet.offer}</span></p>
@@ -171,6 +173,10 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         <p data-testid={name("reviewed-day")} data-status={packet.asOf.state}><strong>{pc.asOf}:</strong>{" "}
           {packet.asOf.state === "founderStated" ? packet.asOf.localDay : pc.unknown}</p>
       </details>
+      {channel && <div className="space-y-1" data-testid={name("reviewed-selling-channel")}>
+        <p><strong>{channels.reviewed}:</strong> {channels.choices[channel]}</p>
+        {state.stage === "review" && <p className="text-sm" data-testid={name("selling-channel-next")}>{channels.next[channel]}</p>}
+      </div>}
       <p data-testid={name("accepted-quantity")}>{packet.requested.state === "unknown" ? sc.quantityUnknown
         : <><strong>{sc.quantity}:</strong> {count(packet.requested.count, packet.requested.unit)}</>}</p>
       {plan.resource !== null && <p data-testid={name("reviewed-resource")} data-status={plan.resource}>
@@ -258,9 +264,15 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         {numeric("quantity")}{numeric("availableMinutes")}{numeric("minutesPerUnit")}
       </fieldset>
       <details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
-        <summary className="min-h-[44px] cursor-pointer font-semibold">{pc.scope}</summary>
+        <summary className="min-h-[44px] cursor-pointer font-semibold">{channels.scope}</summary>
         <p className="text-sm">{pc.scopeHelp}</p>
         {placeRoles.map(role => <div key={role}>{placeField(role)}</div>)}
+        <p className="text-sm">{channels.help}</p>
+        {group(channels.prompt, <>
+          {sellingChannels.map(value => action("selling-channel-" + value, channels.choices[value],
+            current({ type: "sellingChannel", value }), state.sellingChannel === value))}
+          {action("selling-channel-skip", channels.skip, current({ type: "sellingChannel", value: null }))}
+        </>)}
         <div className="space-y-1">
           <label className="block font-semibold" htmlFor={name("asOf")}>{pc.asOf}</label>
           <input className={input} type="date" id={name("asOf")} data-testid={name("asOf")} autoComplete="off"
@@ -275,11 +287,11 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           current({ type: "resource", value }), state.resource === value)))}
         {action("resource-skip", resources.skip, current({ type: "resource", value: null }))}
       </details>
-      {group(c.cash, cashOptions.map(value => action("cash-" + value, c.choices[value], { type: "cash", value }, state.cashChoice === value)))}
+      {group(c.cash, cashOptions.map(value => action("cash-" + value, c.choices[value], current({ type: "cash", value }), state.cashChoice === value)))}
       {state.cashChoice === "estimate" && <div className="space-y-2 rounded-xl border border-borderSubtle p-3">
         <p className="text-sm">{sc.moneyHelp}</p>
         {numeric("unitCost", true)}
-        {group(sc.terms, allTerms.map(value => action("terms-" + value, sc.costTerms[value], { type: "terms", value }, state.costTerms === value)))}
+        {group(sc.terms, allTerms.map(value => action("terms-" + value, sc.costTerms[value], current({ type: "terms", value }), state.costTerms === value)))}
         {state.costTerms !== "noOther" && numeric("fixedCost", true)}
         {numeric("businessCash", true)}
         {state.costTerms === "partial" && <p className="text-sm">{sc.afterReduce}</p>}
