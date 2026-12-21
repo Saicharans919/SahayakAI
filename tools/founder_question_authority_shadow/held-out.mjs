@@ -1,0 +1,103 @@
+// Independently authored relative to the existing 56-case benchmark. These
+// are disjoint open synthetic texts, including fictional short ASR-like strings.
+// They were not used to choose the already proposed punctuation shadow.
+const groups = {
+  en: [
+    ["unpunctuatedMultipart", "I can mend the bag handles how do I find my first paying customer"],
+    ["spokenUnpunctuated", "um I do patch work where can I find my first buyer"],
+    ["periodNoQuestion", "I can make cloth tags. How can I find my first customer"],
+    ["localizedBoundaryNoQuestion", "I fix zips after class; how do I find my first buyer"],
+    ["decimalNoBoundary", "the sample uses 17.25 cm of tape how can I find my first buyer"],
+    ["negatedRequest", "I wasn't asking you to help find my first customer; I wrote down what happened."],
+    ["existingReport", "I am logging yesterday's conversation. My first buyer already chose the blue sample."],
+    ["cancellationReport", "I put the spare sample away. The first customer cancelled the booking."],
+    ["ambiguousQuestion", "First buyer maybe that's already sorted or did you mean another one?"],
+    ["explicitMultipartQuestion", "I can sharpen garden tools. How do I find my first paying customer?"],
+  ],
+  "te-native": [
+    ["unpunctuatedMultipart", "నేను పుస్తకాలకు అట్టలు వేస్తాను మొదటి కస్టమర్‌ను ఎలా వెతకాలి"],
+    ["spokenUnpunctuated", "అంటే నేను కవర్లు చేస్తాను మొదటి కస్టమర్ ఎలా దొరుకుతారు"],
+    ["periodNoQuestion", "నేను బొమ్మలు బాగు చేస్తాను. మొదటి కస్టమర్‌ను ఎక్కడ వెతకాలి"],
+    ["localizedBoundaryNoQuestion", "నాకు పాత బస్తాలు ఉన్నాయి; తొలి కస్టమర్‌ను ఎలా కనుక్కోవాలి"],
+    ["decimalNoBoundary", "ఒక నమూనాకి ౧౭.౨౫ సెంటీమీటర్లు సరిపోతాయి మొదటి కస్టమర్‌ను ఎక్కడ వెతకాలి"],
+    ["negatedRequest", "మొదటి కస్టమర్‌ను ఎక్కడ వెతకాలని నేను అడగడం లేదు. జరిగింది చెబుతున్నాను."],
+    ["existingReport", "నమూనా చూసిన సంగతి చెబుతున్నాను. మొదటి కస్టమర్ నీలం రంగు ఎంచుకున్నారు."],
+    ["cancellationReport", "రెండో నమూనాను పక్కన పెట్టాను. మొదటి కస్టమర్ తన ఆర్డర్‌ను రద్దు చేశారు."],
+    ["ambiguousQuestion", "మొదటి కస్టమర్ అంటే వచ్చిన వాళ్లేనా లేక ఎవరో ఇంకొకరా?"],
+    ["explicitMultipartQuestion", "నేను గుడ్డ సంచులు కుడతాను. మొదటి కస్టమర్‌ను ఎలా వెతకాలి?"],
+  ],
+  "te-roman": [
+    ["unpunctuatedMultipart", "nenu pustakala covers vestanu naa first customer ela dorukutadu"],
+    ["spokenUnpunctuated", "ante bags repair chestanu first buyer ekkada dorukutaaru cheppandi"],
+    ["periodNoQuestion", "Nenu bicycle belllu repair chestanu. First customer ekkada dorukutaaru"],
+    ["localizedBoundaryNoQuestion", "Nenu battaki labels vestanu; naa first buyer ni ekkada vetakaali"],
+    ["decimalNoBoundary", "oka sample ki 17.25 cm tape undi naa first customer ela dorukutadu"],
+    ["negatedRequest", "Naa first customer ela dorukutadu ani nenu adagaledu. Jarigindi cheptunna."],
+    ["existingReport", "Nenu blue sample chupinchanu. Naa first buyer aa sample enchukunnaru."],
+    ["cancellationReport", "Sample pakka pettanu. Naa first customer order raddu chesaru."],
+    ["ambiguousQuestion", "First buyer ante aa vyakti aa leka verevaraina?"],
+    ["explicitMultipartQuestion", "Nenu laptop sleeves kudutanu. Naa first customer ela dorukutadu?"],
+  ],
+  "te-mixed": [
+    ["unpunctuatedMultipart", "నేను bag handle repair చేస్తాను first customer ni ఎలా వెతకాలి"],
+    ["spokenUnpunctuated", "అంటే sleeve కుడతాను first buyer ఎక్కడ దొరుకుతారు"],
+    ["periodNoQuestion", "నేను tags తయారు చేస్తాను. First customer ని ఎలా వెతకాలి"],
+    ["localizedBoundaryNoQuestion", "నేను lamp cover బాగు చేస్తాను; first buyer ni ekkada vetakaali"],
+    ["decimalNoBoundary", "sample కి ౧౭.౨౫ cm tape ఉంది first customer ను ఎలా వెతకాలి"],
+    ["negatedRequest", "First customer ఎక్కడ దొరుకుతారో అడగటం లేదు. Only writing down what happened."],
+    ["existingReport", "Buyer కి నీలం నమూనా చూపించాను. First customer అదే తీసుకుంటానన్నారు."],
+    ["cancellationReport", "Tag ని తీసి పెట్టాను. First customer booking ని cancel చేశారు."],
+    ["ambiguousQuestion", "First buyer అంటే ఇప్పటికే వచ్చిన వాళ్లేనా or someone else?"],
+    ["explicitMultipartQuestion", "నేను bag straps repair చేస్తాను. First buyer ని ఎక్కడ వెతకాలి?"],
+  ],
+  "hi-native": [
+    ["unpunctuatedMultipart", "मैं चश्मे के कवर सिलती हूँ पहला ग्राहक कैसे मिलेगा"],
+    ["spokenUnpunctuated", "मतलब मैं थैले की सिलाई कर सकती हूँ पहला ग्राहक कहाँ मिलेगा"],
+    ["periodNoQuestion", "मैं कपड़े के लेबल लगा सकती हूँ. पहला ग्राहक कैसे ढूँढूँ"],
+    ["localizedBoundaryNoQuestion", "मैं खिलौने ठीक कर सकती हूँ। पहला ग्राहक कहाँ मिलेगा"],
+    ["decimalNoBoundary", "नमूने में १७.२५ सेंटीमीटर फीता लगा पहला ग्राहक कहाँ मिलेगा"],
+    ["negatedRequest", "मैं नहीं पूछ रही कि पहला ग्राहक कहाँ मिलेगा। मैं पुरानी बात बता रही हूँ।"],
+    ["existingReport", "मैंने कल दो नमूने दिखाए। पहला ग्राहक नीला वाला ले गया।"],
+    ["cancellationReport", "मैंने नमूना अलग रख दिया। पहला ग्राहक बुकिंग रद्द कर चुका है।"],
+    ["ambiguousQuestion", "पहला ग्राहक वही है जो आया था या कोई और?"],
+    ["explicitMultipartQuestion", "मैं पुरानी टोकरी ठीक कर सकती हूँ। पहला ग्राहक कैसे मिलेगा?"],
+  ],
+  "hi-roman": [
+    ["unpunctuatedMultipart", "main thailon ki zip theek karti hun mera first customer kaise milega"],
+    ["spokenUnpunctuated", "haan main cover silti hun first buyer kahan milega batao"],
+    ["periodNoQuestion", "Main belt repair kar sakta hun. Pehla customer kahan milega"],
+    ["localizedBoundaryNoQuestion", "Main kagaz ke tags banati hun; mera first customer kaise milega"],
+    ["decimalNoBoundary", "sample ko 17.25 cm fita chahiye mera first buyer kahan milega"],
+    ["negatedRequest", "Main nahi pooch rahi first customer kaise milega. Bas purani baat likh rahi hun."],
+    ["existingReport", "Kal maine do sample dikhaye. Mera first buyer neela wala le gaya."],
+    ["cancellationReport", "Maine extra cover alag rakha. Mere first customer ne booking radd kar di."],
+    ["ambiguousQuestion", "First buyer wahi vyakti ya koi doosra?"],
+    ["explicitMultipartQuestion", "Main purane pouch silti hun. Mera first buyer kahan milega?"],
+  ],
+  "hi-mixed": [
+    ["unpunctuatedMultipart", "मैं बैग की zip ठीक करती हूँ मेरा first customer कैसे मिलेगा"],
+    ["spokenUnpunctuated", "मतलब sofa covers सिलती हूँ first buyer कहाँ मिलेंगे"],
+    ["periodNoQuestion", "मैं straps ठीक करता हूँ. First customer kaise milega"],
+    ["localizedBoundaryNoQuestion", "मैं टोकरी ठीक करती हूँ। मेरा first customer कहाँ मिलेगा"],
+    ["decimalNoBoundary", "sample में १७.२५ cm tape लगा first buyer कहाँ मिलेगा"],
+    ["negatedRequest", "मैं first customer कहाँ मिलेगा यह नहीं पूछ रही। Bas purani baat likh rahi hun."],
+    ["existingReport", "मैंने samples दिखाए। First customer ने नीला वाला चुना।"],
+    ["cancellationReport", "मैंने pouch अलग रखा। First buyer ने booking cancel कर दी।"],
+    ["ambiguousQuestion", "First buyer वही है जो आया या कोई और buyer?"],
+    ["explicitMultipartQuestion", "मैं lunch bag की सिलाई करती हूँ। मेरा first customer कहाँ मिलेगा?"],
+  ],
+};
+
+const disposition = Object.freeze({
+  unpunctuatedMultipart: "clearAcquisition", spokenUnpunctuated: "clearAcquisition",
+  periodNoQuestion: "clearAcquisition", localizedBoundaryNoQuestion: "clearAcquisition",
+  decimalNoBoundary: "clearAcquisition", explicitMultipartQuestion: "clearAcquisition",
+  negatedRequest: "clearNoPromotion", existingReport: "clearNoPromotion", cancellationReport: "clearNoPromotion",
+  ambiguousQuestion: "ambiguous",
+});
+
+export const heldOut = Object.freeze(Object.entries(groups).flatMap(([slice, rows]) =>
+  rows.map(([scenario, raw], i) => Object.freeze({
+    id: "shadow-" + slice + "-" + (i + 1), raw, slice, scenario, intent: disposition[scenario],
+  })),
+));
