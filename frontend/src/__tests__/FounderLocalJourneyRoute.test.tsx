@@ -639,3 +639,191 @@ test("timing details never reach storage or network and clear on document hide",
   absent("receipt");
   expect(get("adult")).toBeVisible();
 });
+
+function openSmallerFromShortfall() {
+  openPartialTiming();
+  absent("alternative-open");
+  typePartialTiming();
+  click("timing-review");
+  click("alternative-open");
+}
+function fillSmaller(cost = "139.75", funds = true, count = "1", available = "40", each = "20") {
+  write("alternative-quantity", count);
+  write("alternative-availableMinutes", available);
+  write("alternative-minutesPerUnit", each);
+  write("alternative-lotUpfront", cost);
+  click("alternative-confirmLotUpfront");
+  if (funds) click("alternative-confirmSameDaySpendable");
+}
+
+test("an intentionally reviewed exact smaller lot starts fresh without copying the old receipt or prorating", async () => {
+  const app = await launch();
+  await start("operate");
+  openSmallerFromShortfall();
+  const prior = get("receipt").getAttribute("data-case-revision");
+  fillSmaller("139.75", false);
+  click("alternative-review");
+  expect(get("alternative-result")).toHaveAttribute("data-state", "needsCheck");
+  absent("alternative-start");
+  click("alternative-confirmSameDaySpendable");
+  click("alternative-review");
+  expect(get("alternative-result")).toHaveAttribute("data-binding", "neither");
+  expect(get("alternative-cost")).toHaveTextContent("₹139.75");
+  expect(get("alternative-capacity")).toHaveTextContent("2");
+  expect(get("scenario-cash")).toHaveTextContent("₹215.50");
+  expect(get("timing-due-result")).toHaveTextContent("₹200.00");
+  click("alternative-start");
+  absent("receipt");
+  absent("timing-section");
+  absent("alternative-section");
+  absent("payment-partial");
+  expect(get("accepted")).not.toHaveAttribute("data-case-revision", prior);
+  expect(get("accepted-quantity")).toHaveTextContent("1 · repair");
+  expect(get("scenario-cash")).toHaveTextContent("₹139.75");
+  expect(get("scenario-cash")).not.toHaveTextContent("₹107.75");
+  expect(get("authored-offer")).toHaveTextContent("Cycle brake adjust cheyyali");
+  click("handover-handedOver");
+  click("payment-unpaid");
+  click("next-receipt");
+  expect(get("receipt")).not.toHaveAttribute("data-case-revision", prior);
+  expect(get("rehearsal-outcome")).toHaveTextContent("Still unpaid");
+  expect(get("rehearsal-outcome")).not.toHaveTextContent("Paid only part");
+  click("timing-toggle");
+  expect(get("timing-agreed")).toHaveValue("");
+  absent("timing-due-result");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("smaller-lot exact time and cash constraints, explicit zero vs unknown, and wait retain the original receipt", async () => {
+  const app = await launch({ language: "hi" });
+  await start("operate");
+  openSmallerFromShortfall();
+  const earlier = get("receipt").getAttribute("data-case-revision");
+  fillSmaller("१५०.०१", true, "१", "०", "२०");
+  click("alternative-review");
+  expect(get("alternative-result")).toHaveAttribute("data-binding", "both");
+  expect(get("alternative-gap")).toHaveTextContent("₹०.०१");
+  absent("alternative-start");
+  write("alternative-availableMinutes", "२०");
+  click("alternative-review");
+  expect(get("alternative-result")).toHaveAttribute("data-binding", "cash");
+  write("alternative-lotUpfront", "");
+  expect(get("alternative-confirmLotUpfront")).not.toBeChecked();
+  click("alternative-review");
+  expect(get("alternative-result")).toHaveAttribute("data-state", "needsCheck");
+  absent("alternative-gap");
+  write("alternative-lotUpfront", "०");
+  click("alternative-confirmLotUpfront");
+  click("alternative-confirmSameDaySpendable");
+  click("alternative-review");
+  expect(get("alternative-result")).toHaveAttribute("data-binding", "neither");
+  expect(get("alternative-cost")).toHaveTextContent("₹०.००");
+  absent("alternative-gap");
+  click("alternative-wait");
+  absent("alternative-section");
+  expect(get("receipt")).toHaveAttribute("data-case-revision", earlier);
+  expect(get("receipt")).toHaveAttribute("data-chosen", "pause");
+  expect(get("timing-due-result")).toHaveTextContent("₹२००.००");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});
+
+test("stale smaller-lot callbacks cannot restart an edited, cancelled or retimed receipt", async () => {
+  const handlers: Array<(action: { type: "startAlternative" | "reviewAlternative" }) => void> = [];
+  vi.doMock("../features/founder_local_journey/receipt-smaller-batch", async original => {
+    const actual = await original<typeof import("../features/founder_local_journey/receipt-smaller-batch")>();
+    return { ...actual, ReceiptSmallerBatch: (props: Parameters<typeof actual.ReceiptSmallerBatch>[0]) => {
+      handlers.push(props.onAction);
+      return <actual.ReceiptSmallerBatch {...props} />;
+    } };
+  });
+  try {
+    await launch();
+    await start("operate");
+    openSmallerFromShortfall();
+    fillSmaller();
+    click("alternative-review");
+    const prior = handlers.at(-1)!;
+    write("alternative-lotUpfront", "144");
+    act(() => prior({ type: "startAlternative" }));
+    absent("alternative-start");
+    expect(get("receipt")).toBeVisible();
+    click("alternative-cancel");
+    click("alternative-open");
+    expect(get("alternative-quantity")).toHaveValue("");
+    act(() => prior({ type: "reviewAlternative" }));
+    absent("alternative-result");
+    fillSmaller();
+    click("alternative-review");
+    const afterNewReview = handlers.at(-1)!;
+    write("timing-outstandingDueDay", "2028-07-19");
+    absent("alternative-section");
+    click("timing-review");
+    click("alternative-open");
+    act(() => afterNewReview({ type: "startAlternative" }));
+    absent("alternative-start");
+    expect(get("receipt")).toBeVisible();
+    expect(get("alternative-quantity")).toHaveValue("");
+  } finally {
+    vi.doUnmock("../features/founder_local_journey/receipt-smaller-batch");
+  }
+});
+
+test("a Telugu smaller-batch draft rejects private paste and is cleared with the session without sending or saving", async () => {
+  const writes = vi.spyOn(Storage.prototype, "setItem");
+  const app = await launch({ language: "te" });
+  await start("operate");
+  openSmallerFromShortfall();
+  expect(get("alternative-section")).toHaveAccessibleName("ఇంకా తక్కువగా చేసి చూద్దాం");
+  write("alternative-lotUpfront", "Hidden Private Marker");
+  expect(get("alternative-lotUpfront")).toHaveValue("");
+  expect(get("alternative-issue")).toBeVisible();
+  expect(get("route")).not.toHaveTextContent("Hidden Private Marker");
+  click("alternative-review");
+  absent("alternative-result");
+  expect(app.fetcher).not.toHaveBeenCalled();
+  expect(writes).not.toHaveBeenCalled();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  absent("alternative-section");
+  absent("receipt");
+  expect(get("adult")).toBeVisible();
+});
+
+test("dated funds can justify one smaller rehearsal, but never become its undated balance or gap", async () => {
+  const app = await launch();
+  await start("operate");
+  openPartialTiming();
+  typePartialTiming();
+  write("timing-nextSpendDay", "2034-07-08");
+  click("timing-available-yes");
+  click("timing-confirm-other");
+  write("timing-other", "111");
+  click("timing-review");
+  expect(get("timing-gap")).toHaveTextContent("₹4.50");
+  click("alternative-open");
+  fillSmaller("209.00");
+  click("alternative-review");
+  expect(get("alternative-gap")).toHaveTextContent("₹0.00");
+  click("alternative-start");
+  expect(get("constraint")).toHaveTextContent("2034-07-08");
+  expect(get("scenario-cash")).toHaveTextContent("₹209.00");
+  expect(get("reviewed-day")).toHaveAttribute("data-status", "unknown");
+  expect(get("cash-availability-unknown")).toBeVisible();
+  expect(get("accepted")).not.toHaveTextContent("₹211.00");
+  absent("shortfall");
+  click("handover-handedOver");
+  click("payment-unpaid");
+  click("next-receipt");
+  expect(get("constraint")).toHaveTextContent("2034-07-08");
+  expect(get("accepted")).not.toHaveTextContent("₹211.00");
+  absent("shortfall");
+  click("timing-toggle");
+  expect(get("timing-agreed")).toHaveValue("");
+  absent("timing-gap");
+  click("edit");
+  click("review-offer");
+  expect(get("constraint")).not.toHaveTextContent("2034-07-08");
+  expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "unknown");
+  absent("shortfall");
+  expect(app.fetcher).not.toHaveBeenCalled();
+});

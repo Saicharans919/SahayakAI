@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, blocksCurrentBatch, canPractise, cashTimingStamp, emptyJourney, hypotheses,
-  type Action, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canPractise, cashTimingStamp, emptyJourney, hypotheses,
+  type Action, type AlternativeAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
-import { journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
+import { alternativeCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
 import { ReceiptCashTiming } from "./receipt-cash-timing";
+import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -25,7 +26,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
 }) {
   const [locale, setLocale] = useState<CanvasLocale>(initialLocale ?? "te");
   const c = journeyCopy[locale];
-  const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale];
+  const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -36,6 +37,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision });
   const timingAction = (action: TimingAction) => dispatch({ ...action, timingStamp: cashTimingStamp(state) });
   const timingResult = state.receiptTiming?.result;
+  const smaller = alternativeContext(state);
+  const smallerAction = (action: AlternativeAction) => dispatch({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage]);
   useLayoutEffect(() => {
@@ -133,7 +136,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       <p data-testid={name("accepted-capacity")} data-capacity={plan.capacity ?? "unknown"}>{plan.capacity === null ? sc.capacityUnknown
         : <><strong>{sc.capacity}:</strong> {count(plan.capacity, packet.requested.unit ?? "")}</>}</p>
       <p data-testid={name("scenario-cash")} data-cash-state={plan.cash.state}>
-        {plan.cash.state === "assumption" ? <><strong>{c.assumption}:</strong> {formatPaise(plan.cash.paise, locale)}</>
+        {plan.cash.state === "assumption" ? <><strong>{plan.cash.reason === "founderConfirmedExactSmallerLot" ? ac.exactLot : c.assumption}:</strong> {formatPaise(plan.cash.paise, locale)}</>
           : plan.cash.state === "noSpend" ? c.noSpendCash : plan.cash.reason === "scopeNotKnown" ? c.scopeUnknown
           : plan.cash.reason === "incompleteTerms" ? sc.incomplete : c.cashUnknown}
       </p>
@@ -143,7 +146,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <p><strong>{sc.businessCash}:</strong> {formatPaise(plan.cash.businessCash, locale)}</p>
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
-      <p data-testid={name("constraint")} data-binding={plan.binding}>{sc.binding[plan.binding]}</p>
+      <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
+        ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</> : sc.binding[plan.binding]}</p>
     </div>;
   }
   const stageTitle = {
@@ -261,6 +265,11 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         </button>
         {state.receiptTiming && <ReceiptCashTiming panel={state.receiptTiming} locale={locale} payment={state.receipt.payment}
           knownUpfront={state.receipt.planned.cash.state === "assumption"} onAction={timingAction} />}
+        {smaller && (state.alternative
+          ? <ReceiptSmallerBatch panel={state.alternative} locale={locale} day={smaller.timing.nextSpendDay}
+            confirmedSpendable={smaller.timing.confirmedSpendablePaise} onAction={smallerAction} />
+          : <button type="button" className={primary} data-testid={name("alternative-open")}
+              aria-expanded={false} onClick={() => smallerAction({ type: "openAlternative" })}>{ac.title}</button>)}
       </>}
       {action("edit", c.edit, current({ type: "editOffer" }))}
     </>}

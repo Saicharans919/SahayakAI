@@ -353,3 +353,59 @@ export const timingCopy: Record<CanvasLocale, TimingCopy> = {
       confirmReceivedAvailabilityForDay: "जाँचें कि मिली रकम उस दिन तक खर्च कर सकेंगे या नहीं।" },
   },
 };
+
+type AlternativeCopy = {
+  title: string; intro: string; quantity: string; available: string; each: string; lotCost: string;
+  confirmCost: string; confirmFunds: string; review: string; capacity: string; smallerCost: string; gap: string;
+  fits: string; time: string; money: string; both: string; invalid: string; unknown: string; start: string;
+  cancel: string; wait: string; exactLot: string; datedPractice: string;
+};
+
+export const alternativeCopy: Record<CanvasLocale, AlternativeCopy> = {
+  en: {
+    title: "Try a smaller batch", intro: "Keep the same offer and unit. Enter a smaller batch and check what it really takes before starting fresh practice.",
+    quantity: "Units in the smaller batch", available: "Productive minutes you have for this smaller batch",
+    each: "Minutes needed for one unit", lotCost: "Total upfront cost for this whole smaller batch (rupees)",
+    confirmCost: "This includes every cost due before payment for this exact quantity.",
+    confirmFunds: "I can still spend this much on the same day, after other commitments:",
+    review: "Review the smaller batch", capacity: "Units that fit the time entered", smallerCost: "Exact upfront cost you confirmed",
+    gap: "Still needed before this smaller batch", fits: "This smaller batch fits the practice figures.",
+    time: "There isn’t enough time for this number of units.", money: "The available money still does not cover this batch.",
+    both: "Neither the time nor the money is enough for this batch.",
+    invalid: "Check the entries. The number must be smaller than the original; the total must be for this exact batch.",
+    unknown: "One of the entries or confirmations is missing. You can wait without starting another batch.",
+    start: "Start fresh practice with this batch", cancel: "Cancel smaller batch", wait: "Keep the original receipt and wait",
+    exactLot: "Your exact upfront cost for this smaller batch",
+    datedPractice: "Day the smaller batch was reviewed for",
+  },
+  te: {
+    title: "ఇంకా తక్కువగా చేసి చూద్దాం", intro: "అదే పని, అదే ఒక్కో వస్తువు. సంఖ్య తగ్గించి ఎంత సమయం, డబ్బు కావాలో చూసి కొత్తగా సాధన చేయండి.",
+    quantity: "ఈసారి ఎన్ని చేయాలి?", available: "ఈ చిన్న పనికి మీకు ఉన్న నిమిషాలు",
+    each: "ఒక్కటి చేయడానికి పట్టే నిమిషాలు", lotCost: "ఈ చిన్న పని మొత్తానికి ముందుగా పెట్టాల్సిన ఖర్చు (రూపాయల్లో)",
+    confirmCost: "ఈ సంఖ్యకు డబ్బు రాకముందు పెట్టాల్సిన ఖర్చులన్నీ ఇందులో ఉన్నాయి.",
+    confirmFunds: "వేరే పనులకు పెట్టిన డబ్బు తీసేస్తే, అదే రోజున ఇంకా ఇంత వాడగలను:",
+    review: "తగ్గించిన పని చూసుకోండి", capacity: "చెప్పిన సమయంలో చేయగల సంఖ్య", smallerCost: "మీరు ఖాయం చేసిన ముందస్తు ఖర్చు",
+    gap: "ఈ చిన్న పనికి ఇంకా కావాల్సిన డబ్బు", fits: "సాధన కోసం మీరు రాసిన లెక్కలకు ఈ చిన్న పని సరిపోతుంది.",
+    time: "ఇన్ని చేయడానికి సమయం సరిపోదు.", money: "ఈ పనికి ఇంకా డబ్బు సరిపోదు.", both: "సమయం, డబ్బు రెండూ సరిపోవు.",
+    invalid: "లెక్కలు చూసుకోండి. మొదటి సంఖ్య కంటే తక్కువగా, ఆ చిన్న పనికి అయ్యే మొత్తం ఖర్చు రాయండి.",
+    unknown: "ఒక లెక్క లేదా ఖాయం చేయాల్సిన విషయం మిగిలింది. మరో పని మొదలుపెట్టకుండా ఆగొచ్చు.",
+    start: "ఈ చిన్న పనితో కొత్తగా సాధన చేయండి", cancel: "ఈ చిన్న పని వద్దు", wait: "మొదటి సాధన అలాగే ఉంచి ఆగండి",
+    exactLot: "ఈ చిన్న పనికి మీరు ఖాయం చేసిన మొత్తం ముందస్తు ఖర్చు",
+    datedPractice: "ఈ చిన్న పనికి మీరు చూసుకున్న రోజు",
+  },
+  hi: {
+    title: "कम मात्रा में करके देखें", intro: "काम और इकाई वही रखें। मात्रा घटाकर देखें कितना समय और पैसा लगेगा, फिर नया अभ्यास शुरू करें।",
+    quantity: "कम मात्रा में कितने करने हैं?", available: "इस छोटे काम के लिए आपके पास कितने मिनट हैं?",
+    each: "एक करने में कितने मिनट लगेंगे?", lotCost: "इस पूरे छोटे काम का शुरुआती खर्च (रुपये)",
+    confirmCost: "इस मात्रा के लिए पैसे आने से पहले के सारे खर्च इसमें हैं।",
+    confirmFunds: "दूसरे तय खर्च छोड़कर, उस दिन अब भी इतने पैसे लगा सकता हूँ:",
+    review: "कम मात्रा का हिसाब देखें", capacity: "बताए समय में कितने हो सकते हैं", smallerCost: "आपका तय किया शुरुआती खर्च",
+    gap: "इस छोटे काम के लिए अभी इतने पैसे कम हैं", fits: "यह कम मात्रा अभ्यास के लिए लिखे हिसाब में हो सकती है।",
+    time: "इतने काम के लिए समय कम है।", money: "इस काम के लिए अभी भी पैसे कम हैं।", both: "समय और पैसा, दोनों कम हैं।",
+    invalid: "लिखा हुआ जाँचें। मात्रा पहले से कम होनी चाहिए और कुल खर्च इसी मात्रा का होना चाहिए।",
+    unknown: "एक जानकारी या पुष्टि बाकी है। नया काम शुरू किए बिना रुक सकते हैं।",
+    start: "इसी मात्रा से नया अभ्यास शुरू करें", cancel: "कम मात्रा का हिसाब छोड़ें", wait: "पहला अभ्यास जैसा है वैसा रखें और रुकें",
+    exactLot: "इस छोटे काम का आपका तय किया कुल शुरुआती खर्च",
+    datedPractice: "जिस दिन के लिए कम मात्रा का हिसाब देखा",
+  },
+};
