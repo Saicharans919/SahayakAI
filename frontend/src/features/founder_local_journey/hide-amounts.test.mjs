@@ -29,7 +29,7 @@ function offer(cash = "estimate") {
   return s;
 }
 
-function reviewedShortfall() {
+function reviewedShortfall(otherFunds = "50") {
   let s = run(run(offer(), "checkOffer"), "beginPractice");
   s = run(s, "handover", { value: "handedOver" });
   s = run(s, "payment", { value: "partial" });
@@ -41,7 +41,7 @@ function reviewedShortfall() {
   s = timeEdit(s, "outstandingDueDay", "2028-07-21");
   s = timeEdit(s, "availability", "availableByDay");
   s = timeEdit(s, "confirmOther", true, "en");
-  s = timeEdit(s, "other", input("50"));
+  s = timeEdit(s, "other", input(otherFunds));
   s = timeEdit(s, "sameBatch", true);
   return cashTiming(s, "reviewTiming");
 }
@@ -142,4 +142,75 @@ test("clear forgets exactly; audience and unknown/no-spend remain explicit", () 
   assert.equal(cleared.receipt, null);
   assert.equal(cleared.amountsHidden, false);
   assert.equal(advanceJourney(cleared, cmd(hidden, "reviewAndShowAmounts")), cleared);
+});
+
+
+test("closing or editing a current reviewed gap requires a fresh zero review to restore repeat choices", () => {
+  for (const operation of ["close", "edit"]) {
+    const gap = reviewedShortfall();
+    assert.equal(gap.receiptTiming.result.shortfallPaise, 6550, operation);
+    assert.equal(timeEdit(gap, "collection", "received", "en"), gap);
+    const oldReview = cmd(gap, "reviewTiming", { timingStamp: cashTimingStamp(gap) });
+    let state = operation === "close" ? cashTiming(gap, "closeTiming") : timeEdit(gap, "other", input("115.50"));
+    assert.equal(state.receiptTiming?.result ?? null, null, operation);
+    assert.equal(state.timingReviewRequired, true, operation);
+    assert.equal(state.receipt, gap.receipt, operation);
+    assert.equal(state.numbers, gap.numbers, operation);
+    assert.equal(state.plan.cash, gap.plan.cash, operation);
+    assert.equal(advanceJourney(state, oldReview), state, operation);
+    function stillHeld(current) {
+      for (const value of ["try", "keepRunning"]) assert.equal(run(current, "choice", { value }), current, operation + " / " + value);
+      for (const value of ["pause", "revise"])
+        assert.equal(run(current, "choice", { value }).receipt.chosen, value, operation + " / " + value);
+    }
+    stillHeld(state);
+    if (operation === "close") {
+      state = cashTiming(cashTiming(state, "openTiming"), "reviewTiming");
+      assert.equal(state.receiptTiming.result.state, "needsCheck");
+      assert.equal(state.timingReviewRequired, true);
+      stillHeld(state);
+      state = timeEdit(state, "collection", "received", "en");
+      state = timeEdit(state, "received", input("100"));
+      state = timeEdit(state, "nextSpendDay", "2028-07-20");
+      state = timeEdit(state, "outstandingDueDay", "2028-07-21");
+      state = timeEdit(state, "availability", "availableByDay");
+      state = timeEdit(state, "confirmOther", true, "en");
+      state = timeEdit(state, "sameBatch", true);
+    }
+    state = timeEdit(state, "agreed", input("0"));
+    state = cashTiming(state, "reviewTiming");
+    assert.equal(state.receiptTiming.result.state, "invalid");
+    assert.equal(state.timingReviewRequired, true);
+    stillHeld(state);
+    state = timeEdit(state, "agreed", input("300"));
+    state = timeEdit(state, "other", input("60"));
+    state = cashTiming(state, "reviewTiming");
+    assert.equal(state.receiptTiming.result.shortfallPaise, 5550, operation);
+    stillHeld(state);
+    state = timeEdit(state, "other", input("115.50"));
+    assert.equal(state.timingReviewRequired, true, operation);
+    stillHeld(state);
+    const zero = cashTiming(state, "reviewTiming");
+    assert.equal(zero.receiptTiming.result.shortfallPaise, 0, operation);
+    assert.equal(zero.timingReviewRequired, false, operation);
+    assert.equal(zero.receipt, gap.receipt, operation);
+    assert.equal(zero.numbers, gap.numbers, operation);
+    for (const value of ["try", "keepRunning"])
+      assert.equal(run(zero, "choice", { value }).receipt.chosen, value, operation);
+  }
+});
+
+test("closing or editing unreviewed or zero-gap timing does not introduce a new hold", () => {
+  const clearGap = reviewedShortfall("115.50");
+  const missing = reviewedShortfall("");
+  assert.equal(clearGap.receiptTiming.result.shortfallPaise, 0);
+  assert.equal(missing.receiptTiming.result.state, "needsCheck");
+  const testStates = [clearGap, missing, cashTiming(cashTiming(clearGap, "closeTiming"), "openTiming")];
+  for (const state of testStates) {
+    for (const after of [cashTiming(state, "closeTiming"), timeEdit(state, "agreed", input("700"))]) {
+      assert.equal(after.timingReviewRequired, false);
+      assert.equal(run(after, "choice", { value: "try" }).receipt.chosen, "try");
+      assert.equal(run(after, "choice", { value: "keepRunning" }).receipt.chosen, "keepRunning");
+    }
+  }
 });

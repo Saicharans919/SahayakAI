@@ -484,7 +484,9 @@ test("reviewed practice timing changes the next same-batch advice and never coun
   expect(get("rehearsal-outcome")).toHaveTextContent("Paid only part");
   write("timing-outstandingDueDay", "2028-07-19");
   absent("timing-result");
-  expect(get("receipt")).toHaveAttribute("data-reason", "collectionOpen");
+  absent("choose-try");
+  absent("choose-keepRunning");
+  expect(get("receipt")).toHaveAttribute("data-reason", "cashTimingReviewRequired");
   click("timing-review");
   expect(get("timing-gap")).toHaveTextContent("₹65.50");
   click("timing-available-no");

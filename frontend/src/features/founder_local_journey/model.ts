@@ -352,6 +352,13 @@ export function cashTimingStamp(state: State): CashTimingRevision {
   return { caseRevision: state.revision, outcomeRevision: state.outcomeRevision, timingRevision: state.timingRevision };
 }
 
+function timingReviewAfterDiscard(state: State): boolean {
+  const result = state.receiptTiming?.result;
+  return state.timingReviewRequired || (result?.state === "reviewed" && result.shortfallPaise > 0 &&
+    result.review.caseRevision === state.revision && result.review.outcomeRevision === state.outcomeRevision &&
+    result.review.timingRevision === state.timingRevision);
+}
+
 function blankTiming(): ReceiptTiming {
   return { draft: { agreed: null, collection: { state: "unknown" }, otherFunds: { state: "unknown" },
     nextSpendDay: "", outstandingDueDay: "", sameBatchUpfrontConfirmed: false }, result: null, issue: null };
@@ -411,12 +418,14 @@ function advanceTiming(state: State, action: TimingAction & { timingStamp: CashT
   if (action.type === "openTiming") return state.receiptTiming ? state
     : { ...state, receiptTiming: blankTiming(), timingRevision: nextRevision };
   if (!state.receiptTiming) return state;
-  if (action.type === "closeTiming") return { ...state, ...retireAlternative, receiptTiming: null, timingRevision: nextRevision };
+  if (action.type === "closeTiming") return { ...state, ...retireAlternative, receiptTiming: null,
+    timingReviewRequired: timingReviewAfterDiscard(state), timingRevision: nextRevision };
   if (action.type === "editTimingOutcome") return { ...state, ...retireAlternative, stage: "practice", receipt: null, receiptTiming: null,
     outcomeRevision: state.outcomeRevision + 1, timingRevision: nextRevision, timingReviewRequired: false };
   if (action.type === "editTiming") {
     const revised = timingPatch(state.receiptTiming, action.edit);
-    return revised ? { ...state, ...retireAlternative, receiptTiming: revised, timingRevision: nextRevision } : state;
+    return revised ? { ...state, ...retireAlternative, receiptTiming: revised,
+      timingReviewRequired: timingReviewAfterDiscard(state), timingRevision: nextRevision } : state;
   }
   if (action.type !== "reviewTiming" || state.receiptTiming.issue) return state;
   const result = reviewHandoverCashTiming(expected, {
@@ -716,8 +725,8 @@ function hideAmounts(state: State): State {
     ...(state.stage === "mode" && state.openingLine.selected ? { openingLine: { ...state.openingLine, selected: null } } : {}),
     skillObservationRevision: state.skillObservationRevision + 1, skillObservation: null,
     timingRevision: state.timingRevision + 1,
-    // Do not turn a known shortfall into permission merely by hiding its figures.
-    timingReviewRequired: state.timingReviewRequired || (timing?.result?.state === "reviewed" && timing.result.shortfallPaise > 0),
+    // Hiding figures, like editing or closing the check, cannot clear a known shortfall.
+    timingReviewRequired: timingReviewAfterDiscard(state),
     receiptTiming: timing && { ...timing, result: null },
     alternativeRevision: state.alternativeRevision + 1,
     alternative: alternative && { ...alternative, result: null,
