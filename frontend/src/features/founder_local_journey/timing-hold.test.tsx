@@ -131,3 +131,63 @@ test("no earlier gap: an open draft and a reviewed zero leave repeat controls av
   expect(get("choose-keepRunning")).toBeVisible();
   expect(get("receipt")).toHaveAttribute("data-reason", "collectionOpen");
 });
+
+
+test.each(locales.flatMap(locale => (["direct", "close/reopen"] as const).map(entry => ({ locale, entry }))))(
+  "$locale / $entry: reviewing the unchanged handover cannot dismiss a confirmed cash gap", ({ locale, entry }) => {
+    render(<FounderLocalJourney initialLocale={locale} onExit={vi.fn()} />);
+    receipt();
+    const outcome = get("rehearsal-outcome").textContent;
+    const original = get("receipt");
+    const planRev = original.getAttribute("data-case-revision");
+    const outcomeRev = original.getAttribute("data-outcome-revision");
+    timing(locale, "650");
+    const oldKeepRunning = retain("choose-keepRunning");
+    click("timing-review");
+    held("nextBatchCashShort");
+    if (entry === "close/reopen") {
+      click("timing-toggle");
+      click("timing-toggle");
+    }
+    const oldTimingEdit = retain("timing-edit-outcome");
+    act(oldTimingEdit);
+    expect(find("receipt")).not.toBeInTheDocument();
+    expect(get("handover-handedOver")).toHaveAttribute("aria-pressed", "true");
+    expect(get("payment-unpaid")).toHaveAttribute("aria-pressed", "true");
+    click("next-receipt");
+    expect(get("receipt")).toHaveAttribute("data-case-revision", planRev);
+    expect(get("receipt")).not.toHaveAttribute("data-outcome-revision", outcomeRev);
+    expect(get("rehearsal-outcome").textContent).toBe(outcome);
+    expect(find("timing-gap")).not.toBeInTheDocument();
+    act(() => { oldTimingEdit(); oldKeepRunning(); });
+    held("cashTimingReviewRequired");
+    click("choose-pause");
+    expect(get("receipt")).toHaveAttribute("data-chosen", "pause");
+    click("choose-revise");
+    expect(get("receipt")).toHaveAttribute("data-chosen", "revise");
+    click("timing-toggle");
+    timing(locale, "900");
+    held("cashTimingReviewRequired");
+    click("timing-review");
+    expect(get("timing-gap")).toHaveTextContent(formatPaise(0, locale));
+    expect(get("choose-try")).toBeVisible();
+    expect(get("choose-keepRunning")).toBeVisible();
+  }
+);
+
+test("deliberately changing the handover can close as cancelled without inheriting the old cash hold", () => {
+  render(<FounderLocalJourney initialLocale="en" onExit={vi.fn()} />);
+  receipt();
+  timing("en", "650");
+  click("timing-review");
+  held("nextBatchCashShort");
+  click("timing-edit-outcome");
+  click("handover-buyerCancelled");
+  click("next-receipt");
+  expect(get("receipt")).toHaveAttribute("data-reason", "buyerCancelled");
+  expect(find("timing-toggle")).not.toBeInTheDocument();
+  expect(find("choose-try")).not.toBeInTheDocument();
+  expect(find("choose-keepRunning")).not.toBeInTheDocument();
+  click("choose-pause");
+  expect(get("receipt")).toHaveAttribute("data-chosen", "pause");
+});

@@ -88,8 +88,10 @@ export type SellerCheckAction = { type: "openSellerCheck" | "closeSellerCheck" |
 export type DeliveryCheckAction = { type: "openDeliveryCheck" | "closeDeliveryCheck"; epoch: number };
 type OpeningLine = Readonly<{ text: string; selected: Mode | null; issue: boolean }>;
 const blankOpeningLine: OpeningLine = Object.freeze({ text: "", selected: null, issue: false });
+type TimingReentryBasis = Readonly<{ caseRevision: number; plan: Plan; payment: Payment }>;
 type State = Readonly<{
   displayRevision: number; amountsHidden: boolean; displayWasMasked: boolean; timingReviewRequired: boolean;
+  timingReentryBasis: TimingReentryBasis | null;
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
   openingLine: OpeningLine;
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
@@ -157,7 +159,7 @@ const blankNumbers: Numbers = Object.freeze({
 });
 const clearMoney = { unitCost: null, fixedCost: null, businessCash: null } as const;
 export function emptyJourney(revision = 0, displayRevision = 0): State {
-  return { displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false,
+  return { displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false, timingReentryBasis: null,
     audience: "unconfirmed", stage: "adult", revision, mode: null, openingLine: blankOpeningLine,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", sellingChannel: null, numbers: blankNumbers,
@@ -173,7 +175,7 @@ export function emptyJourney(revision = 0, displayRevision = 0): State {
 function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change, revision: state.revision + 1, issue: null, issueField: null,
     plan: null, receipt: null, handover: null, payment: null,
-    receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: false,
+    receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: false, timingReentryBasis: null,
     alternative: null, alternativeRevision: state.alternativeRevision + 1,
     ...retireRecovery(state), retryCue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state), deliveryCheck: closedDeliveryCheck(state),
     skillObservationRevision: state.skillObservationRevision + 1, skillObservation: null };
@@ -420,8 +422,14 @@ function advanceTiming(state: State, action: TimingAction & { timingStamp: CashT
   if (!state.receiptTiming) return state;
   if (action.type === "closeTiming") return { ...state, ...retireAlternative, receiptTiming: null,
     timingReviewRequired: timingReviewAfterDiscard(state), timingRevision: nextRevision };
-  if (action.type === "editTimingOutcome") return { ...state, ...retireAlternative, stage: "practice", receipt: null, receiptTiming: null,
-    outcomeRevision: state.outcomeRevision + 1, timingRevision: nextRevision, timingReviewRequired: false };
+  if (action.type === "editTimingOutcome") {
+    // Retire the receipt and timing draft. Remember only whether the same
+    // reviewed case and payment classification still need a timing review.
+    const timingReentryBasis = timingReviewAfterDiscard(state) && receipt.planned === state.plan
+      ? { caseRevision: receipt.caseRevision, plan: receipt.planned, payment: receipt.payment } : null;
+    return { ...state, ...retireAlternative, stage: "practice", receipt: null, receiptTiming: null,
+      outcomeRevision: state.outcomeRevision + 1, timingRevision: nextRevision, timingReviewRequired: false, timingReentryBasis };
+  }
   if (action.type === "editTiming") {
     const revised = timingPatch(state.receiptTiming, action.edit);
     return revised ? { ...state, ...retireAlternative, receiptTiming: revised,
@@ -897,7 +905,12 @@ export function advanceJourney(state: State, action: Action): State {
     case "reviewResult": {
       if (state.stage !== "practice" || action.outcomeRevision !== state.outcomeRevision) return state;
       const receipt = buildReceipt(state);
-      return typeof receipt === "string" ? { ...state, issue: receipt } : { ...state, stage: "receipt", receipt, retryCue: null, issue: null };
+      if (typeof receipt === "string") return { ...state, issue: receipt };
+      const prior = state.timingReentryBasis;
+      const timingReviewRequired = prior !== null && receipt.caseRevision === prior.caseRevision &&
+        receipt.planned === prior.plan && receipt.handover === "handedOver" && receipt.payment === prior.payment;
+      return { ...state, stage: "receipt", receipt, retryCue: null, issue: null,
+        timingReviewRequired, timingReentryBasis: null };
     }
     case "choice": {
       const timing = state.receiptTiming?.result;

@@ -214,3 +214,84 @@ test("closing or editing unreviewed or zero-gap timing does not introduce a new 
     }
   }
 });
+
+
+test("re-entering the unchanged scoped handover keeps a prior timing hold even with fresh outer revision stamps", () => {
+  for (const entry of ["direct", "close/reopen", "reselect", "change and restore", "masked"]) {
+    const before = reviewedShortfall();
+    let base = before;
+    if (entry === "close/reopen") base = cashTiming(cashTiming(base, "closeTiming"), "openTiming");
+    const previousTiming = cmd(base, "reviewTiming", { timingStamp: cashTimingStamp(base) });
+    const previousEdit = cmd(base, "editTimingOutcome", { timingStamp: cashTimingStamp(base) });
+    const previousReceipt = cmd(base, "reviewResult");
+    let editing = cashTiming(base, "editTimingOutcome");
+    assert.equal(editing.stage, "practice", entry);
+    assert.equal(editing.receipt, null, entry);
+    assert.equal(editing.receiptTiming, null, entry);
+    assert.equal(advanceJourney(editing, previousReceipt), editing, entry);
+    assert.equal(advanceJourney(editing, previousTiming), editing, entry);
+    if (entry === "reselect") editing = run(editing, "payment", { value: "partial" });
+    if (entry === "change and restore") {
+      editing = run(editing, "handover", { value: "notHandedOver" });
+      editing = run(editing, "handover", { value: "handedOver" });
+      const incomplete = run(editing, "reviewResult");
+      assert.equal(incomplete.issue, "choosePayment");
+      editing = run(incomplete, "payment", { value: "partial" });
+    }
+    if (entry === "masked") {
+      editing = run(editing, "hideAmounts");
+      const maskedReview = cmd(editing, "reviewResult");
+      assert.equal(advanceJourney(editing, maskedReview), editing, entry);
+      editing = run(editing, "reviewAndShowAmounts");
+      assert.equal(advanceJourney(editing, maskedReview), editing, entry);
+    }
+    const receipt = run(editing, "reviewResult");
+    assert.equal(receipt.receipt.kind, "practiceOnly", entry);
+    assert.equal(receipt.receipt.handover, before.receipt.handover, entry);
+    assert.equal(receipt.receipt.payment, before.receipt.payment, entry);
+    assert.equal(receipt.receipt.planned, before.receipt.planned, entry);
+    assert.equal(receipt.receipt.caseRevision, before.receipt.caseRevision, entry);
+    assert.ok(receipt.receipt.outcomeRevision > before.receipt.outcomeRevision, entry);
+    assert.equal(receipt.numbers, before.numbers, entry);
+    assert.equal(receipt.receiptTiming, null, entry);
+    assert.equal(receipt.timingReviewRequired, true, entry);
+    const reopenedTiming = cashTiming(receipt, "openTiming");
+    assert.equal(advanceJourney(reopenedTiming, previousTiming), reopenedTiming, entry);
+    assert.equal(advanceJourney(reopenedTiming, previousEdit), reopenedTiming, entry);
+    for (const value of ["try", "keepRunning"]) assert.equal(run(receipt, "choice", { value }), receipt, entry);
+    for (const value of ["pause", "revise"]) assert.equal(run(receipt, "choice", { value }).receipt.chosen, value, entry);
+  }
+});
+
+test("a truly different reviewed outcome or new case does not adopt the old timing hold", () => {
+  const prior = reviewedShortfall();
+  for (const [type, value, reason] of [
+    ["payment", "unpaid", "collectionOpen"],
+    ["handover", "notHandedOver", "handoverMissed"],
+    ["handover", "unknown", "handoverUnknown"],
+    ["handover", "buyerCancelled", "buyerCancelled"],
+  ]) {
+    const editing = cashTiming(prior, "editTimingOutcome");
+    const reviewed = run(run(editing, type, { value }), "reviewResult");
+    assert.equal(reviewed.receipt.reason, reason);
+    assert.equal(reviewed.timingReviewRequired, false);
+    assert.equal(reviewed.receiptTiming, null);
+    for (const choice of ["try", "keepRunning"]) {
+      const chosen = run(reviewed, "choice", { value: choice });
+      if (value === "buyerCancelled") assert.equal(chosen, reviewed);
+      else assert.equal(chosen.receipt.chosen, choice);
+    }
+  }
+  let editing = cashTiming(prior, "editTimingOutcome");
+  editing = run(editing, "editOffer");
+  editing = run(run(editing, "checkOffer"), "beginPractice");
+  editing = run(editing, "handover", { value: "handedOver" });
+  editing = run(editing, "payment", { value: "partial" });
+  const revisedCase = run(editing, "reviewResult");
+  assert.ok(revisedCase.revision > prior.revision);
+  assert.equal(revisedCase.timingReviewRequired, false);
+  const zero = reviewedShortfall("115.50");
+  const noPriorGap = run(cashTiming(zero, "editTimingOutcome"), "reviewResult");
+  assert.equal(noPriorGap.timingReviewRequired, false);
+  assert.equal(run(noPriorGap, "choice", { value: "keepRunning" }).receipt.chosen, "keepRunning");
+});
