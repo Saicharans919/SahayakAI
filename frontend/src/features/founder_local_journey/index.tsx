@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, emptyJourney, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, deliveryCheckScope, emptyJourney, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
   currentDecisionBasis, currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
   type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction } from "./model";
@@ -10,6 +10,7 @@ import { ReceiptCashTiming } from "./receipt-cash-timing";
 import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
 import { BuyerBasisCheck, BuyerBasisPanel } from "./buyer-basis-panel";
 import { SellerEvidenceCheck } from "./seller-evidence-check";
+import { DeliveryAreaCheck } from "./delivery-area-check";
 import { handoverRecoveryCopy } from "./handover-recovery-copy";
 import { resourceReadinessCopy } from "./resource-readiness-copy";
 import { hideAmountsCopy } from "./hide-amounts-copy";
@@ -96,6 +97,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const canRecover = recoveryContext(state) !== null;
   const recoveryAction = (action: RecoveryAction): Action => ({ ...action, recoveryStamp: recoveryStamp(state) });
   const sellerScope = sellerCheckScope(state);
+  const deliveryScope = deliveryCheckScope(state);
   const smallerAction = (action: AlternativeAction) => send({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
   const holdForCash = nextBatchShort || state.timingReviewRequired;
@@ -377,6 +379,12 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {sellerScope && <SellerEvidenceCheck locale={locale} scope={sellerScope} open={state.sellerCheck.open}
         canChooseNoSpend={canSwitchToNoSpend(state.plan)}
         onAction={type => send(current({ type, epoch: state.sellerCheck.epoch }))} />}
+      {(deliveryScope === "founderStated" || deliveryScope === "unknown") &&
+        <DeliveryAreaCheck locale={locale} scope={deliveryScope} open={state.deliveryCheck.open}
+          onAction={type => {
+            if (committedCommandRender.current === commandRender)
+              send(current({ type, epoch: state.deliveryCheck.epoch }));
+          }} />}
       <div className="flex flex-wrap gap-2">
         {state.plan.reducedQuantity !== null && !resourceNeedsCheck(state.plan.resource) && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
           current({ type: "reduce" }), undefined, true)}

@@ -84,6 +84,7 @@ export type AcceptedBuyerCheck = Extract<BuyerBasisReview, { state: "reviewed" }
 export type BuyerAction = { type: "openBuyer" | "closeBuyer" | "reviewBuyer" } | { type: "selectBuyer"; basis: BuyerBasis };
 type BuyerDependencies = Pick<BuyerCaseScope, "activityRevision" | "sellRevision" | "offerRevision">;
 export type SellerCheckAction = { type: "openSellerCheck" | "closeSellerCheck" | "sellerCheckNoSpend"; epoch: number };
+export type DeliveryCheckAction = { type: "openDeliveryCheck" | "closeDeliveryCheck"; epoch: number };
 type OpeningLine = Readonly<{ text: string; selected: Mode | null; issue: boolean }>;
 const blankOpeningLine: OpeningLine = Object.freeze({ text: "", selected: null, issue: false });
 type State = Readonly<{
@@ -102,6 +103,7 @@ type State = Readonly<{
   skillObservationRevision: number; skillObservation: SkillObservation | null;
   buyerDependencies: BuyerDependencies; buyerBasis: BuyerBasis | null; buyerCheck: AcceptedBuyerCheck | null;
   sellerCheck: Readonly<{ epoch: number; open: boolean }>;
+  deliveryCheck: Readonly<{ epoch: number; open: boolean }>;
 }>;
 export type JourneyState = State;
 export type OpeningAction = { type: "editOpeningLine"; value: string } | { type: "mode"; mode: Mode }
@@ -120,7 +122,7 @@ export type CaseAction =
   | { type: "number"; field: NumericField; value: NumberDraft }
   | { type: "handover"; value: Handover }
   | { type: "payment"; value: Payment }
-  | { type: "choice"; value: Choice } | BuyerAction | SellerCheckAction;
+  | { type: "choice"; value: Choice } | BuyerAction | SellerCheckAction | DeliveryCheckAction;
 
 export type Action = (
   | { type: "clear" | "adult" | "notAdult" | "hideAmounts" | "reviewAndShowAmounts" }
@@ -142,6 +144,7 @@ function rejectedRevision(action: Action, current: number, displayRevision: numb
     // Every author-form input belongs to the exact current visible case,
     // including after the observation route returns to a newly authored draft.
     case "number": case "text": case "placeState": case "asOf":
+    case "openDeliveryCheck": case "closeDeliveryCheck":
     case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
       return action.caseRevision !== current || action.displayRevision !== displayRevision;
     default: return false;
@@ -163,7 +166,7 @@ export function emptyJourney(revision = 0, displayRevision = 0): State {
     recoveryRevision: 0, recovery: null, retryCue: null,
     skillObservationRevision: 0, skillObservation: null,
     buyerDependencies: { activityRevision: 0, sellRevision: 0, offerRevision: 0 }, buyerBasis: null, buyerCheck: null,
-    sellerCheck: { epoch: 0, open: false } };
+    sellerCheck: { epoch: 0, open: false }, deliveryCheck: { epoch: 0, open: false } };
 }
 
 function invalidate(state: State, change: Partial<State>): State {
@@ -171,7 +174,7 @@ function invalidate(state: State, change: Partial<State>): State {
     plan: null, receipt: null, handover: null, payment: null,
     receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: false,
     alternative: null, alternativeRevision: state.alternativeRevision + 1,
-    ...retireRecovery(state), retryCue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state),
+    ...retireRecovery(state), retryCue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state), deliveryCheck: closedDeliveryCheck(state),
     skillObservationRevision: state.skillObservationRevision + 1, skillObservation: null };
 }
 
@@ -296,9 +299,32 @@ function closedSellerCheck(state: State): State["sellerCheck"] {
   return { epoch: state.sellerCheck.epoch + 1, open: false };
 }
 
+// These questions must not share or substitute place roles, even when a role is empty.
+const reviewedPlaceRole = { sellingPrice: "sell", deliveryArea: "deliver" } as const satisfies Record<
+  "sellingPrice" | "deliveryArea", PlaceRole>;
+function reviewedPlaceFor(state: State, purpose: keyof typeof reviewedPlaceRole) {
+  return reviewed(state)?.packet.places[reviewedPlaceRole[purpose]];
+}
+
 export function sellerCheckScope(state: State): "areaUnknown" | "marketUnresolved" | null {
-  const place = reviewed(state)?.packet.places.sell;
+  const place = reviewedPlaceFor(state, "sellingPrice");
   return place?.state === "unknown" ? "areaUnknown" : place?.state === "founderStated" ? "marketUnresolved" : null;
+}
+
+export function deliveryCheckScope(state: State): CasePlace["state"] | null {
+  return state.amountsHidden ? null : reviewedPlaceFor(state, "deliveryArea")?.state ?? null;
+}
+
+function closedDeliveryCheck(state: State): State["deliveryCheck"] {
+  return { epoch: state.deliveryCheck.epoch + 1, open: false };
+}
+
+function advanceDeliveryCheck(state: State, action: DeliveryCheckAction): State {
+  const scope = deliveryCheckScope(state);
+  if ((scope !== "unknown" && scope !== "founderStated") || action.epoch !== state.deliveryCheck.epoch) return state;
+  const open = action.type === "openDeliveryCheck";
+  return open === state.deliveryCheck.open ? state
+    : { ...state, deliveryCheck: { epoch: state.deliveryCheck.epoch + 1, open } };
 }
 
 export function canSwitchToNoSpend(plan: Plan) {
@@ -678,7 +704,7 @@ function hideAmounts(state: State): State {
     alternativeRevision: state.alternativeRevision + 1,
     alternative: alternative && { ...alternative, result: null,
       draft: { ...alternative.draft, confirmLotUpfront: false, confirmSameDaySpendable: false } },
-    ...retireRecovery(state), sellerCheck: closedSellerCheck(state),
+    ...retireRecovery(state), sellerCheck: closedSellerCheck(state), deliveryCheck: closedDeliveryCheck(state),
   };
 }
 
@@ -715,6 +741,8 @@ export function advanceJourney(state: State, action: Action): State {
       return advanceBuyer(state, action);
     case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":
       return advanceSellerCheck(state, action);
+    case "openDeliveryCheck": case "closeDeliveryCheck":
+      return action.outcomeRevision === state.outcomeRevision ? advanceDeliveryCheck(state, action) : state;
     case "openTiming": case "closeTiming": case "editTiming": case "reviewTiming": case "editTimingOutcome":
       return advanceTiming(state, action);
     case "openAlternative": case "cancelAlternative": case "reviewAlternative": case "startAlternative": case "waitAlternative": case "editAlternative":
@@ -819,7 +847,7 @@ export function advanceJourney(state: State, action: Action): State {
       const plan = reviewed(state);
       if (!plan || !canDeclineReview(plan)) return state;
       const reason = plan.binding === "both" ? "bothLimited" : plan.binding === "time" ? "timeLimited" : "cashLimited";
-      return { ...state, stage: "receipt", sellerCheck: closedSellerCheck(state),
+      return { ...state, stage: "receipt", sellerCheck: closedSellerCheck(state), deliveryCheck: closedDeliveryCheck(state),
         receipt: { version: receiptVersion, caseRevision: state.revision,
         kind: "practiceOnly", outcomeRevision: state.outcomeRevision, mode: plan.packet.intent, planned: plan,
         handover: null, payment: null, reason,
@@ -828,7 +856,7 @@ export function advanceJourney(state: State, action: Action): State {
     case "beginPractice": {
       const plan = reviewed(state);
       return plan && canPractise(plan)
-        ? { ...state, stage: "practice", issue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state) } : state;
+        ? { ...state, stage: "practice", issue: null, buyerCheck: null, sellerCheck: closedSellerCheck(state), deliveryCheck: closedDeliveryCheck(state) } : state;
     }
     case "handover":
       return state.stage === "practice" && action.outcomeRevision === state.outcomeRevision &&
