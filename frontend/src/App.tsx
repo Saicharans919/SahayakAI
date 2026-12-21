@@ -10,7 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { CapitalFirewallStatusResponse, DomainPackConfig } from "./api/client";
 import {
@@ -67,6 +67,8 @@ const localFounderOriginPath = () => typeof window !== "undefined" &&
 const isLocalFounderLocation = () => localFounderOriginPath() && window.location.hash === localFounderHash;
 
 type CanvasLanguage = "te" | "hi" | "en";
+const isCanvasLanguage = (value: unknown): value is CanvasLanguage => value === "te" || value === "hi" || value === "en";
+const LocalFounderHomeEntry = createContext<((locale: CanvasLanguage) => void) | null>(null);
 
 interface AppProps {
   initialSliceFlags?: Record<string, boolean>;
@@ -174,9 +176,16 @@ function AppShell({
 
   const language = session.effectiveLanguage;
   const canvasAllowed = canvasLocale !== null;
-  const showLocalFounderEntry = FounderLocalJourney !== null && localFounderOriginPath() &&
-    (language === "te" || language === "hi" || language === "en");
+  const showLocalFounderEntry = FounderLocalJourney !== null && localFounderOriginPath() && isCanvasLanguage(language);
   const canvasEntry = useRef<HTMLButtonElement>(null);
+  const openLocalFromHome = useContext(LocalFounderHomeEntry);
+  const guestHomeLanguage = useRef<CanvasLanguage | null>(null);
+  const eligibleHomeLanguage = showLocalFounderEntry && task.state.view === "home" && !moneyModalOpen &&
+    session.phase === "guest" && !session.authToken && !session.founderId && isCanvasLanguage(language) ? language : null;
+  useLayoutEffect(() => {
+    guestHomeLanguage.current = eligibleHomeLanguage;
+    return () => { guestHomeLanguage.current = null; };
+  }, [eligibleHomeLanguage]);
   const returnCanvasFocus = useRef(false);
   const resetHome = task.resetHome;
   const view = task.state.view;
@@ -520,8 +529,12 @@ function AppShell({
 
           {(canvasAllowed || showLocalFounderEntry) && activeView === "home" && !moneyModalOpen && (
             <button ref={canvasEntry} type="button" data-testid="open-founder-canvas"
-              onClick={showLocalFounderEntry ? () => { window.location.hash = localFounderHash; }
-                : () => task.navigate("founder-canvas")}
+              onClick={showLocalFounderEntry ? () => {
+                if (!canvasEntry.current?.isConnected || !localFounderOriginPath()) return;
+                const selected = guestHomeLanguage.current;
+                if (selected && openLocalFromHome) openLocalFromHome(selected);
+                else window.location.hash = localFounderHash;
+              } : () => task.navigate("founder-canvas")}
               className="min-h-[48px] self-start rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold text-ink">
               {language === "te" ? "చిన్నగా బిజినెస్ ప్లాన్ చేసి చూద్దాం"
                 : language === "hi" ? "छोटा कारोबार सोचकर देखें" : "Try a small business plan"}
@@ -1032,23 +1045,53 @@ export function App(props: AppProps = {}) {
 // Explicit local-only entry. Nothing from SessionProvider, AccountApp, the
 // legacy Canvas, or VoiceProvider mounts until this standalone practice exits.
 function LocalFounderSwitch(props: AppProps) {
-  const [local, setLocal] = useState(isLocalFounderLocation);
+  type Visit = Readonly<{ key: number; homeLocale?: CanvasLanguage }>;
+  const nextVisit = useRef(0);
+  const [visit, setVisit] = useState<Visit | null>(() => isLocalFounderLocation() ? { key: 0 } : null);
+  const activeVisit = useRef(visit);
+  const publishVisit = useCallback((next: Visit | null) => {
+    // Navigation and Exit retire callbacks before React commits a new render.
+    activeVisit.current = next;
+    setVisit(next);
+  }, []);
   useLayoutEffect(() => {
-    const detect = () => setLocal(isLocalFounderLocation());
+    const detect = (event: Event) => {
+      if (!isLocalFounderLocation()) {
+        if (activeVisit.current) publishVisit(null);
+      } else if (event.type === "popstate" || !activeVisit.current) {
+        // Distinct history entries can share the same canonical hash.
+        // A no-op hash notification alone does not create a new visit.
+        publishVisit({ key: ++nextVisit.current });
+      }
+    };
     window.addEventListener("hashchange", detect);
     window.addEventListener("popstate", detect);
     return () => {
       window.removeEventListener("hashchange", detect);
       window.removeEventListener("popstate", detect);
     };
-  }, []);
-  if (local && FounderLocalJourney !== null) {
-    const selected = props.initialLanguage;
-    const initialLocale = selected === "en" || selected === "hi" || selected === "te" ? selected : undefined;
-    return <Suspense fallback={null}><FounderLocalJourney initialLocale={initialLocale}
-      onExit={() => { window.location.hash = ""; setLocal(false); }} /></Suspense>;
+  }, [publishVisit]);
+
+  const openFromHome = useCallback((locale: CanvasLanguage) => {
+    if (!isCanvasLanguage(locale) || !localFounderOriginPath() || isLocalFounderLocation() || activeVisit.current) return;
+    // Install this visit atomically with the deliberate Home navigation. A
+    // history entry contains no locale. Back/forward or an edited hash enters
+    // through detect above and cannot reuse this Home-only seed.
+    window.history.pushState(null, "", localFounderHash);
+    publishVisit({ key: ++nextVisit.current, homeLocale: locale });
+  }, [publishVisit]);
+
+  if (visit && FounderLocalJourney !== null) {
+    const selected = visit.homeLocale ?? props.initialLanguage;
+    const initialLocale = isCanvasLanguage(selected) ? selected : undefined;
+    return <Suspense fallback={null}><FounderLocalJourney key={visit.key} initialLocale={initialLocale}
+      onExit={() => {
+        if (activeVisit.current !== visit || !isLocalFounderLocation()) return;
+        publishVisit(null);
+        window.location.hash = "";
+      }} /></Suspense>;
   }
-  return <AccountApp {...props} />;
+  return <LocalFounderHomeEntry.Provider value={openFromHome}><AccountApp {...props} /></LocalFounderHomeEntry.Provider>;
 }
 
 function AccountApp({ initialSliceFlags, initialPath, initialLanguage }: AppProps) {
