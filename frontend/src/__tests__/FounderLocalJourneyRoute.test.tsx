@@ -114,7 +114,8 @@ test.each([
 ])("route cannot acquire local founder authority from flags/hash $canvas $local $url", async args => {
   await launch(args);
   await waitFor(() => absent("route"));
-  if (args.canvas && !args.local) expect(await screen.findByTestId("founder-canvas-adult")).toBeVisible();
+  // The legacy Canvas can render after the shell on a cold module load.
+  if (args.canvas && !args.local) expect(await screen.findByTestId("founder-canvas-adult", {}, { timeout: 3000 })).toBeVisible();
 });
 
 test("adult practice is explicit; declining keeps the signed-out local entry closed without any founder request", async () => {
