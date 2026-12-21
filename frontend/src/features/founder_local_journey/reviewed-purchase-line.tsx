@@ -22,9 +22,11 @@ type Panel = Readonly<{
 const clean: Panel = { open: false, draft: emptyPurchase, issue: false, checked: null,
   founderOpen: false, founderDraft: blankFounderQuote, founderChecked: null };
 
-export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycleSelected, reviewCurrent, estimateRevision, onCycleReview }: {
+export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycleSelected, reviewCurrent, estimateRevision,
+    onCycleReview, salesSelected, onSelectSales, outputUnit }: {
   locale: CanvasLocale; basis: TrialCostBasis; isCurrent: () => boolean; onNoSpend?: () => void;
   cycleSelected: boolean; reviewCurrent: boolean; estimateRevision: number; onCycleReview: (authority: FirstCycleAuthority | null) => void;
+  salesSelected: boolean; onSelectSales: () => void; outputUnit: string | null;
 }) {
   const [panel, setPanel] = useState<Panel>(clean);
   const lease = useRef<Panel | null>(null);
@@ -126,6 +128,7 @@ export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycl
     </div>}
     <FirstCycleEstimate locale={locale} basis={basis} purchase={panel.draft}
       estimateRevision={estimateRevision} reviewCurrent={reviewCurrent} onCycleReview={onCycleReview}
+      salesSelected={salesSelected} onSelectSales={onSelectSales} outputUnit={outputUnit}
       founder={founder} accepted={accepted && checked ? { request: checked.request, line: accepted } : null}
       isCurrent={() => lease.current === panel && isCurrent()}
       retireQuote={kind => update(() => kind === "founderQuote" ? { ...panel, founderChecked: null } : { ...panel, checked: null }, false)} />

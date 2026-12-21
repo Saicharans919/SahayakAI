@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, activeFirstCycleAuthority, alternativeContext, alternativeStamp, canBeginCurrentPractice, canChooseNoSpendReview, canContinueCurrentPractice, canDeclineReview, canReviewNoNamedSkillObservation, canReviewSkillObservation, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
-  currentDecisionBasis, currentPrivateTrialReview, currentTrialCostBasis, firstCycleDecision, firstCyclePaperOnly, firstCycleStamp, handoverOutcomes, journeyAllowsReceiptChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
+  currentDecisionBasis, currentPrivateTrialReview, currentTrialCostBasis, firstCycleDecision, firstCyclePaperOnly, firstCycleSalesSelected, firstCycleStamp, handoverOutcomes, journeyAllowsReceiptChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type JourneyState, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
   type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction, usesFirstCycle } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
@@ -26,6 +26,7 @@ import { ReviewedPurchaseLine } from "./reviewed-purchase-line";
 import { cycleEstimateCopy, firstCycleDecisionCopy } from "./first-cycle-copy";
 import { firstCycleSourceIsCurrent } from "./first-cycle-estimate";
 import { currentProcurementQuoteReader } from "./procurement-quote-port";
+import { cycleSalesCopy } from "./first-cycle-sales-view";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -157,11 +158,14 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const smallerAction = (action: AlternativeAction) => send({ ...action, alternativeStamp: alternativeStamp(state) });
   const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
   const holdForCash = nextBatchShort || state.timingReviewRequired;
-  const cycle = firstCycleDecision(state), cycleCopy = firstCycleDecisionCopy[locale];
+  const cycle = firstCycleDecision(state), cycleCopy = firstCycleDecisionCopy[locale], salesCopy = cycleSalesCopy[locale];
+  const salesSelected = firstCycleSalesSelected(state);
   const itemized = usesFirstCycle(state), paperOnly = firstCyclePaperOnly(state);
   const cycleHold = cycle !== null && cycle !== "fitsThisCycle" && state.receipt?.reason !== "buyerCancelled";
-  const cycleNote = cycle === "reviewRequired" ? cycleCopy.reviewRequired : cycle === "incomplete" ? cycleCopy.incomplete
-    : cycle === null ? null : cycleEstimateCopy[locale].next[cycle];
+  const cycleNote = cycle === "reviewRequired" ? salesSelected ? salesCopy.reviewRequired : cycleCopy.reviewRequired
+    : cycle === "incomplete" ? cycleCopy.incomplete : cycle === null ? null
+    : cycle === "fullCannotCover" || cycle === "paidUnitsShort" || cycle === "salesUnknown" ? salesCopy[cycle]
+    : cycle === "fitsThisCycle" && salesSelected ? salesCopy.conditionalFit : cycleEstimateCopy[locale].next[cycle];
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage, locale]);
   useLayoutEffect(() => { if (requestedLocale !== null) stayInLanguage.current?.focus(); }, [requestedLocale]);
   useLayoutEffect(() => {
@@ -289,6 +293,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         cycleSelected={itemized} reviewCurrent={activeFirstCycleAuthority(state) !== null}
         estimateRevision={firstCycleStamp(state).estimateRevision}
         onCycleReview={authority => send({ type: "reviewFirstCycle", firstCycleStamp: firstCycleStamp(state), authority })}
+        outputUnit={packet.requested.state === "founderStated" ? packet.requested.unit : null}
+        salesSelected={salesSelected}
+        onSelectSales={() => send({ type: "selectFirstCycleSales", firstCycleStamp: firstCycleStamp(state), authority: null })}
         onNoSpend={!itemized && canChooseNoSpendReview(state) ? () => send(current({ type: "switchToNoSpend" })) : undefined} />}
       {itemized ? <p role="status" data-testid={name("cycle-authority")} data-status={cycle}>{cycleNote}</p>
         : <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay

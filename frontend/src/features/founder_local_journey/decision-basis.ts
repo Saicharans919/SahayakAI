@@ -2,7 +2,7 @@ export const decisionBasisVersion = "local-decision-basis-v1" as const;
 export type CostGrade = "assumption" | "noSpend" | "unknown" | "notApplied";
 export type PracticeOutcomeGrade = "cancelled" | "missed" | "unknownHandover" | "unsettled" | "paidInPractice";
 export type ChangeCondition = "resource" | "timeOrQuantity" | "upfrontCost" | "availableFunds"
-  | "buyerNeed" | "handover" | "payment" | "freshPractice" | "nextSpendDay";
+  | "buyerNeed" | "handover" | "payment" | "freshPractice" | "nextSpendDay" | "salesRecovery";
 type Scope = Readonly<{ caseRevision: number; displayRevision: number }>;
 export type DecisionBasis =
   | (Scope & Readonly<{ version: typeof decisionBasisVersion; evidence: "noneAdmitted"; phase: "review";
@@ -14,7 +14,7 @@ export type DecisionBasis =
 type ReportedPlan = Readonly<{
   quantityKnown: boolean; capacityKnown: boolean;
   resourceHold: boolean; binding: "time" | "cash" | "both" | "neither" | "unknown";
-  cost: Exclude<CostGrade, "notApplied">; fundsKnown: boolean;
+  cost: Exclude<CostGrade, "notApplied">; fundsKnown: boolean; salesHold?: boolean;
 }>;
 type ReportedOutcome = Readonly<{ revision: number; status: PracticeOutcomeGrade; needsDatedReview: boolean }>;
 
@@ -29,7 +29,7 @@ export function projectDecisionBasis(scope: Scope, plan: ReportedPlan, outcome?:
   if (!outcome) {
     const condition = plan.resourceHold ? "resource" : !plan.quantityKnown || !plan.capacityKnown ||
       plan.binding === "time" || plan.binding === "both" ? "timeOrQuantity" : plan.binding === "cash" || plan.cost === "unknown"
-      ? "upfrontCost" : plan.cost === "assumption" && !plan.fundsKnown ? "availableFunds" : "buyerNeed";
+      ? "upfrontCost" : plan.cost === "assumption" && !plan.fundsKnown ? "availableFunds" : plan.salesHold ? "salesRecovery" : "buyerNeed";
     return { ...common, phase: "review", cost: plan.cost, condition };
   }
   const condition = outcome.status === "cancelled" ? "freshPractice" : outcome.needsDatedReview ? "nextSpendDay"

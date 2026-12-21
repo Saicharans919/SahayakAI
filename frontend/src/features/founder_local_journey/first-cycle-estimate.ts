@@ -3,6 +3,7 @@ import { exactNumber, numberLimits } from "../../i18n/localNumbers.ts";
 import type { CanvasLocale } from "../founder_canvas/model.ts";
 import { checkCaseDay } from "./case-packet.ts";
 import { founderQuoteIsCurrent, type FounderQuotePreview } from "./founder-written-quote.ts";
+import { reviewCycleSales, type CycleSalesDraft } from "./first-cycle-sales.ts";
 import { checkPurchaseText, checkReviewedPurchase, confirmPurchase, sameCheckedLine, type ConfirmedPurchase,
   type IndependentlyStewardedQuoteReader, type PurchaseDraft, type ReviewedCostLine, type TrialCostBasis } from "./reviewed-cost-line.ts";
 
@@ -84,32 +85,43 @@ export type FirstCycleReview = Readonly<{ status: "incomplete"; issue: CycleIssu
 
 // Journey may consume an issued coarse result, never an arbitrary fit string
 // or the itemized cost rows. Source freshness remains separate from the reducer.
-export type FirstCycleGrade = "incomplete" | Extract<FirstCycleReview, { status: "complete" }>["next"];
+export type FirstCycleGrade = "incomplete" | "salesUnknown" | "fullCannotCover" | "paidUnitsShort" |
+  Extract<FirstCycleReview, { status: "complete" }>["next"];
 export type FirstCycleAuthority = Readonly<{ grade: FirstCycleGrade }>;
 type AuthorityScope = Pick<TrialCostBasis, "caseRevision" | "displayRevision" | "intent" | "asOf" | "plannedQuantity" | "capacity" | "resourceHold" | "reviewIdentity">;
-const authorities = new WeakMap<FirstCycleAuthority, { scope: AuthorityScope; estimateRevision: number;
+const authorities = new WeakMap<FirstCycleAuthority, { scope: AuthorityScope; estimateRevision: number; salesSelected: boolean;
   quote: AcceptedPurchase | null; founderQuote: FounderQuotePreview | null }>();
 
 export function reviewFirstCycleDecision(basis: TrialCostBasis, estimateRevision: number, draft: CycleDraft, purchase: PurchaseDraft, locale: CanvasLocale,
-    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader, founder: FounderQuotePreview | null = null) {
+    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader, founder: FounderQuotePreview | null = null,
+    salesDraft?: CycleSalesDraft) {
   const result = reviewFirstCycle(basis, draft, purchase, locale, accepted, read, founder);
   const { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity } = basis;
-  const authority: FirstCycleAuthority = Object.freeze({ grade: result.status === "complete" ? result.next : "incomplete" });
+  const sales = salesDraft === undefined ? null
+    : reviewCycleSales(result.status === "complete" ? result.totalPaise : null, plannedQuantity, salesDraft, locale);
+  const affordability = result.status === "complete" ? result.next : "incomplete";
+  // Projected receipts cannot offset the cash needed before payment. Sales
+  // can downgrade a fit, never upgrade a weaker affordability decision.
+  const grade = affordability !== "fitsThisCycle" || !sales ? affordability : sales.status === "unknown" ? "salesUnknown"
+    : sales.grade === "coversProjected" ? affordability : sales.grade;
+  const authority: FirstCycleAuthority = Object.freeze({ grade });
   const named = authority.grade === "fitsThisCycle" ? draft.rows.namedPurchase : null;
   authorities.set(authority, {
-    estimateRevision,
+    estimateRevision, salesSelected: salesDraft !== undefined,
     scope: { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity },
     quote: named?.kind === "quote" ? named.selection.basis : null,
     founderQuote: named?.kind === "founderQuote" ? named.selection.preview : null,
   });
-  return { result, authority };
+  return { result, authority, sales };
 }
 
-export function firstCycleMatches(authority: FirstCycleAuthority, basis: AuthorityScope, estimateRevision: number): boolean {
+export function firstCycleMatches(authority: FirstCycleAuthority, basis: AuthorityScope, estimateRevision: number,
+    salesSelected = false): boolean {
   const issued = authorities.get(authority);
   if (!issued) return false;
   const { scope } = issued;
   return !!scope.reviewIdentity && scope.reviewIdentity === basis.reviewIdentity && issued.estimateRevision === estimateRevision &&
+    issued.salesSelected === salesSelected &&
     scope.caseRevision === basis.caseRevision && scope.displayRevision === basis.displayRevision &&
     scope.intent === basis.intent && scope.asOf === basis.asOf && scope.plannedQuantity === basis.plannedQuantity &&
     scope.capacity === basis.capacity && scope.resourceHold === basis.resourceHold;

@@ -92,7 +92,8 @@ type OpeningLine = Readonly<{ text: string; selected: Mode | null; issue: boolea
 const blankOpeningLine: OpeningLine = Object.freeze({ text: "", selected: null, issue: false });
 type TimingReentryBasis = Readonly<{ caseRevision: number; plan: Plan; payment: Payment }>;
 type FirstCycleStamp = Readonly<{ caseRevision: number; displayRevision: number; estimateRevision: number }>;
-type FirstCycleState = Readonly<{ revision: number; accepted: Readonly<{ plan: Plan; authority: FirstCycleAuthority }> | null }>;
+type FirstCycleState = Readonly<{ revision: number; salesSelected: boolean;
+  accepted: Readonly<{ plan: Plan; authority: FirstCycleAuthority }> | null }>;
 type State = Readonly<{
   firstCycle: FirstCycleState | null; firstCyclePaperPaused: boolean;
   displayRevision: number; amountsHidden: boolean; displayWasMasked: boolean; timingReviewRequired: boolean;
@@ -135,7 +136,7 @@ export type CaseAction =
 export type Action = (
   | { type: "clear" | "adult" | "notAdult" | "hideAmounts" | "reviewAndShowAmounts" }
   | (CaseAction & { caseRevision: number; outcomeRevision: number; estimateRevision?: number })
-  | { type: "reviewFirstCycle" | "expireFirstCycle"; firstCycleStamp: FirstCycleStamp; authority: FirstCycleAuthority | null }
+  | { type: "reviewFirstCycle" | "expireFirstCycle" | "selectFirstCycleSales"; firstCycleStamp: FirstCycleStamp; authority: FirstCycleAuthority | null }
   | (TimingAction & { timingStamp: CashTimingRevision })
   | (AlternativeAction & { alternativeStamp: AlternativeStamp })
   | (RecoveryAction & { recoveryStamp: RecoveryStamp })
@@ -335,11 +336,15 @@ export function firstCycleStamp(state: State): FirstCycleStamp {
 }
 
 function retireFirstCycle(state: State): FirstCycleState | null {
-  return state.firstCycle ? { revision: state.firstCycle.revision + 1, accepted: null } : null;
+  return state.firstCycle ? { ...state.firstCycle, revision: state.firstCycle.revision + 1, accepted: null } : null;
 }
 
 export function usesFirstCycle(state: State): boolean {
   return state.firstCycle !== null && !!state.plan && state.plan.cash.state !== "noSpend";
+}
+
+export function firstCycleSalesSelected(state: State): boolean {
+  return state.firstCycle?.salesSelected === true && usesFirstCycle(state);
 }
 
 export function firstCyclePaperOnly(state: State): boolean {
@@ -350,7 +355,8 @@ export function activeFirstCycleAuthority(state: State): FirstCycleAuthority | n
   const accepted = state.firstCycle?.accepted;
   const plan = state.plan;
   return !state.amountsHidden && state.firstCycle && plan && accepted?.plan === plan && plan.packet.caseRevision === state.revision &&
-    firstCycleMatches(accepted.authority, trialCostBasis(state, plan), state.firstCycle.revision - 1) ? accepted.authority : null;
+    firstCycleMatches(accepted.authority, trialCostBasis(state, plan), state.firstCycle.revision - 1, firstCycleSalesSelected(state))
+      ? accepted.authority : null;
 }
 
 export function firstCycleDecision(state: State): FirstCycleGrade | "reviewRequired" | null {
@@ -393,9 +399,14 @@ function advanceFirstCycle(state: State, action: Extract<Action, { firstCycleSta
       receipt: receipt && (receipt.chosen === "try" || receipt.chosen === "keepRunning") ? { ...receipt, chosen: null } : receipt };
   }
   const plan = reviewed(state);
-  if (!plan || action.authority && (!state.firstCycle ||
-      !firstCycleMatches(action.authority, trialCostBasis(state, plan), expected.estimateRevision))) return state;
-  return { ...state, firstCycle: { revision: expected.estimateRevision + 1,
+  if (!plan) return state;
+  if (action.type === "selectFirstCycleSales") {
+    if (!state.firstCycle || plan.cash.state === "noSpend" || firstCycleSalesSelected(state) || action.authority !== null) return state;
+    return { ...state, firstCycle: { revision: expected.estimateRevision + 1, salesSelected: true, accepted: null } };
+  }
+  if (action.authority && (!state.firstCycle ||
+      !firstCycleMatches(action.authority, trialCostBasis(state, plan), expected.estimateRevision, firstCycleSalesSelected(state)))) return state;
+  return { ...state, firstCycle: { revision: expected.estimateRevision + 1, salesSelected: state.firstCycle?.salesSelected ?? false,
     accepted: action.authority ? { plan, authority: action.authority } : null } };
 }
 
@@ -775,13 +786,15 @@ export function currentDecisionBasis(state: JourneyState): DecisionBasis | null 
 
   const scope = { caseRevision: state.revision, displayRevision: state.displayRevision };
   const cycle = firstCycleDecision(state);
+  const salesHold = cycle === "salesUnknown" || cycle === "fullCannotCover" || cycle === "paidUnitsShort";
   const grades = {
     quantityKnown: plan.packet.requested.state === "founderStated", capacityKnown: plan.capacity !== null,
     resourceHold: resourceNeedsCheck(plan.resource),
-    binding: cycle === null ? plan.binding : cycle === "fitsThisCycle" ? "neither" as const
+    binding: cycle === null ? plan.binding : cycle === "fitsThisCycle" || salesHold ? "neither" as const
       : cycle === "reduceForTime" ? "time" as const : cycle === "overCash" || cycle === "overCap" || cycle === "overBoth" ? "cash" as const : "unknown" as const,
     cost: cycle === null ? plan.cash.state : cycle === "reviewRequired" || cycle === "incomplete" ? "unknown" as const : "assumption" as const,
-    fundsKnown: cycle === null ? plan.cash.state === "assumption" && plan.cash.businessCash !== null : cycle === "fitsThisCycle",
+    fundsKnown: cycle === null ? plan.cash.state === "assumption" && plan.cash.businessCash !== null : cycle === "fitsThisCycle" || salesHold,
+    salesHold,
   };
   if (state.stage === "review" && receipt === null) return projectDecisionBasis(scope, grades);
   if (state.stage !== "receipt" || !receipt || receipt.kind !== "practiceOnly" || receipt.version !== receiptVersion ||
@@ -882,7 +895,7 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision, state.displayRevision)) return state;
 
   switch (action.type) {
-    case "reviewFirstCycle": case "expireFirstCycle":
+    case "reviewFirstCycle": case "expireFirstCycle": case "selectFirstCycleSales":
       return advanceFirstCycle(state, action);
     case "reviewSkillObservation": case "reviewNoNamedSkillObservation": case "pauseSkillObservation": case "authorOwnOffer":
     case "backToDiscovery":

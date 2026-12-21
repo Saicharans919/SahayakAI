@@ -36,7 +36,7 @@ afterEach(() => {
 
 async function mount(locale: Locale, reader?: (request: ConfirmedPurchase) => unknown,
     options: { date?: boolean; terms?: "complete" | "partial"; funds?: string; mode?: "critique" | "operate";
-      capacity?: string; tool?: "available" | "unavailable" } = {}) {
+      capacity?: string; tool?: "available" | "unavailable"; quantity?: string } = {}) {
   vi.resetModules();
   if (reader) vi.doMock("../features/founder_local_journey/procurement-quote-port", () => ({ currentProcurementQuoteReader: reader }));
   else vi.doUnmock("../features/founder_local_journey/procurement-quote-port");
@@ -63,7 +63,7 @@ async function mount(locale: Locale, reader?: (request: ConfirmedPurchase) => un
   for (const [role, place] of Object.entries({ work: "Work area W", sell: "Selling area X", deliver: "Buyer delivery area Y" }))
     write(role, place);
   if (options.date !== false) write("asOf", scopedDate);
-  write("quantity", "2");
+  write("quantity", options.quantity ?? "2");
   if (options.capacity !== "") write("availableMinutes", options.capacity ?? "60");
   write("minutesPerUnit", "20");
   if (options.tool) click("resource-" + options.tool);
@@ -884,5 +884,184 @@ test.each(["clear", "language"] as const)("private written terms and retained co
   expect(find("written-check")).not.toBeInTheDocument();
   expect(find("cycle-authority")).not.toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(purchase.item);
+  noIO();
+});
+
+function quoteCycleForThree(locale: Locale) {
+  fill(locale);
+  click("written-toggle");
+  written(locale);
+  reviewWritten();
+  click("cycle-toggle");
+  for (const field of ["otherInputs", "paidWork", "buyerSide", "otherUpfront"]) cycleBasis(field, "notApplicable");
+  click("cycle-replace-founder-quote");
+  write("cycle-cap", "300");
+  write("cycle-cash", "300");
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(26_000, locale));
+  expect(get("cycle-result")).toHaveAttribute("data-cash", "within");
+  expect(get("cycle-result")).toHaveAttribute("data-cap", "within");
+}
+const recoveryInput = (locale: Locale, price: string, paid: string) => {
+  const digits = (text: string) => text.replace(/[0-9]/g, digit => native(locale, Number(digit)));
+  write("recovery-unit-price", digits(price));
+  write("recovery-paid-units", digits(paid));
+  click("cycle-review");
+};
+test.each(locales)("%s fully paid cannot cover the founder-entered quote despite a cash and limit fit", async locale => {
+  const noIO = await mount(locale, undefined, { quantity: "3", funds: "350", mode: "operate" });
+  quoteCycleForThree(locale);
+  expect(find("recovery-check")).not.toBeInTheDocument();
+  const beforeOptional = retain("begin-practice"), select = retain("recovery-select");
+  act(() => { select(); beforeOptional(); });
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  expect(get("recovery-scope")).toHaveTextContent("finished repair");
+  expect(get("recovery-scope")).not.toHaveTextContent("carton");
+  recoveryInput(locale, "80", "3");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "fullCannotCover");
+  expect(get("cycle-result")).toHaveAttribute("data-cash", "within");
+  expect(get("cycle-result")).toHaveAttribute("data-cap", "within");
+  expect(get("recovery-result")).toHaveAttribute("data-source", "founderScenario");
+  expect(get("recovery-all-paid")).toHaveTextContent(formatPaise(24_000, locale));
+  expect(get("recovery-projected-paid")).toHaveTextContent(formatPaise(24_000, locale));
+  expect(get("recovery-all-gap")).toHaveTextContent(formatPaise(2_000, locale));
+  expect(find("recovery-required")).not.toBeInTheDocument();
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  expect(find("cycle-next")).not.toBeInTheDocument();
+  expect(find("choose-keepRunning")).not.toBeInTheDocument();
+  expect(get("edit")).toBeInTheDocument();
+  expect(get("no-spend")).toBeInTheDocument();
+  noIO();
+});
+
+test("one hypothetical paid unit leaves a scenario shortfall; three at the same price can cover without creating cash", async () => {
+  const noIO = await mount("en", undefined, { quantity: "3", mode: "operate", funds: "350" });
+  quoteCycleForThree("en");
+  click("recovery-select");
+  recoveryInput("en", "100", "1");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "paidUnitsShort");
+  expect(get("recovery-all-paid")).toHaveTextContent(formatPaise(30_000, "en"));
+  expect(get("recovery-projected-paid")).toHaveTextContent(formatPaise(10_000, "en"));
+  expect(get("recovery-required")).toHaveTextContent("3");
+  expect(get("recovery-paid-gap")).toHaveTextContent(formatPaise(16_000, "en"));
+  expect(get("cycle-cash")).toHaveValue("300");
+  expect(find("recovery-all-gap")).not.toBeInTheDocument();
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  recoveryInput("en", "100", "3");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "fitsThisCycle");
+  expect(get("recovery-surplus")).toHaveTextContent(formatPaise(4_000, "en"));
+  write("cycle-cash", "250");
+  click("cycle-review");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "overCash");
+  expect(get("cycle-cash-gap")).toHaveTextContent(formatPaise(1_000, "en"));
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  write("cycle-cash", "300");
+  click("cycle-review");
+  click("begin-practice");
+  click("handover-handedOver");
+  click("payment-unpaid");
+  click("next-receipt");
+  expect(get("receipt")).toHaveAttribute("data-reason", "collectionOpen");
+  expect(find("recovery-result")).not.toBeInTheDocument();
+  expect(find("timing-toggle")).not.toBeInTheDocument();
+  noIO();
+});
+
+test("paise boundaries, explicit zero, and unknown price, paid count or purchase cost are distinct", async () => {
+  const noIO = await mount("te", undefined, { quantity: "3", funds: "350" });
+  quoteCycleForThree("te");
+  click("recovery-select");
+  recoveryInput("te", "86.66", "3");
+  expect(get("recovery-all-gap")).toHaveTextContent(formatPaise(2, "te"));
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  recoveryInput("te", "86.67", "3");
+  expect(get("recovery-surplus")).toHaveTextContent(formatPaise(1, "te"));
+  expect(get("begin-practice")).toBeInTheDocument();
+  recoveryInput("te", "0", "3");
+  expect(get("recovery-all-paid")).toHaveTextContent(formatPaise(0, "te"));
+  expect(get("recovery-all-gap")).toHaveTextContent(formatPaise(26_000, "te"));
+  recoveryInput("te", "100", "0");
+  expect(get("recovery-projected-paid")).toHaveTextContent(formatPaise(0, "te"));
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "paidUnitsShort");
+  for (const [price, count, issue] of [["", "3", "unitPrice"], ["100", "", "paidUnits"], ["100", "4", "aboveLot"], ["100", "2.2", "paidUnits"]]) {
+    recoveryInput("te", price!, count!);
+    expect(get("recovery-result")).toHaveAttribute("data-issue", issue);
+    expect(find("recovery-all-paid")).not.toBeInTheDocument();
+    expect(find("recovery-projected-paid")).not.toBeInTheDocument();
+    expect(find("begin-practice")).not.toBeInTheDocument();
+  }
+  recoveryInput("te", "100", "3");
+  cycleBasis("otherUpfront", "unknown");
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("recovery-result")).toHaveAttribute("data-issue", "cost");
+  expect(find("recovery-all-paid")).not.toBeInTheDocument();
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  noIO();
+});
+
+test("retained Start and a prior sales fit cannot survive changed paid count, Hide, or review of a new lot", async () => {
+  const noIO = await mount("hi", undefined, { quantity: "3", funds: "350" });
+  quoteCycleForThree("hi");
+  click("recovery-select");
+  recoveryInput("hi", "100", "3");
+  const oldStart = retain("begin-practice");
+  act(() => { write("recovery-paid-units", "1"); oldStart(); });
+  expect(find("recovery-result")).not.toBeInTheDocument();
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  click("cycle-review");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "paidUnitsShort");
+  click("cycle-toggle");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  click("amounts-visibility");
+  expect(find("recovery-check")).not.toBeInTheDocument();
+  click("amounts-visibility");
+  click("cycle-toggle");
+  expect(get("recovery-unit-price")).toHaveValue("");
+  expect(get("recovery-paid-units")).toHaveValue("");
+  click("edit");
+  write("quantity", "2");
+  click("review-offer");
+  click("cycle-toggle");
+  expect(get("recovery-unit-price")).toHaveValue("");
+  expect(get("recovery-paid-units")).toHaveValue("");
+  act(oldStart);
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  click("no-spend");
+  click("review-offer");
+  click("begin-practice");
+  expect(get("cycle-paper-step")).toBeInTheDocument();
+  expect(find("next-receipt")).not.toBeInTheDocument();
+  noIO();
+});
+
+
+test("a projected recovery does not rescue an independently reviewed cost withdrawn before Start", async () => {
+  let current = true;
+  const reader = vi.fn((request: ConfirmedPurchase) => current ? snapshot(request) : { ...snapshot(request), state: "withdrawn" });
+  const noIO = await mount("en", reader, { quantity: "3", funds: "350" });
+  fill("en");
+  click("purchase-review");
+  click("purchase-use");
+  click("cycle-toggle");
+  for (const field of ["otherInputs", "paidWork", "buyerSide", "otherUpfront"]) cycleBasis(field, "notApplicable");
+  click("cycle-replace-quote");
+  write("cycle-cap", "300");
+  write("cycle-cash", "300");
+  click("cycle-coverage");
+  click("recovery-select");
+  recoveryInput("en", "100", "3");
+  expect(get("recovery-result")).toHaveAttribute("data-status", "coversProjected");
+  expect(get("cycle-priced-namedPurchase")).toHaveAttribute("data-source", "oneReviewedQuote");
+  expect(reader).toHaveBeenCalledTimes(4);
+  current = false;
+  click("begin-practice");
+  expect(reader).toHaveBeenCalledTimes(5);
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  expect(find("recovery-result")).not.toBeInTheDocument();
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
   noIO();
 });

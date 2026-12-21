@@ -22,12 +22,12 @@ function plan(mode = "operate") {
     numAction("businessCash", "216"), { type: "terms", value: "complete" }, { type: "checkOffer" },
   ].reduce(send, emptyJourney());
 }
-function review(state, cap, cash, cost = { kind: "wholeCycle", amount: "259.50" }) {
+function review(state, cap, cash, cost = { kind: "wholeCycle", amount: "259.50" }, sales) {
   const blank = emptyCycle();
   const rows = Object.fromEntries(Object.keys(blank.rows).map(key => [key, { kind: "notApplicable" }]));
   rows.paidWork = cost;
   return reviewFirstCycleDecision(currentTrialCostBasis(state), firstCycleStamp(state).estimateRevision,
-    { ...blank, rows, cap, availableCash: cash, complete: true }, emptyPurchase, "en", null).authority;
+    { ...blank, rows, cap, availableCash: cash, complete: true }, emptyPurchase, "en", null, undefined, null, sales).authority;
 }
 
 test("itemized negative and unknown are decision guards independent of a favorable old cash snapshot", () => {
@@ -109,4 +109,28 @@ test("an intentional paper-only route, not any under-specified paid estimate, ca
   assert.equal(send(paper, { type: "reviewResult" }), paper);
   assert.equal(send(paper, { type: "pauseFirstCyclePaper" }).firstCyclePaperPaused, true);
   assert.equal(send(paper, { type: "clear" }).firstCycle, null);
+});
+
+test("sales opt-in persists across re-review and cannot accept an affordability-only fit as recovery", () => {
+  const open = decide(plan());
+  const affordabilityOnly = decide(open, review(open, "300", "300"));
+  const oldStart = stamped(affordabilityOnly, { type: "beginPractice" });
+  const selected = advanceJourney(affordabilityOnly, {
+    type: "selectFirstCycleSales", firstCycleStamp: firstCycleStamp(affordabilityOnly), authority: null });
+  assert.equal(advanceJourney(selected, oldStart), selected);
+  assert.equal(decide(selected, review(selected, "300", "300")), selected);
+  const loss = decide(selected, review(selected, "300", "300", undefined, { unitPrice: "120", paidUnits: "2" }));
+  assert.equal(firstCycleDecision(loss), "fullCannotCover");
+  assert.equal(send(loss, { type: "beginPractice" }), loss);
+  const nothingPaid = decide(loss, review(loss, "300", "300", undefined, { unitPrice: "130", paidUnits: "0" }));
+  assert.equal(firstCycleDecision(nothingPaid), "paidUnitsShort");
+  const unknown = decide(nothingPaid, review(nothingPaid, "300", "300", undefined, { unitPrice: "130", paidUnits: "" }));
+  assert.equal(firstCycleDecision(unknown), "salesUnknown");
+  const fit = decide(unknown, review(unknown, "300", "300", undefined, { unitPrice: "130", paidUnits: "2" }));
+  assert.equal(canBeginCurrentPractice(fit), true);
+  const moreSalesCannotFundFirst = decide(fit, review(fit, "260", "20", undefined, { unitPrice: "130", paidUnits: "2" }));
+  assert.equal(firstCycleDecision(moreSalesCannotFundFirst), "overCash");
+  const reopened = [ { type: "hideAmounts" }, { type: "reviewAndShowAmounts" } ].reduce(send, fit);
+  assert.equal(firstCycleDecision(reopened), "reviewRequired");
+  assert.equal(decide(reopened, review(reopened, "300", "300")), reopened);
 });
