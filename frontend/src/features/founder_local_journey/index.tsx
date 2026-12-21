@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
-  recoveryCauses, recoveryContext, recoveryStamp, type RecoveryAction,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canSwitchToNoSpend, cashTimingStamp, emptyJourney, hypotheses, sellerCheckScope,
+  recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Handover, type Issue, type Mode,
   type NumericField, type Payment, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, type PlaceRole } from "./case-packet";
@@ -11,6 +11,7 @@ import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
 import { BuyerBasisCheck, BuyerBasisPanel } from "./buyer-basis-panel";
 import { SellerEvidenceCheck } from "./seller-evidence-check";
 import { handoverRecoveryCopy } from "./handover-recovery-copy";
+import { resourceReadinessCopy } from "./resource-readiness-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -29,7 +30,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   initialLocale?: CanvasLocale; onExit: () => void;
 }) {
   const [locale, setLocale] = useState<CanvasLocale>(initialLocale ?? "te");
-  const c = journeyCopy[locale], rc = handoverRecoveryCopy[locale];
+  const c = journeyCopy[locale], rc = handoverRecoveryCopy[locale], resources = resourceReadinessCopy[locale];
   const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
@@ -143,6 +144,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </details>
       <p data-testid={name("accepted-quantity")}>{packet.requested.state === "unknown" ? sc.quantityUnknown
         : <><strong>{sc.quantity}:</strong> {count(packet.requested.count, packet.requested.unit)}</>}</p>
+      {plan.resource !== null && <p data-testid={name("reviewed-resource")} data-status={plan.resource}>
+        <strong>{resources.summary}:</strong> {resources.reported[plan.resource]}
+      </p>}
       <p data-testid={name("accepted-capacity")} data-capacity={plan.capacity ?? "unknown"}>{plan.capacity === null ? sc.capacityUnknown
         : <><strong>{sc.capacity}:</strong> {count(plan.capacity, packet.requested.unit ?? "")}</>}</p>
       <p data-testid={name("scenario-cash")} data-cash-state={plan.cash.state}>
@@ -157,7 +161,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
       <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
-        ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</> : sc.binding[plan.binding]}</p>
+        ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</>
+        : plan.binding === "unknown" && resourceNeedsCheck(plan.resource) ? resources.figuresUnknown : sc.binding[plan.binding]}</p>
     </div>;
   }
   const stageTitle = {
@@ -220,6 +225,13 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
             onChange={event => dispatch({ type: "asOf", value: event.currentTarget.value })} />
         </div>
       </details>
+      <details className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("resource-section")}>
+        <summary className="min-h-[48px] cursor-pointer font-semibold">{resources.entry}</summary>
+        <p className="text-sm text-inkMuted">{resources.help}</p>
+        {group(resources.prompt, resourceAvailabilities.map(value => action("resource-" + value, resources.choices[value],
+          current({ type: "resource", value }), state.resource === value)))}
+        {action("resource-skip", resources.skip, current({ type: "resource", value: null }))}
+      </details>
       {group(c.cash, cashOptions.map(value => action("cash-" + value, c.choices[value], { type: "cash", value }, state.cashChoice === value)))}
       {state.cashChoice === "estimate" && <div className="space-y-2 rounded-xl border border-borderSubtle p-3">
         <p className="text-sm">{sc.moneyHelp}</p>
@@ -236,16 +248,20 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&
         <BuyerBasisCheck locale={locale} reviewed={state.buyerCheck} />}
       <p className="text-sm">{c.noVerifiedFacts}</p>
+      {resourceNeedsCheck(state.plan.resource) && <p className="rounded-xl bg-surfaceSubtle p-3"
+        data-testid={name("resource-next")} role="status">
+        {state.plan.resource === "unavailable" ? resources.unavailableNext : resources.unsureNext}
+      </p>}
       {sellerScope && <SellerEvidenceCheck locale={locale} scope={sellerScope} open={state.sellerCheck.open}
         canChooseNoSpend={canSwitchToNoSpend(state.plan)}
         onAction={type => dispatch(current({ type, epoch: state.sellerCheck.epoch }))} />}
       <div className="flex flex-wrap gap-2">
-        {state.plan.reducedQuantity !== null && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
+        {state.plan.reducedQuantity !== null && !resourceNeedsCheck(state.plan.resource) && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
           current({ type: "reduce" }), undefined, true)}
         {canPractise(state.plan) && action("begin-practice", c.start, current({ type: "beginPractice" }), undefined, true)}
         {canSwitchToNoSpend(state.plan) && !state.sellerCheck.open &&
           action("no-spend", sc.noSpend, current({ type: "switchToNoSpend" }))}
-        {blocksCurrentBatch(state.plan.binding) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
+        {canDeclineReview(state.plan) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
         {action("edit", c.edit, current({ type: "editOffer" }))}
       </div>
     </>}

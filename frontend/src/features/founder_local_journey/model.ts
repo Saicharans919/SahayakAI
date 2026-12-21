@@ -16,6 +16,8 @@ export type Mode = Intent;
 export type CashChoice = ScenarioMode;
 export type { CostTerms } from "./case-packet.ts";
 export type Binding = "time" | "cash" | "both" | "neither" | "unknown";
+export const resourceAvailabilities = ["available", "unavailable", "unsure"] as const;
+export type ResourceAvailability = typeof resourceAvailabilities[number];
 export type Handover = "unknown" | "handedOver" | "notHandedOver";
 export const recoveryCauses = ["timing", "instructions", "unknown"] as const;
 export type RecoveryCause = typeof recoveryCauses[number];
@@ -39,6 +41,7 @@ type ScenarioCash =
 type Plan = Readonly<{
   packet: FounderCasePacket;
   capacity: number | null;
+  resource: ResourceAvailability | null;
   cash: ScenarioCash;
   binding: Binding;
   reducedQuantity: number | null; smallerPracticeDay?: string;
@@ -80,7 +83,7 @@ type State = Readonly<{
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
   places: Readonly<Record<PlaceRole, CasePlace>>;
   asOf: string;
-  numbers: Numbers; cashChoice: CashChoice; costTerms: CostTerms;
+  numbers: Numbers; cashChoice: CashChoice; costTerms: CostTerms; resource: ResourceAvailability | null;
   chosenHypothesis: Hypothesis | "none" | null; issue: Issue | null; issueField: NumericField | null;
   plan: Plan | null; handover: Handover | null; payment: Payment | null; receipt: Receipt | null;
   outcomeRevision: number; timingRevision: number; receiptTiming: ReceiptTiming | null;
@@ -93,6 +96,7 @@ export type JourneyState = State;
 export type CaseAction =
   | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
+  | { type: "resource"; value: ResourceAvailability | null }
   | { type: "handover"; value: Handover }
   | { type: "payment"; value: Payment }
   | { type: "choice"; value: Choice } | BuyerAction | SellerCheckAction;
@@ -114,7 +118,7 @@ export type Action =
 function rejectedRevision(action: Action, current: number) {
   switch (action.type) {
     case "checkOffer": case "beginPractice": case "reviewResult": case "editOffer":
-    case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis":
+    case "reduce": case "declineReview": case "switchToNoSpend": case "hypothesis": case "resource":
     case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
     case "openSellerCheck": case "closeSellerCheck": case "sellerCheckNoSpend":
     case "handover": case "payment": case "choice": return action.caseRevision !== current;
@@ -130,7 +134,7 @@ export function emptyJourney(revision = 0): State {
   return { audience: "unconfirmed", stage: "adult", revision, mode: null,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", numbers: blankNumbers,
-    cashChoice: "unknown", costTerms: "partial", chosenHypothesis: null, issue: null, issueField: null,
+    cashChoice: "unknown", costTerms: "partial", resource: null, chosenHypothesis: null, issue: null, issueField: null,
     plan: null, handover: null, payment: null, receipt: null,
     outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null,
     recoveryRevision: 0, recovery: null, retryCue: null,
@@ -219,14 +223,22 @@ function buildPlan(state: State): Review {
       ? "neither" : "unknown";
   const smaller = quantity === null ? 0 : Math.min(quantity, capacity ?? quantity, cashLimit ?? quantity);
   const reducedQuantity = quantity !== null && smaller > 0 && smaller < quantity ? smaller : null;
-  return { ok: true, plan: { packet, capacity, cash, binding, reducedQuantity } };
+  return { ok: true, plan: { packet, capacity, resource: state.resource, cash, binding, reducedQuantity } };
 }
 
 export function blocksCurrentBatch(binding: Binding) {
   return binding === "time" || binding === "cash" || binding === "both";
 }
+export function resourceNeedsCheck(resource: ResourceAvailability | null) {
+  return resource === "unavailable" || resource === "unsure";
+}
+export function canDeclineReview(plan: Plan) {
+  return !resourceNeedsCheck(plan.resource) && blocksCurrentBatch(plan.binding);
+}
+
 export function canPractise(plan: Plan) {
-  return plan.cash.state === "noSpend" && !blocksCurrentBatch(plan.binding) || plan.binding === "neither";
+  return !resourceNeedsCheck(plan.resource) &&
+    (plan.cash.state === "noSpend" && !blocksCurrentBatch(plan.binding) || plan.binding === "neither");
 }
 
 function buildReceipt(state: State): Receipt | Issue {
@@ -258,7 +270,7 @@ export function sellerCheckScope(state: State): "areaUnknown" | "marketUnresolve
 }
 
 export function canSwitchToNoSpend(plan: Plan) {
-  return plan.binding === "unknown" && plan.cash.state !== "noSpend";
+  return !resourceNeedsCheck(plan.resource) && plan.binding === "unknown" && plan.cash.state !== "noSpend";
 }
 
 function switchToNoSpend(state: State): State {
@@ -415,6 +427,7 @@ function advanceAlternative(state: State, action: AlternativeAction & { alternat
     requested: { state: "founderStated", count: accepted.quantity, unit: c.requested.unit },
     terms: { state: "founderAssumption", costTerms: "complete" } };
   return { ...next, plan: { packet, binding: "neither", reducedQuantity: null, capacity: accepted.capacity,
+    resource: c.receipt.planned.resource,
     smallerPracticeDay: accepted.spendingDay,
     // The dated review can authorize this rehearsal, not establish a new
     // spendable balance or cash gap at an unknown date.
@@ -468,7 +481,8 @@ function advanceRecovery(state: State, action: RecoveryAction & { recoveryStamp:
   const binding = count === null || capacity === null ? "unknown" : count > capacity ? "time" : "neither";
   const plan: Plan = {
     packet: { ...packet, caseRevision: next.revision, terms: { state: "noSpendRehearsal" } },
-    capacity, binding, reducedQuantity: null, cash: { state: "noSpend", reason: "explicitNoSpendTest" },
+    capacity, binding, resource: receipt.planned.resource, reducedQuantity: null,
+    cash: { state: "noSpend", reason: "explicitNoSpendTest" },
   };
   return canPractise(plan) ? { ...next, plan, retryCue: cause } : state;
 }
@@ -520,6 +534,7 @@ export function advanceJourney(state: State, action: Action): State {
         if (check.ok && place.state === previous.state &&
           (place.state !== "founderStated" || previous.state === "founderStated" && previous.label === place.label)) return state;
         const next = invalidate(state, { places: { ...state.places, [action.field]: place }, costTerms: "partial",
+          ...(action.field === "work" ? { resource: null } : {}),
           ...(action.field === "sell" ? buyerDependenciesChanged(state, "sellRevision") : {}) });
         return { ...next, issue: check.ok ? null : "wording" };
       }
@@ -531,6 +546,7 @@ export function advanceJourney(state: State, action: Action): State {
       const next = invalidate(state, {
         ...(buyerField && value !== state.fields[action.field] ? buyerDependenciesChanged(state, buyerField) : {}),
         fields: { ...state.fields, ...(changesOffer ? { unit: "" } : {}), [action.field]: value },
+        ...(changesOffer ? { resource: null } : {}),
         ...(changingScope ? { numbers: { ...state.numbers, ...clearMoney,
           ...(changesUnitBasis ? { quantity: null, minutesPerUnit: null } : {}) },
           cashChoice: "unknown" as const, costTerms: "partial" as const } : { chosenHypothesis: null }),
@@ -540,11 +556,12 @@ export function advanceJourney(state: State, action: Action): State {
     case "placeState":
       return state.stage === "offer" && state.places[action.role].state !== action.value
         ? invalidate(state, { places: { ...state.places, [action.role]: { state: action.value } }, costTerms: "partial",
+          ...(action.role === "work" ? { resource: null } : {}),
           ...(action.role === "sell" ? buyerDependenciesChanged(state, "sellRevision") : {}) }) : state;
     case "asOf": {
       if (state.stage !== "offer" || action.value === state.asOf && state.issue !== "asOf") return state;
       const accepted = /^[0-9-]{0,10}$/u.test(action.value);
-      const next = invalidate(state, { asOf: accepted ? action.value : "", costTerms: "partial" });
+      const next = invalidate(state, { asOf: accepted ? action.value : "", costTerms: "partial", resource: null });
       return accepted ? next : { ...next, issue: "asOf" };
     }
     case "cash":
@@ -567,6 +584,10 @@ export function advanceJourney(state: State, action: Action): State {
       });
       return accepted ? next : { ...next, issue: numericIssue(field), issueField: field };
     }
+    case "resource":
+      return state.stage === "offer" && action.value !== state.resource &&
+        (action.value === null || resourceAvailabilities.includes(action.value))
+        ? invalidate(state, { resource: action.value }) : state;
     case "hypothesis":
       return state.stage === "offer" && state.mode === "discover" &&
         (action.value === "none" || hypotheses(state).includes(action.value))
@@ -581,14 +602,15 @@ export function advanceJourney(state: State, action: Action): State {
       return ["review", "practice", "receipt"].includes(state.stage) ? invalidate(state, { stage: "offer" }) : state;
     case "reduce": {
       const plan = reviewed(state);
-      return plan?.reducedQuantity ? invalidate(state, { stage: "offer", costTerms: "partial",
+      return plan?.reducedQuantity && !resourceNeedsCheck(plan.resource)
+        ? invalidate(state, { stage: "offer", costTerms: "partial",
         numbers: { ...state.numbers, quantity: { text: String(plan.reducedQuantity), locale: "en" } } }) : state;
     }
     case "switchToNoSpend":
       return switchToNoSpend(state);
     case "declineReview": {
       const plan = reviewed(state);
-      if (!plan || !blocksCurrentBatch(plan.binding)) return state;
+      if (!plan || !canDeclineReview(plan)) return state;
       const reason = plan.binding === "both" ? "bothLimited" : plan.binding === "time" ? "timeLimited" : "cashLimited";
       return { ...state, stage: "receipt", sellerCheck: closedSellerCheck(state),
         receipt: { version: receiptVersion, caseRevision: state.revision,
