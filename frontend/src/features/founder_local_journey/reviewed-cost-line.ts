@@ -41,7 +41,7 @@ export type ReviewedCostLine = Readonly<{
 }>;
 export type PurchaseCostCheck = Missing | ReviewedCostLine;
 const unknown = (reason: Missing["reason"]): Missing => Object.freeze({ status: "unknown", reason });
-const confirmedPurchases = new WeakSet<ConfirmedPurchase>();
+const confirmedPurchases = new WeakMap<ConfirmedPurchase, object | undefined>();
 
 export function checkPurchaseText(field: PurchaseField, value: string): string | null {
   if (field === "quantity") return /^[0-9\u0966-\u096f\u0c66-\u0c6f]{0,4}$/u.test(value) ? value : null;
@@ -68,8 +68,16 @@ export function confirmPurchase(basis: TrialCostBasis, draft: PurchaseDraft, loc
   if (reviewQuoteRequest(scope)) return unknown("scope");
   const request = Object.freeze({ version: "founder-purchase-line-v1", role: "purchaseDelivery", caseRevision: basis.caseRevision,
     displayRevision: basis.displayRevision, intent: basis.intent, asOf: basis.asOf, scope } as const);
-  confirmedPurchases.add(request);
+  confirmedPurchases.set(request, basis.reviewIdentity);
   return request;
+}
+
+// The local review object never travels with a procurement request.
+export function isCurrentConfirmedPurchase(basis: Pick<TrialCostBasis, "caseRevision" | "displayRevision" | "intent" | "asOf" | "reviewIdentity">,
+    request: ConfirmedPurchase): boolean {
+  return !!basis.reviewIdentity && confirmedPurchases.get(request) === basis.reviewIdentity &&
+    request.caseRevision === basis.caseRevision && request.displayRevision === basis.displayRevision &&
+    request.intent === basis.intent && request.asOf === basis.asOf && request.role === "purchaseDelivery";
 }
 
 function data<K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {

@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { CanvasLocale } from "../founder_canvas/model";
 import { formatPaise } from "../../i18n/localNumbers";
 import { currentProcurementQuoteReader } from "./procurement-quote-port";
-import { cycleEstimateCopy } from "./first-cycle-copy";
-import { allowedCycleCharges, cycleFields, emptyCycle, manualChoices, manualRow, quoteRowIsCurrent, replaceNamedCycleCost, reviewFirstCycleDecision, safeCycleAmount,
+import { cycleEstimateCopy, founderQuoteCycleCopy } from "./first-cycle-copy";
+import { allowedCycleCharges, cycleFields, emptyCycle, isQuotedCycleRow, manualChoices, manualRow,
+  quoteRowIsCurrent, replaceNamedCycleCost, replaceNamedFounderQuote, reviewFirstCycleDecision, safeCycleAmount,
   type AcceptedPurchase, type CycleChargeRole, type CycleChoice, type CycleDraft, type CycleField, type CycleRow, type FirstCycleAuthority, type FirstCycleReview } from "./first-cycle-estimate";
 import { checkPurchaseText, type PurchaseDraft, type TrialCostBasis } from "./reviewed-cost-line";
+import type { FounderQuotePreview } from "./founder-written-quote";
 
 const id = (part: string) => "local-founder-cycle-" + part;
 const btn = "rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-left min-h-[48px]";
@@ -18,17 +20,18 @@ type Form = Readonly<{
 const initial = (purchase: PurchaseDraft, open = false): Form =>
   ({ open, purchase, draft: emptyCycle(), result: null, changedQuote: false, rejectedLimits: { cap: false, availableCash: false } });
 
-export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurrent, retireQuote, estimateRevision, reviewCurrent, onCycleReview }: {
+export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder, isCurrent, retireQuote, estimateRevision, reviewCurrent, onCycleReview }: {
   locale: CanvasLocale; basis: TrialCostBasis; purchase: PurchaseDraft; accepted: AcceptedPurchase | null;
-  isCurrent: () => boolean; retireQuote: () => void; estimateRevision: number; reviewCurrent: boolean;
+  founder: FounderQuotePreview | null; isCurrent: () => boolean; retireQuote: (kind: "quote" | "founderQuote") => void;
+  estimateRevision: number; reviewCurrent: boolean;
   onCycleReview: (authority: FirstCycleAuthority | null) => void;
 }) {
   const [form, setForm] = useState(() => initial(purchase));
   const lease = useRef<Form | null>(null);
   const named = form.draft.rows.namedPurchase;
   const retiredPurchase = form.purchase !== purchase;
-  const retiredQuote = !quoteRowIsCurrent(named, accepted);
-  const retireNamed = retiredQuote || retiredPurchase && (named.kind === "quote" || named.kind === "wholeCycle");
+  const retiredQuote = !quoteRowIsCurrent(named, accepted, founder);
+  const retireNamed = retiredQuote || retiredPurchase && (isQuotedCycleRow(named) || named.kind === "wholeCycle");
   const result = retiredPurchase || retiredQuote || form.result?.status === "complete" && !reviewCurrent ? null : form.result;
   useLayoutEffect(() => {
     if (retiredPurchase || retiredQuote) {
@@ -40,7 +43,7 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
     } else lease.current = form;
     return () => { lease.current = null; };
   }, [form, purchase, retiredPurchase, retiredQuote, retireNamed]);
-  const c = cycleEstimateCopy[locale];
+  const c = cycleEstimateCopy[locale], written = founderQuoteCycleCopy[locale];
 
   function update(project: () => Form, reviewedAuthority?: () => FirstCycleAuthority | null) {
     if (lease.current !== form || !isCurrent()) return;
@@ -62,10 +65,10 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
       const rejected = form.rejectedLimits.cap ? "invalidCap" : form.rejectedLimits.availableCash ? "invalidCash" : null;
       if (rejected) return { ...form, result: { status: "incomplete", issue: rejected }, changedQuote: false };
       const { result: checked, authority: reviewed } = reviewFirstCycleDecision(
-        basis, estimateRevision, form.draft, purchase, locale, accepted, currentProcurementQuoteReader);
+        basis, estimateRevision, form.draft, purchase, locale, accepted, currentProcurementQuoteReader, founder);
       authority = reviewed;
       if (checked.status === "incomplete" && checked.issue === "quoteChanged") {
-        retireQuote();
+        if (isQuotedCycleRow(named)) retireQuote(named.kind);
         return { ...writeRow("namedPurchase", { kind: "unknown" }), result: checked, changedQuote: true };
       }
       return { ...form, result: checked, changedQuote: false };
@@ -91,10 +94,10 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
           }}>
             {manualChoices.filter(kind => kind !== "perOutput" || field !== "namedPurchase")
               .map(kind => <option key={kind} value={kind}>{c.choice[kind]}</option>)}
-            {row.kind === "quote" && <option value="quote" disabled>{c.choice.quote}</option>}
+            {isQuotedCycleRow(row) && <option value={row.kind} disabled>{row.kind === "quote" ? c.choice.quote : written.selected}</option>}
           </select>
           {(row.kind === "wholeCycle" || row.kind === "perOutput") && <>
-            {field !== "namedPurchase" && named.kind === "quote" && !retireNamed && <>
+            {field !== "namedPurchase" && isQuotedCycleRow(named) && !retireNamed && <>
               <label htmlFor={id(field + "-charge")}>{c.chargeRole}</label>
               <select className={input} id={id(field + "-charge")} data-testid={id(field + "-charge")}
                 value={row.charge?.role ?? ""} onChange={event => {
@@ -132,9 +135,16 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
             data-testid={id("replace-quote")} onClick={() => update(() => {
               const replacement = replaceNamedCycleCost(basis, accepted, currentProcurementQuoteReader);
               if (replacement) return writeRow(field, replacement);
-              retireQuote();
+              retireQuote("quote");
               return { ...form, result: null, changedQuote: true };
             })}>{c.useQuote}</button>}
+          {field === "namedPurchase" && founder && row.kind !== "founderQuote" && <button type="button" className={btn}
+            data-testid={id("replace-founder-quote")} onClick={() => update(() => {
+              const replacement = replaceNamedFounderQuote(basis, founder);
+              if (replacement) return writeRow(field, replacement);
+              retireQuote("founderQuote");
+              return { ...form, result: null, changedQuote: true };
+            })}>{written.replace}</button>}
         </div>;
       })}
       <div className="space-y-1">
@@ -167,7 +177,8 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, isCurren
         <p data-testid={id("total")}><strong>{c.total}:</strong> {formatPaise(result.totalPaise, locale)}</p>
         {result.lines.map(line => line.paise === null ? null :
           <p key={line.field} data-testid={id("priced-" + line.field)} data-source={line.source} data-charge-role={line.chargeRole}>
-            {line.source === "oneReviewedQuote" ? c.lineBasis : c.estimate} · {c.fields[line.field]}: {formatPaise(line.paise, locale)}
+            {line.source === "oneReviewedQuote" ? c.lineBasis : line.source === "founderEnteredQuote" ? written.line : c.estimate}
+            {" · "}{c.fields[line.field]}: {formatPaise(line.paise, locale)}
           </p>)}
         <p data-testid={id("cap-check")}>{c.cap}: {result.capPaise === null ? c.limits.unknown
           : formatPaise(result.capPaise, locale) + " · " + c.limits[result.cap]}</p>

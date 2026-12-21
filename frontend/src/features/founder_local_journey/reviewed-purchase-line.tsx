@@ -8,13 +8,19 @@ import { checkPurchaseText, checkReviewedPurchase, confirmPurchase, emptyPurchas
 import { trialCostCopy } from "./trial-cost-copy";
 import { FirstCycleEstimate } from "./first-cycle-estimate-view";
 import type { FirstCycleAuthority } from "./first-cycle-estimate";
+import { blankFounderQuote, reviewFounderWrittenQuote, type FounderQuoteCheck, type FounderQuoteDraft } from "./founder-written-quote";
+import { FounderWrittenQuoteForm } from "./founder-written-quote-view";
 
 const id = (part: string) => "local-founder-purchase-" + part;
 const btn = "rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-left min-h-[48px]";
 const input = "w-full rounded-xl border border-borderStrong px-3 py-2 min-h-[48px]";
 type Checked = Readonly<{ request: ConfirmedPurchase; result: PurchaseCostCheck; accepted: boolean }>;
-type Panel = Readonly<{ open: boolean; draft: PurchaseDraft; issue: boolean; checked: Checked | null }>;
-const clean: Panel = { open: false, draft: emptyPurchase, issue: false, checked: null };
+type Panel = Readonly<{
+  open: boolean; draft: PurchaseDraft; issue: boolean; checked: Checked | null;
+  founderOpen: boolean; founderDraft: FounderQuoteDraft; founderChecked: FounderQuoteCheck | null;
+}>;
+const clean: Panel = { open: false, draft: emptyPurchase, issue: false, checked: null,
+  founderOpen: false, founderDraft: blankFounderQuote, founderChecked: null };
 
 export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycleSelected, reviewCurrent, estimateRevision, onCycleReview }: {
   locale: CanvasLocale; basis: TrialCostBasis; isCurrent: () => boolean; onNoSpend?: () => void;
@@ -32,16 +38,19 @@ export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycl
     const next = project();
     lease.current = next;
     setPanel(next);
-    if (publish && cycleSelected && (next.draft !== panel.draft || panel.checked?.accepted && next.checked !== panel.checked))
+    if (publish && cycleSelected && (next.draft !== panel.draft || panel.checked?.accepted && next.checked !== panel.checked ||
+        panel.founderChecked?.status === "ready" && next.founderChecked !== panel.founderChecked))
       onCycleReview(null);
   }
   const change = (field: PurchaseField, raw: string) => update(() => {
     const value = checkPurchaseText(field, raw);
-    return { ...panel, draft: { ...panel.draft, [field]: value ?? "" }, issue: value === null, checked: null };
+    return { ...panel, draft: { ...panel.draft, [field]: value ?? "" }, issue: value === null, checked: null,
+      founderDraft: blankFounderQuote, founderChecked: null };
   });
   const checked = panel.checked;
   const comparable = checked?.result.status === "comparable" ? checked.result : null;
   const accepted = checked?.accepted ? comparable : null;
+  const founder = panel.founderChecked?.status === "ready" ? panel.founderChecked.preview : null;
   const next = recommendTrialCost(basis, accepted);
   const amount = (paise: number | null) => paise === null ? c.unknown : formatPaise(paise, locale);
 
@@ -94,6 +103,20 @@ export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycl
               } };
           })}>{c.use}</button>}
       </div> : <p data-testid={id("evidence")} data-status="unknown">{c.unavailable}</p>}
+      {!basis.cash.noSpend && basis.asOf && <FounderWrittenQuoteForm locale={locale} asOf={basis.asOf}
+        purchase={panel.draft} open={panel.founderOpen} draft={panel.founderDraft} checked={panel.founderChecked}
+        onToggle={() => update(() => ({ ...panel, founderOpen: !panel.founderOpen, founderDraft: blankFounderQuote, founderChecked: null }))}
+        onEdit={edit => update(() => {
+          const termsChanged = !Object.hasOwn(edit, "exactMatch") && !Object.hasOwn(edit, "whollyDue");
+          return { ...panel, founderChecked: null, founderDraft: { ...panel.founderDraft,
+            ...(termsChanged ? { exactMatch: false, whollyDue: false } : {}), ...edit } };
+        })}
+        onReview={() => update(() => {
+          const request = confirmPurchase(basis, panel.draft, locale);
+          const founderChecked = "status" in request ? { status: "check", issue: "scope" } as const
+            : reviewFounderWrittenQuote(basis, request, panel.founderDraft, locale);
+          return { ...panel, founderChecked };
+        })} />}
       <p data-testid={id("verified-total")} data-status="unknown">{c.totalUnverified}</p>
       {!cycleSelected && <p role="status" data-testid={id("next")} data-next={next}>{c.next[next]}</p>}
       {onNoSpend && !accepted && <button type="button" className={btn} data-testid={id("no-spend")} onClick={() => update(() => {
@@ -103,8 +126,8 @@ export function ReviewedPurchaseLine({ locale, basis, isCurrent, onNoSpend, cycl
     </div>}
     <FirstCycleEstimate locale={locale} basis={basis} purchase={panel.draft}
       estimateRevision={estimateRevision} reviewCurrent={reviewCurrent} onCycleReview={onCycleReview}
-      accepted={accepted && checked ? { request: checked.request, line: accepted } : null}
+      founder={founder} accepted={accepted && checked ? { request: checked.request, line: accepted } : null}
       isCurrent={() => lease.current === panel && isCurrent()}
-      retireQuote={() => update(() => ({ ...panel, checked: null }), false)} />
+      retireQuote={kind => update(() => kind === "founderQuote" ? { ...panel, founderChecked: null } : { ...panel, checked: null }, false)} />
   </div>;
 }

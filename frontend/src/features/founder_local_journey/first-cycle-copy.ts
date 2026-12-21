@@ -2,6 +2,24 @@ import type { CanvasLocale } from "../founder_canvas/model";
 import type { CycleChargeRole, CycleChoice, CycleField, CycleIssue, FirstCycleReview } from "./first-cycle-estimate";
 type Decision = Extract<FirstCycleReview, {status: "complete"}>["next"];
 
+export const founderQuoteCycleCopy: Readonly<Record<CanvasLocale, Readonly<{ selected: string; line: string; replace: string }>>> = {
+  en: {
+    selected: "Founder-entered quote replaces this lot's amount",
+    line: "Founder-entered quote (not independently verified)",
+    replace: "Replace this lot's amount with my entered quote",
+  },
+  te: {
+    selected: "ఈ కొనుగోలు మొత్తానికి మీరు నమోదు చేసిన కోట్",
+    line: "మీరు నమోదు చేసిన కోట్ (వేరే వారు నిర్ధారించలేదు)",
+    replace: "ఈ కొనుగోలు మొత్తాన్ని నేను నమోదు చేసిన కోట్‌తో మార్చండి",
+  },
+  hi: {
+    selected: "इस खेप की रकम की जगह आपका दर्ज किया कोटेशन",
+    line: "आपका दर्ज किया कोटेशन (अलग से पुष्टि नहीं हुई)",
+    replace: "इस खेप की रकम की जगह मेरा दर्ज किया कोटेशन लगाएँ",
+  },
+};
+
 type AuthorityCopy = Readonly<{
   earlier: string; reviewRequired: string; incomplete: string; revise: string; switchToPaper: string;
   startPaper: string; paperStep: string; paperPaused: string; timing: string;

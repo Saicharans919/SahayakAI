@@ -2,6 +2,7 @@ import { matchQuoteScopes } from "../founder_canvas/written-quote-model.ts";
 import { exactNumber, numberLimits } from "../../i18n/localNumbers.ts";
 import type { CanvasLocale } from "../founder_canvas/model.ts";
 import { checkCaseDay } from "./case-packet.ts";
+import { founderQuoteIsCurrent, type FounderQuotePreview } from "./founder-written-quote.ts";
 import { checkPurchaseText, checkReviewedPurchase, confirmPurchase, sameCheckedLine, type ConfirmedPurchase,
   type IndependentlyStewardedQuoteReader, type PurchaseDraft, type ReviewedCostLine, type TrialCostBasis } from "./reviewed-cost-line.ts";
 
@@ -21,7 +22,10 @@ type QuoteBinding = Readonly<{ basis: AcceptedPurchase }>;
 type Unpriced = Readonly<{ kind: "unknown" | "notApplicable" | "deferred" }>;
 type Manual = Readonly<{ kind: "wholeCycle" | "perOutput"; amount: string; charge?: CycleCharge }>;
 type Quoted = Readonly<{ kind: "quote"; selection: QuoteBinding }>;
-export type CycleRow = Unpriced | Manual | Quoted;
+type FounderQuoted = Readonly<{ kind: "founderQuote"; selection: FounderQuoteBinding }>;
+type FounderQuoteBinding = Readonly<{ preview: FounderQuotePreview }>;
+export type CycleRow = Unpriced | Manual | Quoted | FounderQuoted;
+export const isQuotedCycleRow = (row: CycleRow): row is Quoted | FounderQuoted => row.kind === "quote" || row.kind === "founderQuote";
 export type CycleDraft = Readonly<{
   rows: Readonly<Record<CycleField, CycleRow>>; cap: string; availableCash: string; complete: boolean;
 }>;
@@ -38,6 +42,7 @@ export function manualRow(field: CycleField, kind: CycleChoice): CycleRow {
 }
 
 const issuedBindings = new WeakSet<QuoteBinding>();
+const issuedFounderBindings = new WeakSet<FounderQuoteBinding>();
 const stamped = (basis: TrialCostBasis, request: ConfirmedPurchase) =>
   request.caseRevision === basis.caseRevision && request.displayRevision === basis.displayRevision &&
   request.intent === basis.intent && request.asOf === basis.asOf && request.role === "purchaseDelivery";
@@ -51,14 +56,22 @@ export function replaceNamedCycleCost(basis: TrialCostBasis, proposed: AcceptedP
   return { kind: "quote", selection };
 }
 
-export function quoteRowIsCurrent(row: CycleRow, accepted: AcceptedPurchase | null): boolean {
+export function replaceNamedFounderQuote(basis: TrialCostBasis, preview: FounderQuotePreview): FounderQuoted | null {
+  if (!founderQuoteIsCurrent(basis, preview)) return null;
+  const selection = Object.freeze({ preview });
+  issuedFounderBindings.add(selection);
+  return { kind: "founderQuote", selection };
+}
+
+export function quoteRowIsCurrent(row: CycleRow, accepted: AcceptedPurchase | null, founder: FounderQuotePreview | null = null): boolean {
+  if (row.kind === "founderQuote") return issuedFounderBindings.has(row.selection) && row.selection.preview === founder;
   if (row.kind !== "quote") return true;
   return issuedBindings.has(row.selection) && accepted !== null && row.selection.basis.request === accepted.request &&
     sameCheckedLine(row.selection.basis.line, accepted.line);
 }
 
 type CycleLine = Readonly<{ field: CycleField; paise: number | null;
-  source: "founderAssumption" | "oneReviewedQuote" | "notApplicable"; chargeRole?: CycleChargeRole }>;
+  source: "founderAssumption" | "oneReviewedQuote" | "founderEnteredQuote" | "notApplicable"; chargeRole?: CycleChargeRole }>;
 export type CycleIssue = "scope" | "coverage" | "unknownRow" | "deferredRow" | "invalidRow" |
   "wrongBasis" | "purchaseScope" | "quoteChanged" | "invalidCap" | "invalidCash" | "chargeScope";
 type LimitCheck = "unknown" | "within" | "above";
@@ -74,11 +87,12 @@ export type FirstCycleReview = Readonly<{ status: "incomplete"; issue: CycleIssu
 export type FirstCycleGrade = "incomplete" | Extract<FirstCycleReview, { status: "complete" }>["next"];
 export type FirstCycleAuthority = Readonly<{ grade: FirstCycleGrade }>;
 type AuthorityScope = Pick<TrialCostBasis, "caseRevision" | "displayRevision" | "intent" | "asOf" | "plannedQuantity" | "capacity" | "resourceHold" | "reviewIdentity">;
-const authorities = new WeakMap<FirstCycleAuthority, { scope: AuthorityScope; estimateRevision: number; quote: AcceptedPurchase | null }>();
+const authorities = new WeakMap<FirstCycleAuthority, { scope: AuthorityScope; estimateRevision: number;
+  quote: AcceptedPurchase | null; founderQuote: FounderQuotePreview | null }>();
 
 export function reviewFirstCycleDecision(basis: TrialCostBasis, estimateRevision: number, draft: CycleDraft, purchase: PurchaseDraft, locale: CanvasLocale,
-    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader) {
-  const result = reviewFirstCycle(basis, draft, purchase, locale, accepted, read);
+    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader, founder: FounderQuotePreview | null = null) {
+  const result = reviewFirstCycle(basis, draft, purchase, locale, accepted, read, founder);
   const { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity } = basis;
   const authority: FirstCycleAuthority = Object.freeze({ grade: result.status === "complete" ? result.next : "incomplete" });
   const named = authority.grade === "fitsThisCycle" ? draft.rows.namedPurchase : null;
@@ -86,6 +100,7 @@ export function reviewFirstCycleDecision(basis: TrialCostBasis, estimateRevision
     estimateRevision,
     scope: { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity },
     quote: named?.kind === "quote" ? named.selection.basis : null,
+    founderQuote: named?.kind === "founderQuote" ? named.selection.preview : null,
   });
   return { result, authority };
 }
@@ -102,7 +117,8 @@ export function firstCycleMatches(authority: FirstCycleAuthority, basis: Authori
 
 export function firstCycleSourceIsCurrent(authority: FirstCycleAuthority, read?: IndependentlyStewardedQuoteReader): boolean {
   const issued = authorities.get(authority);
-  return !!issued && (!issued.quote || sameCheckedLine(issued.quote.line, checkReviewedPurchase(issued.quote.request, read)));
+  return !!issued && (!issued.quote || sameCheckedLine(issued.quote.line, checkReviewedPurchase(issued.quote.request, read))) &&
+    (!issued.founderQuote || founderQuoteIsCurrent(issued.scope, issued.founderQuote));
 }
 
 function keys(value: unknown, expected: readonly string[]): boolean {
@@ -132,7 +148,7 @@ const required = (issue: CycleIssue, row?: CycleField): FirstCycleReview => row 
 export const safeCycleAmount = (text: string) => /^[0-9.\u0966-\u096f\u0c66-\u0c6f]{0,10}$/u.test(text);
 
 export function reviewFirstCycle(basis: TrialCostBasis, draft: CycleDraft, purchase: PurchaseDraft, locale: CanvasLocale,
-    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader): FirstCycleReview {
+    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader, founder: FounderQuotePreview | null = null): FirstCycleReview {
   const output = basis.plannedQuantity;
   if (!basis.asOf || checkCaseDay(basis.asOf) === "invalid" || output === null || !Number.isSafeInteger(output) ||
       output < 1 || output > numberLimits.maxQuantity) return required("scope");
@@ -155,16 +171,25 @@ export function reviewFirstCycle(basis: TrialCostBasis, draft: CycleDraft, purch
       lines.push({ field, paise: null, source: "notApplicable" });
       continue;
     }
-    if (kind === "quote") {
-      if (field !== "namedPurchase" || !keys(row, ["kind", "selection"]) || row.kind !== "quote") return required("wrongBasis", field);
-      if (!quoteRowIsCurrent(row, accepted) || !stamped(basis, row.selection.basis.request)) return required("quoteChanged", field);
+    if (kind === "quote" || kind === "founderQuote") {
+      if (field !== "namedPurchase" || !keys(row, ["kind", "selection"]) || !isQuotedCycleRow(row))
+        return required("wrongBasis", field);
+      if (!quoteRowIsCurrent(row, accepted, founder)) return required("quoteChanged", field);
+      const request = row.kind === "quote" ? row.selection.basis.request : row.selection.preview.request;
+      if (!stamped(basis, request)) return required("quoteChanged", field);
       const exactPurchase = confirmPurchase(basis, purchase, locale);
-      if ("status" in exactPurchase || matchQuoteScopes(exactPurchase.scope, row.selection.basis.request.scope).state !== "match")
+      if ("status" in exactPurchase || matchQuoteScopes(exactPurchase.scope, request.scope).state !== "match")
         return required("quoteChanged", field);
-      const current = checkReviewedPurchase(row.selection.basis.request, read);
-      if (!sameCheckedLine(row.selection.basis.line, current)) return required("quoteChanged", field);
-      quotedItem = row.selection.basis.request.scope.item;
-      lines.push({ field, paise: current.landedPaise, source: "oneReviewedQuote" });
+      quotedItem = request.scope.item;
+      if (row.kind === "founderQuote") {
+        const preview = row.selection.preview;
+        if (!founderQuoteIsCurrent(basis, preview)) return required("quoteChanged", field);
+        lines.push({ field, paise: preview.line.landedPaise, source: "founderEnteredQuote" });
+      } else {
+        const current = checkReviewedPurchase(request, read);
+        if (!sameCheckedLine(row.selection.basis.line, current)) return required("quoteChanged", field);
+        lines.push({ field, paise: current.landedPaise, source: "oneReviewedQuote" });
+      }
       continue;
     }
     const scoped = field !== "namedPurchase" && Object.hasOwn(row, "charge");

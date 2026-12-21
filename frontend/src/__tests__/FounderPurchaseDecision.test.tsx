@@ -680,3 +680,209 @@ test("the smaller batch needs its own rows and time review; nothing is prorated 
   expect(find("receipt")).not.toBeInTheDocument();
   noIO();
 });
+
+function written(locale: Locale, options: Partial<Record<"issued" | "validThrough" | "basis" | "price" | "tax" | "taxAmount" | "freight" | "freightAmount", string>> = {}) {
+  const number = (value: string) => value.replace(/[0-9]/g, digit => native(locale, Number(digit)));
+  for (const [key, value] of Object.entries({
+    issued: "2031-05-01", validThrough: "2031-05-04", basis: "perUnit", price: number("80"),
+    tax: "additional", taxAmount: number("12"), freight: "additional", freightAmount: number("8"), ...options,
+  })) {
+    if (find("written-" + key)) write("written-" + key, value);
+  }
+}
+function reviewWritten(match = true, whollyDue = true) {
+  if (match && !(get("written-exactMatch") as HTMLInputElement).checked) click("written-exactMatch");
+  if (whollyDue && !(get("written-whollyDue") as HTMLInputElement).checked) click("written-whollyDue");
+  click("written-review");
+}
+function manualNamedLot() {
+  click("cycle-toggle");
+  for (const field of ["otherInputs", "paidWork", "buyerSide", "otherUpfront"]) cycleBasis(field, "notApplicable");
+  cycleBasis("namedPurchase", "wholeCycle");
+  write("cycle-namedPurchase-amount", "200");
+  write("cycle-cap", "250");
+  write("cycle-cash", "300");
+  click("cycle-coverage");
+  click("cycle-review");
+}
+
+test.each(locales)("%s ordinary App: founder-entered quote stays unverified, and replaces one line to flip the decision", async locale => {
+  const noIO = await mount(locale);
+  fill(locale);
+  manualNamedLot();
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(20_000, locale));
+  expect(get("cycle-priced-namedPurchase")).toHaveAttribute("data-source", "founderAssumption");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "fitsThisCycle");
+  click("written-toggle");
+  expect(get("written-scope")).toHaveTextContent(purchase.item);
+  expect(get("written-scope")).toHaveTextContent(purchase.spec);
+  expect(get("written-scope")).toHaveTextContent(purchase.unit);
+  expect(get("written-scope")).toHaveTextContent(purchase.delivery);
+  expect(get("written-scope")).not.toHaveTextContent("Buyer delivery area Y");
+  expect(get("written-check").querySelector("input[type=file]")).toBeNull();
+  written(locale);
+  reviewWritten();
+  expect(get("written-preview")).toHaveAttribute("data-source", "founderEnteredQuote");
+  expect(get("written-landed")).toHaveTextContent(formatPaise(26_000, locale));
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(20_000, locale));
+  expect(get("cycle-namedPurchase-amount")).toHaveValue("200");
+  expect(get("purchase-evidence")).toHaveAttribute("data-status", "unknown");
+  expect(find("purchase-line")).not.toBeInTheDocument();
+  const replace = retain("cycle-replace-founder-quote"), start = retain("begin-practice");
+  act(() => { replace(); start(); });
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  expect(get("cycle-namedPurchase-basis")).toHaveValue("founderQuote");
+  expect(find("cycle-namedPurchase-amount")).not.toBeInTheDocument();
+  expect(get("cycle-coverage")).not.toBeChecked();
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(26_000, locale));
+  expect(get("cycle-priced-namedPurchase")).toHaveAttribute("data-source", "founderEnteredQuote");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "overCap");
+  expect(get("cycle-cap-overage")).toHaveTextContent(formatPaise(1000, locale));
+  expect(get("cycle-cash-gap")).toHaveTextContent(formatPaise(0, locale));
+  expect(get("purchase-verified-total")).toHaveAttribute("data-status", "unknown");
+  expect(find("receipt")).not.toBeInTheDocument();
+  noIO();
+});
+
+test("the written quote needs exact scope, a current written date and full first-cycle payment terms", async () => {
+  const noIO = await mount("en");
+  fill("en");
+  click("written-toggle");
+  written("en");
+  reviewWritten(false);
+  expect(get("written-issue")).toHaveAttribute("data-issue", "exactMatch");
+  click("written-whollyDue");
+  reviewWritten(true, false);
+  expect(get("written-issue")).toHaveAttribute("data-issue", "whollyDue");
+  expect(find("written-preview")).not.toBeInTheDocument();
+  write("written-validThrough", "2031-05-03");
+  reviewWritten();
+  expect(get("written-issue")).toHaveAttribute("data-issue", "date");
+  written("en", { issued: "2031-05-05", validThrough: "2031-05-06" });
+  reviewWritten();
+  expect(get("written-issue")).toHaveAttribute("data-issue", "date");
+  written("en", { tax: "unknown" });
+  reviewWritten();
+  expect(get("written-issue")).toHaveAttribute("data-issue", "tax");
+  write("written-tax", "included");
+  write("written-freightAmount", "");
+  reviewWritten();
+  expect(get("written-issue")).toHaveAttribute("data-issue", "freight");
+  write("written-freightAmount", "0");
+  reviewWritten();
+  expect(get("written-landed")).toHaveTextContent(formatPaise(24_000, "en"));
+  expect(find("written-taxAmount")).not.toBeInTheDocument();
+  write("written-price", "Supplier: 9898989898");
+  expect(get("written-price")).toHaveValue("");
+  expect(find("written-preview")).not.toBeInTheDocument();
+  noIO();
+});
+
+test("selected quote terms, purchase changes and Hide retire the named line and retained Replace/Start", async () => {
+  const noIO = await mount("en");
+  fill("en");
+  manualNamedLot();
+  click("written-toggle");
+  written("en", { price: "60" });
+  reviewWritten();
+  const oldReplace = retain("cycle-replace-founder-quote");
+  click("cycle-replace-founder-quote");
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(20_000, "en"));
+  const oldStart = retain("begin-practice");
+  act(() => { write("written-price", "61"); oldReplace(); oldStart(); });
+  expect(get("cycle-namedPurchase-basis")).toHaveValue("unknown");
+  expect(find("cycle-total")).not.toBeInTheDocument();
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
+  expect(find("handover-handedOver")).not.toBeInTheDocument();
+  reviewWritten();
+  expect(get("written-landed")).toHaveTextContent(formatPaise(20_300, "en"));
+  for (const [field, value] of Object.entries({ ...purchase, quantity: "3" })) {
+    write("purchase-" + field, field === "quantity" ? "4" : value + " changed");
+    expect(find("written-preview")).not.toBeInTheDocument();
+    expect(find("cycle-replace-founder-quote")).not.toBeInTheDocument();
+    expect(get("written-price")).toHaveValue("");
+    expect(get("written-exactMatch")).not.toBeChecked();
+    write("purchase-" + field, value);
+    written("en");
+    reviewWritten();
+    expect(get("written-preview")).toBeInTheDocument();
+  }
+  const restored = retain("cycle-replace-founder-quote");
+  click("amounts-visibility");
+  expect(find("written-check")).not.toBeInTheDocument();
+  click("amounts-visibility");
+  click("purchase-toggle");
+  click("written-toggle");
+  act(restored);
+  expect(get("written-price")).toHaveValue("");
+  expect(find("written-preview")).not.toBeInTheDocument();
+  expect(find("begin-practice")).not.toBeInTheDocument();
+  noIO();
+});
+
+test("entered supplier delivery cannot be counted again; independent same-amount charge remains valid", async () => {
+  const noIO = await mount("en");
+  fill("en");
+  click("written-toggle");
+  written("en");
+  reviewWritten();
+  manualNamedLot();
+  click("cycle-replace-founder-quote");
+  write("cycle-cap", "300");
+  cycleBasis("otherUpfront", "wholeCycle");
+  write("cycle-otherUpfront-amount", "8");
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("cycle-result")).toHaveAttribute("data-reason", "chargeScope");
+  expect(find("cycle-total")).not.toBeInTheDocument();
+  selectCharge("otherUpfront", "utilities");
+  write("cycle-otherUpfront-amount", "8");
+  click("cycle-coverage");
+  click("cycle-review");
+  expect(get("cycle-total")).toHaveTextContent(formatPaise(26_800, "en"));
+  expect(get("cycle-priced-namedPurchase")).toHaveAttribute("data-source", "founderEnteredQuote");
+  expect(get("cycle-priced-otherUpfront")).toHaveAttribute("data-source", "founderAssumption");
+  expect(get("cycle-authority")).toHaveAttribute("data-status", "fitsThisCycle");
+  click("begin-practice");
+  payInPractice();
+  expect(get("receipt")).toHaveAttribute("data-suggested", "try");
+  expect(find("timing-toggle")).not.toBeInTheDocument();
+  noIO();
+});
+
+
+test.each(["clear", "language"] as const)("private written terms and retained commands are cleared on %s", async boundary => {
+  const noIO = await mount("en");
+  fill("en");
+  manualNamedLot();
+  click("written-toggle");
+  written("en");
+  click("written-exactMatch");
+  click("written-whollyDue");
+  const oldForm = get("written-review").closest("form")!;
+  const reactKey = Object.keys(oldForm).find(key => key.startsWith("__reactProps$"))!;
+  const oldReview = Reflect.get(oldForm, reactKey).onSubmit as (event: { preventDefault: () => void }) => void;
+  act(() => {
+    write("written-freightAmount", "9");
+    oldReview({ preventDefault: () => {} });
+  });
+  expect(find("written-preview")).not.toBeInTheDocument();
+  reviewWritten();
+  const oldReplace = retain("cycle-replace-founder-quote");
+  if (boundary === "clear") click("clear");
+  else {
+    click("language-hi");
+    click("language-switch-clear");
+  }
+  act(() => { oldReview({ preventDefault: () => {} }); oldReplace(); });
+  expect(find("written-preview")).not.toBeInTheDocument();
+  expect(find("written-check")).not.toBeInTheDocument();
+  expect(find("cycle-authority")).not.toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(purchase.item);
+  noIO();
+});
