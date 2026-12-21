@@ -16,6 +16,7 @@ export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "
 export type TextField = CaseTextField;
 export type NumericField = typeof numberFields[number];
 export type Mode = Intent;
+export const entryModes = ["critique", "discover", "operate"] as const;
 export type CashChoice = ScenarioMode;
 export type { CostTerms } from "./case-packet.ts";
 export type Binding = "time" | "cash" | "both" | "neither" | "unknown";
@@ -83,9 +84,12 @@ export type AcceptedBuyerCheck = Extract<BuyerBasisReview, { state: "reviewed" }
 export type BuyerAction = { type: "openBuyer" | "closeBuyer" | "reviewBuyer" } | { type: "selectBuyer"; basis: BuyerBasis };
 type BuyerDependencies = Pick<BuyerCaseScope, "activityRevision" | "sellRevision" | "offerRevision">;
 export type SellerCheckAction = { type: "openSellerCheck" | "closeSellerCheck" | "sellerCheckNoSpend"; epoch: number };
+type OpeningLine = Readonly<{ text: string; selected: Mode | null; issue: boolean }>;
+const blankOpeningLine: OpeningLine = Object.freeze({ text: "", selected: null, issue: false });
 type State = Readonly<{
   displayRevision: number; amountsHidden: boolean; displayWasMasked: boolean; timingReviewRequired: boolean;
   audience: "unconfirmed" | "adultPractice" | "offlineOnly"; stage: Stage; revision: number; mode: Mode | null;
+  openingLine: OpeningLine;
   fields: Readonly<Record<Exclude<TextField, PlaceRole>, string>>;
   places: Readonly<Record<PlaceRole, CasePlace>>;
   asOf: string; sellingChannel: SellingChannel | null;
@@ -100,7 +104,10 @@ type State = Readonly<{
   sellerCheck: Readonly<{ epoch: number; open: boolean }>;
 }>;
 export type JourneyState = State;
+export type OpeningAction = { type: "editOpeningLine"; value: string } | { type: "mode"; mode: Mode }
+  | { type: "skipOpeningLine" | "confirmOpeningMode" };
 export type CaseAction =
+  | OpeningAction
   | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "text"; field: TextField; value: string }
@@ -117,7 +124,6 @@ export type CaseAction =
 
 export type Action = (
   | { type: "clear" | "adult" | "notAdult" | "hideAmounts" | "reviewAndShowAmounts" }
-  | { type: "mode"; mode: Mode }
   | (CaseAction & { caseRevision: number; outcomeRevision: number })
   | (TimingAction & { timingStamp: CashTimingRevision })
   | (AlternativeAction & { alternativeStamp: AlternativeStamp })
@@ -136,6 +142,7 @@ function rejectedRevision(action: Action, current: number, displayRevision: numb
     // Every author-form input belongs to the exact current visible case,
     // including after the observation route returns to a newly authored draft.
     case "number": case "text": case "placeState": case "asOf":
+    case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
       return action.caseRevision !== current || action.displayRevision !== displayRevision;
     default: return false;
   }
@@ -147,7 +154,7 @@ const blankNumbers: Numbers = Object.freeze({
 const clearMoney = { unitCost: null, fixedCost: null, businessCash: null } as const;
 export function emptyJourney(revision = 0, displayRevision = 0): State {
   return { displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false,
-    audience: "unconfirmed", stage: "adult", revision, mode: null,
+    audience: "unconfirmed", stage: "adult", revision, mode: null, openingLine: blankOpeningLine,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", sellingChannel: null, numbers: blankNumbers,
     cashChoice: "unknown", costTerms: "partial", resource: null, chosenHypothesis: null, issue: null, issueField: null,
@@ -632,11 +639,37 @@ export function currentDecisionBasis(state: JourneyState): DecisionBasis | null 
   return projectDecisionBasis(scope, grades, { revision: state.outcomeRevision, status, needsDatedReview });
 }
 
+function advanceOpeningLine(state: State, action: OpeningAction): State {
+  if (state.stage !== "mode") return state;
+  const original = state.openingLine;
+  if (action.type === "editOpeningLine") {
+    const checked = safeCaseText("offer", action.value);
+    const text = checked.ok ? checked.value : "";
+    if (text === original.text && checked.ok && !original.issue) return state;
+    // Keep the accepted literal only on the mode screen. No classification,
+    // normalization by script, or reuse as the founder's authored offer/skill.
+    return invalidate(state, { openingLine: { text, selected: null, issue: !checked.ok } });
+  }
+  if (action.type === "skipOpeningLine")
+    return original.text || original.issue || original.selected ? invalidate(state, { openingLine: blankOpeningLine }) : state;
+  if (action.type === "confirmOpeningMode") {
+    if (!original.text || original.selected === null || !entryModes.includes(original.selected)) return state;
+    return invalidate(state, { mode: original.selected, stage: "offer", openingLine: blankOpeningLine });
+  }
+  if (action.type !== "mode" || !entryModes.includes(action.mode)) return state;
+  if (original.text) return original.selected === action.mode ? state
+    : invalidate(state, { openingLine: { ...original, selected: action.mode } });
+  if (original.issue) return invalidate(state, { mode: action.mode, stage: "offer", openingLine: blankOpeningLine });
+  // No optional text: preserve one-tap route selection.
+  return { ...state, mode: action.mode, stage: "offer", openingLine: blankOpeningLine };
+}
+
 function hideAmounts(state: State): State {
   const timing = state.receiptTiming;
   const alternative = state.alternative;
   return { ...state, amountsHidden: true, displayWasMasked: true, displayRevision: state.displayRevision + 1,
     ...(state.stage === "observation" ? { stage: "offer" as const, buyerCheck: null } : {}),
+    ...(state.stage === "mode" && state.openingLine.selected ? { openingLine: { ...state.openingLine, selected: null } } : {}),
     skillObservationRevision: state.skillObservationRevision + 1, skillObservation: null,
     timingRevision: state.timingRevision + 1,
     // Do not turn a known shortfall into permission merely by hiding its figures.
@@ -688,8 +721,8 @@ export function advanceJourney(state: State, action: Action): State {
       return advanceAlternative(state, action);
     case "openRecovery": case "closeRecovery": case "selectRecovery": case "startRecovery": case "pauseRecovery":
       return advanceRecovery(state, action);
-    case "mode":
-      return state.stage === "mode" ? { ...state, mode: action.mode, stage: "offer" } : state;
+    case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
+      return advanceOpeningLine(state, action);
     case "text": {
       if (state.stage !== "offer" || action.field === "skill" && state.mode !== "discover") return state;
       const check = safeCaseText(action.field, action.value);

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, emptyJourney, hypotheses, sellerCheckScope, skillObservationStamp,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, emptyJourney, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
   currentDecisionBasis, currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
-  type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue, type Mode,
+  type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
   type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
 import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
@@ -18,13 +18,13 @@ import { deterministicTrialRationale } from "./private-trial-rationale";
 import { privateTrialCopy } from "./private-trial-rationale-copy";
 import { DecisionBasisReadout } from "./decision-basis-view";
 import { skillObservationCopy } from "./skill-observation-copy";
+import { openingLineCopy } from "./opening-line-copy";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
 const input = "w-full min-w-0 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 min-h-[48px] text-base";
 const primary = btn + " bg-primarySoft border-primary";
 const locales: readonly CanvasLocale[] = ["te", "hi", "en"];
-const modes: readonly Mode[] = ["critique", "discover", "operate"];
 const allTerms: readonly CostTerms[] = ["partial", "complete", "noOther"];
 const cashOptions: readonly CashChoice[] = ["unknown", "estimate", "noSpend"];
 const nonOperatorHandovers = handoverOutcomes.filter(value => value !== "buyerCancelled");
@@ -41,15 +41,33 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const count = (value: number, unit: string) => new Intl.NumberFormat(numeralLocale[locale]).format(value) + " · " + unit;
   const [state, dispatch] = useReducer(advanceJourney, undefined, () => emptyJourney());
   const privacy = hideAmountsCopy[locale], channels = sellingChannelCopy[locale];
-  const send = (next: Action) => dispatch({ ...next, displayRevision: state.displayRevision });
   // A retired render cannot be allowed to do something outside the reducer.
-  // Publish the token only on commit, including after Hide/reveal.
+  // Publish both leases only on commit, including after Hide/reveal.
   const commandRender = {};
   const committedCommandRender = useRef<object | null>(null);
+  const openingCommandRender = useRef<object | null>(null);
   useLayoutEffect(() => {
     committedCommandRender.current = commandRender;
-    return () => { committedCommandRender.current = null; };
-  }, [commandRender]);
+    openingCommandRender.current = state.stage === "mode" && !state.amountsHidden ? commandRender : null;
+    return () => {
+      committedCommandRender.current = null;
+      openingCommandRender.current = null;
+    };
+  }, [commandRender, state.stage, state.amountsHidden]);
+  function send(next: Action) {
+    const stamped = { ...next, displayRevision: state.displayRevision };
+    if (next.type === "mode" || next.type === "editOpeningLine" ||
+        next.type === "skipOpeningLine" || next.type === "confirmOpeningMode") {
+      if (openingCommandRender.current !== commandRender || committedCommandRender.current !== commandRender) return;
+      const accepted = advanceJourney(state, stamped);
+      if (accepted === state) return;
+      // The first accepted opening change owns this batch's exact draft.
+      // A stale second command cannot consume the independent lifecycle lease.
+      openingCommandRender.current = null;
+      if (accepted.stage === "offer") committedCommandRender.current = null;
+    }
+    dispatch(stamped);
+  }
   function clearFromCurrentRender() {
     if (committedCommandRender.current !== commandRender) return false;
     committedCommandRender.current = null;
@@ -206,6 +224,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </div>;
   }
   const observation = currentSkillObservation(state), observationCopy = skillObservationCopy[locale];
+  const entry = openingLineCopy[locale];
   const stageTitle = {
     adult: c.title, mode: c.modeTitle, offer: c.offer, observation: observationCopy.title, review: c.review, practice: c.handover, receipt: c.receipt,
   }[state.stage];
@@ -246,9 +265,23 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         {action("adult", c.adult, { type: "adult" }, undefined, true)}
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
-    {state.stage === "mode" && <div className="flex flex-wrap gap-2">
-      {modes.map(mode => action("mode-" + mode, c.modes[mode], { type: "mode", mode }))}
-    </div>}
+    {state.stage === "mode" && <section className="space-y-3">
+      <div className="space-y-1">
+        <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
+        <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
+        <textarea id={name("opening-line")} data-testid={name("opening-line")} className={input + " min-h-[76px]"} rows={2}
+          maxLength={caseTextLimits.offer} autoComplete="off" spellCheck={false}
+          aria-describedby={name("opening-line-help")} aria-invalid={state.openingLine.issue || undefined}
+          value={state.openingLine.text} onChange={event => send(current({ type: "editOpeningLine", value: event.currentTarget.value }))} />
+        {state.openingLine.issue && <p role="alert" data-testid={name("opening-line-issue")}>{entry.issue}</p>}
+      </div>
+      {group(entry.choose, entryModes.map(mode => action("mode-" + mode, c.modes[mode], current({ type: "mode", mode }),
+        state.openingLine.text ? state.openingLine.selected === mode : undefined)))}
+      {(state.openingLine.text || state.openingLine.issue) && <div className="flex flex-wrap gap-2">
+        {state.openingLine.selected && action("opening-line-continue", entry.next, current({ type: "confirmOpeningMode" }), undefined, true)}
+        {action("opening-line-skip", entry.skip, current({ type: "skipOpeningLine" }))}
+      </div>}
+    </section>}
     {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); send(current({ type: "checkOffer" })); }}>
       {state.mode === "discover" && <>
         {field("skill", c.skill)}
