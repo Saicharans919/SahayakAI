@@ -2,7 +2,8 @@ import type { BuyerBasis } from "./buyer-basis.ts";
 
 export const skillObservationVersion = "local-skill-observation-v1" as const;
 export type SkillObservationStamp = Readonly<{ caseRevision: number; displayRevision: number; choiceRevision: number }>;
-export type SkillObservationBasis = "unknown" | "hypothesis" | "reportedWorkaround" | "reportedQuestion" | "reportedFeedback";
+type ReviewedSkillBasis = "unknown" | "hypothesis" | "reportedWorkaround" | "reportedQuestion" | "reportedFeedback";
+export type SkillObservationBasis = ReviewedSkillBasis | "noNamedSkill";
 export type SkillObservation = Readonly<{
   version: typeof skillObservationVersion; stamp: SkillObservationStamp;
   basis: SkillObservationBasis; paused: boolean;
@@ -16,7 +17,7 @@ export function sameSkillObservation(a: SkillObservationStamp | undefined, b: Sk
 // Accepts only the founder's already-reviewed basis tag. It does not receive
 // or interpret their words, infer a sector, or construct an offer.
 export function projectSkillObservation(stamp: SkillObservationStamp, basis: BuyerBasis | null): SkillObservation {
-  let selected: SkillObservationBasis = "unknown";
+  let selected: ReviewedSkillBasis = "unknown";
   if (basis?.state === "founderHypothesis") selected = "hypothesis";
   else if (basis?.state === "founderObserved") {
     if (basis.signal === "existingWorkaround") selected = "reportedWorkaround";
@@ -24,4 +25,9 @@ export function projectSkillObservation(stamp: SkillObservationStamp, basis: Buy
     else if (basis.signal === "directFeedback") selected = "reportedFeedback";
   }
   return { version: skillObservationVersion, stamp: { ...stamp }, basis: selected, paused: false };
+}
+
+// An explicit path with no named skill does not use or infer a buyer basis.
+export function projectNoNamedSkillObservation(stamp: SkillObservationStamp): SkillObservation {
+  return { version: skillObservationVersion, stamp: { ...stamp }, basis: "noNamedSkill", paused: false };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceJourney, canReviewSkillObservation, currentSkillObservation, emptyJourney, skillObservationStamp } from "./model.ts";
+import { advanceJourney, canReviewNoNamedSkillObservation, canReviewSkillObservation, currentSkillObservation, emptyJourney, skillObservationStamp } from "./model.ts";
 
 const command = (state, type, props = {}) => ({
   type, caseRevision: state.revision, displayRevision: state.displayRevision, outcomeRevision: state.outcomeRevision,
@@ -133,4 +133,96 @@ test("returning from observation revokes every old scope and capacity input; the
   assert.equal(fresh.fields.unit, "strap");
   assert.equal(fresh.asOf, "2028-09-14");
   assert.equal(fresh.numbers.availableMinutes.text, "60");
+});
+
+test("a no-named-skill choice yields one paper observation without assuming an idea, buyer, or money", () => {
+  const started = run(run(emptyJourney(), "adult"), "mode", { mode: "discover" });
+  for (const budget of ["unknown", "zero", "noSpend"]) {
+    let state = started;
+    if (budget === "zero") {
+      state = run(state, "cash", { value: "estimate" });
+      state = run(state, "number", { field: "businessCash", value: { text: "0", locale: "en" } });
+    }
+    if (budget === "noSpend") state = run(state, "cash", { value: "noSpend" });
+    state = run(run(state, "openBuyer"), "reviewBuyer");
+    assert.equal(currentSkillObservation(state), null);
+    assert.equal(state.chosenHypothesis, null);
+    assert.equal(canReviewNoNamedSkillObservation(state), true);
+    assert.equal(canReviewSkillObservation(state), false);
+    assert.equal(run(state, "reviewSkillObservation"), state);
+    const active = run(state, "reviewNoNamedSkillObservation");
+    assert.equal(currentSkillObservation(active).basis, "noNamedSkill");
+    assert.equal(active.stage, "observation");
+    assert.equal(active.chosenHypothesis, null);
+    assert.equal(active.fields, state.fields);
+    assert.equal(active.fields.skill, "");
+    assert.equal(active.fields.offer, "");
+    assert.equal(active.cashChoice, state.cashChoice);
+    assert.equal(active.numbers, state.numbers);
+    assert.equal(active.plan, null);
+    assert.equal(active.receipt, null);
+    assert.equal(run(active, "checkOffer"), active);
+    assert.equal(run(active, "authorOwnOffer"), active);
+
+    const previousBack = command(active, "backToDiscovery");
+    const paused = run(active, "pauseSkillObservation");
+    assert.equal(currentSkillObservation(paused).paused, true);
+    assert.equal(advanceJourney(paused, previousBack), paused);
+    const back = run(paused, "backToDiscovery");
+    assert.equal(back.stage, "offer");
+    assert.equal(back.fields.offer, "");
+    assert.equal(back.fields.skill, "");
+    assert.equal(back.cashChoice, state.cashChoice);
+    assert.equal(back.numbers, state.numbers);
+    assert.equal(back.plan, null);
+    assert.equal(back.receipt, null);
+    assert.equal(currentSkillObservation(back), null);
+    assert.equal(canReviewNoNamedSkillObservation(back), true);
+  }
+});
+
+test("an old no-skill Open, Pause or Back cannot act after an authored skill, undo, Hide or Clear", () => {
+  const blank = run(run(emptyJourney(), "adult"), "mode", { mode: "discover" });
+  const oldOpen = command(blank, "reviewNoNamedSkillObservation");
+  const named = text(blank, "skill", roman);
+  assert.equal(canReviewNoNamedSkillObservation(named), false);
+  assert.equal(canReviewSkillObservation(named), true);
+  assert.equal(advanceJourney(named, oldOpen), named);
+  const undo = text(named, "skill", "");
+  assert.equal(advanceJourney(undo, oldOpen), undo);
+  const active = run(undo, "reviewNoNamedSkillObservation");
+  const oldPause = command(active, "pauseSkillObservation"), oldBack = command(active, "backToDiscovery");
+  const masked = run(active, "hideAmounts");
+  assert.equal(currentSkillObservation(masked), null);
+  assert.equal(advanceJourney(masked, oldBack), masked);
+  const visible = run(masked, "reviewAndShowAmounts");
+  assert.equal(visible.stage, "offer");
+  assert.equal(currentSkillObservation(visible), null);
+  assert.equal(advanceJourney(visible, oldPause), visible);
+  const reopened = run(visible, "reviewNoNamedSkillObservation");
+  assert.equal(currentSkillObservation(reopened).basis, "noNamedSkill");
+  assert.equal(advanceJourney(reopened, oldBack), reopened);
+  const cleared = run(reopened, "clear");
+  assert.equal(cleared.stage, "adult");
+  assert.equal(advanceJourney(cleared, oldPause), cleared);
+  assert.equal(currentSkillObservation(cleared), null);
+});
+
+test("the no-skill route is not a fallback for rejected private text, an authored offer, or other entry modes", () => {
+  const blank = run(run(emptyJourney(), "adult"), "mode", { mode: "discover" });
+  const privateAttempt = text(blank, "skill", "Email: fixture-private@example.invalid");
+  assert.equal(privateAttempt.fields.skill, "");
+  assert.equal(privateAttempt.issue, "wording");
+  const wantedOffer = text(blank, "offer", "Fictional strap repair");
+  const authored = run(draft(), "reviewSkillObservation");
+  assert.equal(run(authored, "backToDiscovery"), authored);
+  for (const notEligible of [
+    wantedOffer, privateAttempt, run(blank, "hideAmounts"),
+    run(run(emptyJourney(), "adult"), "mode", { mode: "critique" }),
+    run(run(emptyJourney(), "adult"), "mode", { mode: "operate" }),
+    run(emptyJourney(), "notAdult"),
+  ]) {
+    assert.equal(canReviewNoNamedSkillObservation(notEligible), false);
+    assert.equal(run(notEligible, "reviewNoNamedSkillObservation"), notEligible);
+  }
 });

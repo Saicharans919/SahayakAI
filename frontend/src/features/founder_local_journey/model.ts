@@ -9,7 +9,7 @@ import { reviewSmallerAlternative, sameAlternativeRevision, type AlternativeDraf
 import { retainBuyerBasisDraft, reviewBuyerBasis, type BuyerBasis, type BuyerBasisReview, type BuyerCaseScope } from "./buyer-basis.ts";
 import { makePrivateTrialReview, type PrivateTrialReview, type TrialBuyerBasis } from "./private-trial-rationale.ts";
 import { projectDecisionBasis, type DecisionBasis, type PracticeOutcomeGrade } from "./decision-basis.ts";
-import { projectSkillObservation, sameSkillObservation, skillObservationVersion, type SkillObservation, type SkillObservationStamp } from "./skill-observation.ts";
+import { projectNoNamedSkillObservation, projectSkillObservation, sameSkillObservation, skillObservationVersion, type SkillObservation, type SkillObservationStamp } from "./skill-observation.ts";
 
 export const receiptVersion = "local-founder-receipt-v6" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
@@ -27,7 +27,8 @@ export type Handover = typeof handoverOutcomes[number];
 export const recoveryCauses = ["timing", "instructions", "unknown"] as const;
 export type RecoveryCause = typeof recoveryCauses[number];
 type RetryCue = Exclude<RecoveryCause, "unknown">;
-export type SkillObservationAction = { type: "reviewSkillObservation" | "pauseSkillObservation" | "authorOwnOffer" };
+export type SkillObservationAction = { type: "reviewSkillObservation" | "reviewNoNamedSkillObservation" |
+  "pauseSkillObservation" | "authorOwnOffer" | "backToDiscovery" };
 type RecoveryStamp = Readonly<{ caseRevision: number; outcomeRevision: number; recoveryRevision: number }>;
 export type RecoveryAction =
   | { type: "openRecovery" | "closeRecovery" | "startRecovery" | "pauseRecovery" }
@@ -580,21 +581,29 @@ export function skillObservationStamp(state: JourneyState): SkillObservationStam
   return { caseRevision: state.revision, displayRevision: state.displayRevision, choiceRevision: state.skillObservationRevision };
 }
 
-function hasSafeSkillWithoutOffer(state: JourneyState): boolean {
-  if (state.audience !== "adultPractice" || state.amountsHidden || state.mode !== "discover" || state.fields.offer ||
-      state.issue === "wording" || state.plan !== null || state.receipt !== null) return false;
+function canObserveWithoutOffer(state: JourneyState): boolean {
+  return state.audience === "adultPractice" && !state.amountsHidden && state.mode === "discover" && !state.fields.offer &&
+    state.issue !== "wording" && state.plan === null && state.receipt === null;
+}
+
+function hasSafeNamedSkill(state: JourneyState): boolean {
   const checked = safeCaseText("skill", state.fields.skill);
   return checked.ok && checked.value !== "" && checked.value === state.fields.skill;
 }
 
 export function canReviewSkillObservation(state: JourneyState): boolean {
-  return state.stage === "offer" && state.skillObservation === null && hasSafeSkillWithoutOffer(state);
+  return state.stage === "offer" && state.skillObservation === null && canObserveWithoutOffer(state) && hasSafeNamedSkill(state);
+}
+
+export function canReviewNoNamedSkillObservation(state: JourneyState): boolean {
+  return state.stage === "offer" && state.skillObservation === null && canObserveWithoutOffer(state) && state.fields.skill === "";
 }
 
 export function currentSkillObservation(state: JourneyState): SkillObservation | null {
   const item = state.skillObservation;
-  return state.stage === "observation" && hasSafeSkillWithoutOffer(state) &&
-    item?.version === skillObservationVersion && sameSkillObservation(item.stamp, skillObservationStamp(state)) ? item : null;
+  return state.stage === "observation" && canObserveWithoutOffer(state) && item?.version === skillObservationVersion &&
+    (item.basis === "noNamedSkill" ? state.fields.skill === "" : hasSafeNamedSkill(state)) &&
+    sameSkillObservation(item.stamp, skillObservationStamp(state)) ? item : null;
 }
 
 function advanceSkillObservation(state: State, action: SkillObservationAction & { skillObservationStamp: SkillObservationStamp; displayRevision?: number }): State {
@@ -607,9 +616,17 @@ function advanceSkillObservation(state: State, action: SkillObservationAction & 
     return { ...state, stage: "observation", chosenHypothesis: "none", issue: null, issueField: null,
       skillObservationRevision: choiceRevision, skillObservation: projectSkillObservation({ ...stamp, choiceRevision }, basis) };
   }
+  if (action.type === "reviewNoNamedSkillObservation") {
+    if (!canReviewNoNamedSkillObservation(state)) return state;
+    return { ...state, stage: "observation", chosenHypothesis: null, issue: null, issueField: null,
+      skillObservationRevision: choiceRevision, skillObservation: projectNoNamedSkillObservation({ ...stamp, choiceRevision }) };
+  }
   const current = currentSkillObservation(state);
   if (!current) return state;
-  if (action.type === "authorOwnOffer") return invalidate(state, { stage: "offer", chosenHypothesis: null });
+  if (action.type === "authorOwnOffer" || action.type === "backToDiscovery") {
+    return (action.type === "backToDiscovery") === (current.basis === "noNamedSkill")
+      ? invalidate(state, { stage: "offer", chosenHypothesis: null }) : state;
+  }
   return current.paused ? state : { ...state, skillObservationRevision: choiceRevision,
     skillObservation: { ...current, stamp: { ...stamp, choiceRevision }, paused: true } };
 }
@@ -735,7 +752,8 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision, state.displayRevision)) return state;
 
   switch (action.type) {
-    case "reviewSkillObservation": case "pauseSkillObservation": case "authorOwnOffer":
+    case "reviewSkillObservation": case "reviewNoNamedSkillObservation": case "pauseSkillObservation": case "authorOwnOffer":
+    case "backToDiscovery":
       return advanceSkillObservation(state, action);
     case "openBuyer": case "closeBuyer": case "reviewBuyer": case "selectBuyer":
       return advanceBuyer(state, action);

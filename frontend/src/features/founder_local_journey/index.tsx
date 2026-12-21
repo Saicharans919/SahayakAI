@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
-import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, deliveryCheckScope, emptyJourney, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
+import { advanceJourney, alternativeContext, alternativeStamp, blocksCurrentBatch, canDeclineReview, canPractise, canReviewNoNamedSkillObservation, canReviewSkillObservation, canSwitchToNoSpend, cashTimingStamp, currentSkillObservation, deliveryCheckScope, emptyJourney, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
   currentDecisionBasis, currentPrivateTrialReview, handoverOutcomes, receiptAllowsChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
   type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction } from "./model";
@@ -286,6 +286,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </section>}
     {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); send(current({ type: "checkOffer" })); }}>
       {state.mode === "discover" && <>
+        {canReviewNoNamedSkillObservation(state) && action("no-skill-observation-open", observationCopy.noSkillOpen,
+          skillAction({ type: "reviewNoNamedSkillObservation" }))}
         {field("skill", c.skill)}
         {showOptions.length > 0 && <div className="space-y-2" data-testid={name("hypotheses")}>
           <p className="whitespace-pre-wrap">{c.youSaid}: <span>{state.fields.skill}</span></p>
@@ -347,8 +349,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </form>}
     {observation && <section className="space-y-3 rounded-xl border border-borderSubtle p-4"
       aria-label={observationCopy.title} data-testid={name("skill-observation")} data-status={observation.paused ? "paused" : "reviewed"}>
-      <p><strong>{observationCopy.skill}:</strong>{" "}<span className="whitespace-pre-wrap break-words"
-        data-testid={name("skill-observation-words")}>{state.fields.skill}</span></p>
+      {observation.basis !== "noNamedSkill" && <p><strong>{observationCopy.skill}:</strong>{" "}
+        <span className="whitespace-pre-wrap break-words" data-testid={name("skill-observation-words")}>{state.fields.skill}</span></p>}
       {observation.paused ? <p role="status">{observationCopy.paused}</p> : <>
         <p className="text-sm">{observationCopy.boundary}</p>
         <p data-testid={name("skill-observation-basis")}>{observationCopy.basis[observation.basis]}</p>
@@ -356,7 +358,9 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </>}
       <div className="flex flex-wrap gap-2">
         {!observation.paused && action("skill-observation-pause", observationCopy.pause, skillAction({ type: "pauseSkillObservation" }))}
-        {action("skill-observation-author", observationCopy.author, skillAction({ type: "authorOwnOffer" }))}
+        {observation.basis === "noNamedSkill"
+          ? action("no-skill-observation-back", observationCopy.back, skillAction({ type: "backToDiscovery" }))
+          : action("skill-observation-author", observationCopy.author, skillAction({ type: "authorOwnOffer" }))}
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
