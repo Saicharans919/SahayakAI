@@ -1,39 +1,25 @@
-# Track 3 Handoff — Policy Corpus Provenance, Domain Packs, Field QA, Model Arena & Offline Audio
+# Track 3 Handoff — Blueprint-v3 Evidence Provenance, 5 Catchments, Kurnool/Roman Oracles & Honest Evals
 
-- **Branch:** `track3/policy-corpus-evals-qa`
-- **Owner:** Contributor #2
-- **Paid API Keys Required:** **None** for corpus/packs/contacts/mock Arena/audio (optional keys only if running live Model Arena comparisons)
-- **Prerequisite Baseline:** `main` is already 100% green (`2,640/2,640` pytest, `11` rules & `11` 768-dim `policy_chunks` seeded cleanly in `mock` mode).
+- **Branch:** `track3/policy-corpus-evals-qa` (currently clean at `5090e2e`, 0 commits — nothing to revert)
+- **Owner:** Contributor 3
+- **Paid API Keys Required:** **None**
+- **Authoritative Bible:** `docs/blueprint-v3/SahayakAI_Blueprint_Revision_Decision_and_Operations.md` & `docs/blueprint-v3/SahayakAI_Architecture_Decision_Register.md`
+
+> **Important Reset Notice:** Discard the earlier V2 Track 3 handoff. Do **NOT** generate static sine-wave `.wav` files under `frontend/public/audio/` and do **NOT** treat mock Model Arena dry runs as cloud benchmarks. Focus strictly on the Blueprint-v3 evidence, domain-pack, oracle, and honesty deliverables below.
 
 ---
 
 ## 1. 5-Minute Zero-Key Setup
 
-### Windows PowerShell
 ```powershell
 git clone https://github.com/Saicharans919/SahayakAI.git
 Set-Location SahayakAI
 git checkout track3/policy-corpus-evals-qa
 Copy-Item .env.example .env
-docker compose up -d postgres
 Set-Location backend
 uv sync --all-extras
 .\.venv\Scripts\python.exe -m pytest -q tests/unit/test_policy_seed_and_evaluator.py tests/adversarial/test_domain_and_flags.py
 ```
-
-### macOS / Linux
-```bash
-git clone https://github.com/Saicharans919/SahayakAI.git
-cd SahayakAI
-git checkout track3/policy-corpus-evals-qa
-cp .env.example .env
-docker compose up -d postgres
-cd backend
-uv sync --all-extras
-.venv/bin/python -m pytest -q tests/unit/test_policy_seed_and_evaluator.py tests/adversarial/test_domain_and_flags.py
-```
-
-> **Note:** Repo-root `.env.example` already defaults all 5 model slots to `mock` and omits paid API keys, so `seed_policy.py` and `run_model_arena.py` work completely free out of the box.
 
 ---
 
@@ -43,79 +29,73 @@ uv sync --all-extras
 - `policy_corpus/**`
 - `domain_packs/**`
 - `evals/**`
-- `frontend/public/audio/**`
+- `contracts/blueprint-v3/**`
+- `tools/**`
+- `docs/blueprint-v3/regional-evidence-register.v1.json`
 - `ARCHITECTURE.md`
 - `README.md`
 
 ### Do-Not-Touch Paths (Owned by Other Tracks)
-- `backend/app/**`, `backend/alembic/**`, `backend/openapi.json` *(Track 1)*
+- `backend/app/**`, `backend/alembic/**`, `backend/openapi.json`, `features.yaml` *(Track 1)*
 - `frontend/src/**`, `frontend/e2e/**` *(Track 2)*
 - `.env` *(gitignored, never commit)*
 
-### Important Data Contracts
-- **Keep rule IDs and structured `conditions` intact** in `policy_corpus/rules_seed.json` (`FSSAI_REG_2026`, `GST_TRIAGE_CGST`, `PMEGP_KVIC_STATUS`, `PMMY_MUDRA`, `PM_SVANIDHI_2026`, `PM_VISHWAKARMA_2023`, etc.) — `backend/app/services/policy/evaluator.py` gates live FSSAI/GST triage on those exact fields.
-- **Do NOT commit copyrighted books or personal phone numbers of private citizens.** Only archive official public government circulars/PDFs and publicly listed official helpline/DIC/CSC/mentor desk contacts.
-- **Never fabricate verification results.** If a field contact or PDF cannot be verified in this pass, leave it explicitly tagged as pending rather than inventing numbers or hashes.
+### Hard Integrity Rules
+- **Never fabricate verification results:** Never invent SHA-256 hashes, phone numbers, fees, intake windows, or live latency/WER scores. If a rule circular or district contact cannot be independently verified in this pass, leave it explicitly tagged `PENDING_VERIFICATION` / `PENDING_FIELD_CHECK` — Track 1's fail-closed evaluator will withhold it truthfully.
+- **Keep rule IDs and structured `conditions` intact** in `policy_corpus/rules_seed.json` (`FSSAI_REG_2026`, `GST_TRIAGE_CGST`, `PMEGP_KVIC_STATUS`, `PMMY_MUDRA`, `PM_SVANIDHI_2020`, `PM_VISHWAKARMA_2023`, etc.).
+- **No private personal data:** Only archive official public government circulars/URLs and publicly listed official helpline/DIC/CSC/mentor desk records.
 
 ---
 
-## 3. Ordered Task Checklist (Exact `file:line` Targets)
+## 3. Ordered Blueprint-v3 Task Checklist
 
-### Task 3A — Official Policy PDF Archive & Real SHA-256 Provenance (`P1 #13`)
-- [ ] Create `policy_corpus/archived_pdfs/` and archive official public circulars/PDFs (or official snapshot URLs + fetch date + archive note if PDF redistribution is impractical) for all **11 rules** in `policy_corpus/rules_seed.json`.
-- [ ] Compute real SHA-256 digests (`Get-FileHash -Algorithm SHA256 <file>` / `sha256sum <file>`) and replace `source_sha256: "PENDING_QA2_PDF_HASH"`, `reviewer: "QA2_PENDING_PDF_ARCHIVE"`, and `reviewed_at: null` for every rule you actually verify.
-- [ ] Update `policy_corpus/README.md` with the source verification table and re-check `policy_corpus/knowledge/guidance_v1.json` for date/threshold accuracy (confirm PMEGP paused alert remains accurate as of effective date).
+### Task 3A — Official Policy Provenance & Domain Pack Parity (`EVID-07`, `EVID-10`, `MONEY-06`, `A21`)
+- [ ] Create `policy_corpus/archived_pdfs/` and archive official public circulars (or official snapshot URL + fetch date + archive note where redistribution is impractical) for the **11 rules** in `policy_corpus/rules_seed.json`.
+- [ ] For every rule you independently verify, compute the real SHA-256 (`Get-FileHash -Algorithm SHA256 <file>` / `sha256sum <file>`) and populate `source_sha256`, `reviewed_at` (ISO-8601), `reviewer`, plus steward/backup/review_by metadata in `policy_corpus/rules_seed.json` and `policy_corpus/README.md`. Leave unverified rules explicitly pending.
+- [ ] Enrich all **7 files** in `domain_packs/` (`care_repair`, `crafts`, `custom`, `food`, `retail_vending`, `tailoring`, `tuition`):
+  - Add plain-language native Hindi `compliance_note_hi` to all **21/21** starter options.
+  - Fix stale PM SVANidhi tiers in `domain_packs/retail_vending.json:88-89` (`₹10k/₹20k/₹50k` → `₹15,000 / ₹25,000 / ₹50,000` + `₹30,000` UPI RuPay card).
+  - Add Hindi food/tiffin terms (`"टिफिन"`, `"भोजन"`, `"खाना"`) to `forbidden_terms` in all 6 non-food packs (Track 1 enforces `forbidden_terms` at runtime).
 
-### Task 3B — Domain Packs Enrichment (`P1 #12` Data Side)
-- [ ] Add `compliance_note_hi` (native Hindi, plain language, zero jargon) to all **7 files** in `domain_packs/`:
-  - `care_repair.json`
-  - `crafts.json`
-  - `custom.json`
-  - `food.json`
-  - `retail_vending.json`
-  - `tailoring.json`
-  - `tuition.json`
-- [ ] **`domain_packs/retail_vending.json:88-89`:** Update stale PM SVANidhi tiers (`₹10k / ₹20k / ₹50k`) to match the current `rules_seed.json` figures.
-- [ ] Verify every non-food pack (`tailoring`, `retail_vending`, `care_repair`, `tuition`, `crafts`, `custom`) lists zero FSSAI/tiffin assumptions and includes accurate `forbidden_terms` (Track 1 enforces `forbidden_terms` at runtime).
+### Task 3B — Five-Catchment Reviewed Evidence Register & Withdrawal Fixture (`EVID-01`, `EVID-04`, `EVID-05`, `EVID-10`)
+- [ ] Expand `policy_corpus/district_contacts_template.json` and `docs/blueprint-v3/regional-evidence-register.v1.json` across the **5 blueprint catchments**, keeping administrative/municipal/source/sell/delivery roles strictly separate:
+  1. **Hyderabad** (Hyderabad revenue district vs. GHMC metro)
+  2. **Warangal** (Warangal vs. Hanumakonda revenue jurisdiction)
+  3. **Vijayawada** (VMC ward vs. NTR revenue district)
+  4. **Markapuram** (current Markapuram district — zero inheritance of historical Prakasam rows)
+  5. **Kurnool** (Kurnool city ward vs. urban/rural mandal)
+- [ ] Every record must declare `checked_on`, `review_by`, `steward`, `backup`, `reviewer`, `jurisdiction_role`, and `reuse_rights` (tag unverified phone/counter fields `PENDING_FIELD_CHECK`).
+- [ ] Create `contracts/blueprint-v3/fixtures/withdrawal_and_supersession.v1.json`: synthetic test fixture for expiry, source withdrawal, and competing same-authority conflict drills consumed by Track 1 & Track 2 tests.
 
-### Task 3C — Verified Field QA District Contacts (`P1 #13`)
-- [ ] Expand `policy_corpus/district_contacts_template.json` beyond Hyderabad (currently 5 Hyderabad-only entries all marked `"PENDING_LOCAL_FIELD_CHECK"`).
-- [ ] Add verified official DIC / CSC / WE-Hub / Bank BC / RSETI contacts for Telugu- and Hindi-speaking districts (e.g., Warangal, Vijayawada/Guntur, Karimnagar, Visakhapatnam, plus 2+ Hindi-belt districts).
-- [ ] Update `evals/qa2_readiness_report.md` checklist to reflect real verified vs pending items honestly.
+### Task 3C — Kurnool Four Proof Cards & Roman Mixed-Script Golden Oracles (`A02` §§3 & 5, `EVID-02`, `LANG-01`)
+- [ ] Create `contracts/blueprint-v3/fixtures/kurnool_four_proof_cards.v1.json` with exact expected integer-paise & state outputs for:
+  1. **Tailor:** owned tools vs. borrowed-tool loss mid-research (preserves independent skills, revokes resource assumption, offers smaller observation/pause).
+  2. **Tile shop:** 22 m² at 2 m²/box = 11 boxes → 12-box MOQ × ₹200 + ₹120 delivery = ₹2,520 → ₹520 gap against ₹2,000 business-only cash; removing freight or expiring quote invalidates only the affected line and gap.
+  3. **Kirana:** ₹2,000 opening − ₹1,800 − ₹700 = first ₹500 gap before later-due ₹900; plus full 5-step journal conservation oracle (`₹650 cash + ₹200 digital + ₹100 unpaid = ₹950 net sales`, ₹60 overcollection rejected).
+  4. **Dairy:** ₹600 opening − ₹300/day = day-3 ₹300 gap before conditional day-4 receipt; sourcing vs. processing vs. reselling applicability check.
+- [ ] Create `contracts/blueprint-v3/fixtures/roman_mixed_scope_oracles.v1.json` with 30+ Roman/mixed-script Telugu & Hindi utterances (unfamiliar services, cross-district work vs. sell places, negation `"not a loan; ask about my existing buyer"`, corrections `"paalu 150 kaadu 120 rayi"`, `"mat likho 500 kharch"`) with expected per-field scope/abstention ground truth.
 
-### Task 3D — Model Arena & Trilingual Benchmark (`P1 #13`)
-- [ ] Populate `evals/telugu_benchmark_template.json` with realistic benchmark cases (keep any unrecorded audio clearly marked `"pending_audio_capture"` — never fake latency or WER numbers).
-- [ ] Upgrade `evals/run_model_arena.py`:
-  - Clearly label every row's `execution_mode` (`mock_dry_run` vs `live_api`) in CLI output and generated markdown.
-  - Add optional evaluation hooks for ASR/TTS latency & word-error-rate alongside existing LLM text cases (`tier1_codemixed_safety_dataset.json`, `trilingual_arena_dataset.json`).
-  - Regenerate `evals/arena_report.md` honestly (removing misleading `0.05ms` dry-run labels that looked like live Sarvam/Gemini results).
-
-### Task 3E — Offline Static Audio Cues (`P1 #10`)
-- [ ] Check expected static cue paths referenced by `frontend/src/voice/audioController.ts` (read-only) and `ARCHITECTURE.md:30` / `README.md:70`.
-- [ ] Either generate/bundle clean, short `.wav` UI cues under `frontend/public/audio/{en,hi,te}/` (welcome, language preview, listen prompt, saved confirmation) **or** update `ARCHITECTURE.md` and `README.md` to accurately describe server-cached TTS + browser fallback if static `.wav` bundling is deferred.
+### Task 3D — Honest Eval Reports & Blueprint-v3 Root Docs (`RELEASE-02`, `LANG-03`)
+- [ ] Delete fabricated `0.05ms` cloud claims from `evals/arena_report.md` and regenerate honestly labeled `mock_dry_run` output via `evals/run_model_arena.py --table`.
+- [ ] Populate `evals/telugu_benchmark_template.json` to 40–60 speaker-reviewable synthetic scripts (including `V01`–`V12` from `docs/blueprint-v3/VOICE_GATE.md`), explicitly tagged `"status": "pending_audio_capture"` with `null` WER/latency.
+- [ ] Update `evals/qa2_readiness_report.md`, `ARCHITECTURE.md`, and `README.md` to reflect the **Blueprint-v3 Bible** honestly (typed no-write bridge first, truthful `docs/blueprint-v3/coverage/report.py` tiers, removing false claims about bundled `/audio/*.wav`, 6-language parity, or live Arena readiness).
 
 ---
 
 ## 4. Required PR Verification Gate
 
 ```powershell
-# From backend/
+Set-Location backend
 .\.venv\Scripts\pytest.exe -q tests/unit/test_policy_seed_and_evaluator.py tests/adversarial/test_domain_and_flags.py
-$env:EMBEDDING_MODEL="mock"; .\.venv\Scripts\python.exe scripts/seed_policy.py --reset
+.\.venv\Scripts\python.exe -B ../docs/blueprint-v3/coverage/report.py
 .\.venv\Scripts\python.exe ../evals/run_model_arena.py --table
 ```
 
-Also verify git hygiene before committing:
+Git hygiene:
 ```powershell
 git status --short
-# NEVER run `git add -A` or `git add .`
-git add policy_corpus/ domain_packs/ evals/ frontend/public/audio/ ARCHITECTURE.md README.md
-git commit -m "chore(data): policy provenance, domain pack Hindi notes, district QA, and honest arena report"
+# NEVER run git add -A or git add .
+git add policy_corpus/ domain_packs/ evals/ contracts/blueprint-v3/ docs/blueprint-v3/regional-evidence-register.v1.json ARCHITECTURE.md README.md
+git commit -m "chore(data): Blueprint-v3 policy provenance, 5-catchment register, Kurnool/Roman oracles, and honest docs"
 git push -u origin track3/policy-corpus-evals-qa
 ```
-
----
-
-## 5. Copy-Paste Starter Prompt (If Using an AI Coding Agent)
-
-> Read `AGENTS.md` and `docs/handoffs/HANDOFF_TRACK3_POLICY_QA_EVALS.md`, confirm you are on branch `track3/policy-corpus-evals-qa`, and complete **Tasks 3A, 3B, 3C, 3D, and 3E** strictly within `policy_corpus/**`, `domain_packs/**`, `evals/**`, `frontend/public/audio/**`, `ARCHITECTURE.md`, and `README.md`. Never fabricate PDF hashes, phone numbers, or live latency numbers, and never edit `.env`, `backend/app/**`, or `frontend/src/**`. Run `test_policy_seed_and_evaluator.py`, `test_domain_and_flags.py`, `seed_policy.py --reset` (with `EMBEDDING_MODEL=mock`), and `run_model_arena.py --table` to verify cleanly before reporting back.

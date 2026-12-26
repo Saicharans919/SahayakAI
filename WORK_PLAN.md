@@ -1,5 +1,8 @@
 # SahayakAI — Multi-Session Execution Plan (`WORK_PLAN.md`)
 
+> **STATUS: SUPERSEDED (Historical V2 Execution Log).**  
+> Active development is governed strictly by the **Blueprint-v3 Bible** (`docs/blueprint-v3/SahayakAI_Blueprint_Revision_Decision_and_Operations.md` + `docs/blueprint-v3/SahayakAI_Architecture_Decision_Register.md`) and coordinated via [`docs/handoffs/README.md`](docs/handoffs/README.md). Do not execute new work against the V2 sessions below where they conflict with Blueprint v3.
+
 Self-contained handoff plan split into **4 clean, independent build sessions** (Antigravity full-stack) + **1 independent review session** (Codex) so every session runs with a fresh, uncluttered context window.
 
 ---
