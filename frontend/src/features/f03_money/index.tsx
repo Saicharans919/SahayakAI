@@ -1,11 +1,7 @@
 import {
-  AlertTriangle,
   BookOpenCheck,
   Calculator,
-  Gauge,
   HelpCircle,
-  Save,
-  TrendingDown,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -19,6 +15,8 @@ import {
   type WhatIfQuantityPairResponse,
 } from "../../api/client";
 import {ProfitExample,checkedRows,partialCopy} from "./ProfitExample";
+import {ScenarioFactors,factorConfirmation,factorQuantityWarning} from "./ScenarioFactors";
+import {factorValues,hasFactors,type FactorDraft} from "./scenario-factors";
 import { FirstLotCeilingCheck } from "./first-lot-ceiling-check";
 import { useSession } from "../../app/SessionProvider";
 import { ListenPill } from "../../components/ListenPill";
@@ -26,7 +24,7 @@ import { toBcp47Language, type Language, type TranslationBundle } from "../../i1
 import { formatInr } from "../../i18n/humanize";
 import { exactNumber, formatPaise, numberLimits } from "../../i18n/localNumbers";
 import { interpolate, pickLocalized } from "../../i18n/localize";
-import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
+import { useRegisterVoiceFields } from "../../voice/VoiceFieldContext";
 
 interface F03MoneyProps {
   t: TranslationBundle;
@@ -42,7 +40,6 @@ interface F03MoneyProps {
   onReviewPlan?: () => void;
 }
 
-type EditableMoneyField = "price_per_unit" | "cost_per_unit" | "units_today";
 
 const previewCopy = {
   unsaved: { en: "Preview only. This scenario has not been saved.", te: "ఇది అంచనా మాత్రమే. ఈ లెక్క ఇంకా సేవ్ కాలేదు.", hi: "यह सिर्फ़ अनुमान है। इसे अभी सहेजा नहीं गया है।" },
@@ -111,9 +108,9 @@ function recordedUnit(profile: ReviewedBusinessProfileBasis, pack: DomainPackCon
 
 const inputFields = ["price", "cost", "units", "hours", "time", "waste", "overhead"] as const;
 type UnitInputField = typeof inputFields[number];
-type UnitDraft = Record<UnitInputField, string> & { confirmed: boolean };
+type UnitDraft = Record<UnitInputField, string> & { confirmed: boolean;factors:FactorDraft };
 const newUnitDraft = (): UnitDraft => ({
-  price: "", cost: "", units: "", hours: "", time: "", waste: "", overhead: "", confirmed: false,
+  price: "", cost: "", units: "", hours: "", time: "", waste: "", overhead: "", confirmed: false, factors:{},
 });
 function authoredBody(draft: UnitDraft, unit: RecordedUnit, language: Language): WhatIfRequest | null {
   const parsed = inputFields.map(field => exactNumber({ text: draft[field], locale: language }, field === "units" ? "quantity" : "rupees"));
@@ -122,6 +119,7 @@ function authoredBody(draft: UnitDraft, unit: RecordedUnit, language: Language):
       units.status !== "ok" || hours.status !== "ok" || hours.value > 2400 ||
       time.status !== "ok" || time.value === 0 || time.value > 2400 ||
       waste.status !== "ok" || waste.value > 10000 || overhead.status !== "ok") return null;
+  const observed=factorValues(draft.factors,language,{units:units.value,costPaise:cost.value,pricePaise:price.value,capacity:unit.economic_archetype==="service_time"?Math.floor(hours.value/time.value):units.value});if(!observed)return null;
   const amount = (value: number) => formatPaise(value, "en").slice(1);
   return {
     scenario_name: unit.business_category + " Check", scenario_type: "what_if",
@@ -130,9 +128,7 @@ function authoredBody(draft: UnitDraft, unit: RecordedUnit, language: Language):
     selling_price_per_meal_inr: amount(price.value), ingredient_cost_per_meal_inr: amount(cost.value), daily_meals: units.value,
     founder_hours_per_day: amount(hours.value), hours_per_unit: amount(time.value),
     wastage_percent: amount(waste.value), fixed_daily_overhead_inr: amount(overhead.value),
-    ingredient_cost_shock_percent: "0", cancelled_orders: 0, ingredients_already_purchased: false,
-    customer_advances_inr: "0", credit_sales_unpaid_inr: "0", supplier_credit_payable_inr: "0",
-    owner_draw_inr: "0", proposed_monthly_emi_inr: "0", recoverable_ingredient_value_inr: "0",
+    ...observed,
     language_code: toBcp47Language(language) as WhatIfRequest["language_code"],
   };
 }
@@ -167,9 +163,9 @@ const pairCopy = {
   choose: { en: "Preview this quantity separately", te: "ఈ పరిమాణం విడిగా చూసుకోండి", hi: "इस मात्रा का अलग अनुमान देखें" },
 } as const;
 
-function QuantityPair({ body, base, token, language, choose, close, isCurrent, onContextHold, quantityLimit = 1000000 }: {
+function QuantityPair({ body, base, token, language, choose, close, isCurrent, onContextHold, quantityFits,quantityLimit = 1000000 }: {
   body: WhatIfRequest; base: WhatIfPreviewResponse; token: string; language: Language;
-  choose: (qty: number) => void; close: () => void; isCurrent: () => boolean; onContextHold: () => void; quantityLimit?: number;
+  choose: (qty: number) => void; close: () => void; isCurrent: () => boolean; onContextHold: () => void; quantityLimit?: number; quantityFits:(q:number)=>boolean;
 }) {
   type PairState = { a: boolean; b: string; phase: "draft"|"pending"|"error"|"result"; result: WhatIfQuantityPairResponse | null };
   const [state, setState] = useState<PairState>({ a: false, b: "", phase: "draft", result: null });
@@ -178,7 +174,8 @@ function QuantityPair({ body, base, token, language, choose, close, isCurrent, o
   useLayoutEffect(() => () => { pending.current?.abort(); }, []);
   const text = (k: keyof typeof pairCopy) => pickLocalized(language, pairCopy[k]);
   const b = /^[1-9]\d{0,6}$/.test(state.b) ? Number(state.b) : null;
-  const valid = state.a && b !== null && b <= quantityLimit && body.daily_meals <= quantityLimit &&
+  const compatible=b===null||quantityFits(b);
+  const valid = compatible && state.a && b !== null && b <= quantityLimit && body.daily_meals <= quantityLimit &&
     body.daily_meals !== b && (body.cancelled_orders ?? 0) <= Math.min(body.daily_meals, b);
   const edit = (a: boolean, alt: string) => {
     if (!isCurrent() || live.current !== state) return;
@@ -229,6 +226,7 @@ function QuantityPair({ body, base, token, language, choose, close, isCurrent, o
     <label className="grid gap-1">{text("b")}<input type="text" inputMode="numeric" maxLength={8}
       className="min-h-[48px] rounded-xl border px-3" value={state.b} data-testid="f03-pair-b"
       onChange={e=>edit(state.a,e.currentTarget.value)}/></label>
+    {b!==null&&b<=quantityLimit&&!compatible&&<p role="status" data-testid="f03-pair-factor-hold">{factorQuantityWarning(language)}</p>}
     <button type="button" className="min-h-[48px] px-3 font-bold" data-testid="f03-pair-run"
       disabled={!valid || (state.phase !== "draft" && state.phase !== "error")} onClick={()=>void compare()}>{text(state.phase === "error" ? "retry" : "run")}</button>
     {state.phase === "pending" && <p role="status">{text("wait")}</p>}
@@ -381,31 +379,6 @@ function MoneyView({
   const [unitDraft, setUnitDraft] = useState<UnitDraft>(newUnitDraft);
   const teachBackEnabled = sliceFlags.ENABLE_TEACH_BACK !== false;
 
-  const [priceInr, setPriceInr] = useState(
-    Number(domainPack.default_economics.selling_price_per_unit_inr || 100),
-  );
-  const [unitCostInr, setUnitCostInr] = useState(
-    Number(domainPack.default_economics.direct_cost_per_unit_inr || 70),
-  );
-  const [dailyUnits, setDailyUnits] = useState(domainPack.default_economics.daily_units || 10);
-  const [hours, setHours] = useState(dailyHours);
-  const [shock20, setShock20] = useState(false);
-  const [cancelledUnits, setCancelledUnits] = useState(0);
-  const [postShopCommitted, setPostShopCommitted] = useState(false);
-  const [customerAdvanceInr, setCustomerAdvanceInr] = useState(200);
-  const [ownerDrawInr, setOwnerDrawInr] = useState(150);
-  const [supplierCreditInr, setSupplierCreditInr] = useState(0);
-
-  // Voice-to-field revision tracking so in-flight voice updates never clobber manual edits
-  const fieldRevsRef = useRef<Record<EditableMoneyField, number>>({
-    price_per_unit: 0,
-    cost_per_unit: 0,
-    units_today: 0,
-  });
-  const [voiceFilled, setVoiceFilled] = useState<
-    Partial<Record<EditableMoneyField, { previousValue: number }>>
-  >({});
-
   const [contextMode, setContextMode] = useState<ContextReviewMode>(() => startsExplicit ? "explicit" : "automatic");
   const contextAuthority = useRef<ContextReviewMode>(contextMode);
   const reviewRevision = useRef(0);
@@ -431,15 +404,6 @@ function MoneyView({
   const [teachBackFeedbackLive, setTeachBackFeedbackLive] = useState<string | null>(null);
   const whatIfAbortRef = useRef<AbortController | null>(null);
   const previewPending = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    setPriceInr(Number(domainPack.default_economics.selling_price_per_unit_inr || 100));
-    setUnitCostInr(Number(domainPack.default_economics.direct_cost_per_unit_inr || 70));
-    setDailyUnits(domainPack.default_economics.daily_units || 10);
-    setVoiceFilled({});
-    setReview(null);
-    setWhatIfError(null);
-  }, [domainPack]);
 
   const loadScenarios = useCallback(async () => {
     if (!isVisitCurrent()) return;
@@ -548,79 +512,7 @@ function MoneyView({
   }
 
   // Register directly editable My Money fields in VoiceFieldContext
-  useRegisterVoiceFields("f03_money", {
-    screenId: "f03_money",
-    priority: 10,
-    fields: recorded ? [] : [
-      {
-        name: "price_per_unit",
-        label: interpolate(t.flows.f03.priceLabel, { unit: unitLabel }),
-        type: "number",
-      },
-      {
-        name: "cost_per_unit",
-        label: interpolate(t.flows.f03.costLabel, { unit: unitLabel }),
-        type: "number",
-      },
-      {
-        name: "units_today",
-        label: interpolate(t.flows.f03.unitsLabel, { unit: unitLabel }),
-        type: "number",
-      },
-    ],
-    getFieldRevisions: () => ({ ...fieldRevsRef.current }),
-    applyVoiceUpdates: (updates, baseRevs) => {
-      if (!isVisitCurrent() || recorded || (authToken && (active.current !== scope || contextAuthority.current === "held"))) {
-        return { applied: [], skipped: Object.keys(updates) };
-      }
-      const applied: string[] = [];
-      const skipped: string[] = [];
-      const applyNum = (
-        field: EditableMoneyField,
-        raw: unknown,
-        currentVal: number,
-        setter: (v: number) => void,
-      ) => {
-        if (raw === undefined || raw === null) return;
-        const parsed = Number(String(raw).replace(/[₹,\s]/g, ""));
-        if (!Number.isFinite(parsed) || parsed < 0) return;
-        if (fieldRevsRef.current[field] > (baseRevs[field] ?? 0)) {
-          skipped.push(field);
-          return;
-        }
-        setter(parsed);
-        setVoiceFilled((prev) => ({ ...prev, [field]: { previousValue: currentVal } }));
-        applied.push(field);
-      };
-      applyNum("price_per_unit", updates.price_per_unit, priceInr, setPriceInr);
-      applyNum("cost_per_unit", updates.cost_per_unit, unitCostInr, setUnitCostInr);
-      applyNum("units_today", updates.units_today, dailyUnits, setDailyUnits);
-      return { applied, skipped };
-    },
-  });
-
-  function handleManualChange(field: EditableMoneyField, value: number, setter: (v: number) => void) {
-    if (!isVisitCurrent() || (authToken && (active.current !== scope || contextAuthority.current === "held"))) return;
-    fieldRevsRef.current[field] += 1;
-    setVoiceFilled((prev) => {
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-    setter(value);
-  }
-
-  function handleUndoVoiceField(field: EditableMoneyField, setter: (v: number) => void) {
-    const prevVal = voiceFilled[field]?.previousValue;
-    if (prevVal === undefined) return;
-    fieldRevsRef.current[field] += 1;
-    setter(prevVal);
-    setVoiceFilled((prev) => {
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  }
+  useRegisterVoiceFields("f03_money",{screenId:"f03_money",priority:10,fields:[],getFieldRevisions:()=>({}),applyVoiceUpdates:updates=>({applied:[],skipped:Object.keys(updates)})});
 
   useEffect(() => {
     const auto = allowed && contextAuthority.current === "automatic";
@@ -631,7 +523,6 @@ function MoneyView({
   }, [allowed, runPreview]);
   useEffect(() => { if (allowed) void loadScenarios(); }, [allowed, loadScenarios]);
 
-  const scenarioRestoreHours = dailyHours;
 
   async function handleTeachBack(
     action: "answer" | "skip" | "explain_simpler",
@@ -691,9 +582,6 @@ function MoneyView({
           unit: unitLabel,
         })
       : "";
-  const wcCostNum = Number(liveResult?.working_capital_needed_inr ?? 0);
-  const capitalRatioPct = businessLimitInr > 0 ? Math.min(100, Math.round((wcCostNum / businessLimitInr) * 100)) : 100;
-  const turnoverDisplay = liveResult?.working_capital_turnover ?? null;
   const spokenSummary = hideAmounts
     ? t.home.summaryVoiceMasked
     : recorded ? unitText("estimate")
@@ -716,7 +604,7 @@ function MoneyView({
 
   const estimateIsCurrent = () => {
     const key = liveResult?.review_key;
-    return !!recorded && !!body && body.expected_profile_basis?.profile_id === recorded.profile_basis.profile_id &&
+    return !hasFactors(unitDraft.factors) && !!recorded && !!body && body.expected_profile_basis?.profile_id === recorded.profile_basis.profile_id &&
       body.expected_profile_basis?.version === recorded.profile_basis.version &&
       !!liveResult && liveResult.saved === false && !("scenario_id" in liveResult) &&
       liveResult.unit_label === recorded.unit_label && liveResult.business_category === recorded.business_category &&
@@ -796,28 +684,26 @@ function MoneyView({
         {pickLocalized(language, previewCopy.uncertain)}
         <button type="button" className="min-h-[48px] px-3" onClick={() => void loadScenarios()}>{pickLocalized(language, previewCopy.history)}</button>
       </div>}
-      {recorded && authToken && liveResult?.review_key && pairAnchor !== liveResult &&
+      {!hasFactors(unitDraft.factors) && recorded && authToken && liveResult?.review_key && pairAnchor !== liveResult &&
         <FirstLotCeilingCheck key={language + ":" + liveResult.review_key + ":" + review?.revision} estimate={estimateReference}
           basis={recorded.profile_basis} token={authToken} language={language} onPlan={onReviewPlan}
           isCurrent={() => isVisitCurrent() && active.current === scope && issued.current === liveResult &&
             contextAuthority.current !== "held" && pairHeld.current !== liveResult} />}
       {liveResult?.review_key && authToken && body && (pairAnchor === liveResult
         ? <QuantityPair body={body} base={liveResult} token={authToken} language={language}
-            quantityLimit={recorded ? numberLimits.maxQuantity : undefined}
+            quantityLimit={numberLimits.maxQuantity} quantityFits={q=>!!recorded&&authoredBody({...unitDraft,units:String(q)},recorded,language)!==null}
             isCurrent={() => isVisitCurrent() && active.current === scope && contextAuthority.current !== "held" &&
               issued.current === liveResult && pairHeld.current === liveResult}
             onContextHold={markContextHold}
             close={() => {
               if (!isVisitCurrent() || active.current !== scope || issued.current !== liveResult || pairHeld.current !== liveResult) return;
               issued.current = null; pairHeld.current = null; setPairAnchor(null);
-              if (recorded) setReview(null); else void runPreview(true);
+              setReview(null);
             }}
             choose={quantity => {
               if (!isVisitCurrent() || active.current !== scope || issued.current !== liveResult || pairHeld.current !== liveResult) return;
               issued.current = null; pairHeld.current = null; setPairAnchor(null); setReview(null);
-              if (recorded) editUnitDraft({ units: String(quantity), confirmed: false });
-              else if (quantity === dailyUnits) void runPreview(true);
-              else handleManualChange("units_today", quantity, setDailyUnits);
+              editUnitDraft({ units: String(quantity), confirmed: false });
             }} />
         : <button type="button" className="min-h-[48px] rounded-xl border px-3 font-semibold" data-testid="f03-open-pair"
             disabled={saving} onClick={() => {
@@ -905,21 +791,13 @@ function MoneyView({
               >
                 {cashDisplay}
               </div>
-              {!hideAmounts && !recorded && (
-                <p className="mt-1 text-sm tabular-nums text-inkMuted">
-                  {interpolate(t.flows.f03.cashBreakdown, {
-                    advance: customerAdvanceInr,
-                    draw: ownerDrawInr,
-                  })}
-                </p>
-              )}
             </div>
 
             <div className="rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
               <div className="text-sm font-semibold text-inkMuted">
                 {interpolate(t.flows.f03.hourlyWithHours, {
                   label: t.flows.f03.hourlyPayLabel,
-                  hours: recorded ? (body?.founder_hours_per_day ?? "") : hours,
+                  hours: body?.founder_hours_per_day ?? "",
                 })}
               </div>
               <div
@@ -956,10 +834,11 @@ function MoneyView({
               onChange={event => editUnitDraft({ [field]: event.currentTarget.value, confirmed: false })} />
           </label>)}
         </div>
+        <ScenarioFactors language={language} draft={unitDraft.factors} edit={factors=>editUnitDraft({factors,confirmed:false})}/>
         <label className="flex min-h-[48px] items-center gap-2">
           <input type="checkbox" data-testid="f03-unit-assumptions" checked={unitDraft.confirmed}
             onChange={event => editUnitDraft({ confirmed: event.currentTarget.checked })} />
-          {unitText("confirm")}
+          {factorConfirmation(language)}
         </label>
         {!body && <p data-testid="f03-unit-inputs-needed" role="status">{unitText("need")}</p>}
         {liveResult && <button type="button" data-testid="f03-save-scenario-btn"
@@ -967,263 +846,6 @@ function MoneyView({
           className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk disabled:opacity-50"
           onClick={() => void saveReviewed()}>{t.flows.f03.saveBtn}</button>}
       </section>}
-
-      {/* Existing standard and guest controls stay separate from the recorded-unit draft. */}
-      {!recorded && <section className="space-y-3 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-ink">{t.flows.f03.inputsHeading}</h2>
-          {authToken && (contextMode !== "explicit" || liveResult) && (
-            <button
-              type="button"
-              data-testid="f03-save-scenario-btn"
-              disabled={!liveResult?.review_key || pairAnchor === liveResult || saving || used.current.has(liveResult.review_key)}
-              onClick={() => void saveReviewed()}
-              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk disabled:opacity-50"
-            >
-              <Save className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.flows.f03.saveBtn}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <label htmlFor="f03-price-input" className="text-sm font-bold text-ink">
-                {interpolate(t.flows.f03.priceLabel, { unit: unitLabel })}
-              </label>
-              {voiceFilled.price_per_unit && (
-                <VoiceFieldBadge
-                  fieldName="price_per_unit"
-                  label={t.voice.voiceFilledBadge}
-                  undoLabel={t.voice.undoFieldBtn}
-                  onUndo={() => handleUndoVoiceField("price_per_unit", setPriceInr)}
-                />
-              )}
-            </div>
-            <input
-              id="f03-price-input"
-              type="number"
-              min="0"
-              data-testid="f03-price-input"
-              value={priceInr}
-              onChange={(e) =>
-                handleManualChange("price_per_unit", Math.max(0, Number(e.target.value) || 0), setPriceInr)
-              }
-              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
-                voiceFilled.price_per_unit
-                  ? "border-2 border-primary bg-primarySoft"
-                  : "border-borderStrong bg-surfaceSubtle"
-              }`}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <label htmlFor="f03-cost-input" className="text-sm font-bold text-ink">
-                {interpolate(t.flows.f03.costLabel, { unit: unitLabel })}
-              </label>
-              {voiceFilled.cost_per_unit && (
-                <VoiceFieldBadge
-                  fieldName="cost_per_unit"
-                  label={t.voice.voiceFilledBadge}
-                  undoLabel={t.voice.undoFieldBtn}
-                  onUndo={() => handleUndoVoiceField("cost_per_unit", setUnitCostInr)}
-                />
-              )}
-            </div>
-            <input
-              id="f03-cost-input"
-              type="number"
-              min="0"
-              data-testid="f03-cost-input"
-              value={unitCostInr}
-              onChange={(e) =>
-                handleManualChange("cost_per_unit", Math.max(0, Number(e.target.value) || 0), setUnitCostInr)
-              }
-              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
-                voiceFilled.cost_per_unit
-                  ? "border-2 border-primary bg-primarySoft"
-                  : "border-borderStrong bg-surfaceSubtle"
-              }`}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <label htmlFor="f03-units-input" className="text-sm font-bold text-ink">
-                {interpolate(t.flows.f03.unitsLabel, { unit: unitLabel })}
-              </label>
-              {voiceFilled.units_today && (
-                <VoiceFieldBadge
-                  fieldName="units_today"
-                  label={t.voice.voiceFilledBadge}
-                  undoLabel={t.voice.undoFieldBtn}
-                  onUndo={() => handleUndoVoiceField("units_today", setDailyUnits)}
-                />
-              )}
-            </div>
-            <input
-              id="f03-units-input"
-              type="number"
-              min="0"
-              data-testid="f03-units-input"
-              value={dailyUnits}
-              onChange={(e) =>
-                handleManualChange("units_today", Math.max(0, Math.round(Number(e.target.value) || 0)), setDailyUnits)
-              }
-              className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base font-bold tabular-nums text-ink ${
-                voiceFilled.units_today
-                  ? "border-2 border-primary bg-primarySoft"
-                  : "border-borderStrong bg-surfaceSubtle"
-              }`}
-            />
-          </div>
-        </div>
-
-        {/* Quick Risk Presets (never blank KPIs on tap!) */}
-        <div className="flex flex-wrap gap-2 pt-1">
-          <button
-            type="button"
-            data-testid="toggle-cost-shock-20"
-            aria-pressed={shock20}
-            onClick={() => {
-              const next = !shock20;
-              setShock20(next);
-            }}
-            className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold ${
-              shock20
-                ? "border-accent bg-practiceBg text-practiceInk"
-                : "border-borderStrong bg-surfaceSubtle text-ink"
-            }`}
-          >
-            <TrendingDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.flows.f03.shockBtn}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-cancel-4-preshop"
-            onClick={() => {
-              setCancelledUnits(4);
-              setPostShopCommitted(false);
-              setShock20(false);
-            }}
-            className={`min-h-[48px] rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold ${
-              cancelledUnits === 4 && !postShopCommitted
-                ? "border-primary bg-primary text-primaryInk"
-                : "border-borderStrong bg-surfaceSubtle text-ink"
-            }`}
-          >
-            {t.flows.f03.cancelPreShopBtn}
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-cancel-4-postshop"
-            onClick={() => {
-              setCancelledUnits(4);
-              setPostShopCommitted(true);
-              setShock20(false);
-            }}
-            className={`min-h-[48px] rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold ${
-              cancelledUnits === 4 && postShopCommitted
-                ? "border-danger bg-dangerSoft text-dangerInk"
-                : "border-borderStrong bg-surfaceSubtle text-ink"
-            }`}
-          >
-            {t.flows.f03.cancelPostShopBtn}
-          </button>
-
-          <button
-            type="button"
-            data-testid="btn-zero-hours"
-            onClick={() => {
-              const nextHrs = hours === 0 ? scenarioRestoreHours : 0;
-              setHours(nextHrs);
-            }}
-            className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
-          >
-            {hours === 0
-              ? interpolate(t.flows.f03.backToHoursBtn, { hours: scenarioRestoreHours })
-              : t.flows.f03.tryZeroHoursBtn}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setCancelledUnits(0);
-              setPostShopCommitted(false);
-              setShock20(false);
-              setHours(scenarioRestoreHours);
-              setCustomerAdvanceInr(200);
-              setOwnerDrawInr(150);
-              setSupplierCreditInr(0);
-            }}
-            className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
-          >
-            {t.flows.f03.resetBtn}
-          </button>
-        </div>
-
-        {domainPack.economic_archetype === "buy_resell" && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-bold text-inkMuted">{t.flows.f03.supplierCreditLabel}</span>
-            <button
-              type="button"
-              onClick={() => {
-                const nextCredit = supplierCreditInr === 0 ? 500 : 0;
-                setSupplierCreditInr(nextCredit);
-              }}
-              className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2 font-bold tabular-nums text-ink"
-            >
-              {supplierCreditInr > 0
-                ? t.flows.f03.supplierCreditOn
-                : t.flows.f03.supplierCreditAdd}
-            </button>
-            {turnoverDisplay !== null && (
-              <span className="font-bold tabular-nums text-primary">
-                {interpolate(t.flows.f03.turnoverLabel, { value: turnoverDisplay })}
-              </span>
-            )}
-          </div>
-        )}
-      </section>}
-
-      {/* The owner projection does not use the UI’s legacy cap as cash authority. */}
-      {showCalculation && !showServerLoading && !showServerError && !recorded && (
-        <section className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
-            <span className="flex items-center gap-2 text-ink">
-              <Gauge className="h-5 w-5 text-primary" aria-hidden="true" />
-              <span>{t.flows.f03.budgetUsedLabel}</span>
-            </span>
-            <span className="tabular-nums text-primary">
-              {wcCostNum === null ? "—" : formatInr(wcCostNum, { hideAmounts })} / {formatInr(businessLimitInr, { hideAmounts })}
-              {capitalRatioPct !== null && ` (${capitalRatioPct}%)`}
-            </span>
-          </div>
-          {capitalRatioPct !== null && (
-            <div className="h-3.5 w-full overflow-hidden rounded-full bg-surfaceSubtle">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  capitalRatioPct > 90 ? "bg-danger" : "bg-primary"
-                }`}
-                style={{ width: `${capitalRatioPct}%` }}
-              />
-            </div>
-          )}
-          {postShopCommitted && cancelledUnits > 0 && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-xl border border-danger bg-dangerSoft px-3.5 py-2.5 text-sm font-bold text-dangerInk"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.flows.f03.lossAfterBuyAlert}</span>
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Optional Teach-Back */}
       {teachBackEnabled && !recorded && (
