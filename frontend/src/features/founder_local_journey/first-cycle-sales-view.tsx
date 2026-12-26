@@ -1,4 +1,5 @@
 import type { CanvasLocale } from "../founder_canvas/model";
+import { laterFeeCopy } from "./first-cycle-copy";
 import { formatPaise } from "../../i18n/localNumbers";
 import { safeCyclePaidUnits, safeCycleSalePrice, type CycleSalesDraft, type CycleSalesIssue, type CycleSalesReview } from "./first-cycle-sales";
 
@@ -22,7 +23,7 @@ export const cycleSalesCopy: Readonly<Record<CanvasLocale, Copy>> = {
     paidUnitsShort: "At your paid count, sales would not cover these costs. Recheck the price or test what buyers would pay before spending.",
     salesUnknown: "Review the price and number of units paid in this scenario before trying the batch.",
     reviewRequired: "Recheck the current costs, cash and spending limit, and the price and paid count before trying this batch.",
-    conditionalFit: "Cash, limit and time fit this cycle. At the price and paid count you entered, sales could cover these upfront costs.",
+    conditionalFit: "The cost fits your stated cash and spending limit, and this quantity fits the stated work time. The entered sales scenario could cover the upfront cost. Check first handover time separately.",
     issues: {
       cost: "Complete the upfront cost review before comparing paid sales.", scope: "Review the exact output lot first.",
       unitPrice: "Enter the planned price for one output unit. Leave it blank if it’s unknown.",
@@ -43,7 +44,7 @@ export const cycleSalesCopy: Readonly<Record<CanvasLocale, Copy>> = {
     paidUnitsShort: "మీరు రాసిన యూనిట్లకు డబ్బు అందినా ఖర్చు తీరదు. ధర మళ్లీ చూడండి లేదా ఖర్చు చేసే ముందు కస్టమర్లు ఎంత ఇస్తారో తెలుసుకునే ప్రయత్నం చేయండి.",
     salesUnknown: "బ్యాచ్ ప్రయత్నించే ముందు ఈ లెక్కలో ధర, డబ్బు అందే యూనిట్లు చూసుకోండి.",
     reviewRequired: "బ్యాచ్ ప్రయత్నించే ముందు ప్రస్తుత ఖర్చు, పరిమితి, చేతిలో డబ్బు, అమ్మే ధర, డబ్బు అందే యూనిట్లు మళ్లీ చూడండి.",
-    conditionalFit: "ఈ బ్యాచ్‌కి డబ్బు, ఖర్చు పరిమితి, సమయం సరిపోతాయి. మీరు రాసిన ధరకు, రాసిన యూనిట్లకు డబ్బు అందితేనే ఈ ఖర్చు తీరుతుంది.",
+    conditionalFit: "మీరు చెప్పిన డబ్బు, ఖర్చు పరిమితిలో ఈ అంచనా సరిపోతుంది. ఈ పరిమాణం చెప్పిన పని సమయంలో సరిపోతుంది. మీరు ఇచ్చిన అమ్మకాల లెక్క ముందస్తు ఖర్చును తీర్చవచ్చు. మొదటి అందజేత సమయం విడిగా చూడండి.",
     issues: {
       cost: "అమ్మకాల లెక్క చూసే ముందు ముందస్తు ఖర్చుల లెక్క పూర్తి చేయండి.", scope: "ముందు బ్యాచ్‌లో తయారయ్యే మొత్తం చూడండి.",
       unitPrice: "తయారైన ఒక్క యూనిట్ అమ్మే ధర రాయండి. తెలియకపోతే ఖాళీగా ఉంచండి.",
@@ -64,7 +65,7 @@ export const cycleSalesCopy: Readonly<Record<CanvasLocale, Copy>> = {
     paidUnitsShort: "आपने जितनी इकाइयाँ भरी हैं, उनके भुगतान से खर्च नहीं निकलेगा। कीमत जाँचें या खर्च करने से पहले देखें कि खरीदार कितना देंगे।",
     salesUnknown: "बैच आज़माने से पहले इस अनुमान की कीमत और भुगतान वाली इकाइयों की संख्या जाँचें।",
     reviewRequired: "बैच आज़माने से पहले खर्च, सीमा, हाथ के पैसे, बिक्री कीमत और भुगतान वाली इकाइयों की संख्या फिर से जाँचें।",
-    conditionalFit: "यह बैच पैसे, सीमा और समय में आता है। आपने जो कीमत और भुगतान वाली संख्या भरी है, उसी हिसाब में शुरुआती खर्च निकल सकते हैं।",
+    conditionalFit: "खर्च बताई गई रकम और सीमा में है। यह मात्रा बताए गए काम के समय में आती है। आपने बिक्री का जो हिसाब दिया है, उससे शुरुआती खर्च निकल सकता है। पहली बार सामान या सेवा देने का समय अलग से जाँचें।",
     issues: {
       cost: "बिक्री से तुलना करने से पहले शुरुआती खर्चों की जाँच पूरी करें।", scope: "पहले तय करें कि ठीक इस बैच में कितनी इकाइयाँ तैयार होंगी।",
       unitPrice: "एक तैयार इकाई की बिक्री कीमत भरें। पता नहीं है तो खाली छोड़ें।",
@@ -75,16 +76,16 @@ export const cycleSalesCopy: Readonly<Record<CanvasLocale, Copy>> = {
 };
 const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-deva", te: "te-IN-u-nu-telu" };
 
-export function FirstCycleSales({ locale, selected, draft, review, outputCount, outputUnit, onSelect, onEdit }: {
-  locale: CanvasLocale; selected: boolean; draft: CycleSalesDraft; review: CycleSalesReview | null;
+export function FirstCycleSales({ locale, selected, draft, review, includesLaterFee = false, outputCount, outputUnit, onSelect, onEdit }: {
+  locale: CanvasLocale; selected: boolean; draft: CycleSalesDraft; review: CycleSalesReview | null; includesLaterFee?: boolean;
   outputCount: number | null; outputUnit: string | null; onSelect: () => void; onEdit: (field: keyof CycleSalesDraft, value: string) => void;
 }) {
-  const c = cycleSalesCopy[locale];
+  const c = cycleSalesCopy[locale], later = laterFeeCopy[locale];
   const n = (value: number) => new Intl.NumberFormat(numeralLocale[locale]).format(value);
   const paise = (value: number) => formatPaise(value, locale);
   if (!selected) return <button type="button" className={btn} data-testid={id("select")} onClick={onSelect}>{c.open}</button>;
   return <fieldset className="space-y-2 border-t border-borderSubtle pt-3" data-testid={id("check")}>
-    <legend className="font-semibold">{c.title}</legend>
+    <legend className="font-semibold">{includesLaterFee ? later.recovery : c.title}</legend>
     {outputCount !== null && outputUnit && <p className="break-words" data-testid={id("scope")}>{c.scope}: {n(outputCount)} {outputUnit}</p>}
     <p data-testid={id("boundary")}>{c.basis}</p>
     <div>
@@ -105,7 +106,7 @@ export function FirstCycleSales({ locale, selected, draft, review, outputCount, 
       <p id={id("paid-terms")}>{c.paidTerms}</p>
     </div>
     {review?.status === "unknown" && <p role="status" data-testid={id("result")} data-status="unknown"
-      data-issue={review.issue}>{c.issues[review.issue]}</p>}
+      data-issue={review.issue}>{includesLaterFee && review.issue === "cost" ? later.checkCosts : c.issues[review.issue]}</p>}
     {review?.status === "projected" && <div role="status" data-testid={id("result")} data-status={review.grade} data-source={review.provenance}
       data-version={review.version}>
       <p data-testid={id("all-paid")}>{c.allPaid}: {paise(review.allPaidPaise)}</p>
@@ -114,7 +115,8 @@ export function FirstCycleSales({ locale, selected, draft, review, outputCount, 
       {review.grade === "fullCannotCover" && <p data-testid={id("all-gap")}>{c.allGap}: {paise(review.allPaidGapPaise)}</p>}
       {review.grade === "paidUnitsShort" && <p data-testid={id("paid-gap")}>{c.paidGap}: {paise(review.paidScenarioGapPaise)}</p>}
       {review.grade === "coversProjected" && (review.surplusOverUpfrontPaise > 0
-        ? <p data-testid={id("surplus")}>{c.surplus}: {paise(review.surplusOverUpfrontPaise)}</p> : <p>{c.exact}</p>)}
+        ? <p data-testid={id("surplus")}>{includesLaterFee ? later.surplus : c.surplus}: {paise(review.surplusOverUpfrontPaise)}</p>
+        : <p>{includesLaterFee ? later.exactRecovery : c.exact}</p>)}
     </div>}
   </fieldset>;
 }

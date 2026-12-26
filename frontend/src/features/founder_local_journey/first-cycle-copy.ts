@@ -57,6 +57,122 @@ export const firstCycleDecisionCopy: Readonly<Record<CanvasLocale, AuthorityCopy
   },
 };
 
+type LaterFeeText = Readonly<Record<"choice" | "role" | "label" | "confirm" | "notice" |
+  "upfront" | "knownFee" | "committed" | "cashBefore" | "cap" | "feeScope" | "feeAmount" | "disjoint" |
+  "next" | "recovery" | "exactRecovery" | "surplus" | "checkCosts", string>>;
+export const laterFeeCopy: Readonly<Record<CanvasLocale, LaterFeeText>> = {
+  en: {
+    choice: "One known work fee due after the first buyer payment", role: "Which separate work fee?",
+    label: "Name this work fee for the reviewed batch",
+    confirm: "This one amount is for this exact batch, is due only after the first buyer payment, and is not counted in any other row or quote.",
+    notice: "Cash you have before payment does not confirm you can pay the later fee. Check what money would actually be available when it is due. The paid-sales scenario is not money received.",
+    upfront: "Estimated costs before the first buyer payment", knownFee: "Founder-stated later fee",
+    committed: "All known costs committed for this batch", cashBefore: "My confirmed business cash before the first buyer payment (optional, ₹)",
+    cap: "My spending limit for all commitments in this batch (optional, ₹)",
+    feeScope: "Name the separate work fee and confirm its role, timing and exact batch without counting it elsewhere.",
+    feeAmount: "Enter one positive known amount for this later fee. If this fee is not needed, mark the row not needed.",
+    disjoint: "Choose a separate allowed charge for each cost. Do not count this later fee, the named purchase, its tax or supplier delivery twice.",
+    next: "Enter both planned payment dates and check cash already held and reserved for both. Expected buyer payments do not confirm that cash.",
+    recovery: "Could hypothetical paid sales cover all known commitments?",
+    exactRecovery: "This paid-sales scenario just covers all known commitments. It does not verify payment or later cash.",
+    surplus: "Above all known commitments in this scenario, not profit",
+    checkCosts: "Finish reviewing the upfront costs and the later fee before comparing hypothetical paid sales.",
+  },
+  te: {
+    choice: "మొదటి కొనుగోలుదారు చెల్లించిన తర్వాత ఇవ్వాల్సిన ఒక తెలిసిన పని ఖర్చు", role: "ఇది ఏ ప్రత్యేక పని ఖర్చు?",
+    label: "ఈ బ్యాచ్‌కు ఈ పని ఖర్చు పేరు రాయండి",
+    confirm: "ఈ మొత్తం ఈ బ్యాచ్‌కే. మొదటి కొనుగోలుదారు చెల్లించిన తర్వాతే ఇవ్వాలి. దీన్ని మరో వరుసలో లేదా కోట్‌లో లెక్కించలేదు.",
+    notice: "మొదటి చెల్లింపుకు ముందు మీ దగ్గర ఉన్న డబ్బు, తర్వాతి ఖర్చు ఇవ్వగలరని నిర్ధారించదు. ఇవ్వాల్సినప్పుడు నిజంగా ఎంత డబ్బు ఉంటుందో చూడండి. ఊహించిన అమ్మకం డబ్బు అందిన డబ్బు కాదు.",
+    upfront: "మొదటి కొనుగోలుదారు చెల్లించే ముందు అయ్యే అంచనా ఖర్చులు", knownFee: "మీరు తెలిపిన తర్వాతి పని ఖర్చు",
+    committed: "ఈ బ్యాచ్‌కు మొత్తం తెలిసిన ఖర్చులు", cashBefore: "మొదటి కొనుగోలుదారు చెల్లించే ముందు ఉందని మీరు నిర్ధారించిన వ్యాపార డబ్బు (ఐచ్ఛికం, ₹)",
+    cap: "ఈ బ్యాచ్‌లో అన్ని ఖర్చులకు నా పరిమితి (ఐచ్ఛికం, ₹)",
+    feeScope: "వేరుగా ఉన్న పని ఖర్చు పేరు రాయండి. దాని రకం, ఎప్పుడు ఇవ్వాలి, ఏ బ్యాచ్‌కు అనేది నిర్ధారించండి. రెండుసార్లు లెక్కించవద్దు.",
+    feeAmount: "ఈ తర్వాతి ఖర్చుకు తెలిసిన సున్నా కంటే ఎక్కువ మొత్తాన్ని ఇవ్వండి. ఇది అవసరం లేకుంటే ఆ వరుసలో అవసరం లేదని ఎంచుకోండి.",
+    disjoint: "ప్రతి ఖర్చుకు వేరుగా సరైన రకాన్ని ఎంచుకోండి. తర్వాతి పని ఖర్చు, కొనుగోలు, దాని పన్ను లేదా సరఫరా ఖర్చును రెండుసార్లు లెక్కించవద్దు.",
+    next: "చెల్లించాలనుకున్న రెండు తేదీలను రాయండి. రెండింటికీ మీ దగ్గర ఇప్పుడే ఉన్న, పక్కన పెట్టిన డబ్బును చూసుకోండి. కస్టమర్ నుంచి రావచ్చని అనుకునే డబ్బు ఇందులో కాదు.",
+    recovery: "ఊహించిన చెల్లింపులతో మొత్తం తెలిసిన ఖర్చులు వస్తాయా?",
+    exactRecovery: "ఊహించిన చెల్లింపులు మొత్తం తెలిసిన ఖర్చులకు సరిగ్గా సరిపోతాయి. నిజమైన చెల్లింపు లేదా తర్వాతి డబ్బు నిర్ధారణ కాదు.",
+    surplus: "ఈ ఊహలో మొత్తం తెలిసిన ఖర్చుల కంటే ఎక్కువ, ఇది లాభం కాదు",
+    checkCosts: "ఊహించిన అమ్మకం డబ్బుతో పోల్చే ముందు ముందస్తు ఖర్చులు, తర్వాతి పని ఖర్చు రెండూ చూడండి.",
+  },
+  hi: {
+    choice: "पहले खरीदार का भुगतान आने के बाद देना है: एक तय काम का शुल्क", role: "किस काम का अलग शुल्क है?",
+    label: "इस बैच के काम का नाम लिखें",
+    confirm: "यह रकम इसी बैच के लिए है, पहले खरीदार का भुगतान आने के बाद ही देनी है और किसी दूसरी लाइन या कोटेशन में नहीं गिनी है।",
+    notice: "अभी की रकम से यह पक्का नहीं होता कि बाद का शुल्क दे पाएँगे। जब शुल्क देना हो तब कितनी रकम होगी, यह अलग से जाँचें। मानी गई बिक्री का पैसा मिला हुआ पैसा नहीं है।",
+    upfront: "पहला खरीदार भुगतान आने से पहले का अनुमानित खर्च", knownFee: "आपका बताया बाद का शुल्क",
+    committed: "इस बैच के सभी तय खर्च", cashBefore: "पहला खरीदार भुगतान आने से पहले की पक्की कारोबारी रकम (वैकल्पिक, ₹)",
+    cap: "इस बैच के सभी तय खर्चों की मेरी सीमा (वैकल्पिक, ₹)",
+    feeScope: "अलग काम का नाम लिखें और पक्का करें कि शुल्क किस काम का है, कब देना है और किस बैच का है। दोबारा न गिनें।",
+    feeAmount: "इस बाद के शुल्क की तय रकम लिखें, जो शून्य से अधिक हो। शुल्क नहीं लगता तो इस लाइन को ज़रूरी नहीं चुनें।",
+    disjoint: "हर खर्च का अलग प्रकार चुनें। बाद का शुल्क, खरीद, उसका कर या सप्लायर की डिलीवरी दो बार न गिनें।",
+    next: "दोनों भुगतान की तय की गई तारीखें लिखें। दोनों के लिए जो पैसे अभी आपके पास हैं और अलग रखे हैं, उनकी जाँच करें। ग्राहकों से मिलने की उम्मीद को इसमें न जोड़ें।",
+    recovery: "क्या मान लिए गए खरीदार भुगतान से सभी तय खर्च निकल सकते हैं?",
+    exactRecovery: "माने गए भुगतान से सभी तय खर्च पूरे होते हैं। इससे असली भुगतान या बाद की रकम पक्की नहीं होती।",
+    surplus: "इस अनुमान में सभी तय खर्चों से अधिक, मुनाफ़ा नहीं",
+    checkCosts: "माने गए खरीदार भुगतानों से तुलना करने से पहले शुरुआती खर्च और बाद का शुल्क पूरा जाँचें।",
+  },
+};
+
+type LaterFundingCopy = Readonly<Record<"title" | "firstLabel" | "laterLabel" | "reserve" | "notIncluded" | "firstDay" | "laterDay" |
+  "heldCash" | "reserved" | "invalidDates" | "invalidAmounts" | "quoteDate" | "firstGap" | "byLaterGap" | "covered" | "short", string>>;
+export const laterFundingCopy: Readonly<Record<CanvasLocale, LaterFundingCopy>> = {
+  en: {
+    title: "Cash set aside for both dates",
+    firstLabel: "Planned date for the upfront payment",
+    laterLabel: "Planned date for the later fee",
+    reserve: "The same business cash entered above is already in hand, not committed elsewhere, and reserved for these two payments through the later date.",
+    notIncluded: "Do not count money you expect from buyers, loans, or other future funds. Use the one cash amount above, not a second amount.",
+    firstDay: "Enter the planned date for the upfront payment.",
+    laterDay: "Enter the planned date for the later fee.",
+    heldCash: "Enter how much business cash you already hold for these payments. Blank is not zero.",
+    reserved: "Confirm that the same held cash is reserved through the later date; then review again.",
+    invalidDates: "Use valid dates: the upfront date cannot be before the case review date, and the later date must follow it.",
+    invalidAmounts: "This two-date check needs a positive upfront payment and a positive later fee.",
+    quoteDate: "The selected quote does not cover the planned upfront date. Check the quote or revise the date before reviewing again.",
+    firstGap: "Cash short on the first date",
+    byLaterGap: "Total cash still short by the later date",
+    covered: "On these dates, the reserved cash entered above covers these two payments only. This is a rehearsal, not permission to spend or pay.",
+    short: "The same held cash does not cover both dates. Revise this plan or choose a no-spend paper step. Expected receipts do not close the gap.",
+  },
+  te: {
+    title: "రెండు తేదీలకూ పక్కన పెట్టిన డబ్బు",
+    firstLabel: "ముందుగా చెల్లించాలనుకున్న తేదీ",
+    laterLabel: "తర్వాతి రుసుము చెల్లించాలనుకున్న తేదీ",
+    reserve: "పైన రాసిన వ్యాపార డబ్బు ఇప్పుడే నా దగ్గర ఉంది. అది మరో పనికి కేటాయించలేదు. ఈ రెండు చెల్లింపులకే తర్వాతి తేదీ వరకు పక్కన పెట్టాను.",
+    notIncluded: "కస్టమర్ నుంచి రావచ్చని అనుకునే డబ్బు, అప్పు లేదా ఇకపై వచ్చే డబ్బు లెక్కలో పెట్టకండి. పైన రాసిన ఒక్క మొత్తాన్నే వాడండి.",
+    firstDay: "ముందుగా చెల్లించాలనుకున్న తేదీ రాయండి.",
+    laterDay: "తర్వాతి రుసుము చెల్లించాలనుకున్న తేదీ రాయండి.",
+    heldCash: "ఈ చెల్లింపుల కోసం మీ దగ్గర ఇప్పుడే ఉన్న మొత్తం రాయండి. ఖాళీ అంటే సున్నా కాదు.",
+    reserved: "అదే డబ్బు తర్వాతి తేదీ వరకు పక్కన పెట్టారని చెప్పి, మళ్లీ చూసుకోండి.",
+    invalidDates: "సరైన తేదీలు రాయండి. మొదటి తేదీ ఈ పనిని చూసుకున్న తేదీ కంటే ముందు ఉండకూడదు. తర్వాతి తేదీ మొదటి తేదీ దాటాక ఉండాలి.",
+    invalidAmounts: "రెండు తేదీల లెక్కకు ముందు చెల్లింపు, తర్వాతి రుసుము రెండూ సున్నా కంటే ఎక్కువగా ఉండాలి.",
+    quoteDate: "ఎంచుకున్న కోట్ మొదటి చెల్లింపు తేదీకి చెల్లదు. కోట్ లేదా తేదీ చూసుకుని మళ్లీ పరిశీలించండి.",
+    firstGap: "మొదటి తేదీన తక్కువ పడే డబ్బు",
+    byLaterGap: "తర్వాతి తేదీ నాటికి ఇంకా తక్కువ పడే మొత్తం",
+    covered: "ఈ తేదీల్లో పైన పక్కన పెట్టిన డబ్బు ఈ రెండు చెల్లింపులకు మాత్రమే సరిపోతుంది. ఇది సాధన మాత్రమే. ఖర్చు చేయడానికి లేదా చెల్లించడానికి అనుమతి కాదు.",
+    short: "అదే డబ్బు రెండు తేదీలకు సరిపోదు. ప్రణాళిక మార్చండి లేదా ఖర్చు లేని కాగితం సాధన ఎంచుకోండి. రావచ్చని అనుకునే డబ్బు ఈ లోటును తీర్చదు.",
+  },
+  hi: {
+    title: "दोनों तारीखों के लिए अलग रखे पैसे",
+    firstLabel: "पहले भुगतान की सोची हुई तारीख",
+    laterLabel: "बाद का शुल्क देने की सोची हुई तारीख",
+    reserve: "ऊपर लिखे वही कारोबारी पैसे अभी मेरे पास हैं, कहीं और के लिए तय नहीं हैं, और बाद की तारीख तक इन दोनों भुगतानों के लिए अलग रखे हैं।",
+    notIncluded: "ग्राहकों से मिलने की उम्मीद, उधार या बाद में मिलने वाली रकम को न जोड़ें। ऊपर लिखी एक ही रकम इस्तेमाल करें।",
+    firstDay: "पहले भुगतान की सोची हुई तारीख लिखें।",
+    laterDay: "बाद का शुल्क देने की सोची हुई तारीख लिखें।",
+    heldCash: "इन भुगतानों के लिए जो कारोबारी पैसे अभी आपके पास हैं, उनकी रकम लिखें। खाली का मतलब शून्य नहीं है।",
+    reserved: "बताएँ कि वही पैसे बाद की तारीख तक अलग रखे हैं, फिर दोबारा जाँचें।",
+    invalidDates: "सही तारीखें लिखें। पहला दिन इस योजना की जाँच के दिन से पहले नहीं हो सकता। बाद का दिन पहले दिन के बाद होना चाहिए।",
+    invalidAmounts: "दो तारीखों की जाँच के लिए पहले भुगतान और बाद के शुल्क, दोनों की रकम शून्य से बड़ी होनी चाहिए।",
+    quoteDate: "चुना गया लिखित भाव पहले भुगतान की सोची हुई तारीख तक मान्य नहीं है। भाव या तारीख की जाँच करके दोबारा समीक्षा करें।",
+    firstGap: "पहली तारीख को कम पड़ने वाली रकम",
+    byLaterGap: "बाद की तारीख तक कुल कम पड़ने वाली रकम",
+    covered: "इन तारीखों पर ऊपर अलग रखे पैसे सिर्फ इन दो भुगतानों के लिए पूरे पड़ते हैं। यह अभ्यास है, खर्च करने या भुगतान की अनुमति नहीं।",
+    short: "वही रखे हुए पैसे दोनों तारीखों के लिए पूरे नहीं हैं। योजना बदलें या बिना खर्च वाला कागज़ी कदम चुनें। उम्मीद की रकम इस कमी को पूरा नहीं करती।",
+  },
+};
+
 type Copy = Readonly<{
   title: string; close: string; scope: string; separate: string; fields: Readonly<Record<CycleField, string>>;
   choice: Readonly<Record<CycleChoice | "quote", string>>; amount: string; cap: string; cash: string; coverage: string; capOverage: string; cashGap: string;
@@ -71,7 +187,7 @@ type Copy = Readonly<{
 export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
   en: {
     title: "Itemize costs for this first cycle", close: "Close the first-cycle check",
-    scope: "Count only costs due for this reviewed batch before its first customer payment. Leave later costs out of the estimate, and don’t count a cost twice.",
+    scope: "Count costs for this exact batch before its first buyer payment. One separately identified later work fee can be entered only in its marked row. Do not count a cost twice.",
     separate: "This is separate from the earlier batch estimate. The spending limit is your choice; it is not cash available.",
     fields: {
       namedPurchase: "The exact purchase lot above (supplier tax and delivery included in any quote)",
@@ -80,7 +196,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       buyerSide: "Selling fees or delivery to your customer (not supplier delivery)",
       otherUpfront: "Other upfront costs not listed above",
     },
-    choice: { unknown: "Not known yet", notApplicable: "Not needed this cycle", deferred: "Not settled yet", wholeCycle: "Amount for this entire cycle", perOutput: "Amount per finished unit", quote: "Reviewed quote replaces this lot’s amount" },
+    choice: { laterCommitment: laterFeeCopy.en.choice, unknown: "Not known yet", notApplicable: "Not needed this cycle", deferred: "Not settled yet", wholeCycle: "Amount for this entire cycle", perOutput: "Amount per finished unit", quote: "Reviewed quote replaces this lot’s amount" },
     amount: "Amount (₹)", cap: "My spending limit for this cycle (optional, ₹)", cash: "Business cash I confirm is available for this cycle (optional, ₹)",
     coverage: "I’ve covered all costs due before payment. Each cost is counted once.",
     capOverage: "Amount over the spending limit", cashGap: "Extra business cash needed",
@@ -93,6 +209,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
     total: "Estimated total for this cycle only", lineBasis: "One reviewed purchase line", estimate: "Founder estimate",
     limits: { unknown: "Not set or confirmed", within: "Within this amount", above: "Above this amount" },
     issues: {
+      laterScope: laterFeeCopy.en.feeScope, laterAmount: laterFeeCopy.en.feeAmount,
       scope: "Review the batch quantity and the check date first.",
       coverage: "Confirm that all costs due before payment are covered without counting any twice.",
       unknownRow: "Enter the cost, or mark it not needed for this cycle.",
@@ -106,6 +223,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       chargeScope: "Name a separate allowed charge, or remove this row if it is already in the quote. The total is not ready.",
     },
     next: {
+      laterCashNeeded: laterFeeCopy.en.next,
       noSpend: "Keep the existing no-spend plan. This estimate does not change that choice.",
       checkResource: "Check tools or help before considering this batch.",
       reduceForTime: "Reduce the batch or make more time before planning to spend.",
@@ -114,12 +232,12 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       overCash: "This estimated cost is above the business cash you confirmed. Reduce the batch or wait.",
       overBoth: "This estimated cost is above both your limit and your confirmed cash. Reduce the batch or wait.",
       needLimits: "Any missing limit or cash remains unknown. Confirm it separately before treating the plan as fitting both.",
-      fitsThisCycle: "On these inputs, this first cycle fits your limit, cash and time. This is not a purchase decision or a promise about later cycles.",
+      fitsThisCycle: "Your estimated costs fit the limit and cash you entered, and this quantity fits the stated work time. Check first handover time separately. This is not permission to spend.",
     },
   },
   te: {
     title: "మొదటి బ్యాచ్ ఖర్చులు విడిగా చూడండి", close: "మొదటి బ్యాచ్ ఖర్చుల తనిఖీ మూసేయండి",
-    scope: "ఈ బ్యాచ్‌కు కొనుగోలుదారు మొదట డబ్బు ఇచ్చే ముందు చెల్లించాల్సిన ఖర్చులే రాయండి. తరువాతి ఖర్చులు వద్దు. ఒకే ఖర్చును రెండుసార్లు కలపకండి.",
+    scope: "ఈ బ్యాచ్‌కు మొదటి కొనుగోలుదారు చెల్లించే ముందు అయ్యే ఖర్చులను లెక్కించండి. వేరుగా గుర్తించిన ఒక తర్వాతి పని ఖర్చును దాని వరుసలో మాత్రమే రాయండి. ఒక ఖర్చును రెండుసార్లు లెక్కించవద్దు.",
     separate: "ఇది ముందు వేసిన బ్యాచ్ అంచనాకు వేరు. ఖర్చు పరిమితి మీరు పెట్టుకునేది; అది చేతిలో ఉన్న డబ్బు కాదు.",
     fields: {
       namedPurchase: "పైన చెప్పిన ఆ వస్తువుల కొనుగోలు (రాత ధరలో సరఫరాదారు పన్ను, రవాణా కూడా ఉంటాయి)",
@@ -128,7 +246,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       buyerSide: "అమ్మకపు రుసుము లేదా కొనుగోలుదారుకు రవాణా (సరఫరాదారు రవాణా కాదు)",
       otherUpfront: "పైన లేని ఇతర ముందస్తు ఖర్చులు",
     },
-    choice: { unknown: "ఇంకా తెలియదు", notApplicable: "ఈ బ్యాచ్‌కు అవసరం లేదు", deferred: "ఇంకా తేలలేదు", wholeCycle: "ఈ బ్యాచ్ మొత్తానికి", perOutput: "పూర్తయిన ఒక్క యూనిట్‌కు", quote: "ఈ కొనుగోలు అంచనా బదులు తనిఖీ చేసిన ధర" },
+    choice: { laterCommitment: laterFeeCopy.te.choice, unknown: "ఇంకా తెలియదు", notApplicable: "ఈ బ్యాచ్‌కు అవసరం లేదు", deferred: "ఇంకా తేలలేదు", wholeCycle: "ఈ బ్యాచ్ మొత్తానికి", perOutput: "పూర్తయిన ఒక్క యూనిట్‌కు", quote: "ఈ కొనుగోలు అంచనా బదులు తనిఖీ చేసిన ధర" },
     amount: "మొత్తం (₹)", cap: "ఈ బ్యాచ్‌కు నా ఖర్చు పరిమితి (ఐచ్ఛికం, ₹)", cash: "ఈ బ్యాచ్‌కు ఉందని నేను నిర్ధారించిన వ్యాపార డబ్బు (ఐచ్ఛికం, ₹)",
     coverage: "డబ్బు అందే ముందు చెల్లించాల్సిన ఖర్చులన్నీ ఉన్నాయి. ఒక్కో ఖర్చును ఒక్కసారే రాశాను.",
     capOverage: "ఖర్చు పరిమితికి మించిన మొత్తం", cashGap: "ఇంకా కావాల్సిన వ్యాపార డబ్బు",
@@ -141,6 +259,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
     total: "ఈ ఒక్క బ్యాచ్‌కు అంచనా మొత్తం", lineBasis: "తనిఖీ చేసిన ఒక్క కొనుగోలు", estimate: "మీ అంచనా",
     limits: { unknown: "ఇంకా నిర్ధారించలేదు", within: "ఈ మొత్తంలో సరిపోతుంది", above: "ఈ మొత్తం కంటే ఎక్కువ" },
     issues: {
+      laterScope: laterFeeCopy.te.feeScope, laterAmount: laterFeeCopy.te.feeAmount,
       scope: "ముందు బ్యాచ్ పరిమాణం, చూడాల్సిన తేదీ నిర్ధారించండి.",
       coverage: "ముందు చెల్లించాల్సిన ఖర్చులన్నీ ఉన్నాయో, ఏదీ రెండుసార్లు వేయలేదో నిర్ధారించండి.",
       unknownRow: "ఖర్చు రాయండి లేదా ఈ బ్యాచ్‌కు అవసరం లేదని ఎంచుకోండి.",
@@ -154,6 +273,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       chargeScope: "వేరే ఖర్చు రకం చెప్పండి. ఇది రాత ధరలోనే ఉంటే ఈ వరుసను తీసేయండి. మొత్తం ఇంకా తేలలేదు.",
     },
     next: {
+      laterCashNeeded: laterFeeCopy.te.next,
       noSpend: "ఖర్చు లేని పాత ఎంపికనే ఉంచండి. ఈ అంచనా ఆ ఎంపికను మార్చదు.",
       checkResource: "ఈ బ్యాచ్ గురించి నిర్ణయించే ముందు సాధనం లేదా సాయం ఉందో చూడండి.",
       reduceForTime: "ఖర్చు చేసే ముందు బ్యాచ్ తగ్గించండి లేదా మరికొంత సమయం చూసుకోండి.",
@@ -162,12 +282,12 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       overCash: "ఈ అంచనా మీరు నిర్ధారించిన వ్యాపార డబ్బు కంటే ఎక్కువ. బ్యాచ్ తగ్గించండి లేదా ఆగండి.",
       overBoth: "ఈ అంచనా ఖర్చు పరిమితి, ఉన్న డబ్బు రెండింటికంటే ఎక్కువ. బ్యాచ్ తగ్గించండి లేదా ఆగండి.",
       needLimits: "రాయని పరిమితి లేదా డబ్బు తెలియనట్టే. రెండింటికీ సరిపోతుందని చెప్పే ముందు విడిగా నిర్ధారించండి.",
-      fitsThisCycle: "మీరు ఇచ్చిన వివరాలతో ఈ బ్యాచ్ పరిమితి, డబ్బు, సమయం లోపల ఉంది. ఇది కొనుగోలు నిర్ణయం కాదు; తరువాతి బ్యాచ్‌లకు హామీ కాదు.",
+      fitsThisCycle: "అంచనా ఖర్చు మీరు చెప్పిన పరిమితికి, ఉన్న డబ్బుకు సరిపోతుంది. ఈ పరిమాణం మీరు చెప్పిన పని సమయంలో సరిపోతుంది. మొదటి అందజేత సమయం విడిగా చూడండి. ఇది ఖర్చుకు అనుమతి కాదు.",
     },
   },
   hi: {
     title: "पहले बैच की लागत अलग-अलग लिखें", close: "पहले बैच की जाँच बंद करें",
-    scope: "इस जाँचे गए बैच में ग्राहक से पहली रकम मिलने से पहले देने वाले खर्च ही गिनें। बाद के खर्च छोड़ें और कोई खर्च दो बार न गिनें।",
+    scope: "इस बैच का पहला खरीदार भुगतान आने से पहले का खर्च गिनें। एक अलग बाद का काम-शुल्क सिर्फ उसकी तय लाइन में लिखें। कोई खर्च दो बार न गिनें।",
     separate: "यह पहले वाले अंदाज़े से अलग है। खर्च की सीमा आप तय करते हैं; वह उपलब्ध पैसा नहीं है।",
     fields: {
       namedPurchase: "ऊपर बताई वही खरीद (लिखित भाव में सप्लायर का कर और ढुलाई शामिल हैं)",
@@ -176,7 +296,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       buyerSide: "बिक्री की फीस या ग्राहक तक पहुँचाने का खर्च (सप्लायर की ढुलाई नहीं)",
       otherUpfront: "ऊपर से अलग बाकी पहले देने वाले खर्च",
     },
-    choice: { unknown: "अभी पता नहीं", notApplicable: "इस बैच में ज़रूरी नहीं", deferred: "अभी तय नहीं", wholeCycle: "पूरे बैच की रकम", perOutput: "हर तैयार इकाई की रकम", quote: "इस खरीद की रकम की जगह जाँचा हुआ भाव" },
+    choice: { laterCommitment: laterFeeCopy.hi.choice, unknown: "अभी पता नहीं", notApplicable: "इस बैच में ज़रूरी नहीं", deferred: "अभी तय नहीं", wholeCycle: "पूरे बैच की रकम", perOutput: "हर तैयार इकाई की रकम", quote: "इस खरीद की रकम की जगह जाँचा हुआ भाव" },
     amount: "रकम (₹)", cap: "इस बैच के खर्च की मेरी सीमा (वैकल्पिक, ₹)", cash: "इस बैच के लिए काम का पैसा जो मैंने पक्का किया है (वैकल्पिक, ₹)",
     coverage: "रकम मिलने से पहले के सभी खर्च हैं। हर खर्च एक बार गिना है।",
     capOverage: "खर्च की सीमा से ऊपर की रकम", cashGap: "काम के लिए और कितनी रकम चाहिए",
@@ -189,6 +309,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
     total: "सिर्फ़ इस बैच का अनुमानित कुल खर्च", lineBasis: "एक जाँची हुई खरीद", estimate: "आपका अंदाज़ा",
     limits: { unknown: "अभी तय या पक्का नहीं", within: "इस रकम के अंदर", above: "इस रकम से ज़्यादा" },
     issues: {
+      laterScope: laterFeeCopy.hi.feeScope, laterAmount: laterFeeCopy.hi.feeAmount,
       scope: "पहले बैच की संख्या और जाँच की तारीख तय करें।",
       coverage: "पक्का करें कि रकम मिलने से पहले के सारे खर्च हैं और कोई दो बार नहीं गिना गया।",
       unknownRow: "रकम लिखें या चुनें कि इस बैच में इसकी ज़रूरत नहीं है।",
@@ -202,6 +323,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       chargeScope: "अलग खर्च का प्रकार बताएं। अगर यह लिखित भाव में है तो इस पंक्ति को हटाएँ। कुल खर्च अभी तय नहीं है।",
     },
     next: {
+      laterCashNeeded: laterFeeCopy.hi.next,
       noSpend: "बिना खर्च वाला पुराना फैसला रखें। यह अंदाज़ा उस फैसले को नहीं बदलता।",
       checkResource: "बैच पर सोचने से पहले औज़ार या मदद की जाँच करें।",
       reduceForTime: "खर्च से पहले बैच छोटा करें या ज़्यादा समय रखें।",
@@ -210,7 +332,7 @@ export const cycleEstimateCopy: Readonly<Record<CanvasLocale, Copy>> = {
       overCash: "अंदाज़ा काम के उस पैसे से ऊपर है जिसे आपने पक्का किया। बैच छोटा करें या रुकें।",
       overBoth: "अंदाज़ा सीमा और पक्के पैसे दोनों से ऊपर है। बैच छोटा करें या रुकें।",
       needLimits: "खाली छोड़ी सीमा या रकम अभी पता नहीं है। दोनों में फिट कहने से पहले अलग-अलग पक्का करें।",
-      fitsThisCycle: "इन बातों पर यह बैच सीमा, पैसे और समय में फिट है। यह खरीद का फैसला या अगले बैचों का वादा नहीं है।",
+      fitsThisCycle: "अनुमानित खर्च आपकी बताई सीमा और पैसों में है। यह मात्रा बताए गए काम के समय में आती है। पहली बार सामान या सेवा देने का समय अलग से जाँचें। यह खर्च की मंज़ूरी नहीं है.",
     },
   },
 };

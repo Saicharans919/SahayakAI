@@ -66,6 +66,90 @@ describe("VoiceTurns — intent interpretation & reducer (M5)", () => {
     ).toEqual({ type: "stop_cancel" });
   });
 
+  it("requires whole explicit review phrases in English, native and Romanized Telugu/Hindi", () => {
+    for (const [language, utterance] of [
+      ["en", "yes, save"], ["en", "confirm"], ["te", "అవును, రాయి"], ["te", "avunu save cheyandi"],
+      ["te", "సరే, సేవ్ చేయండి"], ["hi", "हाँ, लिखो"], ["hi", "haan save karo"], ["hi", "हाँ, save"],
+      ["te", "దీన్ని నమోదు చేయి."], ["hi", "इसे सेव कर दो।"], ["en", "record this"],
+    ] as const) {
+      expect(interpretUtterance(utterance, { language, hasActiveDraft: true })).toEqual({ type: "confirm" });
+    }
+    for (const [language, utterance] of [
+      ["en", "Can I save this?"], ["en", "How does save work?"], ["en", "She said save"],
+      ["en", "'yes, save'"], ["en", "yes maybe"], ["en", "can I save 149?"],
+      ["te", "సేవ్ చేయాలా?"], ["te", "అవును అన్నాను"], ["te", "avunu save cheyala?"],
+      ["hi", "क्या सेव करूं?"], ["hi", "उसने कहा हाँ"], ["hi", "haan save karu?"],
+      ["en", "Can I save 149"], ["hi", "इसे सेव कर दो क्या"],
+    ] as const) {
+      expect(interpretUtterance(utterance, { language, hasActiveDraft: true })).toEqual({ type: "review_required" });
+    }
+  });
+
+  it("keeps contextual save negation separate from explicit numeric correction and standalone stop", () => {
+    expect(interpretUtterance("Please don't save it yet", { language: "en", hasActiveDraft: true })).toEqual({type:"stop_cancel"});
+    expect(interpretUtterance("सेव मत करो।", { language: "hi", hasActiveDraft: true })).toEqual({type:"stop_cancel"});
+    expect(interpretUtterance("नहीं, दो सौ", { language: "hi", hasActiveDraft: true })).toMatchObject({type:"correction",amountInr:"200"});
+    expect(interpretUtterance("no, 120", { language: "en", hasActiveDraft: true })).toMatchObject({type:"correction",amountInr:"120"});
+  });
+
+  it("holds unsupported fractional speech, ranges, mixed precision and lossy digit tokens", () => {
+    for (const [language, utterance] of [
+      ["te","పేపర్ కోసం పదమూడు రూపాయల డెబ్బై ఐదు పైసలు ఖర్చు"],
+      ["te","13 రూపాయల 75 పైసలు"],
+      ["te","padamoodu rupayala debbai aidu paisalu"],
+      ["hi","तेरह रुपये पचहत्तर पैसे"],
+      ["hi","terah rupaye pachhattar paise"],
+      ["en","thirteen rupees seventy-five paise"],
+      ["en","make it thirteen point seven five"],
+      ["hi","नहीं, आधा रुपया"],
+      ["hi","डेढ़ रुपया"],
+      ["te","సగం రూపాయి"],
+      ["en","make it 17.253"],
+      ["en","make it ₹.75"],
+      ["en","make it 17.25.3"],
+      ["en","make it 13,75"],
+      ["en","make it 1e2"],
+      ["en","13/2 rupees"],
+      ["en","between thirteen and fifteen rupees"],
+      ["en","₹13.75 to ₹14.25"],
+      ["hi","13 से 15"],
+      ["te","13 నుండి 15"],
+      ["te","13 nundi 15"],
+      ["en","no, 1,250.50"],
+    ] as const) {
+      expect(interpretUtterance(utterance, {language, hasActiveDraft:true}), utterance).toEqual({type:"review_required"});
+    }
+  });
+
+  it("holds negative and unsupported signed amount syntax without treating ordinary alphabetic hyphens as signs",()=>{
+    for (const [language,utterance] of [
+      ["en","change amount to -12.50"],["en","change amount to ₹-12.50"],
+      ["hi","बदलो −₹१२.५०"],["te","మార్చు -౧౨.౫౦"],
+      ["en","make it +12.50"],["en","make it ＋₹12.50"],
+      ["en","make it ±12.50"],["en","make it INR - 12.50"],["en","make it ‑12.50"],["en","make it ﹢12.50"],["en","make it （₹12.50）"],
+      ["en","make it - Rs. 12.50"],["en","make it (₹12.50)"],
+      ["en","make it 12.50−"],["en","change amount to negative twelve rupees"],
+      ["en","make it minus 12.50"],["te","మైనస్ ౧౨.౫౦"],
+      ["hi","माइनस १२.५०"],["te","mainas 12.50"],["te","minus pannendu rupayalu"],
+    ] as const) {
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true}),utterance).toEqual({type:"review_required"});
+    }
+    expect(interpretUtterance("change amount to 12.50",{language:"en",hasActiveDraft:true})).toMatchObject({type:"correction",amountInr:"12.5"});
+    expect(interpretUtterance("milk-powder 12.50",{language:"en",hasActiveDraft:true})).toMatchObject({type:"correction",amountInr:"12.5"});
+    expect(interpretUtterance("negative feedback for milk 12.50",{language:"en",hasActiveDraft:false})).toMatchObject({type:"create_entry",amountInr:"12.5"});
+  });
+
+  it("retains proven whole speech and exact whole-token decimal corrections",()=>{
+    for (const [language,utterance,amount] of [
+      ["en","no, 17.25","17.25"],["te","కాదు, ౧౭.౨౫","17.25"],["hi","नहीं, १७.२५","17.25"],
+      ["hi","नहीं, दो रुपये","2"],["hi","नहीं, दो सौ","200"],["hi","नहीं, डेढ़ सौ","150"],
+      ["te","కాదు, నూట యాభై","150"],["en","no, 150","150"],
+    ] as const) {
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true}),utterance).toMatchObject({type:"correction",amountInr:amount});
+    }
+    expect(interpretUtterance("milk 1,250.50",{language:"en",hasActiveDraft:false})).toMatchObject({type:"create_entry",amountInr:"1250.5"});
+  });
+
   it("handles language switch, help, repeat, and task aliases", () => {
     expect(
       interpretUtterance("switch language to hindi", { language: "en", hasActiveDraft: false }),

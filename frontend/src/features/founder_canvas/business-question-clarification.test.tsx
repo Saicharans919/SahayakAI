@@ -59,6 +59,9 @@ test.each(prompts)("ambiguity clarifies in %s without choosing a route: %s", (lo
     expect(find("question-result")).not.toBeInTheDocument();
     click("question-check");
     expect(get("question-result")).toHaveAttribute("data-kind", "practice");
+    expect(find("question-follow")).not.toBeInTheDocument();
+    click("question-goal-open");
+    click("question-goal-ownFirstBuyer");
     expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
     expect(find("trial")).not.toBeInTheDocument();
     click("question-follow");

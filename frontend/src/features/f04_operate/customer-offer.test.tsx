@@ -77,7 +77,7 @@ test.each(["en", "te", "hi"] as const)("opens a blank local %s offer and reviews
   expect(get("reviewed-valid-through")).toHaveTextContent("2028-02-29");
   expect(panel.getByText(copy.enteredLastDay)).toBeVisible();
   expect(get("date-note").textContent).toBe(copy.dateNotChecked);
-  expect(panel.getAllByRole("button").map(el => el.textContent)).toEqual([copy.review, copy.close]);
+  expect(panel.getAllByRole("button").map(el => el.textContent)).toEqual([copy.review, { en:"Check what this offer could recover", te:"ఈ ఆఫర్‌తో ఖర్చు ఎంత తిరిగి వస్తుందో చూడు", hi:"देखें इस भाव से लागत कितनी निकल सकती है" }[locale], copy.close]);
   expect(panel.queryByRole("link")).not.toBeInTheDocument();
   expect(get("panel").querySelectorAll("input")).toHaveLength(fields.length);
   noSideEffects();

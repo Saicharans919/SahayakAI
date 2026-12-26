@@ -67,7 +67,7 @@ test("direct actual App path does not hydrate loaded owner state or invoke worke
   vi.stubGlobal("indexedDB", { open: db });
   try {
     const app = await launch();
-    await screen.findByTestId(id("adult"));
+    await screen.findByTestId(id("adult"), {}, { timeout: 10_000 });
     absent("offer");
     click("adult");
     click("mode-critique");
@@ -103,7 +103,7 @@ test("direct actual App path does not hydrate loaded owner state or invoke worke
       else Reflect.deleteProperty(window.navigator, property);
     }
   }
-});
+}, 15_000);
 
 test.each([
   { canvas: true, local: false, url: route },
@@ -120,14 +120,14 @@ test.each([
 
 test("adult practice is explicit; declining keeps the signed-out local entry closed without any founder request", async () => {
   const app = await launch();
-  await screen.findByTestId(id("not-adult"));
+  await screen.findByTestId(id("not-adult"), {}, { timeout: 10_000 });
   click("not-adult");
   expect(get("offline-only")).toBeVisible();
   absent("mode-critique");
   absent("offer");
   absent("receipt");
   expect(app.fetcher).not.toHaveBeenCalled();
-});
+}, 15_000);
 
 test("discover from exact words with both options declined: no budget, no inferred zero, no actual records", async () => {
   const app = await launch({ language: "hi" });

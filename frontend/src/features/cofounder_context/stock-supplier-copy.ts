@@ -1,0 +1,14 @@
+export const stockSupplierWords={
+ scope:["Check stock before planning another supplier purchase","మళ్లీ కొనాలనుకునే ముందు చేతిలోని సరుకు చూడండి","और खरीद की योजना से पहले अपना माल गिनें"],
+ unknown:["Until you count, the amount you still need is unknown. The earlier quote covers the full target only.","లెక్కపెట్టే వరకు ఇంకా ఎంత కావాలో తెలియదు. పాత కొటేషన్‌ మొత్తం అవసరానికి మాత్రమే.","गिनने तक बाकी ज़रूरत मालूम नहीं है। पहले वाली कीमत पूरे लक्ष्य की है।"],
+ enough_today:["Today's usable count covers this trial quantity. No additional supplier purchase is needed for these units.","ఈ రోజు చేతిలో వాడగల సరుకు ఈ ట్రయల్‌కి సరిపోతుంది. ఈ పరిమాణానికి ఇంకొంత కొనాల్సిన అవసరం లేదు.","आज गिना इस्तेमाल लायक माल इस परीक्षण की मात्रा के लिए काफ़ी है। इसके लिए और खरीदने की ज़रूरत नहीं है।"],
+ enough_before_trial:["Today's count would cover the later trial if it is still there. Count again on the trial day before buying.","ఈ రోజు సరుకు అలాగే ఉంటే తరువాతి ట్రయల్‌కి సరిపోతుంది. కొనే ముందు ఆ రోజున మళ్లీ లెక్కపెట్టండి.","आज का माल बचा रहे तो अगली तारीख के परीक्षण के लिए काफ़ी होगा। खरीद से पहले उस दिन फिर गिनें।"],
+ short_today:["Still needed for today's trial","ఈ రోజు ట్రయల్‌కి ఇంకా కావాల్సింది","आज के परीक्षण के लिए बाकी"],
+ short_before_trial:["Possible gap using today's count. Count again on the later trial day.","ఈ రోజు లెక్క ప్రకారం ఇంకా కావచ్చేది. ట్రయల్‌ రోజున మళ్లీ లెక్కపెట్టండి.","आज की गिनती के हिसाब से संभावित कमी। परीक्षण की तारीख पर फिर गिनें।"],
+ fresh:["Check a fresh supplier quote for only this remaining quantity","మిగిలిన పరిమాణానికి కొత్త కొటేషన్‌ చూసుకోండి","सिर्फ़ बाकी मात्रा के लिए नया भाव जाँचें"],
+ affirm:["The supplier gave me these pack sizes, minimum, charges and payment terms for this remaining quantity and date.","ఈ మిగిలిన పరిమాణం, తేదీకి ప్యాక్ పరిమాణం, కనీస కొనుగోలు, ఛార్జీలు, చెల్లింపు వివరాలు సరఫరాదారు చెప్పారు.","सप्लायर ने इस बाकी मात्रा और तारीख के लिए पैक, न्यूनतम खरीद, शुल्क और भुगतान की शर्तें बताई हैं।"],
+ check:["Review remaining-quantity quote","మిగిలిన పరిమాణం కొటేషన్‌ చూడండి","बाकी मात्रा का भाव जाँचें"],
+ missing:["No complete matching quote yet. Check the pack, minimum, charges, validity dates and payment terms with the supplier.","సరిపడే పూర్తి కొటేషన్‌ లేదు. ప్యాక్, కనీస కొనుగోలు, ఛార్జీలు, తేదీలు, చెల్లింపు వివరాలు అడగండి.","मिलता हुआ पूरा भाव अभी नहीं है। पैक, न्यूनतम खरीद, शुल्क, तारीख और भुगतान की शर्तें पूछें।"],
+ limit:["A physical count isn't a stock entry or a purchase. No cash has been freed, paid or set aside here.","ఈ లెక్క స్టాక్ నమోదు లేదా కొనుగోలు కాదు. డబ్బు విడుదల, చెల్లింపు లేదా కేటాయింపు జరగలేదు.","यह गिनती न स्टॉक की एंट्री है, न खरीद। इसमें कोई रकम खाली नहीं हुई, दी नहीं गई और न अलग रखी गई।"],
+ close:["Back to comparing the full-target quote","మొత్తం అవసరం కొటేషన్‌ పోలికకు తిరిగి వెళ్లండి","पूरे लक्ष्य के भाव की तुलना पर लौटें"]
+} as const;

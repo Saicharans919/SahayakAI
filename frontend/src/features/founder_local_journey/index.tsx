@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, activeFirstCycleAuthority, alternativeContext, alternativeStamp, canBeginCurrentPractice, canChooseNoSpendReview, canContinueCurrentPractice, canDeclineReview, canReviewNoNamedSkillObservation, canReviewSkillObservation, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
-  currentDecisionBasis, currentPrivateTrialReview, currentTrialCostBasis, firstCycleDecision, firstCyclePaperOnly, firstCycleSalesSelected, firstCycleStamp, handoverOutcomes, journeyAllowsReceiptChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
+  currentCustomerScope, customerStamp, currentDecisionBasis, currentFirstHandover, firstHandoverHold,
+  availableOpeningReuseTargets, currentOpeningReuse, type OpeningReuseTarget,
+  currentNextBatch, matchesNextBatch, type NextBatchAction, currentPrivateTrialReview, currentTrialCostBasis, currentTrialCostForComparison, firstCycleDecision, firstCyclePaperOnly, firstCycleSalesSelected, firstCycleStamp, handoverOutcomes, hasCurrentTimingShortfall, itemizedReceiptCashCost, journeyAllowsReceiptChoice, recoveryCauses, recoveryContext, recoveryStamp, resourceAvailabilities, resourceNeedsCheck, type RecoveryAction,
   type Action, type JourneyState, type AlternativeAction, type BuyerAction, type CaseAction, type CashChoice, type Choice, type CostTerms, type Issue,
-  type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction, usesFirstCycle } from "./model";
+  type CustomerAction, type NumericField, type Payment, type SkillObservationAction, type TextField, type TimingAction, usesFirstCycle } from "./model";
 import { caseTextLimits, placeRoles, sellingChannels, type PlaceRole } from "./case-packet";
 import { alternativeCopy, buyerCopy, journeyCopy, placeCopy, scenarioCopy, timingCopy } from "./copy";
-import { ReceiptCashTiming } from "./receipt-cash-timing";
+import { DatedCycleCashTiming, ReceiptCashTiming, datedCycleCashCopy } from "./receipt-cash-timing";
 import { ReceiptSmallerBatch } from "./receipt-smaller-batch";
-import { BuyerBasisCheck, BuyerBasisPanel } from "./buyer-basis-panel";
+import { BuyerBasisCheck, BuyerBasisPanel, CustomerValidationPanel } from "./buyer-basis-panel";
 import { SellerEvidenceCheck } from "./seller-evidence-check";
 import { DeliveryAreaCheck } from "./delivery-area-check";
 import { handoverRecoveryCopy } from "./handover-recovery-copy";
@@ -18,8 +20,15 @@ import { sellingChannelCopy } from "./selling-channel-copy";
 import { deterministicTrialRationale } from "./private-trial-rationale";
 import { privateTrialCopy } from "./private-trial-rationale-copy";
 import { DecisionBasisReadout } from "./decision-basis-view";
+import { ideaDifferenceContext } from "./idea-difference";
+import { IdeaDifferenceReview } from "./idea-difference-view";
+import { PreSpendCheck } from "../pre_spend_check/PreSpendCheck";
+import { UsableSupplyCheck, type StockQuoteSeed } from "../usable_supply_check/UsableSupplyCheck";
+import { FirstHandoverPlan, firstHandoverHoldCopy } from "../first_handover_plan";
 import { skillObservationCopy } from "./skill-observation-copy";
+import { DiscoveryTrialPanel, discoveryTrialCopy } from "./discovery-trial-view";
 import { openingLineCopy } from "./opening-line-copy";
+import { nextBatchCopy } from "./next-batch-copy";
 import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
 import { languageSwitchCopy } from "./language-switch-copy";
 import { ReviewedPurchaseLine } from "./reviewed-purchase-line";
@@ -27,6 +36,8 @@ import { cycleEstimateCopy, firstCycleDecisionCopy } from "./first-cycle-copy";
 import { firstCycleSourceIsCurrent } from "./first-cycle-estimate";
 import { currentProcurementQuoteReader } from "./procurement-quote-port";
 import { cycleSalesCopy } from "./first-cycle-sales-view";
+import { customerCheckCopy, revisedTrialCopy } from "./customer-check-copy";
+import { RevisedTrialComparison } from "./revised-trial-comparison-view";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -41,11 +52,18 @@ const payments: readonly Payment[] = ["cash", "digital", "partial", "unpaid", "u
 const choices: readonly Choice[] = ["try", "revise", "decline", "notYet", "pause", "keepRunning"];
 const numeralLocale: Record<CanvasLocale, string> = { en: "en-IN", hi: "hi-IN-u-nu-deva", te: "te-IN-u-nu-telu" };
 
-export default function FounderLocalJourney({ initialLocale, onExit }: {
-  initialLocale?: CanvasLocale; onExit: () => void;
+const realRecordsCopy = {
+  en: { label: "Open My Business records", boundary: "This is only practice, not a transaction. Enter only what actually happened." },
+  te: { label: "నా వ్యాపార లెక్కలు తెరవండి", boundary: "ఇది కేవలం అభ్యాసం, నిజమైన లావాదేవీ కాదు. నిజంగా జరిగినదాన్ని మాత్రమే నమోదు చేయండి." },
+  hi: { label: "मेरे कारोबार का हिसाब खोलें", boundary: "यह सिर्फ़ अभ्यास है, असली लेन-देन नहीं। जो सच में हुआ है, केवल वही दर्ज करें।" },
+} as const;
+
+export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords }: {
+  initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void;
 }) {
   const [frame, dispatch] = useReducer(advanceJourneyLanguage, initialLocale ?? "te", openJourneyLanguage);
   const { locale, journey: state, requestedLocale } = frame;
+  const [stockGap, setStockGap] = useState<StockQuoteSeed | null>(null);
   const languageChange = languageSwitchCopy[locale];
   const c = journeyCopy[locale], rc = handoverRecoveryCopy[locale], resources = resourceReadinessCopy[locale];
   const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
@@ -71,6 +89,28 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     };
   }, [commandRender, state.stage, state.amountsHidden]);
   function send(next: Action) {
+    if (next.type === "nextBatch") {
+      if (committedCommandRender.current !== commandRender || queuedLanguageDecision.current) return;
+      const live = queuedJourney.current ?? state;
+      if (!matchesNextBatch(live, next.stamp)) return;
+      if ((next.command.type === "open" || next.command.type === "confirm") &&
+          !firstCycleSourceIsCurrent(next.stamp.authority, currentProcurementQuoteReader)) {
+        send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority: next.stamp.authority });
+        return;
+      }
+    }
+    if ((next.type === "openTiming" || next.type === "reviewTiming") && next.datedCycleAuthority) {
+      if (committedCommandRender.current !== commandRender) return;
+      const live = queuedJourney.current ?? state;
+      const expected = cashTimingStamp(live), stamp = next.timingStamp;
+      if (state.displayRevision !== live.displayRevision || stamp.caseRevision !== expected.caseRevision ||
+          stamp.outcomeRevision !== expected.outcomeRevision || stamp.timingRevision !== expected.timingRevision ||
+          activeFirstCycleAuthority(live) !== next.datedCycleAuthority) return;
+      if (!firstCycleSourceIsCurrent(next.datedCycleAuthority, currentProcurementQuoteReader)) {
+        send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority: next.datedCycleAuthority });
+        return;
+      }
+    }
     if (next.type === "beginPractice" || next.type === "reviewResult" ||
         next.type === "choice" && (next.value === "try" || next.value === "keepRunning")) {
       if (committedCommandRender.current !== commandRender) return;
@@ -85,20 +125,24 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     }
     const stamped = { ...next, displayRevision: state.displayRevision };
     if (next.type === "mode" || next.type === "editOpeningLine" ||
-        next.type === "skipOpeningLine" || next.type === "confirmOpeningMode") {
+        next.type === "skipOpeningLine" || next.type === "confirmOpeningMode" || next.type === "chooseOpeningReuse" ||
+        next.type === "cancelOpeningReuse" || next.type === "confirmOpeningReuse") {
       if (openingCommandRender.current !== commandRender || committedCommandRender.current !== commandRender) return;
       const accepted = advanceJourney(state, stamped);
       if (accepted === state) return;
       // The first accepted opening change owns this batch's exact draft.
       // A stale second command cannot consume the independent lifecycle lease.
       openingCommandRender.current = null;
-      if (accepted.stage === "offer") committedCommandRender.current = null;
+      if (accepted.stage !== "mode") committedCommandRender.current = null;
     }
     // Track accepted work synchronously: a retained language button must not
     // clear newer work queued earlier in the same batch or consume its lease.
     const basis = queuedJourney.current ?? state;
     const nextJourney = advanceJourney(basis, stamped);
-    if (nextJourney !== basis) queuedJourney.current = nextJourney;
+    if (nextJourney !== basis) {
+      queuedJourney.current = nextJourney;
+      if (next.type === "nextBatch" && nextJourney.stage === "offer") committedCommandRender.current = null;
+    }
     dispatch({ type: "journey", action: stamped });
   }
   function clearFromCurrentRender() {
@@ -140,24 +184,49 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
   const heading = useRef<HTMLHeadingElement>(null);
   const receiptSummary = useRef<HTMLDivElement>(null);
   const offerField = useRef<HTMLTextAreaElement>(null);
+  const openingInput = useRef<HTMLTextAreaElement>(null);
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision,
-    outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision });
+    outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision, customerRevision: state.customerRevision,
+    timingRevision: state.timingRevision, firstHandoverRevision: state.firstHandover?.revision });
   const buyerAction = (action: BuyerAction) => send(current(action));
+  function chooseOpeningWords(target: OpeningReuseTarget) {
+    const input = openingInput.current;
+    if (!input || input.value !== state.openingLine.text) return;
+    const start = input.selectionStart, end = input.selectionEnd;
+    send(current({ type: "chooseOpeningReuse", target, selection: start < end ? { start, end } : null }));
+  }
   const { activityRevision, sellRevision, offerRevision } = state.buyerDependencies;
-  const timingAction = (action: TimingAction) => send({ ...action, timingStamp: cashTimingStamp(state) });
+  const batch = currentNextBatch(state), batchCopy = nextBatchCopy[locale];
+  const batchAction = (command: NextBatchAction) => {
+    if (batch) send({ type: "nextBatch", command, stamp: batch.stamp });
+  };
+  const batchHistory = state.nextBatchHistory && <aside data-testid={name("next-batch-history")}
+    className="space-y-1 rounded-xl border border-borderSubtle p-3">
+    <p><strong>{batchCopy.prior}:</strong> {c.payments[state.nextBatchHistory.payment]}</p>
+    <p>{batchCopy.fresh}</p>
+  </aside>;
+  const datedCost = itemizedReceiptCashCost(state);
+  const datedCycleAuthority = datedCost ? activeFirstCycleAuthority(state) ?? undefined : undefined;
+  const datedCopy = datedCycleCashCopy[locale];
+  const timingAction = (action: TimingAction) => {
+    if (datedCycleAuthority && committedCommandRender.current !== commandRender) return;
+    send({ ...action, timingStamp: cashTimingStamp(state), ...(datedCycleAuthority ? { datedCycleAuthority } : {}) });
+  };
   const skillAction = (action: SkillObservationAction): Action => ({ ...action, skillObservationStamp: skillObservationStamp(state) });
-  const timingResult = state.receiptTiming?.result;
   const smaller = alternativeContext(state);
   const canRecover = recoveryContext(state) !== null;
   const recoveryAction = (action: RecoveryAction): Action => ({ ...action, recoveryStamp: recoveryStamp(state) });
   const sellerScope = sellerCheckScope(state);
   const deliveryScope = deliveryCheckScope(state);
   const smallerAction = (action: AlternativeAction) => send({ ...action, alternativeStamp: alternativeStamp(state) });
-  const nextBatchShort = timingResult?.state === "reviewed" && timingResult.shortfallPaise > 0;
+  const nextBatchShort = hasCurrentTimingShortfall(state);
   const holdForCash = nextBatchShort || state.timingReviewRequired;
+  const handoverCheck = currentFirstHandover(state), handoverHold = firstHandoverHold(state);
+  const handoverNote = handoverHold ? firstHandoverHoldCopy[locale][handoverHold] : null;
+  const receiptHandoverHold = handoverHold && state.receipt?.reason !== "buyerCancelled";
   const cycle = firstCycleDecision(state), cycleCopy = firstCycleDecisionCopy[locale], salesCopy = cycleSalesCopy[locale];
   const salesSelected = firstCycleSalesSelected(state);
   const itemized = usesFirstCycle(state), paperOnly = firstCyclePaperOnly(state);
@@ -250,6 +319,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     const { packet } = plan;
     const trialCost = currentTrialCostBasis(state);
     const channel = packet.sellingChannel?.state === "founderStated" ? packet.sellingChannel.channel : packet.sellingChannel?.state;
+    const authority = activeFirstCycleAuthority(state);
     return <div className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("accepted")}
       data-case-version={packet.version} data-case-revision={packet.caseRevision} data-intent={packet.intent} data-evidence={packet.evidence}>
       <p><strong>{c.youSaid}:</strong>{" "}<span className="whitespace-pre-wrap break-words" data-testid={name("authored-offer")}>{packet.offer}</span></p>
@@ -289,27 +359,50 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
       {trialCost && <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
-        locale={locale} basis={trialCost} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
-        cycleSelected={itemized} reviewCurrent={activeFirstCycleAuthority(state) !== null}
+        locale={locale} basis={trialCost} gap={stockGap} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
+        cycleSelected={itemized} reviewCurrent={authority !== null} comparisonAuthority={authority}
+        comparisonPlaces={{ sell: packet.places.sell, deliver: packet.places.deliver }}
+        onComparedRoute={(comparison, route) => {
+          if (committedCommandRender.current === commandRender && !queuedJourney.current)
+            send({ type: "chooseComparedSellingRoute", firstCycleStamp: firstCycleStamp(state), comparison, route });
+        }}
         estimateRevision={firstCycleStamp(state).estimateRevision}
         onCycleReview={authority => send({ type: "reviewFirstCycle", firstCycleStamp: firstCycleStamp(state), authority })}
         outputUnit={packet.requested.state === "founderStated" ? packet.requested.unit : null}
         salesSelected={salesSelected}
+        revisedSalesPrice={state.revisedTrialPrice?.locale === locale ? state.revisedTrialPrice.text : undefined}
         onSelectSales={() => send({ type: "selectFirstCycleSales", firstCycleStamp: firstCycleStamp(state), authority: null })}
         onNoSpend={!itemized && canChooseNoSpendReview(state) ? () => send(current({ type: "switchToNoSpend" })) : undefined} />}
       {itemized ? <p role="status" data-testid={name("cycle-authority")} data-status={cycle}>{cycleNote}</p>
-        : <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
+        : !(handoverHold && plan.binding === "neither") && <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
           ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</>
           : plan.binding === "unknown" && resourceNeedsCheck(plan.resource) ? resources.figuresUnknown : sc.binding[plan.binding]}</p>}
     </div>;
   }
   const observation = currentSkillObservation(state), observationCopy = skillObservationCopy[locale];
+  const discovery = discoveryTrialCopy[locale];
   const entry = openingLineCopy[locale];
+  const reuseTargets = availableOpeningReuseTargets(state), reuse = currentOpeningReuse(state);
   const stageTitle = {
     adult: c.title, mode: c.modeTitle, offer: c.offer, observation: observationCopy.title, review: c.review, practice: c.handover, receipt: c.receipt,
   }[state.stage];
   const showOptions = hypotheses(state);
   const basis = currentDecisionBasis(state);
+  const preSpend = state.audience === "adultPractice" && basis?.phase === "review" ? currentTrialCostBasis(state) : null;
+  if (stockGap && (!preSpend || stockGap.reviewIdentity !== preSpend.reviewIdentity ||
+      stockGap.caseRevision !== state.revision || stockGap.displayRevision !== state.displayRevision ||
+      stockGap.estimateRevision !== firstCycleStamp(state).estimateRevision)) setStockGap(null);
+  const customer = currentCustomerScope(state);
+  const revisionCopy = revisedTrialCopy[locale];
+  const priorTrial = state.priorTrialFinding && <section aria-label={revisionCopy.history} data-testid={name("prior-trial-history")}
+    className="rounded-xl border border-borderSubtle p-3">
+    <p><strong>{revisionCopy.history}:</strong> {customerCheckCopy[locale].findings[state.priorTrialFinding]}</p>
+    <p>{revisionCopy.boundary}</p>
+  </section>;
+  const customerStep = customer && <CustomerValidationPanel locale={locale} offer={customer.offer} unit={customer.unit}
+    draft={state.customerCheck} onAction={(action: CustomerAction) => {
+      if (committedCommandRender.current === commandRender) send({ ...action, customerStamp: customerStamp(state) });
+    }} />;
   const trialReview = currentPrivateTrialReview(state);
   const rationale = trialReview ? deterministicTrialRationale(trialReview) : null;
   const why = privateTrialCopy[locale];
@@ -362,7 +455,8 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       <div className="space-y-1">
         <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
         <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
-        <textarea id={name("opening-line")} data-testid={name("opening-line")} className={input + " min-h-[76px]"} rows={2}
+        <textarea id={name("opening-line")} data-testid={name("opening-line")} ref={openingInput}
+          className={input + " min-h-[76px]"} rows={2}
           maxLength={caseTextLimits.offer} autoComplete="off" spellCheck={false}
           aria-describedby={name("opening-line-help")} aria-invalid={state.openingLine.issue || undefined}
           value={state.openingLine.text} onChange={event => send(current({ type: "editOpeningLine", value: event.currentTarget.value }))} />
@@ -371,11 +465,28 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {group(entry.choose, entryModes.map(mode => action("mode-" + mode, c.modes[mode], current({ type: "mode", mode }),
         state.openingLine.text ? state.openingLine.selected === mode : undefined)))}
       {(state.openingLine.text || state.openingLine.issue) && <div className="flex flex-wrap gap-2">
-        {state.openingLine.selected && action("opening-line-continue", entry.next, current({ type: "confirmOpeningMode" }), undefined, true)}
+        {state.openingLine.selected && action("opening-line-continue", entry.next, current({ type: "confirmOpeningMode" }), undefined, !reuse?.canConfirm)}
         {action("opening-line-skip", entry.skip, current({ type: "skipOpeningLine" }))}
+      </div>}
+      {reuseTargets.length > 0 && <div className="space-y-2">
+        <p className="text-sm" id={name("opening-reuse-help")}>{entry.reuseHelp}</p>
+        <div className="flex flex-wrap gap-2">{reuseTargets.map(target => <button type="button" className={btn}
+          key={target} data-testid={name("opening-reuse-" + target)} aria-describedby={name("opening-reuse-help")}
+          aria-pressed={reuse?.target === target} onClick={() => chooseOpeningWords(target)}>{entry.reuse[target]}</button>)}</div>
+        {reuse && <div className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("opening-reuse-preview")}>
+          {reuse.canConfirm ? <p className="space-y-1" role="status">
+            <strong className="block">{entry.readback} · {entry.reuse[reuse.target]}</strong>
+            <span className="block whitespace-pre-wrap break-words" data-testid={name("opening-reuse-literal")}>{reuse.excerpt}</span>
+          </p> : <p role="status" data-testid={name("opening-reuse-issue")}>{entry.tooLong}</p>}
+          <div className="flex flex-wrap gap-2">
+            {reuse.canConfirm && action("opening-reuse-confirm", entry.use, current({ type: "confirmOpeningReuse" }), undefined, true)}
+            {action("opening-reuse-cancel", entry.cancelUse, current({ type: "cancelOpeningReuse" }))}
+          </div>
+        </div>}
       </div>}
     </section>}
     {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); send(current({ type: "checkOffer" })); }}>
+      {batchHistory}
       {state.mode === "discover" && <>
         {canReviewNoNamedSkillObservation(state) && action("no-skill-observation-open", observationCopy.noSkillOpen,
           skillAction({ type: "reviewNoNamedSkillObservation" }))}
@@ -391,6 +502,10 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         {canReviewSkillObservation(state) && action("skill-observation-open", observationCopy.open,
           skillAction({ type: "reviewSkillObservation" }))}
       </>}
+      {priorTrial}
+      {state.revisedTrialPrice && <p data-testid={name("revised-trial-price")}>
+        <strong>{revisionCopy.authoredPrice}:</strong> {state.revisedTrialPrice.text}
+      </p>}
       {field("offer", c.offer)}
       {state.buyerBasis
         ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale}
@@ -446,6 +561,13 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
         <p className="text-sm">{observationCopy.boundary}</p>
         <p data-testid={name("skill-observation-basis")}>{observationCopy.basis[observation.basis]}</p>
         <p data-testid={name("skill-observation-step")}>{observationCopy.steps[observation.basis]}</p>
+        {state.discoveryTrial
+          ? <DiscoveryTrialPanel draft={state.discoveryTrial}
+            skill={observation.basis === "noNamedSkill" ? null : state.fields.skill} locale={locale}
+            onAction={next => {
+              if (committedCommandRender.current === commandRender) send(skillAction(next));
+            }} />
+          : action("discovery-open", discovery.open, skillAction({ type: "openDiscoveryTrial" }))}
       </>}
       <div className="flex flex-wrap gap-2">
         {!observation.paused && action("skill-observation-pause", observationCopy.pause, skillAction({ type: "pauseSkillObservation" }))}
@@ -455,18 +577,43 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
+      {batchHistory}
+      {priorTrial}
       {planSummary()}
+      {state.priorTrialFinding && !paperOnly && <RevisedTrialComparison
+        key={state.revision + ":" + state.displayRevision + ":" + firstCycleStamp(state).estimateRevision}
+        original={state.priorTrialCost} revised={currentTrialCostForComparison(state)} locale={locale} />}
       {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&
         <BuyerBasisCheck locale={locale} reviewed={state.buyerCheck} />}
-      {trialReview && rationale && <details className="space-y-2 rounded-xl border border-borderSubtle p-3"
+      {!handoverHold && trialReview && rationale && <details className="space-y-2 rounded-xl border border-borderSubtle p-3"
         key={trialReview.scope.caseRevision + ":" + trialReview.scope.displayRevision} data-testid={name("private-trial-rationale")}>
         <summary className="flex min-h-[48px] cursor-pointer items-center font-semibold">{why.open}</summary>
         <p data-testid={name("private-trial-reason")}>{why.reasons[rationale.reason]}</p>
         <p data-testid={name("private-trial-next")}>{why.steps[rationale.next]}</p>
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
-      {basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} />
-        : <p className="text-sm">{c.noVerifiedFacts}</p>}
+      {customerStep}
+      {basis?.phase === "review" && state.mode === "critique" && preSpend?.reviewIdentity
+        ? <IdeaDifferenceReview key={state.revision + ":" + state.displayRevision} locale={locale}
+          context={ideaDifferenceContext(state.plan.packet, state.revision, state.displayRevision, preSpend.reviewIdentity)}
+          isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current && !queuedLanguageDecision.current}
+          renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} />} />
+        : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} />
+          : <p className="text-sm">{c.noVerifiedFacts}</p>}
+      {preSpend?.reviewIdentity && <PreSpendCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
+        caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
+        activity={state.plan.packet.offer} work={state.plan.packet.places.work} asOf={state.plan.packet.asOf} />}
+      {preSpend?.reviewIdentity && <UsableSupplyCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
+        onGap={!preSpend.cash.noSpend && preSpend.asOf ? next => {
+          if (committedCommandRender.current === commandRender && !queuedJourney.current) setStockGap(next);
+        } : undefined}
+        caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
+        estimateRevision={firstCycleStamp(state).estimateRevision} />}
+      {handoverCheck && <FirstHandoverPlan basis={handoverCheck.basis} locale={locale}
+        control={{ frame: handoverCheck.frame, send: command => {
+          if (committedCommandRender.current === commandRender) send({ type: "firstHandover", command, stamp: handoverCheck.stamp });
+        } }} />}
+      {handoverNote && <p data-testid={name("first-handover-hold")} data-state={handoverHold} role="status">{handoverNote}</p>}
       {resourceNeedsCheck(state.plan.resource) && <p className="rounded-xl bg-surfaceSubtle p-3"
         data-testid={name("resource-next")} role="status">
         {state.plan.resource === "unavailable" ? resources.unavailableNext : resources.unsureNext}
@@ -485,7 +632,7 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           current({ type: "reduce" }), undefined, true)}
         {canBeginCurrentPractice(state) && action("begin-practice", paperOnly ? cycleCopy.startPaper : c.start,
           current({ type: "beginPractice" }), undefined, true)}
-        {canChooseNoSpendReview(state) && (itemized || !state.sellerCheck.open) &&
+        {canChooseNoSpendReview(state) && (handoverHold || itemized || !state.sellerCheck.open) &&
           action("no-spend", itemized ? cycleCopy.switchToPaper : sc.noSpend, current({ type: "switchToNoSpend" }))}
         {!itemized && canDeclineReview(state.plan) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
         {action("edit", itemized ? cycleCopy.revise : c.edit, current({ type: "editOffer" }))}
@@ -493,8 +640,11 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
     </>}
     {state.stage === "practice" && <>
       {planSummary()}
+      {handoverNote && <p data-testid={name("first-handover-hold")} data-state={handoverHold} role="status">{handoverNote}</p>}
       {paperOnly ? <>
-        <p role="status" data-testid={name("cycle-paper-step")}>{state.firstCyclePaperPaused ? cycleCopy.paperPaused : cycleCopy.paperStep}</p>
+        <div data-testid={name("cycle-paper-step")}>
+          {customerStep ?? <p role="status">{state.firstCyclePaperPaused ? cycleCopy.paperPaused : cycleCopy.paperStep}</p>}
+        </div>
         {!state.firstCyclePaperPaused && action("cycle-paper-pause", c.decisions.pause, current({ type: "pauseFirstCyclePaper" }))}
       </> : canContinueCurrentPractice(state) && <>
         <p>{c.practice}</p>
@@ -515,15 +665,17 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
       {state.receipt.reason !== "buyerCancelled" && planSummary()}
       <div ref={receiptSummary} tabIndex={-1} className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
         data-outcome-revision={state.receipt.outcomeRevision}
-        data-reason={cycleHold ? "firstCycleReviewRequired" : state.timingReviewRequired ? "cashTimingReviewRequired" : nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
-        data-suggested={holdForCash || cycleHold ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
-        <p className="font-semibold">{c.decisions[holdForCash || cycleHold ? "revise" : state.receipt.suggested]}</p>
-        <p><strong>{c.binding}:</strong> {cycleHold ? cycleNote : state.timingReviewRequired ? privacy.cashRecheck : nextBatchShort ? tc.shorter : c.reasons[state.receipt.reason]}</p>
+        data-reason={receiptHandoverHold ? "firstHandoverReviewRequired" : cycleHold ? "firstCycleReviewRequired"
+          : state.timingReviewRequired ? "cashTimingReviewRequired" : nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
+        data-suggested={receiptHandoverHold || holdForCash || cycleHold ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
+        <p className="font-semibold">{c.decisions[receiptHandoverHold || holdForCash || cycleHold ? "revise" : state.receipt.suggested]}</p>
+        <p><strong>{c.binding}:</strong> {receiptHandoverHold ? handoverNote : cycleHold ? cycleNote : state.timingReviewRequired
+          ? privacy.cashRecheck : nextBatchShort ? (itemized ? datedCopy.short : tc.shorter) : c.reasons[state.receipt.reason]}</p>
         <p data-testid={name("rehearsal-outcome")}>{state.receipt.handover
           ? <>{c.handovers[state.receipt.handover]}{state.receipt.payment && <> · {c.payments[state.receipt.payment]}</>}</>
           : sc.noHandover}</p>
-        <p><strong>{c.next}:</strong> {cycleHold ? cycleCopy.revise : state.timingReviewRequired ? privacy.cashNext
-          : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
+        <p><strong>{c.next}:</strong> {receiptHandoverHold ? c.decisions.revise : cycleHold ? cycleCopy.revise : state.timingReviewRequired ? privacy.cashNext
+          : nextBatchShort && itemized ? datedCopy.short : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
       {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} />}
       <div className="flex flex-wrap gap-2">
@@ -531,6 +683,18 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
       {state.receipt.chosen && <p role="status">{c.decisions[state.receipt.chosen]}. {c.selected}</p>}
+      {onOpenRecords && state.audience === "adultPractice" && requestedLocale === null && <section className="rounded-xl border border-borderSubtle p-3 space-y-2">
+        <p id={name("records-boundary")} data-testid={name("records-boundary")}>{realRecordsCopy[locale].boundary}</p>
+        <button type="button" className={btn} data-testid={name("open-records")}
+          aria-describedby={name("records-boundary")} onClick={() => {
+            // Reject retired or same-batch edited/hidden/language-changing receipts.
+            // Navigation receives no draft, receipt, revision or founder data.
+            if (queuedJourney.current || queuedLanguageDecision.current ||
+                state.amountsHidden || state.stage !== "receipt" || !state.receipt ||
+                requestedLocale !== null || !clearFromCurrentRender()) return;
+            onOpenRecords();
+          }}>{realRecordsCopy[locale].label}</button>
+      </section>}
       {canRecover && <section className="min-w-0 space-y-2">
         <button type="button" className={btn} data-testid={name("recovery-toggle")}
           aria-expanded={state.recovery !== null} aria-controls={name("recovery-section")}
@@ -557,7 +721,15 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           </>}
         </div>
       </section>}
-      {itemized && state.receipt.handover === "handedOver" && <p data-testid={name("cycle-timing-unavailable")}>{cycleCopy.timing}</p>}
+      {itemized && state.receipt.handover === "handedOver" && (datedCost ? <>
+        <button type="button" className={btn} data-testid={name("dated-cycle-toggle")}
+          aria-expanded={state.receiptTiming !== null} aria-controls={state.receiptTiming ? name("dated-cycle-section") : undefined}
+          onClick={() => timingAction({ type: state.receiptTiming ? "closeTiming" : "openTiming" })}>
+          {state.receiptTiming ? datedCopy.close : datedCopy.open}
+        </button>
+        {state.receiptTiming && <DatedCycleCashTiming panel={state.receiptTiming} locale={locale}
+          cost={datedCost} onAction={timingAction} />}
+      </> : <p data-testid={name("cycle-timing-unavailable")}>{cycleCopy.timing}</p>)}
       {!itemized && state.receipt.handover === "handedOver" && state.receipt.payment && <>
         <button type="button" className={btn} data-testid={name("timing-toggle")}
           aria-expanded={state.receiptTiming !== null} aria-controls={state.receiptTiming ? name("timing-section") : undefined}
@@ -572,6 +744,35 @@ export default function FounderLocalJourney({ initialLocale, onExit }: {
           : <button type="button" className={primary} data-testid={name("alternative-open")}
               aria-expanded={false} onClick={() => smallerAction({ type: "openAlternative" })}>{ac.title}</button>)}
       </>}
+      {batch && <section aria-label={batchCopy.title} className="space-y-2">
+        <button type="button" className={btn} data-testid={name("draft-next-batch")}
+          aria-expanded={batch.picks !== null} aria-controls={batch.picks ? name("next-batch-scope") : undefined}
+          onClick={() => batchAction({ type: "open" })}>{batchCopy.open}</button>
+        {batch.picks && <fieldset id={name("next-batch-scope")} data-testid={name("next-batch-scope")}
+          className="space-y-2 rounded-xl border border-borderSubtle p-3">
+          <legend className="font-semibold">{batchCopy.title}</legend>
+          <p>{batchCopy.boundary}</p>
+          <label className="flex min-h-[48px] items-start gap-2 py-2">
+            <input type="checkbox" className="mt-1 size-5" data-testid={name("next-batch-keep-offer")}
+              checked={batch.picks.includes("offerUnit")} onChange={() => batchAction({ type: "toggleScope", pick: "offerUnit" })} />
+            <span className="min-w-0 break-words">{batchCopy.carryOffer}: {batch.offer} · {batch.unit}</span>
+          </label>
+          {placeRoles.map(role => {
+            const place = batch.places[role];
+            return place.state === "founderStated" && <label key={role} className="flex min-h-[48px] items-start gap-2 py-2">
+              <input type="checkbox" className="mt-1 size-5" data-testid={name("next-batch-keep-" + role)}
+                checked={batch.picks?.includes(role) ?? false} onChange={() => batchAction({ type: "toggleScope", pick: role })} />
+              <span className="min-w-0 break-words">{batchCopy.carryRole} ({placeLabels[role]}): {place.label}</span>
+            </label>;
+          })}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={primary} data-testid={name("next-batch-confirm")}
+              onClick={() => batchAction({ type: "confirm" })}>{batchCopy.confirm}</button>
+            <button type="button" className={btn} data-testid={name("next-batch-cancel")}
+              onClick={() => batchAction({ type: "cancel" })}>{batchCopy.cancel}</button>
+          </div>
+        </fieldset>}
+      </section>}
       {action("edit", c.edit, current({ type: "editOffer" }))}
     </>}
     {state.issue && <p role="alert" data-testid={name("neutral-issue")}>{errorCopy[state.issue]}</p>}

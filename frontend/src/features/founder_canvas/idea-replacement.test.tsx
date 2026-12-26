@@ -122,9 +122,13 @@ test("an accepted Follow affordance does not revive after staging, or when the f
   render(view());
   start();
   click("edit-idea");
+  type("buyer", "Fictional local buyers");
   click("question-open");
+  fireEvent(get("question-panel"), new Event("toggle"));
   type("question-input", "How do I find my first customer?");
   click("question-check");
+  click("question-goal-open");
+  click("question-goal-ownFirstBuyer");
   const detached = get("question-follow");
   expect(detached).toBeEnabled();
   type("idea", candidate);

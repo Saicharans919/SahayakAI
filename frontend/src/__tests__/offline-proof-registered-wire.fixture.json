@@ -1,0 +1,75 @@
+{
+  "serverFreeze": "84039438403d084ff4d36aedcf9e81461bbfd46ecd71ca58a418796e583b92db",
+  "testSha": "97de43c43355de16b30705ddc7954f3b0eae02e4084d66ecaa767f94a9d4a4bb",
+  "cases": [
+    {
+      "variant": "unicode",
+      "wire": {
+        "operation_id": "ose1_00000000-0000-4000-8000-000000000003",
+        "action_type": "expense",
+        "expected_record_version": 7,
+        "preview_hash": "6bc86ea8ec8a0d808f960261325248f673438c02f1f835e58ad5ee21106040c2",
+        "expires_at": "2026-12-23T21:59:07.640542+00:00",
+        "payload": {
+          "amount_inr": "48.35",
+          "action_id": "review_action_synthetic_01",
+          "items": [
+            {
+              "item": "పిండి"
+            },
+            {
+              "item": "आटा"
+            }
+          ],
+          "item": "Paper sample",
+          "counterparty_label": null
+        },
+        "client_created_at": "2026-12-23T12:34:56.123Z",
+        "recovery": {
+          "scheme": "offline-expense-v1",
+          "nonce": "00000000-0000-4000-8000-000000000002",
+          "expected_proof": "06e3ee14c2ad4e6127ff1266d078a8b5bfdf78d6db79f1ff92e6a23273444b21"
+        }
+      },
+      "statusRequest": {
+        "operation_id": "ose1_00000000-0000-4000-8000-000000000003",
+        "scheme": "offline-expense-v1",
+        "expected_proof": "06e3ee14c2ad4e6127ff1266d078a8b5bfdf78d6db79f1ff92e6a23273444b21"
+      },
+      "batchRaw": "{\"results\":[{\"operation_id\":\"ose1_00000000-0000-4000-8000-000000000003\",\"status\":\"committed\",\"reason\":null}],\"batch_rolled_back\":false}",
+      "statusRaw": "{\"operation_id\":\"ose1_00000000-0000-4000-8000-000000000003\",\"transaction_id\":\"6875aa98-b4d5-4adb-80b5-9ecdda8a8b22\",\"status\":\"committed\",\"reversal_txn_id\":null}"
+    },
+    {
+      "variant": "empty-one-paisa",
+      "wire": {
+        "operation_id": "ose1_00000000-0000-4000-8000-000000000003",
+        "action_type": "expense",
+        "expected_record_version": 7,
+        "preview_hash": "f6ac038e8fb34380572732c34ecba21efde72acc724830177c9e6a71f1369053",
+        "expires_at": "2026-12-23T21:59:07.672222+00:00",
+        "payload": {
+          "action_id": "review_action_synthetic_01",
+          "amount_inr": "0.01",
+          "items": [],
+          "item": null,
+          "counterparty_label": null
+        },
+        "client_created_at": "2026-12-23T12:34:56.123Z",
+        "recovery": {
+          "scheme": "offline-expense-v1",
+          "nonce": "00000000-0000-4000-8000-000000000002",
+          "expected_proof": "907320866f2909fe475050607b8d8a0313b86490171c23acf5d19307a8bbfce1"
+        }
+      },
+      "statusRequest": {
+        "operation_id": "ose1_00000000-0000-4000-8000-000000000003",
+        "scheme": "offline-expense-v1",
+        "expected_proof": "907320866f2909fe475050607b8d8a0313b86490171c23acf5d19307a8bbfce1"
+      },
+      "batchRaw": "{\"results\":[{\"operation_id\":\"ose1_00000000-0000-4000-8000-000000000003\",\"status\":\"committed\",\"reason\":null}],\"batch_rolled_back\":false}",
+      "statusRaw": "{\"operation_id\":\"ose1_00000000-0000-4000-8000-000000000003\",\"transaction_id\":\"ca228b4b-ae80-4979-a504-5a81e7866051\",\"status\":\"committed\",\"reversal_txn_id\":null}"
+    }
+  ],
+  "lockedDistributions": 49,
+  "guardCalls": []
+}

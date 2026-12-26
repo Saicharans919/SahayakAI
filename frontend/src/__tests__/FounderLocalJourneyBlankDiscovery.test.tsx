@@ -92,7 +92,7 @@ test.each(cases)("$locale / $cash: first-use App discovery offers a one-step pap
   const panel = get("skill-observation");
   expect(panel).toHaveTextContent(c.boundary);
   expect(panel.querySelector("input,textarea,select,a,form")).toBeNull();
-  expect(within(panel).getAllByRole("button")).toEqual([get("skill-observation-pause"), get("no-skill-observation-back")]);
+  expect(within(panel).getAllByRole("button")).toEqual([get("discovery-open"), get("skill-observation-pause"), get("no-skill-observation-back")]);
   absent("skill", "skill-observation-words", "offer", "scenario-cash", "accepted", "begin-practice", "receipt", "skill-observation-author");
   const oldBack = retain("no-skill-observation-back"), pause = retain("skill-observation-pause");
   act(() => { pause(); oldBack(); });

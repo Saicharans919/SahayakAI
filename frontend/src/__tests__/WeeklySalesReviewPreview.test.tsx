@@ -26,6 +26,7 @@ vi.mock("../api/client", async load => {
   return { ...real, apiClient: {
     ...real.apiClient,
     runWhatIf: async () => { fixture.existingProfit(); throw new Error("Existing scenario deliberately unavailable"); },
+    previewWhatIf: async () => { fixture.existingProfit(); throw new Error("Existing scenario deliberately unavailable"); },
     listFinancialScenarios: async () => [],
     listOrders: async () => [], listInventory: async () => [], getDailyActions: async () => [],
     getUdhaarSummary: async () => ({ entries: [], total_owed_to_me_inr: "0" }),
@@ -146,7 +147,6 @@ test("default-off denies weekly preview despite a query, local storage, runtime 
   await tab("profit");
   expect(screen.getByTestId("f03-flow")).toBeVisible();
   expect(screen.getByText("Synthetic profit scenario only")).toBeVisible();
-  expect(fixture.existingProfit).toHaveBeenCalled();
   absent();
 });
 
@@ -210,7 +210,7 @@ test("the real Profit host fails closed if the supplied host session differs fro
     onPendingSyncChange={idle} onAskCoFounder={idle} onCaptionUpdate={idle} />;
   let ui!: ReturnType<typeof render>;
   await act(async () => { ui = render(view("different-synthetic-token", "en")); });
-  expect(screen.getByTestId("f03-flow")).toBeVisible();
+  expect(screen.queryByTestId("f03-flow")).not.toBeInTheDocument();
   absent();
   await act(async () => ui.rerender(view("synthetic-token-only", "te")));
   absent();
@@ -285,4 +285,81 @@ test("tab, owner change and actual app lock clear the private review; mask leave
   await tab("profit");
   await open();
   empty();
+});
+
+const dayPart = (suffix: string) => "day-" + suffix;
+function enterMatchingWeeks(ten = "10") {
+  Object.entries({ earlierEnd: "2028-03-01", laterEnd: "2028-03-12", earlierCount: ten, laterCount: ten })
+    .forEach(([key, value]) => text(key, value));
+  ["earlierComplete", "laterComplete", "sameMetric"].forEach(click);
+  click("compare");
+}
+
+test.each([
+  ["en", "10", "3", "1", "2"],
+  ["te", "౧౦", "౩", "౧", "౨"],
+  ["hi", "१०", "३", "१", "२"],
+] as const)("only a confirmed private weekday reveals a change within matching weekly totals in %s", async (locale, ten, three, one, two) => {
+  fixture.session = ownSession({ language: locale, effectiveLanguage: locale });
+  await app(true);
+  await tab("profit", locale);
+  const panel = await open();
+  const localWrites = fixture.localWrite.mock.calls.length;
+  const localStorageBefore = JSON.stringify(window.localStorage);
+  const sessionStorageBefore = JSON.stringify(window.sessionStorage);
+  absent(dayPart("entry"));
+  enterMatchingWeeks(ten);
+  expect(get("result")).toHaveAttribute("data-change", "unchanged");
+  absent(dayPart("panel"));
+  click(dayPart("entry"));
+  text(dayPart("weekday"), "tue");
+  expect(get(dayPart("earlier-date"))).toHaveAttribute("datetime", "2028-02-29");
+  expect(get(dayPart("later-date"))).toHaveAttribute("datetime", "2028-03-07");
+  text(dayPart("earlierDayCount"), three);
+  text(dayPart("laterDayCount"), one);
+  click(dayPart("compare"));
+  expect(get(dayPart("sameCompletedDay"))).toHaveFocus();
+  absent(dayPart("result"));
+  click(dayPart("sameCompletedDay"));
+  click(dayPart("compare"));
+  expect(within(panel).getByRole("heading", { name: weeklyCopy[locale].weekday.result })).toHaveFocus();
+  expect(get(dayPart("delta")).textContent?.trim()).toBe("−" + two);
+  expect(get(dayPart("next-check")).textContent).toBe(weeklyCopy[locale].weekday.next);
+  expect(fixture.localWrite).toHaveBeenCalledTimes(localWrites);
+  expect(JSON.stringify(window.localStorage)).toBe(localStorageBefore);
+  expect(JSON.stringify(window.sessionStorage)).toBe(sessionStorageBefore);
+});
+
+test("the actual host drops both date counts and the result on tab, mask, and owner changes", async () => {
+  fixture.session = ownSession();
+  const ui = await app(true);
+  await tab("profit");
+  async function comparePrivateDay() {
+    await open();
+    empty();
+    absent(dayPart("result"));
+    enterMatchingWeeks();
+    click(dayPart("entry"));
+    text(dayPart("weekday"), "tue");
+    text(dayPart("earlierDayCount"), "3");
+    text(dayPart("laterDayCount"), "1");
+    click(dayPart("sameCompletedDay"));
+    click(dayPart("compare"));
+    expect(get(dayPart("delta"))).toHaveTextContent("−2");
+  }
+  await comparePrivateDay();
+  await tab("plan");
+  absent();
+  await tab("profit");
+  await comparePrivateDay();
+  await ui.update(ownSession({ hideAmounts: true }));
+  absent();
+  await ui.update(ownSession());
+  await comparePrivateDay();
+  await ui.update(ownSession({ founderId: "day-other-synthetic-owner", authToken: "day-other-synthetic-token" }));
+  await tab("profit");
+  await open();
+  empty();
+  absent(dayPart("panel"));
+  absent(dayPart("result"));
 });

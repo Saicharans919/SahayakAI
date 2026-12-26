@@ -1,7 +1,8 @@
 import { matchActionByAlias, type AppViewId } from "../app/actions";
 import type { EntryKind } from "../app/taskReducer";
 import type { Language } from "../i18n";
-import { extractAllNumericMentions, parseCorrectedAmount, parseSpokenAmount } from "./amounts";
+import { toPaise } from "../features/entries/draft";
+import { extractAllNumericMentions, normalizeDigits, parseCorrectedAmount, parseSpokenAmount } from "./amounts";
 
 export interface InterpretContext {
   language: Language;
@@ -12,6 +13,7 @@ export interface InterpretContext {
 export type VoiceIntent =
   | { type: "correction"; amountInr: string; item?: string }
   | { type: "confirm" }
+  | { type: "review_required" }
   | { type: "stop_cancel" }
   | { type: "repeat" }
   | { type: "help" }
@@ -29,8 +31,25 @@ const HARD_CANCEL_RE =
 const CORRECTION_PREFIX_RE =
   /(కాదు|మార్చు|తప్పు|అది కాదు|नहीं|नहिं|गलत|बदलो|बदल|वो नहीं|no\b|not\b|change\b|make it|set it|update\b|actually)/i;
 
-const CONFIRM_RE =
-  /(అవును|రాయి|సేవ్ చేయి|సరే|నిర్ధారించు|हाँ|हां|लिखो|सेव करो|सही है|पुष्टि|yes\b|save\b|confirm\b|write it|ok save)/i;
+// These are whole explicit phrases for opening a review, not authority to save.
+// No substring, quoted prose, question mark, or amount-bearing command can match.
+const AFFIRM_WORD = "(?:yes|ok(?:ay)?|అవును|సరే|avunu|sare|हाँ|हां|सही है|haan|han|ha|sahi hai)";
+const SAVE_WORD = "(?:save(?: it| this(?: entry)?)?|confirm(?: this entry)?|write it|record(?: it| this(?: entry)?)?|రాయి|(?:దీన్ని |దీనిని )?(?:సేవ్ చేయి|సేవ్ చేయండి|నమోదు చేయి|నమోదు చేయండి)|నిర్ధారించు|rayi|raayi|save cheyi|save cheyandi|(?:इसे )?(?:लिखो|लिख दो|सेव करो|सेव करें|सेव कर दो|दर्ज करो|दर्ज कर दो)|पुष्टि|likho|save karo|save karein|confirm karo)";
+const CONFIRM_RE = new RegExp(
+  "^(?:" + AFFIRM_WORD + "(?:[\\s,]+" + SAVE_WORD + ")?|" + SAVE_WORD + ")[.!।]?$",
+  "iu",
+);
+const CONFIRM_MENTION_RE =
+  /(?:\b(?:yes|save|confirm|record|write it|avunu|sare|haan|han|ha|rayi|raayi|likho|sahi hai)\b|అవును|రాయి|సేవ్|నమోదు|సరే|నిర్ధారించు|हाँ|हां|लिखो|लिख दो|सेव|दर्ज|सही है|पुष्टि)/iu;
+// Only used alongside a confirmation/recording mention, never as a general
+// number parser. The Hindi imperative "कर दो" contains a number homonym.
+const CONFIRM_QUESTION_OR_IMPERATIVE_RE =
+  /(?:^(?:can|could|should|would|may|what|how|when|why|do|does|did|is|are|will)\b|क्या|कैसे|क्यों|ఎలా|ఎందుకు|చేయాలా|చేయవచ్చా|\b(?:kya|kaise|karu|karun|karoon|cheyala|cheyyala)\b|(?:सेव|दर्ज) कर दो|लिख दो)/iu;
+const EXPLICIT_STOP_RE = /^(?:stop|cancel|abort|discard|never mind|ఆపు|ఆపండి|రద్దు|మూసివేయి|रुको|रद्द|बंद करो)[.!।]?$/iu;
+
+export function isExplicitVoiceStopCommand(raw: string): boolean {
+  return EXPLICIT_STOP_RE.test(raw.trim().replace(/\s+/gu, " "));
+}
 
 // Bare negations evaluated strictly BEFORE CONFIRM_RE so "నहीं" / "no" / "వద్దు" NEVER confirm.
 const STOP_CANCEL_RE =
@@ -76,6 +95,94 @@ function inferItemLabel(text: string): string {
   return cleaned.split(" ").slice(0, 3).join(" ");
 }
 
+// The existing amount extractor is deliberately not a fractional speech
+// grammar. It can stop at the first rupee phrase, or accept a valid prefix of
+// a malformed digit token. Hold these explicit unsupported signals before
+// either local draft edits or provider projections. Never invent/round paise.
+const SPOKEN_PRECISION_MARKER =
+  /(?:\b(?:paisa|paise|paisas|paisalu|paisal|paisey|cents?|point|decimal|fraction|half|quarter|aadha|adha|dedh|derh|dhai|dhaai|sava|sawa|saadhe|sade|pauna|paune|ara|pavu|sagam|dashamlav)\b|పైస|పైస|పాయింట్|పాయింటు|దశాంశ|पैस|दशमलव|पॉइंट|प्वाइंट|पॉइण्ट|(?<![\p{L}\p{M}])(?:అర|సగం|పావు|ముప్పావు)(?![\p{L}\p{M}]))/iu;
+// These closed scale forms are already explicitly resolved to whole rupees
+// by parseHindiWords; do not classify their number morphology as a subunit.
+// Other fraction words remain unsupported. This is a guard, not a converter.
+const KNOWN_HINDI_WHOLE_SCALE =
+  /(?<![\p{L}\p{M}])(?:(?:डेढ़|डेढ|ढाई|ढाइ|सवा)\s+(?:सौ|हजार|हज़ार)|साढ़े\s+(?:दो|तीन|चार|पा[ँं]च|छ[हः]?)\s+सौ)(?![\p{L}\p{M}])/gu;
+const HINDI_FRACTION_WORD =
+  /(?<![\p{L}\p{M}])(?:आधा|आधी|आधे|पौना|पौनी|पौने|डेढ़|डेढ|ढाई|ढाइ|सवा|साढ़े|साढे)(?![\p{L}\p{M}])/u;
+const EXACT_DIGIT_TOKEN = /^(?:\d+|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{3})(?:\.\d{1,2})?$/u;
+const DIGIT_RANGE = /\d\s*(?:[-–—−/]|(?:to|through|se|tak|nundi|nunchi|varaku)\b|से|तक|నుంచి|నుండి|వరకు)\s*(?:₹\s*)?\d/iu;
+const SPOKEN_RANGE = /(?:\b(?:between|range|ranging)\b|(?:నుంచి|నుండి).{0,50}వరకు|से.{0,50}तक|\b(?:nundi|nunchi)\b.{0,50}\bvaraku\b|\bse\b.{0,50}\btak\b)/iu;
+
+function digitTokens(text: string): string[] {
+  return normalizeDigits(text).match(/\d+(?:[.,]\d+)*/gu) ?? [];
+}
+
+// A sign is not permission to strip it and create a positive rupee draft.
+// Numeric signs, monetary accounting parentheses, and clearly amount-bound
+// spoken sign words are unsupported by the existing positive amount parser.
+const SIGNED_DIGIT = /[+\p{Dash_Punctuation}−＋﹢±∓⁺⁻₊₋]\s*(?:(?:₹|rs\.?|inr)\s*)?\d/iu;
+const TRAILING_AMOUNT_SIGN = /\d\s*[+\p{Dash_Punctuation}−＋﹢±∓⁺⁻₊₋](?=\s*(?:$|[.,;!?।)]|₹|(?:rs\.?|inr)\b))/iu;
+const ACCOUNTING_AMOUNT =
+  /[(（]\s*(?:(?:₹|rs\.?|inr)\s*)?\d+(?:[.,]\d+)*(?:\s*(?:₹|rupees?|रुपया|रुपये|రూపాయి|రూపాయలు))?\s*[)）]/iu;
+const SPOKEN_SIGN_WORD =
+  /(?<![\p{L}\p{M}])(?:minus|negative|plus|mainas|maynas|negativ|మైన్‌?స్|మైనస్|మైనసు|నెగెటివ్|ప్లస్|माइनस|मायनस|नेगेटिव|ऋणात्मक|नकारात्मक|प्लस)(?![\p{L}\p{M}])/giu;
+const SYMBOL_BEFORE_SPOKEN_AMOUNT =
+  /(?<![\p{L}\p{M}\p{Nd}])[+\p{Dash_Punctuation}−＋﹢±∓⁺⁻₊₋](?=\s*[\p{L}\p{M}])/gu;
+
+function amountFollowsSign(rest: string): boolean {
+  const tail = rest.trimStart()
+    .replace(/^(?:amount(?:\s+(?:of|to))?|रकम|राशि|మొత్తం)\s*[:=]?\s*/iu, "")
+    .replace(/^[:=]\s*/u, "");
+  if (/^(?:\d|₹|(?:rs\.?|inr)\b)/iu.test(tail)) return true;
+  const firstWord = tail.match(/^[\p{L}\p{M}]+/u)?.[0];
+  // Recognize the immediate already-supported number token, not arbitrary
+  // prose later in the transcript. For Roman forms without such a token,
+  // require an explicit rupee unit within the short following phrase.
+  if (firstWord && parseSpokenAmount(firstWord) !== null) return true;
+  return /^(?:[\p{L}\p{M}]+\s+){1,3}(?:rupees?|rupaye|rupayalu|rupaya|रुपया|रुपये|रुपयों|రూపాయి|రూపాయలు|₹)(?=$|[^\p{L}\p{M}])/iu.test(tail);
+}
+
+function hasExplicitAmountSign(normalized: string): boolean {
+  if (SIGNED_DIGIT.test(normalized) || TRAILING_AMOUNT_SIGN.test(normalized) ||
+      ACCOUNTING_AMOUNT.test(normalized)) return true;
+  for (const pattern of [SPOKEN_SIGN_WORD, SYMBOL_BEFORE_SPOKEN_AMOUNT]) {
+    for (const match of normalized.matchAll(pattern)) {
+      if (amountFollowsSign(normalized.slice(match.index + match[0].length))) return true;
+    }
+  }
+  return false;
+}
+
+export function needsManualAmountReview(text: string): boolean {
+  if (SPOKEN_PRECISION_MARKER.test(text) ||
+      HINDI_FRACTION_WORD.test(text.replace(KNOWN_HINDI_WHOLE_SCALE, " "))) return true;
+  const normalized = normalizeDigits(text);
+  if (hasExplicitAmountSign(normalized)) return true;
+  // Unrecognized digit scripts, malformed decimal syntax and fraction/range
+  // notation must never be reduced to a first positive numeric substring.
+  if (Array.from(normalized).some(ch => /\p{Nd}/u.test(ch) && !/[0-9]/u.test(ch))) return true;
+  if (/[\u00bc-\u00be\u2150-\u215e]|(?:^|[^\d])\.\d|\d[.,]{2,}\d|\d\s+\.\s*\d|\d\.\s+\d|\d(?:\.\d+)?[eE][+-]?\d|\d\s*[%٪]|\d[\u066b\u066c\uff0e\uff0c]\d/u.test(normalized) ||
+      DIGIT_RANGE.test(normalized) ||
+      (SPOKEN_RANGE.test(text) && parseSpokenAmount(text) !== null)) return true;
+  for (const token of digitTokens(text)) {
+    if (!EXACT_DIGIT_TOKEN.test(token)) return true;
+    const exact = toPaise(token);
+    const parsed = parseSpokenAmount(token);
+    // Use the existing strict paise helper only for validation; return no
+    // replacement amount here, and never silently coerce a lossy JS number.
+    if (exact === null || parsed === null || toPaise(parsed) !== exact) return true;
+  }
+  return false;
+}
+
+function preservesDigitAmount(text: string, amount: number, correction: boolean): boolean {
+  const tokens = digitTokens(text);
+  if (!tokens.length) return true; // supported whole native/English words
+  // An explicit correction is documented to take the last amount. Check the
+  // result rather than trusting a comma-split prefix or partial precision.
+  const intended = toPaise(correction ? tokens[tokens.length - 1]! : tokens[0]!);
+  return intended !== null && toPaise(amount) === intended;
+}
+
 function looksComplexMultiPart(text: string): boolean {
   const mentions = extractAllNumericMentions(text);
   if (mentions.length >= 2 && !CORRECTION_PREFIX_RE.test(text)) {
@@ -88,10 +195,10 @@ function looksComplexMultiPart(text: string): boolean {
  * Interprets a spoken utterance in Telugu, Hindi, or English into a deterministic VoiceIntent.
  * Safety order:
  * 1. Explicit hard cancel ("मत लिखो", "రాయి వద్దు", "don't save", "stop", "cancel") FIRST.
- * 2. Language switch, help, repeat.
+ * 2. Whole explicit confirmation/review question (never a write), then language switch, help, repeat.
  * 3. Numeric correction ("no, 120", "కాదు, నూట ఇరవై", "make it 120").
  * 4. Bare stop/cancel ("no", "नहीं", "వద్దు", "కాదు") strictly BEFORE confirm!
- * 5. Confirm ("అవును, రాయి", "हाँ, लिखो", "yes, save").
+ * 5. Whole confirm phrase opens a review only ("అవును, రాయి", "हाँ, लिखो", "yes, save").
  */
 export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceIntent {
   const text = raw.trim();
@@ -101,6 +208,25 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
   if (HARD_CANCEL_RE.test(text)) {
     return { type: "stop_cancel" };
   }
+
+  const explicitConfirmation = CONFIRM_RE.test(text.replace(/\s+/gu, " "));
+  // The closed whole-phrase grammar, not the generic amount extractor,
+  // decides this control. In "सेव कर दो", दो is not a transaction amount.
+  if (explicitConfirmation) {
+    return { type: "confirm" };
+  }
+  if (
+    CONFIRM_MENTION_RE.test(text) &&
+    (STOP_CANCEL_RE.test(text) || /[?？"'“”‘’«»]/u.test(text) ||
+      CONFIRM_QUESTION_OR_IMPERATIVE_RE.test(text) || parseSpokenAmount(text, ctx.language) === null)
+  ) {
+    if (STOP_CANCEL_RE.test(text)) return { type: "stop_cancel" };
+    return { type: "review_required" };
+  }
+
+  // An unsupported precision/range signal only produces a local review.
+  // Keep cancellation/confirmation control priority above amount extraction.
+  if (needsManualAmountReview(text)) return { type: "review_required" };
 
   // 2. Language switch
   const switchLang = detectLanguageSwitch(text);
@@ -120,6 +246,7 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
   if (CORRECTION_PREFIX_RE.test(text)) {
     const corrected = parseCorrectedAmount(text, ctx.language);
     if (corrected !== null) {
+      if (!preservesDigitAmount(text, corrected, true)) return { type: "review_required" };
       const item = inferItemLabel(text);
       return {
         type: "correction",
@@ -134,18 +261,11 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
     return { type: "stop_cancel" };
   }
 
-  // 6. Confirm ("అవును, రాయి", "हाँ, लिखो", "yes, save")
-  if (CONFIRM_RE.test(text)) {
-    const amt = parseSpokenAmount(text, ctx.language);
-    if (amt === null) {
-      return { type: "confirm" };
-    }
-  }
-
   // 7. Bare amount correction while draft is active
   if (ctx.hasActiveDraft && !looksComplexMultiPart(text)) {
     const bareAmount = parseSpokenAmount(text, ctx.language);
     if (bareAmount !== null && text.split(/\s+/).length <= 4) {
+      if (!preservesDigitAmount(text, bareAmount, false)) return { type: "review_required" };
       const item = inferItemLabel(text);
       return {
         type: "correction",
@@ -163,6 +283,7 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
   // 9. Simple single entry with spoken amount -> edit shared TaskProvider draft directly
   const parsedAmount = parseSpokenAmount(text, ctx.language);
   if (parsedAmount !== null) {
+    if (!preservesDigitAmount(text, parsedAmount, false)) return { type: "review_required" };
     const kind = detectEntryKind(text);
     const item = inferItemLabel(text);
     return {

@@ -17,6 +17,7 @@ import { VoiceProvider } from "../voice/VoiceProvider";
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   window.localStorage.clear();
 });
 
@@ -104,9 +105,9 @@ describe("Milestone 2 hardening — language lock, debouncing, resilience & offl
       </SessionProvider>,
     );
 
-    const enInput = screen.getByLabelText(enT.flows.f04.compilerHeading) as HTMLInputElement;
+    const enInput = screen.getByTestId("f04-money-note") as HTMLInputElement;
     expect(enInput.value).toBe("");
-    expect(enInput.placeholder).toContain("e.g.");
+    expect(screen.getByTestId("f04-compiler-heading")).toHaveTextContent("Check what happened with the money");
 
     rerender(
       <SessionProvider initialLanguage="hi">
@@ -126,13 +127,16 @@ describe("Milestone 2 hardening — language lock, debouncing, resilience & offl
       </SessionProvider>,
     );
 
-    const hiInput = screen.getByLabelText(hiT.flows.f04.compilerHeading) as HTMLInputElement;
+    const hiInput = screen.getByTestId("f04-money-note") as HTMLInputElement;
     expect(hiInput.value).toBe("");
-    expect(hiInput.placeholder).toContain("उदा:");
+    expect(screen.getByTestId("f04-compiler-heading")).toHaveTextContent("पैसे के बारे में क्या हुआ");
   });
 
-  it("F05 debounces rapid turnover typing into a single screenAllSchemes call", async () => {
+  it("F05 keeps entered preparation facts local even after the old screening delay", async () => {
     vi.useFakeTimers();
+    const network = vi.fn().mockRejectedValue(new Error("No network in F05 fixture"));
+    vi.stubGlobal("fetch", network);
+    vi.spyOn(apiClient, "getBootstrap").mockRejectedValue(new Error("Synthetic signed-out offline bootstrap"));
     const screenSpy = vi.spyOn(apiClient, "screenAllSchemes").mockResolvedValue({
       business_category: "food",
       evaluated_as_of: "2026-04-01",
@@ -158,17 +162,17 @@ describe("Milestone 2 hardening — language lock, debouncing, resilience & offl
       </SessionProvider>,
     );
 
-    // Rapidly type "500000" digit by digit before the 400ms debounce expires
-    const turnoverInput = screen.getByTestId("policy-turnover-input");
-    for (const val of ["5", "50", "500", "5000", "50000", "500000"]) {
-      fireEvent.change(turnoverInput, { target: { value: val } });
-    }
-    expect(screenSpy).toHaveBeenCalledTimes(0);
+    const region = screen.getByTestId("f05-scheme-region");
+    expect(region).toHaveValue("unknown");
+    fireEvent.change(region, { target: { value: "andhra" } });
+    fireEvent.change(screen.getByTestId("f05-scheme-shop"), { target: { value: "no" } });
+    expect(screen.getByTestId("f05-scheme-vendor")).toHaveValue("unknown");
 
     await act(async () => {
       vi.advanceTimersByTime(450);
     });
-    expect(screenSpy).toHaveBeenCalledTimes(1);
-    expect(screenSpy.mock.calls[0]?.[0].facts?.annual_turnover_inr).toBe("500000");
+    expect(screenSpy).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("No current rules have been checked");
   });
 });

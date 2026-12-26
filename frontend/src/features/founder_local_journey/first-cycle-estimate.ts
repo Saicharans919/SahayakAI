@@ -4,12 +4,13 @@ import type { CanvasLocale } from "../founder_canvas/model.ts";
 import { checkCaseDay } from "./case-packet.ts";
 import { founderQuoteIsCurrent, type FounderQuotePreview } from "./founder-written-quote.ts";
 import { reviewCycleSales, type CycleSalesDraft } from "./first-cycle-sales.ts";
+import { reviewTwoPaymentDays } from "./two-payment-days.ts";
 import { checkPurchaseText, checkReviewedPurchase, confirmPurchase, sameCheckedLine, type ConfirmedPurchase,
   type IndependentlyStewardedQuoteReader, type PurchaseDraft, type ReviewedCostLine, type TrialCostBasis } from "./reviewed-cost-line.ts";
 
 export const cycleFields = ["namedPurchase", "otherInputs", "paidWork", "buyerSide", "otherUpfront"] as const;
 export type CycleField = typeof cycleFields[number];
-export const manualChoices = ["unknown", "notApplicable", "deferred", "wholeCycle", "perOutput"] as const;
+export const manualChoices = ["unknown", "notApplicable", "deferred", "wholeCycle", "perOutput", "laterCommitment"] as const;
 export type CycleChoice = typeof manualChoices[number];
 export const allowedCycleCharges = {
   namedPurchase: [], otherInputs: ["additionalGoods"], paidWork: ["paidHelp", "workspaceUse"],
@@ -22,10 +23,16 @@ export type AcceptedPurchase = Readonly<{ request: ConfirmedPurchase; line: Revi
 type QuoteBinding = Readonly<{ basis: AcceptedPurchase }>;
 type Unpriced = Readonly<{ kind: "unknown" | "notApplicable" | "deferred" }>;
 type Manual = Readonly<{ kind: "wholeCycle" | "perOutput"; amount: string; charge?: CycleCharge }>;
+export type LaterCycleRole = typeof allowedCycleCharges.paidWork[number];
+// One explicitly separate paid-work fee; this replaces the row's upfront
+// disposition and is not another generic expense slot.
+export type LaterCycleRow = Readonly<{
+  kind: "laterCommitment"; amount: string; label: string; role: LaterCycleRole | ""; confirmed: boolean;
+}>;
 type Quoted = Readonly<{ kind: "quote"; selection: QuoteBinding }>;
 type FounderQuoted = Readonly<{ kind: "founderQuote"; selection: FounderQuoteBinding }>;
 type FounderQuoteBinding = Readonly<{ preview: FounderQuotePreview }>;
-export type CycleRow = Unpriced | Manual | Quoted | FounderQuoted;
+export type CycleRow = Unpriced | Manual | LaterCycleRow | Quoted | FounderQuoted;
 export const isQuotedCycleRow = (row: CycleRow): row is Quoted | FounderQuoted => row.kind === "quote" || row.kind === "founderQuote";
 export type CycleDraft = Readonly<{
   rows: Readonly<Record<CycleField, CycleRow>>; cap: string; availableCash: string; complete: boolean;
@@ -39,6 +46,8 @@ export function emptyCycle(): CycleDraft {
 
 export function manualRow(field: CycleField, kind: CycleChoice): CycleRow {
   if (kind === "perOutput" && field === "namedPurchase") return unknownRow;
+  if (kind === "laterCommitment") return field === "paidWork"
+    ? { kind, amount: "", label: "", role: "", confirmed: false } : unknownRow;
   return kind === "wholeCycle" || kind === "perOutput" ? { kind, amount: "" } : { kind };
 }
 
@@ -72,15 +81,25 @@ export function quoteRowIsCurrent(row: CycleRow, accepted: AcceptedPurchase | nu
 }
 
 type CycleLine = Readonly<{ field: CycleField; paise: number | null;
-  source: "founderAssumption" | "oneReviewedQuote" | "founderEnteredQuote" | "notApplicable"; chargeRole?: CycleChargeRole }>;
+  source: "founderAssumption" | "oneReviewedQuote" | "founderEnteredQuote" | "notApplicable"; chargeRole?: CycleChargeRole;
+  when?: "afterFirstPayment"; label?: string }>;
 export type CycleIssue = "scope" | "coverage" | "unknownRow" | "deferredRow" | "invalidRow" |
-  "wrongBasis" | "purchaseScope" | "quoteChanged" | "invalidCap" | "invalidCash" | "chargeScope";
+  "wrongBasis" | "purchaseScope" | "quoteChanged" | "invalidCap" | "invalidCash" | "chargeScope" | "laterScope" | "laterAmount";
 type LimitCheck = "unknown" | "within" | "above";
+export type LaterFundingDraft = Readonly<{ firstDay: string; laterDay: string; reserved: boolean }>;
+export const blankLaterFunding: LaterFundingDraft = Object.freeze({ firstDay: "", laterDay: "", reserved: false });
+export type LaterFundingReview =
+  | Readonly<{ state: "needsCheck"; reason: "firstDay" | "laterDay" | "heldCash" | "reserved" }>
+  | Readonly<{ state: "invalid"; reason: "invalidDates" | "invalidAmounts" | "quoteDate" }>
+  | Readonly<{ state: "reviewed"; firstDay: string; laterDay: string; firstGapPaise: number; byLaterGapPaise: number }>;
 export type FirstCycleReview = Readonly<{ status: "incomplete"; issue: CycleIssue; row?: CycleField }> |
   Readonly<{
-    status: "complete"; lines: readonly CycleLine[]; totalPaise: number; capPaise: number | null; availableCashPaise: number | null;
-    cap: LimitCheck; cash: LimitCheck; capOveragePaise: number | null; cashGapPaise: number | null;
-    next: "noSpend" | "checkResource" | "reduceForTime" | "checkTime" | "overCap" | "overCash" | "overBoth" | "needLimits" | "fitsThisCycle";
+    status: "complete"; lines: readonly CycleLine[];
+    // Keep the existing upfront meaning of totalPaise for old callers.
+    totalPaise: number; upfrontPaise: number; laterPaise: number; allCommittedPaise: number;
+    capPaise: number | null; availableCashPaise: number | null;
+    cap: LimitCheck; cash: LimitCheck; capOveragePaise: number | null; cashGapPaise: number | null; laterFunding: LaterFundingReview | null;
+    next: "noSpend" | "checkResource" | "reduceForTime" | "checkTime" | "overCap" | "overCash" | "overBoth" | "needLimits" | "laterCashNeeded" | "fitsThisCycle";
   }>;
 
 // Journey may consume an issued coarse result, never an arbitrary fit string
@@ -88,27 +107,48 @@ export type FirstCycleReview = Readonly<{ status: "incomplete"; issue: CycleIssu
 export type FirstCycleGrade = "incomplete" | "salesUnknown" | "fullCannotCover" | "paidUnitsShort" |
   Extract<FirstCycleReview, { status: "complete" }>["next"];
 export type FirstCycleAuthority = Readonly<{ grade: FirstCycleGrade }>;
+// Dated cash is only seeded by a complete, currently issued fit.
+export type FirstCycleScenarioCost = Readonly<{ upfrontPaise: number; asOf: string | null }>;
+export type TrialCostComparisonMetrics = Readonly<{
+  day: string; quantity: number; totalPaise: number; capPaise: number | null; cashPaise: number | null;
+  origin: "founderEstimate" | "includesFounderWrittenQuote";
+}>;
 type AuthorityScope = Pick<TrialCostBasis, "caseRevision" | "displayRevision" | "intent" | "asOf" | "plannedQuantity" | "capacity" | "resourceHold" | "reviewIdentity">;
 const authorities = new WeakMap<FirstCycleAuthority, { scope: AuthorityScope; estimateRevision: number; salesSelected: boolean;
-  quote: AcceptedPurchase | null; founderQuote: FounderQuotePreview | null }>();
+  quote: AcceptedPurchase | null; founderQuote: FounderQuotePreview | null; scenarioCost: FirstCycleScenarioCost | null;
+  comparison: TrialCostComparisonMetrics | null }>();
 
 export function reviewFirstCycleDecision(basis: TrialCostBasis, estimateRevision: number, draft: CycleDraft, purchase: PurchaseDraft, locale: CanvasLocale,
     accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader, founder: FounderQuotePreview | null = null,
-    salesDraft?: CycleSalesDraft) {
-  const result = reviewFirstCycle(basis, draft, purchase, locale, accepted, read, founder);
+    salesDraft?: CycleSalesDraft, laterFunding?: LaterFundingDraft) {
+  const result = reviewFirstCycle(basis, draft, purchase, locale, accepted, read, founder, laterFunding);
   const { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity } = basis;
   const sales = salesDraft === undefined ? null
-    : reviewCycleSales(result.status === "complete" ? result.totalPaise : null, plannedQuantity, salesDraft, locale);
+    : reviewCycleSales(result.status === "complete" ? result.allCommittedPaise : null, plannedQuantity, salesDraft, locale);
   const affordability = result.status === "complete" ? result.next : "incomplete";
-  // Projected receipts cannot offset the cash needed before payment. Sales
-  // can downgrade a fit, never upgrade a weaker affordability decision.
-  const grade = affordability !== "fitsThisCycle" || !sales ? affordability : sales.status === "unknown" ? "salesUnknown"
+  // A later-fee funding review consumes only reserved cash already held.
+  // Projected receipts stay on the independent recovery axis.
+  const canFlagRecovery = affordability === "fitsThisCycle" || affordability === "laterCashNeeded";
+  const grade = !canFlagRecovery || !sales ? affordability : sales.status === "unknown"
+    ? affordability === "fitsThisCycle" ? "salesUnknown" : affordability
     : sales.grade === "coversProjected" ? affordability : sales.grade;
   const authority: FirstCycleAuthority = Object.freeze({ grade });
   const named = authority.grade === "fitsThisCycle" ? draft.rows.namedPurchase : null;
   authorities.set(authority, {
     estimateRevision, salesSelected: salesDraft !== undefined,
     scope: { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity },
+    // The legacy receipt timing and next-batch seed accept one upfront cost,
+    // not this exact batch's mixed-timing commitment or reserved cash.
+    scenarioCost: authority.grade === "fitsThisCycle" && result.status === "complete" && result.laterPaise === 0
+      ? Object.freeze({ upfrontPaise: result.upfrontPaise, asOf }) : null,
+    // This comparison is founder-stated only. Do not retain independent
+    // source references or use an old external record as the comparator.
+    comparison: result.status === "complete" && asOf !== null && plannedQuantity !== null &&
+        !result.lines.some(line => line.source === "oneReviewedQuote" || line.when === "afterFirstPayment")
+      ? Object.freeze({ day: asOf, quantity: plannedQuantity, totalPaise: result.totalPaise,
+          capPaise: result.capPaise, cashPaise: result.availableCashPaise,
+          origin: result.lines.some(line => line.source === "founderEnteredQuote") ? "includesFounderWrittenQuote" : "founderEstimate" })
+      : null,
     quote: named?.kind === "quote" ? named.selection.basis : null,
     founderQuote: named?.kind === "founderQuote" ? named.selection.preview : null,
   });
@@ -125,6 +165,16 @@ export function firstCycleMatches(authority: FirstCycleAuthority, basis: Authori
     scope.caseRevision === basis.caseRevision && scope.displayRevision === basis.displayRevision &&
     scope.intent === basis.intent && scope.asOf === basis.asOf && scope.plannedQuantity === basis.plannedQuantity &&
     scope.capacity === basis.capacity && scope.resourceHold === basis.resourceHold;
+}
+
+// Consumers still have to check the current case/review and source freshness.
+export function firstCycleScenarioCost(authority: FirstCycleAuthority): FirstCycleScenarioCost | null {
+  return authorities.get(authority)?.scenarioCost ?? null;
+}
+
+// Only a genuine, current authority has this display-only projection.
+export function firstCycleComparisonMetrics(authority: FirstCycleAuthority): TrialCostComparisonMetrics | null {
+  return authorities.get(authority)?.comparison ?? null;
 }
 
 export function firstCycleSourceIsCurrent(authority: FirstCycleAuthority, read?: IndependentlyStewardedQuoteReader): boolean {
@@ -159,8 +209,35 @@ function checkedCharge(field: CycleField, charge: CycleCharge | undefined, named
 const required = (issue: CycleIssue, row?: CycleField): FirstCycleReview => row ? { status: "incomplete", issue, row } : { status: "incomplete", issue };
 export const safeCycleAmount = (text: string) => /^[0-9.\u0966-\u096f\u0c66-\u0c6f]{0,10}$/u.test(text);
 
+function reviewLaterFunding(asOf: string, upfrontPaise: number, heldCash: string, laterAmount: string, locale: CanvasLocale,
+    named: CycleRow, input = blankLaterFunding): LaterFundingReview {
+  if (!keys(input, ["firstDay", "laterDay", "reserved"]) ||
+      typeof input.firstDay !== "string" || typeof input.laterDay !== "string" || typeof input.reserved !== "boolean")
+    return { state: "invalid", reason: "invalidDates" };
+  const first = checkCaseDay(input.firstDay), later = checkCaseDay(input.laterDay);
+  if (first === "invalid" || later === "invalid" || first.state === "founderStated" &&
+      (first.localDay < asOf || later.state === "founderStated" && later.localDay <= first.localDay))
+    return { state: "invalid", reason: "invalidDates" };
+  if (first.state !== "founderStated") return { state: "needsCheck", reason: "firstDay" };
+  if (later.state !== "founderStated") return { state: "needsCheck", reason: "laterDay" };
+  // The exact upfront quote is already checked against this case. The planned
+  // first payment date must also fit its terms, never silently extend them.
+  if (named.kind === "founderQuote" && first.localDay > named.selection.preview.line.validThrough ||
+      named.kind === "quote" && (first.localDay > named.selection.basis.line.validThrough ||
+        first.localDay > named.selection.basis.line.sourceReviewBy)) return { state: "invalid", reason: "quoteDate" };
+  const result = reviewTwoPaymentDays({ day: first.localDay, paise: upfrontPaise }, {
+    opening: { text: heldCash, locale }, later: { text: laterAmount, locale }, laterDay: later.localDay, confirmed: input.reserved,
+  });
+  if (result.state === "invalid") return { state: "invalid", reason: "invalidAmounts" };
+  if (result.state === "needsCheck") return { state: "needsCheck", reason: result.next === "opening" ? "heldCash" : "reserved" };
+  return { state: "reviewed", firstDay: first.localDay, laterDay: later.localDay,
+    firstGapPaise: result.firstShortfall?.day === first.localDay ? result.firstShortfall.paise : 0,
+    byLaterGapPaise: result.peakShortfallPaise };
+}
+
 export function reviewFirstCycle(basis: TrialCostBasis, draft: CycleDraft, purchase: PurchaseDraft, locale: CanvasLocale,
-    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader, founder: FounderQuotePreview | null = null): FirstCycleReview {
+    accepted: AcceptedPurchase | null, read?: IndependentlyStewardedQuoteReader, founder: FounderQuotePreview | null = null,
+    funding?: LaterFundingDraft): FirstCycleReview {
   const output = basis.plannedQuantity;
   if (!basis.asOf || checkCaseDay(basis.asOf) === "invalid" || output === null || !Number.isSafeInteger(output) ||
       output < 1 || output > numberLimits.maxQuantity) return required("scope");
@@ -172,11 +249,25 @@ export function reviewFirstCycle(basis: TrialCostBasis, draft: CycleDraft, purch
   if (!cash || cash.status === "invalid") return required("invalidCash");
 
   const lines: CycleLine[] = [];
-  let quotedItem: string | null = null;
+  let namedItem = "", quoted = false;
+  const paidWork = draft.rows.paidWork;
+  const includesLater = !!paidWork && typeof paidWork === "object" &&
+    Object.getOwnPropertyDescriptor(paidWork, "kind")?.value === "laterCommitment";
   for (const field of cycleFields) {
     const row = draft.rows[field];
     if (!row || typeof row !== "object" || !Object.hasOwn(row, "kind")) return required("invalidRow", field);
     const kind = Object.getOwnPropertyDescriptor(row, "kind")?.value;
+    if (kind === "laterCommitment") {
+      if (field !== "paidWork" || !keys(row, ["kind", "amount", "label", "role", "confirmed"]) ||
+          row.kind !== "laterCommitment") return required("wrongBasis", field);
+      const label = typeof row.label === "string" ? checkPurchaseText("item", row.label) : null;
+      const role = allowedCycleCharges.paidWork.find(role => role === row.role);
+      if (!label || label !== row.label || row.confirmed !== true || !role) return required("laterScope", field);
+      const fee = checkedMoney(row.amount);
+      if (fee?.status !== "ok" || fee.value === 0) return required("laterAmount", field);
+      lines.push({ field, paise: fee.value, source: "founderAssumption", chargeRole: role, when: "afterFirstPayment", label });
+      continue;
+    }
     if (kind === "unknown" || kind === "deferred" || kind === "notApplicable") {
       if (!keys(row, ["kind"])) return required("wrongBasis", field);
       if (kind !== "notApplicable") return required(kind === "deferred" ? "deferredRow" : "unknownRow", field);
@@ -192,7 +283,7 @@ export function reviewFirstCycle(basis: TrialCostBasis, draft: CycleDraft, purch
       const exactPurchase = confirmPurchase(basis, purchase, locale);
       if ("status" in exactPurchase || matchQuoteScopes(exactPurchase.scope, request.scope).state !== "match")
         return required("quoteChanged", field);
-      quotedItem = request.scope.item;
+      namedItem = request.scope.item; quoted = true;
       if (row.kind === "founderQuote") {
         const preview = row.selection.preview;
         if (!founderQuoteIsCurrent(basis, preview)) return required("quoteChanged", field);
@@ -208,9 +299,14 @@ export function reviewFirstCycle(basis: TrialCostBasis, draft: CycleDraft, purch
     if (kind !== "wholeCycle" && kind !== "perOutput" || !keys(row, scoped ? ["kind", "amount", "charge"] : ["kind", "amount"]) ||
         row.kind !== "wholeCycle" && row.kind !== "perOutput" || kind === "perOutput" && field === "namedPurchase")
       return required("wrongBasis", field);
-    const chargeRole = quotedItem === null ? null : checkedCharge(field, row.charge, quotedItem);
-    if (quotedItem !== null && chargeRole === null) return required("chargeScope", field);
-    if (field === "namedPurchase" && "status" in confirmPurchase(basis, purchase, locale)) return required("purchaseScope", field);
+    const needsRole = field !== "namedPurchase" && (quoted || includesLater);
+    const chargeRole = needsRole ? checkedCharge(field, row.charge, namedItem) : null;
+    if (needsRole && chargeRole === null) return required("chargeScope", field);
+    if (field === "namedPurchase") {
+      const exactPurchase = confirmPurchase(basis, purchase, locale);
+      if ("status" in exactPurchase) return required("purchaseScope", field);
+      namedItem = exactPurchase.scope.item;
+    }
     const amount = checkedMoney(row.amount);
     if (amount?.status !== "ok") return required("invalidRow", field);
     const paise = kind === "perOutput" ? amount.value * output : amount.value;
@@ -221,16 +317,25 @@ export function reviewFirstCycle(basis: TrialCostBasis, draft: CycleDraft, purch
 
   // All required rows, including inapplicable rows, now have an explicit
   // disposition. This does not turn an inapplicable cost into a known zero.
-  const totalPaise = lines.reduce((sum, line) => sum + (line.paise ?? 0), 0);
-  if (!Number.isSafeInteger(totalPaise)) return required("invalidRow");
-  const compare = (paise: number | null): LimitCheck => paise === null ? "unknown" : totalPaise > paise ? "above" : "within";
-  const capCheck = compare(cap.value), cashCheck = compare(cash.value);
+  const upfrontPaise = lines.reduce((sum, line) => sum + (line.when ? 0 : line.paise ?? 0), 0);
+  const laterPaise = lines.find(line => line.when === "afterFirstPayment")?.paise ?? 0;
+  const allCommittedPaise = upfrontPaise + laterPaise;
+  if (!Number.isSafeInteger(allCommittedPaise)) return required("invalidRow");
+  const compare = (cost: number, amount: number | null): LimitCheck =>
+    amount === null ? "unknown" : cost > amount ? "above" : "within";
+  const capCheck = compare(allCommittedPaise, cap.value), cashCheck = compare(upfrontPaise, cash.value);
+  const laterFunding = paidWork.kind === "laterCommitment"
+    ? reviewLaterFunding(basis.asOf, upfrontPaise, draft.availableCash, paidWork.amount, locale, draft.rows.namedPurchase, funding)
+    : null;
+  const covered = laterFunding?.state === "reviewed" && laterFunding.byLaterGapPaise === 0;
   const next = basis.cash.noSpend ? "noSpend" : basis.resourceHold ? "checkResource"
     : basis.capacity !== null && output > basis.capacity ? "reduceForTime"
     : capCheck === "above" && cashCheck === "above" ? "overBoth" : capCheck === "above" ? "overCap"
     : cashCheck === "above" ? "overCash" : basis.capacity === null ? "checkTime"
-    : capCheck === "unknown" || cashCheck === "unknown" ? "needLimits" : "fitsThisCycle";
-  return { status: "complete", lines, totalPaise, capPaise: cap.value, availableCashPaise: cash.value, cap: capCheck, cash: cashCheck,
-    capOveragePaise: cap.value === null ? null : Math.max(0, totalPaise - cap.value),
-    cashGapPaise: cash.value === null ? null : Math.max(0, totalPaise - cash.value), next };
+    : capCheck === "unknown" || cashCheck === "unknown" ? "needLimits"
+    : laterPaise > 0 && !covered ? "laterCashNeeded" : "fitsThisCycle";
+  return { status: "complete", lines, totalPaise: upfrontPaise, upfrontPaise, laterPaise, allCommittedPaise,
+    capPaise: cap.value, availableCashPaise: cash.value, cap: capCheck, cash: cashCheck, laterFunding,
+    capOveragePaise: cap.value === null ? null : Math.max(0, allCommittedPaise - cap.value),
+    cashGapPaise: cash.value === null ? null : Math.max(0, upfrontPaise - cash.value), next };
 }

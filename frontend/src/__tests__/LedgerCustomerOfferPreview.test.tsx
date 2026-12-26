@@ -304,3 +304,45 @@ test("leaving Ledger, mask, owner generation and the app's actual lock boundary 
   noOffer("result");
   await waitFor(() => expect(fixture.existingReads).toHaveBeenCalled());
 });
+
+const recovery=(part:string)=>screen.getByTestId("offer-recovery-"+part);
+const changeCost=(k:string,val:string)=>fireEvent.change(recovery(k),{target:{value:val}});
+function checkCost(lot:string,prep:string,fee:string){
+  changeCost("lot",lot);changeCost("prep",prep);changeCost("fee",fee);
+  fireEvent.click(recovery("confirm"));fireEvent.click(recovery("check"));
+}
+test.each([["en","6.00","0","0.01", "4", "₹0.01", "₹2.02"],
+ ["te","౬.౦౦","౦","౦.౦౧","౪","₹౦.౦౧","₹౨.౦౨"],
+ ["hi","६.००","०","०.०१","४","₹०.०१","₹२.०२"]] as const)("actual %s offer recovers a full-lot cost only from distinct paid units; revising price starts a fresh basis",async(locale,lot,prep,fee,needed,shortage,minimum)=>{
+  fixture.session=session({language:locale,effectiveLanguage:locale});
+  await renderApp(true,false);await ledger(locale);await openOffer();enterOffer();
+  setOffer("quantity","3");setOffer("unitPrice","2.01");review();
+  const reads=fixture.existingReads.mock.calls.length,writes=fixture.localWrite.mock.calls.length;
+  fireEvent.click(recovery("open"));checkCost(lot,prep,fee);
+  expect(recovery("result")).toHaveAttribute("data-status","covered-on-terms");
+  const three=locale==="hi"?"३":locale==="te"?"౩":"3";
+  expect(recovery("needed")).toHaveTextContent(three);
+  changeCost("lot",locale==="hi"?"६.०१":locale==="te"?"౬.౦౧":"6.01");fireEvent.click(recovery("confirm"));fireEvent.click(recovery("check"));
+  expect(recovery("needed")).toHaveTextContent(needed);expect(recovery("short").textContent).toEqual(shortage);expect(recovery("floor").textContent).toEqual(minimum);
+  fireEvent.click(recovery("edit-price"));expect(offer("unitPrice")).toHaveFocus();expect(offer("unitPrice")).toHaveValue("2.01");
+  noOffer("result");setOffer("unitPrice","2.02");review();expect(screen.queryByTestId("offer-recovery-panel")).toBeNull();
+  expect(fixture.existingReads.mock.calls.length).toBe(reads);expect(fixture.localWrite.mock.calls.length).toBe(writes);
+});
+test("unknown cost is not zero; no/negative net proceeds never produce an invented paid-unit break-even",async()=>{
+  fixture.session=session();await renderApp(true,false);await ledger();await openOffer();enterOffer();setOffer("unitPrice","0.00");review();
+  fireEvent.click(recovery("open"));checkCost("6","","0");expect(recovery("unknown")).toBeVisible();expect(screen.queryByTestId("offer-recovery-result")).toBeNull();
+  changeCost("prep","0");fireEvent.click(recovery("confirm"));fireEvent.click(recovery("check"));
+  expect(recovery("result")).toHaveAttribute("data-status","short");expect(recovery("short")).toHaveTextContent("₹6.00");
+  expect(screen.queryByTestId("offer-recovery-needed")).toBeNull();
+  changeCost("lot","0");fireEvent.click(recovery("confirm"));fireEvent.click(recovery("check"));expect(recovery("needed")).toHaveTextContent("0");
+  changeCost("fee","0.01");fireEvent.click(recovery("confirm"));fireEvent.click(recovery("check"));
+  expect(recovery("short")).toHaveTextContent("₹0.12");expect(screen.queryByTestId("offer-recovery-needed")).toBeNull();
+});
+test("previous cost actions cannot revive results after quote edit, price undo, Hide or owner change",async()=>{
+  fixture.session=session();const ui=await renderApp(true,false);await ledger();await openOffer();enterOffer();review();fireEvent.click(recovery("open"));checkCost("75","0","0");
+  const node=recovery("check"), key=Object.keys(node).find(k=>k.startsWith("__reactProps$"))!;
+  const old=(node as unknown as Record<string,{onClick:()=>void}>)[key].onClick;
+  setOffer("unitPrice","22");setOffer("unitPrice","19.95");review();act(()=>old());
+  expect(screen.queryByTestId("offer-recovery-result")).toBeNull();fireEvent.click(recovery("open"));expect(recovery("lot")).toHaveValue("");
+  await ui.update(session({hideAmounts:true}));act(()=>old());expect(screen.queryByTestId("offer-recovery-open")).toBeNull();
+});

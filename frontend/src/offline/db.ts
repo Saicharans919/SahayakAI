@@ -22,6 +22,8 @@ export type PendingOperationStatus =
   | "rejected";
 
 export interface PendingOperationRecord {
+  offline_recovery?: import("./expense-recovery-proof").OfflineExpenseProofMeta;
+  recovery?: import("../features/entries/expense-recovery-proof").ExpenseProofMeta;
   operation_id: string;
   owner_id: string;
   action_id: string;

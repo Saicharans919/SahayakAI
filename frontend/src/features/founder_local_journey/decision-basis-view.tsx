@@ -1,5 +1,9 @@
 import type { CanvasLocale } from "../founder_canvas/model";
 import type { ChangeCondition, CostGrade, DecisionBasis, PracticeOutcomeGrade } from "./decision-basis";
+import { customerCheckCopy } from "./customer-check-copy";
+import { laterFeeCopy } from "./first-cycle-copy";
+import type { IdeaDifferenceResult } from "./idea-difference";
+import { ideaDifferenceNext } from "./idea-difference-view";
 
 type Copy = Readonly<{
   title: string; evidence: string; change: string;
@@ -29,6 +33,15 @@ export const decisionBasisCopy: Record<CanvasLocale, Copy> = {
       paidInPractice: "Marked paid in practice only. No real payment was verified.",
     },
     conditions: {
+      overCap: "This estimate exceeds your spending limit. Review a lower-cost version of the lot.",
+      overCash: "This estimate exceeds the cash you confirmed is available before payment. Review a smaller lot using that cash.",
+      overBoth: "This estimate exceeds both your spending limit and confirmed cash. Review a smaller lot against both.",
+      estimateIncomplete: "The current itemized estimate is incomplete. Finish checking the cost rows before continuing.",
+      estimateReviewRequired: "There is no current estimate for this version. Review the itemized costs again.",
+      estimateLimitsUnknown: "The spending limit or available cash is still unknown. Confirm each separately in the estimate.",
+      laterCashNeeded: laterFeeCopy.en.next,
+      firstHandoverShort: "The first handover needs more time, even if the cost fits. Revise the lot and check work plus handover time again.",
+      firstHandoverPending: "The first-handover time is not confirmed for this lot. Recheck the work and handover against time available that day.",
       resource: "Whether you can use the tool or help needed for the practice.",
       timeOrQuantity: "Whether the amount of work fits the time you have.",
       upfrontCost: "Checking the upfront costs for this exact version.",
@@ -60,6 +73,15 @@ export const decisionBasisCopy: Record<CanvasLocale, Copy> = {
       paidInPractice: "సాధనలో మాత్రమే డబ్బు ఇచ్చినట్టు గుర్తు పెట్టారు. నిజంగా చెల్లించారో లేదో నిర్ధారించలేదు.",
     },
     conditions: {
+      overCap: "అంచనా ఖర్చు మీ పరిమితిని మించింది. తక్కువ ఖర్చుతో చేయగల విడతను చూసుకోండి.",
+      overCash: "డబ్బు చేతికి రాకముందే పెట్టాల్సిన అంచనా ఖర్చు, ఉందని మీరు చెప్పిన డబ్బుకంటే ఎక్కువ. ఆ డబ్బుతో చేయగల చిన్న విడతను చూసుకోండి.",
+      overBoth: "అంచనా ఖర్చు మీ ఖర్చు పరిమితినీ, ఉందని చెప్పిన డబ్బునీ మించింది. ఈ రెండింటికీ సరిపోయే చిన్న విడతను చూసుకోండి.",
+      estimateIncomplete: "ఇప్పటి ఖర్చుల లెక్క ఇంకా పూర్తి కాలేదు. ముందు ఒక్కో ఖర్చును చూసి లెక్క పూర్తి చేయండి.",
+      estimateReviewRequired: "ఈ ప్రయత్నానికి ఇప్పుడు చూసిన ఖర్చు లెక్క లేదు. ఒక్కో ఖర్చును మళ్లీ చూసుకోండి.",
+      estimateLimitsUnknown: "ఖర్చు పరిమితి లేదా చేతిలో ఉన్న డబ్బు ఇంకా తెలియదు. లెక్కలో రెండింటినీ విడిగా నిర్ధారించండి.",
+      laterCashNeeded: laterFeeCopy.te.next,
+      firstHandoverShort: "ఖర్చు సరిపోయినా మొదటిసారి అందజేయడానికి ఇంకా సమయం కావాలి. విడతను మార్చి, పని మరియు అందజేత సమయాన్ని మళ్లీ చూసుకోండి.",
+      firstHandoverPending: "ఈ విడతను మొదటిసారి అందజేయడానికి సరిపడా సమయం ఉందో ఇంకా నిర్ధారించలేదు. ఆ రోజు ఉన్న సమయంతో పని, అందజేత రెండూ సరిపోతాయో చూడండి.",
       resource: "సాధనకు కావాల్సిన పనిముట్టు లేదా సాయం ఉపయోగించుకోగలరో లేదో తెలియడం.",
       timeOrQuantity: "మీకు ఉన్న సమయంలో ఈ పని చేయగలరో లేదో తెలియడం.",
       upfrontCost: "ఈ పద్ధతిలో ముందుగా ఏ ఖర్చులు ఉంటాయో సరిచూడటం.",
@@ -91,6 +113,15 @@ export const decisionBasisCopy: Record<CanvasLocale, Copy> = {
       paidInPractice: "सिर्फ़ अभ्यास में भुगतान दर्ज है। असली भुगतान की पुष्टि नहीं हुई।",
     },
     conditions: {
+      overCap: "यह अनुमान आपकी खर्च की सीमा से ऊपर है। कम खर्च वाली योजना फिर जाँचें।",
+      overCash: "शुरुआती खर्च उस रकम से ज़्यादा है जो आपने भुगतान आने से पहले उपलब्ध बताई। उसी रकम में छोटी मात्रा की योजना जाँचें।",
+      overBoth: "यह अनुमान आपकी खर्च की सीमा और पक्की उपलब्ध रकम, दोनों से ऊपर है। दोनों के हिसाब से छोटी मात्रा की योजना जाँचें।",
+      estimateIncomplete: "खर्च का पूरा हिसाब अभी नहीं बना है। आगे बढ़ने से पहले हर खर्च की जाँच पूरी करें।",
+      estimateReviewRequired: "इस नई योजना का जाँचा हुआ हिसाब अभी नहीं है। हर खर्च फिर जाँचें।",
+      estimateLimitsUnknown: "खर्च की सीमा या उपलब्ध रकम अभी पता नहीं है। हिसाब में दोनों अलग-अलग पक्के करें।",
+      laterCashNeeded: laterFeeCopy.hi.next,
+      firstHandoverShort: "खर्च पूरा हो सकता है, पर पहली बार सामान या सेवा देने के लिए और समय चाहिए। मात्रा बदलकर काम और देने का कुल समय फिर जाँचें।",
+      firstHandoverPending: "इस मात्रा के लिए पहली बार सामान या सेवा देने का समय अभी पक्का नहीं है। उस दिन के बचे समय में काम और देना, दोनों फिर जाँचें।",
       resource: "यह पता होना कि अभ्यास के लिए ज़रूरी औज़ार या मदद मिल सकती है या नहीं।",
       timeOrQuantity: "यह पता होना कि आपके समय में इतना काम हो पाएगा या नहीं।",
       upfrontCost: "इसी तरीके के लिए पहले होने वाले खर्चों की जाँच।",
@@ -105,10 +136,36 @@ export const decisionBasisCopy: Record<CanvasLocale, Copy> = {
   },
 };
 
+
+const prompts = {
+  en: {
+    askBuyerAlternative: "Ask one possible buyer: “What do you use instead today?” What answer would make you change the idea?",
+    compareNoSpendTasks: "Write down two tasks you could try without buying anything. Which one would help you learn what a buyer needs?",
+    rehearseBuyerHandover: "Walk through one handover on paper. What would the buyer want to check before accepting it?",
+    reviewCurrent: "Which detail in this paper plan would you check first?",
+  },
+  te: {
+    askBuyerAlternative: "కొనే అవకాశం ఉన్న ఒకరిని అడగండి: “ఇప్పుడు దీనికి బదులు ఏది వాడుతున్నారు?” ఏ జవాబు వస్తే మీ ఆలోచన మార్చుకుంటారు?",
+    compareNoSpendTasks: "ఏమీ కొనకుండా ప్రయత్నించగల రెండు పనులు రాసుకోండి. కొనేవారికి ఏది అవసరమో తెలుసుకోవడానికి ఏ పని ఉపయోగపడుతుంది?",
+    rehearseBuyerHandover: "కొనేవారికి ఎలా ఇస్తారో ఒకసారి కాగితంపై రాసుకోండి. తీసుకునే ముందు వాళ్లు ఏం చూసుకోవాలనుకుంటారు?",
+    reviewCurrent: "కాగితంపై రాసిన ఈ పథకంలో ఏ విషయం ముందు చూసుకుంటారు?",
+  },
+  hi: {
+    askBuyerAlternative: "एक संभावित खरीदार से पूछें: “अभी आप इसकी जगह क्या इस्तेमाल करते हैं?” किस जवाब पर आप अपना विचार बदलेंगे?",
+    compareNoSpendTasks: "बिना कुछ खरीदे आज़माने लायक दो काम लिखें। किससे पता चलेगा कि खरीदार को क्या चाहिए?",
+    rehearseBuyerHandover: "कागज़ पर एक बार सोचें कि सामान या सेवा कैसे देंगे। उसे स्वीकार करने से पहले खरीदार क्या जाँचना चाहेगा?",
+    reviewCurrent: "कागज़ पर बनी इस योजना में आप पहले कौन सी बात जाँचेंगे?",
+  },
+} as const;
+
 const testId = (part: string) => "local-founder-decision-basis-" + part;
 
-export function DecisionBasisReadout({ basis, locale }: { basis: DecisionBasis; locale: CanvasLocale }) {
+export function DecisionBasisReadout({ basis, locale, idea }: { basis: DecisionBasis; locale: CanvasLocale; idea?: IdeaDifferenceResult | null }) {
   const c = decisionBasisCopy[locale];
+  const condition = basis.phase === "review" && basis.condition === "buyerNeed" && idea
+    ? ideaDifferenceNext(locale, idea) : c.conditions[basis.condition];
+  // A specific reviewed idea finding takes precedence over the generic critique prompt.
+  const next = basis.nextCheck === "askBuyerAlternative" && idea ? "followCondition" : basis.nextCheck;
   return <section aria-label={c.title} data-testid={testId("section")} data-phase={basis.phase}
     className="space-y-1 rounded-xl border border-borderSubtle p-3 text-sm">
     <h2 className="font-semibold">{c.title}</h2>
@@ -116,6 +173,11 @@ export function DecisionBasisReadout({ basis, locale }: { basis: DecisionBasis; 
     <p data-testid={testId("cost")} data-grade={basis.cost}>{c.cost[basis.cost]}</p>
     {basis.phase === "receipt" && <p data-testid={testId("outcome")} data-grade={basis.outcome}>{c.outcomes[basis.outcome]}</p>}
     <p data-testid={testId("evidence")} data-grade={basis.evidence}>{c.evidence}</p>
-    <p data-testid={testId("condition")}><strong>{c.change}:</strong> {c.conditions[basis.condition]}</p>
+    <p data-testid={testId("condition")} data-condition={basis.condition} data-next-check={next} aria-live="polite">
+      <strong>{c.change}:</strong> {condition}
+      {next !== "followCondition" && <span className="block" data-testid={testId("next-check")}>{prompts[locale][next]}</span>}
+    </p>
+    {basis.phase === "review" && basis.customer && <p data-testid={testId("customer")} data-basis={basis.customer.basis}
+      data-next={basis.customer.next}><strong>{customerCheckCopy[locale].decision}:</strong> {customerCheckCopy[locale].next[basis.customer.next]}</p>}
   </section>;
 }

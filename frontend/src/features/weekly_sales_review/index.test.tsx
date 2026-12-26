@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import WeeklySalesReview from "./index";
 import { weeklyCopy } from "./copy";
@@ -180,3 +180,138 @@ test.each(["close", "escape", "mask", "locale", "background", "pagehide", "bfcac
     blank();
   },
 );
+
+const day = (suffix: string) => "day-" + suffix;
+const weeklyEqual = () => {
+  fillWith("10", "10");
+  confirm();
+  click("compare");
+};
+function checkDay(earlier: string, later: string, weekday = "tue") {
+  click(day("entry"));
+  fill(day("weekday"), weekday);
+  fill(day("earlierDayCount"), earlier);
+  fill(day("laterDayCount"), later);
+  click(day("sameCompletedDay"));
+  click(day("compare"));
+}
+
+test("only one explicitly chosen weekday compares, and accepts zero but not a missing count or a count above its week", () => {
+  render(<WeeklySalesReview locale="en" hideAmounts={false} />);
+  click("entry");
+  absent(day("entry"));
+  weeklyEqual();
+  expect(get("result")).toHaveAttribute("data-change", "unchanged");
+  absent(day("panel"));
+  click(day("entry"));
+  expect(get(day("weekday"))).toHaveFocus();
+  expect(get(day("weekday"))).toHaveValue("");
+  absent(day("earlierDayCount"));
+  click(day("compare"));
+  expect(get(day("weekday-issue"))).toBeVisible();
+  fill(day("weekday"), "tue");
+  expect(get(day("earlier-date"))).toHaveAttribute("datetime", "2028-02-29");
+  expect(get(day("later-date"))).toHaveAttribute("datetime", "2028-03-07");
+  fill(day("laterDayCount"), "0");
+  click(day("sameCompletedDay"));
+  click(day("compare"));
+  expect(get(day("earlierDayCount-issue"))).toHaveTextContent(weeklyCopy.en.issue.missing);
+  absent(day("result"));
+  fill(day("earlierDayCount"), "11");
+  click(day("sameCompletedDay"));
+  click(day("compare"));
+  expect(get(day("earlierDayCount-issue"))).toHaveTextContent(weeklyCopy.en.weekday.overWeek);
+  absent(day("result"));
+  fill(day("earlierDayCount"), "0");
+  expect(get(day("sameCompletedDay"))).not.toBeChecked();
+  click(day("compare"));
+  expect(get(day("sameCompletedDay-issue"))).toHaveTextContent(weeklyCopy.en.issue.unconfirmed);
+  click(day("sameCompletedDay"));
+  click(day("compare"));
+  expect(get(day("delta"))).toHaveTextContent(/^0$/);
+  fill(day("laterDayCount"), "2");
+  absent(day("result"));
+  click(day("sameCompletedDay"));
+  click(day("compare"));
+  expect(get(day("delta"))).toHaveTextContent(/^\+2$/);
+  fill(day("weekday"), "wed");
+  expect(get(day("earlierDayCount"))).toHaveValue("");
+  expect(get(day("laterDayCount"))).toHaveValue("");
+  expect(get(day("sameCompletedDay"))).not.toBeChecked();
+  absent(day("result"));
+  click(day("close"));
+  expect(get("result")).toBeVisible();
+  absent(day("panel"));
+});
+
+type TestSubmit = (event: { preventDefault: () => void }) => void;
+function retainedSubmit(submitButton: HTMLButtonElement): TestSubmit {
+  const form = submitButton.form!;
+  const props = Object.keys(form).find(key => key.startsWith("__reactProps$"))!;
+  return (form as unknown as Record<string, { onSubmit: TestSubmit }>)[props].onSubmit;
+}
+
+test("retained weekday checks cannot review edited drafts, revised periods or a reopened visit", () => {
+  render(<WeeklySalesReview locale="en" hideAmounts={false} />);
+  click("entry");
+  weeklyEqual();
+  checkDay("3", "1");
+  const oldSubmit = retainedSubmit(get(day("compare")) as HTMLButtonElement);
+  const oldWeekSubmit = retainedSubmit(get("compare") as HTMLButtonElement);
+  const event = { preventDefault: vi.fn() };
+  act(() => {
+    fill(day("earlierDayCount"), "2");
+    oldSubmit(event);
+  });
+  absent(day("result"));
+  expect(get(day("earlierDayCount"))).toHaveValue("2");
+  click(day("sameCompletedDay"));
+  click(day("compare"));
+  expect(get(day("delta"))).toHaveTextContent("−1");
+  const oldCurrentDaySubmit = retainedSubmit(get(day("compare")) as HTMLButtonElement);
+  act(() => {
+    fill("laterEnd", "2028-03-08");
+    oldWeekSubmit(event);
+    oldCurrentDaySubmit(event);
+  });
+  absent("result");
+  absent(day("panel"));
+  click("entry");
+  click("entry");
+  weeklyEqual();
+  click(day("entry"));
+  act(() => oldCurrentDaySubmit(event));
+  expect(get(day("weekday"))).toHaveValue("");
+  absent(day("result"));
+});
+
+test.each(["close", "hide", "route", "background"] as const)("weekday result clears at %s", boundary => {
+  const ui = render(<WeeklySalesReview locale="en" hideAmounts={false} />);
+  click("entry");
+  weeklyEqual();
+  checkDay("3", "1");
+  expect(get(day("delta"))).toHaveTextContent("−2");
+  if (boundary === "close") {
+    act(() => { click("entry"); click("entry"); });
+    expect(get("panel")).toBeVisible();
+    blank();
+  } else {
+    if (boundary === "hide") {
+      ui.rerender(<WeeklySalesReview locale="en" hideAmounts />);
+      absent("preview");
+      ui.rerender(<WeeklySalesReview locale="en" hideAmounts={false} />);
+    } else if (boundary === "route") {
+      fireEvent(window, new HashChangeEvent("hashchange"));
+    } else {
+      const state = vi.mocked(Object.getOwnPropertyDescriptor(document, "visibilityState")!.get!);
+      state.mockReturnValue("hidden");
+      fireEvent(document, new Event("visibilitychange"));
+      state.mockReturnValue("visible");
+    }
+    absent("panel");
+    click("entry");
+    blank();
+  }
+  absent(day("panel"));
+  absent(day("result"));
+});

@@ -8,18 +8,19 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 
-import type { DomainPackConfig } from "../api/client";
+import type { DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "../api/client";
 import type { CoFounderSavedState } from "../app/coFounderStore";
 import { useSession, type CapitalFirewallViewState } from "../app/SessionProvider";
 import { F01UnderstandShell, type FounderOnboardingState } from "../features/f01_understand";
+import { DecisionReadiness, ceilingLabel } from "../features/f01_understand/decision-readiness";
 import { F02StartShell } from "../features/f02_start";
 import { F03MoneyShell } from "../features/f03_money";
 import { F04OperateShell } from "../features/f04_operate";
 import { F05SupportShell } from "../features/f05_support";
 import type { Language, TranslationBundle } from "../i18n";
-import { formatInr, humanizePolicyOutcome } from "../i18n/humanize";
+import { formatInr } from "../i18n/humanize";
 
 export type MyBusinessTabId = "plan" | "ledger" | "profit" | "schemes";
 
@@ -30,6 +31,10 @@ const LedgerCashClose = import.meta.env.VITE_ENABLE_LEDGER_CASH_CLOSE_PREVIEW ==
 
 const WeeklyReviewPreview = import.meta.env.VITE_ENABLE_WEEKLY_SALES_REVIEW_PREVIEW === "true"
   ? lazy(() => import("../features/weekly_sales_review"))
+  : null;
+
+const VentureContext = import.meta.env.VITE_ENABLE_VENTURE_SELECTION_CONTEXT === "true"
+  ? lazy(() => import("../features/venture_context/VentureContext"))
   : null;
 
 function OwnerWeeklyReview({ locale, authToken }: { locale: "en" | "te" | "hi"; authToken: string }) {
@@ -61,6 +66,11 @@ interface MyBusinessViewProps {
   effectiveBusinessLimit: number;
   savedState: CoFounderSavedState;
   initialTab?: MyBusinessTabId;
+  ventureContextUnknown?: { current: boolean };
+  ventureCreationUnknown?: { current: VentureCreationProof | null };
+  ventureExpenseUnknown?: { current: VentureExpenseRecoveryProof | null };
+  ventureContextRoute?: object;
+  registerVentureContextPrivacy?: (retire: () => void) => () => void;
   onUpdateOnboarding: React.Dispatch<React.SetStateAction<FounderOnboardingState>>;
   onSelectCategory: (category: DomainPackConfig["business_category"]) => void;
   onStartPractice100: () => void;
@@ -87,6 +97,11 @@ export function MyBusinessView({
   effectiveBusinessLimit,
   savedState,
   initialTab = "plan",
+  ventureContextUnknown,
+  ventureCreationUnknown,
+  ventureExpenseUnknown,
+  ventureContextRoute,
+  registerVentureContextPrivacy,
   onUpdateOnboarding,
   onSelectCategory,
   onStartPractice100,
@@ -97,6 +112,15 @@ export function MyBusinessView({
 }: MyBusinessViewProps) {
   const mb = t.myBusiness;
   const [activeTab, setActiveTab] = useState<MyBusinessTabId>(initialTab);
+  const currentTab = useRef(initialTab);
+  const visitEpoch = useRef(0);
+  const [visit, setVisit] = useState(0);
+  function retirePlanVisit() { setVisit(++visitEpoch.current); }
+  function selectTab(tab: MyBusinessTabId) {
+    if (tab !== currentTab.current) retirePlanVisit();
+    currentTab.current = tab;
+    setActiveTab(tab);
+  }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
 
   const tabs: Array<{ id: MyBusinessTabId; label: string; icon: typeof ShieldCheck }> = [
@@ -107,15 +131,24 @@ export function MyBusinessView({
   ];
 
   const plan = savedState.approvedPlan;
-  // A saved plan is an allocation, never evidence of today's remaining balance.
-  const confirmed = capitalFirewall?.hydrated === true;
-  const businessBudgetValue = confirmed ? capitalFirewall.remainingLimitInr : plan?.businessLimitInr;
-  const reserveValue = confirmed ? capitalFirewall.householdReserveInr : plan?.householdReserveInr;
+  const session = useSession();
+  const eligible = session.phase === "authenticated" && Boolean(session.founderId) && Boolean(authToken) &&
+    authToken === session.authToken && !practiceMode && !session.practiceMode && !session.hydrating &&
+    session.effectiveLanguage === language;
+  const fw = eligible && capitalFirewall === session.capitalFirewall && capitalFirewall?.hydrated === true
+    ? capitalFirewall : null;
+  const validAmount = (v: number | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  const confirmed = fw !== null && validAmount(fw.businessLimitInr);
+  const businessBudgetValue = confirmed ? fw.businessLimitInr : validAmount(plan?.businessLimitInr) ? plan.businessLimitInr : undefined;
+  const reserveValue = confirmed && validAmount(fw.householdReserveInr) ? fw.householdReserveInr :
+    !confirmed && validAmount(plan?.householdReserveInr) ? plan.householdReserveInr : undefined;
+  const scope = useMemo(() => ({}), [session.founderId, session.generation, authToken, language, fw, fw?.businessLimitInr,
+    activePack.business_category, activePack.economic_archetype, visit]);
   const plannedLabel = { te: "ప్రణాళికలో కేటాయించిన మొత్తం", hi: "योजना में तय रकम", en: "Planned allocation", kn: "ಯೋಜನೆಯ ಮೊತ್ತ", ta: "திட்ட ஒதுக்கீடு", ml: "പദ്ധതി വിഹിതം" }[language];
   const notSet = { te: "ఇంకా నిర్ణయించలేదు", hi: "अभी तय नहीं", en: "Not set yet", kn: "ಇನ್ನೂ ನಿಗದಿಯಾಗಿಲ್ಲ", ta: "இன்னும் முடிவாகவில்லை", ml: "ഇനിയും തീരുമാനിച്ചിട്ടില്ല" }[language];
   const selectedTitle = tabs.find((tab) => tab.id === activeTab)!.label;
   const hiddenPanel = <p className="daybook-private-note">{t.home.summaryVoiceMasked}</p>;
-  const fmt = (val?: number) => hideAmounts ? "••••" : val == null ? notSet : formatInr(val, { showDecimals: !Number.isInteger(val) });
+  const fmt = (val?: number) => hideAmounts || session.hideAmounts ? "••••" : val == null ? notSet : formatInr(val, { showDecimals: !Number.isInteger(val) });
 
   return (
     <div data-testid="my-business-view" className="daybook-business">
@@ -125,7 +158,7 @@ export function MyBusinessView({
       </header>
       <div className="daybook-business-layout">
         <aside className="daybook-folio" data-testid="home-money-summary" aria-label={t.homeSavingsLabel}>
-          <p className="daybook-eyebrow">{confirmed ? t.businessBudgetLeft : plannedLabel}</p>
+          <p className="daybook-eyebrow">{confirmed ? ceilingLabel[language] : plannedLabel}</p>
           <p data-testid="home-business-budget" data-amount="true" className="daybook-total">{fmt(businessBudgetValue)}</p>
           <div className="daybook-reserve" data-testid="home-savings-shield">
             <ShieldCheck aria-hidden="true" /><div><p>{t.homeSavingsLabel}</p><strong data-amount="true">{fmt(reserveValue)}</strong></div>
@@ -159,11 +192,11 @@ export function MyBusinessView({
                   event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : -1;
                 if (next < 0) return;
                 event.preventDefault();
-                setActiveTab(tabs[next].id);
+                selectTab(tabs[next].id);
                 document.getElementById(`business-tab-${tabs[next].id}`)?.focus();
               }}
               data-testid={`biz-tab-${id}`}
-              onClick={() => setActiveTab(id)}
+              onClick={() => selectTab(id)}
               className={`flex min-h-[52px] min-w-[48px] flex-wrap items-center justify-center gap-1.5 rounded-2xl border px-3 py-2 text-center text-sm font-bold transition-colors ${
                 active
                   ? "border-primary bg-primarySoft text-primary"
@@ -215,7 +248,7 @@ export function MyBusinessView({
               type="button"
               data-testid="biz-manual-edit-plan"
               aria-expanded={manualPlanOpen}
-              onClick={() => setManualPlanOpen((v) => !v)}
+              onClick={() => { retirePlanVisit(); setManualPlanOpen((v) => !v); }}
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
             >
               <Pencil className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -223,6 +256,24 @@ export function MyBusinessView({
             </button>
           </section>
 
+          {eligible && authToken && !manualPlanOpen && !hideAmounts && !session.hideAmounts &&
+            (language === "en" || language === "te" || language === "hi") && (
+              <DecisionReadiness locale={language} token={authToken} capKnown={confirmed} scope={scope}
+                isCurrent={() => currentTab.current === "plan" && visitEpoch.current === visit}
+                openPlan={() => { retirePlanVisit(); setManualPlanOpen(true); }}
+                focusProfit={() => document.getElementById("business-tab-profit")?.focus()} />
+            )}
+          {VentureContext !== null && eligible && authToken && !manualPlanOpen &&
+            !hideAmounts && !session.hideAmounts && ventureContextUnknown && ventureContextRoute && registerVentureContextPrivacy &&
+            (language === "en" || language === "te" || language === "hi") && (
+              <Suspense fallback={null}>
+                <VentureContext key={session.generation + ":" + visit + ":" + language}
+                  locale={language} token={authToken} unknownLatch={ventureContextUnknown} creationUnknownLatch={ventureCreationUnknown} expenseUnknownLatch={ventureExpenseUnknown}
+                  routeScope={ventureContextRoute}
+                  registerPrivacy={registerVentureContextPrivacy}
+                  isCurrent={() => currentTab.current === "plan" && visitEpoch.current === visit} />
+              </Suspense>
+            )}
           {manualPlanOpen && hideAmounts && hiddenPanel}
           {manualPlanOpen && !hideAmounts && (
             <div className="space-y-4">
@@ -360,6 +411,11 @@ export function MyBusinessView({
             businessLimitInr={effectiveBusinessLimit}
             dailyHours={onboarding.dailyHours}
             onCaptionUpdate={onCaptionUpdate}
+            onReviewPlan={() => {
+              if (currentTab.current !== "profit" || hideAmounts || practiceMode || !authToken) return;
+              setManualPlanOpen(true);
+              selectTab("plan");
+            }}
           />
           )}
         </div>
@@ -368,25 +424,7 @@ export function MyBusinessView({
       {/* TAB 4: SCHEMES & LOCAL HELP */}
       {activeTab === "schemes" && (
         <div className="space-y-4">
-          {savedState.checkedSchemes.length > 0 && (
-            <section className="space-y-2 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
-              <h2 className="text-base font-extrabold text-ink">{mb.latestSchemesHeading}</h2>
-              {savedState.checkedSchemes.slice(0, 5).map((s) => (
-                <div
-                  key={s.rule_code}
-                  className="rounded-xl border border-borderSubtle bg-canvas px-3.5 py-2.5 text-sm"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="font-bold text-ink">{hideAmounts ? mb.tabSchemes : s.scheme_name}</span>
-                    <span className="rounded-full bg-primarySoft px-2.5 py-0.5 text-xs font-bold text-primary">
-                      {humanizePolicyOutcome(s.outcome, language)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-inkMuted">{hideAmounts ? t.home.summaryVoiceMasked : s.summary}</p>
-                </div>
-              ))}
-            </section>
-          )}
+          {/* Legacy saved checks have no current admitted scope; do not present them as eligibility here. */}
           {hideAmounts ? hiddenPanel : (
           <F05SupportShell
             t={t}

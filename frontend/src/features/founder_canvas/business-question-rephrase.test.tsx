@@ -149,7 +149,8 @@ test("recognized price and buyer actions are unchanged, and a scrubbed editor do
   click("question-price-buy");
   expect(q("follow")).toHaveAttribute("data-practice", "writtenQuoteTerms");
   check("How can I find my first customer?");
-  expect(q("follow")).toHaveAttribute("data-practice", "firstCustomer");
+  expect(q("goal-open")).toBeInTheDocument();
+  expect(findQ("follow")).not.toBeInTheDocument();
   expect(findQ("writer-help")).not.toBeInTheDocument();
 
   check("Do I need a permit before I show this sample to a buyer?");

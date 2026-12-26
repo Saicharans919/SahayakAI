@@ -393,7 +393,7 @@ async function setupMockApi(page: Page, opts: MockApiOptions = {}) {
             { key: "database", label: "Database & Seeded Personas", ok: true, detail: "3/3 personas", meta: {} },
             { key: "gemini_models", label: "Gemini v1beta Model Slots", ok: true, detail: "Key present", meta: { gemini_key_present: true } },
             { key: "policy_corpus", label: "Policy Corpus & Rules Sanity", ok: true, detail: "GST ₹20L OK", meta: {} },
-            { key: "tts_cache", label: "TTS Cache & Browser Fallback", ok: true, detail: "TTS_MODEL=gemini:gemini-3.8-flash-lite-tts (LIVE GEMINI) · LRU ready", meta: { tts_mode: "live_gemini", tts_model: "gemini:gemini-3.8-flash-lite-tts" } },
+            { key: "tts_cache", label: "TTS Cache & Browser Fallback", ok: true, detail: "TTS_MODEL=gemini:gemini-2.5-flash-preview-tts (LIVE GEMINI) · LRU ready", meta: { tts_mode: "live_gemini", tts_model: "gemini:gemini-2.5-flash-preview-tts" } },
           ],
         },
       });
@@ -750,14 +750,16 @@ test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, a
   simulatedOffline = false;
   await context.setOffline(false);
   // Browser `online` event auto-flushes pending queue & refreshes placeholder preview hash
-  await expect(page.getByTestId("sync-last-receipt")).toContainText("₹250");
-  expect(previewCalls.length).toBeGreaterThan(previewCountBeforeOffline);
-  expect(syncBatches.length).toBeGreaterThanOrEqual(1);
+  // Hardened containment removes the pending row after exact ACK without forging a synthetic receipt.
+  await expect(page.getByTestId("sync-pending-section")).toHaveCount(0);
+  await expect.poll(() => previewCalls.length).toBeGreaterThan(previewCountBeforeOffline);
+  await expect.poll(() => syncBatches.length).toBeGreaterThanOrEqual(1);
   expect(syncBatches[0]!.operations[0]!.preview_hash).not.toBe("0".repeat(64));
   expect(syncBatches[0]!.operations[0]!.preview_hash).toHaveLength(64);
-  // Verify verified receipt persists cleanly across reload
+  // After reload, pending stays cleared and no synthetic receipt was forged
   await page.reload();
-  await expect(page.getByTestId("sync-last-receipt")).toContainText("₹250");
+  await expect(page.getByTestId("sync-pending-section")).toHaveCount(0);
+  await expect(page.getByTestId("sync-last-receipt")).toHaveCount(0);
 });
 
 test("/qa Demo Health Preflight card renders checks and resets demo state", async ({ page }) => {

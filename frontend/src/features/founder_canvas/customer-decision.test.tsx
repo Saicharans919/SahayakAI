@@ -137,6 +137,7 @@ test("checking a question never accepts an unsubmitted selling area; explicit Fo
     click("adult");
     click("begin");
     type("idea", "Repair umbrellas with a paper sketch");
+    type("buyer", "Fictional local buyers");
     type("sell", "Lake Arcade");
     click("next-trial");
     type("trial", "Sketch an umbrella rib repair");
@@ -165,6 +166,9 @@ test("checking a question never accepts an unsubmitted selling area; explicit Fo
     click("question-check");
     expect(get("question-result")).toHaveAttribute("data-kind", "practice");
     expect(get("question-accepted").textContent).toBe(question);
+    expect(find("question-follow")).not.toBeInTheDocument();
+    click("question-goal-open");
+    click("question-goal-ownFirstBuyer");
     expect(get("question-follow")).toBeEnabled();
     expect(find("trial")).not.toBeInTheDocument();
 
@@ -183,6 +187,8 @@ test("checking a question never accepts an unsubmitted selling area; explicit Fo
     fireEvent(reopened, new Event("toggle"));
     type("question-input", question);
     click("question-check");
+    click("question-goal-open");
+    click("question-goal-ownFirstBuyer");
     click("question-follow");
     click("next-review");
     expect(get("plan-review-signal")).toHaveAttribute("data-status", "not-reviewed");

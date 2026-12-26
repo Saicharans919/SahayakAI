@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { weeklyCopy } from "./copy";
 import {
-  acceptsWeekCountDraft, acceptsWeekEndDraft, reviewWeeklySales, weekFields, type WeeklyLocale, type WeeklySalesDraft, type WeeklySalesReview as WeeklyResult, type WeekField,
+  acceptsWeekCountDraft, acceptsWeekEndDraft, reviewedWeekdayPair, reviewWeekdaySales, reviewWeeklySales, weekdays, weekFields,
+  type ReviewedWeeks, type WeekdayDraft, type WeekdayField, type WeekdayReview,
+  type WeeklyLocale, type WeeklySalesDraft, type WeeklySalesReview as WeeklyResult, type WeekField,
 } from "./model";
 
 const id = (suffix: string) => "weekly-sales-review-" + suffix;
@@ -23,11 +25,18 @@ export default function WeeklySalesReview({ locale, hideAmounts }: { locale: Wee
 
 function VisibleWeekReview({ locale }: { locale: WeeklyLocale }) {
   const c = weeklyCopy[locale];
-  const [open, setOpen] = useState(false);
+  const [visit, setVisit] = useState(0);
+  const liveVisit = useRef(0);
+  const nextVisit = useRef(0);
+  const open = visit !== 0;
+  useLayoutEffect(() => () => { liveVisit.current = 0; }, []);
   const entry = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   useEffect(() => {
-    const clear = () => { flushSync(() => setOpen(false)); };
+    const clear = () => {
+      liveVisit.current = 0;
+      flushSync(() => setVisit(0));
+    };
     const visibility = () => { if (document.visibilityState !== "visible") clear(); };
     const restoration = (event: PageTransitionEvent) => { if (event.persisted) clear(); };
     document.addEventListener("visibilitychange", visibility);
@@ -45,16 +54,20 @@ function VisibleWeekReview({ locale }: { locale: WeeklyLocale }) {
   }, []);
   return <section lang={locale} className="min-w-0 space-y-2" data-testid={id("preview")}>
     <button type="button" ref={entry} aria-expanded={open} aria-controls={open ? panelId : undefined}
-      className={button} data-testid={id("entry")} onClick={() =>
-        setOpen(previous => document.visibilityState === "visible" && !previous)}>{c.entry}</button>
-    {open && <ReviewDraft locale={locale} panelId={panelId} onClose={() => {
-      setOpen(false);
+      className={button} data-testid={id("entry")} onClick={() => {
+        liveVisit.current = document.visibilityState === "visible" && liveVisit.current === 0 ? ++nextVisit.current : 0;
+        setVisit(liveVisit.current);
+      }}>{c.entry}</button>
+    {open && <ReviewDraft key={visit} locale={locale} panelId={panelId} isCurrent={() => liveVisit.current === visit} onClose={() => {
+      if (liveVisit.current !== visit) return;
+      liveVisit.current = 0;
+      setVisit(0);
       entry.current?.focus();
     }} />}
   </section>;
 }
 
-function ReviewDraft({ locale, panelId, onClose }: { locale: WeeklyLocale; panelId: string; onClose: () => void }) {
+function ReviewDraft({ locale, panelId, isCurrent, onClose }: { locale: WeeklyLocale; panelId: string; isCurrent: () => boolean; onClose: () => void }) {
   const c = weeklyCopy[locale];
   const format = new Intl.NumberFormat(numberFormat[locale], { useGrouping: false });
   const titleId = panelId + "-title";
@@ -69,6 +82,19 @@ function ReviewDraft({ locale, panelId, onClose }: { locale: WeeklyLocale; panel
   const [rejected, setRejected] = useState<Rejected>({});
   const [issue, setIssue] = useState<Issue | null>(null);
   const [result, setResult] = useState<Reply | null>(null);
+  const weekRevision = useRef(0);
+  const [renderedRevision, setRevision] = useState(0);
+  const daySerial = useRef(0);
+  const activeDay = useRef(0);
+  const [dayCheck, setDayCheck] = useState(0);
+  const currentWeek = () => isCurrent() && document.visibilityState === "visible" && weekRevision.current === renderedRevision;
+  function retireWeek() {
+    if (!currentWeek()) return false;
+    activeDay.current = 0;
+    setDayCheck(0);
+    setRevision(++weekRevision.current);
+    return true;
+  }
 
   useEffect(() => { noteRef.current?.focus(); }, []);
   useEffect(() => {
@@ -77,6 +103,7 @@ function ReviewDraft({ locale, panelId, onClose }: { locale: WeeklyLocale; panel
   }, [issue, result]);
 
   function edit(field: EntryField, text: string) {
+    if (!retireWeek()) return;
     const date = field === "earlierEnd" || field === "laterEnd";
     const denied = date ? !acceptsWeekEndDraft(text) : !acceptsWeekCountDraft(text, locale);
     const earlier = field === "earlierEnd" || field === "earlierCount";
@@ -94,6 +121,7 @@ function ReviewDraft({ locale, panelId, onClose }: { locale: WeeklyLocale; panel
   function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (document.visibilityState !== "visible") { onClose(); return; }
+    if (!retireWeek()) return;
     const bad = weekFields.find(field => rejected[field as EntryField]);
     const checked: WeeklyResult = bad ? { status: "invalid", field: bad } : reviewWeeklySales(draft);
     if (checked.status !== "reviewed") {
@@ -135,6 +163,7 @@ function ReviewDraft({ locale, panelId, onClose }: { locale: WeeklyLocale; panel
         <input type="checkbox" id={fieldId} data-testid={id(field)} className="mt-1 h-5 w-5 shrink-0"
           aria-invalid={error ? true : undefined} aria-describedby={error ? issueId : undefined}
           checked={draft[field]} ref={node => bind(field, node)} onChange={event => {
+            if (!retireWeek()) return;
             const value = event.currentTarget.checked;
             setDraft(previous => ({ ...previous, [field]: value }));
             setIssue(null);
@@ -181,7 +210,150 @@ function ReviewDraft({ locale, panelId, onClose }: { locale: WeeklyLocale; panel
       </dl>
       <p>{c.enteredOnly}</p>
       <p data-testid={id("next-check")}>{c.next[result.change]}</p>
+      {dayCheck === 0
+        ? <button type="button" className={button} data-testid={id("day-entry")} onClick={() => {
+          if (!currentWeek() || activeDay.current !== 0) return;
+          setDayCheck(activeDay.current = ++daySerial.current);
+        }}>{c.weekday.entry}</button>
+        : <DayReview key={dayCheck} locale={locale} panelId={panelId + "-day"} weeks={result}
+          isCurrent={() => currentWeek() && activeDay.current === dayCheck} onClose={() => {
+            if (!currentWeek() || activeDay.current !== dayCheck) return;
+            activeDay.current = 0;
+            setDayCheck(0);
+          }} />}
     </section>}
     <button type="button" className={button} data-testid={id("close")} onClick={onClose}>{c.close}</button>
+  </section>;
+}
+
+function DayReview({ locale, panelId, weeks, isCurrent, onClose }: {
+  locale: WeeklyLocale; panelId: string; weeks: ReviewedWeeks; isCurrent: () => boolean; onClose: () => void;
+}) {
+  const c = weeklyCopy[locale];
+  const d = c.weekday;
+  const number = new Intl.NumberFormat(numberFormat[locale], { useGrouping: false });
+  const [draft, setDraft] = useState<WeekdayDraft>({ weekday: "", earlierDayCount: "", laterDayCount: "", sameCompletedDay: false });
+  const [problem, setProblem] = useState<Extract<WeekdayReview, { field: WeekdayField }> | null>(null);
+  const [result, setResult] = useState<Extract<WeekdayReview, { status: "reviewed" }> | null>(null);
+  const [rejected, setRejected] = useState({ earlierDayCount: false, laterDayCount: false });
+  const revision = useRef(0);
+  const [renderedRevision, setRevision] = useState(0);
+  const controls = useRef<Partial<Record<WeekdayField, HTMLInputElement | HTMLSelectElement>>>({});
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const dates = reviewedWeekdayPair(weeks, draft.weekday);
+
+  useEffect(() => { controls.current.weekday?.focus(); }, []);
+  useEffect(() => {
+    if (problem) controls.current[problem.field]?.focus();
+    else if (result) resultHeading.current?.focus();
+  }, [problem, result]);
+  function guardWrite() {
+    if (!isCurrent() || revision.current !== renderedRevision) return false;
+    setRevision(++revision.current);
+    return true;
+  }
+  function invalidate() {
+    setProblem(null);
+    setResult(null);
+  }
+  function compare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!guardWrite()) return;
+    const denied = (["earlierDayCount", "laterDayCount"] as const).find(field => rejected[field]);
+    const checked = denied ? { status: "invalid" as const, field: denied } : reviewWeekdaySales(weeks, draft, locale);
+    if (checked.status === "reviewed") {
+      setProblem(null);
+      setResult(checked);
+    } else {
+      setResult(null);
+      setProblem(checked);
+    }
+  }
+  function error(field: WeekdayField) {
+    const status = (field === "earlierDayCount" || field === "laterDayCount") && rejected[field]
+      ? "invalid" : problem?.field === field ? problem.status : undefined;
+    return status === "overWeek" ? d.overWeek : status ? c.issue[status] : null;
+  }
+  function issue(field: WeekdayField) {
+    const message = error(field);
+    return message && <p role="alert" id={panelId + "-" + field + "-issue"} data-testid={id("day-" + field + "-issue")}>{message}</p>;
+  }
+  const titleId = panelId + "-title";
+  return <section aria-labelledby={titleId} className="min-w-0 space-y-2 border-t border-borderSubtle pt-3" data-testid={id("day-panel")}>
+    <h5 id={titleId} className="font-bold">{d.title}</h5>
+    <form noValidate autoComplete="off" onSubmit={compare} className="space-y-3">
+      <div className="space-y-1">
+        <label className="block font-semibold" htmlFor={panelId + "-weekday"}>{d.pick}</label>
+        <select id={panelId + "-weekday"} data-testid={id("day-weekday")} className={control + " w-full"}
+          aria-invalid={error("weekday") ? true : undefined} aria-describedby={error("weekday") ? panelId + "-weekday-issue" : undefined}
+          value={draft.weekday} ref={node => { if (node) controls.current.weekday = node; }} onChange={event => {
+            if (!guardWrite()) return;
+            const value = event.currentTarget.value;
+            const weekday = weekdays.find(option => option === value) ?? "";
+            setDraft({ weekday, earlierDayCount: "", laterDayCount: "", sameCompletedDay: false });
+            setRejected({ earlierDayCount: false, laterDayCount: false });
+            invalidate();
+          }}>
+          <option value="">{d.choose}</option>
+          {weekdays.map(day => <option key={day} value={day}>{d.names[day]}</option>)}
+        </select>
+        {issue("weekday")}
+      </div>
+      {dates && <>
+        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+          {(["earlier", "later"] as const).map(period => {
+            const field = `${period}DayCount` as const;
+            const fieldId = panelId + "-" + field;
+            return <div key={period} className="space-y-1">
+              <label className="block font-semibold" htmlFor={fieldId}>{d[`${period}Count`]}</label>
+              <time id={fieldId + "-date"} dateTime={dates[period]} data-testid={id("day-" + period + "-date")}>{dates[period]}</time>
+              <input type="text" id={fieldId} autoComplete="off" spellCheck={false} inputMode="numeric"
+                className={control + " w-full"} data-testid={id("day-" + field)} value={draft[field]}
+                aria-invalid={error(field) ? true : undefined}
+                aria-describedby={fieldId + "-date" + (error(field) ? " " + fieldId + "-issue" : "")}
+                ref={node => { if (node) controls.current[field] = node; }} onChange={event => {
+                  if (!guardWrite()) return;
+                  const text = event.currentTarget.value;
+                  const bad = !acceptsWeekCountDraft(text, locale);
+                  setDraft(previous => ({ ...previous, [field]: bad ? "" : text, sameCompletedDay: false }));
+                  setRejected(previous => ({ ...previous, [field]: bad }));
+                  invalidate();
+                }} />
+              {issue(field)}
+            </div>;
+          })}
+        </div>
+        <label className="flex min-h-[48px] min-w-0 items-start gap-2 rounded-xl border border-borderSubtle p-3" htmlFor={panelId + "-sameCompletedDay"}>
+          <input id={panelId + "-sameCompletedDay"} data-testid={id("day-sameCompletedDay")} type="checkbox"
+            className="mt-1 h-5 w-5 shrink-0" aria-invalid={error("sameCompletedDay") ? true : undefined}
+            aria-describedby={error("sameCompletedDay") ? panelId + "-sameCompletedDay-issue" : undefined}
+            checked={draft.sameCompletedDay} ref={node => { if (node) controls.current.sameCompletedDay = node; }}
+            onChange={event => {
+              if (!guardWrite()) return;
+              const value = event.currentTarget.checked;
+              setDraft(previous => ({ ...previous, sameCompletedDay: value }));
+              invalidate();
+            }} />
+          <span>{d.confirm}</span>
+        </label>
+        {issue("sameCompletedDay")}
+      </>}
+      <button type="submit" className={button} data-testid={id("day-compare")}>{d.review}</button>
+    </form>
+    {result && <div className="space-y-1" data-testid={id("day-result")}>
+      <h6 className="font-bold" tabIndex={-1} ref={resultHeading}>{d.result}</h6>
+      <dl>
+        <div><dt>{d.earlierCount}</dt><dd>{number.format(result.earlierCount)}</dd></div>
+        <div><dt>{d.laterCount}</dt><dd>{number.format(result.laterCount)}</dd></div>
+        <div><dt>{d.difference}</dt><dd className="tabular-nums font-semibold" data-testid={id("day-delta")}>
+          {result.delta < 0 ? "−" : result.delta > 0 ? "+" : ""}{number.format(Math.abs(result.delta))}
+        </dd></div>
+      </dl>
+      <p>{d.limits}</p>
+      <p data-testid={id("day-next-check")}>{d.next}</p>
+    </div>}
+    <button type="button" className={button} data-testid={id("day-close")} onClick={() => {
+      if (guardWrite()) onClose();
+    }}>{d.close}</button>
   </section>;
 }

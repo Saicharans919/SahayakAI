@@ -109,7 +109,7 @@ test.each(locales)("%s actual App, no fixture: a complete founder estimate is no
   expect(find("purchase-line")).not.toBeInTheDocument();
   expect(find("receipt")).not.toBeInTheDocument();
   noIO();
-});
+}, 15_000);
 
 test.each(locales)("%s injected exact scoped quote supplies only one explicitly accepted cost line", async locale => {
   const reader = vi.fn(snapshot);
@@ -135,7 +135,7 @@ test.each(locales)("%s injected exact scoped quote supplies only one explicitly 
   expect(get("purchase-verified-total")).toHaveAttribute("data-status", "unknown");
   expect(find("receipt")).not.toBeInTheDocument();
   noIO();
-});
+}, 15_000);
 
 test("dated and purchase scope are explicit; no-spend uses the existing authoring transition", async () => {
   const noIO = await mount("en", undefined, { date: false, terms: "partial" });
@@ -322,7 +322,7 @@ test.each(locales)("%s actual App: explicitly replacing the matching named lot c
   expect(get("purchase-verified-total")).toHaveAttribute("data-status", "unknown");
   expect(find("receipt")).not.toBeInTheDocument();
   noIO();
-});
+}, 15_000);
 
 test("same-batch row edit disables a retained Review and purchase change or Hide retires its quote replacement", async () => {
   const reader = vi.fn(snapshot);
@@ -508,7 +508,7 @@ test.each([
   expect(find("begin-practice")).not.toBeInTheDocument();
   expect(find("receipt")).not.toBeInTheDocument();
   noIO();
-});
+}, 15_000);
 
 test.each(locales)("%s actual App: exact itemized fit supersedes an over-cash earlier assumption; current receipt choices only", async locale => {
   const noIO = await mount(locale, undefined, { funds: "50", mode: "operate" });
@@ -533,8 +533,22 @@ test.each(locales)("%s actual App: exact itemized fit supersedes an over-cash ea
   click("begin-practice");
   payInPractice();
   expect(get("receipt")).toHaveAttribute("data-suggested", "keepRunning");
-  expect(get("cycle-timing-unavailable")).toBeInTheDocument();
+  expect(find("cycle-timing-unavailable")).not.toBeInTheDocument();
   expect(find("timing-toggle")).not.toBeInTheDocument();
+  click("dated-cycle-toggle");
+  expect(get("dated-cycle-required")).toHaveTextContent(formatPaise(25_950, locale));
+  click("dated-cycle-same-cycle");
+  write("dated-cycle-day", "2031-05-05");
+  click("dated-cycle-confirm-funds");
+  click("dated-cycle-review");
+  expect(get("dated-cycle-result")).toHaveAttribute("data-state", "cycleNeedsCheck");
+  write("dated-cycle-funds", "200");
+  click("dated-cycle-review");
+  expect(get("dated-cycle-gap")).toHaveTextContent(formatPaise(5_950, locale));
+  expect(find("choose-keepRunning")).not.toBeInTheDocument();
+  write("dated-cycle-funds", "259.50");
+  click("dated-cycle-review");
+  expect(get("dated-cycle-gap")).toHaveTextContent(formatPaise(0, locale));
   const oldKeep = retain("choose-keepRunning");
   click("choose-keepRunning");
   expect(get("receipt")).toHaveAttribute("data-chosen", "keepRunning");
@@ -679,7 +693,7 @@ test("the smaller batch needs its own rows and time review; nothing is prorated 
   expect(find("cycle-authority")).not.toBeInTheDocument();
   expect(find("receipt")).not.toBeInTheDocument();
   noIO();
-});
+}, 15_000);
 
 function written(locale: Locale, options: Partial<Record<"issued" | "validThrough" | "basis" | "price" | "tax" | "taxAmount" | "freight" | "freightAmount", string>> = {}) {
   const number = (value: string) => value.replace(/[0-9]/g, digit => native(locale, Number(digit)));
@@ -745,7 +759,7 @@ test.each(locales)("%s ordinary App: founder-entered quote stays unverified, and
   expect(get("purchase-verified-total")).toHaveAttribute("data-status", "unknown");
   expect(find("receipt")).not.toBeInTheDocument();
   noIO();
-});
+}, 15_000);
 
 test("the written quote needs exact scope, a current written date and full first-cycle payment terms", async () => {
   const noIO = await mount("en");

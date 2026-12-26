@@ -1,0 +1,25 @@
+import type {Lang} from "./lotDecisionWire";
+const copy={
+ open:["Reuse the estimate you just reviewed","ఇప్పుడే చూసిన అంచనాను వాడండి","अभी जाँचे अनुमान का उपयोग करें"],
+ intro:["Use only the original batch if the item, unit, quantity and work day are the very same. This is an estimate, not actual sales. The smaller quote always needs its own review.","అదే వస్తువు, యూనిట్, పరిమాణం, పని రోజు ఉంటేనే మొదటి బ్యాచ్‌కి వాడండి. ఇది అంచనా, నిజమైన అమ్మకం కాదు. చిన్న బ్యాచ్ విడిగా చూడాలి.","सिर्फ़ वही वस्तु, इकाई, संख्या और काम की तारीख हों तो पहली खेप के लिए उपयोग करें। यह अनुमान है, असली बिक्री नहीं। छोटी खेप की अलग जाँच होगी।"],
+ unit:["Reviewed unit and planned count","సమీక్షించిన యూనిట్, ప్రణాళిక పరిమాణం","जाँची इकाई और नियोजित संख्या"],
+ day:["Work day for the original lot (not the supplier payment date)","మొదటి బ్యాచ్ పని రోజు (సరఫరాదారు చెల్లింపు రోజు కాదు)","पहली खेप का काम का दिन (आपूर्तिकर्ता की भुगतान तारीख नहीं)"],
+ same:["This estimate is for this original lot, same exact item, unit, quantity and work day.","ఇది అదే వస్తువు, యూనిట్, పరిమాణం, పని రోజుతో ఉన్న మొదటి బ్యాచ్ అంచనా.","यह अनुमान उसी वस्तु, इकाई, संख्या और काम के दिन वाली पहली खेप का है।"],
+ time:["The estimated work time includes all setup, preparation and handover needed for these units.","పని సమయం అంచనాలో ఈ యూనిట్ల తయారీకి, సిద్ధం చేయడానికి, అప్పగించడానికి అయ్యే పూర్తి సమయం ఉంది.","अनुमानित समय में इन इकाइयों की तैयारी, सेटअप और सौंपने का पूरा समय शामिल है।"],
+ direct:["All direct costs for this lot are included once; nothing is missing or double counted.","ఈ బ్యాచ్ నేరుగా అయ్యే ఖర్చులన్నీ ఒక్కసారే ఉన్నాయి; ఏదీ మానలేదు, రెండుసార్లు లెక్కించలేదు.","इस खेप के सभी सीधे खर्च एक बार शामिल हैं; कोई छूटा या दोहरा नहीं है।"],
+ overhead:["Other fixed costs are separate overhead, not included in this direct-cost comparison.","ఇతర స్థిర ఖర్చులు వేరు; నేరుగా అయ్యే ఖర్చుల పోలికలో అవి లేవు.","अन्य स्थिर खर्च अलग हैं; सीधे खर्च की इस तुलना में शामिल नहीं हैं।"],
+ review:["Review which estimate facts to include","అంచనాలో ఏ వివరాలు వాడాలో చూడండి","अनुमान के कौन से तथ्य भेजने हैं, जाँचें"],
+ skip:["Continue without using this estimate","ఈ అంచనాను వాడకుండా కొనసాగండి","इस अनुमान के बिना आगे बढ़ें"],
+ hold:["This estimate isn't current for that exact original lot, day and quantity. Check it again, or leave these facts unknown.","ఈ మొదటి బ్యాచ్, రోజు, పరిమాణానికి అంచనా సరిపోలలేదు. మళ్లీ చూడండి లేదా తెలియనివిగా ఉంచండి.","इस पहली खेप, दिन और संख्या का मौजूदा अनुमान नहीं मिला। फिर जाँचें या अज्ञात छोड़ें।"],
+ required:["Required minutes","కావాల్సిన నిమిషాలు","ज़रूरी मिनट"],available:["Available minutes","అందుబాటులోని నిమిషాలు","उपलब्ध मिनट"],
+ gross:["Conditional gross from all planned units","ప్రణాళిక యూనిట్లన్నీ అమ్మితే మొత్తం","सभी नियोजित इकाइयाँ बिकें तो कुल रकम"],
+ cost:["Reviewed direct costs only","సమీక్షించిన నేరుగా అయ్యే ఖర్చులే","सिर्फ़ समीक्षा किए गए सीधे खर्च"],
+ timeUnknown:["Time is unknown; exact whole minutes aren't established.","పూర్తి నిమిషాల్లో సమయం తెలియదు.","पूरे मिनटों में समय तय नहीं है।"],
+ marginUnknown:["Full original-lot direct margin is not established.","మొదటి బ్యాచ్ పూర్తి నేర ఖర్చులు పోగా మిగులు నిర్ధారించలేదు.","पूरी पहली खेप का सीधा मार्जिन तय नहीं है।"],
+ short:["Short on reported work time.","చెప్పిన పని సమయం సరిపోదు.","बताया काम का समय कम है।"],
+ fits:["Fits only the reported estimated work time.","చెప్పిన పని సమయం అంచనాకి మాత్రమే సరిపోతుంది.","सिर्फ़ बताए अनुमानित समय में बैठता है।"],
+ negative:["Conditional gross is below reported direct costs.","అంచనా మొత్తం చెప్పిన నేర ఖర్చులకంటే తక్కువ.","अनुमानित कुल रकम बताए सीधे खर्च से कम है।"],
+ nonnegative:["Conditional gross covers reported direct costs only. Not profit or demand.","అంచనా మొత్తం చెప్పిన నేర ఖర్చుల వరకు మాత్రమే సరిపోతుంది. లాభం లేదా డిమాండ్ నిర్ధారణ కాదు.","अनुमानित कुल रकम सिर्फ़ बताए सीधे खर्च पूरे करती है। यह मुनाफ़ा या माँग नहीं है।"],
+ scopeWithFacts:["Only the shown structured figures and reviewed plan reference are sent. The work day and unit name stay on this device. Smaller-lot capacity and margin, and market evidence, remain unknown. No order, payment or other action.","చూపిన సంఖ్యలు, సమీక్షించిన ప్లాన్ గుర్తింపు మాత్రమే పంపుతాం. పని రోజు, యూనిట్ పేరు ఇక్కడే ఉంటాయి. చిన్న బ్యాచ్ సమయం, మిగులు, మార్కెట్ ఆధారం ఇంకా తెలియవు. ఆర్డర్, చెల్లింపు, ఏ చర్యా జరగదు.","सिर्फ़ दिखाए संरचित आँकड़े और समीक्षा वाली योजना का संदर्भ भेजे जाएँगे। काम का दिन और इकाई का नाम इसी डिवाइस पर रहेंगे। छोटी खेप का समय, मार्जिन और बाज़ार प्रमाण अज्ञात हैं। कोई ऑर्डर, भुगतान या कार्रवाई नहीं।"],
+} as const;
+export const reuseText=(k:keyof typeof copy,l:Lang)=>copy[k][l==="en"?0:l==="te"?1:2];

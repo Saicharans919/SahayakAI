@@ -65,6 +65,7 @@ export interface TaskState {
 export type TaskAction =
   | { type: "NAVIGATE"; view: AppViewId }
   | { type: "GO_BACK" }
+  | { type: "BEGIN_BILL_EXPENSE_IF_EMPTY"; draftId: string; paidPaise: number }
   | { type: "RESET_HOME" }
   | {
       type: "START_DRAFT";
@@ -190,6 +191,14 @@ export function taskReducer(state: TaskState, action: TaskAction): TaskState {
         caption: "",
         captionKey: null,
       };
+    }
+
+    case "BEGIN_BILL_EXPENSE_IF_EMPTY": {
+      if (state.view !== "bill" || state.draft || state.review || state.receipt || state.draftQueue.length ||
+          !Number.isSafeInteger(action.paidPaise) || action.paidPaise <= 0 || action.paidPaise > 99_999_999) return state;
+      const paise = BigInt(action.paidPaise);
+      const amountInr = String(paise / 100n) + "." + String(paise % 100n).padStart(2, "0");
+      return { ...state, draft: makeInitialDraft(action.draftId, { kind: "expense", amountInr }) };
     }
 
     case "START_DRAFT": {

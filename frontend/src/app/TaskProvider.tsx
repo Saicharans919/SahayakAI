@@ -34,6 +34,8 @@ interface TaskContextValue {
   resetHome: () => void;
   setCaption: (caption: string, captionKey?: string | null) => void;
   clearCaption: () => void;
+  // Available only after the current owner's persisted draft slot was read successfully and found empty.
+  beginBillExpenseIfEmpty: ((paidPaise: number) => string | null) | null;
   startDraft: (init?: {
     draftId?: string;
     kind?: EntryKind;
@@ -101,6 +103,7 @@ export function TaskProvider({ children }: { children: ReactNode }) {
   const liveDraft = useRef(state.draft);
   liveDraft.current = state.draft;
   const storedDraft = useRef<{ scope: string; seen: boolean } | null>(null);
+  const [emptyBillSlot, setEmptyBillSlot] = useState<string | null>(null);
   const [hydratedScope, setHydratedScope] = useState<string | null>(null);
 
   // Sync active view to URL hash so accidental reloads or phone calls preserve route
@@ -136,6 +139,8 @@ export function TaskProvider({ children }: { children: ReactNode }) {
       .then((rows) => {
         if (!active || liveScope.current !== draftScope) return;
         setHydratedScope(draftScope);
+        const absent = !rows.some(row => row.draft_id === ownerKey + ":" + ACTIVE_DRAFT_KEY);
+        setEmptyBillSlot(absent ? draftScope : null);
         if (liveDraft.current) return; // An edit while loading is newer than the disk copy.
         const hit = rows.find((r) => r.draft_id === `${ownerKey}:${ACTIVE_DRAFT_KEY}`);
         if (!hit || !hit.payload) return;
@@ -186,10 +191,13 @@ export function TaskProvider({ children }: { children: ReactNode }) {
       const prior = storedDraft.current;
       if (prior?.scope === draftScope && prior.seen) {
         storedDraft.current = { scope: draftScope, seen: false };
-        void deleteLocalDraft(key, ownerKey, current).catch(() => {});
+        void deleteLocalDraft(key, ownerKey, current).then(() => {
+          if (current()) setEmptyBillSlot(draftScope);
+        }).catch(() => {});
       }
       return;
     }
+    setEmptyBillSlot(null);
     storedDraft.current = { scope: draftScope, seen: true };
 
     const timer = setTimeout(() => {
@@ -245,6 +253,15 @@ export function TaskProvider({ children }: { children: ReactNode }) {
       }),
     [],
   );
+  const beginBillExpenseIfEmpty = phase === "authenticated" && !practiceMode && founderId && draftScope &&
+    draftScope === hydratedScope && draftScope === emptyBillSlot && state.view === "bill" && !state.draft &&
+    !state.review && !state.receipt && !state.draftQueue.length ? (paidPaise: number) => {
+      if (liveScope.current !== draftScope || liveDraft.current || !Number.isSafeInteger(paidPaise) ||
+          paidPaise <= 0 || paidPaise > 99_999_999) return null;
+      const draftId = makeDraftId();
+      dispatch({ type: "BEGIN_BILL_EXPENSE_IF_EMPTY", draftId, paidPaise });
+      return draftId; // Intent only; caller opens the ordinary editor only if this exact ID won the reducer.
+    } : null;
   const startDraftQueue = useCallback(
     (drafts: QueuedEntryDraft[], voiceFilled = true) =>
       dispatch({
@@ -316,6 +333,7 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         clearCaption,
         startDraft,
         startDraftQueue,
+        beginBillExpenseIfEmpty,
         selectQueuedDraft,
         discardQueuedDraft,
         editDraft,

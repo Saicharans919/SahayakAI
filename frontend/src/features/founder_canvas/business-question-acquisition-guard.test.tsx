@@ -33,6 +33,10 @@ function check(raw: string) {
   change("question-input", raw);
   click("question-check");
 }
+function chooseFirstCustomer() {
+  click("question-goal-open");
+  click("question-goal-ownFirstBuyer");
+}
 function noAcquisition() {
   expect(find("question-follow")).not.toBeInTheDocument();
   expect(find("question-add-idea")).not.toBeInTheDocument();
@@ -94,9 +98,11 @@ test.each([
   ["hi", "Nahi, first customer kaise milega?"],
   ["te", "Naa first customer order cancel chesadu. How do I find another first customer?"],
 ] as const)("an affirmative acquisition request in %s still requires explicit Follow: %s", (locale, raw) => {
-  start(locale);
+  start(locale, "Fictional tea buyers");
   check(raw);
   expect(get("question-accepted").textContent).toBe(raw);
+  expect(find("question-follow")).not.toBeInTheDocument();
+  chooseFirstCustomer();
   expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
   expect(find("trial")).not.toBeInTheDocument();
   click("question-follow");
@@ -109,9 +115,10 @@ test.each([
   "Agar mere first customer ne order cancel kar diya, ab kya karun?",
   "Naa first customer order cancel cheyaledu. Ippudu em cheyali?",
 ])("does not treat earlier routing as a validated cancellation for %s", raw => {
-  start("en");
+  start("en", "Fictional tea buyers");
   check(raw);
   expect(get("question-accepted").textContent).toBe(raw);
+  chooseFirstCustomer();
   expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
   expect(find("trial")).not.toBeInTheDocument();
 });
@@ -125,8 +132,9 @@ test.each(["avunu", "kadhu", "nahi", "tlusu"])("a bare reply doesn't authorize a
 });
 
 test("editing away from an accepted acquisition clears its route, and hiding retires the neutral response", () => {
-  const { rerender } = start("te");
+  const { rerender } = start("te", "Fictional tea buyers");
   check("How can I find my first customer?");
+  chooseFirstCustomer();
   const old = get("question-follow");
   const denied = wrongOffers[0][1];
   change("question-input", denied);

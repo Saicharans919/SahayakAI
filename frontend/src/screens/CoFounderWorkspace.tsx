@@ -5,10 +5,20 @@ import {
   Send,
   Square, BookOpen, ChevronRight, Sprout, Utensils, GraduationCap, ReceiptText, MapPin, Upload, Wallet, Check, X,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getDaybookCopy } from "../i18n/daybookCopy";
 import "../styles/cofounder-v2.css";
 const FounderTools = lazy(() => import("../components/FounderTools").then(m => ({default:m.FounderTools})));
+import type { LocalComposerReviewScope } from "../features/cofounder_context/LocalContextReview";
+import type { FinalVoiceCandidate } from "../features/cofounder_context/finalVoiceTranscript";
+
+const localContextReviewEnabled = import.meta.env.VITE_ENABLE_COFOUNDER_LOCAL_CONTEXT_REVIEW === "true";
+const LocalContextReview = localContextReviewEnabled ? lazy(() => import("../features/cofounder_context/LocalContextReview")) : null;
+const reviewedIntentEnabled = import.meta.env.VITE_ENABLE_COFOUNDER_REVIEWED_INTENT_STREAM === "true";
+const reviewedCritiqueV2Enabled = import.meta.env.VITE_ENABLE_COFOUNDER_REVIEWED_CRITIQUE_V2 === "true";
+const finalVoiceTextReviewEnabled = localContextReviewEnabled && import.meta.env.VITE_ENABLE_COFOUNDER_FINAL_VOICE_TEXT_REVIEW === "true";
+const FinalVoiceTextReview = finalVoiceTextReviewEnabled ? lazy(()=>import("../features/cofounder_context/FinalVoiceTranscriptReview").then(m=>({default:m.FinalVoiceTranscriptReview}))) : null;
+type CurrentVoiceReview = Readonly<{scope:{live:boolean};generation:number;candidate:FinalVoiceCandidate}>;
 
 import {
   apiClient, ApiError,
@@ -65,11 +75,13 @@ interface CoFounderWorkspaceProps {
   silentMode: boolean;
   slowVoice: boolean;
   hideAmounts: boolean;
+  registerLocalContextPrivacy?: (retire: () => void) => () => void;
   authToken: string | null;
   practiceMode: boolean;
   authenticated: boolean;
   businessCategory: string;
   offeringName: string;
+  entryMode?: "start_new" | "already_running";
   dailyHours: number;
   capitalFirewall: CapitalFirewallViewState | null;
   fallbackBusinessLimitInr: number;
@@ -139,11 +151,13 @@ export function CoFounderWorkspace({
   silentMode,
   slowVoice,
   hideAmounts,
+  registerLocalContextPrivacy,
   authToken,
   practiceMode,
   authenticated,
   businessCategory,
   offeringName,
+  entryMode = "start_new",
   dailyHours,
   capitalFirewall,
   fallbackBusinessLimitInr,
@@ -184,6 +198,94 @@ export function CoFounderWorkspace({
   const [inputText, setInputText] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const composerInput = useRef<HTMLInputElement>(null);
+  const [contextReviewRevision, setContextReviewRevision] = useState(0);
+  const reviewedTurnIds = useRef(new Set<string>());
+  function claimReviewedTurn(id: string): boolean {
+    const seen = reviewedTurnIds.current;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    if (seen.size > 64) {
+      const oldest = seen.values().next().value;
+      if (oldest !== undefined) seen.delete(oldest);
+    }
+    return true;
+  }
+  const reviewLocale = language === "en" || language === "te" || language === "hi" ? language : null;
+  const canReviewContext = localContextReviewEnabled && !!reviewLocale && !!authToken && authenticated &&
+    !practiceMode && !compactVoiceOnly && !hideAmounts && !busy && !recording;
+  const voiceReviewAllowed=finalVoiceTextReviewEnabled&&!!reviewLocale&&!!authToken&&authenticated&&voiceAllowed&&
+    !practiceMode&&!compactVoiceOnly&&!hideAmounts;
+  const voiceReviewScope=useMemo(()=>({live:false}),[authToken,language,authenticated,voiceAllowed,practiceMode,compactVoiceOnly,hideAmounts,voiceReviewAllowed]);
+  const voiceReviewRef=useRef<CurrentVoiceReview|null>(null);
+  const voiceReviewRetire=useRef<(()=>void)|null>(null);
+  const seenVoiceReviews=useRef(new Set<string>());
+  const [voiceReview,setVoiceReview]=useState<CurrentVoiceReview|null>(null);
+  const [voiceReviewActive,setVoiceReviewActive]=useState(false);
+  const registerVoiceReviewRetire=useCallback((retire:()=>void)=>{
+    voiceReviewRetire.current=retire;
+    return ()=>{if(voiceReviewRetire.current===retire)voiceReviewRetire.current=null;};
+  },[]);
+  function clearVoiceReview(){
+    voiceReviewRef.current=null;
+    const retire=voiceReviewRetire.current;voiceReviewRetire.current=null;retire?.();
+    if(mounted.current){setVoiceReview(null);setVoiceReviewActive(false);}
+  }
+  useLayoutEffect(()=>{
+    voiceReviewScope.live=voiceReviewAllowed;
+    seenVoiceReviews.current.clear();clearVoiceReview();
+    return ()=>{voiceReviewScope.live=false;voiceReviewRef.current=null;voiceReviewRetire.current?.();voiceReviewRetire.current=null;};
+  },[voiceReviewScope]);
+  const currentVoiceReview=(entry:CurrentVoiceReview|null)=>entry!==null&&voiceReviewRef.current===entry&&entry.scope===voiceReviewScope&&
+    voiceReviewScope.live&&entry.generation===generation.current&&mounted.current&&!isHidden.current&&voicePermitted.current&&
+    !submittingRef.current&&!requestingMicRef.current;
+  const beginVoiceReview=(entry:CurrentVoiceReview)=>{if(!currentVoiceReview(entry))return false;
+    retireLocalReview();if(!currentVoiceReview(entry))return false;setVoiceReviewActive(true);return true;};
+
+  // These opaque identities scope a private trial in this workspace, not account-wide order rows.
+  const privateTimeOwner=useMemo(()=>({}),[authToken,authenticated]);
+  const privateTimeBusiness=useMemo(()=>({}),[privateTimeOwner,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory,offeringName,businessCategory]);
+  const localReviewScope = useMemo<LocalComposerReviewScope>(() => ({
+    live:false, selection:null, onSelectionChange:null, privateTimeOwner, privateTimeBusiness,
+  }), [authToken, language, inputText, canReviewContext, contextReviewRevision,privateTimeOwner,privateTimeBusiness]);
+  useLayoutEffect(() => {
+    localReviewScope.live=canReviewContext;
+    return () => {localReviewScope.live=false;};
+  }, [canReviewContext, localReviewScope]);
+  function retireLocalReview() {
+    if (!canReviewContext) return;
+    localReviewScope.live=false;
+    localReviewScope.onRetireTime?.();
+    localReviewScope.onRetireIntent?.();
+    localReviewScope.onRetireCritique?.();
+    localReviewScope.onRetireCandidate?.();
+    setContextReviewRevision(revision=>revision+1);
+  }
+  function currentComposerMark() {
+    const input=composerInput.current;
+    if (!localReviewScope.live || !input || input.value!==inputText ||
+        input.selectionStart===null || input.selectionEnd===null) return null;
+    const next={start:input.selectionStart,end:input.selectionEnd};
+    const before=localReviewScope.selection;
+    if (!before || before.start!==next.start || before.end!==next.end) {
+      localReviewScope.selection=next;
+      localReviewScope.onSelectionChange?.();
+    }
+    return next;
+  }
+  useLayoutEffect(() => {
+    const input=composerInput.current;
+    if (!canReviewContext || !input) return;
+    const retireOnSelection = () => { currentComposerMark(); };
+    input.addEventListener("select",retireOnSelection);
+    input.addEventListener("selectionchange",retireOnSelection);
+    const unregister=registerLocalContextPrivacy?.(()=>{retireLocalReview();clearVoiceReview();});
+    return () => {
+      unregister?.();
+      input.removeEventListener("select",retireOnSelection);
+      input.removeEventListener("selectionchange",retireOnSelection);
+    };
+  }, [canReviewContext,localReviewScope,registerLocalContextPrivacy]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const submittingRef = useRef(false);
@@ -212,7 +314,7 @@ export function CoFounderWorkspace({
   useLayoutEffect(()=>{
     mounted.current=true;
     const drop=()=>{
-      generation.current++;requestRef.current?.abort();requestRef.current=null;
+      generation.current++;clearVoiceReview();requestRef.current?.abort();requestRef.current=null;
       submittingRef.current=false;requestingMicRef.current=false;mic.current?.cancel();
       for(const [controller,x] of writes.current){controller.abort();updateTurnStatus(x.turnId,x.sent?"unknown":"pending");}
       writes.current.clear();applyLock.current.clear();profitOps.current.clear();audioController.stop();
@@ -304,7 +406,7 @@ export function CoFounderWorkspace({
 
   function beginRequest() {
     if (submittingRef.current || !mounted.current) return null;
-    submittingRef.current = true;
+    clearVoiceReview();submittingRef.current = true;
     const controller = new AbortController();
     requestRef.current = controller;
     setErrorMsg(null); setBusy(true);setTrace([]);setPhase(copy.received);
@@ -328,6 +430,7 @@ export function CoFounderWorkspace({
     // Show only validated final copy, never unreviewed partial speech.
   }
   async function submitText(rawText:string,example=false) {
+    retireLocalReview();
     const clean=redactFounderText(rawText.trim()).slice(0,1000);
     if(!clean||recording||requestingMicRef.current) return;
     if(navigator.onLine===false){setErrorMsg(copy.noNetwork);return;}
@@ -346,6 +449,8 @@ export function CoFounderWorkspace({
     if(!blob.size || blob.size>8*1024*1024){setErrorMsg(cf.voiceError);return;}
     if(navigator.onLine===false){setErrorMsg(copy.noNetwork);return;}
     const c=beginRequest();if(!c)return;
+    const requestGeneration=generation.current, reviewScope=voiceReviewScope;
+    const currentRequest=()=>mounted.current&&generation.current===requestGeneration&&requestRef.current===c&&!c.signal.aborted;
     try{
       const form=new FormData();
       form.append("file",blob,getAudioFilenameForMime(blob.type));
@@ -353,7 +458,26 @@ export function CoFounderWorkspace({
       form.append("founder_context_json",JSON.stringify(contextPayload));form.append("history_json",JSON.stringify(history));
       form.append("active_business_json",JSON.stringify(activeBusiness));form.append("hide_amounts",String(isHidden.current));
       const result=await apiClient.coFounderVoiceStream(form,e=>receiveFrame(e,c),practiceMode?undefined:authToken??undefined,c.signal);
-      if(!c.signal.aborted)handleTurnSuccess(result,result.turn?.transcript||cf.speakBtn);
+      if(currentRequest()){
+        handleTurnSuccess(result,result.turn?.transcript||cf.speakBtn);
+        // This is the already-returned successful voice result. No ASR, file or
+        // transport is started by the optional local review; never use history or fallback text.
+        if(finalVoiceTextReviewEnabled&&reviewLocale&&reviewScope.live&&!isHidden.current&&voicePermitted.current&&currentRequest()){
+          try{
+            const {admitReturnedVoiceText}=await import("../features/cofounder_context/finalVoiceTranscript");
+            if(currentRequest()&&reviewScope.live&&!isHidden.current&&voicePermitted.current&&result.turn){
+              const duplicate=seenVoiceReviews.current.has(result.turn.turn_id)||turns.some(entry=>entry.turn.turn_id===result.turn!.turn_id);
+              const candidate=admitReturnedVoiceText(result,{source:"voice_final",locale:reviewLocale,current:true,permitted:true,duplicate},redactFounderText(result.turn.transcript));
+              if(candidate){
+                seenVoiceReviews.current.add(candidate.turnId);
+                if(seenVoiceReviews.current.size>64){const oldest=seenVoiceReviews.current.values().next().value;if(oldest!==undefined)seenVoiceReviews.current.delete(oldest);}
+                const entry={scope:reviewScope,generation:requestGeneration,candidate};
+                voiceReviewRef.current=entry;setVoiceReview(entry);setVoiceReviewActive(false);
+              }
+            }
+          }catch{/* A failure in optional local review does not change the completed voice answer. */}
+        }
+      }
     }catch{if(mounted.current&&!c.signal.aborted)setErrorMsg(copy.interrupted);}finally{finishRequest(c);}
   }
   const stopping=useRef(false);
@@ -368,7 +492,7 @@ export function CoFounderWorkspace({
   async function toggleSpeak(){
     if(mic.current?.isCapturing()){await finishMic();return;}
     if(busy||submittingRef.current||requestingMicRef.current||stopping.current)return;
-    audioController.stop();
+    clearVoiceReview();audioController.stop();
     if(!voiceAllowed||!mic.current?.isSupported()){setMicDenied(true);setErrorMsg(copy.permission);return;}
     const id=generation.current;requestingMicRef.current=true;setErrorMsg(null);
     try{
@@ -424,7 +548,7 @@ export function CoFounderWorkspace({
             business_category: data.option.business_category,
             offering_name: redactFounderText(data.offeringName),
             unit_label: redactFounderText(data.option.unit_label),
-            entry_mode: "start_new",
+            entry_mode: entryMode,
             daily_hours: String(dailyHours || 4),
             total_savings_inr: data.totalSavingsInr,
             household_reserve_inr: data.householdReserveInr,
@@ -757,11 +881,20 @@ export function CoFounderWorkspace({
           data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>
         {uploadInput}{audioNotice}{statusBlock}
         <form onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
-          <input type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
-            maxLength={1000} autoComplete="off" onChange={e=>setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value)}/>
+          <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
+            maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}
+            onChange={e=>{retireLocalReview();clearVoiceReview();setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value);}}/>
           <button type="submit" disabled={busy||!inputText.trim()} className="cf-icon" aria-label={cf.sendBtn} data-testid="cofounder-send-btn"><Send size={20} aria-hidden="true"/></button>
           <button type="button" className="cf-icon" onClick={onOpenBillScanner} aria-label={cf.billQuickBtn} data-testid="cofounder-bill-btn"><Camera size={19} aria-hidden="true"/></button>
-        </form><label className="cf-auto"><input type="checkbox" checked={handsFree} disabled={recording||busy} onChange={e=>setHandsFree(e.target.checked)}/>{copy.handsFree}</label>
+        </form>
+        {canReviewContext&&FinalVoiceTextReview&&voiceReview&&currentVoiceReview(voiceReview)&&
+          <Suspense fallback={null}><FinalVoiceTextReview candidate={voiceReview.candidate} current={()=>currentVoiceReview(voiceReview)}
+            begin={()=>beginVoiceReview(voiceReview)} close={clearVoiceReview} registerRetire={registerVoiceReviewRetire}
+            reviewedIntent={reviewedIntentEnabled&&authToken?{token:authToken,claimTurn:claimReviewedTurn,critiqueV2:reviewedCritiqueV2Enabled}:undefined}/></Suspense>}
+        {canReviewContext && reviewLocale && LocalContextReview && !(voiceReviewActive&&currentVoiceReview(voiceReview)) && <Suspense fallback={null}><LocalContextReview locale={reviewLocale} raw={inputText}
+          scope={localReviewScope} currentMark={currentComposerMark} interpretationToken={authToken || undefined}
+          reviewedIntent={reviewedIntentEnabled && authToken ? {token: authToken, claimTurn: claimReviewedTurn, critiqueV2: reviewedCritiqueV2Enabled} : undefined}/></Suspense>}
+        <label className="cf-auto"><input type="checkbox" checked={handsFree} disabled={recording||busy} onChange={e=>setHandsFree(e.target.checked)}/>{copy.handsFree}</label>
       </section>
     </section>
     {desktop?<aside className="cf-panel" aria-labelledby="cf-notebook-title">{notebook}</aside>:<dialog ref={cockpitDialog} aria-labelledby="cf-notebook-title" className="cf-panel cf-sheet"

@@ -37,18 +37,18 @@ test("review and its resulting receipt share grade and scope without disclosing 
   const before = currentDecisionBasis(reviewed);
   assert.deepEqual(before, { version: "local-decision-basis-v1", caseRevision: reviewed.revision,
     displayRevision: reviewed.displayRevision, evidence: "noneAdmitted", phase: "review",
-    quantity: "founderReviewed", cost: "assumption", condition: "buyerNeed" });
+    quantity: "founderReviewed", cost: "assumption", condition: "buyerNeed", nextCheck: "rehearseBuyerHandover" });
   const practice = run(reviewed, "beginPractice");
   assert.equal(currentDecisionBasis(practice), null);
   const unpaid = finish(practice, "handedOver", "unpaid");
   assert.equal(unpaid.receipt.planned, reviewed.plan);
   const after = currentDecisionBasis(unpaid);
-  assert.deepEqual(after, { ...before, phase: "receipt", outcomeRevision: unpaid.outcomeRevision, outcome: "unsettled", condition: "payment" });
+  assert.deepEqual(after, { ...before, phase: "receipt", outcomeRevision: unpaid.outcomeRevision, outcome: "unsettled", condition: "payment", nextCheck: "followCondition" });
   const paid = finish(practice, "handedOver", "digital");
   assert.equal(currentDecisionBasis(paid).outcome, "paidInPractice");
   const cancelled = finish(practice, "buyerCancelled");
   assert.deepEqual(currentDecisionBasis(cancelled), { ...before, phase: "receipt", outcomeRevision: cancelled.outcomeRevision,
-    outcome: "cancelled", cost: "notApplied", condition: "freshPractice" });
+    outcome: "cancelled", cost: "notApplied", condition: "freshPractice", nextCheck: "followCondition" });
   for (const marker of ["731", "583", "971", "357", "95.17", "220.43", "evidenceIds", "quote"])
     assert.equal(JSON.stringify([before, after]).includes(marker), false);
 });

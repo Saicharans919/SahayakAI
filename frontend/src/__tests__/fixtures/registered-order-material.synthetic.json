@@ -1,0 +1,102 @@
+{
+  "scope": "fictional registered read-only POST with fake DB; selected owner records only, not proved same venture or actual stock",
+  "request": {
+    "basis": "reviewed_material_v1",
+    "order_id": "00000000-0000-0000-0000-000000000d67",
+    "order_version": 3,
+    "stock_id": "00000000-0000-0000-0000-000000000d68",
+    "stock_version": 7,
+    "work_day": "2026-12-21",
+    "line_index": 1,
+    "recipe": {
+      "output_quantity": "1",
+      "output_unit": "kg",
+      "material_quantity": "200",
+      "material_unit": "g",
+      "confirmed_same_output_material_and_site": true
+    }
+  },
+  "fixture": {
+    "ownerId": "00000000-0000-0000-0000-000000000c3b",
+    "selectedOrder": {
+      "id": "00000000-0000-0000-0000-000000000d67",
+      "version": 3,
+      "scheduled_for": "2026-12-21",
+      "status": "confirmed",
+      "lines": [
+        {
+          "name": null,
+          "unit": null,
+          "qty": null
+        },
+        {
+          "name": "Local trial output",
+          "unit": "kg",
+          "qty": "0.750"
+        }
+      ]
+    },
+    "selectedStock": {
+      "id": "00000000-0000-0000-0000-000000000d68",
+      "version": 7,
+      "name": "Material",
+      "unit": "g",
+      "recorded": "90.000"
+    }
+  },
+  "unknownStock": {
+    "body": "{\"basis\":\"reviewed_material_v1\",\"order_id\":\"00000000-0000-0000-0000-000000000d67\",\"order_version\":3,\"line_index\":1,\"stock_id\":\"00000000-0000-0000-0000-000000000d68\",\"stock_version\":7,\"work_day\":\"2026-12-21\",\"output_item\":\"Local trial output\",\"output_unit\":\"kg\",\"output_quantity\":\"0.75\",\"material\":\"Material\",\"material_unit\":\"g\",\"recipe_material_quantity\":\"200\",\"recipe_output_quantity\":\"1\",\"required_material\":\"150\",\"last_recorded_on_hand\":null,\"conditional_shortfall\":null,\"source\":\"founder_confirmed_recipe_for_selected_line\",\"scope_origin\":\"selected_owner_records_not_venture_verified\",\"stock_basis\":\"unknown\",\"action_authorized\":false}",
+    "status": 200,
+    "headers": {
+      "cache-control": "private, no-store",
+      "content-type": "application/json"
+    }
+  },
+  "wrongOutputUnit": {
+    "request": {
+      "basis": "reviewed_material_v1",
+      "order_id": "00000000-0000-0000-0000-000000000d67",
+      "order_version": 3,
+      "stock_id": "00000000-0000-0000-0000-000000000d68",
+      "stock_version": 7,
+      "work_day": "2026-12-21",
+      "line_index": 1,
+      "recipe": {
+        "output_quantity": "1",
+        "output_unit": "L",
+        "material_quantity": "200",
+        "material_unit": "g",
+        "confirmed_same_output_material_and_site": true
+      }
+    },
+    "status": 409,
+    "body": "{\"error\":{\"code\":\"SHOPPING_RECIPE_UNIT_REVIEW\",\"message_en\":\"Review the dated order line, material and recipe together before calculating a need.\",\"message_te\":\"\u0c05\u0c35\u0c38\u0c30\u0c3e\u0c28\u0c4d\u0c28\u0c3f \u0c32\u0c46\u0c15\u0c4d\u0c15\u0c3f\u0c02\u0c1a\u0c47 \u0c2e\u0c41\u0c02\u0c26\u0c41 \u0c24\u0c47\u0c26\u0c40, \u0c06\u0c30\u0c4d\u0c21\u0c30\u0c4d\u200c\u0c32\u0c4b\u0c28\u0c3f \u0c35\u0c38\u0c4d\u0c24\u0c41\u0c35\u0c41, \u0c38\u0c3e\u0c2e\u0c17\u0c4d\u0c30\u0c3f, \u0c12\u0c15\u0c4d\u0c15\u0c4b \u0c35\u0c38\u0c4d\u0c24\u0c41\u0c35\u0c41\u0c15\u0c41 \u0c15\u0c3e\u0c35\u0c3e\u0c32\u0c4d\u0c38\u0c3f\u0c28 \u0c2a\u0c30\u0c3f\u0c2e\u0c3e\u0c23\u0c02 \u0c1a\u0c42\u0c38\u0c41\u0c15\u0c4b\u0c02\u0c21\u0c3f.\",\"message_hi\":\"\u091c\u093c\u0930\u0942\u0930\u0924 \u0915\u0940 \u0917\u0923\u0928\u093e \u0938\u0947 \u092a\u0939\u0932\u0947 \u0924\u093e\u0930\u0940\u0916, \u0911\u0930\u094d\u0921\u0930 \u0915\u0940 \u091a\u0940\u091c\u093c, \u0938\u093e\u092e\u0917\u094d\u0930\u0940 \u0914\u0930 \u0909\u0938\u0915\u0947 \u0932\u093f\u090f \u0938\u0939\u0940 \u0905\u0928\u0941\u092a\u093e\u0924 \u091c\u093e\u0901\u091a\u0947\u0902\u0964\",\"details\":{}}}"
+  },
+  "otherOwnerLookalikes": {
+    "ownerId": "00000000-0000-0000-0000-000000000c3c",
+    "request": {
+      "basis": "reviewed_material_v1",
+      "order_id": "00000000-0000-0000-0000-000000000d69",
+      "order_version": 3,
+      "stock_id": "00000000-0000-0000-0000-000000000d6a",
+      "stock_version": 7,
+      "work_day": "2026-12-21",
+      "line_index": 1,
+      "recipe": {
+        "output_quantity": "1",
+        "output_unit": "kg",
+        "material_quantity": "200",
+        "material_unit": "g",
+        "confirmed_same_output_material_and_site": true
+      }
+    },
+    "body": "{\"basis\":\"reviewed_material_v1\",\"order_id\":\"00000000-0000-0000-0000-000000000d69\",\"order_version\":3,\"line_index\":1,\"stock_id\":\"00000000-0000-0000-0000-000000000d6a\",\"stock_version\":7,\"work_day\":\"2026-12-21\",\"output_item\":\"Local trial output\",\"output_unit\":\"kg\",\"output_quantity\":\"5\",\"material\":\"Material\",\"material_unit\":\"g\",\"recipe_material_quantity\":\"200\",\"recipe_output_quantity\":\"1\",\"required_material\":\"1000\",\"last_recorded_on_hand\":\"90\",\"conditional_shortfall\":\"910\",\"source\":\"founder_confirmed_recipe_for_selected_line\",\"scope_origin\":\"selected_owner_records_not_venture_verified\",\"stock_basis\":\"last_recorded_not_a_physical_count\",\"action_authorized\":false}"
+  },
+  "body": "{\"basis\":\"reviewed_material_v1\",\"order_id\":\"00000000-0000-0000-0000-000000000d67\",\"order_version\":3,\"line_index\":1,\"stock_id\":\"00000000-0000-0000-0000-000000000d68\",\"stock_version\":7,\"work_day\":\"2026-12-21\",\"output_item\":\"Local trial output\",\"output_unit\":\"kg\",\"output_quantity\":\"0.75\",\"material\":\"Material\",\"material_unit\":\"g\",\"recipe_material_quantity\":\"200\",\"recipe_output_quantity\":\"1\",\"required_material\":\"150\",\"last_recorded_on_hand\":\"90\",\"conditional_shortfall\":\"60\",\"source\":\"founder_confirmed_recipe_for_selected_line\",\"scope_origin\":\"selected_owner_records_not_venture_verified\",\"stock_basis\":\"last_recorded_not_a_physical_count\",\"action_authorized\":false}",
+  "bodySha256": "d9227d6620a9cf970d29257a22712c512250598e4179affcb69634b4f262e6b7",
+  "headers": {
+    "content-type": "application/json",
+    "cache-control": "private, no-store"
+  },
+  "status": 200
+}

@@ -5,6 +5,9 @@ import { customerClarificationFor } from "./business-question-clarification";
 import { hasPolicyVerificationReceipt } from "./business-question-policy-verification-model";
 import { PolicyVerificationHelp } from "./business-question-policy-verification";
 import { QuestionPaperPracticeHelp } from "./business-question-paper-help";
+import { SellingEvidenceNeedView } from "./selling-evidence-need-view";
+import { CustomerGoalView } from "./customer-goal-view";
+import type { CustomerGoalControl, CustomerGoalReceipt } from "./customer-goal";
 import { canvasCopy } from "./copy";
 import type { CanvasLocale } from "./model";
 
@@ -69,9 +72,11 @@ function CustomerQuestionWritingHelp({ locale, parentOpen }: { locale: CanvasLoc
   </div>;
 }
 
-export function FounderBusinessQuestion({ locale, value, guide, needsIdea, writerHelpRevision, onChange, onCheck, onFollow, onAddIdea, sample }: {
+export function FounderBusinessQuestion({ locale, value, guide, needsIdea, writerHelpRevision, onChange, onCheck, onFollow, onAddIdea,
+  customerGoal, sample }: {
   locale: CanvasLocale; value: string; guide: QuestionGuide | null; needsIdea: boolean; writerHelpRevision?: number;
-  onChange: (value: string) => void; onCheck: () => void; onFollow: () => void; onAddIdea: () => void;
+  onChange: (value: string) => void; onCheck: () => void; onFollow: (receipt?: CustomerGoalReceipt) => void; onAddIdea: () => void;
+  customerGoal?: CustomerGoalControl;
   sample?: Readonly<{ revision: number; insert: (value: string, revision: number) => boolean }>;
 }) {
   const c = businessQuestionCopy[locale];
@@ -79,9 +84,27 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
   const details = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
   const [priceDecision, setPriceDecision] = useState<PriceDecision | null>(null);
+  const [priceEpoch, setPriceEpoch] = useState(0);
+  const committedPriceLease = useRef<object | null>(null);
+  const committedSellDecision = useRef<PriceDecision | null>(null);
+  function retirePrice() {
+    committedPriceLease.current = null;
+    committedSellDecision.current = null;
+    setPriceDecision(null);
+    setPriceEpoch(epoch => epoch + 1);
+  }
   const [paperEpoch, setPaperEpoch] = useState(0);
   const committedPaperReceipt = useRef<object | null>(null);
+  const committedGoalPanel = useRef<object | null>(null);
+  const goalSelection = useRef<Readonly<{ receipt: CustomerGoalReceipt; revoke: CustomerGoalControl["revoke"] }> | null>(null);
+  function retireGoalPanel() {
+    committedGoalPanel.current = null;
+    const prior = goalSelection.current;
+    goalSelection.current = null;
+    if (prior) prior.revoke(prior.receipt);
+  }
   function retirePaperHelp() {
+    retireGoalPanel();
     committedPaperReceipt.current = null;
     setPaperEpoch(epoch => epoch + 1);
   }
@@ -102,14 +125,29 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
     committedPaperReceipt.current = paperReceipt;
     return () => { committedPaperReceipt.current = null; };
   }, [paperReceipt]);
+  const goalPanel = useMemo(() => open && customerGoal?.stamp ? {} : null, [open, customerGoal?.stamp, paperEpoch]);
+  useLayoutEffect(() => {
+    committedGoalPanel.current = goalPanel;
+    return () => { retireGoalPanel(); };
+  }, [goalPanel]);
+  const goalCurrent = () => !!goalPanel && committedGoalPanel.current === goalPanel &&
+    details.current?.open === true && customerGoal?.current() === true;
   // Only an opaque identity reaches the optional helper; never authored text.
   const policyReceipt = useMemo(() => open && hasPolicyVerificationReceipt(guide, question) ? {} : null,
     [guide, locale, open, question]);
   const priceRole = priceGuide && priceDecision?.guide === priceGuide && priceDecision.locale === locale
     ? priceDecision.role : null;
-  const showIdeaPrompt = !clarifyCustomer && needsIdea && (guide?.kind !== "localPriceUnavailable" || priceRole === "buy");
-  // Keep the existing quote path for the host; only an explicit Buy unlocks its CTA here.
-  const next = guide?.kind === "localPriceUnavailable" && priceRole !== "buy" ? null : questionPracticeFor(guide);
+  const priceLease = useMemo(() => priceGuide ? {} : null, [priceGuide, locale, priceEpoch, priceDecision]);
+  const sellingDecision = open && priceRole === "sell" ? priceDecision : null;
+  useLayoutEffect(() => {
+    committedPriceLease.current = priceLease;
+    committedSellDecision.current = sellingDecision;
+    return () => { committedPriceLease.current = null; committedSellDecision.current = null; };
+  }, [priceLease, sellingDecision]);
+  const showIdeaPrompt = !customerGoal && !clarifyCustomer && needsIdea && (guide?.kind !== "localPriceUnavailable" || priceRole === "buy");
+  // Preserve Buy and all noncustomer paths, but never follow a customer clue.
+  const practice = questionPracticeFor(guide);
+  const next = practice === "firstCustomer" || (guide?.kind === "localPriceUnavailable" && priceRole !== "buy") ? null : practice;
   useEffect(() => { setPriceDecision(null); }, [priceGuide, locale]);
   useEffect(() => {
     if (guide?.kind === "blocked") input.current?.focus();
@@ -122,7 +160,7 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
         if (event.target !== event.currentTarget) return;
         setOpen(event.currentTarget.open);
         if (!event.currentTarget.open) {
-          setPriceDecision(null);
+          retirePrice();
           retirePaperHelp();
         }
       }}>
@@ -131,7 +169,7 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
           // Mouse and native keyboard activation both click this actual
           // summary. Revoke before the default close; a quick reopening can
           // coalesce toggle events, so the toggle listener alone is not enough.
-          if (!event.defaultPrevented && details.current?.open) retirePaperHelp();
+          if (!event.defaultPrevented && details.current?.open) { retirePrice(); retirePaperHelp(); }
         }}>{c.entry}</summary>
       <div className="space-y-2 pb-3">
         <p className="text-sm text-inkMuted" id={id("hint")}>{c.note}</p>
@@ -140,13 +178,13 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
           autoComplete="off" spellCheck={false} rows={2} aria-invalid={guide?.kind === "blocked" || undefined}
           aria-describedby={id("hint") + (guide?.kind === "blocked" ? " " + id("error") : "")}
           className="min-h-[76px] w-full min-w-0 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base"
-          onChange={event => { retirePaperHelp(); onChange(event.target.value); }} />
+          onChange={event => { retirePrice(); retirePaperHelp(); onChange(event.target.value); }} />
         {guide?.kind === "blocked" && <p role="alert" id={id("error")} data-testid={id("error")}
           data-issue={guide.issue} className="text-dangerInk">{canvasCopy[locale][guide.issue]}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" data-testid={id("check")} className={button} onClick={() => { retirePaperHelp(); onCheck(); }}>{c.submit}</button>
+          <button type="button" data-testid={id("check")} className={button} onClick={() => { retirePrice(); retirePaperHelp(); onCheck(); }}>{c.submit}</button>
           {value && <button type="button" data-testid={id("clear")} className={button}
-            onClick={() => { retirePaperHelp(); onChange(""); input.current?.focus(); }}>{c.clear}</button>}
+            onClick={() => { retirePrice(); retirePaperHelp(); onChange(""); input.current?.focus(); }}>{c.clear}</button>}
         </div>
         {open && value === "" && guide === null && writerHelpRevision !== undefined &&
           <CustomerQuestionWritingHelp key={locale + ":" + writerHelpRevision} locale={locale}
@@ -176,7 +214,7 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
           {!clarifyCustomer && needsIdea && <p id={id("prerequisite")} data-testid={id("prerequisite")} hidden={!showIdeaPrompt}>
             {showIdeaPrompt ? c.addIdea : null}
           </p>}
-          {!clarifyCustomer && guide.kind === "practice" && <>
+          {!clarifyCustomer && guide.kind === "practice" && guide.next !== "firstCustomer" && <>
             <p>{c.notAnswer}</p><p>{guide.next === "operatingPlan" ? c.trialOperating : c[guide.next]}</p>
           </>}
           {priceGuide && <>
@@ -188,7 +226,10 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
                 <input type="radio" name={id("price-role")} value={role} checked={priceRole === role}
                   data-testid={id("price-" + role)} className="h-5 w-5 shrink-0"
                   onChange={() => {
-                    if (details.current?.open) setPriceDecision({ guide: priceGuide, locale, role });
+                    if (!details.current?.open || !priceLease || committedPriceLease.current !== priceLease || priceRole === role) return;
+                    committedPriceLease.current = null;
+                    committedSellDecision.current = null;
+                    setPriceDecision({ guide: priceGuide, locale, role });
                   }} />
                 <span className="min-w-0 break-words">
                   {role === "buy" ? c.priceRoleBuy : role === "sell" ? c.priceRoleSell : c.priceRoleUnsure}
@@ -207,6 +248,9 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
               </div>}
               {priceRole === "unsure" && <p data-testid={id("price-unsure-note")}>{c.priceUnsureNote}</p>}
             </div>
+            {sellingDecision && <SellingEvidenceNeedView locale={locale} current={() =>
+              committedSellDecision.current === sellingDecision && committedPriceLease.current === priceLease &&
+              details.current?.open === true} />}
           </>}
           {!clarifyCustomer && guide.kind === "cannotAnswerOffline" && <>
             <p>{c.offline}</p>
@@ -215,11 +259,27 @@ export function FounderBusinessQuestion({ locale, value, guide, needsIdea, write
           </>}
           {showIdeaPrompt && <button type="button" data-testid={id("add-idea")} className={button}
             aria-describedby={id("prerequisite")} onClick={onAddIdea}>{c.addIdeaAction}</button>}
-          {next && !needsIdea && <button type="button" data-testid={id("follow")} className={button} data-practice={next} onClick={onFollow}>
-            {next === "firstCustomer" ? c.chooseFirst : next === "assumptionEstimate" ? c.chooseEstimate
+          {next && !needsIdea && <button type="button" data-testid={id("follow")} className={button} data-practice={next} onClick={() => onFollow()}>
+            {next === "assumptionEstimate" ? c.chooseEstimate
               : next === "operatingPlan" ? canvasCopy[locale].tryStep : c.chooseQuote}
           </button>}
         </div>}
+        {goalPanel && customerGoal && <CustomerGoalView locale={locale} stamp={goalPanel}
+          ideaReady={customerGoal.ideaReady} buyerReady={customerGoal.buyerReady} current={goalCurrent}
+          issue={choice => {
+            if (!goalCurrent()) return null;
+            const receipt = customerGoal.issue(choice);
+            if (receipt) goalSelection.current = { receipt, revoke: customerGoal.revoke };
+            return receipt;
+          }}
+          revoke={receipt => {
+            if (goalSelection.current?.receipt !== receipt) return;
+            goalSelection.current = null;
+            customerGoal.revoke(receipt);
+          }}
+          follow={receipt => {
+            if (goalCurrent() && goalSelection.current?.receipt === receipt) onFollow(receipt);
+          }} />}
         {paperReceipt && <QuestionPaperPracticeHelp locale={locale} receipt={paperReceipt}
           current={() => committedPaperReceipt.current === paperReceipt && details.current?.open === true} />}
       </div>

@@ -25,6 +25,7 @@ function start(idea = "Rehearse an invented stall") {
   click("begin");
   if (idea) edit("idea", idea);
   fireEvent.click(q("open"));
+  fireEvent(q("panel"), new Event("toggle"));
   expect(q("panel")).toHaveAttribute("open");
 }
 function check(question: string) {
@@ -170,6 +171,7 @@ test("private, unsafe, loan-only, mixed and non-price result never show price ro
   expect(findQ("follow")).not.toBeInTheDocument();
   check("How can I find my first customer?");
   expect(q("result")).toHaveAttribute("data-kind", "practice");
-  expect(q("follow")).toHaveAttribute("data-practice", "firstCustomer");
+  expect(q("goal-open")).toBeInTheDocument();
+  expect(findQ("follow")).not.toBeInTheDocument();
   expect(findQ("price-roles")).not.toBeInTheDocument();
 });

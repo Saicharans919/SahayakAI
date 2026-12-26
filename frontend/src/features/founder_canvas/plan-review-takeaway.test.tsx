@@ -106,7 +106,9 @@ test("questions neither unlock nor restore the open checklist, and selling-area 
   render(<FounderCanvasView locale="en" hideAmounts={false} onExit={noop} />);
   start();
   click("plan-review-edit-idea"); click("question-open");
-  type("question-input", question); click("question-check"); click("question-follow");
+  fireEvent(get("question-panel"), new Event("toggle"));
+  type("question-input", question); click("question-check");
+  click("question-goal-open"); click("question-goal-ownFirstBuyer"); click("question-follow");
   click("next-review");
   expect(find("field-checklist")).not.toBeInTheDocument();
   reviewCustomer(); openChecklist();

@@ -75,7 +75,7 @@ describe("V2 Offline privacy and owner-scoped atomic replay", () => {
     expect(batch).not.toHaveBeenCalled();
   });
 
-  it("sends one stable mutation across concurrent reconnects; reconciles a lost acknowledgment", async () => {
+  it("sends one stable mutation across concurrent reconnects; holds an unproven lost acknowledgement", async () => {
     await enqueueOfflineOperation(input());
     const batch = vi.spyOn(apiClient, "syncOfflineBatch").mockRejectedValue(new Error("lost response"));
     const a = flushPendingOperations("test", A);
@@ -86,9 +86,11 @@ describe("V2 Offline privacy and owner-scoped atomic replay", () => {
     expect(batch).toHaveBeenCalledTimes(1);
     expect(batch.mock.calls[0]?.[0].operations[0]?.operation_id).toBe("op_sample");
     vi.spyOn(apiClient, "getOperationStatus").mockResolvedValue({ ...verified, note: "receipt text" });
-    expect((await reconcileOperation("op_sample", "test", A)).outcome).toBe("committed");
-    expect((await getLatestVerifiedReceipt(A))?.note).toBe("");
-    expect(await listPendingOperations(A)).toEqual([]);
+    expect((await reconcileOperation("op_sample", "test", A)).outcome).toBe("error");
+    expect(await getLatestVerifiedReceipt(A)).toBeNull();
+    expect((await listPendingOperations(A))[0]).toMatchObject({operation_id:"op_sample",status:"needs_review",reason:"offline_status_needs_review"});
+    await flushPendingOperations("test", A);
+    expect(batch).toHaveBeenCalledTimes(1);
   });
 
   it("does not recreate a receipt or retry an operation after lock while an acknowledgment is in flight", async () => {
@@ -120,7 +122,7 @@ describe("V2 Offline privacy and owner-scoped atomic replay", () => {
     });
     expect((await reconcileOperation("op_sample", "test", A)).outcome).toBe("error");
     expect(await getLatestVerifiedReceipt(A)).toBeNull();
-    expect((await listPendingOperations(A))[0]?.status).toBe("unknown");
+    expect((await listPendingOperations(A))[0]).toMatchObject({status:"needs_review",reason:"offline_status_needs_review"});
   });
 
   it("strips legacy v2 unsafe fields while keeping the accepted amount, owner and id", async () => {

@@ -2,7 +2,6 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import FounderCanvasView from "./index";
-import { businessQuestionCopy } from "./business-question-copy";
 import type { CanvasLocale } from "./model";
 
 const fixtureIdea = "Fictional scrap-paper repairs";
@@ -29,11 +28,16 @@ function openQuestion() {
   panel.open = true;
   fireEvent(panel, new Event("toggle"));
 }
-function start(withIdea: boolean) {
+function start(withIdea: boolean, withBuyer = false) {
   click("adult");
   click("begin");
   if (withIdea) type("idea", fixtureIdea);
+  if (withBuyer) type("buyer", "Fictional local buyers");
   openQuestion();
+}
+function chooseFirstCustomer() {
+  click("question-goal-open");
+  click("question-goal-ownFirstBuyer");
 }
 function check(question: string) {
   type("question-input", question);
@@ -51,13 +55,15 @@ test.each([
   ["en", "Maa tholi buyer ekkada dorukutaaru?"],
 ] as const)("admits direct authored words in declared %s only as optional first-customer practice", (locale, question) => {
   render(view(locale));
-  start(true);
+  start(true, true);
   check(question);
   expect(get("view")).toHaveAttribute("lang", locale);
   expect(get("question-input")).toHaveValue(question);
   expect(get("question-accepted").textContent).toBe(question);
   expect(get("question-result")).toHaveFocus();
-  expect(get("question-result")).toHaveTextContent(businessQuestionCopy[locale].notAnswer);
+  expect(get("question-goal-open")).toBeInTheDocument();
+  expect(find("question-follow")).not.toBeInTheDocument();
+  chooseFirstCustomer();
   expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
   expect(find("question-add-idea")).not.toBeInTheDocument();
   expect(find("question-price-roles")).not.toBeInTheDocument();
@@ -70,7 +76,7 @@ test.each([
   expect(find("customer-view")).not.toBeInTheDocument();
   type("trial", "Show an invented paper hinge");
   click("next-customer");
-  expect(get("customer-buyer")).toHaveValue("");
+  expect(get("customer-buyer")).toHaveValue("Fictional local buyers");
   expect(find("customer-result")).not.toBeInTheDocument();
 });
 
@@ -86,9 +92,11 @@ test("a direct Roman question without an idea needs explicit Add Idea, recheck, 
   click("question-add-idea");
   expect(get("idea")).toHaveFocus();
   type("idea", fixtureIdea);
+  type("buyer", "Fictional local buyers");
   expect(find("question-result")).not.toBeInTheDocument();
   expect(get("question-input")).toHaveValue(question);
   click("question-check");
+  chooseFirstCustomer();
   expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
   noAutomaticStep();
   click("question-follow");
@@ -97,13 +105,16 @@ test("a direct Roman question without an idea needs explicit Add Idea, recheck, 
 
 test("active UI locale, short replies, ambiguous mile, cancellation and privacy do not cause another route", () => {
   const { rerender } = render(view("hi"));
-  start(true);
+  start(true, true);
   const question = "Mera pahla customer kahan milega?";
   check(question);
   rerender(view("te"));
   expect(get("view")).toHaveAttribute("lang", "te");
   expect(get("question-accepted").textContent).toBe(question);
-  expect(get("question-follow")).toHaveTextContent(businessQuestionCopy.te.chooseFirst);
+  expect(get("question-goal-open")).toBeInTheDocument();
+  expect(find("question-follow")).not.toBeInTheDocument();
+  chooseFirstCustomer();
+  expect(get("question-follow")).toBeEnabled();
   noAutomaticStep();
   for (const text of ["avnu", "Pehle grahak kaise mile?", "Naa first customer order cancel chesadu. Ippudu em cheyali?", "First customer nahi chahiye; jo order tha cancel ho gaya."]) {
     check(text);

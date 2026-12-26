@@ -1,5 +1,10 @@
-import type { WeekField, WeeklyLocale } from "./model";
+import type { Weekday, WeekField, WeeklyLocale } from "./model";
 
+type WeekdayCopy = {
+  entry: string; title: string; pick: string; choose: string; names: Record<Weekday, string>;
+  earlierCount: string; laterCount: string; confirm: string; review: string; close: string;
+  result: string; difference: string; limits: string; next: string; overWeek: string;
+};
 type Copy = {
   entry: string; title: string; intro: string; localOnly: string;
   earlier: string; later: string; dateHelp: string;
@@ -8,9 +13,22 @@ type Copy = {
   issue: Record<"missing" | "invalid" | "reversed" | "overlap" | "unconfirmed", string>;
   higher: string; higherOne: string; lower: string; lowerOne: string; unchanged: string;
   next: Record<"higher" | "lower" | "unchanged", string>;
+  weekday: WeekdayCopy;
 };
 export const weeklyCopy: Record<WeeklyLocale, Copy> = {
   en: {
+    weekday: {
+      entry: "Check one weekday", title: "Compare one weekday in these weeks",
+      pick: "Weekday", choose: "Choose a weekday",
+      names: { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" },
+      earlierCount: "Completed orders on the earlier date", laterCount: "Completed orders on the later date",
+      confirm: "Both days are complete, and I counted completed orders the same way as in the two weeks.",
+      review: "Compare these two days", close: "Clear weekday check",
+      result: "Your weekday comparison", difference: "Later day minus earlier day",
+      limits: "These are the counts you entered for two dates, not a trend or an explanation.",
+      next: "Without spending, check your own notes to see whether you had the same opening hours on these two dates.",
+      overWeek: "A day’s count cannot be more than its week’s total.",
+    },
     entry: "Compare two completed weeks", title: "Check your completed orders",
     intro: "Choose the last day of each seven-day period. Enter only orders you completed, not orders you just received or cancelled. Enter 0 only if you completed none.",
     localOnly: "Nothing is saved. The dates and counts are yours to confirm.",
@@ -38,6 +56,18 @@ export const weeklyCopy: Record<WeeklyLocale, Copy> = {
     },
   },
   te: {
+    weekday: {
+      entry: "ఒక వారాన్ని కాదు, ఒక రోజును చూడండి", title: "రెండు వారాల్లో ఒకే వారపు రోజును పోల్చండి",
+      pick: "వారపు రోజు", choose: "ఒక రోజును ఎంచుకోండి",
+      names: { mon: "సోమవారం", tue: "మంగళవారం", wed: "బుధవారం", thu: "గురువారం", fri: "శుక్రవారం", sat: "శనివారం", sun: "ఆదివారం" },
+      earlierCount: "ముందు తేదీన పూర్తి చేసిన ఆర్డర్లు", laterCount: "తర్వాత తేదీన పూర్తి చేసిన ఆర్డర్లు",
+      confirm: "రెండు రోజులు ముగిశాయి. రెండు వారాల్లో లెక్కించినట్టే ఈ రెండు రోజుల్లోనూ పూర్తి చేసిన ఆర్డర్లను లెక్కించాను.",
+      review: "ఈ రెండు రోజులను పోల్చండి", close: "రోజు లెక్కలను తొలగించండి",
+      result: "రోజుల లెక్కల పోలిక", difference: "తర్వాత రోజు లెక్క మైనస్ ముందు రోజు లెక్క",
+      limits: "ఇవి మీరు ఇచ్చిన రెండు తేదీల లెక్కలు మాత్రమే. మార్పు ఎందుకు వచ్చిందో లేదా ఇది ఎప్పుడూ జరుగుతుందో ఇవి చెప్పవు.",
+      next: "ఖర్చు చేయకుండా, ఈ రెండు తేదీల్లో అదే సమయాల్లో వ్యాపారం తెరిచి ఉంచారో మీ దగ్గర ఉన్న నోట్స్‌లో చూడండి.",
+      overWeek: "ఒక రోజు లెక్క ఆ వారపు మొత్తం కంటే ఎక్కువ ఉండకూడదు.",
+    },
     entry: "ముగిసిన రెండు వారాలను పోల్చండి", title: "పూర్తి చేసిన ఆర్డర్ల లెక్క చూడండి",
     intro: "ఏడు రోజుల చొప్పున రెండు వారాల చివరి తేదీలు రాయండి. పూర్తి చేసిన ఆర్డర్లనే లెక్కపెట్టండి. అందుకున్నంత మాత్రాన లేదా రద్దయిన ఆర్డర్లను కలపవద్దు. ఒక్కటీ పూర్తి చేయకపోతేనే 0 రాయండి.",
     localOnly: "ఏదీ సేవ్ కాదు. తేదీలు, లెక్కలు మీరే సరిచూసుకోండి.",
@@ -65,6 +95,18 @@ export const weeklyCopy: Record<WeeklyLocale, Copy> = {
     },
   },
   hi: {
+    weekday: {
+      entry: "हफ़्ते का एक दिन देखें", title: "दोनों हफ़्तों में उसी वार की तुलना करें",
+      pick: "वार", choose: "एक वार चुनें",
+      names: { mon: "सोमवार", tue: "मंगलवार", wed: "बुधवार", thu: "गुरुवार", fri: "शुक्रवार", sat: "शनिवार", sun: "रविवार" },
+      earlierCount: "पहली तारीख़ को पूरे किए गए ऑर्डर", laterCount: "बाद की तारीख़ को पूरे किए गए ऑर्डर",
+      confirm: "दोनों दिन पूरे हो चुके हैं। मैंने पूरे किए गए ऑर्डर उसी तरह गिने जैसे दोनों हफ़्तों में गिने थे।",
+      review: "इन दो दिनों की तुलना करें", close: "दिनों की तुलना मिटाएँ",
+      result: "आपके दो दिनों की तुलना", difference: "बाद वाले दिन की गिनती में से पहले दिन की गिनती घटाएँ",
+      limits: "ये बस आपकी बताई गई दो तारीख़ों की गिनती हैं। इनसे कोई रुझान या बदलाव की वजह साबित नहीं होती।",
+      next: "बिना कुछ ख़र्च किए अपने नोट देखें: क्या दोनों तारीख़ों में काम के घंटे एक जैसे थे?",
+      overWeek: "एक दिन की गिनती पूरे हफ़्ते की कुल गिनती से ज़्यादा नहीं हो सकती।",
+    },
     entry: "दो पूरे हफ़्तों की तुलना करें", title: "पूरे किए गए ऑर्डर देखें",
     intro: "दोनों सात-दिन के हफ़्तों का आख़िरी दिन लिखें। सिर्फ़ पूरे किए गए ऑर्डर गिनें, केवल आए या रद्द किए गए ऑर्डर नहीं। एक भी पूरा न हुआ हो तभी 0 लिखें।",
     localOnly: "कुछ भी सेव नहीं होगा। तारीख़ और गिनती आप खुद जाँचें।",

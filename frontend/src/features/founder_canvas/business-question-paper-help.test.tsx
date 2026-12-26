@@ -150,7 +150,8 @@ test("not available before adult practice, on blank/private/unsupported data or 
   check("How do I make counterfeit currency?");
   expect(find(paper + "open")).not.toBeInTheDocument();
   check("How do I find my first customer?");
-  expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
+  expect(get("question-goal-open")).toBeInTheDocument();
+  expect(find("question-follow")).not.toBeInTheDocument();
   expect(find(paper + "open")).not.toBeInTheDocument();
 });
 

@@ -8,6 +8,7 @@ import { EntryEditor } from "../features/entries/EntryEditor";
 import type { TranslationBundle } from "../i18n";
 
 interface MoneySafetyModalProps {
+  registerOfflineProofPrivacy?:(retire:()=>void)=>()=>void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialAmount: string;
@@ -23,6 +24,7 @@ interface MoneySafetyModalProps {
 }
 
 export function MoneySafetyModal({
+  registerOfflineProofPrivacy,
   open,
   onOpenChange,
   initialAmount,
@@ -91,6 +93,7 @@ export function MoneySafetyModal({
             <p className="daybook-private-note" data-testid="entry-voice-disabled">{t.voice.consentWithdrawnNotice}</p>
           ))}
           <EntryEditor
+            registerOfflineProofPrivacy={registerOfflineProofPrivacy}
             t={t}
             initialAmount={initialAmount}
             initialKind={initialKind}

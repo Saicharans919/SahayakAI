@@ -677,9 +677,29 @@ export function SessionProvider({
         window.localStorage.removeItem(key);
         window.localStorage.removeItem(ownerPrivacyKey(COFOUNDER_STORAGE_KEY, `@practice:${owner}`));
       }
+      // Clear all sessionStorage keys except the active tab's lock sentinel
+      try {
+        const keepLock = window.sessionStorage.getItem(LOCKED_STORAGE_KEY);
+        window.sessionStorage.clear();
+        if (keepLock === "1") {
+          window.sessionStorage.setItem(LOCKED_STORAGE_KEY, "1");
+        }
+      } catch { /* ignore storage errors */ }
     } catch { /* In-memory logout succeeds even if storage is unavailable. */ }
 
-    const jobs: Promise<unknown>[] = [owner ? purgeOwnerRecords(owner) : Promise.resolve()];
+    const clearCaches = async () => {
+      try {
+        if (typeof window !== "undefined" && "caches" in window && window.caches) {
+          const keys = await window.caches.keys();
+          await Promise.allSettled(keys.map((k) => window.caches.delete(k)));
+        }
+      } catch { /* ignore cache storage errors */ }
+    };
+
+    const jobs: Promise<unknown>[] = [
+      owner ? purgeOwnerRecords(owner) : Promise.resolve(),
+      clearCaches(),
+    ];
     if (tokenToLogout) jobs.push(apiClient.logout(tokenToLogout));
     await Promise.allSettled(jobs);
     signingOut.current = false;

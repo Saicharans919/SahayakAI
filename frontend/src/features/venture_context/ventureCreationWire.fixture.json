@@ -1,0 +1,413 @@
+{
+  "cases": [
+    {
+      "method": "GET",
+      "name": "en-legacy-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[{\"venture_id\":\"10000000-0000-4000-8000-000000000003\",\"label\":null,\"created_at\":null}]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "en-empty-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "en-preview",
+      "path": "/v1/ventures/creation/preview",
+      "request": {
+        "label": "Paper craft"
+      },
+      "response": {
+        "body": "{\"status\":\"preview\",\"preview\":{\"creation_id\":\"f60633d6-3bd9-4d1e-9cc8-3f7a967532eb\",\"venture_id\":\"59216812-530a-4c9c-b8e3-3462b5cc35e6\",\"label\":\"Paper craft\",\"expires_at\":\"2032-01-02T03:05:00Z\",\"review_key\":\"venture-create-v1.1956625500000000.82520b4544f46fbac3fb7ad9a65c5af7e4d89ba34c433dc4532eb7ae1de2eb19\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "en-confirm",
+      "path": "/v1/ventures/creation/confirm",
+      "request": {
+        "confirmed": true,
+        "preview": {
+          "creation_id": "f60633d6-3bd9-4d1e-9cc8-3f7a967532eb",
+          "expires_at": "2032-01-02T03:05:00Z",
+          "label": "Paper craft",
+          "review_key": "venture-create-v1.1956625500000000.82520b4544f46fbac3fb7ad9a65c5af7e4d89ba34c433dc4532eb7ae1de2eb19",
+          "venture_id": "59216812-530a-4c9c-b8e3-3462b5cc35e6"
+        }
+      },
+      "response": {
+        "body": "{\"status\":\"recorded\",\"receipt\":{\"creation_id\":\"f60633d6-3bd9-4d1e-9cc8-3f7a967532eb\",\"venture_id\":\"59216812-530a-4c9c-b8e3-3462b5cc35e6\",\"label\":\"Paper craft\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "en-status",
+      "path": "/v1/ventures/creation/status",
+      "request": {
+        "creation_id": "f60633d6-3bd9-4d1e-9cc8-3f7a967532eb",
+        "review_key": "venture-create-v1.1956625500000000.82520b4544f46fbac3fb7ad9a65c5af7e4d89ba34c433dc4532eb7ae1de2eb19",
+        "venture_id": "59216812-530a-4c9c-b8e3-3462b5cc35e6"
+      },
+      "response": {
+        "body": "{\"status\":\"observed\",\"receipt\":{\"creation_id\":\"f60633d6-3bd9-4d1e-9cc8-3f7a967532eb\",\"venture_id\":\"59216812-530a-4c9c-b8e3-3462b5cc35e6\",\"label\":\"Paper craft\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "en-replay",
+      "path": "/v1/ventures/creation/confirm",
+      "request": {
+        "confirmed": true,
+        "preview": {
+          "creation_id": "f60633d6-3bd9-4d1e-9cc8-3f7a967532eb",
+          "expires_at": "2032-01-02T03:05:00Z",
+          "label": "Paper craft",
+          "review_key": "venture-create-v1.1956625500000000.82520b4544f46fbac3fb7ad9a65c5af7e4d89ba34c433dc4532eb7ae1de2eb19",
+          "venture_id": "59216812-530a-4c9c-b8e3-3462b5cc35e6"
+        }
+      },
+      "response": {
+        "body": "{\"status\":\"already_recorded\",\"receipt\":{\"creation_id\":\"f60633d6-3bd9-4d1e-9cc8-3f7a967532eb\",\"venture_id\":\"59216812-530a-4c9c-b8e3-3462b5cc35e6\",\"label\":\"Paper craft\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "en-foreign-status",
+      "path": "/v1/ventures/creation/status",
+      "request": {
+        "creation_id": "f60633d6-3bd9-4d1e-9cc8-3f7a967532eb",
+        "review_key": "venture-create-v1.1956625500000000.82520b4544f46fbac3fb7ad9a65c5af7e4d89ba34c433dc4532eb7ae1de2eb19",
+        "venture_id": "59216812-530a-4c9c-b8e3-3462b5cc35e6"
+      },
+      "response": {
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "en-named-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[{\"venture_id\":\"10000000-0000-4000-8000-000000000003\",\"label\":null,\"created_at\":null},{\"venture_id\":\"59216812-530a-4c9c-b8e3-3462b5cc35e6\",\"label\":\"Paper craft\",\"created_at\":\"2032-01-02T03:00:00Z\"}]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "te-legacy-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[{\"venture_id\":\"10000000-0000-4000-8000-000000000003\",\"label\":null,\"created_at\":null}]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "te-empty-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "te-preview",
+      "path": "/v1/ventures/creation/preview",
+      "request": {
+        "label": "కుట్టు పని"
+      },
+      "response": {
+        "body": "{\"status\":\"preview\",\"preview\":{\"creation_id\":\"e0507012-52b4-4217-9907-63a3ff3d5b59\",\"venture_id\":\"f8453de6-f424-4819-be40-41026365d4be\",\"label\":\"కుట్టు పని\",\"expires_at\":\"2032-01-02T03:05:00Z\",\"review_key\":\"venture-create-v1.1956625500000000.03206642c82b244936d9eb462b91253c8f25990863a64a933cebb631462c2203\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "te-confirm",
+      "path": "/v1/ventures/creation/confirm",
+      "request": {
+        "confirmed": true,
+        "preview": {
+          "creation_id": "e0507012-52b4-4217-9907-63a3ff3d5b59",
+          "expires_at": "2032-01-02T03:05:00Z",
+          "label": "కుట్టు పని",
+          "review_key": "venture-create-v1.1956625500000000.03206642c82b244936d9eb462b91253c8f25990863a64a933cebb631462c2203",
+          "venture_id": "f8453de6-f424-4819-be40-41026365d4be"
+        }
+      },
+      "response": {
+        "body": "{\"status\":\"recorded\",\"receipt\":{\"creation_id\":\"e0507012-52b4-4217-9907-63a3ff3d5b59\",\"venture_id\":\"f8453de6-f424-4819-be40-41026365d4be\",\"label\":\"కుట్టు పని\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "te-status",
+      "path": "/v1/ventures/creation/status",
+      "request": {
+        "creation_id": "e0507012-52b4-4217-9907-63a3ff3d5b59",
+        "review_key": "venture-create-v1.1956625500000000.03206642c82b244936d9eb462b91253c8f25990863a64a933cebb631462c2203",
+        "venture_id": "f8453de6-f424-4819-be40-41026365d4be"
+      },
+      "response": {
+        "body": "{\"status\":\"observed\",\"receipt\":{\"creation_id\":\"e0507012-52b4-4217-9907-63a3ff3d5b59\",\"venture_id\":\"f8453de6-f424-4819-be40-41026365d4be\",\"label\":\"కుట్టు పని\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "te-replay",
+      "path": "/v1/ventures/creation/confirm",
+      "request": {
+        "confirmed": true,
+        "preview": {
+          "creation_id": "e0507012-52b4-4217-9907-63a3ff3d5b59",
+          "expires_at": "2032-01-02T03:05:00Z",
+          "label": "కుట్టు పని",
+          "review_key": "venture-create-v1.1956625500000000.03206642c82b244936d9eb462b91253c8f25990863a64a933cebb631462c2203",
+          "venture_id": "f8453de6-f424-4819-be40-41026365d4be"
+        }
+      },
+      "response": {
+        "body": "{\"status\":\"already_recorded\",\"receipt\":{\"creation_id\":\"e0507012-52b4-4217-9907-63a3ff3d5b59\",\"venture_id\":\"f8453de6-f424-4819-be40-41026365d4be\",\"label\":\"కుట్టు పని\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "te-foreign-status",
+      "path": "/v1/ventures/creation/status",
+      "request": {
+        "creation_id": "e0507012-52b4-4217-9907-63a3ff3d5b59",
+        "review_key": "venture-create-v1.1956625500000000.03206642c82b244936d9eb462b91253c8f25990863a64a933cebb631462c2203",
+        "venture_id": "f8453de6-f424-4819-be40-41026365d4be"
+      },
+      "response": {
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "te-named-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[{\"venture_id\":\"10000000-0000-4000-8000-000000000003\",\"label\":null,\"created_at\":null},{\"venture_id\":\"f8453de6-f424-4819-be40-41026365d4be\",\"label\":\"కుట్టు పని\",\"created_at\":\"2032-01-02T03:00:00Z\"}]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "hi-legacy-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[{\"venture_id\":\"10000000-0000-4000-8000-000000000003\",\"label\":null,\"created_at\":null}]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "hi-empty-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "hi-preview",
+      "path": "/v1/ventures/creation/preview",
+      "request": {
+        "label": "सिलाई काम"
+      },
+      "response": {
+        "body": "{\"status\":\"preview\",\"preview\":{\"creation_id\":\"b90e9d8e-8005-4e38-b53a-c23eea413e81\",\"venture_id\":\"fd9f47b4-d3a2-4152-8319-e2a9fe6a7422\",\"label\":\"सिलाई काम\",\"expires_at\":\"2032-01-02T03:05:00Z\",\"review_key\":\"venture-create-v1.1956625500000000.1d3c4d9043812cc3c300111aa7129e2d3b91cd38b6760300fc573ae7f7acabf6\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "hi-confirm",
+      "path": "/v1/ventures/creation/confirm",
+      "request": {
+        "confirmed": true,
+        "preview": {
+          "creation_id": "b90e9d8e-8005-4e38-b53a-c23eea413e81",
+          "expires_at": "2032-01-02T03:05:00Z",
+          "label": "सिलाई काम",
+          "review_key": "venture-create-v1.1956625500000000.1d3c4d9043812cc3c300111aa7129e2d3b91cd38b6760300fc573ae7f7acabf6",
+          "venture_id": "fd9f47b4-d3a2-4152-8319-e2a9fe6a7422"
+        }
+      },
+      "response": {
+        "body": "{\"status\":\"unknown_completion\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "hi-status",
+      "path": "/v1/ventures/creation/status",
+      "request": {
+        "creation_id": "b90e9d8e-8005-4e38-b53a-c23eea413e81",
+        "review_key": "venture-create-v1.1956625500000000.1d3c4d9043812cc3c300111aa7129e2d3b91cd38b6760300fc573ae7f7acabf6",
+        "venture_id": "fd9f47b4-d3a2-4152-8319-e2a9fe6a7422"
+      },
+      "response": {
+        "body": "{\"status\":\"observed\",\"receipt\":{\"creation_id\":\"b90e9d8e-8005-4e38-b53a-c23eea413e81\",\"venture_id\":\"fd9f47b4-d3a2-4152-8319-e2a9fe6a7422\",\"label\":\"सिलाई काम\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "hi-replay",
+      "path": "/v1/ventures/creation/confirm",
+      "request": {
+        "confirmed": true,
+        "preview": {
+          "creation_id": "b90e9d8e-8005-4e38-b53a-c23eea413e81",
+          "expires_at": "2032-01-02T03:05:00Z",
+          "label": "सिलाई काम",
+          "review_key": "venture-create-v1.1956625500000000.1d3c4d9043812cc3c300111aa7129e2d3b91cd38b6760300fc573ae7f7acabf6",
+          "venture_id": "fd9f47b4-d3a2-4152-8319-e2a9fe6a7422"
+        }
+      },
+      "response": {
+        "body": "{\"status\":\"already_recorded\",\"receipt\":{\"creation_id\":\"b90e9d8e-8005-4e38-b53a-c23eea413e81\",\"venture_id\":\"fd9f47b4-d3a2-4152-8319-e2a9fe6a7422\",\"label\":\"सिलाई काम\",\"created_at\":\"2032-01-02T03:00:00Z\"}}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "hi-foreign-status",
+      "path": "/v1/ventures/creation/status",
+      "request": {
+        "creation_id": "b90e9d8e-8005-4e38-b53a-c23eea413e81",
+        "review_key": "venture-create-v1.1956625500000000.1d3c4d9043812cc3c300111aa7129e2d3b91cd38b6760300fc573ae7f7acabf6",
+        "venture_id": "fd9f47b4-d3a2-4152-8319-e2a9fe6a7422"
+      },
+      "response": {
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "hi-named-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"ready\",\"ventures\":[{\"venture_id\":\"10000000-0000-4000-8000-000000000003\",\"label\":null,\"created_at\":null},{\"venture_id\":\"fd9f47b4-d3a2-4152-8319-e2a9fe6a7422\",\"label\":\"सिलाई काम\",\"created_at\":\"2032-01-02T03:00:00Z\"}]}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "GET",
+      "name": "disabled-catalogue",
+      "path": "/v1/ventures/catalogue/v2",
+      "request": null,
+      "response": {
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "disabled-preview",
+      "path": "/v1/ventures/creation/preview",
+      "request": {
+        "label": "Paper practice"
+      },
+      "response": {
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "disabled-confirm",
+      "path": "/v1/ventures/creation/confirm",
+      "request": {
+        "confirmed": true,
+        "preview": {
+          "creation_id": "6e9d3927-e035-45ff-955c-697f1195cd1c",
+          "expires_at": "2032-01-02T03:05:00Z",
+          "label": "Paper work",
+          "review_key": "venture-create-v1.1956625500000000.8830b91193ba9ffdc4bb75929bfbfc657a41a79d4862ff39a237690335b4e331",
+          "venture_id": "04c2dbcf-8e8d-471d-9f72-a468315045ae"
+        }
+      },
+      "response": {
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "name": "disabled-status",
+      "path": "/v1/ventures/creation/status",
+      "request": {
+        "creation_id": "6e9d3927-e035-45ff-955c-697f1195cd1c",
+        "review_key": "venture-create-v1.1956625500000000.8830b91193ba9ffdc4bb75929bfbfc657a41a79d4862ff39a237690335b4e331",
+        "venture_id": "04c2dbcf-8e8d-471d-9f72-a468315045ae"
+      },
+      "response": {
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store",
+        "status": 200
+      }
+    }
+  ],
+  "fixtureKind": "actual registered ASGI, JWT, concrete repository, synthetic sessions, no DB/network/provider",
+  "sourceFreezeSha256": "8430f6aeb35f501d49d823a23b0b6728fbf238da9fb37742b6c3fb4edd38dca2"
+}

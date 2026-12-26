@@ -10,9 +10,9 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { CapitalFirewallStatusResponse, DomainPackConfig } from "./api/client";
+import type { CapitalFirewallStatusResponse, DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "./api/client";
 import {
   loadCoFounderState,
   saveCoFounderState,
@@ -34,7 +34,10 @@ import { F03MoneyShell } from "./features/f03_money";
 import { F04OperateShell } from "./features/f04_operate";
 import { ReadBillView } from "./features/f05_bill/ReadBillView";
 import { F05SupportShell } from "./features/f05_support";
-const QaInspectorShell = lazy(() => import("./features/qa_inspector").then(({ QaInspectorShell: shell }) => ({ default: shell })));
+const qaInspectorBuildEnabled = import.meta.env.VITE_ENABLE_QA_INSPECTOR === "true";
+const QaInspectorShell = qaInspectorBuildEnabled
+  ? lazy(() => import("./features/qa_inspector").then(({ QaInspectorShell: shell }) => ({ default: shell })))
+  : null;
 import { getTranslations, LANGUAGE_META, type Language } from "./i18n";
 import { FALLBACK_DOMAIN_PACKS } from "./i18n/domainPacksFallback";
 import { flushPendingOperations, getPendingOperationCount, setOfflineSyncOwner } from "./offline/syncWorker";
@@ -53,22 +56,34 @@ export type { ThemeMode };
 
 // Internal build opt-in, independent of remote bootstrap and account state.
 // Keep the import in the constant branch so a normal PWA cannot precache it.
-const FounderLocalJourney = import.meta.env.VITE_ENABLE_FOUNDER_CANVAS === "true"
-  && import.meta.env.VITE_ENABLE_FOUNDER_LOCAL_JOURNEY === "true"
-  ? lazy(() => import("./features/founder_local_journey"))
-  : null;
+const localFounderEnabled = import.meta.env.VITE_ENABLE_FOUNDER_CANVAS === "true"
+  && import.meta.env.VITE_ENABLE_FOUNDER_LOCAL_JOURNEY === "true";
+const FounderLocalJourney = localFounderEnabled ? lazy(() => import("./features/founder_local_journey")) : null;
+const PrivateFounderEntry = localFounderEnabled ? lazy(() => import("./features/PrivateFounderEntry")) : null;
 const FounderCanvas = import.meta.env.VITE_ENABLE_FOUNDER_CANVAS === "true"
   && import.meta.env.VITE_ENABLE_FOUNDER_LOCAL_JOURNEY !== "true"
   ? lazy(() => import("./features/founder_canvas"))
   : null;
 const localFounderHash = "#/founder-canvas";
+const privateFounderHash = "#/founder-canvas/private";
 const localFounderOriginPath = () => typeof window !== "undefined" &&
   window.location.pathname === "/" && window.location.search === "";
-const isLocalFounderLocation = () => localFounderOriginPath() && window.location.hash === localFounderHash;
+
+type LocalFounderLane = "direct" | "private";
+function localFounderLane(): LocalFounderLane | null {
+  if (!localFounderOriginPath()) return null;
+  if (window.location.hash === localFounderHash) return "direct";
+  if (window.location.hash === privateFounderHash) return "private";
+  return null;
+}
 
 type CanvasLanguage = "te" | "hi" | "en";
 const isCanvasLanguage = (value: unknown): value is CanvasLanguage => value === "te" || value === "hi" || value === "en";
 const LocalFounderHomeEntry = createContext<((locale: CanvasLanguage) => void) | null>(null);
+// Navigation only, never a practice payload. No account, locale, amount,
+// receipt, or authority crosses the deliberately separate local journey.
+const LocalFounderRecordsNavigation = createContext<React.MutableRefObject<"ledger" | null> | null>(null);
+const recordsHash = "#/business";
 
 interface AppProps {
   initialSliceFlags?: Record<string, boolean>;
@@ -102,6 +117,9 @@ function AppShell({
   setLastAmount,
   activePack,
   startPracticeExpense,
+  ventureContextUnknown,
+  ventureCreationUnknown,
+  ventureExpenseUnknown,
 }: {
   initialPath?: string;
   onboarding: FounderOnboardingState;
@@ -114,6 +132,9 @@ function AppShell({
   setLastAmount: React.Dispatch<React.SetStateAction<string>>;
   activePack: DomainPackConfig;
   startPracticeExpense: () => void;
+  ventureContextUnknown: { current: boolean };
+  ventureCreationUnknown: { current: VentureCreationProof | null };
+  ventureExpenseUnknown: { current: VentureExpenseRecoveryProof | null };
 }) {
   const session = useSession();
   const task = useTask();
@@ -127,6 +148,10 @@ function AppShell({
   }, []);
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [queueSeenForBill, setQueueSeenForBill] = useState<object | null>(null);
+  const billQueueScope = useMemo(() => ({}), [session.founderId, session.generation, session.authToken,
+    session.practiceMode, session.phase]);
+  const [billDraftTicket, setBillDraftTicket] = useState<{ id: string; scope: object } | null>(null);
   const storageOwner = session.practiceMode
     ? `@practice:${session.founderId || "guest"}`
     : session.founderId;
@@ -171,7 +196,7 @@ function AppShell({
 
   const [qaOpen, setQaOpen] = useState<boolean>(() => {
     const path = initialPath ?? (typeof window !== "undefined" ? window.location.pathname : "/");
-    return path === "/qa";
+    return qaInspectorBuildEnabled && path === "/qa";
   });
 
   const language = session.effectiveLanguage;
@@ -187,8 +212,29 @@ function AppShell({
     return () => { guestHomeLanguage.current = null; };
   }, [eligibleHomeLanguage]);
   const returnCanvasFocus = useRef(false);
+  const canvasGoalPrivacy = useRef(new Set<Readonly<{ retire: () => void }>>());
+  const registerCustomerGoalPrivacy = useCallback((retire: () => void) => {
+    const current = { retire };
+    canvasGoalPrivacy.current.add(current);
+    return () => { canvasGoalPrivacy.current.delete(current); };
+  }, []);
   const resetHome = task.resetHome;
   const view = task.state.view;
+  const recordNavigation = useContext(LocalFounderRecordsNavigation);
+  const openRecordsTab = recordNavigation?.current === "ledger" && view === "business" &&
+    localFounderOriginPath() && window.location.hash === recordsHash && !session.practiceMode &&
+    !session.hideAmounts && (
+      (session.phase === "guest" && !session.authToken && !session.founderId) ||
+      (session.phase === "authenticated" && Boolean(session.authToken && session.founderId))
+    );
+  useLayoutEffect(() => {
+    // My Business receives the enum on its initial mount only. A language
+    // chooser can precede that mount, while leaving the route retires it.
+    if (recordNavigation && recordNavigation.current &&
+        (view !== "business" || session.language !== null || session.practiceMode)) {
+      recordNavigation.current = null;
+    }
+  }, [recordNavigation, view, session.language, session.practiceMode]);
   useLayoutEffect(() => {
     if (view === "founder-canvas" && !canvasAllowed) resetHome();
     if (view === "home" && returnCanvasFocus.current) {
@@ -202,17 +248,25 @@ function AppShell({
   const authenticated = Boolean(session.authToken);
   const activeLanguageMeta =
     LANGUAGE_META.find((item) => item.short === language) ?? LANGUAGE_META[0]!;
-  const qaEnabled = session.bootstrap?.qa_enabled === true;
+  const qaEnabled = qaInspectorBuildEnabled && session.bootstrap?.qa_enabled === true;
 
   useEffect(() => {
     if (locked) return;
     if (!session.founderId || session.practiceMode) { setPendingSyncCount(0); return; }
     let active = true;
     void getPendingOperationCount(session.founderId)
-      .then((count) => { if (active) setPendingSyncCount(count); })
-      .catch(() => { if (active) setPendingSyncCount(0); });
+      .then((count) => { if (active) { setPendingSyncCount(count); setQueueSeenForBill(count === 0 ? billQueueScope : null); } })
+      .catch(() => { if (active) { setPendingSyncCount(0); setQueueSeenForBill(null); } });
     return () => { active = false; };
-  }, [session.founderId, session.practiceMode, locked]);
+  }, [session.founderId, session.practiceMode, locked, billQueueScope]);
+  useLayoutEffect(() => {
+    if (!billDraftTicket) return;
+    setBillDraftTicket(null);
+    if (alive.current && billDraftTicket.scope === billQueueScope && queueSeenForBill === billQueueScope &&
+        pendingSyncCount === 0 && view === "bill" && !session.hideAmounts && !session.hydrating &&
+        !session.practiceMode && session.phase === "authenticated" && !task.state.receipt && !task.state.draftQueue.length &&
+        task.state.draft?.draftId === billDraftTicket.id && document.visibilityState === "visible") setMoneyModalOpen(true);
+  }, [billDraftTicket, billQueueScope, queueSeenForBill, pendingSyncCount, view, session, task.state, setMoneyModalOpen]);
 
   useLayoutEffect(() => {
     const owner = session.phase === "authenticated" && session.authToken && !session.practiceMode ? session.founderId : null;
@@ -270,7 +324,7 @@ function AppShell({
   }
 
   // Strictly isolated developer layout for /qa route
-  if (!locked && qaOpen && qaEnabled) {
+  if (!locked && qaOpen && qaEnabled && QaInspectorShell) {
     return (
       <div className="min-h-dvh w-full bg-canvas text-ink">
         <div className="mx-auto w-full max-w-5xl px-4 py-6">
@@ -339,7 +393,7 @@ function AppShell({
     ? session.capitalFirewall.remainingLimitInr
     : coFounderState.approvedPlan?.businessLimitInr ?? onboarding.businessLimitInr;
 
-  const isDevDemoAllowed = session.bootstrap?.qa_enabled === true;
+  const isDevDemoAllowed = qaEnabled;
 
   const desktopLinks = [
     {
@@ -400,7 +454,7 @@ function AppShell({
             <button
               type="button"
               data-testid="header-privacy-toggle"
-              onClick={session.toggleHideAmounts}
+              onClick={() => { for(const entry of [...canvasGoalPrivacy.current])entry.retire(); session.toggleHideAmounts(); }}
               aria-pressed={session.hideAmounts}
               aria-label={session.hideAmounts ? t.privacyShowAmounts : t.privacyHideAmounts}
               className={`inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full border transition-colors ${
@@ -543,6 +597,7 @@ function AppShell({
           {canvasActive && FounderCanvas !== null && canvasLocale !== null && (
             <Suspense fallback={null}>
               <FounderCanvas locale={canvasLocale} hideAmounts={session.hideAmounts}
+                registerCustomerGoalPrivacy={registerCustomerGoalPrivacy}
                 onExit={() => { returnCanvasFocus.current = true; resetHome(); }} />
             </Suspense>
           )}
@@ -552,6 +607,7 @@ function AppShell({
             <CoFounderWorkspace
               key={`${activeView}:${language}`}
               compactVoiceOnly={activeView === "business"}
+              registerLocalContextPrivacy={registerCustomerGoalPrivacy}
               onAnswerReady={() => { if (activeView === "business") task.resetHome(); }}
               voiceAllowed={(!authenticated || session.consents.some((c) => c.purpose === "voice_transcription" && c.status === "granted")) && !session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
               t={t}
@@ -564,6 +620,7 @@ function AppShell({
               authenticated={authenticated}
               businessCategory={onboarding.businessCategory}
               offeringName={onboarding.offeringName}
+              entryMode={onboarding.entryMode}
               dailyHours={onboarding.dailyHours}
               capitalFirewall={session.practiceMode ? null : session.capitalFirewall}
               fallbackBusinessLimitInr={onboarding.businessLimitInr}
@@ -611,6 +668,12 @@ function AppShell({
           {/* MY BUSINESS (READ-FIRST OVERVIEW + OPTIONAL MANUAL EDITING) */}
           {activeView === "business" && (
             <MyBusinessView
+              initialTab={openRecordsTab ? "ledger" : undefined}
+              ventureContextUnknown={ventureContextUnknown}
+              ventureCreationUnknown={ventureCreationUnknown}
+              ventureExpenseUnknown={ventureExpenseUnknown}
+              ventureContextRoute={task.state.backStack}
+              registerVentureContextPrivacy={registerCustomerGoalPrivacy}
               t={t}
               language={language}
               silentMode={session.silentMode}
@@ -777,6 +840,13 @@ function AppShell({
               )}
               {activeView === "bill" && (
                 <ReadBillView
+                  onPreparePaidExpense={!moneyModalOpen && !voice.state.open && !session.hideAmounts &&
+                    !session.hydrating && session.phase === "authenticated" && !session.practiceMode &&
+                    queueSeenForBill === billQueueScope && pendingSyncCount === 0 && task.beginBillExpenseIfEmpty ? (paidPaise) => {
+                      if (!alive.current || document.visibilityState !== "visible") return;
+                      const id = task.beginBillExpenseIfEmpty?.(paidPaise);
+                      if (id) setBillDraftTicket({ id, scope: billQueueScope });
+                    } : undefined}
                   t={t}
                   language={language}
                   silentMode={session.silentMode}
@@ -808,6 +878,7 @@ function AppShell({
           {/* Owner-scoped Offline Queue & Last Verified Receipt */}
           {!canvasActive && session.founderId && (
             <SyncStatus
+              registerOfflineProofPrivacy={registerCustomerGoalPrivacy}
               t={t}
               language={language}
               ownerId={session.founderId}
@@ -911,6 +982,7 @@ function AppShell({
 
       {/* Single Unified Money Safety Confirmation Modal */}
       <MoneySafetyModal
+        registerOfflineProofPrivacy={registerCustomerGoalPrivacy}
         open={moneyModalOpen}
         onOpenChange={(open) => { if (!open && voice.state.open) voice.closeDock(); setMoneyModalOpen(open); }}
         initialAmount={lastAmount}
@@ -929,10 +1001,13 @@ function AppShell({
 
 type Hydrated = { owner: string; generation: number; data: FounderOnboardingState };
 
-function AppWithVoice({ initialPath, hydrated, practiceRequest }: {
+function AppWithVoice({ initialPath, hydrated, practiceRequest, ventureContextUnknown, ventureCreationUnknown, ventureExpenseUnknown }: {
   initialPath?: string;
   hydrated: FounderOnboardingState | null;
   practiceRequest: React.MutableRefObject<string | null>;
+  ventureContextUnknown: { current: boolean };
+  ventureCreationUnknown: { current: VentureCreationProof | null };
+  ventureExpenseUnknown: { current: VentureExpenseRecoveryProof | null };
 }) {
   const [onboarding, setOnboarding] = useState<FounderOnboardingState>(() => hydrated ?? DEFAULT_ONBOARDING);
   useEffect(() => { if (hydrated) setOnboarding(hydrated); }, [hydrated]);
@@ -998,6 +1073,9 @@ function AppWithVoice({ initialPath, hydrated, practiceRequest }: {
         setLastAmount={setLastAmount}
         activePack={activePack}
         startPracticeExpense={startPracticeExpense}
+        ventureContextUnknown={ventureContextUnknown}
+        ventureCreationUnknown={ventureCreationUnknown}
+        ventureExpenseUnknown={ventureExpenseUnknown}
       />
     </VoiceProvider>
   );
@@ -1006,11 +1084,23 @@ function AppWithVoice({ initialPath, hydrated, practiceRequest }: {
 function OwnerBoundary({ initialPath, hydrated, clearHydrated }: { initialPath?: string; hydrated: Hydrated | null; clearHydrated: () => void }) {
   const session = useSession();
   const practiceRequest = useRef<string | null>(null);
+  // The TaskProvider is deliberately remounted for practice. That is not a
+  // new authenticated session and must never clear an uncertain command.
+  const ventureOwnerSession = useRef({ owner: session.founderId, generation: session.generation, latch: { current: false }, creation: { current: null as VentureCreationProof | null }, expense: { current: null as VentureExpenseRecoveryProof | null } });
+  if (ventureOwnerSession.current.owner !== session.founderId ||
+      ventureOwnerSession.current.generation !== session.generation) {
+    ventureOwnerSession.current = { owner: session.founderId, generation: session.generation, latch: { current: false }, creation: { current: null }, expense: { current: null } };
+  }
+  const recordNavigation = useContext(LocalFounderRecordsNavigation);
+  const recordAccountBoundary = useRef({ generation: session.generation, token: session.authToken });
+  const recordAccountCurrent = recordAccountBoundary.current.generation === session.generation &&
+    recordAccountBoundary.current.token === session.authToken;
   const locked = session.phase === "locked";
   useLayoutEffect(() => {
+    if (recordNavigation && (locked || session.practiceMode || !recordAccountCurrent)) recordNavigation.current = null;
     if (locked) practiceRequest.current = null;
     if (hydrated && (locked || hydrated.owner !== session.founderId || hydrated.generation !== session.generation)) clearHydrated();
-  }, [locked, hydrated, session.founderId, session.generation, clearHydrated]);
+  }, [locked, hydrated, session.founderId, session.generation, clearHydrated, recordNavigation, session.practiceMode, recordAccountCurrent]);
   // No task, recorder, diagnostics, private cached plan or draft hydration before unlock.
   if (locked) return <PinLockGate
     t={getTranslations(session.effectiveLanguage)} language={session.effectiveLanguage}
@@ -1030,11 +1120,14 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated }: { initialPath?:
   const profile = !locked && !session.practiceMode && hydrated?.owner === session.founderId &&
     hydrated?.generation === session.generation ? hydrated.data : null;
   return (
-    <TaskProvider key={scope}>
-      <VoiceFieldProvider>
-        <AppWithVoice initialPath={initialPath} hydrated={profile} practiceRequest={practiceRequest} />
-      </VoiceFieldProvider>
-    </TaskProvider>
+    <LocalFounderRecordsNavigation.Provider value={recordAccountCurrent && !session.practiceMode ? recordNavigation : null}>
+      <TaskProvider key={scope}>
+        <VoiceFieldProvider>
+          <AppWithVoice initialPath={initialPath} hydrated={profile} practiceRequest={practiceRequest}
+            ventureContextUnknown={ventureOwnerSession.current.latch} ventureCreationUnknown={ventureOwnerSession.current.creation} ventureExpenseUnknown={ventureOwnerSession.current.expense} />
+        </VoiceFieldProvider>
+      </TaskProvider>
+    </LocalFounderRecordsNavigation.Provider>
   );
 }
 
@@ -1045,9 +1138,13 @@ export function App(props: AppProps = {}) {
 // Explicit local-only entry. Nothing from SessionProvider, AccountApp, the
 // legacy Canvas, or VoiceProvider mounts until this standalone practice exits.
 function LocalFounderSwitch(props: AppProps) {
-  type Visit = Readonly<{ key: number; homeLocale?: CanvasLanguage }>;
+  type Visit = Readonly<{ key: number; lane: LocalFounderLane; homeLocale?: CanvasLanguage }>;
   const nextVisit = useRef(0);
-  const [visit, setVisit] = useState<Visit | null>(() => isLocalFounderLocation() ? { key: 0 } : null);
+  const recordNavigation = useRef<"ledger" | null>(null);
+  const [visit, setVisit] = useState<Visit | null>(() => {
+    const lane = localFounderLane();
+    return lane ? { key: 0, lane } : null;
+  });
   const activeVisit = useRef(visit);
   const publishVisit = useCallback((next: Visit | null) => {
     // Navigation and Exit retire callbacks before React commits a new render.
@@ -1056,12 +1153,15 @@ function LocalFounderSwitch(props: AppProps) {
   }, []);
   useLayoutEffect(() => {
     const detect = (event: Event) => {
-      if (!isLocalFounderLocation()) {
+      // History movement cannot reuse the deliberate handoff seed.
+      recordNavigation.current = null;
+      const lane = localFounderLane();
+      if (!lane) {
         if (activeVisit.current) publishVisit(null);
-      } else if (event.type === "popstate" || !activeVisit.current) {
+      } else if (event.type === "popstate" || activeVisit.current?.lane !== lane) {
         // Distinct history entries can share the same canonical hash.
         // A no-op hash notification alone does not create a new visit.
-        publishVisit({ key: ++nextVisit.current });
+        publishVisit({ key: ++nextVisit.current, lane });
       }
     };
     window.addEventListener("hashchange", detect);
@@ -1073,25 +1173,44 @@ function LocalFounderSwitch(props: AppProps) {
   }, [publishVisit]);
 
   const openFromHome = useCallback((locale: CanvasLanguage) => {
-    if (!isCanvasLanguage(locale) || !localFounderOriginPath() || isLocalFounderLocation() || activeVisit.current) return;
+    if (!isCanvasLanguage(locale) || !localFounderOriginPath() || localFounderLane() || activeVisit.current) return;
     // Install this visit atomically with the deliberate Home navigation. A
     // history entry contains no locale. Back/forward or an edited hash enters
     // through detect above and cannot reuse this Home-only seed.
+    recordNavigation.current = null;
     window.history.pushState(null, "", localFounderHash);
-    publishVisit({ key: ++nextVisit.current, homeLocale: locale });
+    publishVisit({ key: ++nextVisit.current, lane: "direct", homeLocale: locale });
   }, [publishVisit]);
 
-  if (visit && FounderLocalJourney !== null) {
+  // This explicit URL is the only branch with a private chooser/return. The
+  // old Home button and old direct practice URL keep their existing exits.
+  const privateVisitIsCurrent = useCallback(() => !!visit && activeVisit.current === visit && localFounderLane() === "private", [visit]);
+  if (visit?.lane === "private" && PrivateFounderEntry !== null && FounderLocalJourney !== null) {
+    return <Suspense fallback={null}><PrivateFounderEntry key={visit.key} Journey={FounderLocalJourney}
+      isCurrent={privateVisitIsCurrent} /></Suspense>;
+  }
+  if (visit?.lane === "direct" && FounderLocalJourney !== null) {
     const selected = visit.homeLocale ?? props.initialLanguage;
     const initialLocale = isCanvasLanguage(selected) ? selected : undefined;
     return <Suspense fallback={null}><FounderLocalJourney key={visit.key} initialLocale={initialLocale}
       onExit={() => {
-        if (activeVisit.current !== visit || !isLocalFounderLocation()) return;
+        if (activeVisit.current !== visit || localFounderLane() !== "direct") return;
+        recordNavigation.current = null;
         publishVisit(null);
         window.location.hash = "";
+      }}
+      onOpenRecords={() => {
+        if (activeVisit.current !== visit || localFounderLane() !== "direct") return;
+        // Publish the exact canonical route before AccountApp/TaskProvider
+        // mounts. Do not put the seed (or any practice data) in history.
+        window.history.replaceState(null, "", recordsHash);
+        recordNavigation.current = "ledger";
+        publishVisit(null);
       }} /></Suspense>;
   }
-  return <LocalFounderHomeEntry.Provider value={openFromHome}><AccountApp {...props} /></LocalFounderHomeEntry.Provider>;
+  return <LocalFounderHomeEntry.Provider value={openFromHome}>
+    <LocalFounderRecordsNavigation.Provider value={recordNavigation}><AccountApp {...props} /></LocalFounderRecordsNavigation.Provider>
+  </LocalFounderHomeEntry.Provider>;
 }
 
 function AccountApp({ initialSliceFlags, initialPath, initialLanguage }: AppProps) {

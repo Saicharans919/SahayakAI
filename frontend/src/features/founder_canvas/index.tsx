@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { canvasCopy } from "./copy";
 import IdeaDiscovery from "./idea-discovery";
 import { ideaReplacementCopy } from "./idea-replacement-copy";
 import { protectAuthoredTrial, replacementToApply, stageIdeaReplacement, type IdeaReplacement } from "./idea-replacement";
 import { FounderBusinessQuestion, founderQuestionFixtureEnabled, QuestionTrialCue, questionPracticeFor, type QuestionPractice } from "./business-question";
 import { founderQuestionLimit, guideFounderQuestion, type QuestionGuide } from "./business-question-model";
+import { createCustomerGoalAuthority, customerGoalInvitation, type CustomerGoalControl, type CustomerGoalReceipt } from "./customer-goal";
 import { founderQuestionIntake } from "./question-engine/intake.js";
 import { CustomerPractice } from "./customer";
 import { WrittenQuoteEditor, WrittenQuotePractice } from "./written-quote";
@@ -18,12 +19,14 @@ import { trialCapacityCopy } from "./trial-capacity-copy";
 import { planReviewCopy } from "./plan-review-copy";
 import { buildPlanReview, type CostProgress } from "./plan-review-model";
 import { firstCustomerCopy } from "./customer-copy";
+import { FounderDecisionReview } from "./decision-review";
 import { clearCustomerDecision, openCustomerDraft, reopenCustomerPlan, recheckCustomerSellingArea, type CustomerDraft } from "./customer-model";
 import { addedCostLimits, authoredText, estimateWithAddedCosts, exactNumber, formatPaise, maxAddedCosts,
   type AddedCost, type CanvasLocale, type NumberDraft, type TextIssue } from "./model";
 
 type Step = "start" | "idea" | "trial" | "customer" | "cost" | "review" | "operating" | "quote";
 const textLimits = { idea: 160, buyer: 80, sell: 80, work: 80, delivery: 80, trial: 160, unit: 40 };
+const founderDecisionEnabled = import.meta.env.VITE_ENABLE_FOUNDER_DECISION_REVIEW === "true";
 type TextField = keyof typeof textLimits;
 type NumberField = "qty" | "setup" | "perUnit";
 type Field = TextField | NumberField;
@@ -39,8 +42,9 @@ const blankNumber = (locale: CanvasLocale): NumberDraft => ({ text: "", locale }
 const id = (field: string) => "founder-canvas-" + field;
 const costId = (key: number, field: string) => id("cost-line-" + key + "-" + field);
 
-export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
+export default function FounderCanvasView({ locale, hideAmounts, onExit, registerCustomerGoalPrivacy }: {
   locale: CanvasLocale; hideAmounts: boolean; onExit: () => void;
+  registerCustomerGoalPrivacy?: (retire: () => void) => () => void;
 }) {
   const c = canvasCopy[locale];
   const fc = firstCustomerCopy[locale];
@@ -57,9 +61,13 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   const [question, setQuestion] = useState("");
   const [questionSampleRevision, setQuestionSampleRevision] = useState(0);
   const currentSampleRevision = useRef(0);
+  const [goalAuthority] = useState(createCustomerGoalAuthority);
+  const [privacyRetiredGoal, setPrivacyRetiredGoal] = useState<object | null>(null);
+  const [queuedGoal, setQueuedGoal] = useState<Readonly<{ stamp: object; receipt: CustomerGoalReceipt }> | null>(null);
   const retireQuestionSample = useCallback(() => {
+    goalAuthority.retire();
     if (founderQuestionFixtureEnabled) setQuestionSampleRevision(++currentSampleRevision.current);
-  }, []);
+  }, [goalAuthority]);
   useLayoutEffect(() => { retireQuestionSample(); }, [locale, hideAmounts, retireQuestionSample]);
   const [questionGuide, setQuestionGuide] = useState<QuestionGuide | null>(null);
   const [questionNext, setQuestionNext] = useState<QuestionPractice | null>(null);
@@ -94,6 +102,41 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     ? operatingRevision : undefined;
   const questionNeedsIdea = !hideAmounts && !context.idea.trim() &&
     (questionGuide?.kind === "addIdea" || questionPracticeFor(questionGuide) !== null);
+  const goalKind = customerGoalInvitation(questionGuide);
+  const checkedGoalStamp = useMemo(() => !hideAmounts && ageChoice && step === "idea" && goalKind &&
+    questionGuide && "question" in questionGuide && questionGuide.question === question.replace(/\r\n/g, "\n")
+      ? goalAuthority.createScope() : null, [hideAmounts, ageChoice, step, goalKind, questionGuide, question, context, locale, goalAuthority]);
+  const goalStamp = checkedGoalStamp === privacyRetiredGoal ? null : checkedGoalStamp;
+  const decisionPrivacy = useRef<Readonly<{ retire: () => void }> | null>(null);
+  const registerDecisionPrivacy = useCallback((retire: () => void) => {
+    const registration = { retire };
+    decisionPrivacy.current = registration;
+    return () => { if (decisionPrivacy.current === registration) decisionPrivacy.current = null; };
+  }, []);
+  const decisionReviewVisible = founderDecisionEnabled && step === "idea" && !hideAmounts && !visibleIdeaReplacement;
+  useLayoutEffect(() => {
+    if ((!goalStamp && !decisionReviewVisible) || !registerCustomerGoalPrivacy) return;
+    return registerCustomerGoalPrivacy(() => {
+      if (goalStamp) {
+        goalAuthority.retire();
+        setQueuedGoal(null);
+        setPrivacyRetiredGoal(goalStamp);
+      }
+      decisionPrivacy.current?.retire();
+    });
+  }, [goalStamp, goalAuthority, decisionReviewVisible, registerCustomerGoalPrivacy]);
+  useLayoutEffect(() => {
+    goalAuthority.activate(goalStamp);
+    return () => goalAuthority.retire();
+  }, [goalAuthority, goalStamp]);
+  const goalIdeaReady = authoredText(context.idea, textLimits.idea, true, true).ok;
+  const goalBuyerReady = authoredText(context.buyer, textLimits.buyer, true).ok;
+  const customerGoal: CustomerGoalControl | undefined = goalStamp ? {
+    stamp: goalStamp, ideaReady: goalIdeaReady, buyerReady: goalBuyerReady,
+    current: () => goalAuthority.current(goalStamp),
+    issue: choice => goalIdeaReady && goalBuyerReady ? goalAuthority.issue(goalStamp, choice) : null,
+    revoke: goalAuthority.revoke,
+  } : undefined;
 
   function clearCosts() {
     setSetup(blankNumber(locale));
@@ -148,7 +191,10 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
   useEffect(() => {
     function onPageHide() { clear(); }
     function onVisibility() {
-      if (document.visibilityState !== "visible") setIdeaReplacement(null);
+      if (document.visibilityState !== "visible") {
+        goalAuthority.retire();
+        setIdeaReplacement(null);
+      }
     }
     window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibility);
@@ -322,10 +368,15 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     if (issue?.field === "idea" && issue.reason === "missing") setIssue(null);
     section.current?.querySelector<HTMLElement>("#" + id("idea"))?.focus();
   }
-  function followQuestion() {
+  function followQuestion(receipt?: CustomerGoalReceipt) {
+    if (receipt !== undefined) {
+      if (goalStamp && goalAuthority.queue(goalStamp, receipt)) setQueuedGoal({ stamp: goalStamp, receipt });
+      return;
+    }
     if (hideAmounts || !questionGuide) return;
-    if (questionNeedsIdea) { focusQuestionIdea(); return; }
     const requested = questionPracticeFor(questionGuide);
+    if (requested === "firstCustomer") return; // a clue or old no-receipt callback is not a choice
+    if (questionNeedsIdea) { focusQuestionIdea(); return; }
     if (!requested) return;
     const current = guideFounderQuestion({ question, idea: context.idea, buyer: context.buyer }, founderQuestionIntake);
     if (questionPracticeFor(current) !== requested || !("question" in current) ||
@@ -338,6 +389,24 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
     setQuestionNext(requested);
     go("trial");
   }
+  useLayoutEffect(() => {
+    if (!queuedGoal) return;
+    setQueuedGoal(null);
+    const { stamp, receipt } = queuedGoal;
+    // An external Hide may have been queued before this old Continue.
+    // Read the committed owner and never use that old render to advance.
+    if (stamp !== goalStamp || !goalKind || !goalIdeaReady || !goalBuyerReady || !questionGuide ||
+        !("question" in questionGuide) || !goalAuthority.consume(stamp, receipt)) {
+      goalAuthority.revoke(receipt);
+      return;
+    }
+    const current = guideFounderQuestion({ question, idea: context.idea, buyer: context.buyer }, founderQuestionIntake);
+    if (customerGoalInvitation(current) !== goalKind || !("question" in current) || current.question !== questionGuide.question ||
+        !checkText(["idea", ...roleFields])) return;
+    acceptSellingArea();
+    setQuestionNext("firstCustomer");
+    go("trial");
+  });
   function openGuidedQuote() {
     if (hideAmounts || step !== "trial" || questionNext !== "writtenQuoteTerms" || !checkText(["trial"])) return;
     go("quote");
@@ -529,7 +598,10 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
         </details>
         {!hideAmounts && <FounderBusinessQuestion locale={locale} value={question} guide={questionGuide} needsIdea={questionNeedsIdea}
           writerHelpRevision={writerHelpRevision} onChange={editQuestion} onCheck={checkQuestion} onFollow={followQuestion} onAddIdea={focusQuestionIdea}
+          customerGoal={customerGoal}
           sample={founderQuestionFixtureEnabled && ageChoice ? { revision: questionSampleRevision, insert: insertQuestionSample } : undefined} />}
+        {founderDecisionEnabled && !hideAmounts && <FounderDecisionReview key={locale} locale={locale} core={context}
+          onFocusIdea={focusQuestionIdea} registerPrivacy={registerDecisionPrivacy} />}
         <button type="submit" data-testid={id("next-trial")} className={primary}>{c.tryStep}</button>
         </>}
       </form>}
@@ -656,8 +728,8 @@ export default function FounderCanvasView({ locale, hideAmounts, onExit }: {
       </div>}
       <div className="flex flex-wrap gap-2 pt-2">
         {step !== "start" && !visibleIdeaReplacement && <button type="button" data-testid={id("reset")} onClick={clear} className={action}>{c.reset}</button>}
-        <button type="button" data-testid={id("exit")} onClick={founderQuestionFixtureEnabled
-          ? () => { retireQuestionSample(); onExit(); } : onExit} className={action}>{c.exit}</button>
+        <button type="button" data-testid={id("exit")} onClick={() => { retireQuestionSample(); onExit(); }}
+          className={action}>{c.exit}</button>
       </div>
     </section>
   );

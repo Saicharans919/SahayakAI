@@ -1,4 +1,4 @@
-import { reviewWrittenQuote, type ChargeMode, type QuoteTerms } from "../founder_canvas/written-quote-model.ts";
+import { reviewWrittenQuote, reviewWrittenQuotePair, type ChargeMode, type QuoteSide, type QuoteTerms } from "../founder_canvas/written-quote-model.ts";
 import type { CanvasLocale } from "../founder_canvas/model.ts";
 import { isCurrentConfirmedPurchase, type ConfirmedPurchase, type TrialCostBasis } from "./reviewed-cost-line.ts";
 
@@ -79,4 +79,37 @@ export function founderQuoteIsCurrent(basis: BoundScope, preview: FounderQuotePr
   const result = reviewWrittenQuote(preview.request.scope, preview.request.scope, terms);
   return result.state === "ready" && result.goodsPaise === preview.line.goodsPaise && result.taxAddedPaise === preview.line.taxPaise &&
     result.freightAddedPaise === preview.line.freightPaise && result.totalPaise === preview.line.landedPaise;
+}
+
+export type FounderQuotePair = Readonly<{ aTotalPaise: number; bTotalPaise: number; differencePaise: number; equal: boolean }>;
+const compared = new WeakMap<FounderQuotePair, Readonly<{ a: FounderQuotePreview; b: FounderQuotePreview }>>();
+
+function checkCurrentPair(basis: BoundScope, a: FounderQuotePreview, b: FounderQuotePreview): FounderQuotePair | null {
+  if (a === b || !founderQuoteIsCurrent(basis, a) || !founderQuoteIsCurrent(basis, b)) return null;
+  const first = a.request.scope, second = b.request.scope;
+  // Both authored previews explicitly attest to the literal request read back
+  // in this review. Do not convert different units, areas, or quantity text.
+  if (first.item !== second.item || first.spec !== second.spec || first.unit !== second.unit ||
+      first.quantity.text !== second.quantity.text || first.quantity.locale !== second.quantity.locale ||
+      first.delivery !== second.delivery) return null;
+  const termsA = issuedQuotes.get(a), termsB = issuedQuotes.get(b);
+  if (!termsA || !termsB) return null;
+  const result = reviewWrittenQuotePair(first, a.request.asOf, { scope: first, terms: termsA }, { scope: second, terms: termsB });
+  if (result.state !== "ready" || result.aTotalPaise !== a.line.landedPaise || result.bTotalPaise !== b.line.landedPaise) return null;
+  return Object.freeze({ aTotalPaise: result.aTotalPaise, bTotalPaise: result.bTotalPaise, equal: result.equal,
+    differencePaise: Math.abs(result.aTotalPaise - result.bTotalPaise) });
+}
+
+export function compareFounderWrittenQuotes(basis: BoundScope, a: FounderQuotePreview, b: FounderQuotePreview): FounderQuotePair | null {
+  const result = checkCurrentPair(basis, a, b);
+  if (result) compared.set(result, Object.freeze({ a, b }));
+  return result;
+}
+
+// Explicit selection returns one of the original current quotes. Comparison
+// never issues a replacement line, priority, source or purchase authority.
+export function chooseFounderWrittenQuote(basis: BoundScope, pair: FounderQuotePair, side: QuoteSide): FounderQuotePreview | null {
+  const selected = compared.get(pair);
+  if (!selected || (side !== "a" && side !== "b") || !checkCurrentPair(basis, selected.a, selected.b)) return null;
+  return selected[side];
 }

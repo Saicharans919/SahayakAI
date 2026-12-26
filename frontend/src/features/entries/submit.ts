@@ -1,4 +1,7 @@
-import { ApiError, apiClient, type ActionCommitResponse } from "../../api/client";
+import { safeAmount } from "../../offline/privacy";
+import { createOfflineExpenseProof,mintOfflineExpenseIdentity,type OfflineExpenseIdentity,type OfflineExpenseProofMeta } from "../../offline/expense-recovery-proof";
+import { canRecoverAuthoredExpense, digestTuple, expenseProofTuple, EXPENSE_PROOF_SCHEME, PROOF_ID_PREFIX, secureV4, type ExpenseProofMeta } from "./expense-recovery-proof";
+import { ApiError, apiClient, type ActionCommitResponse, type ActionCommitRequest } from "../../api/client";
 import { assertRequestAllowed, formatApiError, type SessionPhase } from "../../api/requestPolicy";
 import type { BoundReviewState, EntryDraft, VerifiedReceiptState } from "../../app/taskReducer";
 import type { Language } from "../../i18n";
@@ -6,12 +9,15 @@ import { pickLocalized } from "../../i18n/localize";
 import { markStoredReceiptReversed, saveVerifiedReceipt } from "../../offline/db";
 import { generateOperationId } from "../../offline/operationId";
 import {
+  finishOnlineExpense,
+  offlineExpenseProofEnabled,
+  isOfflineProofOperation,
   deletePendingOperation,
   enqueueOfflineOperation,
   updatePendingOperationStatus,
 } from "../../offline/syncWorker";
-import { amountsMatch, parsePositiveAmountInr } from "./draft";
-import { isReviewValidForDraft } from "./preview";
+import { amountsMatch, buildPreviewItems, parsePositiveAmountInr } from "./draft";
+import { isReviewValidForDraft, uncheckedBudgetNote } from "./preview";
 
 export interface SingleFlightGuard {
   tryAcquire: () => boolean;
@@ -63,7 +69,10 @@ export type SubmitEntryOutcome =
       message: string;
     };
 
-function pickCommitWarning(res: ActionCommitResponse, language: Language): string | null {
+function pickCommitWarning(res: ActionCommitResponse, language: Language, expense: boolean): string | null {
+  if (expense && res.budget_review_needed !== false) {
+    return uncheckedBudgetNote(language, res.budget_review_needed === true);
+  }
   if (!res.capital_reserve_warning) return null;
   return pickLocalized(language, {
     te: res.warning_te,
@@ -94,6 +103,8 @@ export async function submitBoundEntry(params: {
   generation: number;
   language: Language;
   timeoutMs?: number;
+  stillCurrent?:()=>boolean;
+  offlineOnly?:boolean;
 }): Promise<SubmitEntryOutcome | null> {
   if (!params.guard.tryAcquire()) {
     return null;
@@ -170,13 +181,70 @@ export async function submitBoundEntry(params: {
 
     const activeReview = params.review!;
     const preview = activeReview.preview;
-    const operationId = generateOperationId("op");
+    let operationId = generateOperationId("op");
     const noteValue = params.draft.note.trim() || params.draft.item.trim() || undefined;
-    const isOffline =
+    const isOffline = params.offlineOnly===true ||
       typeof navigator !== "undefined" && typeof navigator.onLine === "boolean" && !navigator.onLine;
 
+    const authoredBody:ActionCommitRequest={
+      operation_id:operationId, action_id:preview.action_id, action_type:params.draft.kind,
+      expected_record_version:preview.expected_record_version, amount_inr:preview.amount_inr,
+      items:(preview.items??[]).map(line=>({...line})), practice_mode:false, expires_at:preview.expires_at,
+      preview_hash:preview.preview_hash, note:noteValue, counterparty_label:params.draft.counterpartyLabel.trim() || undefined,
+    };
+    const item=params.draft.item.trim(), current=params.stillCurrent??(()=>true);
+    let recovery:ExpenseProofMeta|undefined;
+    let offlineRecovery:OfflineExpenseProofMeta|undefined,offlineIdentity:OfflineExpenseIdentity|null=null;
+    let offlinePayload:Record<string,unknown>|undefined;
+    const reviewedSnapshot=JSON.stringify([params.draft,activeReview,params.founderId]);
+    const stillReviewed=()=>current() && JSON.stringify([params.draft,activeReview,params.founderId])===reviewedSnapshot &&
+      isReviewValidForDraft(activeReview,params.draft,params.generation);
+    const offlineHeld=():SubmitEntryOutcome=>({kind:"error",reason:"validation",message:pickLocalized(params.language,{
+      en:"This expense needs a fresh exact review. The offline entry was not saved.",
+      te:"ఈ ఖర్చును మళ్లీ సరిచూడాలి. ఆఫ్‌లైన్ నమోదు సేవ్ కాలేదు.",
+      hi:"इस खर्च की फिर से सही जाँच करें। ऑफलाइन एंट्री सेव नहीं हुई।",
+    })});
+    if(isOffline && params.draft.kind==="expense" && offlineExpenseProofEnabled()){
+      // Never preserve a different meaning by trimming, omitting authored memo,
+      // changing the ordered reviewed items, or refreshing the approval.
+      const party=params.draft.counterpartyLabel,amount=safeAmount(preview.amount_inr);
+      if(!stillReviewed()||!amount||typeof preview.amount_inr!=="string"||
+         preview.expected_record_version!==params.draft.revision||preview.practice_mode!==false||preview.blocks_recording||
+         !/^[0-9a-f]{64}$/i.test(preview.preview_hash)||preview.preview_hash==="0".repeat(64)||
+         params.draft.note!==""||params.draft.item!==item||party.trim()!==party||
+         JSON.stringify(preview.items??[])!==JSON.stringify(buildPreviewItems(params.draft)))return offlineHeld();
+      offlineIdentity=mintOfflineExpenseIdentity(new Date().toISOString());
+      if(!offlineIdentity)return offlineHeld();
+      operationId=offlineIdentity.operation_id;
+      offlinePayload={amount_inr:amount,items:preview.items??[],item:item||null,counterparty_label:party||null};
+      const basis={owner_id:params.founderId,operation_id:operationId,action_id:preview.action_id,
+        action_type:"expense",expected_record_version:preview.expected_record_version,currency:"INR",
+        client_created_at:offlineIdentity.client_created_at,...offlinePayload};
+      offlineRecovery=await createOfflineExpenseProof(basis,offlineIdentity.nonce)??undefined;
+      if(!offlineRecovery||!stillReviewed())return offlineHeld();
+    }
+    if(!isOffline && canRecoverAuthoredExpense(params.founderId,authoredBody,item)){
+      try{
+        if(preview.expected_record_version!==params.draft.revision || preview.practice_mode || preview.blocks_recording)return null;
+        operationId=PROOF_ID_PREFIX+secureV4();authoredBody.operation_id=operationId;
+        const nonce=secureV4();authoredBody.recovery_nonce=nonce;
+        const tuple=expenseProofTuple(params.founderId,nonce,authoredBody);
+        if(!tuple)throw new Error();
+        recovery={scheme:EXPENSE_PROOF_SCHEME,nonce,expected_proof:await digestTuple(tuple)};
+      }catch{return {kind:"error",reason:"validation",message:pickLocalized(params.language,{
+        te:"ఈ ఖర్చును సురక్షితంగా నమోదు చేయలేకపోయాం. ఏమీ పంపలేదు.",
+        hi:"इस खर्च को सुरक्षित रूप से दर्ज नहीं कर पाए। कुछ भेजा नहीं गया।",
+        en:"Secure expense recovery is unavailable. Nothing was sent.",
+      })};}
+    }
+    if(!current())return null;
+
     // Persist operation to IndexedDB BEFORE network dispatch for crash/lost-reply durability (M4/M6)
-    await enqueueOfflineOperation({
+    let saved:Awaited<ReturnType<typeof enqueueOfflineOperation>>;
+    try{saved=await enqueueOfflineOperation({
+      ...(recovery?{recovery}:{}),
+      ...(offlineRecovery&&offlineIdentity?{offline_recovery:offlineRecovery,
+        client_created_at:offlineIdentity.client_created_at,stillCurrent:stillReviewed}:{}),
       operation_id: operationId,
       owner_id: params.founderId,
       action_id: preview.action_id,
@@ -185,17 +253,37 @@ export async function submitBoundEntry(params: {
       preview_hash: preview.preview_hash,
       expires_at: preview.expires_at,
       status: isOffline ? "pending" : "syncing",
-      payload: {
+      payload: offlinePayload??{
         action_id: preview.action_id,
         amount_inr: preview.amount_inr,
-        items: preview.items ?? [],
+        items: authoredBody.items ?? [],
         item: params.draft.item.trim(),
         note: noteValue ?? "",
         counterparty_label: params.draft.counterpartyLabel.trim() || undefined,
         expires_at: preview.expires_at,
       },
-    });
+    });}catch(err){
+      if(offlineIdentity)return offlineHeld();
+      if(!recovery)throw err;
+      return {kind:"error",reason:"validation",message:pickLocalized(params.language,{
+        en:"Could not keep a local record for checking this expense. Nothing was sent.",
+        te:"ఈ ఖర్చును తనిఖీ చేయడానికి స్థానికంగా ఉంచలేకపోయాం. ఏమీ పంపలేదు.",
+        hi:"इस खर्च की जाँच के लिए स्थानीय विवरण नहीं रख पाए। कुछ भेजा नहीं गया।",
+      })};
+    }
 
+    if(isOfflineProofOperation(saved) &&
+      (!offlineRecovery||saved.operation_id!==operationId||saved.offline_recovery?.expected_proof!==offlineRecovery.expected_proof)){
+      return {kind:"unknown",operationId:saved.operation_id,message:pickLocalized(params.language,{
+        en:"Check the earlier expense before recording another.",te:"మరో ఖర్చు నమోదు చేసే ముందు పాత ఖర్చును సరిచూడండి.",
+        hi:"दूसरा खर्च दर्ज करने से पहले पुराने खर्च की जाँच करें।",
+      })};
+    }
+    if((saved.recovery || saved.operation_id.startsWith(PROOF_ID_PREFIX)) &&
+       (saved.operation_id!==operationId || saved.recovery?.expected_proof!==recovery?.expected_proof)){
+      return {kind:"unknown",operationId:saved.operation_id,message:"Check the earlier expense before recording another."};
+    }
+    if(!current())return null;
     if (isOffline) {
       return { kind: "queued_offline", operationId };
     }
@@ -205,23 +293,12 @@ export async function submitBoundEntry(params: {
 
     try {
       const res = await apiClient.commitAction(
-        {
-          operation_id: operationId,
-          action_id: preview.action_id,
-          action_type: params.draft.kind,
-          amount_inr: preview.amount_inr,
-          expected_record_version: preview.expected_record_version,
-          practice_mode: false,
-          items: preview.items ?? [],
-          expires_at: preview.expires_at,
-          preview_hash: preview.preview_hash,
-          note: noteValue,
-          counterparty_label: params.draft.counterpartyLabel.trim() || undefined,
-        },
+        authoredBody,
         params.authToken,
         controller.signal,
       );
 
+      if(recovery && !current())return null;
       // Strict receipt verification: NEVER show a receipt unless server confirms committed === true
       // with matching operation_id, exact amount_inr, and a non-empty transaction_id.
       const isVerified =
@@ -231,7 +308,8 @@ export async function submitBoundEntry(params: {
         amountsMatch(res.amount_inr, preview.amount_inr);
 
       if (!isVerified) {
-        await updatePendingOperationStatus(operationId, {
+        if(recovery)await finishOnlineExpense(saved,null,"unverified_commit_response",current);
+        else await updatePendingOperationStatus(operationId, {
           status: "unknown",
           reason: "unverified_commit_response",
         });
@@ -246,7 +324,7 @@ export async function submitBoundEntry(params: {
         };
       }
 
-      const warningText = pickCommitWarning(res, params.language);
+      const warningText = pickCommitWarning(res, params.language, params.draft.kind === "expense");
       const receipt: VerifiedReceiptState = {
         operationId: res.operation_id,
         transactionId: res.transaction_id ?? null,
@@ -259,6 +337,17 @@ export async function submitBoundEntry(params: {
         warningText,
         recordedAt: new Date().toISOString(),
       };
+
+      if(recovery){
+        if(res.practice_mode!==false || res.deduplicated!==false || safeAmount(res.amount_inr)!==saved.payload.amount_inr || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(res.transaction_id??"") ||
+           !current()){
+          await finishOnlineExpense(saved,null,"lost_reply",current);return {kind:"unknown",operationId,message:"Check the expense status."};
+        }
+        const result=await finishOnlineExpense(saved,{status:"committed",transaction_id:res.transaction_id!},"",current,warningText);
+        if(!result)return {kind:"unknown",operationId,message:"Check the expense status."};
+        return {kind:"committed",receipt:{...receipt,item:result.item,note:result.note,recordedAt:result.recorded_at},
+          deduplicated:false,warningText};
+      }
 
       await deletePendingOperation(operationId);
       await saveVerifiedReceipt({
@@ -281,6 +370,11 @@ export async function submitBoundEntry(params: {
         warningText,
       };
     } catch (err) {
+      if(recovery){
+        if(!current())return null;
+        await finishOnlineExpense(saved,null,isLikelyNetworkOrTimeoutError(err)?"lost_reply":"expense_status_needs_review",current);
+        return {kind:"unknown",operationId,message:"Check status before recording again."};
+      }
       if (err instanceof ApiError) {
         if (err.status === 401) {
           await deletePendingOperation(operationId);

@@ -64,6 +64,7 @@ test.each(["en", "te", "hi"] as const)("keeps correction text in the %s view wit
   expect(get("question-follow")).toHaveAttribute("data-practice", "assumptionEstimate");
   noStep();
   check("Naa modati customer ela dorukutadu?");
-  expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
+  expect(get("question-goal-open")).toBeInTheDocument();
+  absent("question-follow");
   noStep();
 });

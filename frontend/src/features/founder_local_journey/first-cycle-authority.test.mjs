@@ -7,7 +7,7 @@ import { emptyPurchase } from "./reviewed-cost-line.ts";
 
 const num = text => ({ text, locale: "en" });
 const stamped = (state, action) => ({ ...action, caseRevision: state.revision, displayRevision: state.displayRevision,
-  outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision });
+  outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision, timingRevision: state.timingRevision });
 const send = (state, action) => advanceJourney(state, stamped(state, action));
 const cycleEvent = (state, authority) => ({ type: "reviewFirstCycle", firstCycleStamp: firstCycleStamp(state), authority });
 const decide = (state, authority = null) => advanceJourney(state, cycleEvent(state, authority));
@@ -97,6 +97,43 @@ test("a current fit allows only scoped fictional receipt choices; Hide retires i
   for (const value of ["try", "keepRunning"]) assert.equal(send(revealed, { type: "choice", value }), revealed);
   assert.equal(send(revealed, { type: "choice", value: "pause" }).receipt.chosen, "pause");
   assert.equal(send(revealed, { type: "choice", value: "revise" }).receipt.chosen, "revise");
+});
+
+test("current itemized scope checks only cash the founder set aside for an explicitly reviewed date", () => {
+  const opened = decide(plan());
+  const accepted = decide(opened, review(opened, "259.50", "259.50"));
+  let state = [
+    { type: "beginPractice" }, { type: "handover", value: "handedOver" }, { type: "payment", value: "cash" }, { type: "reviewResult" },
+  ].reduce(send, accepted);
+  const retainedKeep = stamped(state, { type: "choice", value: "keepRunning" });
+  const timing = action => send(state, { ...action, timingStamp: cashTimingStamp(state), datedCycleAuthority: activeFirstCycleAuthority(state) });
+  const set = (field, value) => { state = timing({ type: "editTiming", edit: { field, value, locale: "en" } }); };
+  state = timing({ type: "openTiming" });
+  set("sameBatch", true);
+  set("nextSpendDay", "2031-05-04");
+  state = timing({ type: "reviewTiming" });
+  assert.deepEqual(state.receiptTiming.result, { state: "invalid", field: "nextSpendDay" });
+  set("nextSpendDay", "2031-05-05");
+  set("confirmOther", true);
+  state = timing({ type: "reviewTiming" });
+  assert.equal(state.receiptTiming.result.next, "enterSpendable");
+  set("other", num("0"));
+  state = timing({ type: "reviewTiming" });
+  assert.equal(state.receiptTiming.result.shortfallPaise, 25950);
+  assert.equal(state.receipt.payment, "cash");
+  state = timing({ type: "closeTiming" });
+  assert.equal(send(state, { type: "choice", value: "keepRunning" }), state);
+  state = timing({ type: "openTiming" });
+  set("sameBatch", true);
+  set("nextSpendDay", "2031-05-05");
+  set("confirmOther", true);
+  set("other", num("259.50"));
+  state = timing({ type: "reviewTiming" });
+  assert.equal(state.receiptTiming.result.shortfallPaise, 0);
+  assert.equal(advanceJourney(state, retainedKeep), state);
+  assert.equal(send(state, { type: "choice", value: "keepRunning" }).receipt.chosen, "keepRunning");
+  state = send(state, { type: "hideAmounts" });
+  assert.equal(state.receiptTiming, null);
 });
 
 test("an intentional paper-only route, not any under-specified paid estimate, can avoid the paid-cycle gate", () => {

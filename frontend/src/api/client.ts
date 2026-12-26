@@ -1,13 +1,22 @@
+import {currentDeskDisplayDay,type DeskDisplayReceipt} from "./deskDisplayReceipt";
 import type { components } from "./schema";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type BootstrapConfigResponse = components["schemas"]["BootstrapConfigResponse"];
 export type PolicyRuleSummary = components["schemas"]["PolicyRuleSummary"];
+export type DeskCatalogueOptions = components["schemas"]["DeskCatalogueOptions"];
+export type CatalogueDeskRequest = components["schemas"]["CatalogueDeskRequest"];
+export type CatalogueDeskResponse = components["schemas"]["CatalogueDeskResponse"];
+export type ReviewedDeskRequest = components["schemas"]["ReviewedDeskRequest"];
+export type ReviewedDeskResponse = components["schemas"]["ReviewedDeskResponse"];
 export type PolicyScreenAllRequest = components["schemas"]["PolicyScreenAllRequest"];
 export type PolicyScreenAllResponse = components["schemas"]["PolicyScreenAllResponse"];
 export type CapitalFirewallRequest = components["schemas"]["CapitalFirewallRequest"];
 export type CapitalFirewallResponse = components["schemas"]["CapitalFirewallResponse"];
 export type CapitalFirewallStatusResponse = components["schemas"]["CapitalFirewallStatusResponse"];
+export type ReviewedBusinessProfileBasis = components["schemas"]["ReviewedBusinessProfileBasis"];
+export type BusinessProfileReviewRequest = components["schemas"]["BusinessProfileReviewRequest"];
+export type BusinessProfileReviewPreview = components["schemas"]["BusinessProfileReviewPreview"];
 export type BusinessProfileUpsertRequest = components["schemas"]["BusinessProfileUpsertRequest"];
 export type BusinessProfileResponse = components["schemas"]["BusinessProfileResponse"];
 export type AuthRegisterRequest = components["schemas"]["AuthRegisterRequest"];
@@ -40,6 +49,11 @@ export type LogoutResponse = components["schemas"]["LogoutResponse"];
 export type DocumentConfirmRequest = components["schemas"]["DocumentConfirmRequest"];
 export type WhatIfRequest = components["schemas"]["WhatIfRequest"];
 export type WhatIfResponse = components["schemas"]["WhatIfResponse"];
+export type DecisionContextRequest = components["schemas"]["DecisionContextRequest"];
+export type DecisionContextPreview = components["schemas"]["DecisionContextPreview"];
+export type WhatIfPreviewResponse = components["schemas"]["WhatIfPreviewResponse"];
+export type WhatIfQuantityPairRequest = components["schemas"]["WhatIfQuantityPairRequest"];
+export type WhatIfQuantityPairResponse = components["schemas"]["WhatIfQuantityPairResponse"];
 export type FinancialScenarioSummary = components["schemas"]["FinancialScenarioSummary"];
 export type TeachBackRequest = components["schemas"]["TeachBackRequest"];
 export type TeachBackResponse = components["schemas"]["TeachBackResponse"];
@@ -60,7 +74,6 @@ export type InventoryStockResponse = components["schemas"]["InventoryStockRespon
 export type OrderCreateRequest = components["schemas"]["OrderCreateRequest"];
 export type OrderResponse = components["schemas"]["OrderResponse"];
 export type OrderCancelRequest = components["schemas"]["OrderCancelRequest"];
-export type OrderCancelResponse = components["schemas"]["OrderCancelResponse"];
 export type ShoppingListResponse = components["schemas"]["ShoppingListResponse"];
 export type DailyActionItem = components["schemas"]["DailyActionItem"];
 export type PlanRepairRequest = components["schemas"]["PlanRepairRequest"];
@@ -72,9 +85,14 @@ export type StorefrontPublishRequest = components["schemas"]["StorefrontPublishR
 export type StorefrontPublicResponse = components["schemas"]["StorefrontPublicResponse"];
 export type OfflineSyncBatchRequest = components["schemas"]["OfflineSyncBatchRequest"];
 export type OfflineSyncBatchResponse = components["schemas"]["OfflineSyncBatchResponse"];
+export type OfflineProofOperationItem = components["schemas"]["OfflineProofOperationItem"];
+export type OfflineExpenseRecoveryStatusRequest = components["schemas"]["OfflineExpenseRecoveryStatusRequest"];
+export type OfflineExpenseRecoveryStatusResponse = components["schemas"]["OfflineExpenseRecoveryStatusResponse"];
 export type DocumentScanRequest = components["schemas"]["DocumentScanRequest"];
 export type DocumentScanResponse = components["schemas"]["DocumentScanResponse"];
 export type DocumentRecordResponse = components["schemas"]["DocumentRecordResponse"];
+export type DocumentStatusEntry = components["schemas"]["DocumentStatusEntry"];
+export type DocumentReviewResponse = DocumentRecordResponse | components["schemas"]["DocumentRejectAcknowledgement"];
 export type BusinessPackResponse = components["schemas"]["BusinessPackResponse"];
 export type SupportResourceResponse = components["schemas"]["SupportResourceResponse"];
 export type ReferralCreateRequest = components["schemas"]["ReferralCreateRequest"];
@@ -340,6 +358,7 @@ async function requestJson<T>(
   token?: string,
   signal?: AbortSignal,
   timeoutMs = 15_000,
+  onSuccessHeaders?: (h:Headers)=>void,
 ): Promise<T> {
   // M1: NEVER send default X-*-Model: mock headers on normal founder requests.
   // Only attach overrides explicitly saved from /qa Inspector.
@@ -395,7 +414,621 @@ async function requestJson<T>(
     }
     throw new ApiError(msg, response.status, code, msgTe, msgHi);
   }
+  onSuccessHeaders?.(response.headers);
   return (await response.json()) as T;
+}
+
+async function requestDeskReceipt<T>(path:string,init:RequestInit,token:string,signal?:AbortSignal):Promise<DeskDisplayReceipt<T>>{
+ let displayDay:string|null=null;
+ const data=await requestJson<T>(path,{...init,cache:"no-store",redirect:"error"},token,signal,15000,headers=>{displayDay=currentDeskDisplayDay(headers);});
+ return {data,displayDay};
+}
+// Body-only legacy lists have no way to prove that multilingual headings are
+// historical verification prompts, rather than today's profile mixed into yesterday's facts.
+const recordedActionRows=new WeakSet<object>();
+export const recordedActionHasBasis=(r:unknown):boolean=>!!r&&typeof r==="object"&&recordedActionRows.has(r);
+export const nextFounderActionDay=(now=new Date())=>new Date(now.valueOf() + 19800000 + 86400000).toISOString().slice(0,10);
+async function readRecordedDailyActions(token:string,day:string):Promise<DailyActionItem[]>{
+ if(!/^\d{4}-\d{2}-\d{2}$/u.test(day)||!Number.isFinite(Date.parse(day+"T00:00:00Z"))||new Date(day+"T00:00:00Z").toISOString().slice(0,10)!==day)throw Error("Invalid action day");
+ let admitted=false;
+ const rows=await requestJson<DailyActionItem[]>("/v1/ops/daily-actions?"+new URLSearchParams({action_date:day}),{cache:"no-store",redirect:"error"},token,undefined,15000,h=>{
+   const c=(h.get("Cache-Control")??"").toLowerCase().split(",").map(s=>s.trim());
+   admitted=h.get("X-Sahayak-Daily-Action-Basis")==="recorded-trigger-rank-only-v1"&&c.includes("private")&&c.includes("no-store")&&!c.includes("public");
+ });
+ if(Array.isArray(rows)&&admitted)for(const row of rows){if(row&&typeof row==="object"){Object.freeze(row);recordedActionRows.add(row)}}
+ return rows;
+}
+
+// The offline batch ACK can remove a pending write. Its raw JSON needs a single
+// meaning, before the worker's closed decoded-envelope and row-identity checks.
+// Other JSON endpoints retain their original requestJson behavior.
+const OFFLINE_BATCH_JSON_LIMIT=64*1024;
+const OFFLINE_BATCH_JSON_DEPTH=16;
+const OFFLINE_BATCH_JSON_NODES=4096;
+function badOfflineBatch():never{
+  throw new ApiError("The sync response could not be verified.",502,"INVALID_OFFLINE_SYNC_RESPONSE");
+}
+function parseUniqueOfflineBatchJson(text:string):unknown{
+  let pos=0,nodes=0;
+  const space=(v:string|undefined)=>v===" "||v==="\t"||v==="\n"||v==="\r";
+  function skip(){while(space(text[pos]))pos++;}
+  function stringToken():string{
+    if(text[pos]!=='"')return badOfflineBatch();
+    const start=pos++;
+    while(pos<text.length){
+      const c=text[pos++];
+      if(c==='"'){
+        // Decode the whole token with the native JSON string grammar. In
+        // particular a literal key and its Unicode-escaped spelling collide.
+        try{return JSON.parse(text.slice(start,pos)) as string;}
+        catch{return badOfflineBatch();}
+      }
+      if(c==="\\"){
+        if(pos>=text.length)return badOfflineBatch();
+        const escaped=text[pos++];
+        if(escaped==="u"){
+          if(!/^[0-9a-fA-F]{4}$/.test(text.slice(pos,pos+4)))return badOfflineBatch();
+          pos+=4;
+        }else if(!'"\\/bfnrt'.includes(escaped))return badOfflineBatch();
+      }else if(c.charCodeAt(0)<32)return badOfflineBatch();
+    }
+    return badOfflineBatch();
+  }
+  function value(depth:number):void{
+    if(depth>OFFLINE_BATCH_JSON_DEPTH || ++nodes>OFFLINE_BATCH_JSON_NODES)return badOfflineBatch();
+    skip();
+    const opening=text[pos];
+    if(opening==="{" || opening==="["){
+      const close=opening==="{"?"}":"]";
+      const names=new Set<string>();
+      pos++;skip();
+      if(text[pos]===close){pos++;return;}
+      for(;;){
+        if(opening==="{"){
+          if(++nodes>OFFLINE_BATCH_JSON_NODES)return badOfflineBatch();
+          const name=stringToken();
+          if(names.has(name))return badOfflineBatch();
+          names.add(name);
+          skip();
+          if(text[pos++]!==":")return badOfflineBatch();
+        }
+        value(depth+1);skip();
+        if(text[pos]===close){pos++;return;}
+        if(text[pos++]!==",")return badOfflineBatch();
+        skip();
+      }
+    }
+    if(opening==='"'){stringToken();return;}
+    // Delimit a primitive, then check its complete lexical grammar. Object and
+    // array separators, nesting, string escapes and key roles are scanned above.
+    const start=pos;
+    while(pos<text.length && !space(text[pos]) && !",]}".includes(text[pos]))pos++;
+    const primitive=text.slice(start,pos);
+    if(primitive!=="true" && primitive!=="false" && primitive!=="null" &&
+       !/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/u.test(primitive))
+      return badOfflineBatch();
+  }
+  value(0);skip();
+  if(pos!==text.length)return badOfflineBatch();
+  // No object has been constructed by the scanner. The native decoder can
+  // now safely create the value; the worker still validates its exact shape.
+  try{return JSON.parse(text) as unknown;}
+  catch{return badOfflineBatch();}
+}
+async function readOfflineBatchJson(response:Response,signal:AbortSignal):Promise<unknown>{
+  signal.throwIfAborted();
+  if(!response.body)return badOfflineBatch();
+  const reader=response.body.getReader();
+  const decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+  let total=0,text="",ended=false;
+  const cancel=()=>{void reader.cancel().catch(()=>{});};
+  signal.addEventListener("abort",cancel,{once:true});
+  try{
+    for(;;){
+      signal.throwIfAborted();
+      const {value,done}=await reader.read();
+      signal.throwIfAborted();
+      if(done){ended=true;text+=decoder.decode();break;}
+      total+=value.byteLength;
+      if(total>OFFLINE_BATCH_JSON_LIMIT)return badOfflineBatch();
+      text+=decoder.decode(value,{stream:true});
+    }
+    signal.throwIfAborted();
+    return parseUniqueOfflineBatchJson(text);
+  }catch(error){
+    if(signal.aborted)signal.throwIfAborted();
+    if(error instanceof ApiError)throw error;
+    return badOfflineBatch();
+  }finally{
+    signal.removeEventListener("abort",cancel);
+    if(!ended)cancel();
+    reader.releaseLock();
+  }
+}
+async function requestOfflineSyncBatch(body:OfflineSyncBatchRequest,token:string,signal?:AbortSignal):Promise<OfflineSyncBatchResponse>{
+  // Deliberately keep the existing request headers and non-OK error behavior;
+  // only a successful offline batch response needs this exact raw decoder.
+  const arena=getStoredArenaOverrides();
+  const headers:Record<string,string>={
+    "Accept-Language":getActiveAcceptLanguage(),"Content-Type":"application/json",
+    ...(arena?.asrModel?{"X-ASR-Model":arena.asrModel}:{}),
+    ...(arena?.llmModel?{"X-LLM-Model":arena.llmModel}:{}),
+    ...(arena?.ttsModel?{"X-TTS-Model":arena.ttsModel}:{}),
+    ...(arena?.vlmModel?{"X-VLM-Model":arena.vlmModel}:{}),
+    ...(token?{Authorization:"Bearer "+token}:{}),
+  };
+  const path="/v1/sync/batch";
+  const combined=createRequestSignal(signal,15_000);
+  try{
+    combined.signal.throwIfAborted();
+    const response=await fetch(API_BASE_URL+path,{method:"POST",body:JSON.stringify(body),headers,signal:combined.signal});
+    combined.signal.throwIfAborted();
+    if(!response.ok){
+      let code="API_ERROR",msg="API "+path+" failed with HTTP "+response.status;
+      let msgTe:string|undefined,msgHi:string|undefined;
+      try{
+        const errBody=(await response.json()) as {
+          error?:{code?:string;message_en?:string;message_te?:string;message_hi?:string};
+          detail?:string|Array<{msg?:string}>;
+        };
+        if(errBody.error){
+          code=errBody.error.code??code;msg=errBody.error.message_en??msg;
+          msgTe=errBody.error.message_te;msgHi=errBody.error.message_hi;
+        }else if(typeof errBody.detail==="string")msg=errBody.detail;
+        else if(Array.isArray(errBody.detail)&&errBody.detail[0]?.msg)msg=errBody.detail[0].msg;
+      }catch{/* Existing fallback for non-JSON errors. */}
+      combined.signal.throwIfAborted();
+      throw new ApiError(msg,response.status,code,msgTe,msgHi);
+    }
+    return await readOfflineBatchJson(response,combined.signal) as OfflineSyncBatchResponse;
+  }finally{combined.cleanup();}
+}
+
+export type FounderTurnInterpretationInput=components["schemas"]["FTInput"];
+async function requestFounderTurnInterpretation(token:string,body:FounderTurnInterpretationInput|undefined,signal?:AbortSignal):Promise<unknown>{
+  const fail=()=>new ApiError("Selected words could not be checked",502,"FOUNDER_TURN_INTERPRETATION_UNAVAILABLE");
+  if(!token)throw fail();
+  const own=(v:unknown,keys:string[]):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v)&&
+    (Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null)&&Reflect.ownKeys(v).length===keys.length&&
+    keys.every(k=>{const d=Object.getOwnPropertyDescriptor(v,k);return !!d&&Object.hasOwn(d,"value");});
+  if(body!==undefined&&(!own(body,["expected","consent","clause"])||body.consent!==true||typeof body.clause!=="string"||
+      !body.clause||body.clause.length>80||body.clause.trim()!==body.clause||
+      !own(body.expected,["provider","model","purpose","revision"])||body.expected.provider!=="gemini"||
+      typeof body.expected.model!=="string"||body.expected.model.length>60||
+      !/^gemini-[0-9]+(?:\.[0-9]+)?-(?:flash|pro)(?:-lite)?(?:-[0-9]{3})?$/.test(body.expected.model)||
+      body.expected.purpose!=="founder_turn_interpretation_v1"||body.expected.revision!==1))throw fail();
+  const combined=createRequestSignal(signal,6500);
+  try{
+    combined.signal.throwIfAborted();
+    const response=await fetch(API_BASE_URL+"/v1/cofounder/founder-turn/interpretation",{
+      method:body===undefined?"GET":"POST",headers:{"Authorization":"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+    });
+    combined.signal.throwIfAborted();
+    if(response.status!==200||!response.body)throw fail();
+    const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+    let bytes=0,text="",ended=false;
+    const cancel=()=>{void reader.cancel().catch(()=>{});};
+    combined.signal.addEventListener("abort",cancel,{once:true});
+    try{
+      for(;;){
+        combined.signal.throwIfAborted();
+        const {done,value}=await reader.read();
+        combined.signal.throwIfAborted();
+        if(done){ended=true;text+=decoder.decode();break;}
+        bytes+=value.byteLength;if(bytes>8192)throw fail();
+        text+=decoder.decode(value,{stream:true});
+      }
+      return parseUniqueOfflineBatchJson(text);
+    }finally{combined.signal.removeEventListener("abort",cancel);if(!ended)cancel();reader.releaseLock();}
+  }catch(error){if(combined.signal.aborted)combined.signal.throwIfAborted();throw fail();}
+  finally{combined.cleanup();}
+}
+
+
+// The selection receipt is a deliberately opened review visit. It does not
+// confer ledger, spending, attribution or global-business authority.
+export type VentureScope=components["schemas"]["VentureScope"];
+export type VentureReceipt=components["schemas"]["VentureReceipt"];
+type VentureHeld=components["schemas"]["VentureHeld"];
+type VentureUnknown=components["schemas"]["VentureUnknown"];
+type VentureCatalogueReply=components["schemas"]["VentureCatalogueReady"]|VentureHeld;
+type VentureCommandReply=components["schemas"]["VentureRecorded"]|VentureHeld|VentureUnknown;
+type VentureReadReply=components["schemas"]["VentureObserved"]|VentureHeld;
+type VentureIssueInput=components["schemas"]["VentureIssueRequest"];
+type VentureReadInput=components["schemas"]["VentureReadRequest"];
+type VentureRevokeInput=components["schemas"]["VentureRevokeRequest"];
+type VenturePath="/v1/ventures/catalogue"|"/v1/ventures/selection"|"/v1/ventures/selection/read"|"/v1/ventures/selection/revoke";
+const ventureFailure=()=>new ApiError("Business review could not be verified",502,"VENTURE_CONTEXT_UNVERIFIED");
+function ventureOwn(value:unknown,keys:string[]):value is Record<string,unknown>{
+  return !!value&&typeof value==="object"&&!Array.isArray(value)&&
+    (Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null)&&
+    Reflect.ownKeys(value).length===keys.length&&keys.every(k=>{const d=Object.getOwnPropertyDescriptor(value,k);return !!d&&Object.hasOwn(d,"value");});
+}
+function ventureUuid(value:unknown):value is string{
+  return typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)&&
+    value!=="00000000-0000-0000-0000-000000000000";
+}
+function ventureScope(value:unknown):value is VentureScope{
+  return ventureOwn(value,["venture_id","selection_id","version"])&&ventureUuid(value.venture_id)&&ventureUuid(value.selection_id)&&
+    (value.version===1||value.version===2);
+}
+// Precisely compare the server's UTC timestamps without using the device
+// clock to assert a current selection, or rounding sub-second values.
+function ventureUtc(value:unknown):string|null{
+  if(typeof value!=="string")return null;
+  const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(?:Z|\+00:00)$/.exec(value);
+  if(!m)return null;
+  const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=Number(m[4]),mi=Number(m[5]),s=Number(m[6]);
+  const leap=y%4===0&&(y%100!==0||y%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  if(y===0||mo<1||mo>12||d<1||d>days[mo-1]||h>23||mi>59||s>59)return null;
+  return value.slice(0,19)+"."+(m[7]??"").padEnd(6,"0");
+}
+function ventureReceipt(value:unknown):value is VentureReceipt{
+  if(!ventureOwn(value,["scope","state","issued_at","expires_at"])||!ventureScope(value.scope))return false;
+  if(value.state!==(value.scope.version===1?"active":"revoked"))return false;
+  const start=ventureUtc(value.issued_at),end=ventureUtc(value.expires_at);
+  return start!==null&&end!==null&&start<end;
+}
+function ventureSameScope(a:VentureScope,b:VentureScope){return a.venture_id===b.venture_id&&a.selection_id===b.selection_id&&a.version===b.version;}
+function ventureStatus<S extends string>(value:unknown,status:S):value is {status:S}{
+  return ventureOwn(value,["status"])&&value.status===status;
+}
+async function requestVentureContext(path:VenturePath,body:unknown,token:string,signal?:AbortSignal):Promise<unknown>{
+  if(!token)throw ventureFailure();
+  const valid=path==="/v1/ventures/catalogue"?body===undefined:
+    path==="/v1/ventures/selection"?ventureOwn(body,["venture_id","confirmed"])&&ventureUuid(body.venture_id)&&body.confirmed===true:
+    path==="/v1/ventures/selection/read"?ventureOwn(body,["scope"])&&ventureScope(body.scope)&&body.scope.version===1:
+    ventureOwn(body,["scope","confirmed"])&&ventureScope(body.scope)&&body.scope.version===1&&body.confirmed===true;
+  if(!valid)throw ventureFailure();
+  const combined=createRequestSignal(signal,10000);
+  try{
+    combined.signal.throwIfAborted();
+    const response=await fetch(API_BASE_URL+path,{
+      method:body===undefined?"GET":"POST",
+      headers:{"Authorization":"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+    });
+    combined.signal.throwIfAborted();
+    if(response.status!==200||!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")??""))throw ventureFailure();
+    const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+    let bytes=0,text="",ended=false;
+    const cancel=()=>{void reader.cancel().catch(()=>{});};
+    combined.signal.addEventListener("abort",cancel,{once:true});
+    try{
+      for(;;){
+        combined.signal.throwIfAborted();
+        const {done,value}=await reader.read();
+        combined.signal.throwIfAborted();
+        if(done){ended=true;text+=decoder.decode();break;}
+        bytes+=value.byteLength;if(bytes>16384)throw ventureFailure();
+        text+=decoder.decode(value,{stream:true});
+      }
+      return parseUniqueOfflineBatchJson(text);
+    }finally{combined.signal.removeEventListener("abort",cancel);if(!ended)cancel();reader.releaseLock();}
+  }catch(error){if(combined.signal.aborted)combined.signal.throwIfAborted();throw ventureFailure();}
+  finally{combined.cleanup();}
+}
+async function getVentureCatalogue(token:string,signal?:AbortSignal):Promise<VentureCatalogueReply>{
+  const v=await requestVentureContext("/v1/ventures/catalogue",undefined,token,signal);
+  if(ventureStatus(v,"held"))return v;
+  if(!ventureOwn(v,["status","venture_ids"])||v.status!=="ready"||!Array.isArray(v.venture_ids)||v.venture_ids.length>100||
+    !v.venture_ids.every(ventureUuid)||!v.venture_ids.every((id,i,a)=>i===0||a[i-1]<id))throw ventureFailure();
+  return {status:"ready",venture_ids:v.venture_ids};
+}
+async function issueVentureSelection(body:VentureIssueInput,token:string,signal?:AbortSignal):Promise<VentureCommandReply>{
+  const v=await requestVentureContext("/v1/ventures/selection",body,token,signal);
+  if(ventureStatus(v,"held")||ventureStatus(v,"unknown_completion"))return v;
+  if(!ventureOwn(v,["status","receipt"])||v.status!=="recorded"||!ventureReceipt(v.receipt)||
+    v.receipt.scope.version!==1||v.receipt.scope.venture_id!==body.venture_id)throw ventureFailure();
+  return {status:"recorded",receipt:v.receipt};
+}
+async function readVentureSelection(body:VentureReadInput,token:string,signal?:AbortSignal):Promise<VentureReadReply>{
+  const v=await requestVentureContext("/v1/ventures/selection/read",body,token,signal);
+  if(ventureStatus(v,"held"))return v;
+  if(!ventureOwn(v,["status","receipt"])||v.status!=="observed"||!ventureReceipt(v.receipt)||
+    v.receipt.scope.version!==1||!ventureSameScope(v.receipt.scope,body.scope))throw ventureFailure();
+  return {status:"observed",receipt:v.receipt};
+}
+async function revokeVentureSelection(body:VentureRevokeInput,token:string,signal?:AbortSignal):Promise<VentureCommandReply>{
+  const v=await requestVentureContext("/v1/ventures/selection/revoke",body,token,signal);
+  if(ventureStatus(v,"held")||ventureStatus(v,"unknown_completion"))return v;
+  if(!ventureOwn(v,["status","receipt"])||v.status!=="recorded"||!ventureReceipt(v.receipt)||
+    v.receipt.scope.version!==2||!ventureSameScope(v.receipt.scope,{...body.scope,version:2}))throw ventureFailure();
+  return {status:"recorded",receipt:v.receipt};
+}
+
+
+// Founder-authored named identity creation, not a selection or finance grant.
+export type VentureCreationPreview=components["schemas"]["VentureCreationPreview"];
+export type VentureCreationReceipt=components["schemas"]["VentureCreationReceipt"];
+export type VentureNamedEntry=components["schemas"]["VentureCatalogueNamedEntry"];
+type VentureNamedReply=components["schemas"]["VentureCatalogueNamedReady"]|VentureHeld;
+type VentureCreationPreviewReply=components["schemas"]["VentureCreationPreviewReady"]|VentureHeld;
+type VentureCreationConfirmReply=components["schemas"]["VentureCreationRecorded"]|components["schemas"]["VentureCreationAlreadyRecorded"]|VentureHeld|VentureUnknown;
+type VentureCreationStatusReply=components["schemas"]["VentureCreationObserved"]|VentureHeld;
+type VentureCreationConfirmInput=components["schemas"]["VentureCreationConfirmRequest"];
+export type VentureCreationProof=components["schemas"]["VentureCreationStatusRequest"]&{labelFingerprint:string};
+type CreationPath="/v1/ventures/catalogue/v2"|"/v1/ventures/creation/preview"|"/v1/ventures/creation/confirm"|"/v1/ventures/creation/status";
+const creationFailure=()=>new ApiError("Business creation could not be verified",502,"VENTURE_CREATION_UNVERIFIED");
+const creationId=(v:unknown):v is string=>ventureUuid(v)&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
+
+// Keep the founder's literal value. Detection-only compatibility folding is
+// never sent in place of the original. This is not a general PII detector.
+export function validVentureCreationLabel(v:unknown):v is string{
+  if(typeof v!=="string"||!v||v.length>80||v.trim()!==v||!/\p{L}/u.test(v))return false;
+  const chars=Array.from(v);
+  for(let i=0;i<chars.length;i++){
+    const c=chars[i];
+    if(c==="\u200c"||c==="\u200d"){
+      if(i===0||i===chars.length-1||!/[\p{L}\p{M}]/u.test(chars[i-1])||!/[\p{L}\p{M}]/u.test(chars[i+1]))return false;
+    }else if(/[\p{C}\p{Zl}\p{Zp}]/u.test(c))return false;
+  }
+  const check=v.normalize("NFKC").replace(/[\u200c\u200d]/gu,"");
+  if(/[@<>]|https?\s*:|www\s*\.|mailto\s*:|tel\s*:/iu.test(check))return false;
+  if((check.match(/\p{Nd}/gu)??[]).length>=6)return false;
+  // Native decimal digits are not a bypass. The IFSC zero slot is held
+  // conservatively for any decimal digit rather than guessed normalization.
+  return !/(?:^|[^A-Za-z0-9])(?:[A-Za-z]{5}\p{Nd}{4}[A-Za-z]|[A-Za-z]{4}\p{Nd}[A-Za-z0-9\p{Nd}]{6})(?![A-Za-z0-9])/u.test(check);
+}
+const creationUtc=(v:unknown):v is string=>typeof v==="string"&&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{6})?Z$/.test(v)&&
+  !v.endsWith(".000000Z")&&ventureUtc(v)!==null;
+function creationEpochMicros(value:string):bigint|null{
+  if(!creationUtc(value))return null;
+  const ms=Date.parse(value.slice(0,19)+"Z");
+  if(!Number.isFinite(ms))return null;
+  return BigInt(ms)*1000n+BigInt(value.includes(".")?value.slice(20,26):"0");
+}
+function creationKey(v:unknown):bigint|null{
+  if(typeof v!=="string")return null;
+  const m=/^venture-create-v1\.([1-9][0-9]{0,17})\.[0-9a-f]{64}$/.exec(v);
+  if(!m)return null;
+  const n=BigInt(m[1]);return n<=253402300799999999n?n:null;
+}
+function creationPreview(v:unknown):v is VentureCreationPreview{
+  if(!ventureOwn(v,["creation_id","venture_id","label","expires_at","review_key"])||
+     !creationId(v.creation_id)||!creationId(v.venture_id)||v.creation_id===v.venture_id||
+     !validVentureCreationLabel(v.label)||!creationUtc(v.expires_at))return false;
+  const expiry=creationEpochMicros(v.expires_at),key=creationKey(v.review_key);
+  return expiry!==null&&key!==null&&expiry===key;
+}
+function creationReceipt(v:unknown,proof:{creation_id:string;venture_id:string;review_key:string}):v is VentureCreationReceipt{
+  if(!ventureOwn(v,["creation_id","venture_id","label","created_at"])||
+    !creationId(v.creation_id)||!creationId(v.venture_id)||v.creation_id===v.venture_id||
+    v.creation_id!==proof.creation_id||v.venture_id!==proof.venture_id||
+    !validVentureCreationLabel(v.label)||!creationUtc(v.created_at))return false;
+  const created=creationEpochMicros(v.created_at),expiry=creationKey(proof.review_key);
+  return created!==null&&expiry!==null&&created>=expiry-300000000n&&created<expiry;
+}
+function creationStatusInput(v:unknown):v is components["schemas"]["VentureCreationStatusRequest"]{
+  return ventureOwn(v,["creation_id","venture_id","review_key"])&&creationId(v.creation_id)&&creationId(v.venture_id)&&
+    v.creation_id!==v.venture_id&&creationKey(v.review_key)!==null;
+}
+async function requestVentureCreation(path:CreationPath,body:unknown,token:string,signal?:AbortSignal):Promise<unknown>{
+  if(!token)throw creationFailure();
+  const valid=path==="/v1/ventures/catalogue/v2"?body===undefined:
+    path==="/v1/ventures/creation/preview"?ventureOwn(body,["label"])&&validVentureCreationLabel(body.label):
+    path==="/v1/ventures/creation/confirm"?ventureOwn(body,["preview","confirmed"])&&creationPreview(body.preview)&&body.confirmed===true:
+    creationStatusInput(body);
+  if(!valid)throw creationFailure();
+  const combined=createRequestSignal(signal,10000);
+  try{
+    combined.signal.throwIfAborted();
+    const response=await fetch(API_BASE_URL+path,{
+      method:body===undefined?"GET":"POST",
+      headers:{"Authorization":"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+    });
+    combined.signal.throwIfAborted();
+    if(response.status!==200||!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")??"")||
+       response.headers.get("cache-control")!=="no-store")throw creationFailure();
+    const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+    let bytes=0,text="",ended=false;
+    const cancel=()=>{void reader.cancel().catch(()=>{});};
+    combined.signal.addEventListener("abort",cancel,{once:true});
+    try{
+      for(;;){
+        combined.signal.throwIfAborted();
+        const {done,value}=await reader.read();
+        combined.signal.throwIfAborted();
+        if(done){ended=true;text+=decoder.decode();break;}
+        bytes+=value.byteLength;if(bytes>65536)throw creationFailure();
+        text+=decoder.decode(value,{stream:true});
+      }
+      return parseUniqueOfflineBatchJson(text);
+    }finally{combined.signal.removeEventListener("abort",cancel);if(!ended)cancel();reader.releaseLock();}
+  }catch(error){if(combined.signal.aborted)combined.signal.throwIfAborted();throw creationFailure();}
+  finally{combined.cleanup();}
+}
+async function getVentureNamedCatalogue(token:string,signal?:AbortSignal):Promise<VentureNamedReply>{
+  const v=await requestVentureCreation("/v1/ventures/catalogue/v2",undefined,token,signal);
+  if(ventureStatus(v,"held"))return v;
+  if(!ventureOwn(v,["status","ventures"])||v.status!=="ready"||!Array.isArray(v.ventures)||v.ventures.length>100)throw creationFailure();
+  const entries:VentureNamedEntry[]=[];
+  for(const entry of v.ventures){
+    if(!ventureOwn(entry,["venture_id","label","created_at"])||!ventureUuid(entry.venture_id)||
+       (entry.label===null?entry.created_at!==null:!(validVentureCreationLabel(entry.label)&&creationUtc(entry.created_at)))||
+       (entries.length>0&&entries[entries.length-1].venture_id>=entry.venture_id))throw creationFailure();
+    entries.push({venture_id:entry.venture_id,label:entry.label as string|null,created_at:entry.created_at as string|null});
+  }
+  return {status:"ready",ventures:entries};
+}
+async function previewVentureCreation(body:components["schemas"]["VentureCreationPreviewRequest"],token:string,signal?:AbortSignal):Promise<VentureCreationPreviewReply>{
+  const v=await requestVentureCreation("/v1/ventures/creation/preview",body,token,signal);
+  if(ventureStatus(v,"held"))return v;
+  if(!ventureOwn(v,["status","preview"])||v.status!=="preview"||!creationPreview(v.preview)||v.preview.label!==body.label)throw creationFailure();
+  return {status:"preview",preview:v.preview};
+}
+async function confirmVentureCreation(body:VentureCreationConfirmInput,token:string,signal?:AbortSignal):Promise<VentureCreationConfirmReply>{
+  const v=await requestVentureCreation("/v1/ventures/creation/confirm",body,token,signal);
+  if(ventureStatus(v,"held")||ventureStatus(v,"unknown_completion"))return v;
+  if(!ventureOwn(v,["status","receipt"])||(v.status!=="recorded"&&v.status!=="already_recorded")||
+     !creationReceipt(v.receipt,body.preview)||v.receipt.label!==body.preview.label)throw creationFailure();
+  return {status:v.status,receipt:v.receipt};
+}
+async function readVentureCreation(body:components["schemas"]["VentureCreationStatusRequest"],token:string,signal?:AbortSignal):Promise<VentureCreationStatusReply>{
+  const v=await requestVentureCreation("/v1/ventures/creation/status",body,token,signal);
+  if(ventureStatus(v,"held"))return v;
+  if(!ventureOwn(v,["status","receipt"])||v.status!=="observed"||!creationReceipt(v.receipt,body))throw creationFailure();
+  return {status:"observed",receipt:v.receipt};
+}
+
+
+// Explicit, selected-visit expense rail. It cannot infer a business from the
+// legacy ledger or Task state. Only these three closed endpoints are accepted.
+export type VentureExpenseScope=components["schemas"]["VentureExpenseScope"];
+export type VentureExpenseDraft=components["schemas"]["VentureExpenseDraft"];
+export type VentureExpensePreview=components["schemas"]["VentureExpensePreview"];
+export type VentureExpenseReceipt=components["schemas"]["VentureExpenseReceipt"];
+export type VentureExpenseOwnerBudget=components["schemas"]["VentureExpenseOwnerBudget"];
+export type VentureExpenseRecoveryProof={
+  scope:VentureExpenseScope;revision:number;operation_id:string;action_id:string;expires_at:string;tag:string;draftFingerprint:string;
+};
+type VentureExpensePreviewReply=components["schemas"]["VentureExpensePreviewReady"]|VentureHeld;
+type VentureExpenseCommitReply=components["schemas"]["VentureExpenseRecorded"]|VentureHeld|VentureUnknown;
+type VentureExpenseStatusReply=components["schemas"]["VentureExpenseObserved"]|VentureHeld;
+type VentureExpenseCommitInput=components["schemas"]["VentureExpenseCommitRequest"];
+type VentureExpenseStatusInput=components["schemas"]["VentureExpenseStatusRequest"];
+type VentureExpensePath="/v1/ventures/expenses/preview"|"/v1/ventures/expenses/commit"|"/v1/ventures/expenses/status";
+const selectedExpenseFailure=()=>new ApiError("Selected expense could not be verified",502,"VENTURE_EXPENSE_UNVERIFIED");
+const expenseScope=(v:unknown):v is VentureExpenseScope=>ventureScope(v)&&v.version===1;
+const fixedPaise=(v:unknown):v is string=>typeof v==="string"&&/^(?:0|[1-9][0-9]{0,9})\.[0-9]{2}$/.test(v)&&v!=="0.00";
+export function canonicalVentureExpenseAmount(v:string):string|null{
+  if(typeof v!=="string"||v.length>13)return null;
+  // Explicit native-decimal input; never a float, rounding, grouping or scale.
+  const ascii=Array.from(v,c=>{
+    const n=c.codePointAt(0)!;
+    return n>=0x966&&n<=0x96f?String(n-0x966):n>=0xc66&&n<=0xc6f?String(n-0xc66):c;
+  }).join("");
+  const m=/^(0|[1-9][0-9]{0,9})(?:\.([0-9]{1,2}))?$/.exec(ascii);
+  if(!m)return null;
+  const exact=m[1]+"."+(m[2]??"").padEnd(2,"0");
+  return fixedPaise(exact)?exact:null;
+}
+export function validVentureExpenseWords(v:unknown,limit:number):v is string{
+  return typeof v==="string"&&v.length>0&&v.trim()===v&&Array.from(v).length<=limit&&
+    !/[\p{C}\p{Zl}\p{Zp}]/u.test(v);
+}
+export function validVentureExpenseDraft(v:unknown):v is VentureExpenseDraft{
+  return ventureOwn(v,["scope","revision","amount","item","note","counterparty"])&&expenseScope(v.scope)&&
+    typeof v.revision==="number"&&Number.isSafeInteger(v.revision)&&v.revision>=1&&fixedPaise(v.amount)&&
+    validVentureExpenseWords(v.item,120)&&(v.note===null||validVentureExpenseWords(v.note,240))&&
+    (v.counterparty===null||validVentureExpenseWords(v.counterparty,120));
+}
+function sameExpenseDraft(a:VentureExpenseDraft,b:VentureExpenseDraft):boolean{
+  return ventureSameScope(a.scope,b.scope)&&a.revision===b.revision&&a.amount===b.amount&&
+     a.item===b.item&&a.note===b.note&&a.counterparty===b.counterparty;
+}
+function expensePreview(v:unknown):v is VentureExpensePreview{
+  return ventureOwn(v,["draft","operation_id","action_id","expires_at","tag"])&&validVentureExpenseDraft(v.draft)&&
+    typeof v.operation_id==="string"&&/^vexp1_[0-9a-f]{32}$/.test(v.operation_id)&&
+    typeof v.action_id==="string"&&/^vexpact1_[0-9a-f]{32}$/.test(v.action_id)&&creationUtc(v.expires_at)&&
+    typeof v.tag==="string"&&/^[0-9a-f]{64}$/.test(v.tag);
+}
+export function ventureExpenseWithinVisit(preview:VentureExpensePreview,receipt:VentureReceipt):boolean{
+  if(!expensePreview(preview)||!ventureReceipt(receipt)||receipt.state!=="active"||receipt.scope.version!==1||
+     !ventureSameScope(preview.draft.scope,receipt.scope))return false;
+  const until=ventureUtc(preview.expires_at),start=ventureUtc(receipt.issued_at),end=ventureUtc(receipt.expires_at);
+  return until!==null&&start!==null&&end!==null&&start<until&&until<=end;
+}
+function expenseBudget(v:unknown):v is VentureExpenseOwnerBudget{
+  if(!ventureOwn(v,["state","over_limit_by"]))return false;
+  if(v.state==="review_needed"||v.state==="not_recomputed")return v.over_limit_by===null;
+  if(v.state==="within_reviewed_cap")return v.over_limit_by==="0.00";
+  return v.state==="over_reviewed_cap"&&typeof v.over_limit_by==="string"&&
+    /^(?:0|[1-9][0-9]{0,17})\.[0-9]{2}$/.test(v.over_limit_by)&&v.over_limit_by!=="0.00";
+}
+function expenseReceipt(v:unknown,p:VentureExpensePreview,observed:boolean):v is VentureExpenseReceipt{
+  return ventureOwn(v,["scope","operation_id","transaction_id","amount","deduplicated","owner_budget"])&&
+    expenseScope(v.scope)&&ventureSameScope(v.scope,p.draft.scope)&&v.operation_id===p.operation_id&&
+    ventureUuid(v.transaction_id)&&fixedPaise(v.amount)&&v.amount===p.draft.amount&&
+    typeof v.deduplicated==="boolean"&&expenseBudget(v.owner_budget)&&
+    ((v.owner_budget.state==="not_recomputed")===v.deduplicated)&&(!observed||v.deduplicated===true);
+}
+async function requestVentureExpense(path:VentureExpensePath,body:unknown,token:string,signal?:AbortSignal):Promise<unknown>{
+  if(!token)throw selectedExpenseFailure();
+  const valid=path==="/v1/ventures/expenses/preview"?validVentureExpenseDraft(body):
+    path==="/v1/ventures/expenses/commit"?ventureOwn(body,["preview","confirmed"])&&expensePreview(body.preview)&&body.confirmed===true:
+    ventureOwn(body,["preview"])&&expensePreview(body.preview);
+  if(!valid)throw selectedExpenseFailure();
+  const combined=createRequestSignal(signal,10000);
+  try{
+    combined.signal.throwIfAborted();
+    const response=await fetch(API_BASE_URL+path,{
+      method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+      body:JSON.stringify(body),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+    });
+    combined.signal.throwIfAborted();
+    if(response.status!==200||!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")??"")||
+       response.headers.get("cache-control")!=="no-store")throw selectedExpenseFailure();
+    const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+    let bytes=0,text="",ended=false;
+    const cancel=()=>{void reader.cancel().catch(()=>{});};
+    combined.signal.addEventListener("abort",cancel,{once:true});
+    try{
+      for(;;){
+        combined.signal.throwIfAborted();
+        const {done,value}=await reader.read();
+        combined.signal.throwIfAborted();
+        if(done){ended=true;text+=decoder.decode();break;}
+        bytes+=value.byteLength;if(bytes>16384)throw selectedExpenseFailure();
+        text+=decoder.decode(value,{stream:true});
+      }
+      return parseUniqueOfflineBatchJson(text);
+    }finally{combined.signal.removeEventListener("abort",cancel);if(!ended)cancel();reader.releaseLock();}
+  }catch(error){if(combined.signal.aborted)combined.signal.throwIfAborted();throw selectedExpenseFailure();}
+  finally{combined.cleanup();}
+}
+async function previewVentureExpense(body:VentureExpenseDraft,token:string,signal?:AbortSignal):Promise<VentureExpensePreviewReply>{
+  const v=await requestVentureExpense("/v1/ventures/expenses/preview",body,token,signal);
+  if(ventureStatus(v,"held"))return v;
+  if(!ventureOwn(v,["status","preview","owner_budget"])||v.status!=="ready"||!expensePreview(v.preview)||
+    !sameExpenseDraft(v.preview.draft,body)||!expenseBudget(v.owner_budget)||v.owner_budget.state==="not_recomputed")throw selectedExpenseFailure();
+  return {status:"ready",preview:v.preview,owner_budget:v.owner_budget};
+}
+async function commitVentureExpense(body:VentureExpenseCommitInput,token:string,signal?:AbortSignal):Promise<VentureExpenseCommitReply>{
+  const v=await requestVentureExpense("/v1/ventures/expenses/commit",body,token,signal);
+  if(ventureStatus(v,"held")||ventureStatus(v,"unknown_completion"))return v;
+  if(!ventureOwn(v,["status","receipt"])||v.status!=="recorded"||!expenseReceipt(v.receipt,body.preview,false))throw selectedExpenseFailure();
+  return {status:"recorded",receipt:v.receipt};
+}
+async function readVentureExpense(body:VentureExpenseStatusInput,token:string,signal?:AbortSignal):Promise<VentureExpenseStatusReply>{
+  const v=await requestVentureExpense("/v1/ventures/expenses/status",body,token,signal);
+  if(ventureStatus(v,"held"))return v;
+  if(!ventureOwn(v,["status","receipt"])||v.status!=="observed"||!expenseReceipt(v.receipt,body.preview,true))throw selectedExpenseFailure();
+  return {status:"observed",receipt:v.receipt};
+}
+
+async function requestOfflineExpenseStatus(body:OfflineExpenseRecoveryStatusRequest,token:string,signal?:AbortSignal):Promise<OfflineExpenseRecoveryStatusResponse>{
+  if(!token||!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==3||
+     !["operation_id","scheme","expected_proof"].every(k=>Object.hasOwn(body,k))||
+     typeof body.operation_id!=="string"||!/^ose1_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.operation_id)||
+     body.scheme!=="offline-expense-v1"||typeof body.expected_proof!=="string"||!(/^[0-9a-f]{64}$/).test(body.expected_proof))
+    throw new ApiError("Expense status is not verified",422,"OFFLINE_EXPENSE_STATUS_UNVERIFIED");
+  const request={operation_id:body.operation_id,scheme:body.scheme,expected_proof:body.expected_proof};
+  const combined=createRequestSignal(signal,15_000);
+  try{
+    combined.signal.throwIfAborted();
+    const response=await fetch(API_BASE_URL+"/v1/sync/operations/status-proof",{
+      method:"POST",body:JSON.stringify(request),
+      headers:{"Accept-Language":getActiveAcceptLanguage(),"Content-Type":"application/json",Authorization:"Bearer "+token},
+      signal:combined.signal,
+    });
+    combined.signal.throwIfAborted();
+    if(!response.ok)throw new ApiError("Expense status is not verified",response.status,"OFFLINE_EXPENSE_STATUS_UNVERIFIED");
+    const value=await readOfflineBatchJson(response,combined.signal);
+    const v=value as OfflineExpenseRecoveryStatusResponse|null;
+    const uuid=(x:unknown)=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
+    if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==4||
+       !["operation_id","transaction_id","status","reversal_txn_id"].every(k=>Object.hasOwn(v,k))||
+       v.operation_id!==request.operation_id||!uuid(v.transaction_id)||
+       !(v.status==="committed"&&v.reversal_txn_id===null||
+         v.status==="reversed"&&uuid(v.reversal_txn_id)&&v.reversal_txn_id!==v.transaction_id))
+      throw new ApiError("Expense status is not verified",502,"OFFLINE_EXPENSE_STATUS_UNVERIFIED");
+    return v;
+  }finally{combined.cleanup();}
 }
 
 // Incremental POST-SSE reader: native EventSource cannot send our body or headers.
@@ -478,6 +1111,181 @@ function parseCoFounderFrame(json: string, event: string, id: string, seq: numbe
     default: return badFrame();
   }
   return raw as unknown as CoFounderStreamEvent;
+}
+
+export type ReviewedIntentRequest = components["schemas"]["CoFounderReviewedIntentRequest"];
+type ReviewedIntentFinalEvent = components["schemas"]["CoFounderReviewedFinalEvent"];
+export type ReviewedIntentResult = components["schemas"]["CoFounderReviewedFinalPayload"]["reviewed_intent_result"];
+type ReviewedIntentChoice = ReviewedIntentRequest["reviewed_intent"];
+
+function closedReviewedRecord(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) &&
+    Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+}
+
+function expectedReviewedCheck(choice: ReviewedIntentChoice): ReviewedIntentResult["next_check"] | null {
+  switch (choice.intent) {
+    case "critique": return choice.basis === "unknown" ? "clarify_buyer_signal" :
+      choice.basis === "buyer_signal_reported" ? "ask_buyer_alternative" : null;
+    case "discover": return choice.basis === "unknown" ? "clarify_available_tools_time" :
+      choice.basis === "available_tools_time_reported" ? "compare_no_spend_tasks" : null;
+    case "operate": return choice.basis === "unknown" ? "clarify_operating_question" :
+      choice.basis === "handover_question" ? "rehearse_handover" :
+      choice.basis === "payment_status_question" ? "check_payment_record" : null;
+    default: return null;
+  }
+}
+
+function closedReviewedFrame(sse: string): {value: Record<string, unknown>; keyCount: number} {
+  const frame = /^id: (turn_[0-9a-f]{32}):1\r?\nevent: final_turn\r?\ndata: ([^\r\n]+)\r?\n\r?\n(?![\s\S])/u.exec(sse);
+  if (!frame) return badFrame();
+  let raw: unknown;
+  try { raw = JSON.parse(frame[2]); } catch { return badFrame(); }
+  if (!closedReviewedRecord(raw, ["version", "turn_id", "seq", "type", "payload"]) ||
+      raw.version !== 1 || raw.turn_id !== frame[1] || raw.seq !== 1 || raw.type !== "final_turn") return badFrame();
+  const serializedKeys = [...frame[2].matchAll(/"(?:[^"\\]|\\.)*"/gu)]
+    .filter(token => /^\s*:/u.test(frame[2].slice(token.index! + token[0].length)));
+  return {value: raw, keyCount: serializedKeys.length};
+}
+
+function reviewedIntentFrame(sse: string, choice: ReviewedIntentChoice): ReviewedIntentFinalEvent {
+  const {value: raw, keyCount} = closedReviewedFrame(sse);
+  if (keyCount !== 12 || !closedReviewedRecord(raw.payload, ["reviewed_intent_result"])) return badFrame();
+  const result = raw.payload.reviewed_intent_result;
+  if (!closedReviewedRecord(result, ["version", "intent", "status", "next_check", "evidence", "action_authorized"]) ||
+      result.version !== 1 || result.intent !== choice.intent || result.evidence !== "noneAdmitted" ||
+      result.action_authorized !== false || result.next_check !== expectedReviewedCheck(choice) ||
+      result.status !== (choice.basis === "unknown" ? "needs_clarification" : "one_check")) return badFrame();
+  return raw as unknown as ReviewedIntentFinalEvent;
+}
+
+async function streamReviewedIntent(body: ReviewedIntentRequest, token: string, signal: AbortSignal):
+  Promise<ReviewedIntentFinalEvent> {
+  const invalidChoice = (): never => {
+    throw new ApiError("A reviewed choice is required.", 422, "REVIEWED_INTENT_INVALID");
+  };
+  if (!token || !closedReviewedRecord(body, ["reviewed_intent", "language_code", "hide_amounts"])) return invalidChoice();
+  const {reviewed_intent: selected, language_code: language, hide_amounts: hidden} = body;
+  if (hidden !== false || (language !== "en" && language !== "te" && language !== "hi") ||
+      !closedReviewedRecord(selected, ["version", "intent", "basis"])) return invalidChoice();
+  const {version, intent, basis} = selected;
+  const choice = {version, intent, basis} as ReviewedIntentChoice;
+  if (version !== 1 || !expectedReviewedCheck(choice)) return invalidChoice();
+  const payload: ReviewedIntentRequest = {reviewed_intent: choice, language_code: language, hide_amounts: false};
+  return reviewedIntentFrame(await requestReviewedOnlyFrame(payload, language, token, signal), choice);
+}
+
+async function requestReviewedOnlyFrame(payload: ReviewedIntentRequest | ReviewedCritiqueRequest,
+  language: ReviewedIntentRequest["language_code"], token: string, signal: AbortSignal): Promise<string> {
+  const request = createRequestSignal(signal, 10_000);
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let ended = false;
+  const cancel = () => { void reader?.cancel().catch(() => {}); };
+  try {
+    request.signal.throwIfAborted();
+    const response = await fetch(API_BASE_URL + "/v1/cofounder/stream", {
+      method: "POST", signal: request.signal, cache: "no-store", credentials: "omit",
+      redirect: "error", referrerPolicy: "no-referrer",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream",
+        Authorization: "Bearer " + token, "Accept-Language": language },
+      body: JSON.stringify(payload),
+    });
+    request.signal.throwIfAborted();
+    if (response.status !== 200) throw new ApiError("This check is unavailable.", response.status, "REVIEWED_INTENT_UNAVAILABLE");
+    if (!response.body || response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/event-stream") {
+      return badFrame();
+    }
+    reader = response.body.getReader();
+    request.signal.addEventListener("abort", cancel, {once: true});
+    const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true});
+    let total = 0, sse = "";
+    for (;;) {
+      const {value, done} = await reader.read();
+      request.signal.throwIfAborted();
+      if (done) { ended = true; sse += decoder.decode(); break; }
+      total += value.byteLength;
+      if (total > 2048) return badFrame();
+      sse += decoder.decode(value, {stream: true});
+    }
+    return sse;
+  } finally {
+    request.signal.removeEventListener("abort", cancel);
+    if (!ended) cancel();
+    reader?.releaseLock();
+    request.cleanup();
+  }
+}
+
+export type ReviewedCritiqueRequest = components["schemas"]["ReviewedCritiqueRequestV2"];
+type ReviewedCritiqueFrame = components["schemas"]["ReviewedCritiqueFinalEventV2"];
+export type ReviewedCritiqueResult = components["schemas"]["ReviewedCritiquePayloadV2"]["reviewed_intent_result"];
+type CritiqueBasis = ReviewedCritiqueRequest["reviewed_intent"];
+
+const critiqueBuyer = {
+  route:"ask_buyer_current_alternative", support:"conversation_reported_feasible",
+  learns:"what_buyer_says_they_do_now", limitation:"answer_is_not_observed_behavior",
+} as const;
+const critiqueObservation = {
+  route:"observe_current_process_without_contact", support:"observation_reported_feasible",
+  learns:"where_the_current_process_has_friction", limitation:"observation_does_not_explain_buyer_preference",
+} as const;
+function isCritiqueOption(value: unknown, expected: typeof critiqueBuyer | typeof critiqueObservation): boolean {
+  return closedReviewedRecord(value, Object.keys(expected)) && Object.entries(expected).every(([key, item]) => value[key] === item);
+}
+function critiqueClarifier(basis: CritiqueBasis): string | null {
+  if (basis.friction === "unknown") return "is_friction_reported_or_assumed";
+  if (basis.friction === "hypothesis") return "has_friction_been_observed";
+  if (basis.buyer_conversation === "yes" || basis.observe_current_process === "yes") return null;
+  if (basis.buyer_conversation === "unknown") return "is_buyer_conversation_feasible";
+  if (basis.observe_current_process === "unknown") return "is_process_observation_feasible";
+  return "is_either_no_spend_check_possible_later";
+}
+function parseReviewedCritique(sse: string, basis: CritiqueBasis): ReviewedCritiqueFrame {
+  const {value, keyCount} = closedReviewedFrame(sse);
+  if (!closedReviewedRecord(value.payload, ["reviewed_intent_result"])) return badFrame();
+  const r = value.payload.reviewed_intent_result;
+  if (!objectValue(r) || r.version !== 2 || r.intent !== "critique" ||
+      r.evidence !== "noneAdmitted" || r.action_authorized !== false) return badFrame();
+  const keys = ["version", "intent", "evidence", "action_authorized", "status", "question"];
+  const clarify = critiqueClarifier(basis);
+  const talk = basis.buyer_conversation === "yes", watch = basis.observe_current_process === "yes";
+  if (r.status === "needs_clarification") {
+    if (keyCount !== 12 || !closedReviewedRecord(r, keys) ||
+        r.question !== (clarify ?? "recheck_reviewed_basis")) return badFrame();
+  } else if (clarify !== null) return badFrame();
+  else if (r.status === "compare_two" && talk && watch) {
+    if (keyCount !== 21 || !closedReviewedRecord(r, [...keys, "options"]) ||
+        r.question !== "which_uncertainty_matters_alternative_or_process" ||
+        !Array.isArray(r.options) || r.options.length !== 2 ||
+        !((isCritiqueOption(r.options[0], critiqueBuyer) && isCritiqueOption(r.options[1], critiqueObservation)) ||
+          (isCritiqueOption(r.options[1], critiqueBuyer) && isCritiqueOption(r.options[0], critiqueObservation)))) return badFrame();
+  } else if (r.status === "conversation_only" && talk && !watch) {
+    if (keyCount !== 18 || !closedReviewedRecord(r, [...keys, "option", "held_prerequisite"]) ||
+        r.question !== "what_does_buyer_do_instead" || !isCritiqueOption(r.option, critiqueBuyer) ||
+        r.held_prerequisite !== (basis.observe_current_process === "no"
+          ? "observation_reported_unavailable" : "observation_feasibility_unknown")) return badFrame();
+  } else if (r.status === "observation_only" && watch && !talk) {
+    if (keyCount !== 18 || !closedReviewedRecord(r, [...keys, "option", "held_prerequisite"]) ||
+        r.question !== "where_does_current_process_become_difficult" || !isCritiqueOption(r.option, critiqueObservation) ||
+        r.held_prerequisite !== (basis.buyer_conversation === "no"
+          ? "conversation_reported_unavailable" : "conversation_feasibility_unknown")) return badFrame();
+  } else return badFrame();
+  return value as unknown as ReviewedCritiqueFrame;
+}
+async function streamReviewedCritique(body: ReviewedCritiqueRequest, token: string, signal: AbortSignal): Promise<ReviewedCritiqueFrame> {
+  const invalid = (): never => { throw new ApiError("A reviewed critique is required.", 422, "REVIEWED_CRITIQUE_INVALID"); };
+  if (!token || !closedReviewedRecord(body, ["reviewed_intent", "language_code", "hide_amounts"])) return invalid();
+  const {reviewed_intent: selected, language_code: lang, hide_amounts: hidden} = body;
+  if (hidden !== false || (lang !== "en" && lang !== "te" && lang !== "hi") ||
+      !closedReviewedRecord(selected, ["version", "intent", "mode", "friction", "buyer_conversation", "observe_current_process"])) return invalid();
+  const {version, intent, mode, friction, buyer_conversation, observe_current_process} = selected;
+  const possible = (v: unknown) => v === "yes" || v === "no" || v === "unknown";
+  if (version !== 2 || intent !== "critique" || mode !== "no_spend_only" ||
+      (friction !== "founder_reported_current" && friction !== "hypothesis" && friction !== "unknown") ||
+      !possible(buyer_conversation) || !possible(observe_current_process)) return invalid();
+  const basis = {version, intent, mode, friction, buyer_conversation, observe_current_process};
+  const payload: ReviewedCritiqueRequest = {reviewed_intent: basis, language_code: lang, hide_amounts: false};
+  return parseReviewedCritique(await requestReviewedOnlyFrame(payload, lang, token, signal), basis);
 }
 
 async function streamCoFounder(body: CoFounderStreamRequest | FormData, onEvent: (frame: CoFounderStreamEvent) => void,
@@ -565,6 +1373,13 @@ async function streamCoFounder(body: CoFounderStreamRequest | FormData, onEvent:
 }
 
 export const apiClient = {
+  getVentureCatalogue, issueVentureSelection, readVentureSelection, revokeVentureSelection,
+  getVentureNamedCatalogue, previewVentureCreation, confirmVentureCreation, readVentureCreation,
+  previewVentureExpense, commitVentureExpense, readVentureExpense,
+  streamReviewedIntent,
+  streamReviewedCritique,
+  getFounderTurnInterpretation: (token:string,signal?:AbortSignal) => requestFounderTurnInterpretation(token,undefined,signal),
+  interpretFounderTurn: (body:FounderTurnInterpretationInput,token:string,signal?:AbortSignal) => requestFounderTurnInterpretation(token,body,signal),
   getHealth: () => requestJson<HealthResponse>("/health"),
   getBootstrap: () => requestJson<BootstrapConfigResponse>("/v1/config/bootstrap"),
 
@@ -619,6 +1434,18 @@ export const apiClient = {
     requestJson<BusinessProfileResponse>(
       "/v1/context/business-profile",
       { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  getReviewedProfileBasis: (token: string) =>
+    requestJson<ReviewedBusinessProfileBasis>("/v1/context/business-profile/reviewed-basis", undefined, token),
+  previewBusinessProfile: (body: BusinessProfileReviewRequest, token: string) =>
+    requestJson<BusinessProfileReviewPreview>(
+      "/v1/context/business-profile/preview", { method: "POST", body: JSON.stringify(body) }, token,
+    ),
+  saveReviewedBusinessProfile: (body: BusinessProfileReviewRequest, token: string, reviewKey: string) =>
+    requestJson<BusinessProfileResponse>(
+      "/v1/context/business-profile/checked-save",
+      { method: "POST", headers: { "If-Match": '"' + reviewKey + '"' }, body: JSON.stringify(body) },
       token,
     ),
   previewCapitalFirewall: (body: CapitalFirewallRequest) =>
@@ -688,10 +1515,25 @@ export const apiClient = {
     ),
 
   // F03 Finance & Teach-Back
-  runWhatIf: (body: WhatIfRequest, token: string, signal?: AbortSignal) =>
+  previewDecisionContext: (body: DecisionContextRequest, token: string, signal?: AbortSignal) =>
+    requestJson<DecisionContextPreview>("/v1/finance/decision-context/preview",
+      { method: "POST", body: JSON.stringify(body) }, token, signal),
+  compareWhatIfQuantities: (body: WhatIfQuantityPairRequest, token: string, signal?: AbortSignal) =>
+    requestJson<WhatIfQuantityPairResponse>(
+      "/v1/finance/what-if/compare-quantities",
+      { method: "POST", body: JSON.stringify(body) }, token, signal,
+    ),
+  previewWhatIf: (body: WhatIfRequest, token: string, signal?: AbortSignal) =>
+    requestJson<WhatIfPreviewResponse>(
+      "/v1/finance/what-if/preview",
+      { method: "POST", body: JSON.stringify(body) }, token, signal,
+    ),
+  runWhatIf: (body: WhatIfRequest, token: string, signal?: AbortSignal, reviewKey?: string) =>
     requestJson<WhatIfResponse>(
       "/v1/finance/what-if",
-      { method: "POST", body: JSON.stringify(body) },
+      { method: "POST", body: JSON.stringify(body),
+        ...(reviewKey ? { headers: { "If-Match": `"${reviewKey}"` } } : {}),
+      },
       token,
       signal,
     ),
@@ -776,6 +1618,10 @@ export const apiClient = {
       token,
       signal,
     ),
+  checkExpenseRecovery: (body: components["schemas"]["ExpenseRecoveryStatusRequest"], token: string, signal?: AbortSignal) =>
+    requestJson<components["schemas"]["ExpenseRecoveryStatusResponse"]>(
+      "/v1/compiler/operations/status-proof", { method: "POST", body: JSON.stringify(body) }, token, signal,
+    ),
   getOperationStatus: (operationId: string, token: string, signal?: AbortSignal) =>
     requestJson<OperationStatusResponse>(
       `/v1/compiler/operations/${encodeURIComponent(operationId)}`,
@@ -812,12 +1658,26 @@ export const apiClient = {
       { method: "POST", body: JSON.stringify(body) },
       token,
     ),
-  cancelOrder: (orderId: string, body: OrderCancelRequest, token: string) =>
-    requestJson<OrderCancelResponse>(
-      `/v1/ops/orders/${orderId}/cancel`,
-      { method: "POST", body: JSON.stringify(body) },
-      token,
-    ),
+  /** @deprecated Cancellation is not available. This method never sends a request. */
+  cancelOrder: async (_orderId: string, _body: OrderCancelRequest, _token: string): Promise<never> => {
+    throw new ApiError(
+      "Cancellation is unavailable. Review the order; nothing was changed.",
+      409,
+      "ORDER_CANCEL_REVIEW_REQUIRED",
+      "ఇక్కడ ఆర్డర్ రద్దు చేయలేరు. వివరాలు చూసుకోండి. ఏమీ మారలేదు.",
+      "यहाँ ऑर्डर रद्द नहीं किया जा सकता। ऑर्डर की जानकारी देखें। कुछ भी नहीं बदला।",
+    );
+  },
+  reviewOrderMaterial: async (token:string,body:import("../features/f04_operate/material-line-review").MaterialRequest,signal:AbortSignal):Promise<unknown>=>{
+    if(!token || !body || body.basis!=="reviewed_material_v1" || body.recipe?.confirmed_same_output_material_and_site!==true)throw Error("Material check unavailable");
+    // Send the closed reviewed fields only (never a larger spread from the local view).
+    const q={basis:body.basis,order_id:body.order_id,order_version:body.order_version,line_index:body.line_index,stock_id:body.stock_id,stock_version:body.stock_version,work_day:body.work_day,
+      recipe:{output_quantity:body.recipe.output_quantity,output_unit:body.recipe.output_unit,material_quantity:body.recipe.material_quantity,material_unit:body.recipe.material_unit,confirmed_same_output_material_and_site:true}};
+    const a=createRequestSignal(signal,15000);try{const r=await fetch(API_BASE_URL+"/v1/ops/shopping-list",{method:"POST",body:JSON.stringify(q),cache:"no-store",redirect:"error",credentials:"omit",referrerPolicy:"no-referrer",
+      headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},signal:a.signal});
+    const cache=(r.headers.get("Cache-Control")??"").toLowerCase().split(",").map(x=>x.trim());if(!r.ok||!/^application\/json(?:\s*;|$)/i.test(r.headers.get("Content-Type")??"")||!cache.includes("private")||!cache.includes("no-store")||cache.includes("public"))throw Error("Material check unavailable");
+    return await r.json() as unknown;}finally{a.cleanup()}
+  },
   getShoppingList: (token: string, overrideMeals?: number) =>
     requestJson<ShoppingListResponse>(
       `/v1/ops/shopping-list${overrideMeals !== undefined ? `?override_meals=${overrideMeals}` : ""}`,
@@ -838,8 +1698,8 @@ export const apiClient = {
       { method: "POST", body: JSON.stringify(body) },
       token,
     ),
-  getDailyActions: (token: string) =>
-    requestJson<DailyActionItem[]>("/v1/ops/daily-actions", undefined, token),
+  getDailyActions: (token: string,day=nextFounderActionDay()) =>
+    readRecordedDailyActions(token,day),
   triggerPlanRepair: (body: PlanRepairRequest, token: string) =>
     requestJson<DailyActionItem[]>(
       "/v1/ops/plan-repair",
@@ -855,14 +1715,18 @@ export const apiClient = {
   getPublicStorefront: (slug: string) =>
     requestJson<StorefrontPublicResponse>(`/v1/ops/storefront/${slug}`),
   syncOfflineBatch: (body: OfflineSyncBatchRequest, token: string, signal?: AbortSignal) =>
-    requestJson<OfflineSyncBatchResponse>(
-      "/v1/sync/batch",
-      { method: "POST", body: JSON.stringify(body) },
-      token,
-      signal,
-    ),
+    requestOfflineSyncBatch(body,token,signal),
+  checkOfflineExpenseRecovery: (body:OfflineExpenseRecoveryStatusRequest,token:string,signal?:AbortSignal) =>
+    requestOfflineExpenseStatus(body,token,signal),
 
   // F05 Documents, Policy, Business Pack & Connect
+  getWorkCatalogue: (asOf: string, language: "en" | "te" | "hi", token: string, signal?: AbortSignal) =>
+    requestDeskReceipt<DeskCatalogueOptions>("/v1/policy/work-area/catalogue?" + new URLSearchParams({ as_of: asOf, language }), {}, token, signal),
+  previewCatalogueWorkDesk: (body: CatalogueDeskRequest, token: string, signal?: AbortSignal) =>
+    requestDeskReceipt<CatalogueDeskResponse>("/v1/policy/work-area/catalogue/desk-preview", {method:"POST",body:JSON.stringify(body)}, token, signal),
+  previewWorkAreaDesk: (body: ReviewedDeskRequest, token: string, signal?: AbortSignal) =>
+    requestJson<ReviewedDeskResponse>("/v1/policy/work-area/desk-preview",
+      { method: "POST", body: JSON.stringify(body) }, token, signal),
   listPolicyRules: (businessCategory?: string) =>
     requestJson<PolicyRuleSummary[]>(
       `/v1/policy/rules${businessCategory ? `?business_category=${encodeURIComponent(businessCategory)}` : ""}`,
@@ -908,6 +1772,8 @@ export const apiClient = {
       30_000,
     );
   },
+  listDocumentStatuses: (token: string) =>
+    requestJson<DocumentStatusEntry[]>("/v1/documents/status-history", undefined, token),
   listDocuments: (token: string) =>
     requestJson<DocumentRecordResponse[]>("/v1/documents", undefined, token),
   confirmDocument: (
@@ -916,7 +1782,7 @@ export const apiClient = {
     token: string,
     signal?: AbortSignal,
   ) =>
-    requestJson<DocumentRecordResponse>(
+    requestJson<DocumentReviewResponse>(
       `/v1/documents/${encodeURIComponent(docId)}/confirm`,
       { method: "POST", body: JSON.stringify({ confirmation_status: confirmationStatus }) },
       token,

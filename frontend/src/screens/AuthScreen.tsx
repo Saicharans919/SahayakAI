@@ -16,13 +16,14 @@ interface AuthScreenProps {
   onBack: () => void;
 }
 
-const DEMO_ACCOUNTS = [
+const devDemoBuildEnabled = import.meta.env.VITE_ENABLE_QA_INSPECTOR === "true";
+const DEMO_ACCOUNTS = devDemoBuildEnabled ? [
   { key: "lakshmi", phone: "9000000001", labelKey: "demoLakshmi" as const },
   { key: "ramesh", phone: "9000000003", labelKey: "demoRamesh" as const },
   { key: "anitha", phone: "9000000002", labelKey: "demoAnitha" as const },
-] as const;
+] as const : [] as const;
 
-const DEMO_PASSWORD = "DemoPass123!";
+const DEMO_PASSWORD = devDemoBuildEnabled ? "DemoPass123!" : "";
 
 export function AuthScreen({
   t,
@@ -63,6 +64,7 @@ export function AuthScreen({
   }
 
   async function handleDemoSignIn(demoPhone: string) {
+    if (!devDemoBuildEnabled || !showDemoBar) return;
     setErrorMsg(null);
     setBusy(true);
     try {
@@ -212,7 +214,7 @@ export function AuthScreen({
       </form>
 
       {/* Non-production 1-Tap Demo Sign-In Bar */}
-      {showDemoBar && (
+      {devDemoBuildEnabled && showDemoBar && (
         <section
           data-testid="demo-signin-bar"
           className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"

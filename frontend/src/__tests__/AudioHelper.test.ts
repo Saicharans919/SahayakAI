@@ -81,7 +81,7 @@ describe("AudioHelper, TTS Blob URL revocation, Indic voice guard & privacy mask
       mime_type: "audio/wav",
       language_code: "en-IN",
       char_count: 5,
-      provider: "gemini_tts:gemini-3.8-flash-lite-tts",
+      provider: "gemini_tts:gemini-2.5-flash-preview-tts",
       slow_mode: true,
       fallback_to_browser: false,
     });

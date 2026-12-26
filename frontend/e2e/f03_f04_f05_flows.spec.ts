@@ -26,39 +26,38 @@ for (const width of [320, 375] as const) {
     // --- F04 Operate & Repair (unified EntryEditor path) ---
     await page.getByTestId("biz-tab-ledger").click();
     await expect(page.getByTestId("f04-flow")).toBeVisible();
-    await page.getByTestId("f04-voice-input").fill("10 ₹100 tiffins, ₹600 vegetables");
-    await page.getByTestId("compiler-parse-voice").click();
-    await expect(page.getByTestId("compiler-ambiguity-box")).toBeVisible();
-    await page.getByTestId("compiler-clarify-confirm").click();
+    await page.getByTestId("open-money-safety").click();
     await expect(page.getByTestId("entry-editor")).toBeVisible();
+    await page.getByTestId("entry-item-input").fill("Vegetables");
+    await page.getByTestId("entry-amount-input").fill("600");
     await page.getByTestId("entry-save-offline-btn").click();
     await expect(page.getByTestId("entry-status-notice")).toBeVisible();
     await page.getByTestId("entry-cancel-btn").click();
     await page.getByTestId("toggle-storefront-preview").click();
     await expect(page.getByTestId("public-storefront-card")).toBeVisible();
-    await expect(page.getByTestId("storefront-owner-confirm")).toBeVisible();
+    await expect(page.getByTestId("storefront-draft-review")).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(1);
 
-    // --- Read a Bill (3-step progressive view) ---
+    // --- Read a Bill (3-step progressive view, guest practice flow) ---
     await page.getByTestId("nav-bill").click();
     await expect(page.getByTestId("read-bill-view")).toBeVisible();
-    await page.getByTestId("scan-bill-btn").click();
-    await expect(page.getByTestId("doc-sandbox-result")).toBeVisible();
+    await page.getByTestId("bill-practice-open").click();
+    await expect(page.getByTestId("bill-practice-card")).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(1);
 
     // --- F05 Schemes & Local Help ---
     await page.getByTestId("nav-business").click();
     await page.getByTestId("biz-tab-schemes").click();
     await expect(page.getByTestId("f05-flow")).toBeVisible();
     await expect(page.getByTestId("scan-injection-test-btn")).not.toBeVisible();
-    await expect(page.getByTestId("scheme-PMEGP_KVIC_STATUS")).toContainText("నిలిపివేయబడింది");
+    await expect(page.getByTestId("f05-scheme-not-checked")).toBeVisible();
     await page.getByTestId("f05-tab-connect").click();
-    await page.getByTestId("connect-consent-switch").click();
-    await page.getByTestId("advance-referral-btn").click();
-    await expect(page.getByTestId("a11-consent-blocked-banner")).toBeVisible();
-    await page.getByTestId("mark-referral-unresolved-btn").click();
-    await expect(page.getByTestId("a12-fallback-contact-card")).toBeVisible();
+    await expect(page.getByTestId("connect-referral-card")).toBeVisible();
+    await expect(page.getByTestId("f05-connect-pause")).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(1);

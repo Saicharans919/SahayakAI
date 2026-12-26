@@ -122,3 +122,50 @@ export function reviewWeeklySales(input: WeeklySalesDraft): WeeklySalesReview {
     delta,
   };
 }
+
+export const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type Weekday = (typeof weekdays)[number];
+export type ReviewedWeeks = Extract<WeeklySalesReview, { status: "reviewed" }>;
+export type WeekdayDraft = Readonly<{
+  weekday: Weekday | "";
+  earlierDayCount: string;
+  laterDayCount: string;
+  sameCompletedDay: boolean;
+}>;
+export type WeekdayField = keyof WeekdayDraft;
+type WeekdayPair = Readonly<{ earlier: string; later: string }>;
+type WeekdayIssue = Readonly<{
+  status: "missing" | "invalid" | "unconfirmed" | "overWeek";
+  field: WeekdayField;
+}>;
+export type WeekdayReview = WeekdayIssue | Readonly<{
+  status: "reviewed"; dates: WeekdayPair; earlierCount: number; laterCount: number; delta: number;
+}>;
+
+// Ordinal 1 (0001-01-01) was a Monday. Compute on the same date-only calendar as
+// the reviewed periods; unequal weekday endpoints need not have equal offsets.
+export function reviewedWeekdayPair(weeks: ReviewedWeeks, weekday: Weekday | ""): WeekdayPair | undefined {
+  const chosen = weekdays.findIndex(value => value === weekday);
+  if (chosen < 0) return undefined;
+  const earlier = ordinal(weeks.earlier.end);
+  const later = ordinal(weeks.later.end);
+  if (earlier == null || later == null || later - earlier < 7 ||
+      weeks.earlier.start !== isoDate(earlier - 6) || weeks.later.start !== isoDate(later - 6)) return undefined;
+  const dateInWeek = (end: number) => isoDate(end - ((end - 1 - chosen + 7) % 7));
+  return { earlier: dateInWeek(earlier), later: dateInWeek(later) };
+}
+
+export function reviewWeekdaySales(weeks: ReviewedWeeks, draft: WeekdayDraft, locale: WeeklyLocale): WeekdayReview {
+  const dates = reviewedWeekdayPair(weeks, draft.weekday);
+  if (!dates) return { status: draft.weekday === "" ? "missing" : "invalid", field: "weekday" };
+  const earlierCount = countValue(draft.earlierDayCount, locale);
+  if (earlierCount === undefined) return { status: "missing", field: "earlierDayCount" };
+  if (earlierCount === null) return { status: "invalid", field: "earlierDayCount" };
+  if (earlierCount > weeks.earlier.count) return { status: "overWeek", field: "earlierDayCount" };
+  const laterCount = countValue(draft.laterDayCount, locale);
+  if (laterCount === undefined) return { status: "missing", field: "laterDayCount" };
+  if (laterCount === null) return { status: "invalid", field: "laterDayCount" };
+  if (laterCount > weeks.later.count) return { status: "overWeek", field: "laterDayCount" };
+  if (draft.sameCompletedDay !== true) return { status: "unconfirmed", field: "sameCompletedDay" };
+  return { status: "reviewed", dates, earlierCount, laterCount, delta: laterCount - earlierCount };
+}

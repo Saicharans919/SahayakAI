@@ -8,20 +8,43 @@ import {
   Upload,
   VolumeX,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
+  ApiError,
   apiClient,
   type DocumentRecordResponse,
-  type DocumentScanResponse,
+  type DocumentStatusEntry,
   type DomainPackConfig,
 } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
-import { ListenPill } from "../../components/ListenPill";
-import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
+import type { Language, TranslationBundle } from "../../i18n";
 import { humanizeDocStatus, humanizeDocType } from "../../i18n/humanize";
 import { interpolate, pickLocalized } from "../../i18n/localize";
 import { audioController, useAudioState } from "../../voice/audioController";
+import { BillManualCheck, billManualOpen } from "./bill-manual-check";
+import { BillPracticeExample, billPracticeIntro } from "./bill-practice-example";
+
+
+type ReviewStatus = "unconfirmed" | "confirmed" | "rejected";
+type BillMode = "file" | "practice" | "manual";
+const withheldCopy = {
+  en: { title: "Document details hidden", note: "Only the review status is shown here. Rejection does not mean the file was deleted.", reject: "Reject without opening the document" },
+  te: { title: "పత్రం వివరాలు దాచాం", note: "ఇక్కడ పరిశీలన స్థితి మాత్రమే కనిపిస్తుంది. తిరస్కరించడం అంటే ఫైల్ తొలగించినట్టు కాదు.", reject: "పత్రం తెరవకుండా తిరస్కరించండి" },
+  hi: { title: "दस्तावेज़ की जानकारी छिपी है", note: "यहाँ सिर्फ़ जाँच की स्थिति दिखती है। अस्वीकार करने का मतलब फ़ाइल मिटाना नहीं है।", reject: "दस्तावेज़ खोले बिना अस्वीकार करें" },
+} as const;
+const statusListCopy = {
+  en: { open: "View recent document statuses", close: "Close statuses", loading: "Loading statuses…", empty: "No recorded document statuses.", failed: "Statuses could not be loaded. Close and try again.", help: "Up to 20 records. This shows the document type and recorded review decision only. It does not open or delete a document.", unknown: "Not known", rejected: "Rejected in review" },
+  te: { open: "ఇటీవలి పత్రాల స్థితి చూడండి", close: "స్థితుల జాబితా మూయండి", loading: "స్థితులు తెస్తున్నాం…", empty: "నమోదైన పత్రాల స్థితులు లేవు.", failed: "స్థితులు కనిపించలేదు. మూసి మళ్లీ ప్రయత్నించండి.", help: "ఇటీవలి 20 పత్రాల వరకు రకం, సమీక్ష స్థితి మాత్రమే కనిపిస్తాయి. పత్రం తెరవడం లేదా తొలగించడం జరగదు.", unknown: "తెలియదు", rejected: "సమీక్షలో తిరస్కరించారు" },
+  hi: { open: "हाल के दस्तावेज़ों की स्थिति देखें", close: "स्थिति सूची बंद करें", loading: "स्थिति लोड हो रही है…", empty: "कोई दर्ज स्थिति नहीं मिली।", failed: "स्थिति नहीं दिख पाई। बंद करके फिर कोशिश करें।", help: "हाल के 20 दस्तावेज़ों तक केवल प्रकार और समीक्षा का दर्ज निर्णय दिखता है। दस्तावेज़ खुलता या मिटता नहीं है।", unknown: "पता नहीं", rejected: "समीक्षा में अस्वीकार" },
+} as const;
+
+function consentRequired(error: unknown) {
+  return error instanceof ApiError && error.code === "DOCUMENT_CONSENT_REQUIRED";
+}
+function withheld(result: unknown) {
+  return typeof result === "object" && result !== null && "contents_withheld" in result && result.contents_withheld === true;
+}
 
 const MAX_OCR_IMAGE_DIM = 1280;
 const TARGET_OCR_BYTES = 300 * 1024;
@@ -82,6 +105,7 @@ interface ReadBillViewProps {
   authToken: string | null;
   domainPack: DomainPackConfig;
   onCaptionUpdate: (caption: string) => void;
+  onPreparePaidExpense?: (paidPaise: number) => void;
 }
 
 /**
@@ -97,187 +121,396 @@ export function ReadBillView({
   hideAmounts,
   authToken,
   domainPack,
-  onCaptionUpdate,
+  onPreparePaidExpense,
 }: ReadBillViewProps) {
   const session = useSession();
   const audioState = useAudioState();
+  const scope = useMemo(() => ({}), [session.founderId, session.generation, session.phase, session.practiceMode,
+    session.hideAmounts, session.hydrating, session.authToken, authToken, hideAmounts, language]);
+  const canPractise = !hideAmounts && !session.hideAmounts && !session.hydrating && session.phase !== "locked";
+  const [lane, setLane] = useState<{ scope: typeof scope; mode: BillMode }>(() => ({ scope, mode: "file" }));
+  const currentLane = useRef(lane);
+  const committedScope = useRef<typeof scope | null>(null);
+  const pendingFile = useRef(false);
+  const practiceShown = canPractise && lane.scope === scope && lane.mode === "practice";
+  const intro = billPracticeIntro(language);
 
-  const getLatestDocConsent = useCallback((): boolean | null => {
-    for (const row of session.consents) {
-      if (row.purpose === "document_processing") {
-        return row.status === "granted";
-      }
-    }
-    return null;
-  }, [session.consents]);
+  function changeLane(mode: BillMode) {
+    const next = { scope, mode };
+    currentLane.current = next;
+    setLane(next);
+    return next;
+  }
+  function isCurrentLane(mode: BillMode) {
+    return committedScope.current === scope && currentLane.current === lane && lane.mode === mode;
+  }
+  useLayoutEffect(() => {
+    committedScope.current = scope;
+    if (currentLane.current.scope !== scope) changeLane("file");
+    return () => { committedScope.current = null; };
+  }, [scope]);
+  useEffect(() => {
+    const clearLocalLane = () => {
+      if (committedScope.current === scope && currentLane.current.mode !== "file") changeLane("file");
+    };
+    const onVisibility = () => { if (document.visibilityState !== "visible") clearLocalLane(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", clearLocalLane);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", clearLocalLane);
+    };
+  }, [scope]);
 
-  const serverDocConsent = getLatestDocConsent();
+
+  const ownerScope = useMemo(() => ({}), [session.founderId, session.authToken, session.generation,
+    session.phase, session.practiceMode, session.hydrating, authToken]);
+  const ownerToken = session.phase === "authenticated" && !!session.founderId && authToken &&
+    authToken === session.authToken && !session.practiceMode && !session.hydrating ? authToken : null;
+  const localFile = !authToken && (session.phase === "guest" && !session.authToken || session.practiceMode);
+  const canManual = canPractise && (!!ownerToken || localFile);
+  const manualShown = canManual && lane.scope === scope && lane.mode === "manual";
+  const localShown = practiceShown || manualShown;
+  const grant = session.consents.find(row => row.purpose === "document_processing");
+  const grantKey = JSON.stringify(grant ? [grant.id, grant.status, grant.policy_version, grant.granted_at] : null);
   const [guestConsent, setGuestConsent] = useState(true);
-  const hasDocConsent = authToken ? serverDocConsent === true : guestConsent;
+  const [blocked, setBlocked] = useState<{ owner: typeof ownerScope; grant: string } | null>(null);
+  const blockRef = useRef(blocked);
+  const canReveal = !hideAmounts && !session.hideAmounts && !session.hydrating && session.phase !== "locked";
+  const currentBlock = blocked?.owner === ownerScope && blocked.grant === grantKey;
+  const reportedConsent = ownerToken ? grant?.status === "granted" && !currentBlock : localFile && guestConsent;
+  const hasDocConsent = canReveal && reportedConsent;
+  const privacy = useMemo(() => ({ scope, hasDocConsent }), [scope, grantKey, hasDocConsent, currentBlock]);
+  const activePrivacy = useRef<typeof privacy | null>(null);
+  const historyRevision = useRef(0);
+  const consentRevision = useRef(0);
+  const billAudio = useRef<string | null>(null);
+  const pendingUploadAbort = useRef<AbortController | null>(null);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [docType, setDocType] = useState<DocTypeOption>("supplier_bill");
   const [uploading, setUploading] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeScan, setActiveScan] = useState<DocumentScanResponse | null>(null);
-  const [resultText, setResultText] = useState<string | null>(null);
-  const [confirmationStatus, setConfirmationStatus] = useState<
-    "unconfirmed" | "confirmed" | "rejected"
-  >("unconfirmed");
-  const [savedDocs, setSavedDocs] = useState<DocumentRecordResponse[]>([]);
+  type RecordPointer = { scope: typeof scope; id: string; state: ReviewStatus };
+  type FileSummary = { privacy: typeof privacy; text: string; legible: boolean; blurry: boolean; redactions: number; attempts: number; ownerFile: boolean };
+  type HistoryRow = Pick<DocumentRecordResponse, "id" | "doc_type" | "confirmation_status">;
+  const [documentRef, setDocumentRef] = useState<RecordPointer | null>(null);
+  const [details, setDetails] = useState<FileSummary | null>(null);
+  const [history, setHistory] = useState<{ privacy: typeof privacy; rows: HistoryRow[] } | null>(null);
+  const record = documentRef?.scope === scope ? documentRef : null;
+  const visibleDetails = hasDocConsent && details?.privacy === privacy && !localShown ? details : null;
+  const savedDocs = hasDocConsent && history?.privacy === privacy ? history.rows : [];
+  const currentStep = visibleDetails ? step : 1;
+  type StatusTicket = { privacy: typeof privacy; lane: typeof lane };
+  type StatusView = { ticket: StatusTicket; phase: "loading" | "ready" | "error"; rows: DocumentStatusEntry[] };
+  const [statusView, setStatusView] = useState<StatusView | null>(null);
+  const statusRequest = useRef<StatusTicket | null>(null);
+  const [statusEpoch, setStatusEpoch] = useState<object>(() => ({}));
+  const statusEpochRef = useRef(statusEpoch);
+  const mayViewStatuses = !!ownerToken && canReveal && !hasDocConsent && !localShown;
+  const currentStatuses = mayViewStatuses && statusView?.ticket.privacy === privacy &&
+    statusView.ticket.lane === lane ? statusView : null;
+  const statusText = statusListCopy[language === "te" || language === "hi" ? language : "en"];
 
+  function dismissStatusView() {
+    statusRequest.current = null;
+    setStatusView(null);
+    const next = {};
+    statusEpochRef.current = next;
+    setStatusEpoch(next);
+  }
+  useLayoutEffect(() => {
+    statusRequest.current = null;
+    setStatusView(null);
+    return () => { statusRequest.current = null; };
+  }, [privacy, lane]);
   useEffect(() => {
-    if (!authToken) return;
-    void apiClient
-      .listDocuments(authToken)
-      .then((docs) => setSavedDocs(docs))
-      .catch(() => {});
-  }, [authToken]);
+    const visibility = () => { if (document.visibilityState !== "visible") dismissStatusView(); };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", dismissStatusView);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", dismissStatusView);
+    };
+  }, []);
+
+  function viewRecordedStatuses() {
+    if (!mayViewStatuses || !ownerToken || !isCurrentLane("file") || !isLiveBasis(privacy) ||
+        statusEpochRef.current !== statusEpoch || statusRequest.current) return;
+    const ticket = { privacy, lane };
+    statusRequest.current = ticket;
+    setStatusView({ ticket, phase: "loading", rows: [] });
+    const stillCurrent = () => statusRequest.current === ticket && statusEpochRef.current === statusEpoch &&
+      isCurrentLane("file") && isLiveBasis(privacy);
+    void apiClient.listDocumentStatuses(ownerToken).then(response => {
+      if (!stillCurrent()) return;
+      // Select the three allowed fields even if an old server returns extra data.
+      const rows = response.slice(0, 20).map((row): DocumentStatusEntry => ({
+        id: row.id,
+        doc_type: ["supplier_bill", "application_form", "bank_rejection_letter"].includes(row.doc_type) ? row.doc_type : "unknown",
+        confirmation_status: ["unconfirmed", "confirmed", "rejected"].includes(row.confirmation_status) ? row.confirmation_status : "unknown",
+      }));
+      setStatusView({ ticket, phase: "ready", rows });
+    }).catch(() => { if (stillCurrent()) setStatusView({ ticket, phase: "error", rows: [] }); });
+  }
+  const statusOnly = !localShown && canReveal && !!ownerToken && !!record && !visibleDetails;
+  const resultText = visibleDetails?.text;
+  const confirmationStatus = record?.state ?? "unconfirmed";
+  const redactionTotal = visibleDetails?.redactions ?? 0;
+  const isBlurry = visibleDetails?.blurry ?? false;
+  const spokenSummary = resultText ?? "";
+
+  type Intent = { lane: typeof lane; privacy: typeof privacy } & (
+    { kind: "upload"; file: File; docType: DocTypeOption } |
+    { kind: "review"; record: RecordPointer; decision: "confirmed" | "rejected" }
+  );
+  const [intent, setIntent] = useState<Intent | null>(null);
+  const claimed = useRef(new WeakSet<Intent>());
+  const pendingDecision = useRef(false);
+  const recordRef = useRef<RecordPointer | null>(null);
+
+  function clearBillAudio() {
+    const text = billAudio.current;
+    billAudio.current = null;
+    if (text && audioController.getSnapshot().lastText === text) audioController.stop(true);
+  }
+  function hideContents() {
+    ++historyRevision.current;
+    pendingUploadAbort.current?.abort();
+    setIntent(null);
+    setHistory(null);
+    setDetails(null);
+    setError(null);
+    setStep(1);
+    clearBillAudio();
+  }
+  function setPointer(next: RecordPointer | null) {
+    recordRef.current = next;
+    setDocumentRef(next);
+  }
+  function isLiveBasis(want: typeof privacy) {
+    return activePrivacy.current === want && committedScope.current === want.scope && document.visibilityState === "visible";
+  }
+  function canRead(want: typeof privacy) {
+    return isLiveBasis(want) && want.hasDocConsent && document.visibilityState === "visible" &&
+      !(blockRef.current?.owner === ownerScope && blockRef.current.grant === grantKey);
+  }
+  function blockRead() {
+    if (blockRef.current?.owner !== ownerScope || blockRef.current.grant !== grantKey) {
+      const next = { owner: ownerScope, grant: grantKey };
+      blockRef.current = next;
+      activePrivacy.current = null;
+      setBlocked(next);
+    }
+    hideContents();
+  }
+  function moveToStart() {
+    if (!isCurrentLane("file") || !isLiveBasis(privacy)) return;
+    changeLane("file");
+    setPointer(null);
+    setDetails(null);
+    setStep(1);
+    setError(null);
+    clearBillAudio();
+  }
+
+  const lastPrivacy = useRef(privacy);
+  useLayoutEffect(() => {
+    if (lastPrivacy.current !== privacy) {
+      lastPrivacy.current = privacy;
+      hideContents();
+      if (recordRef.current?.scope !== scope) setPointer(null);
+    }
+    activePrivacy.current = privacy;
+    return () => { activePrivacy.current = null; ++historyRevision.current; pendingUploadAbort.current?.abort(); clearBillAudio(); };
+  }, [privacy]);
+
+  function loadHistory(token: string, basis: typeof privacy) {
+    if (!canRead(basis) || currentLane.current.mode !== "file") return;
+    const request = ++historyRevision.current;
+    void apiClient.listDocuments(token).then(rows => {
+      if (!canRead(basis) || request !== historyRevision.current) return;
+      // History only needs a label and state; do not retain the returned document body.
+      setHistory({ privacy: basis, rows: rows.map(({ id, doc_type, confirmation_status }) => ({ id, doc_type, confirmation_status })) });
+    }).catch(error => {
+      if (canRead(basis) && request === historyRevision.current && consentRequired(error)) blockRead();
+    });
+  }
+  useEffect(() => {
+    if (ownerToken) loadHistory(ownerToken, privacy);
+  }, [ownerToken, privacy]);
 
   async function handleGrantConsent(checked: boolean) {
-    if (!authToken) {
-      setGuestConsent(checked);
+    if (!isCurrentLane("file") || !isLiveBasis(privacy) || !canReveal) return;
+    if (!ownerToken) {
+      if (localFile) {
+        if (!checked) { activePrivacy.current = null; hideContents(); }
+        setGuestConsent(checked);
+      }
       return;
     }
+    const ticket = ++consentRevision.current;
+    if (!checked) {
+      changeLane("file");
+      blockRead();
+    }
     try {
-      await apiClient.updateConsent(
-        {
-          purpose: "document_processing",
-          action: checked ? "grant" : "withdraw",
-          policy_version: "2025-11-13",
-        },
-        authToken,
-      );
-      await session.refreshConsents();
+      await apiClient.updateConsent({
+        purpose: "document_processing", action: checked ? "grant" : "withdraw", policy_version: "2025-11-13",
+      }, ownerToken);
+      if (committedScope.current === scope && consentRevision.current === ticket) await session.refreshConsents();
     } catch {
-      setError(t.flows.f05.docUploadError);
+      if (committedScope.current === scope && consentRevision.current === ticket) setError(t.flows.f05.docUploadError);
     }
   }
 
-  async function handleScanSample() {
+  function handleUploadFile(file: File | undefined) {
+    if (!file || !isCurrentLane("file") || !canRead(privacy) || pendingFile.current || pendingDecision.current) return;
+    const fileLane = changeLane("file");
+    setPointer(null);
+    setDetails(null);
     setError(null);
-    setActiveScan(null);
-    setConfirmationStatus("unconfirmed");
-
-    if (!hasDocConsent) return;
-
-    if (!authToken) {
-      setResultText(t.flows.f05.billFallbackBody);
+    if (!ownerToken && localFile) {
+      setDetails({ privacy, text: interpolate(t.flows.f05.fileReadyNotice, { name: file.name }), legible: false, blurry: false, redactions: 0, attempts: 0, ownerFile: false });
       setStep(2);
       return;
     }
-
+    if (!ownerToken) return;
     setUploading(true);
-    try {
-      const res = await apiClient.scanDocument(
-        {
-          doc_type: docType,
-          ocr_text: "Supplier Wholesale Bill — ₹600.00",
-          business_category: domainPack.business_category,
-          language_code: toBcp47Language(language) as "te-IN",
-        },
-        authToken,
-      );
-      setActiveScan(res);
-      setConfirmationStatus(res.confirmation_status);
-      setResultText(
-        pickLocalized(language, {
-          te: res.plain_telugu_summary,
-          hi: res.plain_hindi_summary,
-          en: res.plain_english_summary,
-        }),
-      );
-      setStep(2);
-      void apiClient
-        .listDocuments(authToken)
-        .then((docs) => setSavedDocs(docs))
-        .catch(() => {});
-    } catch {
-      setError(t.flows.f05.docUploadError);
-    } finally {
-      setUploading(false);
-    }
+    setIntent({ kind: "upload", file, docType, lane: fileLane, privacy });
   }
 
-  async function handleUploadFile(file: File | undefined) {
-    if (!file || !hasDocConsent) return;
+  function handleDecision(decision: "confirmed" | "rejected") {
+    if (!ownerToken || !record || record.state !== "unconfirmed" || pendingDecision.current || !canReveal ||
+        !isCurrentLane("file") || !isLiveBasis(privacy) || recordRef.current !== record) return;
+    if (decision === "confirmed" && (!visibleDetails?.legible || !canRead(privacy) || currentStep !== 3)) return;
+    const requestLane = changeLane("file");
     setError(null);
-    setActiveScan(null);
-    setConfirmationStatus("unconfirmed");
-
-    if (!authToken) {
-      setResultText(interpolate(t.flows.f05.fileReadyNotice, { name: file.name }));
-      setStep(2);
-      return;
-    }
-
-    setUploading(true);
-    try {
-      const prepared = await compressImageForUpload(file);
-      const res = await apiClient.uploadDocumentFile(
-        prepared,
-        docType,
-        domainPack.business_category,
-        authToken,
-        language,
-      );
-      setActiveScan(res);
-      setConfirmationStatus(res.confirmation_status);
-      const summary = pickLocalized(language, {
-        te: res.plain_telugu_summary,
-        hi: res.plain_hindi_summary,
-        en: res.plain_english_summary,
-      });
-      setResultText(res.is_legible === false && res.retry_hint ? res.retry_hint : summary);
-      setStep(2);
-      void apiClient
-        .listDocuments(authToken)
-        .then((docs) => setSavedDocs(docs))
-        .catch(() => {});
-    } catch {
-      setError(t.flows.f05.docUploadError);
-    } finally {
-      setUploading(false);
-    }
+    setReviewing(true);
+    setIntent({ kind: "review", decision, record, lane: requestLane, privacy });
   }
 
-  async function handleDecision(decision: "confirmed" | "rejected") {
-    if (!authToken || !activeScan) {
-      setConfirmationStatus(decision);
-      return;
+  // Requests are issued only from the committed lane and current privacy
+  // lease. Same-turn consent loss/Hide/owner reset retires queued commands.
+  useEffect(() => {
+    if (!intent || !ownerToken || claimed.current.has(intent)) return;
+    const token = ownerToken;
+    const request = intent;
+    const current = () => isLiveBasis(request.privacy) && currentLane.current === request.lane && request.lane.mode === "file";
+    claimed.current.add(request);
+    setIntent(null);
+    const permitted = current() && (request.kind === "review" && request.decision === "rejected" || canRead(request.privacy));
+    if (!permitted) { setUploading(false); setReviewing(false); setIntent(null); return; }
+    if (request.kind === "upload") {
+      pendingFile.current = true;
+      const abort = new AbortController();
+      pendingUploadAbort.current = abort;
+      void (async () => {
+        try {
+          const prepared = await compressImageForUpload(request.file);
+          if (!current() || !canRead(request.privacy)) return;
+          const res = await apiClient.uploadDocumentFile(prepared, request.docType, domainPack.business_category, token, language, abort.signal);
+          if (!current() || !canRead(request.privacy)) return;
+          const summary = pickLocalized(language, {
+            te: res.plain_telugu_summary, hi: res.plain_hindi_summary, en: res.plain_english_summary,
+          });
+          setPointer({ scope, id: res.document_id, state: res.confirmation_status });
+          setDetails({ privacy: request.privacy, ownerFile: true, legible: res.is_legible === true, blurry: res.is_legible === false,
+            text: res.is_legible === false && res.retry_hint ? res.retry_hint : summary,
+            redactions: Object.values(res.redaction_counts ?? {}).reduce((a, b) => a + b, 0), attempts: res.tool_calls_attempted });
+          setStep(2);
+          loadHistory(token, request.privacy);
+        } catch (error) {
+          if (!current()) return;
+          if (consentRequired(error)) blockRead();
+          else setError(t.flows.f05.docUploadError);
+        } finally {
+          pendingFile.current = false;
+          if (pendingUploadAbort.current === abort) pendingUploadAbort.current = null;
+          setUploading(false);
+          setIntent(prev => prev === request ? null : prev);
+        }
+      })();
+    } else if (recordRef.current === request.record) {
+      pendingDecision.current = true;
+      void (async () => {
+        try {
+          const updated = await apiClient.confirmDocument(request.record.id, request.decision, token);
+          if (!current() || recordRef.current !== request.record) return;
+          if (withheld(updated)) {
+            blockRead();
+            if (updated.id === request.record.id && request.decision === "rejected" && updated.confirmation_status === "rejected") {
+              setPointer({ ...request.record, state: "rejected" });
+            } else {
+              setError(t.flows.f05.docUploadError);
+            }
+            return;
+          }
+          if (updated.id !== request.record.id || updated.confirmation_status !== request.decision) {
+            setError(t.flows.f05.docUploadError);
+            return;
+          }
+          setPointer({ ...request.record, state: request.decision });
+          if (canRead(request.privacy)) loadHistory(token, request.privacy);
+        } catch (error) {
+          if (!current()) return;
+          if (consentRequired(error)) blockRead();
+          else setError(t.flows.f05.docUploadError);
+        } finally {
+          pendingDecision.current = false;
+          setReviewing(false);
+          setIntent(prev => prev === request ? null : prev);
+        }
+      })();
+    } else {
+      setReviewing(false);
+      setIntent(null);
     }
-    setError(null);
-    try {
-      const updated = await apiClient.confirmDocument(activeScan.document_id, decision, authToken);
-      setConfirmationStatus(updated.confirmation_status);
-      void apiClient
-        .listDocuments(authToken)
-        .then((docs) => setSavedDocs(docs))
-        .catch(() => {});
-    } catch {
-      setError(t.flows.f05.docUploadError);
-    }
-  }
+  }, [intent, privacy, ownerToken]);
 
-  const redactionTotal = activeScan
-    ? Object.values(activeScan.redaction_counts ?? {}).reduce((a, b) => a + b, 0)
-    : 0;
-  const isBlurry = activeScan?.is_legible === false;
-  const spokenSummary = hideAmounts ? t.home.summaryVoiceMasked : (resultText ?? "");
+  const labels = withheldCopy[language === "te" || language === "hi" ? language : "en"];
 
   return (
     <div className="daybook-bill" data-testid="read-bill-view">
       <header className="daybook-bill-heading">
         <h1>{t.bill.title}</h1>
-        <p>{interpolate(t.bill.stepLabel, { step })}</p>
+        {!localShown && <>
+        <p>{interpolate(t.bill.stepLabel, { step: currentStep })}</p>
         <ol aria-label={t.bill.title}>
           {[t.bill.step1Title, t.bill.step2Title, t.bill.step3Title].map((label, index) => (
-            <li key={index} aria-current={index + 1 === step ? "step" : undefined}>{label}</li>
+            <li key={index} aria-current={index + 1 === currentStep ? "step" : undefined}>{label}</li>
           ))}
         </ol>
+        </>}
       </header>
       <div className="daybook-bill-page">
-      {error && (
+      {!localShown && currentStep === 1 && canPractise && (
+        <section lang={intro.lang} className="space-y-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+          <p className="text-sm text-inkMuted">{intro.intro}</p>
+          <button type="button" data-testid="bill-practice-open" disabled={uploading}
+            className="min-h-[48px] rounded-xl border border-primary bg-primarySoft px-4 py-2 font-bold text-primary disabled:opacity-50"
+            onClick={() => {
+              if (isCurrentLane("file") && canPractise && !pendingFile.current && document.visibilityState === "visible") changeLane("practice");
+            }}>{intro.open}</button>
+          {canManual && <button type="button" data-testid="bill-manual-open" disabled={uploading || reviewing}
+            className="min-h-[48px] rounded-xl border border-primary px-4 py-2 font-bold text-primary disabled:opacity-50"
+            onClick={() => {
+              if (isCurrentLane("file") && canManual && !pendingFile.current && !pendingDecision.current &&
+                  document.visibilityState === "visible") changeLane("manual");
+            }}>{billManualOpen(language)}</button>}
+        </section>
+      )}
+      {practiceShown && <BillPracticeExample language={language}
+        isCurrent={() => isCurrentLane("practice") && document.visibilityState === "visible"}
+        onDismiss={() => { if (isCurrentLane("practice")) changeLane("file"); }} />}
+      {manualShown && <BillManualCheck language={language}
+        onPrepare={ownerToken && onPreparePaidExpense ? (paidPaise) => {
+          if (isCurrentLane("manual") && committedScope.current === scope && document.visibilityState === "visible") onPreparePaidExpense(paidPaise);
+        } : undefined}
+        isCurrent={() => isCurrentLane("manual") && document.visibilityState === "visible"}
+        onDismiss={() => { if (isCurrentLane("manual")) changeLane("file"); }} />}
+      {!localShown && error && (
         <div
           role="alert"
           data-testid="doc-upload-error"
@@ -288,7 +521,7 @@ export function ReadBillView({
       )}
 
       {/* Step 1: Privacy Promise + Consent + Photo/File */}
-      {step === 1 && (
+      {!localShown && currentStep === 1 && (
         <section
           data-testid="doc-sandbox-card"
           className="space-y-4 rounded-2xl border border-borderStrong bg-surfaceRaised p-4"
@@ -305,8 +538,9 @@ export function ReadBillView({
             type="button"
             role="checkbox"
             data-testid="grant-doc-consent-btn"
-            aria-checked={hasDocConsent}
-            onClick={() => void handleGrantConsent(!hasDocConsent)}
+            aria-checked={reportedConsent}
+            disabled={!canReveal || (!ownerToken && !localFile)}
+            onClick={() => void handleGrantConsent(!reportedConsent)}
             className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm font-bold transition-colors ${
               hasDocConsent
                 ? "border-primary bg-primarySoft text-ink"
@@ -331,7 +565,7 @@ export function ReadBillView({
             <select
               data-testid="doc-type-select"
               value={docType}
-              onChange={(e) => setDocType(e.target.value as DocTypeOption)}
+              onChange={(e) => { if (isCurrentLane("file")) { changeLane("file"); setDocType(e.target.value as DocTypeOption); } }}
               className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-base font-semibold text-ink"
             >
               <option value="supplier_bill">{t.flows.f05.docTypeSupplier}</option>
@@ -382,24 +616,14 @@ export function ReadBillView({
               />
             </label>
           </div>
-
-          <button
-            type="button"
-            data-testid="scan-bill-btn"
-            disabled={!hasDocConsent || uploading}
-            onClick={() => void handleScanSample()}
-            className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-primary bg-primarySoft px-4 py-2.5 text-sm font-bold text-primary disabled:opacity-50"
-          >
-            {uploading ? t.flows.f05.uploadingDoc : t.flows.f05.scanBillBtn}
-          </button>
         </section>
       )}
 
       {/* Step 2: Plain-Language Summary + Listen / Stop */}
-      {step === 2 && (
+      {!localShown && currentStep === 2 && (
         <section
           data-testid="doc-sandbox-result"
-          data-tool-calls={activeScan ? String(activeScan.tool_calls_attempted) : "0"}
+          data-tool-calls={String(visibleDetails?.attempts ?? 0)}
           className="space-y-4 rounded-2xl border border-borderStrong bg-surfaceRaised p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -407,21 +631,19 @@ export function ReadBillView({
               {isBlurry ? t.bill.blurryRetryTitle : t.bill.step2Title}
             </h2>
             <div className="flex items-center gap-2">
-              {!isBlurry && (
-                <ListenPill
-                  text={spokenSummary}
-                  label={t.repeatAudio}
-                  ariaLabel={`${t.repeatAudio}: ${t.bill.title}`}
-                  language={language}
-                  silentMode={silentMode}
-                  hideAmounts={hideAmounts}
-                  onSpoken={onCaptionUpdate}
-                />
+              {!isBlurry && visibleDetails && (
+                <button type="button" data-testid="doc-listen-btn" aria-label={t.repeatAudio}
+                  className="min-h-[48px] rounded-full border border-borderStrong px-4 py-2 font-semibold"
+                  onClick={() => {
+                    if (!isCurrentLane("file") || !canRead(privacy) || !spokenSummary) return;
+                    billAudio.current = spokenSummary;
+                    void audioController.playServerTts(spokenSummary, { language, silentMode, hideAmounts });
+                  }}>{t.repeatAudio}</button>
               )}
-              {audioState.isPlaying && (
+              {billAudio.current && audioState.isPlaying && (
                 <button
                   type="button"
-                  onClick={() => audioController.stop()}
+                  onClick={() => { if (isCurrentLane("file") && canRead(privacy)) clearBillAudio(); }}
                   className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full border border-danger bg-dangerSoft px-4 py-2 text-sm font-bold text-dangerInk"
                 >
                   <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -442,7 +664,7 @@ export function ReadBillView({
             </p>
           )}
 
-          {activeScan && (
+          {visibleDetails?.ownerFile && (
             <p className="text-sm font-semibold text-inkMuted">
               {interpolate(t.flows.f05.redactionCountLabel, { count: redactionTotal })}
             </p>
@@ -451,16 +673,16 @@ export function ReadBillView({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setStep(1)}
+              onClick={moveToStart}
               className="min-h-[48px] flex-1 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-3 text-base font-bold text-ink"
             >
               {t.bill.retakeBtn}
             </button>
-            {!isBlurry && (
+            {!isBlurry && record && visibleDetails?.ownerFile && (
               <button
                 type="button"
                 data-testid="bill-next-step-btn"
-                onClick={() => setStep(3)}
+                onClick={() => { if (isCurrentLane("file") && canRead(privacy)) { changeLane("file"); setStep(3); } }}
                 className="min-h-[56px] flex-1 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk"
               >
                 {t.bill.nextStepBtn}
@@ -470,15 +692,32 @@ export function ReadBillView({
         </section>
       )}
 
+      {statusOnly && (
+        <section data-testid="doc-withheld-state" className="space-y-2 rounded-2xl border border-borderSubtle p-4">
+          <h2 className="font-bold">{labels.title}</h2>
+          <p>{labels.note}</p>
+          <p data-testid="doc-confirmation-status" data-state={confirmationStatus}>{humanizeDocStatus(confirmationStatus, language)}</p>
+          {confirmationStatus === "unconfirmed" && (
+            <button type="button" data-testid="doc-withheld-reject" disabled={reviewing}
+              className="min-h-[48px] rounded-xl border border-borderStrong px-4 py-2 font-semibold"
+              onClick={() => handleDecision("rejected")}>{labels.reject}</button>
+          )}
+          <button type="button" data-testid="doc-withheld-dismiss"
+            className="min-h-[48px] rounded-xl border border-borderStrong px-4 py-2" onClick={moveToStart}>
+            {t.bill.retakeBtn}
+          </button>
+        </section>
+      )}
+
       {/* Step 3: Confirm & Save or Discard */}
-      {step === 3 && (
+      {!localShown && currentStep === 3 && (
         <section className="space-y-4 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
           <h2 className="text-base font-bold text-ink">{t.bill.step3Title}</h2>
           <p className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-4 text-base text-ink">
             {hideAmounts ? t.home.summaryVoiceMasked : (resultText ?? t.flows.f05.billFallbackBody)}
           </p>
 
-          <p data-testid="doc-confirmation-status" className="text-sm font-bold text-primary">
+          <p data-testid="doc-confirmation-status" data-state={confirmationStatus} className="text-sm font-bold text-primary">
             {interpolate(t.flows.f05.docStatusLabel, {
               status: humanizeDocStatus(confirmationStatus, language),
             })}
@@ -489,7 +728,8 @@ export function ReadBillView({
               <button
                 type="button"
                 data-testid="doc-confirm-btn"
-                onClick={() => void handleDecision("confirmed")}
+                disabled={reviewing || !visibleDetails?.legible}
+                onClick={() => handleDecision("confirmed")}
                 className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk"
               >
                 <Check className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -498,7 +738,8 @@ export function ReadBillView({
               <button
                 type="button"
                 data-testid="doc-reject-btn"
-                onClick={() => void handleDecision("rejected")}
+                disabled={reviewing}
+                onClick={() => handleDecision("rejected")}
                 className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-danger bg-dangerSoft px-4 py-3 text-base font-bold text-dangerInk"
               >
                 <Trash2 className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -514,12 +755,7 @@ export function ReadBillView({
 
           <button
             type="button"
-            onClick={() => {
-              setStep(1);
-              setActiveScan(null);
-              setResultText(null);
-              setConfirmationStatus("unconfirmed");
-            }}
+            onClick={moveToStart}
             className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink"
           >
             {t.bill.retakeBtn}
@@ -527,9 +763,37 @@ export function ReadBillView({
         </section>
       )}
 
+      {mayViewStatuses && (
+        <section aria-label={statusText.open} className="space-y-2 rounded-2xl border border-borderSubtle p-4">
+          {!currentStatuses ? (
+            <button type="button" data-testid="doc-status-history-open" className="min-h-[48px] font-semibold" onClick={viewRecordedStatuses}>{statusText.open}</button>
+          ) : (
+            <div data-testid="doc-status-history-view" className="space-y-2">
+              <p>{statusText.help}</p>
+              {currentStatuses.phase === "loading" ? <p role="status">{statusText.loading}</p> :
+                currentStatuses.phase === "error" ? <p role="alert">{statusText.failed}</p> :
+                currentStatuses.rows.length === 0 ? <p>{statusText.empty}</p> : (
+                  <ul>{currentStatuses.rows.map(row => (
+                    <li key={row.id}>
+                      {row.doc_type === "unknown" ? statusText.unknown : humanizeDocType(row.doc_type, language)}
+                      {": "}
+                      {row.confirmation_status === "unknown" ? statusText.unknown :
+                        row.confirmation_status === "rejected" ? statusText.rejected : humanizeDocStatus(row.confirmation_status, language)}
+                    </li>
+                  ))}</ul>
+                )}
+              <button type="button" data-testid="doc-status-history-close" className="min-h-[48px] font-semibold"
+                onClick={() => {
+                  if (statusRequest.current === currentStatuses.ticket && isLiveBasis(privacy) && isCurrentLane("file")) dismissStatusView();
+                }}>{statusText.close}</button>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Recent Documents with humanized types & statuses */}
-      {authToken && savedDocs.length > 0 && (
-        <section className="space-y-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+      {!localShown && ownerToken && savedDocs.length > 0 && (
+        <section data-testid="doc-history" className="space-y-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
           <h3 className="text-sm font-bold text-inkMuted">{t.flows.f05.savedDocsHeading}</h3>
           <ul className="space-y-2">
             {savedDocs.slice(0, 3).map((d) => (

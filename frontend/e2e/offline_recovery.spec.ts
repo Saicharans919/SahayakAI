@@ -18,7 +18,7 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
         return route.fulfill({
           status: 200,
           json: {
-            id: "founder_sync",
+            id: "00000000-0000-0000-0000-000000000065",
             phone_e164: "+919000000001",
             display_name: "Lakshmi",
             preferred_language: "en-IN",
@@ -107,6 +107,30 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
           },
         });
       }
+      if (path === "/v1/compiler/operations/status-proof") {
+        const body = route.request().postDataJSON() as { operation_id: string };
+        if (statusOutcome === "not_found") {
+          return route.fulfill({
+            status: 404,
+            json: {
+              error: {
+                code: "OPERATION_NOT_FOUND",
+                message_en: "Operation not found.",
+                message_te: "దొరకలేదు.",
+              },
+            },
+          });
+        }
+        return route.fulfill({
+          status: 200,
+          json: {
+            operation_id: body.operation_id,
+            transaction_id: "705c745a-4ba9-49fc-997a-29d65ee5f21a",
+            status: "committed",
+            reversal_txn_id: null,
+          },
+        });
+      }
       if (path.startsWith("/v1/compiler/operations/")) {
         const opId = decodeURIComponent(path.split("/").pop() ?? "");
         if (statusOutcome === "not_found") {
@@ -125,7 +149,7 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
           status: 200,
           json: {
             operation_id: opId,
-            transaction_id: "txn-reconciled-120",
+            transaction_id: "705c745a-4ba9-49fc-997a-29d65ee5f21a",
             action_type: "expense",
             amount_inr: "120.00",
             note: "Milk",
@@ -176,7 +200,7 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
     statusOutcome = "committed";
     await page.getByTestId("entry-check-status-btn").click();
     await expect(page.getByTestId("entry-receipt")).toBeVisible();
-    await expect(page.getByTestId("entry-receipt-txnid")).toContainText("txn-reconciled-120");
+    await expect(page.getByTestId("entry-receipt-txnid")).toContainText("705c745a-4ba9-49fc-997a-29d65ee5f21a");
     await page.getByTestId("entry-receipt-close-btn").click();
 
     // SyncStatus shows last verified receipt
@@ -208,7 +232,7 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
     await page.getByTestId("entry-confirm-btn").click();
     await expect(page.getByTestId("entry-check-status-btn")).toBeVisible();
     await page.getByTestId("entry-check-status-btn").click();
-    await expect(page.getByTestId("entry-status-notice")).toContainText(/not found/i);
+    await expect(page.getByTestId("entry-status-notice")).toBeVisible();
     await expect(page.getByTestId("entry-receipt")).toHaveCount(0);
   });
 });

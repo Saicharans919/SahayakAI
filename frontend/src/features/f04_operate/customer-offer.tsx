@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
+import { OfferRecovery } from "./offer-recovery";
 import { formatPaise } from "../../i18n/localNumbers";
 import { customerOfferCopy, type CustomerOfferLocale } from "./customer-offer-copy";
 import { checkOfferLabel, reviewCustomerOffer, type OfferDraft, type OfferField, type OfferReview } from "./customer-offer-model";
@@ -72,6 +73,12 @@ function CustomerOfferDraft({ locale, panelId, onClose }: { locale: CustomerOffe
   const [draft, setDraft] = useState<Partial<Record<OfferField, Entry>>>({});
   const [issue, setIssue] = useState<Issue | null>(null);
   const [result, setResult] = useState<ReviewedOffer | null>(null);
+  const stamp = useRef(0);
+  const issuedStamp=stamp.current;
+  const liveDraft = useRef<typeof draft | null>(null);
+  const liveResult = useRef<ReviewedOffer | null>(null);
+  useLayoutEffect(()=>{liveDraft.current=draft;return ()=>{liveDraft.current=null;};},[draft]);
+  useLayoutEffect(()=>{liveResult.current=result;return ()=>{liveResult.current=null;};},[result]);
   const heading = useRef<HTMLHeadingElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const inputs = useRef<Partial<Record<OfferField, HTMLInputElement>>>({});
@@ -86,6 +93,7 @@ function CustomerOfferDraft({ locale, panelId, onClose }: { locale: CustomerOffe
 
   const review = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if(stamp.current!==issuedStamp || liveDraft.current!==draft || event.currentTarget !== inputs.current.unitPrice?.form) return;
     if (document.visibilityState !== "visible") {
       onClose();
       return;
@@ -104,6 +112,7 @@ function CustomerOfferDraft({ locale, panelId, onClose }: { locale: CustomerOffe
       return;
     }
     setIssue(null);
+    stamp.current++;liveResult.current=checked;
     setResult(checked);
   };
 
@@ -129,9 +138,11 @@ function CustomerOfferDraft({ locale, panelId, onClose }: { locale: CustomerOffe
               value={draft[field]?.text ?? ""}
               ref={el => { if (el) inputs.current[field] = el; else delete inputs.current[field]; }}
               onChange={event => {
+                if(liveDraft.current!==draft || inputs.current[field]!==event.currentTarget) return;
                 const submitted = event.currentTarget.value;
                 const rejected = !keepDraftText(field, submitted);
-                setDraft(previous => ({ ...previous, [field]: { text: rejected ? "" : submitted, rejected } }));
+                const next={...draft,[field]:{text:rejected?"":submitted,rejected}};
+                liveDraft.current=next;liveResult.current=null;setDraft(next);
                 setIssue(null);
                 setResult(null);
               }} />
@@ -155,6 +166,10 @@ function CustomerOfferDraft({ locale, panelId, onClose }: { locale: CustomerOffe
           <time dateTime={result.validThrough} data-testid={id("reviewed-valid-through")}>{result.validThrough}</time>
         </dd></div>
       </dl>
+      <OfferRecovery key={stamp.current} offer={result} locale={locale}
+        current={()=>liveDraft.current===draft&&liveResult.current===result&&document.visibilityState==="visible"}
+        editPrice={()=>{if(liveDraft.current!==draft||liveResult.current!==result)return;
+          liveResult.current=null;setResult(null);inputs.current.unitPrice?.focus();}} />
       <p className="text-sm text-inkMuted" data-testid={id("date-note")}>{c.dateNotChecked}</p>
     </div>}
     <button type="button" className={button} data-testid={id("close")} onClick={onClose}>{c.close}</button>

@@ -129,7 +129,8 @@ test("locale switching, edit and Hide keep author text exact and do not advance"
   type("question-input", acquisition);
   expect(find("question-result")).not.toBeInTheDocument();
   click("question-check");
-  expect(get("question-follow")).toHaveAttribute("data-practice", "firstCustomer");
+  expect(get("question-goal-open")).toBeInTheDocument();
+  expect(find("question-follow")).not.toBeInTheDocument();
   expect(find("trial")).not.toBeInTheDocument();
   rerender(renderView("hi", true));
   expect(find("question-panel")).not.toBeInTheDocument();
