@@ -30,9 +30,21 @@ it("cannot enter capture before adult choice, from learning or with the gate off
 it("only explicitly reviewed words enter the existing opening line, and no intent, account write or provider is started",async()=>{
  const network=vi.fn(),write=vi.spyOn(Storage.prototype,"setItem");vi.stubGlobal("fetch",network);render(<BlueprintApp/>);click("start-select-en");click("audience-adult");
  await capture();late()();const preview=await screen.findByTestId("opening-voice-preview");expect(b("local-founder-opening-line")).toHaveValue("");
- fireEvent.change(preview,{target:{value:"Mend a strap"}});click("opening-voice-use");expect(b("local-founder-opening-line")).toHaveValue("Mend a strap");
+ fireEvent.change(preview,{target:{value:"Mend a strap"}});click("opening-voice-use");expect(b("local-founder-opening-line")).toHaveValue("Mend a strap");expect(b("local-founder-opening-line")).toHaveFocus();
  expect(b("local-founder-mode-critique")).toBeVisible();expect(q("local-founder-review-offer")).toBeNull();
  expect(q("opening-voice-open")).toBeNull();expect(network).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
+});
+it("moves keyboard focus through explicit opt-in, listening, reviewed text, and back to typing",async()=>{
+ render(<BlueprintApp/>);click("start-select-en");click("audience-adult");b("opening-voice-open").focus();click("opening-voice-open");expect(b("opening-voice-check")).toHaveFocus();
+ click("opening-voice-check");expect(await screen.findByTestId("opening-voice-consent")).toHaveFocus();
+ click("opening-voice-consent");expect(await screen.findByTestId("opening-voice-finish")).toHaveFocus();late()();
+ expect(await screen.findByTestId("opening-voice-preview")).toHaveFocus();click("opening-voice-discard");expect(b("local-founder-opening-line")).toHaveFocus();
+});
+it("late readiness does not take focus from someone who returned to typing",async()=>{
+ let ready!:(s:string)=>void;Device.available.mockImplementation(()=>new Promise(r=>{ready=r;}));
+ render(<BlueprintApp/>);click("start-select-en");click("audience-adult");click("opening-voice-open");click("opening-voice-check");
+ b("local-founder-opening-line").focus();await act(async()=>{ready("available");await Promise.resolve();});
+ expect(await screen.findByTestId("opening-voice-consent")).toBeVisible();expect(b("local-founder-opening-line")).toHaveFocus();expect(Device.last).toBeNull();
 });
 it.each(["type","hide","locale","exit"] as const)("retires an outstanding take on %s and rejects late device callbacks",async why=>{
  render(<BlueprintApp/>);click("start-select-en");click("audience-adult");await capture();const stale=late(),device=Device.last!;

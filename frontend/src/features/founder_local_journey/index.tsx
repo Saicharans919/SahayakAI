@@ -532,9 +532,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true" && guided && adultConfirmed && state.audience==="adultPractice" &&
           requestedLocale===null && !state.openingLine.text && !state.openingLine.issue && <OpeningPhraseReview
             locale={locale} audience="adult" allowed basis={frame} isCurrent={()=>voiceGeneration.current===voiceBasis}
+            onReturnToTyping={()=>{if(voiceGeneration.current===voiceBasis && committedCommandRender.current===commandRender)openingInput.current?.focus();}}
             onUse={words=>{if(voiceGeneration.current!==voiceBasis || queuedJourney.current || queuedLanguageDecision.current ||
               committedCommandRender.current!==commandRender || openingCommandRender.current!==commandRender || state.openingLine.text)return;
-              send(current({type:"editOpeningLine",value:words}));
+              send(current({type:"editOpeningLine",value:words})); openingInput.current?.focus();
             }}/>}
 
       </div>
