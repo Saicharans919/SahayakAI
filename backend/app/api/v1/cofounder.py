@@ -41,18 +41,21 @@ from app.api.v1.context import (
 from app.core.config import get_settings
 from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.exceptions import SahayakError
+from app.core.features import require_domain_enabled, require_feature
 from app.core.language import (
     localize_action_type,
     normalize_bcp47_lang,
     resolve_request_language,
 )
-from app.core.ledger import compute_net_expense_spent_inr
+from app.core.ledger import compute_net_expense_spent_inr, lock_owner_ledger
 from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_optional_founder_id
 from app.core.trace_store import record_pipeline_trace
+from app.core.uploads import DEFAULT_MAX_AUDIO_BYTES, read_bounded_upload
 from app.models.audit import AuditEvent
 from app.models.finance import FinancialScenario, Transaction
 from app.models.founder import Consent, FounderContext
+from app.schemas.decision_receipt import DecisionReceiptV1, enforce_decision_receipt_invariants
 from app.schemas.domain import (
     CoFounderActiveBusinessInput,
     CoFounderApplyRequest,
@@ -285,7 +288,14 @@ async def handle_cofounder_voice_turn(
     t0 = time.perf_counter()
     lang_short = resolve_request_language(language_code, accept_language, default="te")
     norm_bcp47 = normalize_bcp47_lang(lang_short)
-    raw_bytes = await file.read()
+    raw_bytes = await read_bounded_upload(
+        file,
+        max_bytes=DEFAULT_MAX_AUDIO_BYTES,
+        media_label_en="audio recording",
+        media_label_te="ఆడియో రికార్డింగ్",
+        media_label_hi="ऑडियो रिकॉर्डिंग",
+        error_code="AUDIO_TOO_LARGE",
+    )
 
     # Validate before passing any context to the provider; never log raw JSON.
     try:
@@ -490,6 +500,20 @@ async def handle_cofounder_voice_stream(
 
 
 @router.post(
+    "/decision-receipt/validate",
+    dependencies=[Depends(rate_limit_dependency("cofounder.decision_receipt", max_requests=120))],
+    response_model=DecisionReceiptV1,
+    summary="Validate and enforce fail-closed invariants on a canonical Blueprint v3 Decision Receipt v1 (REASON-04)",
+)
+async def validate_decision_receipt_endpoint(
+    payload: DecisionReceiptV1,
+    response: Response,
+) -> DecisionReceiptV1:
+    response.headers["Cache-Control"] = "no-store"
+    return enforce_decision_receipt_invariants(payload)
+
+
+@router.post(
     "/rehearse",
     dependencies=[Depends(rate_limit_dependency("cofounder.rehearse", max_requests=40))],
     response_model=CoFounderRehearsalResponse,
@@ -673,6 +697,7 @@ async def apply_cofounder_proposal(
                 message_hi="व्यापार विवरण आवश्यक है।",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+        require_domain_enabled(setup.business_category)
         pack = get_domain_pack(setup.business_category)
         savings = quantize_inr(setup.total_savings_inr)
         reserve = quantize_inr(setup.household_reserve_inr)
@@ -765,25 +790,46 @@ async def apply_cofounder_proposal(
                 message_hi="मुनाफा योजना विवरण आवश्यक है।",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+        require_domain_enabled(plan.business_category)
         pack = get_domain_pack(plan.business_category)
-        out = calculate_financial_scenario(
-            FinanceScenarioInput(
-                selling_price_per_meal_inr=quantize_inr(plan.selling_price_per_unit_inr),
-                ingredient_cost_per_meal_inr=quantize_inr(plan.unit_cost_inr),
-                daily_meals=plan.units_per_day,
-                founder_hours_per_day=quantize_inr(plan.founder_hours_per_day),
-                fixed_daily_overhead_inr=quantize_inr(plan.fixed_daily_overhead_inr),
-                wastage_percent=quantize_inr(plan.wastage_percent),
-                economic_archetype=plan.economic_archetype or pack.economic_archetype,
-                business_category=pack.business_category,
-                unit_label=plan.unit_label or pack.unit_label,
-            )
-        )
-        scenario_id, actual_profit = None, out.actual_profit_inr
+        business_limit = Decimal("4000.00")
         if can_persist and founder_id is not None:
             async with founder_rls_transaction(founder_id) as session:
                 await ensure_founder_exists_in_tx(session, founder_id)
+                fw = await _confirmed_firewall(session, founder_id, for_update=False)
+                if fw is not None:
+                    _, _, business_limit = _firewall_values(fw)
+                out = calculate_financial_scenario(
+                    FinanceScenarioInput(
+                        selling_price_per_meal_inr=quantize_inr(plan.selling_price_per_unit_inr),
+                        ingredient_cost_per_meal_inr=quantize_inr(plan.unit_cost_inr),
+                        daily_meals=plan.units_per_day,
+                        founder_hours_per_day=quantize_inr(plan.founder_hours_per_day),
+                        fixed_daily_overhead_inr=quantize_inr(plan.fixed_daily_overhead_inr),
+                        wastage_percent=quantize_inr(plan.wastage_percent),
+                        business_limit_inr=business_limit,
+                        economic_archetype=plan.economic_archetype or pack.economic_archetype,
+                        business_category=pack.business_category,
+                        unit_label=plan.unit_label or pack.unit_label,
+                    )
+                )
                 scenario_id, actual_profit = await _save_profit_approval(session, founder_id, plan, pack, out, lang)
+        else:
+            out = calculate_financial_scenario(
+                FinanceScenarioInput(
+                    selling_price_per_meal_inr=quantize_inr(plan.selling_price_per_unit_inr),
+                    ingredient_cost_per_meal_inr=quantize_inr(plan.unit_cost_inr),
+                    daily_meals=plan.units_per_day,
+                    founder_hours_per_day=quantize_inr(plan.founder_hours_per_day),
+                    fixed_daily_overhead_inr=quantize_inr(plan.fixed_daily_overhead_inr),
+                    wastage_percent=quantize_inr(plan.wastage_percent),
+                    business_limit_inr=business_limit,
+                    economic_archetype=plan.economic_archetype or pack.economic_archetype,
+                    business_category=pack.business_category,
+                    unit_label=plan.unit_label or pack.unit_label,
+                )
+            )
+            scenario_id, actual_profit = None, out.actual_profit_inr
         return CoFounderApplyResponse(
             applied=True,
             persisted_remotely=can_persist,
@@ -826,6 +872,8 @@ async def apply_cofounder_proposal(
             "రద్దు చేయడానికి మొదట ఆర్డర్‌ను తెరవండి.",
             "रद्द करने के लिए पहले ऑर्डर खोलें।",
             "Open the saved order to cancel it."))
+    if entry.action_type == "udhaar_sale":
+        require_feature("ENABLE_UDHAAR")
     if amt <= ZERO or amt > Decimal("9999999999.99"):
         raise HTTPException(status_code=422, detail=_msg(lang,
             "సరైన మొత్తాన్ని నమోదు చేయండి.", "सही रकम दर्ज करें।", "Enter a valid, positive INR amount."))
@@ -869,6 +917,7 @@ async def apply_cofounder_proposal(
         )
 
     async with founder_rls_transaction(founder_id) as session:
+        await lock_owner_ledger(session, founder_id)
         await ensure_founder_exists_in_tx(session, founder_id)
         key = select(Transaction).where(
             Transaction.founder_id == founder_id, Transaction.operation_id == entry.operation_id,

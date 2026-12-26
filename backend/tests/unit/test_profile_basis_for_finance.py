@@ -359,7 +359,10 @@ async def test_standard_absent_field_does_not_change_established_fingerprint_or_
     inp = {**BASE, "expected_profile_basis": None} if explicit_null else dict(BASE)
     p = await a.preview(inp)
     assert p.status_code == 200 and p.json()["actual_profit_inr"] == "300.00"
-    assert p.json()["review_key"] == STANDARD_DIGEST
+    # Absent and explicit-null expected_profile_basis must produce the same server-keyed HMAC digest.
+    p_absent = await a.preview(dict(BASE))
+    assert p.json()["review_key"] == p_absent.json()["review_key"]
+    assert p.json()["review_key"] != STANDARD_DIGEST  # Server-keyed HMAC, never unkeyed SHA-256
     before = a.counts()
     r = await a.save(inp, p.json()["review_key"])
     assert r.status_code == 200 and a.diff(before, "appends", "audits", "traces") == (1, 1, 1)

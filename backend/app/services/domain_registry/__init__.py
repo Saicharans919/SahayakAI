@@ -2,6 +2,8 @@
 
 from app.services.domain_registry.loader import (
     clear_domain_registry_cache,
+    contains_forbidden_terms,
+    find_forbidden_terms,
     get_domain_pack,
     get_domain_registry,
     load_all_domain_packs,
@@ -19,6 +21,8 @@ __all__ = [
     "EconomicArchetype",
     "OfferCardType",
     "clear_domain_registry_cache",
+    "contains_forbidden_terms",
+    "find_forbidden_terms",
     "get_domain_pack",
     "get_domain_registry",
     "load_all_domain_packs",

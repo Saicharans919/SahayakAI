@@ -20,7 +20,7 @@ from app.schemas.domain import (
     CoFounderPortalLink,
 )
 
-AreaType = Literal["metro", "rural_aspirational"]
+AreaType = Literal["metro", "rural_aspirational", "unknown"]
 OfficeType = Literal["dic", "lead_bank", "csc_meeseva", "municipal", "rseti", "bank_mitra", "block_office"]
 PRIMARY_PINCODES = ("500020", "110001", "400001", "504293", "271831", "823001")
 _PINCODE_RE = re.compile(r"(?<!\d)([1-9][0-9]{5})(?!\d)")
@@ -112,6 +112,7 @@ def _pick(lang: str, te: str, hi: str, en: str) -> str:
 
 _RURAL: AreaType = "rural_aspirational"
 _METRO: AreaType = "metro"
+_UNKNOWN: AreaType = "unknown"
 
 # PINs identify a postal service area only. Queried maps are not verified pins.
 # Values use the existing public CURATED_PINCODES shape; location.state is
@@ -292,20 +293,19 @@ def get_confirmed_pincode_state(pincode: str | None) -> str | None:
 def get_pincode_metadata(pincode: str | None) -> tuple[str, AreaType]:
     """Synchronous triage: curated record, prior lookup, then approximate prefix.
 
-    An empty state means unknown. The required two-value area contract has no
-    unknown variant: 'metro' for unclassified PINs is a compatibility default,
-    not user-confirmed geography. Do not infer eligibility from this default.
+    An empty state means unknown. Uncurated PINs honestly return 'unknown'
+    (Blueprint v3 LOC-01/02) instead of assuming 'metro'.
     """
     pin = _valid_pin(pincode)
     if not pin:
-        return "", _METRO
+        return "", _UNKNOWN
     cur = _CURATED_AREAS.get(pin)
     if cur:
         return cur[2], cur[3]
     cached = _cache_get(pin)
     if cached and cached.get("state"):
-        return cached["state"], _METRO
-    return _POSTAL_PREFIX_STATE.get(pin[:2], ("", ""))[0], _METRO
+        return cached["state"], _UNKNOWN
+    return _POSTAL_PREFIX_STATE.get(pin[:2], ("", ""))[0], _UNKNOWN
 
 
 def _area_guidance(area: AreaType, lang: str, *, curated: bool, user_hint: bool = False) -> str:
@@ -335,7 +335,7 @@ def _build_gst_note(state: str, business_category: str, lang: str) -> str:
     )
 
 
-def _build_portals(business_category: str, lang: str, area: AreaType = _METRO) -> list[CoFounderPortalLink]:
+def _build_portals(business_category: str, lang: str, area: AreaType = _UNKNOWN) -> list[CoFounderPortalLink]:
     entries = [(("ఉచిత ఉద్యమ్ నమోదు", "मुफ़्त उद्यम पंजीकरण", "Free Udyam registration"), _UDYAM),
                (("పన్ను నమోదు సమాచారం", "कर पंजीकरण की जानकारी", "GST Council registration guidance"), _GST)]
     if business_category == "food":
@@ -343,7 +343,7 @@ def _build_portals(business_category: str, lang: str, area: AreaType = _METRO) -
     if area == _RURAL:
         entries.extend([(("సంఘం ద్వారా రుణం", "समूह के ज़रिए ऋण", "Self-help group bank linkage"), _SHG),
                         (("ఉచిత శిక్షణ", "मुफ़्त प्रशिक्षण", "Rural self-employment training"), _RSETI)])
-    elif business_category in {"food", "retail_vending"}:
+    elif area == _METRO and business_category in {"food", "retail_vending"}:
         entries.append((("వీధి వ్యాపారుల పథకం", "रेहड़ी-पटरी विक्रेता योजना", "Street vendor scheme"), "https://pmsvanidhi.mohua.gov.in/"))
     return [CoFounderPortalLink(label=_pick(lang, *labels), url=url) for labels, url in entries]
 
@@ -427,7 +427,7 @@ async def resolve_pincode_offices(
             source = "postal_prefix_fallback"
             state, district = _POSTAL_PREFIX_STATE.get(pin[:2], ("", ""))
             locality = pin
-        area = _RURAL if area_type_hint == _RURAL else _METRO  # metro is a wire default only
+        area = area_type_hint if area_type_hint in (_METRO, _RURAL) else _UNKNOWN
         # On failure, keep the state hint, but don't route someone to an arbitrary
         # district headquarters picked solely from a two-digit postal prefix.
         if source == "postal_prefix_fallback":
@@ -449,9 +449,13 @@ async def resolve_pincode_offices(
             phone=item["phone"], google_maps_url=_maps_url(item["maps_query"]),
             portal_url=item["portal_url"], purpose_match=_purpose_note(role, lang),
         ))
+    wire_area: Literal["metro", "rural_aspirational"] = (
+        "rural_aspirational" if area == _RURAL else "metro"
+    )
     return CoFounderOfficeLocatorProposal(
         pincode=pin, locality=locality, district=district, state=state,
-        area_type=area, area_guidance=_area_guidance(area, lang, curated=cur is not None, user_hint=use_hint),
+        area_type=wire_area, area_classification=area, candidate_only=(cur is None),
+        area_guidance=_area_guidance(area, lang, curated=cur is not None, user_hint=use_hint),
         source=source, gst_threshold_note=_build_gst_note(
             state if source != "postal_prefix_fallback" else "", business_category, lang),
         offices=_sort_offices_for_goal(offices, goal, area),

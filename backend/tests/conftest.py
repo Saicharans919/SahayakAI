@@ -129,6 +129,7 @@ async def register_test_founder(
         admin_engine = create_async_engine(settings.database_admin_url)
         try:
             async with admin_engine.begin() as conn:
+                await conn.execute(text("SELECT set_config('app.allow_admin_purge', 'on', true)"))
                 for fid in created_ids:
                     await conn.execute(
                         text("DELETE FROM founders WHERE id = :fid"),

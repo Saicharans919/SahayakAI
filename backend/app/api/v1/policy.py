@@ -31,6 +31,7 @@ from app.services.policy.evaluator import (
     GST_UNVERIFIED_GUARDRAILS,
     evaluate_policy_rule,
     get_rules_for_category,
+    is_rule_provenance_verified,
     rule_uses_unverified_guardrails,
 )
 from app.services.policy.loader import load_policy_corpus
@@ -90,6 +91,7 @@ async def list_policy_rules(
             fallback_rule_codes=(
                 [] if rule_uses_unverified_guardrails(rule) else rule.fallback_rule_codes
             ),
+            provenance_verified=is_rule_provenance_verified(rule),
         )
         for rule in rules
     ]

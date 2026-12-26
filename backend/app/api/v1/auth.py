@@ -14,6 +14,9 @@ from app.core.database import (
     get_session_factory,
 )
 from app.core.exceptions import SahayakError
+from app.core.features import require_feature
+from app.core.language import normalize_short_lang
+from app.core.rate_limit import rate_limit_dependency
 from app.core.rls import set_founder_rls
 from app.core.security import (
     create_access_token,
@@ -40,13 +43,23 @@ from app.schemas.domain import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+_BETA_LANGUAGES = frozenset({"kn", "ta", "ml"})
+
+
+def _enforce_language_gate(lang_code: str) -> None:
+    if normalize_short_lang(lang_code, default="te") in _BETA_LANGUAGES:
+        require_feature("ENABLE_BETA_LANGUAGES")
+
+
 @router.post(
     "/register",
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency("auth.register", max_requests=20))],
     response_model=AuthTokenResponse,
     summary="Register a founder account with RLS-isolated record creation (F01)",
 )
 async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
+    _enforce_language_gate(payload.preferred_language)
     try:
         phone_digest = hash_phone(payload.phone)
     except ValueError as exc:
@@ -111,6 +124,7 @@ async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
 
 @router.post(
     "/login",
+    dependencies=[Depends(rate_limit_dependency("auth.login", max_requests=30))],
     response_model=AuthTokenResponse,
     summary="Authenticate founder and issue server-derived founder_id JWT (F01)",
 )
@@ -201,6 +215,8 @@ async def update_preferences(
     payload: FounderPreferencesRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> FounderProfileResponse:
+    if payload.preferred_language is not None:
+        _enforce_language_gate(payload.preferred_language)
     async with founder_rls_transaction(founder_id) as session:
         founder = await ensure_founder_exists_in_tx(session, founder_id)
         if payload.preferred_language is not None:
@@ -240,8 +256,37 @@ async def set_pin(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> PinVerifyResponse:
     settings = get_settings()
+    now = datetime.now(UTC)
     async with founder_rls_transaction(founder_id) as session:
         founder = await ensure_founder_exists_in_tx(session, founder_id)
+        if founder.pin_hash is not None:
+            is_locked = founder.pin_locked_until is not None and founder.pin_locked_until > now
+            password_ok = bool(
+                payload.current_password
+                and verify_secret(payload.current_password, founder.password_hash)
+            )
+            current_pin_ok = bool(
+                not is_locked
+                and payload.current_pin
+                and verify_secret(payload.current_pin, founder.pin_hash)
+            )
+            if is_locked and not password_ok:
+                raise SahayakError(
+                    code="PIN_LOCKED",
+                    message_en="PIN is currently locked. Verify your account password or use PIN recovery.",
+                    message_te="పిన్ ప్రస్తుతం లాక్‌లో ఉంది. మీ ఖాతా పాస్‌వర్డ్ నిర్ధారించండి లేదా పిన్ రికవరీ వాడండి.",
+                    message_hi="पिन अभी लॉक है। अपने खाते का पासवर्ड सत्यापित करें या पिन रिकवरी का उपयोग करें।",
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    details={"locked_until": founder.pin_locked_until.isoformat()},
+                )
+            if not (password_ok or current_pin_ok):
+                raise SahayakError(
+                    code="PIN_CHANGE_VERIFICATION_REQUIRED",
+                    message_en="Current PIN or account password is required to change an existing PIN.",
+                    message_te="ఉన్న పిన్ మార్చడానికి ప్రస్తుత పిన్ లేదా ఖాతా పాస్‌వర్డ్ అవసరం.",
+                    message_hi="मौजूदा पिन बदलने के लिए वर्तमान पिन या खाता पासवर्ड ज़रूरी है।",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
         founder.pin_hash = hash_secret(payload.pin)
         founder.pin_failed_attempts = 0
         founder.pin_locked_until = None

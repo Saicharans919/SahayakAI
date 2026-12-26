@@ -82,5 +82,19 @@ def get_domain_pack(business_category: str | None) -> DomainPack:
     return registry[key]
 
 
+def find_forbidden_terms(pack: DomainPack, text: str) -> list[str]:
+    """Return any domain pack forbidden_terms found (case-insensitive) inside generated text."""
+    terms = getattr(pack, "forbidden_terms", ())
+    if not text or not terms:
+        return []
+    haystack = text.lower()
+    return [term for term in terms if term and term.lower() in haystack]
+
+
+def contains_forbidden_terms(pack: DomainPack, text: str) -> bool:
+    """True if text violates the active domain pack's forbidden_terms guardrails (A21)."""
+    return bool(find_forbidden_terms(pack, text))
+
+
 def clear_domain_registry_cache() -> None:
     get_domain_registry.cache_clear()

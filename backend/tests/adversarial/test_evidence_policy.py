@@ -265,9 +265,10 @@ async def test_a05_compliance_check_does_not_authorize_launch(
     )
     assert comp.status_code == 200
     comp_data = comp.json()
-    assert comp_data["fssai"]["outcome"] == "applicable"
-    assert comp_data["gst"]["outcome"] == "applicable"
-    assert "Sec 9(5)" in comp_data["gst"]["matched_tier"]
+    assert comp_data["fssai"]["outcome"] == "unverified_lead"
+    assert comp_data["fssai"]["provenance_verified"] is False
+    assert comp_data["gst"]["outcome"] == "unverified_lead"
+    assert comp_data["gst"]["provenance_verified"] is False
     assert comp_data["can_proceed_to_paid_sales"] is False
 
     # A recorded acknowledgement still cannot launch a pilot.

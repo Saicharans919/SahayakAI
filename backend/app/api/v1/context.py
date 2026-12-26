@@ -655,15 +655,30 @@ async def save_capital_firewall(
 ) -> CapitalFirewallResponse:
     savings = _checked_cap_amount(payload.total_savings_inr)
     reserve = _checked_cap_amount(payload.household_reserve_inr)
-    if reserve > savings:
-        raise SahayakError(
-            code="CAPITAL_RESERVE_EXCEEDS_SAVINGS",
-            message_en="Household reserve cannot exceed the stated savings. No limit was saved.",
-            message_te="ఇంటి కోసం పక్కన పెట్టే మొత్తం పొదుపు కంటే ఎక్కువ కాకూడదు. పరిమితి నమోదు కాలేదు.",
-            message_hi="घर के लिए रखी रकम बताई गई बचत से अधिक नहीं हो सकती। सीमा दर्ज नहीं हुई।",
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        )
-    limit = compute_business_limit(total_savings=savings, household_reserve=reserve)
+    pool = payload.pool or "includes_household"
+    if pool == "includes_household":
+        if reserve > savings:
+            raise SahayakError(
+                code="CAPITAL_RESERVE_EXCEEDS_SAVINGS",
+                message_en="Household reserve cannot exceed the stated savings. No limit was saved.",
+                message_te="ఇంటి కోసం పక్కన పెట్టే మొత్తం పొదుపు కంటే ఎక్కువ కాకూడదు. పరిమితి నమోదు కాలేదు.",
+                message_hi="घर के लिए रखी रकम बताई गई बचत से अधिक नहीं हो सकती। सीमा दर्ज नहीं हुई।",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+        limit = compute_business_limit(total_savings=savings, household_reserve=reserve)
+    else:
+        # 'business_only': household money is already kept outside this pool; never double-deduct.
+        limit = savings
+
+    effective_reserve = ZERO if pool == "business_only" else reserve
+    fact_payload: dict[str, str] = {
+        "total_savings_inr": str(savings),
+        "household_reserve_inr": str(effective_reserve),
+        "business_limit_inr": str(limit),
+    }
+    if pool == "business_only":
+        fact_payload["pool"] = "business_only"
+        fact_payload["stated_household_reserve_inr"] = str(reserve)
 
     async with founder_rls_transaction(founder_id) as session:
         cat, arch, unit, offering, entry = await get_active_business_profile_in_tx(
@@ -674,11 +689,7 @@ async def save_capital_firewall(
             founder_id=founder_id,
             fact_key="capital_firewall",
             typed_cap_review=True,
-            fact_value={
-                "total_savings_inr": str(savings),
-                "household_reserve_inr": str(reserve),
-                "business_limit_inr": str(limit),
-            },
+            fact_value=fact_payload,
             fact_status="confirmed",
             provenance="founder_onboarding",
             business_category=cat,
@@ -692,6 +703,7 @@ async def save_capital_firewall(
         total_savings_inr=savings,
         household_reserve_inr=reserve,
         business_limit_inr=limit,
+        pool=pool,
         reserve_protected=True,
     )
 
@@ -725,6 +737,9 @@ async def get_capital_firewall_status(
                 status_code=status.HTTP_409_CONFLICT,
             )
         savings, reserve, limit = basis
+        pool_val = (rows[0][0].fact_value or {}).get("pool") or "includes_household"
+        if pool_val not in ("includes_household", "business_only"):
+            pool_val = "includes_household"
 
         spent = await compute_net_expense_spent_inr(session, founder_id=founder_id)
         impact = check_capital_reserve_impact(
@@ -737,6 +752,7 @@ async def get_capital_firewall_status(
             total_savings_inr=savings,
             household_reserve_inr=reserve,
             business_limit_inr=limit,
+            pool=pool_val,  # type: ignore[arg-type]
             reserve_protected=True,
             spent_so_far_inr=spent,
             remaining_limit_inr=impact.remaining_limit_inr,
@@ -751,13 +767,25 @@ async def get_capital_firewall_status(
     summary="Deterministic Household Capital Firewall calculation (Pure Decimal)",
 )
 async def preview_capital_firewall(payload: CapitalFirewallRequest) -> CapitalFirewallResponse:
-    limit = compute_business_limit(
-        total_savings=payload.total_savings_inr,
-        household_reserve=payload.household_reserve_inr,
-    )
+    savings = _checked_cap_amount(payload.total_savings_inr)
+    reserve = _checked_cap_amount(payload.household_reserve_inr)
+    pool = payload.pool or "includes_household"
+    if pool == "includes_household":
+        if reserve > savings:
+            raise SahayakError(
+                code="CAPITAL_RESERVE_EXCEEDS_SAVINGS",
+                message_en="Household reserve cannot exceed the stated savings.",
+                message_te="ఇంటి కోసం పక్కన పెట్టే మొత్తం పొదుపు కంటే ఎక్కువ కాకూడదు.",
+                message_hi="घर के लिए रखी रकम बताई गई बचत से अधिक नहीं हो सकती।",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+        limit = compute_business_limit(total_savings=savings, household_reserve=reserve)
+    else:
+        limit = savings
     return CapitalFirewallResponse(
-        total_savings_inr=quantize_inr(payload.total_savings_inr),
-        household_reserve_inr=quantize_inr(payload.household_reserve_inr),
+        total_savings_inr=savings,
+        household_reserve_inr=reserve,
         business_limit_inr=limit,
+        pool=pool,
         reserve_protected=True,
     )

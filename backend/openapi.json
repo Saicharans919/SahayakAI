@@ -794,6 +794,87 @@
         "title": "AuthTokenResponse",
         "type": "object"
       },
+      "BillPreviewInputDTO": {
+        "properties": {
+          "balance_is_before_paid_bill": {
+            "default": false,
+            "title": "Balance Is Before Paid Bill",
+            "type": "boolean"
+          },
+          "bill_paise": {
+            "exclusiveMinimum": 0.0,
+            "title": "Bill Paise",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "quote",
+            "enum": [
+              "quote",
+              "reported_paid",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bill_paise"
+        ],
+        "title": "BillPreviewInputDTO",
+        "type": "object"
+      },
+      "BillPreviewResultDTO": {
+        "properties": {
+          "available_before_bill_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Before Bill Paise"
+          },
+          "bill_paise": {
+            "title": "Bill Paise",
+            "type": "integer"
+          },
+          "gap_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Paise"
+          },
+          "next_step": {
+            "title": "Next Step",
+            "type": "string"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bill_paise",
+          "available_before_bill_paise",
+          "gap_paise",
+          "status",
+          "next_step",
+          "provisional"
+        ],
+        "title": "BillPreviewResultDTO",
+        "type": "object"
+      },
       "Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post": {
         "properties": {
           "active_business_json": {
@@ -1732,6 +1813,21 @@
             ],
             "title": "Household Reserve Inr"
           },
+          "pool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "includes_household",
+                  "business_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool"
+          },
           "total_savings_inr": {
             "anyOf": [
               {
@@ -1761,6 +1857,21 @@
           "household_reserve_inr": {
             "title": "Household Reserve Inr",
             "type": "string"
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "includes_household",
+                  "business_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool"
           },
           "reserve_protected": {
             "default": true,
@@ -1798,6 +1909,21 @@
             "title": "Over Limit By Inr",
             "type": "string"
           },
+          "pool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "includes_household",
+                  "business_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool"
+          },
           "remaining_limit_inr": {
             "title": "Remaining Limit Inr",
             "type": "string"
@@ -1826,6 +1952,155 @@
           "over_limit_by_inr"
         ],
         "title": "CapitalFirewallStatusResponse",
+        "type": "object"
+      },
+      "CashCeilingInputDTO": {
+        "properties": {
+          "already_deducted_paise": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Already Deducted Paise",
+            "type": "integer"
+          },
+          "cap_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap Paise"
+          },
+          "commitments_complete": {
+            "default": false,
+            "title": "Commitments Complete",
+            "type": "boolean"
+          },
+          "commitments_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commitments Paise"
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "enum": [
+                  "includes_household",
+                  "business_only"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool"
+          },
+          "reserve_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Paise"
+          },
+          "total_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Paise"
+          }
+        },
+        "title": "CashCeilingInputDTO",
+        "type": "object"
+      },
+      "CashCeilingResultDTO": {
+        "properties": {
+          "available_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Paise"
+          },
+          "missing_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Facts",
+            "type": "array"
+          },
+          "new_commitments_deducted_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Commitments Deducted Paise"
+          },
+          "obligations_shortfall_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obligations Shortfall Paise"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "reserve_deducted_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve Deducted Paise"
+          }
+        },
+        "required": [
+          "available_paise",
+          "obligations_shortfall_paise",
+          "reserve_deducted_paise",
+          "new_commitments_deducted_paise",
+          "missing_facts",
+          "provisional"
+        ],
+        "title": "CashCeilingResultDTO",
         "type": "object"
       },
       "CatalogDraftPayload": {
@@ -4084,6 +4359,16 @@
       },
       "CoFounderOfficeLocatorProposal": {
         "properties": {
+          "area_classification": {
+            "default": "unknown",
+            "enum": [
+              "metro",
+              "rural_aspirational",
+              "unknown"
+            ],
+            "title": "Area Classification",
+            "type": "string"
+          },
           "area_guidance": {
             "default": "",
             "title": "Area Guidance",
@@ -4097,6 +4382,11 @@
             ],
             "title": "Area Type",
             "type": "string"
+          },
+          "candidate_only": {
+            "default": false,
+            "title": "Candidate Only",
+            "type": "boolean"
           },
           "counter_script": {
             "default": "",
@@ -5261,7 +5551,8 @@
               "applicable",
               "not_applicable",
               "missing_facts",
-              "stale_or_paused"
+              "stale_or_paused",
+              "unverified_lead"
             ],
             "title": "Outcome",
             "type": "string"
@@ -6695,6 +6986,250 @@
         "title": "DailyActionItem",
         "type": "object"
       },
+      "DatedCashEventInputDTO": {
+        "properties": {
+          "amount_paise": {
+            "minimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "day_index": {
+            "maximum": 366.0,
+            "minimum": 0.0,
+            "title": "Day Index",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "inflow",
+              "outflow",
+              "reserve_hold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "sequence": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day_index",
+          "label",
+          "kind",
+          "amount_paise"
+        ],
+        "title": "DatedCashEventInputDTO",
+        "type": "object"
+      },
+      "DatedCashScheduleInputDTO": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/DatedCashEventInputDTO"
+            },
+            "maxItems": 100,
+            "title": "Events",
+            "type": "array"
+          },
+          "opening_cash_paise": {
+            "title": "Opening Cash Paise",
+            "type": "integer"
+          },
+          "outflows_before_inflows": {
+            "default": true,
+            "title": "Outflows Before Inflows",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opening_cash_paise"
+        ],
+        "title": "DatedCashScheduleInputDTO",
+        "type": "object"
+      },
+      "DatedCashScheduleResultDTO": {
+        "properties": {
+          "ending_balance_paise": {
+            "title": "Ending Balance Paise",
+            "type": "integer"
+          },
+          "first_shortfall_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Day"
+          },
+          "first_shortfall_event_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Event Label"
+          },
+          "first_shortfall_paise": {
+            "title": "First Shortfall Paise",
+            "type": "integer"
+          },
+          "has_shortfall": {
+            "title": "Has Shortfall",
+            "type": "boolean"
+          },
+          "lowest_balance_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Day"
+          },
+          "lowest_balance_paise": {
+            "title": "Lowest Balance Paise",
+            "type": "integer"
+          },
+          "minimum_extra_cash_needed_paise": {
+            "title": "Minimum Extra Cash Needed Paise",
+            "type": "integer"
+          },
+          "opening_cash_paise": {
+            "title": "Opening Cash Paise",
+            "type": "integer"
+          },
+          "peak_shortfall_paise": {
+            "title": "Peak Shortfall Paise",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DatedCashStepDTO"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "opening_cash_paise",
+          "ending_balance_paise",
+          "lowest_balance_paise",
+          "lowest_balance_day",
+          "has_shortfall",
+          "first_shortfall_day",
+          "first_shortfall_event_label",
+          "first_shortfall_paise",
+          "peak_shortfall_paise",
+          "minimum_extra_cash_needed_paise",
+          "steps"
+        ],
+        "title": "DatedCashScheduleResultDTO",
+        "type": "object"
+      },
+      "DatedCashStepDTO": {
+        "properties": {
+          "balance_after_paise": {
+            "title": "Balance After Paise",
+            "type": "integer"
+          },
+          "day_index": {
+            "title": "Day Index",
+            "type": "integer"
+          },
+          "delta_paise": {
+            "title": "Delta Paise",
+            "type": "integer"
+          },
+          "is_shortfall": {
+            "title": "Is Shortfall",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "inflow",
+              "outflow",
+              "reserve_hold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day_index",
+          "label",
+          "kind",
+          "delta_paise",
+          "balance_after_paise",
+          "is_shortfall"
+        ],
+        "title": "DatedCashStepDTO",
+        "type": "object"
+      },
+      "DecisionCalculationLine": {
+        "properties": {
+          "amount_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paise"
+          },
+          "display_value": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Display Value",
+            "type": "string"
+          },
+          "engine_source": {
+            "default": "blueprint_cash",
+            "enum": [
+              "blueprint_cash",
+              "dated_cash",
+              "finance_engine",
+              "moq_converter"
+            ],
+            "title": "Engine Source",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "display_value"
+        ],
+        "title": "DecisionCalculationLine",
+        "type": "object"
+      },
       "DecisionContextPreview": {
         "additionalProperties": false,
         "properties": {
@@ -6795,6 +7330,228 @@
           "proposed_first_lot_upfront_paise"
         ],
         "title": "DecisionContextRequest",
+        "type": "object"
+      },
+      "DecisionEvidenceCitation": {
+        "properties": {
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "provenance_verified": {
+            "default": false,
+            "title": "Provenance Verified",
+            "type": "boolean"
+          },
+          "rule_or_source_code": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Rule Or Source Code",
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Source Url",
+            "type": "string"
+          },
+          "status": {
+            "default": "unverified_lead",
+            "enum": [
+              "verified",
+              "unverified_lead",
+              "stale_or_paused",
+              "missing_facts"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_or_source_code",
+          "title",
+          "source_url"
+        ],
+        "title": "DecisionEvidenceCitation",
+        "type": "object"
+      },
+      "DecisionFactItem": {
+        "properties": {
+          "key": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "default": "founder_stated",
+            "enum": [
+              "founder_stated",
+              "ledger_recorded",
+              "reviewed_evidence"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value"
+        ],
+        "title": "DecisionFactItem",
+        "type": "object"
+      },
+      "DecisionMissingFact": {
+        "properties": {
+          "key": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "why_it_matters": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Why It Matters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "question",
+          "why_it_matters"
+        ],
+        "title": "DecisionMissingFact",
+        "type": "object"
+      },
+      "DecisionReceiptV1": {
+        "properties": {
+          "approval_required": {
+            "default": true,
+            "title": "Approval Required",
+            "type": "boolean"
+          },
+          "assumptions_labeled_as_examples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Assumptions Labeled As Examples",
+            "type": "array"
+          },
+          "calculations": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionCalculationLine"
+            },
+            "title": "Calculations",
+            "type": "array"
+          },
+          "cheapest_safe_next_step": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Cheapest Safe Next Step",
+            "type": "string"
+          },
+          "confirmed_facts": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactItem"
+            },
+            "title": "Confirmed Facts",
+            "type": "array"
+          },
+          "evidence_citations": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionEvidenceCitation"
+            },
+            "title": "Evidence Citations",
+            "type": "array"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "hi",
+              "en"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "missing_facts": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionMissingFact"
+            },
+            "title": "Missing Facts",
+            "type": "array"
+          },
+          "risks_and_constraints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Risks And Constraints",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "decision_receipt.v1",
+            "default": "decision_receipt.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "go",
+              "caution",
+              "hold",
+              "do_not_spend",
+              "needs_more_facts"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "summary",
+          "cheapest_safe_next_step"
+        ],
+        "title": "DecisionReceiptV1",
         "type": "object"
       },
       "DeskCatalogueOptions": {
@@ -10091,6 +10848,173 @@
         "title": "LotSmallerReport",
         "type": "object"
       },
+      "MoqPurchaseInputDTO": {
+        "properties": {
+          "available_cash_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Cash Paise"
+          },
+          "coverage_per_pack": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Coverage Per Pack"
+          },
+          "moq_packs": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Moq Packs",
+            "type": "integer"
+          },
+          "pack_increment": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Pack Increment",
+            "type": "integer"
+          },
+          "pack_unit": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Pack Unit",
+            "type": "string"
+          },
+          "price_per_pack_paise": {
+            "minimum": 0.0,
+            "title": "Price Per Pack Paise",
+            "type": "integer"
+          },
+          "required_quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Required Quantity"
+          },
+          "required_unit": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Required Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "required_quantity",
+          "required_unit",
+          "coverage_per_pack",
+          "pack_unit",
+          "price_per_pack_paise"
+        ],
+        "title": "MoqPurchaseInputDTO",
+        "type": "object"
+      },
+      "MoqPurchaseResultDTO": {
+        "properties": {
+          "available_cash_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Cash Paise"
+          },
+          "cash_gap_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Gap Paise"
+          },
+          "excess_packs": {
+            "title": "Excess Packs",
+            "type": "integer"
+          },
+          "moq_binding": {
+            "title": "Moq Binding",
+            "type": "boolean"
+          },
+          "pack_unit": {
+            "title": "Pack Unit",
+            "type": "string"
+          },
+          "packs_needed_before_moq": {
+            "title": "Packs Needed Before Moq",
+            "type": "integer"
+          },
+          "packs_to_order": {
+            "title": "Packs To Order",
+            "type": "integer"
+          },
+          "price_per_pack_paise": {
+            "title": "Price Per Pack Paise",
+            "type": "integer"
+          },
+          "required_quantity_in_pack_unit": {
+            "title": "Required Quantity In Pack Unit",
+            "type": "string"
+          },
+          "total_cost_paise": {
+            "title": "Total Cost Paise",
+            "type": "integer"
+          },
+          "total_delivered_quantity": {
+            "title": "Total Delivered Quantity",
+            "type": "string"
+          },
+          "within_budget": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Within Budget"
+          }
+        },
+        "required": [
+          "required_quantity_in_pack_unit",
+          "pack_unit",
+          "packs_needed_before_moq",
+          "packs_to_order",
+          "moq_binding",
+          "excess_packs",
+          "total_delivered_quantity",
+          "price_per_pack_paise",
+          "total_cost_paise",
+          "available_cash_paise",
+          "cash_gap_paise",
+          "within_budget"
+        ],
+        "title": "MoqPurchaseResultDTO",
+        "type": "object"
+      },
       "OfflineExpenseRecoveryMetadata": {
         "additionalProperties": false,
         "properties": {
@@ -10761,6 +11685,19 @@
             "title": "Items",
             "type": "array"
           },
+          "operation_id": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 4,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
           "scheduled_for": {
             "anyOf": [
               {
@@ -11340,6 +12277,31 @@
       },
       "PinSetRequest": {
         "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "current_pin": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{4,6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Pin"
+          },
           "pin": {
             "pattern": "^\\d{4,6}$",
             "title": "Pin",
@@ -11551,10 +12513,27 @@
               "applicable",
               "not_applicable",
               "missing_facts",
-              "stale_or_paused"
+              "stale_or_paused",
+              "unverified_lead"
             ],
             "title": "Outcome",
             "type": "string"
+          },
+          "provenance_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance Note"
+          },
+          "provenance_verified": {
+            "default": true,
+            "title": "Provenance Verified",
+            "type": "boolean"
           },
           "reason_en": {
             "title": "Reason En",
@@ -11633,6 +12612,11 @@
           "guardrail": {
             "title": "Guardrail",
             "type": "string"
+          },
+          "provenance_verified": {
+            "default": false,
+            "title": "Provenance Verified",
+            "type": "boolean"
           },
           "retrieved_at": {
             "format": "date-time",
@@ -13104,6 +14088,275 @@
         "title": "ReviewedMaterialResponse",
         "type": "object"
       },
+      "SalesSummaryInputDTO": {
+        "properties": {
+          "cost_each_paise": {
+            "minimum": 0.0,
+            "title": "Cost Each Paise",
+            "type": "integer"
+          },
+          "delivery_accounted": {
+            "default": false,
+            "title": "Delivery Accounted",
+            "type": "boolean"
+          },
+          "fixed_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Paise"
+          },
+          "labour_accounted": {
+            "default": false,
+            "title": "Labour Accounted",
+            "type": "boolean"
+          },
+          "price_each_paise": {
+            "minimum": 0.0,
+            "title": "Price Each Paise",
+            "type": "integer"
+          },
+          "units_sold": {
+            "minimum": 0.0,
+            "title": "Units Sold",
+            "type": "integer"
+          },
+          "unpaid_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Paise"
+          }
+        },
+        "required": [
+          "units_sold",
+          "price_each_paise",
+          "cost_each_paise"
+        ],
+        "title": "SalesSummaryInputDTO",
+        "type": "object"
+      },
+      "SalesSummaryResultDTO": {
+        "properties": {
+          "break_even_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Units"
+          },
+          "contribution_paise": {
+            "title": "Contribution Paise",
+            "type": "integer"
+          },
+          "missing_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Facts",
+            "type": "array"
+          },
+          "receipts_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipts Paise"
+          },
+          "revenue_paise": {
+            "title": "Revenue Paise",
+            "type": "integer"
+          },
+          "surplus_after_stated_costs_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surplus After Stated Costs Paise"
+          },
+          "unit_contribution_paise": {
+            "title": "Unit Contribution Paise",
+            "type": "integer"
+          },
+          "unpaid_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Paise"
+          },
+          "variable_cost_paise": {
+            "title": "Variable Cost Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revenue_paise",
+          "unpaid_paise",
+          "receipts_paise",
+          "variable_cost_paise",
+          "unit_contribution_paise",
+          "contribution_paise",
+          "surplus_after_stated_costs_paise",
+          "break_even_units",
+          "missing_facts"
+        ],
+        "title": "SalesSummaryResultDTO",
+        "type": "object"
+      },
+      "ScenarioEstimateRequest": {
+        "properties": {
+          "bill_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPreviewInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cash_ceiling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashCeilingInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dated_cash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatedCashScheduleInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "moq_purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoqPurchaseInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sales_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesSummaryInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ScenarioEstimateRequest",
+        "type": "object"
+      },
+      "ScenarioEstimateResponse": {
+        "properties": {
+          "bill_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPreviewResultDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cash_ceiling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashCeilingResultDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dated_cash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatedCashScheduleResultDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Facts",
+            "type": "array"
+          },
+          "moq_purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoqPurchaseResultDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sales_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesSummaryResultDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saved": {
+            "const": false,
+            "default": false,
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "title": "ScenarioEstimateResponse",
+        "type": "object"
+      },
       "SelectedMaterialRecipe": {
         "additionalProperties": false,
         "properties": {
@@ -13727,10 +14980,30 @@
             "title": "By Layer",
             "type": "object"
           },
+          "cohort_size": {
+            "default": 0,
+            "title": "Cohort Size",
+            "type": "integer"
+          },
+          "dropped_events": {
+            "default": 0,
+            "title": "Dropped Events",
+            "type": "integer"
+          },
           "estimated_total_cost_inr": {
             "default": "0.0000",
             "title": "Estimated Total Cost Inr",
             "type": "string"
+          },
+          "execution_mode": {
+            "default": "dev_test",
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "instrumentation_verified": {
+            "default": true,
+            "title": "Instrumentation Verified",
+            "type": "boolean"
           },
           "p50_latency_ms": {
             "anyOf": [
@@ -13899,12 +15172,22 @@
             "title": "Customer Label",
             "type": "string"
           },
+          "needs_review": {
+            "default": false,
+            "title": "Needs Review",
+            "type": "boolean"
+          },
           "original_amount_inr": {
             "title": "Original Amount Inr",
             "type": "string"
           },
           "outstanding_inr": {
             "title": "Outstanding Inr",
+            "type": "string"
+          },
+          "over_settled_discrepancy_inr": {
+            "default": "0.00",
+            "title": "Over Settled Discrepancy Inr",
             "type": "string"
           },
           "settled_amount_inr": {
@@ -16476,6 +17759,47 @@
           }
         ],
         "summary": "One-tap atomic approval for Co-Founder Business Setup, Profit Plan, or Ledger Entry",
+        "tags": [
+          "cofounder"
+        ]
+      }
+    },
+    "/v1/cofounder/decision-receipt/validate": {
+      "post": {
+        "operationId": "validate_decision_receipt_endpoint_v1_cofounder_decision_receipt_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionReceiptV1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReceiptV1"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate and enforce fail-closed invariants on a canonical Blueprint v3 Decision Receipt v1 (REASON-04)",
         "tags": [
           "cofounder"
         ]
@@ -19473,6 +20797,47 @@
         ]
       }
     },
+    "/v1/finance/scenario-estimate": {
+      "post": {
+        "operationId": "estimate_blueprint_scenario_v1_finance_scenario_estimate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioEstimateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioEstimateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pure-Python integer-paise cash ceiling, bill preview, dated cash schedule & MOQ calculator (MATH-01/02/03)",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/v1/finance/scenarios": {
       "get": {
         "operationId": "list_financial_scenarios_v1_finance_scenarios_get",
@@ -21630,6 +22995,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Record a PII-scrubbed latency/unit-cost telemetry event",
         "tags": [
           "telemetry"
@@ -21651,6 +23021,11 @@
             "description": "Successful Response"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Return measured cost and p50/p95 latency summary (zero raw PII/audio)",
         "tags": [
           "telemetry"

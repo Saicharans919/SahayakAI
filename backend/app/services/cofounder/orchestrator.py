@@ -58,7 +58,7 @@ from app.services.docs.action_packet_pdf import (
     note_figures,
     safe_pincode,
 )
-from app.services.domain_registry import get_domain_pack
+from app.services.domain_registry import contains_forbidden_terms, get_domain_pack
 from app.services.finance.decimal_utils import (
     ZERO,
     check_capital_reserve_impact,
@@ -470,6 +470,13 @@ def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
             "మీరు పని చేసే రాష్ట్రం, అమ్మే వస్తువులు లేదా సేవలు, ఎక్కడ ఎలా అమ్ముతున్నారో పన్ను నిపుణుడితో నిర్ధారించుకోండి.",
             "काम करने का राज्य, असल सामान या सेवाएँ और बिक्री कहाँ व कैसे होती है, कर सलाहकार से जाँच लें।",
             "Confirm your actual work state, goods or services and selling channels with a tax adviser before deciding on GST.",
+        )
+    if outcome == "unverified_lead":
+        return _pick(
+            lang,
+            "అధికారిక పత్రం ఇంకా నిర్ధారించలేదు — ముందు అధికారిక పోర్టల్‌లో తనిఖీ చేయండి.",
+            "आधिकारिक दस्तावेज़ की पुष्टि बाकी है — पहले सरकारी पोर्टल पर जाँच लें।",
+            "Unverified lead — confirm eligibility on the official portal before acting.",
         )
     if outcome == "stale_or_paused":
         return _pick(
@@ -1505,13 +1512,21 @@ def _decimal_tokens(source: str) -> set[Decimal]:
 def _prefer_llm_reply(
     llm_data: dict[str, Any] | None, *, lang: str, intent: str, fallback: str,
     proposal: CoFounderProposal | None,
+    business_category: str | None = None,
 ) -> str:
     """llm_data exists only for a successful, non-mock structured model call."""
     raw = (llm_data or {}).get("assistant_reply")
+    forbidden_hit = False
+    if raw and business_category:
+        try:
+            pack = get_domain_pack(business_category)
+            forbidden_hit = contains_forbidden_terms(pack, raw)
+        except KeyError:
+            forbidden_hit = False
     planning_only = intent == "explore_business" and (proposal is None or not proposal.can_approve)
     map_search_only = bool(intent == "locate_office" and proposal and proposal.office_locator
                            and proposal.office_locator.source != "curated_verified")
-    if (not map_search_only and llm_data and llm_data.get("intent") == intent and _script_clean(raw, lang)
+    if (not map_search_only and not forbidden_hit and llm_data and llm_data.get("intent") == intent and _script_clean(raw, lang)
             and not _UNCHECKED_OUTCOME.search(raw)
             and not (planning_only and _SPEND_DIRECTIVE.search(raw))):
         numbers = _decimal_tokens(raw)
@@ -2429,7 +2444,14 @@ async def run_cofounder_turn(
 
     # A model paraphrase must not drop a required amount question or relabel an expense.
     if reported is None or intent not in {"record_money", "clarify"}:
-        reply = _prefer_llm_reply(llm_data, lang=lang, intent=intent, fallback=reply, proposal=proposal)
+        reply = _prefer_llm_reply(
+            llm_data,
+            lang=lang,
+            intent=intent,
+            fallback=reply,
+            proposal=proposal,
+            business_category=active_business.business_category if active_business else None,
+        )
     if proposal and proposal.intent == "clarify":
         proposal.summary = reply
     next_suggestions = [item for item in next_suggestions if _script_clean(item, lang)

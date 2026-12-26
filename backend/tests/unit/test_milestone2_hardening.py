@@ -182,6 +182,7 @@ def test_policy_accuracy_gst_svanidhi_vishwakarma_dpdp_and_care_repair() -> None
         },
         as_of=date(2026, 6, 1),
         business_category="retail_vending",
+        require_verified_provenance=False,
     )
     assert gst_ts.outcome == "applicable"
     assert "₹20 lakh" in gst_ts.reason_en
@@ -198,6 +199,7 @@ def test_policy_accuracy_gst_svanidhi_vishwakarma_dpdp_and_care_repair() -> None
         },
         as_of=date(2026, 6, 1),
         business_category="retail_vending",
+        require_verified_provenance=False,
     )
     assert gst_mh.outcome == "not_applicable"
     assert "₹40 lakh" in gst_mh.reason_en
@@ -213,6 +215,7 @@ def test_policy_accuracy_gst_svanidhi_vishwakarma_dpdp_and_care_repair() -> None
         },
         as_of=date(2026, 6, 1),
         business_category="retail_vending",
+        require_verified_provenance=False,
     )
     assert gst_mn.outcome == "applicable"
     assert "₹10 lakh" in gst_mn.reason_en
@@ -228,6 +231,7 @@ def test_policy_accuracy_gst_svanidhi_vishwakarma_dpdp_and_care_repair() -> None
         },
         as_of=date(2026, 6, 1),
         business_category="retail_vending",
+        require_verified_provenance=False,
     )
     assert "NOT covered by Sec 9(5)" in gst_mkt.reason_en
 
@@ -237,6 +241,7 @@ def test_policy_accuracy_gst_svanidhi_vishwakarma_dpdp_and_care_repair() -> None
         {"is_urban_street_vendor": True, "has_vending_certificate_or_lor": True},
         as_of=date(2026, 6, 1),
         business_category="retail_vending",
+        require_verified_provenance=False,
     )
     assert sv.outcome == "applicable"
     assert "15,000" in (sv.matched_tier or "")
@@ -256,6 +261,7 @@ def test_policy_accuracy_gst_svanidhi_vishwakarma_dpdp_and_care_repair() -> None
         rule_map["DPDP_ACT_RULES_2025"],
         {"consent_purpose": "document_processing", "consent_status": "granted"},
         as_of=date(2026, 6, 1),
+        require_verified_provenance=False,
     )
     assert dpdp_granted.outcome == "applicable"
     assert dpdp_granted.matched_tier == "DPDP Consent Active (document_processing)"
@@ -425,7 +431,8 @@ async def test_screen_all_fast_no_embeddings_and_voice_turn_and_tts_cache(
     data = screen.json()
     assert all(item["cited_explanation_hi"] for item in data["items"])
     gst_item = next(i for i in data["items"] if i["evaluation"]["rule_code"] == "GST_TRIAGE_CGST")
-    assert gst_item["evaluation"]["outcome"] == "applicable"
+    assert gst_item["evaluation"]["outcome"] == "unverified_lead"
+    assert gst_item["evaluation"]["provenance_verified"] is False
 
     # Voice turn cancel intent (Hindi negation)
     cancel_resp = await api_client.post(

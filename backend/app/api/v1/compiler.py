@@ -24,6 +24,7 @@ from app.api.v1.context import (
 )
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
+from app.core.features import require_feature
 from app.core.language import (
     localize_action_type,
     native_script_lock_instruction,
@@ -39,6 +40,7 @@ from app.core.ledger import (
 from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_current_founder_id, get_optional_founder_id
 from app.core.trace_store import record_pipeline_trace
+from app.core.uploads import DEFAULT_MAX_AUDIO_BYTES, read_bounded_upload
 from app.models.audit import AuditEvent
 from app.models.finance import Transaction
 from app.models.founder import Consent, FounderContext
@@ -121,19 +123,19 @@ async def _require_voice_consent_if_authenticated(founder_id: UUID | None) -> No
                 .limit(1)
             )
         ).scalar_one_or_none()
-        if latest is not None and latest.status != "granted":
+        if latest is None or latest.status != "granted":
             raise SahayakError(
                 code="VOICE_CONSENT_REQUIRED",
                 message_en=(
-                    "Voice transcription consent is withdrawn. Grant 'voice_transcription' "
+                    "Active voice transcription consent is required. Grant 'voice_transcription' "
                     "consent in Privacy settings before recording."
                 ),
                 message_te=(
-                    "వాయిస్ రికార్డింగ్ అనుమతి నిలిపివేయబడింది. దయచేసి గోప్యతా సెట్టింగ్స్‌లో "
+                    "వాయిస్ రికార్డింగ్ అనుమతి అవసరం. దయచేసి గోప్యతా సెట్టింగ్స్‌లో "
                     "వాయిస్ అనుమతి ఇవ్వండి."
                 ),
                 message_hi=(
-                    "आवाज़ लिखने की अनुमति बंद है। रिकॉर्ड करने से पहले गोपनीयता सेटिंग्स में "
+                    "आवाज़ लिखने की सक्रिय अनुमति ज़रूरी है। रिकॉर्ड करने से पहले गोपनीयता सेटिंग्स में "
                     "आवाज़ की अनुमति चालू करें।"
                 ),
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -300,7 +302,14 @@ async def transcribe_uploaded_audio(
         )
     )
     t0 = time.perf_counter()
-    raw_bytes = await file.read()
+    raw_bytes = await read_bounded_upload(
+        file,
+        max_bytes=DEFAULT_MAX_AUDIO_BYTES,
+        media_label_en="audio recording",
+        media_label_te="ఆడియో రికార్డింగ్",
+        media_label_hi="ऑडियो रिकॉर्डिंग",
+        error_code="AUDIO_TOO_LARGE",
+    )
     adapter = get_speech_adapter(model_override=models.asr_model)
     try:
         result = await adapter.transcribe(
@@ -454,7 +463,14 @@ async def handle_voice_turn(
     t0 = time.perf_counter()
     lang_short = resolve_request_language(language_code, accept_language, default="te")
     norm_bcp47 = normalize_bcp47_lang(lang_short)
-    raw_bytes = await file.read()
+    raw_bytes = await read_bounded_upload(
+        file,
+        max_bytes=DEFAULT_MAX_AUDIO_BYTES,
+        media_label_en="audio recording",
+        media_label_te="ఆడియో రికార్డింగ్",
+        media_label_hi="ऑडियो रिकॉर्डिंग",
+        error_code="AUDIO_TOO_LARGE",
+    )
     parsed_schema: dict | None = None
     if field_schema and field_schema.strip():
         try:
@@ -812,6 +828,16 @@ async def create_bound_preview(
     payload: ActionPreviewRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> BoundPreviewResponse:
+    if payload.action_type == "order_cancel":
+        raise SahayakError(
+            code="ORDER_CANCEL_REVIEW_REQUIRED",
+            message_en="Order cancellation requires reviewing the linked order before any ledger entry.",
+            message_te="ఆర్డర్ రద్దు చేయడానికి ముందు సంబంధిత ఆర్డర్‌ను పరిశీలించాలి.",
+            message_hi="ऑर्डर रद्द करने से पहले संबंधित ऑर्डर की समीक्षा ज़रूरी है।",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if payload.action_type == "udhaar_sale":
+        require_feature("ENABLE_UDHAAR")
     amount = quantize_inr(payload.amount_inr)
     expires_at = datetime.now(UTC) + timedelta(minutes=_PREVIEW_TTL_MINUTES)
 
@@ -823,6 +849,8 @@ async def create_bound_preview(
         amount_inr=amount,
         items=payload.items,
         expires_at=expires_at,
+        counterparty_label=payload.counterparty_label,
+        note=payload.note,
     )
     preview_hash = compute_preview_hash(bound)
 
@@ -935,6 +963,16 @@ async def commit_bound_action(
     payload: ActionCommitRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> ActionCommitResponse:
+    if payload.action_type == "order_cancel":
+        raise SahayakError(
+            code="ORDER_CANCEL_REVIEW_REQUIRED",
+            message_en="Order cancellation cannot be committed as an unlinked ledger reversal.",
+            message_te="సంబంధిత ఆర్డర్ లేకుండా ఆర్డర్ రద్దును ఖాతాలో నమోదు చేయలేరు.",
+            message_hi="बिना संबंधित ऑर्डर की समीक्षा के ऑर्डर रद्दीकरण खाते में दर्ज नहीं हो सकता।",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if payload.action_type == "udhaar_sale":
+        require_feature("ENABLE_UDHAAR")
     # Reserved selected-venture operations require their exact scoped signer
     # and live visit. The ordinary wrapper must not even enter its replay rail.
     if payload.operation_id.startswith("vexp1_"):
@@ -950,6 +988,8 @@ async def commit_bound_action(
         amount_inr=amount,
         items=payload.items,
         expires_at=payload.expires_at,
+        counterparty_label=payload.counterparty_label,
+        note=payload.note,
     )
     is_valid, reason = verify_preview_binding(bound, payload.preview_hash, now=now)
     if not is_valid:

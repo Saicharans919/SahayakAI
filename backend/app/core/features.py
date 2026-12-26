@@ -41,8 +41,31 @@ class DomainFlags(BaseModel):
     custom: bool = True
 
 
+ReleasePreset = Literal["full_os", "typed_mvp", "hackathon_focus"]
+
+_PRESET_SLICE_DEFAULTS: dict[str, dict[str, bool]] = {
+    "typed_mvp": {
+        "ENABLE_UDHAAR": False,
+        "ENABLE_STOREFRONT": False,
+        "ENABLE_DOC_OCR": False,
+        "ENABLE_TEACH_BACK": True,
+        "ENABLE_OFFLINE_SYNC": False,
+        "ENABLE_BETA_LANGUAGES": False,
+    },
+    "hackathon_focus": {
+        "ENABLE_UDHAAR": False,
+        "ENABLE_STOREFRONT": False,
+        "ENABLE_DOC_OCR": False,
+        "ENABLE_TEACH_BACK": False,
+        "ENABLE_OFFLINE_SYNC": False,
+        "ENABLE_BETA_LANGUAGES": False,
+    },
+}
+
+
 class FeatureFlags(BaseModel):
     schema_version: str = "1.0.0"
+    release_preset: ReleasePreset = "full_os"
     slices: SliceFlags = Field(default_factory=SliceFlags)
     domains: DomainFlags = Field(default_factory=DomainFlags)
 
@@ -80,7 +103,19 @@ def load_feature_flags(config_path: Path | None = None) -> FeatureFlags:
 
     flags = FeatureFlags.model_validate(raw_data)
 
-    # Apply env overrides without mutating YAML on disk
+    # Apply release preset override (e.g., SAHAYAK_RELEASE_PRESET=typed_mvp for Blueprint v3 MVP)
+    preset = os.environ.get("SAHAYAK_RELEASE_PRESET", flags.release_preset).strip().lower()
+    if preset in ("full_os", "typed_mvp", "hackathon_focus"):
+        preset_updates = _PRESET_SLICE_DEFAULTS.get(preset, {})
+        if preset != flags.release_preset or preset_updates:
+            flags = FeatureFlags(
+                schema_version=flags.schema_version,
+                release_preset=preset,  # type: ignore[arg-type]
+                slices=flags.slices.model_copy(update=preset_updates),
+                domains=flags.domains,
+            )
+
+    # Apply explicit per-flag env overrides without mutating YAML on disk
     slice_updates: dict[str, bool] = {}
     for field_name in SliceFlags.model_fields:
         for env_key in (f"FEATURE_{field_name}", field_name):
@@ -96,6 +131,7 @@ def load_feature_flags(config_path: Path | None = None) -> FeatureFlags:
     if slice_updates or domain_updates:
         flags = FeatureFlags(
             schema_version=flags.schema_version,
+            release_preset=flags.release_preset,
             slices=flags.slices.model_copy(update=slice_updates),
             domains=flags.domains.model_copy(update=domain_updates),
         )

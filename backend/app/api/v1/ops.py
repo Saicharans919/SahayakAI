@@ -186,13 +186,77 @@ async def create_order(
     advance = quantize_inr(payload.advance_paid_inr)
     amount_paid = quantize_inr(payload.amount_paid_inr)
     udhaar_due = quantize_inr(payload.udhaar_due_inr)
+    if udhaar_due > ZERO:
+        require_feature("ENABLE_UDHAAR")
+    if advance + amount_paid + udhaar_due > total:
+        raise SahayakError(
+            code="ORDER_PAYMENT_EXCEEDS_TOTAL",
+            message_en="Advance, paid amount, and Udhaar due cannot exceed the order total.",
+            message_te="అడ్వాన్స్, చెల్లించిన మొత్తం, బాకీ కలిపి ఆర్డర్ మొత్తం కంటే ఎక్కువ కాకూడదు.",
+            message_hi="एडवांस, भुगतान और उधार का जोड़ ऑर्डर की कुल रकम से अधिक नहीं हो सकता।",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+    customer_label = payload.customer_label.strip()
+    op_id = payload.operation_id.strip() if payload.operation_id else None
 
     async with founder_rls_transaction(founder_id) as session:
-        if advance > ZERO or udhaar_due > ZERO:
+        if advance > ZERO or udhaar_due > ZERO or op_id is not None:
             await lock_owner_ledger(session, founder_id)
+        if op_id is not None:
+            prior_audit = (
+                await session.execute(
+                    select(AuditEvent)
+                    .where(
+                        AuditEvent.founder_id == founder_id,
+                        AuditEvent.event_type == "order_created",
+                        AuditEvent.operation_id == op_id,
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if prior_audit is not None and prior_audit.entity_id:
+                existing_order = (
+                    await session.execute(
+                        select(Order).where(
+                            Order.founder_id == founder_id,
+                            Order.id == UUID(prior_audit.entity_id),
+                        )
+                    )
+                ).scalar_one_or_none()
+                if (
+                    existing_order is None
+                    or existing_order.customer_label != customer_label
+                    or quantize_inr(existing_order.total_amount) != total
+                    or quantize_inr(existing_order.advance_paid) != advance
+                    or quantize_inr(existing_order.amount_paid) != amount_paid
+                    or quantize_inr(existing_order.udhaar_due) != udhaar_due
+                ):
+                    raise SahayakError(
+                        code="ORDER_OPERATION_CONFLICT",
+                        message_en="This order reference already belongs to a different order.",
+                        message_te="ఈ ఆర్డర్ గుర్తింపు వేరే ఆర్డర్‌కు చెందినది.",
+                        message_hi="यह ऑर्डर संदर्भ किसी दूसरे ऑर्डर का है।",
+                        status_code=status.HTTP_409_CONFLICT,
+                    )
+                return OrderResponse(
+                    id=existing_order.id,
+                    customer_label=existing_order.customer_label,
+                    items=existing_order.items_json,
+                    total_amount_inr=quantize_inr(existing_order.total_amount),
+                    advance_paid_inr=quantize_inr(existing_order.advance_paid),
+                    business_category=existing_order.business_category,
+                    unit_label=existing_order.unit_label,
+                    amount_paid_inr=quantize_inr(existing_order.amount_paid),
+                    udhaar_due_inr=quantize_inr(existing_order.udhaar_due),
+                    udhaar_due_date=existing_order.udhaar_due_date,
+                    status=existing_order.status,  # type: ignore[arg-type]
+                    record_version=existing_order.record_version,
+                    scheduled_for=existing_order.scheduled_for,
+                )
         order = Order(
             founder_id=founder_id,
-            customer_label=payload.customer_label.strip(),
+            customer_label=customer_label,
             items_json=payload.items,
             total_amount=total,
             advance_paid=advance,
@@ -212,7 +276,7 @@ async def create_order(
             session.add(
                 Transaction(
                     founder_id=founder_id,
-                    operation_id=f"op_adv_{order.id.hex[:12]}",
+                    operation_id=f"op_adv_{op_id[:100]}" if op_id else f"op_adv_{order.id.hex[:12]}",
                     txn_type="advance",
                     amount=advance,
                     currency="INR",
@@ -227,7 +291,7 @@ async def create_order(
             session.add(
                 Transaction(
                     founder_id=founder_id,
-                    operation_id=f"op_udh_{order.id.hex[:12]}",
+                    operation_id=f"op_udh_{op_id[:100]}" if op_id else f"op_udh_{order.id.hex[:12]}",
                     txn_type="udhaar_sale",
                     amount=udhaar_due,
                     currency="INR",
@@ -245,6 +309,7 @@ async def create_order(
                 event_type="order_created",
                 entity_type="orders",
                 entity_id=str(order.id),
+                operation_id=op_id,
                 payload_json={
                     "status": order.status,
                     "business_category": order.business_category,
@@ -395,7 +460,10 @@ async def get_udhaar_summary(
             continue
         orig_amt = quantize_inr(txn.amount)
         settled_amt = settlements_by_orig.get(txn.id, ZERO)
-        outstanding = quantize_inr(max(ZERO, orig_amt - settled_amt))
+        raw_outstanding = quantize_inr(orig_amt - settled_amt)
+        needs_review = raw_outstanding < ZERO
+        over_settled = quantize_inr(abs(raw_outstanding)) if needs_review else ZERO
+        outstanding = ZERO if needs_review else raw_outstanding
         customer = txn.counterparty_label or "Customer"
         total_owed = quantize_inr(total_owed + outstanding)
         entries.append(
@@ -407,6 +475,8 @@ async def get_udhaar_summary(
                 outstanding_inr=outstanding,
                 created_at=txn.created_at,
                 whatsapp_reminder_text=_build_udhaar_whatsapp_reminder(customer, outstanding, lang),
+                needs_review=needs_review,
+                over_settled_discrepancy_inr=over_settled,
             )
         )
 

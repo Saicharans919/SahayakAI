@@ -36,6 +36,7 @@ def seed(code="GST_TRIAGE_CGST", **changes):
         "source_url": "https://synthetic-test.gov.in/not-a-real-source", "jurisdiction": "IN",
         "effective_from": date(2020,1,1), "effective_to": date(2040,1,1),
         "retrieved_at": datetime(2029,1,1,tzinfo=UTC),
+        "reviewed_at": datetime(2029,1,2,tzinfo=UTC),
         "source_sha256": "a"*64, "status": "active", "applicable_categories": ["all"],
         "required_facts": REQUIRED if gst else ["annual_turnover_inr","plant_machinery_investment_inr"],
         "guardrail": OLD_GUARD if gst else "Synthetic unrelated guardrail",

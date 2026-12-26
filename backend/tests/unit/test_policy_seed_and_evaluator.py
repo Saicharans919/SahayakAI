@@ -58,6 +58,21 @@ def test_missing_facts_returns_missing_facts_state() -> None:
 def test_fssai_basic_registration_below_1_5_crore() -> None:
     corpus = load_policy_corpus()
     fssai = next(r for r in corpus.rules if r.rule_code == "FSSAI_REG_2026")
+    # Default call fails closed when source_sha256 is PENDING / reviewed_at is None (EVID-01/03)
+    unverified = evaluate_policy_rule(
+        fssai,
+        {
+            "annual_turnover_inr": 360000,
+            "kind_of_business": "home_tiffin_kitchen",
+            "daily_meal_capacity": 15,
+            "sales_channel": "direct_neighbourhood",
+        },
+        as_of=date(2026, 6, 1),
+    )
+    assert unverified.outcome == "unverified_lead"
+    assert unverified.provenance_verified is False
+
+    # Verified threshold logic when provenance is verified
     result = evaluate_policy_rule(
         fssai,
         {
@@ -67,6 +82,7 @@ def test_fssai_basic_registration_below_1_5_crore() -> None:
             "sales_channel": "direct_neighbourhood",
         },
         as_of=date(2026, 6, 1),
+        require_verified_provenance=False,
     )
     assert result.outcome == "applicable"
     assert result.matched_tier == "Basic Registration (₹100/yr)"

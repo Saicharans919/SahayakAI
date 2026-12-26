@@ -1,4 +1,4 @@
-"""Deterministic cryptographic binding between Action Compiler previews and commits (A01)."""
+"""Deterministic server-keyed HMAC-SHA256 binding between Action Compiler previews and commits (LEDGER-01)."""
 
 import hashlib
 import hmac
@@ -10,6 +10,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.core.config import get_settings
+
+
+def _binding_key() -> bytes:
+    secret = get_settings().jwt_secret_key.encode("utf-8")
+    return hashlib.sha256(b"sahayakai:preview_binding:v1:" + secret).digest()
+
 
 class BoundPreviewPayload(BaseModel):
     founder_id: UUID
@@ -20,10 +27,12 @@ class BoundPreviewPayload(BaseModel):
     amount_inr: Decimal
     items: list[dict[str, Any]] = Field(default_factory=list)
     expires_at: datetime
+    counterparty_label: str | None = None
+    note: str | None = None
 
 
 def _canonical_json(payload: BoundPreviewPayload) -> str:
-    data = {
+    data: dict[str, Any] = {
         "founder_id": str(payload.founder_id),
         "action_id": payload.action_id,
         "action_type": payload.action_type,
@@ -33,17 +42,21 @@ def _canonical_json(payload: BoundPreviewPayload) -> str:
         "items": payload.items,
         "expires_at": payload.expires_at.isoformat(),
     }
+    if payload.counterparty_label is not None:
+        data["counterparty_label"] = payload.counterparty_label
+    if payload.note is not None:
+        data["note"] = payload.note
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def compute_preview_hash(payload: BoundPreviewPayload) -> str:
-    """Return a SHA-256 digest uniquely binding exact amounts, items, version, and expiry.
+    """Return a server-keyed HMAC-SHA256 digest binding amounts, items, counterparty, note, version, and expiry.
 
-    Any keypad edit (e.g., ₹15,000 -> ₹1,500) produces a different digest and invalidates
-    the previous preview until the user confirms the updated readback (A01).
+    Any keypad edit (e.g., ₹15,000 -> ₹1,500) or client-side forgery attempt fails verification
+    until the user confirms the updated server-signed preview (A01 / LEDGER-01).
     """
     canonical = _canonical_json(payload).encode("utf-8")
-    return hashlib.sha256(canonical).hexdigest()
+    return hmac.new(_binding_key(), canonical, hashlib.sha256).hexdigest()
 
 
 def verify_preview_binding(
@@ -52,7 +65,7 @@ def verify_preview_binding(
     *,
     now: datetime,
 ) -> tuple[bool, str]:
-    """Verify preview digest integrity and non-expiration before atomic commit."""
+    """Verify server-keyed HMAC preview integrity and non-expiration before atomic commit."""
     if now >= payload.expires_at:
         return False, "preview_expired"
     expected_hash = compute_preview_hash(payload)

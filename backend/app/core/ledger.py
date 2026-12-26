@@ -70,6 +70,8 @@ async def compute_net_expense_spent_inr(
         select(1).where(
             rev.founder_id == founder_id,
             rev.reverses_txn_id == Transaction.id,
+            rev.txn_type == "reversal",
+            rev.committed_status == "reversed",
         )
     )
     spent_raw = (

@@ -4,6 +4,7 @@ Always runs BEFORE any pgvector RAG explanation. Never delegates eligibility to 
 Enforces strict category routing so non-food founders NEVER receive FSSAI requirements (A21).
 """
 
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
@@ -12,12 +13,25 @@ from pydantic import BaseModel, Field
 
 from app.services.policy.loader import AuditableRuleSeed
 
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
 EvaluationOutcome = Literal[
     "applicable",
     "not_applicable",
     "missing_facts",
     "stale_or_paused",
+    "unverified_lead",
 ]
+
+
+def is_rule_provenance_verified(rule: AuditableRuleSeed) -> bool:
+    """True only when rule has a real 64-hex source PDF SHA-256 and a human review timestamp (EVID-01/03)."""
+    digest = (rule.source_sha256 or "").strip()
+    if not digest or digest.upper().startswith("PENDING_"):
+        return False
+    if not _SHA256_HEX_RE.match(digest):
+        return False
+    return rule.reviewed_at is not None
 
 
 class PolicyEvaluationResult(BaseModel):
@@ -37,6 +51,8 @@ class PolicyEvaluationResult(BaseModel):
     effective_from: date
     retrieved_at: str
     fallback_rule_codes: list[str] = Field(default_factory=list)
+    provenance_verified: bool = True
+    provenance_note: str | None = None
 
 
 # Display labels are separate from the machine-readable field keys.
@@ -161,8 +177,60 @@ def evaluate_policy_rule(
     *,
     as_of: date | None = None,
     business_category: str | None = None,
+    require_verified_provenance: bool = True,
 ) -> PolicyEvaluationResult:
-    """Deterministically evaluate an auditable rule against confirmed founder facts."""
+    """Deterministically evaluate an auditable rule against confirmed founder facts.
+
+    Fail-closed provenance (Blueprint v3 EVID-01 / EVID-03): when `require_verified_provenance`
+    is True (default), any rule lacking a real 64-hex `source_sha256` or `reviewed_at` timestamp
+    is NEVER returned as `applicable` — it is downgraded to `unverified_lead` with
+    `provenance_verified=False`.
+    """
+    prov_ok = is_rule_provenance_verified(rule)
+    result = _evaluate_policy_rule_core(
+        rule,
+        facts,
+        as_of=as_of,
+        business_category=business_category,
+        provenance_verified=prov_ok,
+    )
+    if require_verified_provenance and not prov_ok and result.outcome == "applicable":
+        return result.model_copy(
+            update={
+                "outcome": "unverified_lead",
+                "matched_tier": None,
+                "provenance_verified": False,
+                "provenance_note": (
+                    "Source document SHA-256 hash and human review timestamp are pending verification."
+                ),
+                "reason_en": (
+                    f"{rule.scheme_name} is shown as an unverified lead only because its official "
+                    "source document hash and review date are not yet verified. Confirm current "
+                    "eligibility directly on the official portal before acting."
+                ),
+                "reason_te": (
+                    f"{rule.scheme_name} అధికారిక పత్రం ఇంకా నిర్ధారించబడనందున దీనిని ప్రాథమిక "
+                    "సూచనగా మాత్రమే చూపిస్తున్నాం. నిర్ణయం తీసుకునే ముందు అధికారిక పోర్టల్‌లో "
+                    "తప్పక నిర్ధారించుకోండి."
+                ),
+                "reason_hi": (
+                    f"{rule.scheme_name} के आधिकारिक दस्तावेज़ की पुष्टि अभी बाकी है, इसलिए इसे "
+                    "केवल शुरुआती संकेत के रूप में दिखाया गया है। कदम उठाने से पहले आधिकारिक "
+                    "पोर्टल पर पात्रता की पुष्टि करें।"
+                ),
+            }
+        )
+    return result
+
+
+def _evaluate_policy_rule_core(
+    rule: AuditableRuleSeed,
+    facts: dict[str, Any],
+    *,
+    as_of: date | None = None,
+    business_category: str | None = None,
+    provenance_verified: bool = True,
+) -> PolicyEvaluationResult:
     eval_date = as_of or date.today()
     category = (
         business_category
@@ -181,6 +249,12 @@ def evaluate_policy_rule(
         "effective_from": rule.effective_from,
         "retrieved_at": rule.retrieved_at.isoformat(),
         "fallback_rule_codes": list(rule.fallback_rule_codes),
+        "provenance_verified": provenance_verified,
+        "provenance_note": (
+            None
+            if provenance_verified
+            else "Source document SHA-256 hash or human review timestamp is pending verification."
+        ),
     }
 
     if rule.rule_code == "FSSAI_REG_2026" and not _has_verified_fssai_conditions(rule):

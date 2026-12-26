@@ -17,6 +17,7 @@ from app.core.features import require_feature
 from app.core.language import resolve_request_language
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
+from app.core.uploads import DEFAULT_MAX_DOCUMENT_BYTES, read_bounded_upload
 from app.models.audit import AuditEvent
 from app.models.finance import FinancialScenario
 from app.models.founder import Consent, Founder, FounderContext
@@ -331,7 +332,14 @@ async def upload_untrusted_document(
 ) -> DocumentScanResponse:
     require_feature("ENABLE_DOC_OCR")
     lang_short = resolve_request_language(language_code, accept_language, default="te")
-    raw_bytes = await file.read()
+    raw_bytes = await read_bounded_upload(
+        file,
+        max_bytes=DEFAULT_MAX_DOCUMENT_BYTES,
+        media_label_en="document",
+        media_label_te="డాక్యుమెంట్",
+        media_label_hi="दस्तावेज़",
+        error_code="DOCUMENT_TOO_LARGE",
+    )
     filename = (file.filename or "document").lower()
     content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
     binary_ext_mime = {

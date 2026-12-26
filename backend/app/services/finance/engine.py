@@ -177,7 +177,7 @@ def _build_common_output(
 
     if unit_contribution > ZERO:
         if fixed_overhead == ZERO:
-            break_even_units = 1
+            break_even_units = 0
         else:
             break_even_units = int(math.ceil(fixed_overhead / unit_contribution))
         break_even_achievable = True

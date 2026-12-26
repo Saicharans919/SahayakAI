@@ -2,16 +2,37 @@
 
 import math
 from decimal import Decimal
+from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.database import get_session_factory
+from app.core.exceptions import SahayakError
+from app.core.rate_limit import rate_limit_dependency
+from app.core.security import get_optional_founder_id
 from app.core.telemetry import TelemetryRecord, emit_telemetry, scrub_telemetry_payload
 from app.models.audit import TelemetryEvent
 from app.schemas.domain import TelemetryEventCreateRequest, TelemetrySummaryResponse
 
 router = APIRouter(prefix="/telemetry", tags=["telemetry"])
+
+
+def _require_telemetry_access(founder_id: UUID | None) -> str:
+    settings = get_settings()
+    if settings.demo_qa_enabled:
+        return "dev_test" if settings.app_env in ("development", "test") else "staging_demo"
+    if founder_id is None:
+        raise SahayakError(
+            code="TELEMETRY_ACCESS_RESTRICTED",
+            message_en="Telemetry endpoints require authentication in production.",
+            message_te="ప్రొడక్షన్‌లో టెలిమెట్రీ కోసం లాగిన్ అవసరం.",
+            message_hi="प्रोडक्शन में टेलीमेट्री के लिए लॉगिन ज़रूरी है।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    return "production_authenticated"
 
 
 def _percentile(sorted_vals: list[int], pct: float) -> float | None:
@@ -24,16 +45,22 @@ def _percentile(sorted_vals: list[int], pct: float) -> float | None:
 @router.post(
     "/events",
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_dependency("telemetry.events", max_requests=120))],
     response_model=dict[str, object],
     summary="Record a PII-scrubbed latency/unit-cost telemetry event",
 )
-async def record_telemetry_event(payload: TelemetryEventCreateRequest) -> dict[str, object]:
+async def record_telemetry_event(
+    payload: TelemetryEventCreateRequest,
+    founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
+) -> dict[str, object]:
+    _require_telemetry_access(founder_id)
     safe_units = scrub_telemetry_payload(payload.units_consumed)
     rec = TelemetryRecord(
         layer=payload.layer,
         provider=payload.provider,
         latency_ms=payload.latency_ms,
         session_id=payload.session_id,
+        founder_id=str(founder_id) if founder_id else None,
         units_consumed=safe_units,
         estimated_cost_inr=payload.estimated_cost_inr,
         retry_count=payload.retry_count,
@@ -45,7 +72,7 @@ async def record_telemetry_event(payload: TelemetryEventCreateRequest) -> dict[s
         async with session.begin():
             session.add(
                 TelemetryEvent(
-                    founder_id=None,
+                    founder_id=founder_id,
                     session_id=payload.session_id,
                     layer=payload.layer,
                     provider=payload.provider,
@@ -63,7 +90,10 @@ async def record_telemetry_event(payload: TelemetryEventCreateRequest) -> dict[s
     response_model=TelemetrySummaryResponse,
     summary="Return measured cost and p50/p95 latency summary (zero raw PII/audio)",
 )
-async def get_telemetry_summary() -> TelemetrySummaryResponse:
+async def get_telemetry_summary(
+    founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
+) -> TelemetrySummaryResponse:
+    mode = _require_telemetry_access(founder_id)
     try:
         factory = get_session_factory()
         async with factory() as session:
@@ -77,13 +107,20 @@ async def get_telemetry_summary() -> TelemetrySummaryResponse:
             estimated_total_cost_inr=Decimal("0.0000"),
             pii_scrubbing_active=True,
             by_layer={},
+            execution_mode=mode,
+            cohort_size=0,
+            dropped_events=0,
+            instrumentation_verified=False,
         )
 
     latencies = sorted(r.latency_ms for r in rows)
     total_cost = sum((Decimal(str(r.estimated_cost_inr)) for r in rows), Decimal("0.0000"))
     by_layer: dict[str, int] = {}
+    distinct_founders: set[UUID] = set()
     for row in rows:
         by_layer[row.layer] = by_layer.get(row.layer, 0) + 1
+        if row.founder_id is not None:
+            distinct_founders.add(row.founder_id)
 
     return TelemetrySummaryResponse(
         total_events=len(rows),
@@ -92,4 +129,8 @@ async def get_telemetry_summary() -> TelemetrySummaryResponse:
         estimated_total_cost_inr=total_cost.quantize(Decimal("0.0001")),
         pii_scrubbing_active=True,
         by_layer=by_layer,
+        execution_mode=mode,
+        cohort_size=len(distinct_founders),
+        dropped_events=0,
+        instrumentation_verified=True,
     )

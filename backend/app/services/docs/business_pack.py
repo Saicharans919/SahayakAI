@@ -1,12 +1,15 @@
 """Single-source domain-aware Founder Business Pack generator & Draft DPR PDF builder (F05)."""
 
 import base64
+from pathlib import Path
 from typing import Any
 
 from fpdf import FPDF
+from fpdf.errors import FPDFException
 from pydantic import BaseModel, Field
 
 from app.prompts.loader import render_prompt
+from app.services.docs.packet_layout import _font_for
 from app.services.domain_registry import get_domain_pack
 
 DRAFT_WATERMARK = "Draft for Independent Review"
@@ -79,21 +82,68 @@ def _ascii_safe(text: str) -> str:
     )
 
 
+def _detect_indic_script(text: str) -> str | None:
+    """Detect whether text contains Telugu or Devanagari characters."""
+    for ch in text:
+        code = ord(ch)
+        if 0x0C00 <= code <= 0x0C7F:
+            return "te"
+        if 0x0900 <= code <= 0x097F:
+            return "hi"
+    return None
+
+
+def _load_indic_font(pdf: FPDF, lang: str | None) -> tuple[str, Path] | None:
+    """Register a verified embeddable Indic font if installed on this host."""
+    if lang not in ("te", "hi"):
+        return None
+    font_path = _font_for(lang)
+    if font_path is None:
+        return None
+    family = f"SahayakIndic_{lang}"
+    try:
+        if family.lower() not in pdf.fonts:
+            pdf.add_font(family, fname=font_path)
+        return family, font_path
+    except (ImportError, OSError, ValueError, RuntimeError, FPDFException):
+        return None
+
+
 def render_draft_business_pack_pdf(manifest: BusinessPackManifest) -> bytes:
     """Render an auditable single-source Draft DPR PDF stamped 'Draft for Independent Review'."""
     pdf = _DraftBusinessPackPDF()
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
 
-    pdf.set_font("Helvetica", "B", 16)
-    pdf.set_text_color(15, 118, 110)
-    pdf.cell(
-        0,
-        10,
-        _ascii_safe(f"Founder Business Pack: {manifest.founder_name}"),
-        new_x="LMARGIN",
-        new_y="NEXT",
-    )
+    name_lang = _detect_indic_script(manifest.founder_name)
+    name_font = _load_indic_font(pdf, name_lang)
+    if name_font is not None:
+        family, _ = name_font
+        pdf.set_font("Helvetica", "B", 16)
+        pdf.set_text_color(15, 118, 110)
+        pdf.cell(0, 8, "Founder Business Pack:", new_x="LMARGIN", new_y="NEXT")
+        try:
+            pdf.set_text_shaping(True)
+            pdf.set_font(family, "", 14)
+            pdf.multi_cell(0, 8, manifest.founder_name.strip() or "Founder")
+        except (FPDFException, ValueError, RuntimeError):
+            pdf.set_text_shaping(False)
+            pdf.set_font("Helvetica", "B", 14)
+            fallback_name = _ascii_safe(manifest.founder_name).strip() or "Founder"
+            pdf.cell(0, 8, fallback_name, new_x="LMARGIN", new_y="NEXT")
+        finally:
+            pdf.set_text_shaping(False)
+    else:
+        ascii_name = _ascii_safe(manifest.founder_name).strip() or "Founder"
+        pdf.set_font("Helvetica", "B", 16)
+        pdf.set_text_color(15, 118, 110)
+        pdf.cell(
+            0,
+            10,
+            f"Founder Business Pack: {ascii_name}",
+            new_x="LMARGIN",
+            new_y="NEXT",
+        )
 
     pdf.set_font("Helvetica", "B", 11)
     pdf.set_text_color(185, 28, 28)
@@ -111,7 +161,35 @@ def render_draft_business_pack_pdf(manifest: BusinessPackManifest) -> bytes:
     pdf.cell(0, 8, "1. Spoken Pitch Summary", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 10)
     pdf.multi_cell(0, 6, _ascii_safe(manifest.english_pitch_summary))
-    pdf.ln(3)
+    pdf.ln(2)
+
+    # Render native-script pitch only when a verified shaping font is installed locally
+    for pitch_lang, heading_en, pitch_text in (
+        ("te", "Native Spoken Pitch (Telugu)", manifest.telugu_spoken_pitch),
+        ("hi", "Native Spoken Pitch (Hindi)", manifest.hindi_spoken_pitch),
+    ):
+        cleaned_pitch = (pitch_text or "").strip()
+        if not cleaned_pitch or _detect_indic_script(cleaned_pitch) != pitch_lang:
+            continue
+        loaded_pitch_font = _load_indic_font(pdf, pitch_lang)
+        if loaded_pitch_font is None:
+            continue
+        family, _ = loaded_pitch_font
+        pdf.set_font("Helvetica", "B", 10)
+        pdf.set_text_color(15, 118, 110)
+        pdf.cell(0, 6, heading_en, new_x="LMARGIN", new_y="NEXT")
+        try:
+            pdf.set_text_shaping(True)
+            pdf.set_font(family, "", 10)
+            pdf.set_text_color(24, 32, 38)
+            pdf.multi_cell(0, 6, cleaned_pitch)
+            pdf.ln(1)
+        except (FPDFException, ValueError, RuntimeError):
+            pass
+        finally:
+            pdf.set_text_shaping(False)
+
+    pdf.ln(1)
 
     for idx, section in enumerate(manifest.sections, start=2):
         pdf.set_font("Helvetica", "B", 12)

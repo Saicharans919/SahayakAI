@@ -249,9 +249,9 @@ async def test_phase5_screen_all_schemes_business_pack_pdf_and_telemetry(
     outcomes = {
         i["evaluation"]["rule_code"]: i["evaluation"]["outcome"] for i in screen_data["items"]
     }
-    assert outcomes["FSSAI_REG_2026"] == "applicable"
-    assert outcomes["UDYAM_MICRO_2025"] == "applicable"
-    assert outcomes["PMMY_MUDRA"] == "applicable"
+    assert outcomes["FSSAI_REG_2026"] == "unverified_lead"
+    assert outcomes["UDYAM_MICRO_2025"] == "unverified_lead"
+    assert outcomes["PMMY_MUDRA"] == "unverified_lead"
     assert outcomes["PMEGP_KVIC_STATUS"] == "stale_or_paused"
 
     # 2. Single-source Business Pack JSON + downloadable Draft DPR PDF stamped watermark

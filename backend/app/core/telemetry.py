@@ -2,12 +2,20 @@
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
 logger = logging.getLogger("sahayakai.telemetry")
+
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_AADHAAR_RE = re.compile(r"\b\d{4}[-\s]\d{4}[-\s]\d{4}\b")
+_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
+_IFSC_RE = re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+91[-\s]?)?[6-9]\d{9}(?!\d)")
+_LONG_DIGITS_RE = re.compile(r"(?<!\d)\d{11,18}(?!\d)")
 
 # Keys that must NEVER appear in telemetry logs or telemetry_events payloads
 FORBIDDEN_PII_KEYS = frozenset(
@@ -38,11 +46,24 @@ FORBIDDEN_PII_KEYS = frozenset(
 TelemetryLayer = Literal["asr", "tts", "llm", "vlm", "rag", "api"]
 
 
+def _scrub_string(value: str) -> str:
+    """Redact PII patterns (email, Aadhaar, PAN, IFSC, phone, bank account) from string values."""
+    out = _EMAIL_RE.sub("[EMAIL_REDACTED]", value)
+    out = _AADHAAR_RE.sub("[AADHAAR_REDACTED]", out)
+    out = _PAN_RE.sub("[PAN_REDACTED]", out)
+    out = _IFSC_RE.sub("[IFSC_REDACTED]", out)
+    out = _LONG_DIGITS_RE.sub("[NUM_REDACTED]", out)
+    out = _PHONE_RE.sub("[PHONE_REDACTED]", out)
+    return out
+
+
 def _scrub_value(value: Any) -> Any:
     if isinstance(value, dict):
         return scrub_telemetry_payload(value)
     if isinstance(value, list):
         return [_scrub_value(item) for item in value]
+    if isinstance(value, str):
+        return _scrub_string(value)
     return value
 
 

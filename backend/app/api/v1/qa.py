@@ -266,13 +266,16 @@ async def get_qa_preflight() -> QaPreflightResponse:
             },
             as_of=date(2026, 6, 1),
             business_category="retail_vending",
+            require_verified_provenance=False,
         )
         sv_eval = evaluate_policy_rule(
             rule_map["PM_SVANIDHI_2020"],
             {"is_urban_street_vendor": True, "has_vending_certificate_or_lor": True},
             as_of=date(2026, 6, 1),
             business_category="retail_vending",
+            require_verified_provenance=False,
         )
+        verified_rules = sum(1 for r in corpus.rules if r.reviewed_at is not None and not str(r.source_sha256).startswith("PENDING_"))
         gst_ok = gst_eval.outcome == "applicable" and "₹20 lakh" in gst_eval.reason_en
         tier_text = sv_eval.matched_tier or ""
         sv_ok = sv_eval.outcome == "applicable" and all(
@@ -285,12 +288,13 @@ async def get_qa_preflight() -> QaPreflightResponse:
                 label="Policy Corpus & Rules Sanity",
                 ok=policy_ok,
                 detail=(
-                    f"{len(corpus.rules)} rules cached · "
+                    f"{len(corpus.rules)} rules cached ({verified_rules} provenance-verified) · "
                     f"Telangana ₹20L GST={'OK' if gst_ok else 'FAIL'} · "
                     f"2025 PM SVANidhi={'OK' if sv_ok else 'FAIL'}"
                 ),
                 meta={
                     "rule_count": len(corpus.rules),
+                    "verified_rule_count": verified_rules,
                     "gst_telangana_20l_ok": gst_ok,
                     "pm_svanidhi_2025_ok": sv_ok,
                 },

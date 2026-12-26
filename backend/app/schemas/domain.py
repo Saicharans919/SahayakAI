@@ -92,6 +92,8 @@ class FounderPreferencesRequest(BaseModel):
 
 class PinSetRequest(BaseModel):
     pin: str = Field(pattern=r"^\d{4,6}$")
+    current_pin: str | None = Field(default=None, pattern=r"^\d{4,6}$")
+    current_password: str | None = Field(default=None, min_length=6, max_length=128)
 
 
 class PinVerifyRequest(BaseModel):
@@ -261,15 +263,20 @@ class BusinessProfileReviewPreview(BaseModel):
     expires_at_epoch_s: int
 
 
+CapitalPoolType = Literal["includes_household", "business_only"]
+
+
 class CapitalFirewallRequest(BaseModel):
     total_savings_inr: Decimal = Field(ge=Decimal("0"))
     household_reserve_inr: Decimal = Field(ge=Decimal("0"))
+    pool: CapitalPoolType | None = None
 
 
 class CapitalFirewallResponse(BaseModel):
     total_savings_inr: Decimal
     household_reserve_inr: Decimal
     business_limit_inr: Decimal
+    pool: CapitalPoolType | None = None
     reserve_protected: bool = True
 
 
@@ -835,6 +842,7 @@ class OrderCreateRequest(BaseModel):
     customer_phone_hint: str | None = Field(default=None, max_length=32)
     status: Literal["draft", "confirmed", "fulfilled"] = "confirmed"
     scheduled_for: date | None = None
+    operation_id: str | None = Field(default=None, min_length=4, max_length=120)
 
 
 class OrderResponse(BaseModel):
@@ -875,6 +883,8 @@ class UdhaarEntryItem(BaseModel):
     outstanding_inr: Decimal
     created_at: datetime
     whatsapp_reminder_text: str
+    needs_review: bool = False
+    over_settled_discrepancy_inr: Decimal = Decimal("0.00")
 
 
 class UdhaarSummaryResponse(BaseModel):
@@ -1067,6 +1077,7 @@ class PolicyRuleSummary(BaseModel):
     applicable_categories: list[str] = Field(default_factory=list)
     guardrail: str
     fallback_rule_codes: list[str] = Field(default_factory=list)
+    provenance_verified: bool = False
 
 
 class PolicyEvaluateRequest(BaseModel):
@@ -1293,6 +1304,10 @@ class TelemetrySummaryResponse(BaseModel):
     estimated_total_cost_inr: Decimal = Decimal("0.0000")
     pii_scrubbing_active: bool = True
     by_layer: dict[str, int] = Field(default_factory=dict)
+    execution_mode: str = "dev_test"
+    cohort_size: int = 0
+    dropped_events: int = 0
+    instrumentation_verified: bool = True
 
 
 # --- Bootstrap Config & Gated QA Inspector ---
@@ -1372,6 +1387,7 @@ class CoFounderHistoryTurn(BaseModel):
 
 
 AreaType = Literal["metro", "rural_aspirational"]
+AreaClassification = Literal["metro", "rural_aspirational", "unknown"]
 
 
 class CoFounderPricingSnapshot(BaseModel):
@@ -1414,7 +1430,7 @@ class CoFounderContextInput(BaseModel):
 class CoFounderSchemeMatch(BaseModel):
     rule_code: str
     scheme_name: str
-    outcome: Literal["applicable", "not_applicable", "missing_facts", "stale_or_paused"]
+    outcome: Literal["applicable", "not_applicable", "missing_facts", "stale_or_paused", "unverified_lead"]
     matched_tier: str | None = None
     summary: str
     next_step: str
@@ -1523,6 +1539,8 @@ class CoFounderOfficeLocatorProposal(BaseModel):
     district: str
     state: str
     area_type: AreaType = "metro"
+    area_classification: AreaClassification = "unknown"
+    candidate_only: bool = False
     area_guidance: str = ""
     source: Literal["curated_verified", "india_post_api", "postal_prefix_fallback"]
     gst_threshold_note: str

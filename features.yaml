@@ -1,4 +1,5 @@
 schema_version: "1.0.0"
+release_preset: "full_os"
 
 slices:
   ENABLE_UDHAAR: true

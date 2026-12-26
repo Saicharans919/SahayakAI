@@ -386,6 +386,20 @@ async def sync_offline_batch(
                 )
                 continue
 
+            if item.action_type == "order_cancel":
+                has_failure = True
+                results.append(
+                    OfflineSyncItemResult(
+                        operation_id=item.operation_id,
+                        status="rejected",
+                        reason="order_cancel_review_required",
+                    )
+                )
+                continue
+
+            if item.action_type == "udhaar_sale":
+                require_feature("ENABLE_UDHAAR")
+
             amount = facts.amount
             expires_at = item.expires_at or item.client_created_at
 

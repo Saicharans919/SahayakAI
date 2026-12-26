@@ -26,6 +26,9 @@ class Result:
     def __init__(self, row):
         self._row = row
 
+    def scalar_one(self):
+        return self._row
+
     def scalar_one_or_none(self):
         return self._row
 
@@ -48,7 +51,7 @@ class OwnedFakeLedger:
         finally:
             self.owner = None
 
-    async def execute(self, statement):
+    async def execute(self, statement, _params=None):
         built = statement.compile(dialect=postgresql.dialect())
         if isinstance(statement, Insert):
             entity = statement.entity_description["entity"]
@@ -76,6 +79,12 @@ class OwnedFakeLedger:
                     return Result(None)
                 self.scenarios[row.id] = row
             return Result(row)
+        if not isinstance(statement, Select):
+            sql_text = str(statement)
+            if "SHOW transaction_isolation" in sql_text:
+                return Result("read committed")
+            if "pg_advisory_xact_lock" in sql_text:
+                return Result(None)
         assert isinstance(statement, Select)
         model = statement.column_descriptions[0]["entity"]
         assert self.owner in built.params.values(), str(built)

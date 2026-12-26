@@ -65,7 +65,7 @@ def test_all_named_write_units_use_one_outer_owner_lock():
         first = units[0].body[0]
         if fn is ops.create_order:
             assert isinstance(first, ast.If)
-            assert ast.unparse(first.test) == "advance > ZERO or udhaar_due > ZERO"
+            assert ast.unparse(first.test) == "advance > ZERO or udhaar_due > ZERO or op_id is not None"
             first = first.body[0]
         assert ast.unparse(first) == "await lock_owner_ledger(session, founder_id)"
         assert "with_for_update" not in ast.unparse(units[0])

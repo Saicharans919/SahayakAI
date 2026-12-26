@@ -1,6 +1,7 @@
 """Flow F03: Pure-Python 3-Archetype Decimal finance engine, What-If & Adaptive Teach-Back."""
 
 import hashlib
+import hmac
 import json
 import re
 import time
@@ -25,12 +26,23 @@ from app.core.config import get_settings
 from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_domain_enabled, require_feature
+from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
 from app.models.audit import AuditEvent
 from app.models.finance import FinancialScenario
 from app.models.founder import FounderContext
 from app.prompts.loader import render_prompt
+from app.schemas.decision_receipt import (
+    BillPreviewResultDTO,
+    CashCeilingResultDTO,
+    DatedCashScheduleResultDTO,
+    DatedCashStepDTO,
+    MoqPurchaseResultDTO,
+    SalesSummaryResultDTO,
+    ScenarioEstimateRequest,
+    ScenarioEstimateResponse,
+)
 from app.schemas.domain import (
     FinancialScenarioSummary,
     TeachBackRequest,
@@ -55,6 +67,16 @@ from app.services.blueprint.lot_decision import (
     prepare_lot_decision,
 )
 from app.services.domain_registry import get_domain_pack
+from app.services.finance.blueprint_cash import (
+    bill_preview,
+    cash_ceiling,
+    sales_summary,
+)
+from app.services.finance.dated_cash import (
+    DatedCashEvent,
+    compute_moq_purchase_plan,
+    project_dated_cash_schedule,
+)
 from app.services.finance.decimal_utils import quantize_inr
 from app.services.finance.engine import (
     FinanceScenarioInput,
@@ -293,7 +315,7 @@ async def _review_context(session, founder_id: UUID, payload: WhatIfRequest, *, 
 def _review_key(founder_id, payload, facts, projection):
     if facts is None:
         return None
-    # A comparison key, not authentication or a durable permission token.
+    # Server-keyed HMAC-SHA256 review key binding preview state to exact save precondition.
     values = [
         str(founder_id),
         # Omitted/explicit-null expectation must retain pre-existing standard fingerprints.
@@ -301,9 +323,11 @@ def _review_key(founder_id, payload, facts, projection):
         facts,
         projection.model_dump(mode="json"),
     ]
-    return hashlib.sha256(
-        json.dumps(values, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    key_material = hashlib.sha256(
+        b"sahayakai:what_if_review:v1:" + get_settings().jwt_secret_key.encode("utf-8")
+    ).digest()
+    encoded = json.dumps(values, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hmac.new(key_material, encoded, hashlib.sha256).hexdigest()
 
 
 @router.post(
@@ -728,3 +752,176 @@ async def preview_decision_context(
 router.add_api_route("/decision-context/preview", preview_decision_context, methods=["POST"],
     response_model=DecisionContextPreview | LotDecisionPreviewV2, route_class_override=_PrivateContextRoute,
     summary="Check a proposed first-lot amount or compare explicitly reviewed batch alternatives, not venture funds")
+
+
+@router.post(
+    "/scenario-estimate",
+    dependencies=[Depends(rate_limit_dependency("finance.scenario_estimate", max_requests=120))],
+    response_model=ScenarioEstimateResponse,
+    summary="Pure-Python integer-paise cash ceiling, bill preview, dated cash schedule & MOQ calculator (MATH-01/02/03)",
+)
+async def estimate_blueprint_scenario(
+    payload: ScenarioEstimateRequest,
+    response: Response,
+) -> ScenarioEstimateResponse:
+    response.headers["Cache-Control"] = "no-store"
+    missing: list[str] = []
+    ceiling_obj = None
+    ceiling_dto: CashCeilingResultDTO | None = None
+    bill_dto: BillPreviewResultDTO | None = None
+    sales_dto: SalesSummaryResultDTO | None = None
+    dated_dto: DatedCashScheduleResultDTO | None = None
+    moq_dto: MoqPurchaseResultDTO | None = None
+
+    try:
+        if payload.cash_ceiling is not None:
+            cc = payload.cash_ceiling
+            ceiling_obj = cash_ceiling(
+                pool=cc.pool,
+                total_paise=cc.total_paise,
+                reserve_paise=cc.reserve_paise,
+                commitments_paise=cc.commitments_paise,
+                already_deducted_paise=cc.already_deducted_paise,
+                cap_paise=cc.cap_paise,
+                commitments_complete=cc.commitments_complete,
+            )
+            missing.extend(ceiling_obj.missing_facts)
+            ceiling_dto = CashCeilingResultDTO(
+                available_paise=ceiling_obj.available_paise,
+                obligations_shortfall_paise=ceiling_obj.obligations_shortfall_paise,
+                reserve_deducted_paise=ceiling_obj.reserve_deducted_paise,
+                new_commitments_deducted_paise=ceiling_obj.new_commitments_deducted_paise,
+                missing_facts=list(ceiling_obj.missing_facts),
+                provisional=ceiling_obj.provisional,
+            )
+
+        if payload.bill_preview is not None:
+            if ceiling_obj is None:
+                ceiling_obj = cash_ceiling(pool=None, total_paise=None)
+                missing.extend(ceiling_obj.missing_facts)
+            bp = bill_preview(
+                ceiling_obj,
+                payload.bill_preview.bill_paise,
+                kind=payload.bill_preview.kind,
+                balance_is_before_paid_bill=payload.bill_preview.balance_is_before_paid_bill,
+            )
+            bill_dto = BillPreviewResultDTO(
+                bill_paise=bp.bill_paise,
+                available_before_bill_paise=bp.available_before_bill_paise,
+                gap_paise=bp.gap_paise,
+                status=bp.status,
+                next_step=bp.next_step,
+                provisional=bp.provisional,
+            )
+
+        if payload.sales_summary is not None:
+            ss = payload.sales_summary
+            summary = sales_summary(
+                units_sold=ss.units_sold,
+                price_each_paise=ss.price_each_paise,
+                cost_each_paise=ss.cost_each_paise,
+                fixed_paise=ss.fixed_paise,
+                unpaid_paise=ss.unpaid_paise,
+                labour_accounted=ss.labour_accounted,
+                delivery_accounted=ss.delivery_accounted,
+            )
+            missing.extend(summary.missing_facts)
+            sales_dto = SalesSummaryResultDTO(
+                revenue_paise=summary.revenue_paise,
+                unpaid_paise=summary.unpaid_paise,
+                receipts_paise=summary.receipts_paise,
+                variable_cost_paise=summary.variable_cost_paise,
+                unit_contribution_paise=summary.unit_contribution_paise,
+                contribution_paise=summary.contribution_paise,
+                surplus_after_stated_costs_paise=summary.surplus_after_stated_costs_paise,
+                break_even_units=summary.break_even_units,
+                missing_facts=list(summary.missing_facts),
+            )
+
+        if payload.dated_cash is not None:
+            dc = payload.dated_cash
+            sched = project_dated_cash_schedule(
+                opening_cash_paise=dc.opening_cash_paise,
+                events=[
+                    DatedCashEvent(
+                        day_index=ev.day_index,
+                        label=ev.label,
+                        kind=ev.kind,
+                        amount_paise=ev.amount_paise,
+                        sequence=ev.sequence,
+                    )
+                    for ev in dc.events
+                ],
+                outflows_before_inflows=dc.outflows_before_inflows,
+            )
+            dated_dto = DatedCashScheduleResultDTO(
+                opening_cash_paise=sched.opening_cash_paise,
+                ending_balance_paise=sched.ending_balance_paise,
+                lowest_balance_paise=sched.lowest_balance_paise,
+                lowest_balance_day=sched.lowest_balance_day,
+                has_shortfall=sched.has_shortfall,
+                first_shortfall_day=sched.first_shortfall_day,
+                first_shortfall_event_label=sched.first_shortfall_event_label,
+                first_shortfall_paise=sched.first_shortfall_paise,
+                peak_shortfall_paise=sched.peak_shortfall_paise,
+                minimum_extra_cash_needed_paise=sched.minimum_extra_cash_needed_paise,
+                steps=[
+                    DatedCashStepDTO(
+                        day_index=s.day_index,
+                        label=s.label,
+                        kind=s.kind,
+                        delta_paise=s.delta_paise,
+                        balance_after_paise=s.balance_after_paise,
+                        is_shortfall=s.is_shortfall,
+                    )
+                    for s in sched.steps
+                ],
+            )
+
+        if payload.moq_purchase is not None:
+            mq = payload.moq_purchase
+            avail = mq.available_cash_paise
+            if avail is None and ceiling_obj is not None:
+                avail = ceiling_obj.available_paise
+            plan = compute_moq_purchase_plan(
+                required_quantity=mq.required_quantity,
+                required_unit=mq.required_unit,
+                coverage_per_pack=mq.coverage_per_pack,
+                pack_unit=mq.pack_unit,
+                price_per_pack_paise=mq.price_per_pack_paise,
+                moq_packs=mq.moq_packs,
+                pack_increment=mq.pack_increment,
+                available_cash_paise=avail,
+            )
+            moq_dto = MoqPurchaseResultDTO(
+                required_quantity_in_pack_unit=plan.required_quantity_in_pack_unit,
+                pack_unit=plan.pack_unit,
+                packs_needed_before_moq=plan.packs_needed_before_moq,
+                packs_to_order=plan.packs_to_order,
+                moq_binding=plan.moq_binding,
+                excess_packs=plan.excess_packs,
+                total_delivered_quantity=plan.total_delivered_quantity,
+                price_per_pack_paise=plan.price_per_pack_paise,
+                total_cost_paise=plan.total_cost_paise,
+                available_cash_paise=plan.available_cash_paise,
+                cash_gap_paise=plan.cash_gap_paise,
+                within_budget=plan.within_budget,
+            )
+    except ValueError as exc:
+        raise SahayakError(
+            code="SCENARIO_ESTIMATE_INVALID_INPUT",
+            message_en=str(exc),
+            message_te="లెక్క వివరాలను సరిచూసి మళ్లీ నమోదు చేయండి.",
+            message_hi="हिसाब के विवरण जाँचकर फिर से दर्ज करें।",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        ) from exc
+
+    return ScenarioEstimateResponse(
+        saved=False,
+        cash_ceiling=ceiling_dto,
+        bill_preview=bill_dto,
+        sales_summary=sales_dto,
+        dated_cash=dated_dto,
+        moq_purchase=moq_dto,
+        missing_facts=list(dict.fromkeys(missing)),
+    )

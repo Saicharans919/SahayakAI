@@ -47,7 +47,7 @@ def test_rural_scheme_turn(monkeypatch, pin):
     schemes = out.proposal.schemes
     assert {s.rule_code for s in schemes[:3]} == {"DAY_NRLM_SHG_CREDIT", "RSETI_FREE_TRAINING", "PMMY_MUDRA"}
     by_code = {s.rule_code: s.outcome for s in schemes}
-    assert by_code["DAY_NRLM_SHG_CREDIT"] == by_code["RSETI_FREE_TRAINING"] == "applicable"
+    assert by_code["DAY_NRLM_SHG_CREDIT"] == by_code["RSETI_FREE_TRAINING"] == "unverified_lead"
     assert by_code["PM_SVANIDHI_2020"] == "not_applicable"
     assert "FSSAI_REG_2026" not in by_code
 
@@ -68,7 +68,8 @@ def test_metro_goods_gst(monkeypatch, pin, state, threshold, above):
     facts = {"state": detected, "uses_delivery_aggregator": False, "interstate_supply": False}
     def outcome(turnover):
         return evaluate_policy_rule(rule, {**facts, "annual_turnover_inr": str(turnover)},
-                                    as_of=date(2026, 4, 15), business_category="retail_vending")
+                                    as_of=date(2026, 4, 15), business_category="retail_vending",
+                                    require_verified_provenance=False)
     assert "Mandatory" not in (outcome(threshold).matched_tier or "")
     assert "Mandatory" in (outcome(threshold + 1).matched_tier or "")
     assert ("Mandatory" in (outcome(3_000_000).matched_tier or "")) is above

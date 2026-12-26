@@ -57,6 +57,10 @@ jobs:
         working-directory: backend
         run: uv run alembic upgrade head
 
+      - name: Apply defense-in-depth PostgreSQL append-only triggers & revokes
+        working-directory: backend
+        run: uv run python scripts/apply_hardening_sql.py
+
       - name: Seed auditable policy rules, demo personas & support directory
         working-directory: backend
         run: |

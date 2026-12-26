@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/decision-receipt/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate and enforce fail-closed invariants on a canonical Blueprint v3 Decision Receipt v1 (REASON-04) */
+        post: operations["validate_decision_receipt_endpoint_v1_cofounder_decision_receipt_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/document-pdf": {
         parameters: {
             query?: never;
@@ -837,6 +854,23 @@ export interface paths {
         put?: never;
         /** Check a proposed first-lot amount or compare explicitly reviewed batch alternatives, not venture funds */
         post: operations["preview_decision_context_v1_finance_decision_context_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/finance/scenario-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pure-Python integer-paise cash ceiling, bill preview, dated cash schedule & MOQ calculator (MATH-01/02/03) */
+        post: operations["estimate_blueprint_scenario_v1_finance_scenario_estimate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2106,6 +2140,37 @@ export interface components {
              */
             token_type: "bearer";
         };
+        /** BillPreviewInputDTO */
+        BillPreviewInputDTO: {
+            /**
+             * Balance Is Before Paid Bill
+             * @default false
+             */
+            balance_is_before_paid_bill: boolean;
+            /** Bill Paise */
+            bill_paise: number;
+            /**
+             * Kind
+             * @default quote
+             * @enum {string}
+             */
+            kind: "quote" | "reported_paid" | "unknown";
+        };
+        /** BillPreviewResultDTO */
+        BillPreviewResultDTO: {
+            /** Available Before Bill Paise */
+            available_before_bill_paise: number | null;
+            /** Bill Paise */
+            bill_paise: number;
+            /** Gap Paise */
+            gap_paise: number | null;
+            /** Next Step */
+            next_step: string;
+            /** Provisional */
+            provisional: boolean;
+            /** Status */
+            status: string;
+        };
         /** Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post */
         Body_handle_cofounder_voice_stream_v1_cofounder_voice_stream_post: {
             /** Active Business Json */
@@ -2500,6 +2565,8 @@ export interface components {
         CapitalFirewallRequest: {
             /** Household Reserve Inr */
             household_reserve_inr: number | string;
+            /** Pool */
+            pool?: ("includes_household" | "business_only") | null;
             /** Total Savings Inr */
             total_savings_inr: number | string;
         };
@@ -2509,6 +2576,8 @@ export interface components {
             business_limit_inr: string;
             /** Household Reserve Inr */
             household_reserve_inr: string;
+            /** Pool */
+            pool?: ("includes_household" | "business_only") | null;
             /**
              * Reserve Protected
              * @default true
@@ -2527,6 +2596,8 @@ export interface components {
             household_reserve_inr: string;
             /** Over Limit By Inr */
             over_limit_by_inr: string;
+            /** Pool */
+            pool?: ("includes_household" | "business_only") | null;
             /** Remaining Limit Inr */
             remaining_limit_inr: string;
             /**
@@ -2538,6 +2609,44 @@ export interface components {
             spent_so_far_inr: string;
             /** Total Savings Inr */
             total_savings_inr: string;
+        };
+        /** CashCeilingInputDTO */
+        CashCeilingInputDTO: {
+            /**
+             * Already Deducted Paise
+             * @default 0
+             */
+            already_deducted_paise: number;
+            /** Cap Paise */
+            cap_paise?: number | null;
+            /**
+             * Commitments Complete
+             * @default false
+             */
+            commitments_complete: boolean;
+            /** Commitments Paise */
+            commitments_paise?: number | null;
+            /** Pool */
+            pool?: ("includes_household" | "business_only") | null;
+            /** Reserve Paise */
+            reserve_paise?: number | null;
+            /** Total Paise */
+            total_paise?: number | null;
+        };
+        /** CashCeilingResultDTO */
+        CashCeilingResultDTO: {
+            /** Available Paise */
+            available_paise: number | null;
+            /** Missing Facts */
+            missing_facts: string[];
+            /** New Commitments Deducted Paise */
+            new_commitments_deducted_paise: number | null;
+            /** Obligations Shortfall Paise */
+            obligations_shortfall_paise: number | null;
+            /** Provisional */
+            provisional: boolean;
+            /** Reserve Deducted Paise */
+            reserve_deducted_paise: number | null;
         };
         /** CatalogDraftPayload */
         CatalogDraftPayload: {
@@ -3425,6 +3534,12 @@ export interface components {
         /** CoFounderOfficeLocatorProposal */
         CoFounderOfficeLocatorProposal: {
             /**
+             * Area Classification
+             * @default unknown
+             * @enum {string}
+             */
+            area_classification: "metro" | "rural_aspirational" | "unknown";
+            /**
              * Area Guidance
              * @default
              */
@@ -3435,6 +3550,11 @@ export interface components {
              * @enum {string}
              */
             area_type: "metro" | "rural_aspirational";
+            /**
+             * Candidate Only
+             * @default false
+             */
+            candidate_only: boolean;
             /**
              * Counter Script
              * @default
@@ -3883,7 +4003,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "applicable" | "not_applicable" | "missing_facts" | "stale_or_paused";
+            outcome: "applicable" | "not_applicable" | "missing_facts" | "stale_or_paused" | "unverified_lead";
             /** Rule Code */
             rule_code: string;
             /** Scheme Name */
@@ -4461,6 +4581,95 @@ export interface components {
             /** Trigger Event */
             trigger_event?: string | null;
         };
+        /** DatedCashEventInputDTO */
+        DatedCashEventInputDTO: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Day Index */
+            day_index: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inflow" | "outflow" | "reserve_hold";
+            /** Label */
+            label: string;
+            /**
+             * Sequence
+             * @default 0
+             */
+            sequence: number;
+        };
+        /** DatedCashScheduleInputDTO */
+        DatedCashScheduleInputDTO: {
+            /** Events */
+            events?: components["schemas"]["DatedCashEventInputDTO"][];
+            /** Opening Cash Paise */
+            opening_cash_paise: number;
+            /**
+             * Outflows Before Inflows
+             * @default true
+             */
+            outflows_before_inflows: boolean;
+        };
+        /** DatedCashScheduleResultDTO */
+        DatedCashScheduleResultDTO: {
+            /** Ending Balance Paise */
+            ending_balance_paise: number;
+            /** First Shortfall Day */
+            first_shortfall_day: number | null;
+            /** First Shortfall Event Label */
+            first_shortfall_event_label: string | null;
+            /** First Shortfall Paise */
+            first_shortfall_paise: number;
+            /** Has Shortfall */
+            has_shortfall: boolean;
+            /** Lowest Balance Day */
+            lowest_balance_day: number | null;
+            /** Lowest Balance Paise */
+            lowest_balance_paise: number;
+            /** Minimum Extra Cash Needed Paise */
+            minimum_extra_cash_needed_paise: number;
+            /** Opening Cash Paise */
+            opening_cash_paise: number;
+            /** Peak Shortfall Paise */
+            peak_shortfall_paise: number;
+            /** Steps */
+            steps: components["schemas"]["DatedCashStepDTO"][];
+        };
+        /** DatedCashStepDTO */
+        DatedCashStepDTO: {
+            /** Balance After Paise */
+            balance_after_paise: number;
+            /** Day Index */
+            day_index: number;
+            /** Delta Paise */
+            delta_paise: number;
+            /** Is Shortfall */
+            is_shortfall: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inflow" | "outflow" | "reserve_hold";
+            /** Label */
+            label: string;
+        };
+        /** DecisionCalculationLine */
+        DecisionCalculationLine: {
+            /** Amount Paise */
+            amount_paise?: number | null;
+            /** Display Value */
+            display_value: string;
+            /**
+             * Engine Source
+             * @default blueprint_cash
+             * @enum {string}
+             */
+            engine_source: "blueprint_cash" | "dated_cash" | "finance_engine" | "moq_converter";
+            /** Label */
+            label: string;
+        };
         /** DecisionContextPreview */
         DecisionContextPreview: {
             /**
@@ -4509,6 +4718,93 @@ export interface components {
             expected_profile_basis: components["schemas"]["ProfileBasisReference"];
             /** Proposed First Lot Upfront Paise */
             proposed_first_lot_upfront_paise: number;
+        };
+        /** DecisionEvidenceCitation */
+        DecisionEvidenceCitation: {
+            /** Effective From */
+            effective_from?: string | null;
+            /**
+             * Provenance Verified
+             * @default false
+             */
+            provenance_verified: boolean;
+            /** Rule Or Source Code */
+            rule_or_source_code: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @default unverified_lead
+             * @enum {string}
+             */
+            status: "verified" | "unverified_lead" | "stale_or_paused" | "missing_facts";
+            /** Title */
+            title: string;
+        };
+        /** DecisionFactItem */
+        DecisionFactItem: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Source
+             * @default founder_stated
+             * @enum {string}
+             */
+            source: "founder_stated" | "ledger_recorded" | "reviewed_evidence";
+            /** Value */
+            value: string;
+        };
+        /** DecisionMissingFact */
+        DecisionMissingFact: {
+            /** Key */
+            key: string;
+            /** Question */
+            question: string;
+            /** Why It Matters */
+            why_it_matters: string;
+        };
+        /** DecisionReceiptV1 */
+        DecisionReceiptV1: {
+            /**
+             * Approval Required
+             * @default true
+             */
+            approval_required: boolean;
+            /** Assumptions Labeled As Examples */
+            assumptions_labeled_as_examples?: string[];
+            /** Calculations */
+            calculations?: components["schemas"]["DecisionCalculationLine"][];
+            /** Cheapest Safe Next Step */
+            cheapest_safe_next_step: string;
+            /** Confirmed Facts */
+            confirmed_facts?: components["schemas"]["DecisionFactItem"][];
+            /** Evidence Citations */
+            evidence_citations?: components["schemas"]["DecisionEvidenceCitation"][];
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "hi" | "en";
+            /** Missing Facts */
+            missing_facts?: components["schemas"]["DecisionMissingFact"][];
+            /** Risks And Constraints */
+            risks_and_constraints?: string[];
+            /**
+             * Schema Version
+             * @default decision_receipt.v1
+             * @constant
+             */
+            schema_version: "decision_receipt.v1";
+            /** Summary */
+            summary: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "go" | "caution" | "hold" | "do_not_spend" | "needs_more_facts";
         };
         /** DeskCatalogueOptions */
         DeskCatalogueOptions: {
@@ -5788,6 +6084,58 @@ export interface components {
             /** Units */
             units: number;
         };
+        /** MoqPurchaseInputDTO */
+        MoqPurchaseInputDTO: {
+            /** Available Cash Paise */
+            available_cash_paise?: number | null;
+            /** Coverage Per Pack */
+            coverage_per_pack: number | string;
+            /**
+             * Moq Packs
+             * @default 1
+             */
+            moq_packs: number;
+            /**
+             * Pack Increment
+             * @default 1
+             */
+            pack_increment: number;
+            /** Pack Unit */
+            pack_unit: string;
+            /** Price Per Pack Paise */
+            price_per_pack_paise: number;
+            /** Required Quantity */
+            required_quantity: number | string;
+            /** Required Unit */
+            required_unit: string;
+        };
+        /** MoqPurchaseResultDTO */
+        MoqPurchaseResultDTO: {
+            /** Available Cash Paise */
+            available_cash_paise: number | null;
+            /** Cash Gap Paise */
+            cash_gap_paise: number | null;
+            /** Excess Packs */
+            excess_packs: number;
+            /** Moq Binding */
+            moq_binding: boolean;
+            /** Pack Unit */
+            pack_unit: string;
+            /** Packs Needed Before Moq */
+            packs_needed_before_moq: number;
+            /** Packs To Order */
+            packs_to_order: number;
+            /** Price Per Pack Paise */
+            price_per_pack_paise: number;
+            /** Required Quantity In Pack Unit */
+            required_quantity_in_pack_unit: string;
+            /** Total Cost Paise */
+            total_cost_paise: number;
+            /** Total Delivered Quantity */
+            total_delivered_quantity: string;
+            /** Within Budget */
+            within_budget: boolean | null;
+        };
         /** OfflineExpenseRecoveryMetadata */
         OfflineExpenseRecoveryMetadata: {
             /** Expected Proof */
@@ -6043,6 +6391,8 @@ export interface components {
             items: {
                 [key: string]: unknown;
             }[];
+            /** Operation Id */
+            operation_id?: string | null;
             /** Scheduled For */
             scheduled_for?: string | null;
             /**
@@ -6290,6 +6640,10 @@ export interface components {
         };
         /** PinSetRequest */
         PinSetRequest: {
+            /** Current Password */
+            current_password?: string | null;
+            /** Current Pin */
+            current_pin?: string | null;
             /** Pin */
             pin: string;
         };
@@ -6369,7 +6723,14 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "applicable" | "not_applicable" | "missing_facts" | "stale_or_paused";
+            outcome: "applicable" | "not_applicable" | "missing_facts" | "stale_or_paused" | "unverified_lead";
+            /** Provenance Note */
+            provenance_note?: string | null;
+            /**
+             * Provenance Verified
+             * @default true
+             */
+            provenance_verified: boolean;
             /** Reason En */
             reason_en: string;
             /**
@@ -6405,6 +6766,11 @@ export interface components {
             fallback_rule_codes?: string[];
             /** Guardrail */
             guardrail: string;
+            /**
+             * Provenance Verified
+             * @default false
+             */
+            provenance_verified: boolean;
             /**
              * Retrieved At
              * Format: date-time
@@ -7027,6 +7393,74 @@ export interface components {
              */
             work_day: string;
         };
+        /** SalesSummaryInputDTO */
+        SalesSummaryInputDTO: {
+            /** Cost Each Paise */
+            cost_each_paise: number;
+            /**
+             * Delivery Accounted
+             * @default false
+             */
+            delivery_accounted: boolean;
+            /** Fixed Paise */
+            fixed_paise?: number | null;
+            /**
+             * Labour Accounted
+             * @default false
+             */
+            labour_accounted: boolean;
+            /** Price Each Paise */
+            price_each_paise: number;
+            /** Units Sold */
+            units_sold: number;
+            /** Unpaid Paise */
+            unpaid_paise?: number | null;
+        };
+        /** SalesSummaryResultDTO */
+        SalesSummaryResultDTO: {
+            /** Break Even Units */
+            break_even_units: number | null;
+            /** Contribution Paise */
+            contribution_paise: number;
+            /** Missing Facts */
+            missing_facts: string[];
+            /** Receipts Paise */
+            receipts_paise: number | null;
+            /** Revenue Paise */
+            revenue_paise: number;
+            /** Surplus After Stated Costs Paise */
+            surplus_after_stated_costs_paise: number | null;
+            /** Unit Contribution Paise */
+            unit_contribution_paise: number;
+            /** Unpaid Paise */
+            unpaid_paise: number | null;
+            /** Variable Cost Paise */
+            variable_cost_paise: number;
+        };
+        /** ScenarioEstimateRequest */
+        ScenarioEstimateRequest: {
+            bill_preview?: components["schemas"]["BillPreviewInputDTO"] | null;
+            cash_ceiling?: components["schemas"]["CashCeilingInputDTO"] | null;
+            dated_cash?: components["schemas"]["DatedCashScheduleInputDTO"] | null;
+            moq_purchase?: components["schemas"]["MoqPurchaseInputDTO"] | null;
+            sales_summary?: components["schemas"]["SalesSummaryInputDTO"] | null;
+        };
+        /** ScenarioEstimateResponse */
+        ScenarioEstimateResponse: {
+            bill_preview?: components["schemas"]["BillPreviewResultDTO"] | null;
+            cash_ceiling?: components["schemas"]["CashCeilingResultDTO"] | null;
+            dated_cash?: components["schemas"]["DatedCashScheduleResultDTO"] | null;
+            /** Missing Facts */
+            missing_facts?: string[];
+            moq_purchase?: components["schemas"]["MoqPurchaseResultDTO"] | null;
+            sales_summary?: components["schemas"]["SalesSummaryResultDTO"] | null;
+            /**
+             * Saved
+             * @default false
+             * @constant
+             */
+            saved: false;
+        };
         /** SelectedMaterialRecipe */
         SelectedMaterialRecipe: {
             /**
@@ -7295,10 +7729,30 @@ export interface components {
                 [key: string]: number;
             };
             /**
+             * Cohort Size
+             * @default 0
+             */
+            cohort_size: number;
+            /**
+             * Dropped Events
+             * @default 0
+             */
+            dropped_events: number;
+            /**
              * Estimated Total Cost Inr
              * @default 0.0000
              */
             estimated_total_cost_inr: string;
+            /**
+             * Execution Mode
+             * @default dev_test
+             */
+            execution_mode: string;
+            /**
+             * Instrumentation Verified
+             * @default true
+             */
+            instrumentation_verified: boolean;
             /** P50 Latency Ms */
             p50_latency_ms?: number | null;
             /** P95 Latency Ms */
@@ -7379,10 +7833,20 @@ export interface components {
             created_at: string;
             /** Customer Label */
             customer_label: string;
+            /**
+             * Needs Review
+             * @default false
+             */
+            needs_review: boolean;
             /** Original Amount Inr */
             original_amount_inr: string;
             /** Outstanding Inr */
             outstanding_inr: string;
+            /**
+             * Over Settled Discrepancy Inr
+             * @default 0.00
+             */
+            over_settled_discrepancy_inr: string;
             /** Settled Amount Inr */
             settled_amount_inr: string;
             /**
@@ -8473,6 +8937,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoFounderApplyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_decision_receipt_endpoint_v1_cofounder_decision_receipt_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionReceiptV1"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionReceiptV1"];
                 };
             };
             /** @description Validation Error */
@@ -9906,6 +10403,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionContextPreview"] | components["schemas"]["LotDecisionPreviewV2"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_blueprint_scenario_v1_finance_scenario_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioEstimateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioEstimateResponse"];
                 };
             };
             /** @description Validation Error */
