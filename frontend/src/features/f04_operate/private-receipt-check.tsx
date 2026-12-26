@@ -2,13 +2,16 @@ import {issueReceiptBasis,projectReceipt,type ReceiptBasis,type ReceiptRelation}
 import {receiptBasisCopy as basisCopy} from "./receipt-basis-copy";
 import {recordedSchedule} from "./recorded-operation-date";
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
-import {apiClient} from "../../api/client";
+import {ApiError,apiClient} from "../../api/client";
 import type {Language} from "../../i18n";
 import {pickLocalized} from "../../i18n/localize";
 import {exactNumber,formatPaise} from "../../i18n/localNumbers";
 type DecisionWords=Record<"source"|"settled"|"bad"|"no_receipt"|"partial"|"full"|"above"|"unknownResult"|"select"|"plan",string>;
 export type ReceiptDecisionMode={current:()=>boolean;words:DecisionWords};
+const serverBalanceHold=(e:unknown)=>e instanceof ApiError&&e.status===409&&e.code==="UDHAAR_BALANCE_REVIEW_REQUIRED";
 export const debtCopy = {
+  unconfirmed:{en:"We can’t confirm whether that entry was saved. Check the latest credit and payment records. This screen won’t submit it again.",te:"ఈ నమోదు సేవ్ అయిందో తెలియదు. తాజా బాకీ, చెల్లింపు వివరాలు చూసుకోండి. ఈ తెర నుంచి మళ్లీ పంపం.",hi:"पता नहीं कि यह प्रविष्टि दर्ज हुई या नहीं। उधार और भुगतान के ताज़ा रिकॉर्ड जाँचें। इसे यहाँ से फिर नहीं भेजेंगे।"},
+  checkBalance:{en:"Check the credit and payment records. The balance is unknown until they match.",te:"బాకీ, చెల్లింపు వివరాలు చూసుకోండి. లెక్కలు సరిపోయే వరకు ఎంత బాకీ ఉందో తెలియదు.",hi:"उधार और भुगतान की रसीदें जाँचें। जब तक हिसाब न मिले, बकाया तय नहीं है।"},
   loading: { en: "Loading recorded balances.", te: "నమోదైన బాకీలు చూస్తున్నాం.", hi: "दर्ज बकाया लोड हो रहा है।" },
   unavailable: { en: "Recorded balances are unavailable. The amount due is unknown.", te: "బాకీ వివరాలు అందుబాటులో లేవు. ఎంత బాకీ ఉందో తెలియదు.", hi: "दर्ज बकाया उपलब्ध नहीं है। कितनी रकम बाकी है, पता नहीं।" },
   empty: { en: "No records with an amount due were returned.", te: "బాకీ చూపే రికార్డులు రాలేదు.", hi: "बकाया रकम वाला कोई रिकॉर्ड नहीं मिला।" },
@@ -133,33 +136,47 @@ export function PrivateReceiptCheck({
   const ut = (key: keyof typeof udhaarActionCopy) => pickLocalized(language, udhaarActionCopy[key]);
   const bt=(k:keyof typeof basisCopy)=>basisCopy[k][language==="en"?0:language==="te"?1:2];
   const authority=decision?.current,words=decision?.words;
-  const canWrite = Boolean(allowWrite && !authority);
+  const heldLease=useRef<object|null>(null);
   const [newCustomer, setNewCustomer] = useState("");
   const [newAmount, setNewAmount] = useState("");
   const [newNote, setNewNote] = useState("");
   const [settleAmount, setSettleAmount] = useState("");
   const currentSettleAmount = useRef("");
-  const settleLocked = useRef(false);
+  const writeLock=useRef<object|null>(null), entryGeneration=useRef(0),formVersion=entryGeneration.current;
+  const [unconfirmedTokens,setUnconfirmedTokens]=useState<ReadonlySet<string>>(()=>new Set());
+  // A request outlives a permission/identity change. A returning owner cannot submit again until a known outcome.
+  const pendingByToken=useRef(new Map<string,object>());
+  const uncertain=unconfirmedTokens.has(token);
+  const settleGeneration=useRef(0),settleVersion=settleGeneration.current;
   const [actionBusy, setActionBusy] = useState(false);
   const [actionStatus, setActionStatus] = useState<{ kind: "ok" | "err"; message: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const reads=useRef<{lease:object;task:Promise<ReturnType<typeof recordedDebts>>}|null>(null);
   const money = (paise: number) => formatPaise(paise, language);
   const [revision, setRevision] = useState<object>(() => ({}));
-  const lease = useMemo(() => ({}), [token, language, revision]);
+  const scope=useMemo(()=>({}),[token,language,allowWrite,Boolean(authority)]);
+  const lease = useMemo(() => ({}), [scope, revision]);
   const live = useRef<object | null>(null);
   const selectedGen=useRef<object|null>(null);
   const current = useRef<DebtDraft | null>(null);
-  const [read, setRead] = useState<{ lease: object; data: ReturnType<typeof recordedDebts> }>();
+  const [read, setRead] = useState<{ lease: object; data: ReturnType<typeof recordedDebts>; needsReview?: boolean }>();
   const currentRead = read?.lease === lease ? read : null;
   const rows = currentRead?.data?.rows ?? noDebtRows;
-  const open = rows.filter(row => row.due !== null && row.due > 0 && (!authority || row.compatible));
+  const open = rows.filter(row => row.compatible && row.due !== null && row.due > 0);
+  const unresolved = rows.some(row=>!row.compatible);
+  const canWrite=Boolean(allowWrite && !authority && currentRead?.data && !currentRead.needsReview && !uncertain);
   const blank = useMemo<DebtDraft>(() => ({
     scope: {}, selected: "", mode: "", amount: "", result: null,basis:null,relation:"",selectionGeneration:null,
   }), [lease, rows]);
   const [issued, setIssued] = useState<DebtDraft | null>(null);
   const draft = issued?.scope === blank.scope ? issued : blank;
 
+  useLayoutEffect(()=>{writeLock.current=null;heldLease.current=null;entryGeneration.current++;
+    if(pendingByToken.current.has(token))setUnconfirmedTokens(prior=>prior.has(token)?prior:new Set([...prior,token]));
+    setNewCustomer("");setNewAmount("");setNewNote("");setSettleAmount("");currentSettleAmount.current="";
+    setActionBusy(false);setActionStatus(null);setCopiedId(null);
+    return ()=>{writeLock.current=null;entryGeneration.current++;};
+  },[scope]);
   useLayoutEffect(() => {
     live.current = lease;
     return () => { if (live.current === lease) live.current = null; };
@@ -178,8 +195,8 @@ export function PrivateReceiptCheck({
         if(authority)reads.current={lease,task};
         const data=await task;
         if (accepted && live.current === lease && (!authority||authority())) setRead({ lease, data });
-      } catch {
-        if (accepted && live.current === lease && (!authority||authority())) setRead({ lease, data: null });
+      } catch (error) {
+        if (accepted && live.current === lease && (!authority||authority())) {const needsReview=serverBalanceHold(error);if(needsReview)heldLease.current=lease;setRead({ lease, data: null,needsReview });}
       }
     })();
     return () => { accepted = false; };
@@ -195,7 +212,7 @@ export function PrivateReceiptCheck({
   }
 
   function choose(id:string) {
-    if(!currentDraft())return;
+    if(!currentDraft()||writeLock.current)return;
     const row=open.find(x=>x.id===id);
     if(id&&!row)return;
     const gen={};selectedGen.current=gen;
@@ -204,7 +221,8 @@ export function PrivateReceiptCheck({
     change({selected:id,basis,selectionGeneration:gen,relation:"",mode:"",amount:""});
   }
   function refresh() {
-    if (!currentDraft()) return;
+    if (!currentDraft()||writeLock.current) return;
+    entryGeneration.current++;setNewCustomer("");setNewAmount("");setNewNote("");
     live.current = null;
     current.current = null;selectedGen.current=null;
     currentSettleAmount.current = ""; setSettleAmount("");
@@ -228,7 +246,7 @@ export function PrivateReceiptCheck({
   }
 
   async function copyReminder(row: DebtRow) {
-    if (!row.reminderText) return;
+    if (!currentDraft()||heldLease.current===lease||!row.compatible||!rows.includes(row)||!row.reminderText) return;
     try {
       await navigator.clipboard.writeText(row.reminderText);
       setCopiedId(row.id);
@@ -238,8 +256,33 @@ export function PrivateReceiptCheck({
     }
   }
 
+  function saveFailure(error:unknown,request:object) {
+    if(pendingByToken.current.get(token)!==request)return;
+    pendingByToken.current.delete(token);
+    if(live.current!==lease){setUnconfirmedTokens(prior=>prior.has(token)?prior:new Set([...prior,token]));return;}
+    heldLease.current=lease;entryGeneration.current++;currentSettleAmount.current="";setSettleAmount("");
+    setNewCustomer("");setNewAmount("");setNewNote("");setActionStatus(null);
+    if(serverBalanceHold(error)){setRead({lease,data:null,needsReview:true});return;}
+    // No client receipt can prove whether a timed-out write landed. Keep this visit read-only, even after a refreshed read.
+    setUnconfirmedTokens(prior=>new Set([...prior,token]));setRead({lease,data:null});
+  }
+  function editEntry(field:"customer"|"amount"|"note",value:string) {
+    if(!currentDraft()||!canWrite||heldLease.current===lease||writeLock.current||entryGeneration.current!==formVersion)return;
+    if((field==="customer"?newCustomer:field==="amount"?newAmount:newNote)===value)return;
+    entryGeneration.current++;setActionStatus(null);
+    if(field==="customer")setNewCustomer(value);else if(field==="amount")setNewAmount(value);else setNewNote(value);
+  }
+  function finishCurrentWrite(request:object) {
+    if(pendingByToken.current.get(token)!==request)return false;
+    pendingByToken.current.delete(token);
+    if(live.current!==lease||writeLock.current!==request){
+      // Do not revive the previous owner’s draft or apply a late reply to another owner’s screen.
+      setUnconfirmedTokens(prior=>prior.has(token)?prior:new Set([...prior,token]));return false;
+    }
+    writeLock.current=null;setActionBusy(false);return true;
+  }
   async function submitRecordUdhaar() {
-    if (!canWrite || actionBusy) return;
+    if (!canWrite || writeLock.current || actionBusy || entryGeneration.current!==formVersion || !currentDraft() || heldLease.current===lease || unresolved || currentRead?.data?.skipped) return;
     const customer = newCustomer.trim();
     const amt = newAmount.trim();
     if (!customer) {
@@ -250,6 +293,8 @@ export function PrivateReceiptCheck({
       setActionStatus({ kind: "err", message: ut("badAmount") });
       return;
     }
+    if(pendingByToken.current.has(token))return;
+    const request={};writeLock.current=request;pendingByToken.current.set(token,request);entryGeneration.current++;
     setActionBusy(true);
     setActionStatus(null);
     try {
@@ -262,21 +307,22 @@ export function PrivateReceiptCheck({
         },
         token,
       );
+      if(!finishCurrentWrite(request))return;
       setNewCustomer("");
       setNewAmount("");
       setNewNote("");
       setActionStatus({ kind: "ok", message: ut("saved") });
       refresh();
-    } catch {
-      setActionStatus({ kind: "err", message: ut("saveError") });
+    } catch (error) {
+      saveFailure(error,request);
     } finally {
-      setActionBusy(false);
+      if(live.current===lease&&writeLock.current===request){writeLock.current=null;setActionBusy(false);}
     }
   }
 
   async function submitSettleUdhaar(row: DebtRow) {
-    if (!canWrite || actionBusy || settleLocked.current || row.due === null ||
-      !currentDraft() || selected !== row || currentSettleAmount.current !== settleAmount) return;
+    if (!canWrite || actionBusy || writeLock.current || !row.compatible || heldLease.current===lease || row.due === null ||
+      !currentDraft() || selected !== row || settleVersion!==settleGeneration.current || currentSettleAmount.current !== settleAmount) return;
     const raw = settleAmount.trim();
     const entered = exactNumber({ text: raw, locale: language }, "rupees");
     if (!/^[0-9]+(?:\.[0-9]{1,2})?$/.test(raw) || entered.status !== "ok" ||
@@ -284,7 +330,8 @@ export function PrivateReceiptCheck({
       setActionStatus({ kind: "err", message: ut("badAmount") });
       return;
     }
-    settleLocked.current = true;
+    if(pendingByToken.current.has(token))return;
+    const request={};writeLock.current=request;pendingByToken.current.set(token,request);
     setActionBusy(true);
     setActionStatus(null);
     try {
@@ -296,14 +343,14 @@ export function PrivateReceiptCheck({
         },
         token,
       );
+      if(!finishCurrentWrite(request))return;
       currentSettleAmount.current = ""; setSettleAmount("");
       setActionStatus({ kind: "ok", message: ut("saved") });
       refresh();
-    } catch {
-      setActionStatus({ kind: "err", message: ut("saveError") });
+    } catch (error) {
+      saveFailure(error,request);
     } finally {
-      settleLocked.current = false;
-      setActionBusy(false);
+      if(live.current===lease&&writeLock.current===request){writeLock.current=null;setActionBusy(false);}
     }
   }
 
@@ -314,16 +361,17 @@ export function PrivateReceiptCheck({
   return <div className="space-y-3 text-sm tabular-nums">
     <button type="button" data-testid="f04-due-refresh" onClick={refresh}
       className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-bold">{text("refresh")}</button>
+    {uncertain&&<p role="status" data-testid="f04-due-unconfirmed">{text("unconfirmed")}</p>}
     {!currentRead || !currentRead.data ? <p data-testid="f04-due-read-status" role="status">
-      {text(!currentRead ? "loading" : "unavailable")}
+      {text(!currentRead ? "loading" : currentRead.needsReview ? "checkBalance":"unavailable")}
     </p> : <>
       {currentRead.data.skipped && <p data-testid="f04-due-unresolved" role="status">{text("skipped")}</p>}
-      {authority&&rows.some(row=>!row.compatible)&&<p data-testid="owner-receipt-inconsistent">{words?.bad}</p>}
+      {unresolved&&<p data-testid="owner-receipt-inconsistent" role="status">{words?.bad??text("checkBalance")}</p>}
       {!authority&&rows.some(row => row.due !== null) && <ul data-testid="f04-due-records" className="space-y-2">
         {rows.map(row => row.due === null ? null : <li key={row.id} className="rounded-lg bg-surfaceSubtle px-3 py-2 space-y-2">
           <p>{recordLabel(row)}</p>
-          <strong className="tabular-nums">{text("recorded")}: {money(row.due)}</strong>
-          {canWrite && row.due > 0 && row.reminderText && (
+          {row.compatible?<strong className="tabular-nums">{text("recorded")}: {money(row.due)}</strong>:<span>{text("checkBalance")}</span>}
+          {canWrite && row.compatible && row.due > 0 && row.reminderText && (
             <div>
               <button
                 type="button"
@@ -337,10 +385,10 @@ export function PrivateReceiptCheck({
           )}
         </li>)}
       </ul>}
-      {!open.length && !currentRead.data.skipped && (!authority || !rows.some(row=>!row.compatible)) && <p data-testid="f04-due-read-status" role="status">{text("empty")}</p>}
+      {!open.length && !currentRead.data.skipped && !unresolved && <p data-testid="f04-due-read-status" role="status">{text("empty")}</p>}
       {open.length > 0 && <label className="block">
         {text("choose")}
-        <select data-testid="f04-due-select" className={fieldStyle} value={draft.selected} onChange={event => {
+        <select data-testid="f04-due-select" className={fieldStyle} disabled={actionBusy} value={draft.selected} onChange={event => {
           const id = event.currentTarget.value;
           choose(id);
         }}>
@@ -399,8 +447,8 @@ export function PrivateReceiptCheck({
               autoComplete="off"
               data-testid="udhaar-settle-amount-input"
               className={fieldStyle}
-              value={settleAmount}
-              onChange={(event) => { if (!currentDraft()) return; currentSettleAmount.current = event.currentTarget.value; setSettleAmount(event.currentTarget.value); }}
+              value={settleAmount} disabled={actionBusy}
+              onChange={(event) => { if (!currentDraft()||writeLock.current||settleVersion!==settleGeneration.current||heldLease.current===lease||currentSettleAmount.current===event.currentTarget.value) return; settleGeneration.current++; currentSettleAmount.current = event.currentTarget.value; setSettleAmount(event.currentTarget.value); }}
             />
           </label>
           <button
@@ -415,7 +463,7 @@ export function PrivateReceiptCheck({
         </div>
       )}
     </>}
-    {canWrite && (
+    {canWrite && !unresolved && !currentRead?.data?.skipped && (
       <div data-testid="udhaar-record-panel" className="space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
         <p className="font-bold text-ink">{ut("recordHeading")}</p>
         <label className="block">
@@ -426,7 +474,7 @@ export function PrivateReceiptCheck({
             data-testid="udhaar-customer-input"
             className={fieldStyle}
             value={newCustomer}
-            onChange={(event) => setNewCustomer(event.currentTarget.value)}
+            disabled={actionBusy} onChange={(event) => editEntry("customer",event.currentTarget.value)}
           />
         </label>
         <label className="block">
@@ -438,7 +486,7 @@ export function PrivateReceiptCheck({
             data-testid="udhaar-amount-input"
             className={fieldStyle}
             value={newAmount}
-            onChange={(event) => setNewAmount(event.currentTarget.value)}
+            disabled={actionBusy} onChange={(event) => editEntry("amount",event.currentTarget.value)}
           />
         </label>
         <label className="block">
@@ -449,7 +497,7 @@ export function PrivateReceiptCheck({
             data-testid="udhaar-note-input"
             className={fieldStyle}
             value={newNote}
-            onChange={(event) => setNewNote(event.currentTarget.value)}
+            disabled={actionBusy} onChange={(event) => editEntry("note",event.currentTarget.value)}
           />
         </label>
         <button

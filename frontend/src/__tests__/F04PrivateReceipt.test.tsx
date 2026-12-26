@@ -264,6 +264,6 @@ test.each(["en","te","hi"] as const)("%s direct F04: money the books already inc
  expect(fx.debits).toHaveBeenCalledTimes(1);expect(fx.writes).not.toHaveBeenCalled();
 });
 test("an inconsistent direct F04 record has no arithmetic even if the stated amount fits the displayed outstanding",async()=>{
- fx.debits.mockResolvedValueOnce(summary({...debt("bad","380.00"),original_amount_inr:"500.00",settled_amount_inr:"119.00"}));await app();await screen.findByTestId("f04-due-select");choose("bad");
- value("120");click("review");expect(get("clarify")).toHaveAttribute("data-reason","check_record");absent("remaining");expect(fx.debits).toHaveBeenCalledTimes(1);
+ fx.debits.mockResolvedValueOnce(summary({...debt("bad","380.00"),original_amount_inr:"500.00",settled_amount_inr:"119.00"}));await app();await screen.findByTestId("owner-receipt-inconsistent");
+ absent("select");absent("basis");absent("remaining");absent("mode");expect(get("records").querySelector("strong")).toBeNull();expect(fx.debits).toHaveBeenCalledTimes(1);
 });
