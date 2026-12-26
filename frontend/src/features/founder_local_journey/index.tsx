@@ -26,6 +26,7 @@ import { PreSpendCheck } from "../pre_spend_check/PreSpendCheck";
 import { UsableSupplyCheck, type StockQuoteSeed } from "../usable_supply_check/UsableSupplyCheck";
 import { FirstHandoverPlan, firstHandoverHoldCopy } from "../first_handover_plan";
 import { skillObservationCopy } from "./skill-observation-copy";
+import { ChosenFamily, FamilyComparison, familyText } from "./cross-family-view";
 import { DiscoveryTrialPanel, discoveryTrialCopy } from "./discovery-trial-view";
 import { openingLineCopy } from "./opening-line-copy";
 import { nextBatchCopy } from "./next-batch-copy";
@@ -525,7 +526,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     </section>}
     {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); send(current({ type: "checkOffer" })); }}>
       {batchHistory}
+      {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {state.mode === "discover" && <>
+        {state.familyChoices ? <FamilyComparison draft={state.familyChoices} locale={locale}
+          onEdit={e=>send(current(e))} onChoose={family=>send(current({type:"familyPick",family,locale}))}
+          onClose={()=>send(current({type:"familyClose"}))} /> :
+          action("families-open",familyText("open",locale),current({type:"familyOpen"}))}
         {canReviewNoNamedSkillObservation(state) && action("no-skill-observation-open", observationCopy.noSkillOpen,
           skillAction({ type: "reviewNoNamedSkillObservation" }))}
         {field("skill", c.skill)}
@@ -615,6 +621,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
+      {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}
       {priorTrial}
       {planSummary()}
