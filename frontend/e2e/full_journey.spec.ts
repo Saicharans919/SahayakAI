@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+test.use({ serviceWorkers: "block" });
+const FIXTURE_LOGIN = { phone: "0000000000", password: "SyntheticQAOnly123!" };
+
 const JOURNEY_LANGS = [
   {
     code: "te",
@@ -7,7 +10,6 @@ const JOURNEY_LANGS = [
     expectedFont: "Anek Telugu Variable",
     item: "పాలు",
     displayName: "Lakshmi",
-    demoTestId: "demo-signin-lakshmi",
   },
   {
     code: "hi",
@@ -15,7 +17,6 @@ const JOURNEY_LANGS = [
     expectedFont: "Anek Devanagari Variable",
     item: "दूध",
     displayName: "Ramesh",
-    demoTestId: "demo-signin-ramesh",
   },
   {
     code: "en",
@@ -23,7 +24,6 @@ const JOURNEY_LANGS = [
     expectedFont: "Anek Latin Variable",
     item: "Milk",
     displayName: "Lakshmi",
-    demoTestId: "demo-signin-lakshmi",
   },
 ] as const;
 
@@ -36,24 +36,46 @@ for (const lang of JOURNEY_LANGS) {
   }) => {
     let spentInr = 0;
     let commitCount = 0;
+    let loginCount = 0;
+    let ownerRequested = false;
+    const preOwnerRequests: string[] = [];
+    const prematureAccountRequests: string[] = [];
+    const unexpectedRequests: string[] = [];
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
 
     await page.addInitScript(() => {
       (window as unknown as { __micPromptCount: number }).__micPromptCount = 0;
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-        navigator.mediaDevices.getUserMedia = (constraints) => {
-          (window as unknown as { __micPromptCount: number }).__micPromptCount += 1;
-          return orig(constraints);
-        };
-      }
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: async () => {
+            (window as unknown as { __micPromptCount: number }).__micPromptCount += 1;
+            throw new Error("No real microphone in this test");
+          },
+        },
+      });
+      // Preview may show its caption, but it must not need network TTS or a real OS voice.
+      Object.defineProperty(window, "speechSynthesis", {
+        configurable: true,
+        value: { getVoices: () => [], cancel: () => {}, speak: () => { throw new Error("No real voice in this test"); } },
+      });
     });
 
+    // All APIs are intercepted below; any other nonlocal request is rejected.
+    await page.route("**/*", async route => {
+      if (new URL(route.request().url()).origin === "http://127.0.0.1:4173") return route.continue();
+      unexpectedRequests.push(route.request().url());
+      return route.abort("blockedbyclient");
+    });
     await page.route("**/v1/**", async (route) => {
       const url = new URL(route.request().url());
       const path = url.pathname;
       const method = route.request().method();
+      if (!ownerRequested) preOwnerRequests.push(path);
+      if (!loginCount && path !== "/v1/config/bootstrap" && path !== "/v1/auth/login") {
+        prematureAccountRequests.push(path);
+      }
 
       if (path === "/v1/config/bootstrap") {
         return route.fulfill({
@@ -75,6 +97,8 @@ for (const lang of JOURNEY_LANGS) {
         });
       }
       if (path === "/v1/auth/login" && method === "POST") {
+        expect(route.request().postDataJSON()).toEqual(FIXTURE_LOGIN);
+        loginCount += 1;
         return route.fulfill({
           status: 200,
           json: {
@@ -220,10 +244,23 @@ for (const lang of JOURNEY_LANGS) {
     const activeFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
     expect(activeFont).toContain(lang.expectedFont);
 
-    // 3. Sign in via AuthScreen
-    await page.getByTestId("home-signin-btn").click();
-    await page.getByTestId(lang.demoTestId).click();
+    // 3. Only a fresh adult choice and deliberate owner entry can open sign-in.
+    await expect(page.getByTestId("audience-gate")).toBeVisible();
+    await page.getByTestId("audience-adult").click();
+    await expect(page.getByTestId("blueprint-owner-entry")).toBeVisible();
+    expect(preOwnerRequests).toEqual([]);
+    ownerRequested = true;
+    await page.getByTestId("blueprint-owner-entry").click();
+    await expect(page.getByTestId("auth-screen")).toBeVisible();
+    await expect(page.getByTestId(/^demo-signin-/)).toHaveCount(0);
+    await expect(page.getByTestId("nav-business")).toHaveCount(0);
+    expect(loginCount).toBe(0);
+    await page.getByTestId("auth-phone-input").fill(FIXTURE_LOGIN.phone);
+    await page.getByTestId("auth-password-input").fill(FIXTURE_LOGIN.password);
+    await page.getByTestId("auth-submit-btn").click();
     await page.getByTestId("nav-business").click();
+    expect(loginCount).toBe(1);
+    expect(prematureAccountRequests).toEqual([]);
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
 
     // 4. Record ₹150 milk expense -> correct to ₹120 -> confirm once
@@ -255,6 +292,16 @@ for (const lang of JOURNEY_LANGS) {
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+
+    // A reload from the owner's business screen must not reopen private records.
+    ownerRequested = false;
+    await page.reload();
+    await expect(page.getByTestId("language-start-screen")).toBeVisible();
+    await expect(page.getByTestId("nav-business")).toHaveCount(0);
+    expect(preOwnerRequests).toEqual([]);
+    expect(loginCount).toBe(1);
+    expect(commitCount).toBe(1);
+    expect(unexpectedRequests).toEqual([]);
     expect(errors).toEqual([]);
   });
 }

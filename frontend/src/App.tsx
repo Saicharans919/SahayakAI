@@ -14,7 +14,7 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useL
 
 import type { CapitalFirewallStatusResponse, DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "./api/client";
 import {
-  loadCoFounderState,
+  EMPTY_COFOUNDER_STATE, loadCoFounderState,
   saveCoFounderState,
   mergeCoFounderTurnContext, approveVenture, approvePricing, approveLedgerRow,
   type CoFounderSavedState,
@@ -89,16 +89,18 @@ interface AppProps {
 }
 
 const DEFAULT_ONBOARDING: FounderOnboardingState = {
-  businessCategory: "food",
+  // Neutral, unconfirmed UI placeholders. No founder profile or cash is
+  // inferred, and the legacy account surface is not the guest entry.
+  businessCategory: "custom",
   entryMode: "start_new",
-  offeringName: "Homestyle Tiffin Box",
-  unitLabel: "meal",
-  skills: ["tiffins"],
-  dailyHours: 4,
-  equipment: ["gas_stove", "tiffin_boxes"],
-  totalSavingsInr: 10000,
-  householdReserveInr: 6000,
-  businessLimitInr: 4000,
+  offeringName: "",
+  unitLabel: "",
+  skills: [],
+  dailyHours: 0,
+  equipment: [],
+  totalSavingsInr: 0,
+  householdReserveInr: 0,
+  businessLimitInr: 0,
   confirmed: false,
 };
 
@@ -149,26 +151,27 @@ function AppShell({
   const billQueueScope = useMemo(() => ({}), [session.founderId, session.generation, session.authToken,
     session.practiceMode, session.phase]);
   const [billDraftTicket, setBillDraftTicket] = useState<{ id: string; scope: object } | null>(null);
-  const storageOwner = session.practiceMode
-    ? `@practice:${session.founderId || "guest"}`
-    : session.founderId;
+  const storageOwner = session.phase === "authenticated" && !session.practiceMode
+    ? session.founderId : null;
+  const loadScoped = (owner: string | null) => owner
+    ? loadCoFounderState(owner) : EMPTY_COFOUNDER_STATE;
   const [scopedCoFounder, setScopedCoFounder] = useState<{
     owner: string | null;
     state: CoFounderSavedState;
-  }>(() => ({ owner: storageOwner, state: loadCoFounderState(storageOwner) }));
+  }>(() => ({ owner: storageOwner, state: loadScoped(storageOwner) }));
 
   useEffect(() => {
     setScopedCoFounder((prev) =>
       prev.owner === storageOwner
         ? prev
-        : { owner: storageOwner, state: loadCoFounderState(storageOwner) },
+        : { owner: storageOwner, state: loadScoped(storageOwner) },
     );
   }, [storageOwner]);
 
   const coFounderState =
     scopedCoFounder.owner === storageOwner
       ? scopedCoFounder.state
-      : loadCoFounderState(storageOwner);
+      : loadScoped(storageOwner);
 
   const setCoFounderState: React.Dispatch<React.SetStateAction<CoFounderSavedState>> =
     useCallback(
@@ -177,9 +180,9 @@ function AppShell({
         setScopedCoFounder((prev) => {
           if (!alive.current) return prev;
           const base =
-            prev.owner === storageOwner ? prev.state : loadCoFounderState(storageOwner);
+            prev.owner === storageOwner ? prev.state : loadScoped(storageOwner);
           const next = typeof updater === "function" ? updater(base) : updater;
-          saveCoFounderState(next, storageOwner);
+          if (storageOwner) saveCoFounderState(next, storageOwner);
           return { owner: storageOwner, state: next };
         });
       },
@@ -812,7 +815,8 @@ function AppShell({
                   onCaptionUpdate={(cap) => task.setCaption(cap)}
                 />
               )}
-              {activeView === "f03" && (
+              {activeView === "f03" && session.hideAmounts && <p className="daybook-private-note">{t.home.summaryVoiceMasked}</p>}
+              {activeView === "f03" && !session.hideAmounts && (
                 <F03MoneyShell
                   t={t}
                   language={language}
@@ -826,7 +830,8 @@ function AppShell({
                   onCaptionUpdate={(cap) => task.setCaption(cap)}
                 />
               )}
-              {activeView === "f04" && (
+              {activeView === "f04" && session.hideAmounts && <p className="daybook-private-note">{t.home.summaryVoiceMasked}</p>}
+              {activeView === "f04" && !session.hideAmounts && (
                 <F04OperateShell
                   t={t}
                   language={language}
@@ -1086,7 +1091,20 @@ function AppWithVoice({ initialPath, hydrated, practiceRequest, ventureContextUn
   );
 }
 
-function OwnerBoundary({ initialPath, hydrated, clearHydrated }: { initialPath?: string; hydrated: Hydrated | null; clearHydrated: () => void }) {
+function OwnerSignIn({ onExit }: { onExit: () => void }) {
+  const session = useSession();
+  const active = useRef(false);
+  useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const language = session.effectiveLanguage;
+  return <main className="mx-auto max-w-lg min-w-0 p-4" lang={language}>
+    <AuthScreen t={getTranslations(language)} language={language} showDemoBar={false}
+      onAuthenticated={res => { if (active.current) session.setSessionFromAuth(res); }}
+      onBack={() => { active.current = false; onExit(); }} />
+  </main>;
+}
+function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
+  initialPath?: string; hydrated: Hydrated | null; clearHydrated: () => void; onOwnerExit?: () => void;
+}) {
   const session = useSession();
   const practiceRequest = useRef<string | null>(null);
   // The TaskProvider is deliberately remounted for practice. That is not a
@@ -1101,6 +1119,10 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated }: { initialPath?:
   const recordAccountCurrent = recordAccountBoundary.current.generation === session.generation &&
     recordAccountBoundary.current.token === session.authToken;
   const locked = session.phase === "locked";
+  const owned = useRef(false);
+  if (session.authToken || session.founderId || locked) owned.current = true;
+  const ownerEnded = !!onOwnerExit && owned.current && session.phase === "guest" && !session.authToken;
+  useEffect(() => { if (ownerEnded) onOwnerExit?.(); }, [ownerEnded, onOwnerExit]);
   useLayoutEffect(() => {
     if (recordNavigation && (locked || session.practiceMode || !recordAccountCurrent)) recordNavigation.current = null;
     if (locked) practiceRequest.current = null;
@@ -1120,6 +1142,10 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated }: { initialPath?:
       {!session.hydrating && <button className="min-h-[48px] min-w-[48px] rounded-xl border px-4" onClick={() => void session.refreshAccount()}>{copy[2]}</button>}
       <button className="min-h-[48px] min-w-[48px] rounded-xl px-4" onClick={() => void session.logoutAndPurge()}>{copy[3]}</button>
     </main>;
+  }
+  if (onOwnerExit && !session.authToken) {
+    if (ownerEnded) return null;
+    return <OwnerSignIn onExit={onOwnerExit} />;
   }
   const scope = JSON.stringify([session.founderId, session.generation, session.practiceMode]);
   const profile = !locked && !session.practiceMode && hydrated?.owner === session.founderId &&
@@ -1218,7 +1244,7 @@ function LocalFounderSwitch(props: AppProps) {
   </LocalFounderHomeEntry.Provider>;
 }
 
-function AccountApp({ initialSliceFlags, initialPath, initialLanguage }: AppProps) {
+function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerExit }: AppProps & { onOwnerExit?: () => void }) {
   const [hydrated, setHydrated] = useState<Hydrated | null>(null);
   const clearHydrated = useCallback(() => setHydrated(null), []);
 
@@ -1261,10 +1287,16 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage }: AppProp
   return (
     <SessionProvider
       initialLanguage={initialLanguage}
+      requireFreshAuth={Boolean(onOwnerExit)}
       initialSliceFlags={initialSliceFlags}
       onProfileHydrated={handleProfileHydrated}
     >
-      <OwnerBoundary initialPath={initialPath} hydrated={hydrated} clearHydrated={clearHydrated} />
+      <OwnerBoundary initialPath={initialPath} hydrated={hydrated} clearHydrated={clearHydrated} onOwnerExit={onOwnerExit} />
     </SessionProvider>
   );
+}
+
+// The production bridge is the only caller of this explicit owner entry.
+export function AdultOwnerEntry({ locale, onExit }: { locale: CanvasLanguage; onExit: () => void }) {
+  return <AccountApp initialLanguage={locale} onOwnerExit={onExit} />;
 }

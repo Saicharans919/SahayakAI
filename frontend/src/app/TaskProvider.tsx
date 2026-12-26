@@ -96,8 +96,9 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     view: readInitialViewFromHash(),
   }));
   const confirmHandlerRef = useRef<(() => Promise<void>) | null>(null);
-  const ownerKey = founderId ?? "guest";
-  const draftScope = phase === "locked" || practiceMode ? null : ownerKey + ":" + generation;
+  const ownerKey = founderId ?? "";
+  // A guest draft is memory-only; only the identified, unlocked owner can restore or persist.
+  const draftScope = phase === "authenticated" && ownerKey && !practiceMode ? ownerKey + ":" + generation : null;
   const liveScope = useRef(draftScope);
   liveScope.current = draftScope;
   const liveDraft = useRef(state.draft);

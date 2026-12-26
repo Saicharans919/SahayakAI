@@ -1,0 +1,74 @@
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { AudienceGate, audienceCopy } from "./screens/AudienceGate";
+import { LanguageStart } from "./screens/LanguageStart";
+import { OfflineLearningPractice } from "./features/child_learning/OfflineLearningPractice";
+import FounderLocalJourney from "./features/founder_local_journey";
+import { ScreenLoading } from "./components/ScreenLoading";
+import type { CanvasLocale } from "./features/founder_canvas/model";
+import type { Language } from "./i18n";
+
+// Only the explicitly chosen owner branch imports and mounts legacy services.
+const AdultOwnerEntry = lazy(() => import("./App").then(module => ({ default: module.AdultOwnerEntry })));
+type Theme = "light" | "dark" | "high-contrast";
+type Step = "language" | "audience" | "learning" | "journey" | "owner";
+type Frame = Readonly<{ step: Step; locale: CanvasLocale; visit: number }>;
+
+const isPilot = (v: Language): v is CanvasLocale => v === "te" || v === "hi" || v === "en";
+
+// Actual application entry. Unknown/learning audiences cannot reach an adult
+// provider through URL, history or a stale button handler. No account or
+// preferences are read before a deliberate adult owner selection.
+export function BlueprintApp() {
+  const [frame, setFrame] = useState<Frame>({ step: "language", locale: "te", visit: 0 });
+  const active = useRef(frame);
+  const [theme, setTheme] = useState<Theme>("light");
+  const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false) => {
+    if (active.current !== basis) return;
+    const next: Frame = { step, locale, visit: basis.visit + 1 };
+    active.current = next;
+    // Never use a hash as proof of adult intent. No private data in history.
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + (ownerRecords ? "#/business" : ""));
+    setFrame(next);
+  }, []);
+  useLayoutEffect(() => {
+    if (frame.step !== "owner") {
+      document.documentElement.lang = frame.locale;
+      document.documentElement.dataset.theme = theme;
+    }
+  }, [frame.step, frame.locale, theme]);
+  useLayoutEffect(() => {
+    const fresh = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      const current = active.current;
+      move(current, "language", "te");
+    };
+    window.addEventListener("pageshow", fresh);
+    return () => window.removeEventListener("pageshow", fresh);
+  }, [move]);
+
+  const c = audienceCopy[frame.locale];
+  const back = () => move(frame, "audience");
+  if (frame.step === "owner") {
+    return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
+      <AdultOwnerEntry key={frame.visit} locale={frame.locale} onExit={back} />
+    </Suspense>;
+  }
+
+  return <div className="min-h-dvh w-full min-w-0 bg-canvas text-ink" data-testid="blueprint-entry">
+    {frame.step !== "language" && <div role="group" aria-label={c.appearance} className="mx-auto flex max-w-3xl flex-wrap gap-2 px-4 pt-3">
+      {([["light", c.light], ["dark", c.dark], ["high-contrast", c.contrast]] as const).map(([value, label]) =>
+        <button key={value} type="button" data-testid={"blueprint-theme-" + value} aria-pressed={theme === value}
+          className="min-h-[48px] min-w-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-ink"
+          onClick={() => { if (active.current === frame) setTheme(value); }}>{label}</button>)}
+    </div>}
+    {frame.step === "language" && <LanguageStart key={frame.visit} showBetaLanguages={false} onSelectLanguage={language => {
+      if (isPilot(language)) move(frame, "audience", language);
+    }} />}
+    {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
+      onAdult={() => move(frame, "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+    {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
+    {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} adultConfirmed
+      onExit={back} onOpenOwner={() => move(frame, "owner")}
+      onOpenRecords={() => move(frame, "owner", frame.locale, true)} />}
+  </div>;
+}

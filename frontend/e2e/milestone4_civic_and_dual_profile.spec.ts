@@ -2,6 +2,22 @@ import { uploadFixtureClip } from "./entry_audio";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+async function freshOwnerSignIn(page: Page, locale: "en" | "te" | "hi" = "en") {
+  await page.getByTestId("start-select-" + locale).click();
+  await expect(page.getByTestId("audience-gate")).toBeVisible();
+  await page.getByTestId("audience-adult").click();
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
+  await expect(page.getByTestId("entry-save-offline-btn")).toHaveCount(0);
+  await page.getByTestId("blueprint-owner-entry").click();
+  await expect(page.getByTestId("auth-screen")).toBeVisible();
+  await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
+  await page.getByTestId("auth-phone-input").fill("9000000001");
+  await page.getByTestId("auth-password-input").fill("fixture-owner-password");
+  await page.getByTestId("auth-submit-btn").click();
+  await expect(page.getByTestId("auth-screen")).toHaveCount(0);
+}
+
 const RAW_ENUM_RE =
   /\b(applicable|not_applicable|udhaar_sale|bank_bc|stale_or_paused|owner_draw|missing_facts)\b/;
 
@@ -60,6 +76,11 @@ async function setupMockApi(page: Page, opts: MockApiOptions = {}) {
       });
     }
 
+    if (path === "/v1/auth/login" && req.method() === "POST") {
+      expect(req.postDataJSON()).toEqual({ phone: "9000000001", password: "fixture-owner-password" });
+      return route.fulfill({ status: 200, json: { access_token: "tok_m4", token_type: "bearer",
+        founder_id: "founder_m4", display_name: "Lakshmi", preferred_language: bcp47, practice_mode_enabled: false } });
+    }
     if (path === "/v1/auth/me") {
       return route.fulfill({
         status: 200,
@@ -494,22 +515,16 @@ const MATRIX = [
 for (const cfg of MATRIX) {
   test(`Civic A11y & Layout Gate: ${cfg.label} / ${cfg.theme} / ${cfg.lang}`, async ({ page }) => {
     await setupMockApi(page, { language: cfg.lang });
-    await page.addInitScript(
-      ({ lang, theme }) => {
-        window.localStorage.setItem("sahayak_auth_token", "tok_m4");
-        window.localStorage.setItem("sahayak_lang", lang);
-        window.localStorage.setItem("sahayak_theme", theme);
-      },
-      { lang: cfg.lang, theme: cfg.theme },
-    );
-
     await page.setViewportSize({ width: cfg.width, height: cfg.height });
     await page.goto("/");
+    await freshOwnerSignIn(page, cfg.lang);
     await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
+    const isDesktop = cfg.width >= 1024;
+    await page.getByTestId(isDesktop ? "desktop-nav-preferences" : "header-settings-btn").click();
+    await page.getByTestId("theme-" + cfg.theme).click();
+    await page.getByTestId(isDesktop ? "desktop-nav-home" : "nav-cofounder").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", cfg.theme);
     await expect(page.locator("html")).toHaveAttribute("lang", cfg.lang);
-
-    const isDesktop = cfg.width >= 1024;
 
     // 1. Co-Founder Home
     await assertCivicAccessibilityGate(page, `${cfg.label}/${cfg.theme}/${cfg.lang}/home`);
@@ -625,12 +640,11 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
     Object.defineProperty(navigator.mediaDevices,"getUserMedia",{
       configurable:true,value:()=>{ qa.__entryMicCalls++; return Promise.reject(new DOMException("Denied","NotAllowedError")); }
     });
-    window.localStorage.setItem("sahayak_auth_token", "tok_m4_voice");
-    window.localStorage.setItem("sahayak_lang", "en");
   });
 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
+  await freshOwnerSignIn(page);
 
   // Business Speak must remain Co-Founder; entry dictation is deliberately scoped to the Entry Sheet.
   await page.getByTestId("nav-business").click();
@@ -680,7 +694,7 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
   expect(commitCount).toBe(0);
 });
 
-test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, and real offline recovery refreshes preview hash", async ({
+test("Shared-phone PIN lock and fresh owner authentication on reload, hideAmounts, and exact offline preview recovery", async ({
   page,
   context,
 }) => {
@@ -697,31 +711,33 @@ test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, a
       syncBatches.push(b as unknown as { operations: Array<{ preview_hash: string }> }),
   });
 
-  await page.addInitScript(() => {
-    window.localStorage.setItem("sahayak_auth_token", "tok_m4_priv");
-    window.localStorage.setItem("sahayak_lang", "en");
-  });
-
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
+  await freshOwnerSignIn(page);
   await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
 
-  // 1. Lock session & reload -> PIN gate strictly hides header/nav/modals
+  // 1. Lock the authenticated session. Only its PIN gate can unlock this visit.
   await page.getByTestId("header-settings-btn").click();
   await page.getByTestId("privacy-toggle-lock").click();
-  await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
-
-  await page.reload();
   await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
   await expect(page.getByTestId("lang-pill")).toHaveCount(0);
   await expect(page.getByTestId("header-privacy-toggle")).toHaveCount(0);
   await expect(page.getByTestId("bottom-nav")).toHaveCount(0);
   await expect(page.getByTestId("money-safety-modal")).toHaveCount(0);
 
-  // Unlock via PIN 2468 (restores the active Settings screen, then go to My Business)
+  // Unlock the same visit with the owner PIN, then lock again and reload.
   await page.getByTestId("pin-unlock-input").fill("2468");
   await page.getByTestId("pin-unlock-submit").click();
   await expect(page.getByTestId("preferences-screen")).toBeVisible();
+  await page.getByTestId("privacy-toggle-lock").click();
+  await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("language-start-screen")).toBeVisible();
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
+  await expect(page.getByTestId("entry-save-offline-btn")).toHaveCount(0);
+  await expect(page.getByTestId("money-safety-modal")).toHaveCount(0);
+  // A prior owner token/lock cannot activate adult/account views in a fresh visit.
+  await freshOwnerSignIn(page);
   await page.getByTestId("nav-business").click();
   await expect(page.getByTestId("home-money-summary")).toBeVisible();
 
@@ -756,8 +772,14 @@ test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, a
   await expect.poll(() => syncBatches.length).toBeGreaterThanOrEqual(1);
   expect(syncBatches[0]!.operations[0]!.preview_hash).not.toBe("0".repeat(64));
   expect(syncBatches[0]!.operations[0]!.preview_hash).toHaveLength(64);
-  // After reload, pending stays cleared and no synthetic receipt was forged
+  // Reload requires audience selection and explicit sign-in, then recheck the same owner queue.
   await page.reload();
+  await expect(page.getByTestId("language-start-screen")).toBeVisible();
+  await expect(page.getByTestId("sync-pending-section")).toHaveCount(0);
+  await freshOwnerSignIn(page);
+  await page.getByTestId("nav-business").click();
+  await page.getByTestId("biz-tab-ledger").click();
+  await expect(page.getByTestId("f04-flow")).toBeVisible();
   await expect(page.getByTestId("sync-pending-section")).toHaveCount(0);
   await expect(page.getByTestId("sync-last-receipt")).toHaveCount(0);
 });
@@ -766,6 +788,9 @@ test("/qa Demo Health Preflight card renders checks and resets demo state", asyn
   await setupMockApi(page, { qaEnabled: true, language: "en" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/qa");
+  await expect(page.getByTestId("language-start-screen")).toBeVisible();
+  await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
+  await freshOwnerSignIn(page);
 
   await expect(page.getByTestId("qa-preflight-card")).toBeVisible();
   await expect(page.getByTestId("qa-preflight-overall")).toContainText("READY");

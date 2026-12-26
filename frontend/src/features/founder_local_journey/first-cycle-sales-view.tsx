@@ -84,8 +84,8 @@ export function FirstCycleSales({ locale, selected, draft, review, includesLater
   const n = (value: number) => new Intl.NumberFormat(numeralLocale[locale]).format(value);
   const paise = (value: number) => formatPaise(value, locale);
   if (!selected) return <button type="button" className={btn} data-testid={id("select")} onClick={onSelect}>{c.open}</button>;
-  return <fieldset className="space-y-2 border-t border-borderSubtle pt-3" data-testid={id("check")}>
-    <legend className="font-semibold">{includesLaterFee ? later.recovery : c.title}</legend>
+  return <fieldset className="max-w-full min-w-0 space-y-2 border-t border-borderSubtle pt-3" data-testid={id("check")}>
+    <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{includesLaterFee ? later.recovery : c.title}</legend>
     {outputCount !== null && outputUnit && <p className="break-words" data-testid={id("scope")}>{c.scope}: {n(outputCount)} {outputUnit}</p>}
     <p data-testid={id("boundary")}>{c.basis}</p>
     <div>

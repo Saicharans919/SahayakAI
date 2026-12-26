@@ -1,4 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function freshOwnerSignIn(page: Page, locale: "en" | "te" | "hi" = "en") {
+  await page.getByTestId("start-select-" + locale).click();
+  await expect(page.getByTestId("audience-gate")).toBeVisible();
+  await page.getByTestId("audience-adult").click();
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
+  await expect(page.getByTestId("entry-save-offline-btn")).toHaveCount(0);
+  await page.getByTestId("blueprint-owner-entry").click();
+  await expect(page.getByTestId("auth-screen")).toBeVisible();
+  await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
+  await page.getByTestId("auth-phone-input").fill("9000000001");
+  await page.getByTestId("auth-password-input").fill("fixture-owner-password");
+  await page.getByTestId("auth-submit-btn").click();
+  await expect(page.getByTestId("auth-screen")).toHaveCount(0);
+}
 
 test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Reconciliation", () => {
   test("recovers lost reply via B1, handles B4 preview_expired as Needs Review, and re-opens into EntryEditor", async ({
@@ -13,6 +29,11 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
 
       if (path === "/v1/config/bootstrap") {
         return route.fulfill({ status: 200, json: { app_env: "test", qa_enabled: false, slices: {} } });
+      }
+      if (path === "/v1/auth/login" && route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toEqual({ phone: "9000000001", password: "fixture-owner-password" });
+        return route.fulfill({ status: 200, json: { access_token: "tok_sync", token_type: "bearer",
+          founder_id: "00000000-0000-0000-0000-000000000065", display_name: "Lakshmi", preferred_language: "en-IN", practice_mode_enabled: false } });
       }
       if (path === "/v1/auth/me") {
         return route.fulfill({
@@ -177,13 +198,9 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
       return route.fulfill({ status: 200, json: [] });
     });
 
-    await page.addInitScript(() => {
-      window.localStorage.setItem("sahayak_auth_token", "tok_sync");
-      window.localStorage.setItem("sahayak_lang", "en");
-    });
-
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/");
+    await freshOwnerSignIn(page);
 
     // 1. Lost reply during commit -> marks Unknown (NO fake receipt!)
     await page.getByTestId("nav-business").click();
@@ -200,6 +217,9 @@ test.describe("M6 Durable Offline Sync v2, B4 Expired Preview & B1 Lost-Reply Re
     statusOutcome = "committed";
     await page.getByTestId("entry-check-status-btn").click();
     await expect(page.getByTestId("entry-receipt")).toBeVisible();
+    await expect(page.getByTestId("entry-receipt-txnid")).not.toBeVisible();
+    await page.getByTestId("entry-receipt").locator("summary").click();
+    await expect(page.getByTestId("entry-receipt-txnid")).toBeVisible();
     await expect(page.getByTestId("entry-receipt-txnid")).toContainText("705c745a-4ba9-49fc-997a-29d65ee5f21a");
     await page.getByTestId("entry-receipt-close-btn").click();
 

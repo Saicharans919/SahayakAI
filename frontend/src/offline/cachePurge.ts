@@ -1,6 +1,6 @@
 import { deleteDB } from "idb";
 
-import { OFFLINE_DB_NAME, getOfflineDb, resetOfflineDbHandle } from "./db";
+import { OFFLINE_DB_NAME, resetOfflineDbHandle } from "./db";
 import { abortOfflineQueueWork } from "./syncWorker";
 
 export const SAHAYAK_LOGOUT_SIGNAL_KEY = "sahayak_logout_signal";
@@ -9,44 +9,54 @@ export const SAHAYAK_LOGOUT_SIGNAL_KEY = "sahayak_logout_signal";
  * Shared-phone logout hygiene: purges all local sensitive queues, drafts,
  * web storage keys, and PWA runtime caches, and notifies other tabs.
  */
-export async function purgeAllSensitiveCaches(): Promise<void> {
+export async function purgeAllSensitiveCaches(options: { requireComplete?: boolean } = {}): Promise<void> {
   abortOfflineQueueWork();
-  try {
-    const db = await getOfflineDb();
-    db.close();
-  } catch {
-    // Ignore if DB was not initialized yet
-  }
-  resetOfflineDbHandle();
-
-  try {
-    await deleteDB(OFFLINE_DB_NAME);
-  } catch {
-    // Ignore deletion errors in restricted environments
-  }
-
+  let incomplete = false;
+  // Remove the token explicitly before any storage await. A sibling tab
+  // listens for a credential-removal storage event, not just a clear event.
   if (typeof window !== "undefined") {
     try {
-      // Broadcast logout signal to sibling tabs BEFORE clearing
+      window.localStorage.removeItem("sahayak_auth_token");
       window.localStorage.setItem(SAHAYAK_LOGOUT_SIGNAL_KEY, String(Date.now()));
-    } catch {
-      // Ignore storage access restrictions
-    }
+    } catch { incomplete = true; }
+    try { window.localStorage.clear(); } catch { incomplete = true; }
+    try { window.sessionStorage.clear(); } catch { incomplete = true; }
+  }
 
+  // Deleting the DB triggers each existing app connection's blocking handler
+  // to close itself. Do not open (and potentially create) it just to clear it.
+  const clearDb = async () => {
     try {
-      window.localStorage.clear();
-      window.sessionStorage.clear();
-    } catch {
-      // Ignore storage access restrictions
-    }
-
-    if ("caches" in window) {
-      try {
+      await deleteDB(OFFLINE_DB_NAME);
+      resetOfflineDbHandle();
+    } catch { incomplete = true; }
+  };
+  const clearCaches = async () => {
+    try {
+      if (typeof window !== "undefined" && "caches" in window && window.caches) {
         const names = await window.caches.keys();
         await Promise.all(names.map((name) => window.caches.delete(name)));
-      } catch {
-        // Ignore CacheStorage errors
+        if ((await window.caches.keys()).length !== 0) incomplete = true;
       }
+    } catch { incomplete = true; }
+  };
+  const work = Promise.all([clearDb(), clearCaches()]);
+  // A foreign open IDB connection can delay deletion. The crash screen
+  // must stay closed to the account rather than remount with unpurged data.
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (options.requireComplete) {
+      await Promise.race([
+        work,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error("Device cleanup not confirmed")), 5_000);
+        }),
+      ]);
+      if (incomplete) throw new Error("Device cleanup not confirmed");
+    } else {
+      await work;
     }
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
   }
 }

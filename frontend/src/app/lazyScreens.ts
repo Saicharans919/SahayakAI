@@ -16,18 +16,9 @@ export const F04OperateShell = lazy(() =>
 export const F05SupportShell = lazy(() =>
   import("../features/f05_support").then(module => ({ default: module.F05SupportShell })),
 );
-export const CoFounderWorkspace = lazy(() =>
-  import("../screens/CoFounderWorkspace").then(module => ({ default: module.CoFounderWorkspace })),
-);
-export const MyBusinessView = lazy(() =>
-  import("../screens/MyBusinessView").then(module => ({ default: module.MyBusinessView })),
-);
-export const ReadBillView = lazy(() =>
-  import("../features/f05_bill/ReadBillView").then(module => ({ default: module.ReadBillView })),
-);
-export const AuthScreen = lazy(() =>
-  import("../screens/AuthScreen").then(module => ({ default: module.AuthScreen })),
-);
-export const PreferencesScreen = lazy(() =>
-  import("../screens/PreferencesScreen").then(module => ({ default: module.PreferencesScreen })),
-);
+// The primary account screens must not introduce cold-import timing races.
+export { CoFounderWorkspace } from "../screens/CoFounderWorkspace";
+export { MyBusinessView } from "../screens/MyBusinessView";
+export { ReadBillView } from "../features/f05_bill/ReadBillView";
+export { AuthScreen } from "../screens/AuthScreen";
+export { PreferencesScreen } from "../screens/PreferencesScreen";

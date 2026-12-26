@@ -25,13 +25,14 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     expect(await screen.findByTestId("cofounder-workspace")).toBeInTheDocument();
   });
 
-  it("masks UI amounts AND accessible aria-labels when Hide Money is toggled", async () => {
+  it("ignores legacy guest saved budget and masks the amount UI when Hide Money is toggled", async () => {
     // Seed an actually approved synthetic plan, never rely on a default budget.
     saveCoFounderState({...EMPTY_COFOUNDER_STATE, approvedPlan: {"businessCategory":"food","offeringName":"QA tiffin plan","unitLabel":"meal","startupCostInr":2000,"totalSavingsInr":10500,"householdReserveInr":6500,"businessLimitInr":4000,"expectedDailyProfitMinInr":15,"expectedDailyProfitMaxInr":25,"firstThreeSteps":[],"schemes":[],"approvedAt":"2026-12-01T00:00:00Z"}});
     render(<App initialLanguage="en" />);
     fireEvent.click(screen.getByTestId("nav-business"));
     const budgetEl = await screen.findByTestId("home-business-budget");
-    expect(budgetEl).toHaveTextContent("₹4,000");
+    expect(budgetEl).not.toHaveTextContent("₹4,000");
+    expect(screen.getByTestId("home-savings-shield")).not.toHaveTextContent("₹6,500");
 
     fireEvent.click(screen.getByTestId("header-privacy-toggle"));
     expect(budgetEl).toHaveTextContent("••••");

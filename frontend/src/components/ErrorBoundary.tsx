@@ -1,7 +1,10 @@
-import { AlertTriangle, RotateCcw } from "lucide-react";
+import { AlertTriangle, LogOut, RotateCcw } from "lucide-react";
 import { Component, type ReactNode } from "react";
 
 import { getTranslations, type Language } from "../i18n";
+import { purgeAllSensitiveCaches } from "../offline/cachePurge";
+import { setOfflineSyncOwner } from "../offline/syncWorker";
+import { audioController } from "../voice/audioController";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -10,12 +13,14 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  language: Language;
+  clearState: "idle" | "clearing" | "failed";
 }
 
 function readStoredLanguage(): Language {
   try {
     const raw = window.localStorage.getItem("sahayak_lang");
-    if (raw === "te" || raw === "hi" || raw === "en" || raw === "kn" || raw === "ta" || raw === "ml") {
+    if (raw === "te" || raw === "hi" || raw === "en") {
       return raw;
     }
   } catch {
@@ -25,10 +30,11 @@ function readStoredLanguage(): Language {
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false };
+  state: ErrorBoundaryState = { hasError: false, language: "en", clearState: "idle" };
+  private clearing = false;
 
   static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+    return { hasError: true, language: readStoredLanguage(), clearState: "idle" };
   }
 
   componentDidCatch(): void {
@@ -36,8 +42,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     console.error("SahayakAI screen could not open");
   }
 
-  private handleReload = (): void => {
-    this.setState({ hasError: false });
+  private reload = (): void => {
     if (this.props.onReset) {
       this.props.onReset();
       return;
@@ -45,12 +50,36 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     window.location.reload();
   };
 
+  private handleReload = (): void => {
+    if (this.clearing || this.state.clearState !== "idle") return;
+    this.reload();
+  };
+
+  private handleClearDevice = async (): Promise<void> => {
+    if (this.clearing) return;
+    this.clearing = true;
+    this.setState({ clearState: "clearing" });
+    // The crashed session is unmounted. Stop any global queue or TTS work
+    // which may have outlived it. No server request or assertion of revocation:
+    // the fallback might also be shown before an adult session starts.
+    try {
+      setOfflineSyncOwner(null);
+      audioController.stop(true);
+      await purgeAllSensitiveCaches({ requireComplete: true });
+      this.reload();
+    } catch {
+      this.setState({ clearState: "failed" });
+    } finally {
+      this.clearing = false;
+    }
+  };
+
   render(): ReactNode {
     if (!this.state.hasError) {
       return this.props.children;
     }
 
-    const lang = readStoredLanguage();
+    const lang = this.state.language;
     const t = getTranslations(lang);
     const help = t.founderHelp;
 
@@ -73,11 +102,24 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               type="button"
               data-testid="error-boundary-reload-btn"
               onClick={this.handleReload}
+              disabled={this.state.clearState !== "idle"}
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk"
             >
               <RotateCcw className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{help.reload}</span>
             </button>
+            <button
+              type="button"
+              data-testid="error-boundary-reset-btn"
+              disabled={this.state.clearState === "clearing"}
+              aria-busy={this.state.clearState === "clearing"}
+              onClick={() => void this.handleClearDevice()}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-danger bg-dangerSoft px-4 py-3 text-base font-bold text-dangerInk disabled:opacity-50"
+            >
+              <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{help.clearDevice}</span>
+            </button>
+            {this.state.clearState === "failed" && <p role="alert">{help.clearDeviceFailed}</p>}
           </div>
           <p className="text-sm text-inkMuted">{t.appTitle}</p>
         </div>

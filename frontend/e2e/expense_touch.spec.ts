@@ -1,4 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function freshOwnerSignIn(page: Page, locale: "en" | "te" | "hi" = "en") {
+  await page.getByTestId("start-select-" + locale).click();
+  await expect(page.getByTestId("audience-gate")).toBeVisible();
+  await page.getByTestId("audience-adult").click();
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
+  await expect(page.getByTestId("entry-save-offline-btn")).toHaveCount(0);
+  await page.getByTestId("blueprint-owner-entry").click();
+  await expect(page.getByTestId("auth-screen")).toBeVisible();
+  await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
+  await expect(page.getByTestId("nav-business")).toHaveCount(0);
+  await page.getByTestId("auth-phone-input").fill("9000000001");
+  await page.getByTestId("auth-password-input").fill("fixture-owner-password");
+  await page.getByTestId("auth-submit-btn").click();
+  await expect(page.getByTestId("auth-screen")).toHaveCount(0);
+}
 
 test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
   test("edits ₹150 -> ₹120, invalidates preview, commits once, updates reserve, reverses (B2), rejects 409, and shares EntryEditor with F04", async ({
@@ -15,6 +31,11 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
 
       if (path === "/v1/config/bootstrap") {
         return route.fulfill({ status: 200, json: { app_env: "test", qa_enabled: false, slices: {} } });
+      }
+      if (path === "/v1/auth/login" && route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toEqual({ phone: "9000000001", password: "fixture-owner-password" });
+        return route.fulfill({ status: 200, json: { access_token: "tok_e2e", token_type: "bearer",
+          founder_id: "founder_e2e", display_name: "Lakshmi", preferred_language: "en-IN", practice_mode_enabled: false } });
       }
       if (path === "/v1/auth/me") {
         return route.fulfill({
@@ -163,15 +184,11 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
       return route.fulfill({ status: 200, json: [] });
     });
 
-    await page.addInitScript(() => {
-      window.localStorage.setItem("sahayak_auth_token", "tok_e2e");
-      window.localStorage.setItem("sahayak_lang", "en");
-    });
-
     await page.setViewportSize({ width: 375, height: 812 });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("/");
+    await freshOwnerSignIn(page);
 
     await page.getByTestId("nav-business").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
@@ -193,6 +210,9 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
 
     await expect(page.getByTestId("entry-receipt")).toBeVisible();
     await expect(page.getByTestId("entry-receipt-amount")).toContainText("₹120");
+    await expect(page.getByTestId("entry-receipt-txnid")).not.toBeVisible();
+    await page.getByTestId("entry-receipt").locator("summary").click();
+    await expect(page.getByTestId("entry-receipt-txnid")).toBeVisible();
     await expect(page.getByTestId("entry-receipt-txnid")).toContainText("txn-e2e-1");
     expect(commitCount).toBe(1);
 

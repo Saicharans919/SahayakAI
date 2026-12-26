@@ -1,7 +1,7 @@
 /** Actual mounted joined F03 with synthetic reviewed-profile and finance boundaries. */
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { SessionContextValue } from "../app/SessionProvider";
 import { ApiError, type BusinessProfileResponse, type ReviewedBusinessProfileBasis } from "../api/client";
@@ -12,10 +12,11 @@ const fx = vi.hoisted(() => ({
   session: null as SessionContextValue | null, preview: vi.fn(), pair: vi.fn(), save: vi.fn(),
   profile: vi.fn(), legacy: vi.fn(), history: vi.fn(), pilots: vi.fn(), unexpected: vi.fn(), fetch: vi.fn(), writes: vi.fn(),
 }));
-vi.mock("../app/SessionProvider", () => ({
-  SessionProvider: ({ children }: { children: ReactNode }) => children,
-  useSession: () => { if (!fx.session) throw Error("Missing synthetic owner"); return fx.session; },
-}));
+vi.mock("../app/SessionProvider", async () => {
+  const { createSyntheticF03ProfileProvider } = await import("./fixtures/syntheticF03Profile");
+  const readSession = () => { if (!fx.session) throw Error("Missing synthetic owner"); return fx.session; };
+  return { SessionProvider: createSyntheticF03ProfileProvider(readSession), useSession: readSession };
+});
 vi.mock("../api/client", async load => {
   const original = await load<typeof import("../api/client")>();
   const blocked = Object.fromEntries(Object.keys(original.apiClient).map(key => [key, async () => {

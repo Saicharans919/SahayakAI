@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, activeFirstCycleAuthority, alternativeContext, alternativeStamp, canBeginCurrentPractice, canChooseNoSpendReview, canContinueCurrentPractice, canDeclineReview, canReviewNoNamedSkillObservation, canReviewSkillObservation, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
   currentCustomerScope, customerStamp, currentDecisionBasis, currentFirstHandover, firstHandoverHold,
@@ -33,8 +33,9 @@ import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage 
 import { languageSwitchCopy } from "./language-switch-copy";
 import { ReviewedPurchaseLine } from "./reviewed-purchase-line";
 import { cycleEstimateCopy, firstCycleDecisionCopy } from "./first-cycle-copy";
-import { firstCycleSourceIsCurrent } from "./first-cycle-estimate";
-import { currentProcurementQuoteReader } from "./procurement-quote-port";
+import { firstCycleHasReviewedQuote, firstCycleSourceIsCurrent } from "./first-cycle-estimate";
+import { currentProcurementQuoteReader, localFixtureQuotePort, type FixtureQuotePort } from "./procurement-quote-port";
+import { fixtureEvidenceDisclosure } from "./decision-basis";
 import { cycleSalesCopy } from "./first-cycle-sales-view";
 import { customerCheckCopy, revisedTrialCopy } from "./customer-check-copy";
 import { RevisedTrialComparison } from "./revised-trial-comparison-view";
@@ -58,10 +59,24 @@ const realRecordsCopy = {
   hi: { label: "मेरे कारोबार का हिसाब खोलें", boundary: "यह सिर्फ़ अभ्यास है, असली लेन-देन नहीं। जो सच में हुआ है, केवल वही दर्ज करें।" },
 } as const;
 
-export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords }: {
-  initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void;
+const noEvidenceSubscription = () => () => {};
+const noEvidenceRevision = () => 0;
+
+export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner }: {
+  initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void; adultConfirmed?: boolean;
+  fixtureQuotes?: FixtureQuotePort;
+  onOpenOwner?: () => void;
 }) {
-  const [frame, dispatch] = useReducer(advanceJourneyLanguage, initialLocale ?? "te", openJourneyLanguage);
+  // An injected lab snapshot is bound to this mount; swapping props cannot
+  // revive old evidence. Production passes no fixture and admits no source.
+  const [quotePort] = useState(() => fixtureQuotes ? localFixtureQuotePort(fixtureQuotes) : undefined);
+  const snapshotRevision = useSyncExternalStore(quotePort?.subscribe ?? noEvidenceSubscription,
+    quotePort?.getRevision ?? noEvidenceRevision, noEvidenceRevision);
+  const reader = quotePort?.read ?? currentProcurementQuoteReader;
+  const [frame, dispatch] = useReducer(advanceJourneyLanguage, initialLocale ?? "te", locale => {
+    const opened = openJourneyLanguage(locale);
+    return adultConfirmed === true ? { ...opened, journey: advanceJourney(opened.journey, { type: "adult" }) } : opened;
+  });
   const { locale, journey: state, requestedLocale } = frame;
   const [stockGap, setStockGap] = useState<StockQuoteSeed | null>(null);
   const languageChange = languageSwitchCopy[locale];
@@ -89,12 +104,16 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     };
   }, [commandRender, state.stage, state.amountsHidden]);
   function send(next: Action) {
+    // An estimate review retained before withdrawal cannot admit an outdated
+    // fixture even if callback timing outruns the subscribed render.
+    if (quotePort && next.type === "reviewFirstCycle" && next.authority &&
+        !firstCycleSourceIsCurrent(next.authority, reader)) return;
     if (next.type === "nextBatch") {
       if (committedCommandRender.current !== commandRender || queuedLanguageDecision.current) return;
       const live = queuedJourney.current ?? state;
       if (!matchesNextBatch(live, next.stamp)) return;
       if ((next.command.type === "open" || next.command.type === "confirm") &&
-          !firstCycleSourceIsCurrent(next.stamp.authority, currentProcurementQuoteReader)) {
+          !firstCycleSourceIsCurrent(next.stamp.authority, reader)) {
         send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority: next.stamp.authority });
         return;
       }
@@ -106,7 +125,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       if (state.displayRevision !== live.displayRevision || stamp.caseRevision !== expected.caseRevision ||
           stamp.outcomeRevision !== expected.outcomeRevision || stamp.timingRevision !== expected.timingRevision ||
           activeFirstCycleAuthority(live) !== next.datedCycleAuthority) return;
-      if (!firstCycleSourceIsCurrent(next.datedCycleAuthority, currentProcurementQuoteReader)) {
+      if (!firstCycleSourceIsCurrent(next.datedCycleAuthority, reader)) {
         send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority: next.datedCycleAuthority });
         return;
       }
@@ -118,7 +137,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       const authority = activeFirstCycleAuthority(live);
       if (authority?.grade === "fitsThisCycle" && next.caseRevision === live.revision &&
           next.outcomeRevision === live.outcomeRevision && next.estimateRevision === live.firstCycle?.revision &&
-          !firstCycleSourceIsCurrent(authority, currentProcurementQuoteReader)) {
+          !firstCycleSourceIsCurrent(authority, reader)) {
         send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority });
         return;
       }
@@ -145,6 +164,19 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     }
     dispatch({ type: "journey", action: stamped });
   }
+  useLayoutEffect(() => {
+    if (!quotePort) return;
+    const authority = activeFirstCycleAuthority(state);
+    if (authority && !firstCycleSourceIsCurrent(authority, reader)) {
+      // The reducer retires the exact dependent estimate, timing and receipt
+      // choice. Independent case text, skill and buyer observations survive.
+      send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(state), authority });
+    }
+  }, [state, quotePort, snapshotRevision]);
+  const reviewedAuthority = activeFirstCycleAuthority(state);
+  const fixtureStatus = fixtureEvidenceDisclosure(!!(quotePort && reviewedAuthority &&
+    firstCycleHasReviewedQuote(reviewedAuthority)), state.firstCycle?.sourceRetired === true);
+
   function clearFromCurrentRender() {
     if (committedCommandRender.current !== commandRender) return false;
     committedCommandRender.current = null;
@@ -309,8 +341,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     </div>;
   }
   function group(label: string, content: ReactNode) {
-    return <fieldset className="min-w-0 space-y-2">
-      <legend className="font-semibold">{label}</legend><div className="flex flex-wrap gap-2">{content}</div>
+    return <fieldset className="max-w-full min-w-0 space-y-2">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{label}</legend><div className="flex flex-wrap gap-2">{content}</div>
     </fieldset>;
   }
   function planSummary() {
@@ -324,7 +356,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       data-case-version={packet.version} data-case-revision={packet.caseRevision} data-intent={packet.intent} data-evidence={packet.evidence}>
       <p><strong>{c.youSaid}:</strong>{" "}<span className="whitespace-pre-wrap break-words" data-testid={name("authored-offer")}>{packet.offer}</span></p>
       <details className="space-y-2" data-testid={name("reviewed-scope")}>
-        <summary className="min-h-[44px] cursor-pointer font-semibold">{pc.summary}</summary>
+        <summary className="min-h-[48px] cursor-pointer font-semibold">{pc.summary}</summary>
         {placeRoles.map(role => {
           const place = packet.places[role];
           return <p key={role} data-testid={name("reviewed-" + role)} data-status={place.state}>
@@ -359,7 +391,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
       {trialCost && <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
-        locale={locale} basis={trialCost} gap={stockGap} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
+        locale={locale} basis={trialCost} gap={stockGap} quotePort={quotePort} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
         cycleSelected={itemized} reviewCurrent={authority !== null} comparisonAuthority={authority}
         comparisonPlaces={{ sell: packet.places.sell, deliver: packet.places.deliver }}
         onComparedRoute={(comparison, route) => {
@@ -410,7 +442,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
 
   return <main lang={locale} data-testid={name("route")} onClickCapture={continuedEditing}
     onChangeCapture={continuedEditing} onSubmitCapture={continuedEditing}
-    className="mx-auto min-w-0 max-w-2xl space-y-4 break-words rounded-2xl border border-borderSubtle bg-canvas p-4 text-ink sm:p-6">
+    className="mx-auto min-w-0 max-w-2xl space-y-4 break-words rounded-2xl border border-borderSubtle bg-canvas p-4 text-ink sm:p-6 [&_summary]:min-h-[48px] [&_label:has(input[type=checkbox])]:min-h-[48px] [&_label:has(input[type=checkbox])]:cursor-pointer">
     <div className="flex flex-wrap gap-2" data-language-control="">
       {locales.map(language => <button key={language} type="button" className={btn} aria-pressed={locale === language}
         ref={button => { languageButtons.current[language] = button; }} data-testid={name("language-" + language)}
@@ -452,6 +484,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
     {state.stage === "mode" && <section className="space-y-3">
+      {onOpenOwner && state.audience === "adultPractice" && requestedLocale === null && !state.amountsHidden &&
+        <button type="button" className={btn} data-testid="blueprint-owner-entry"
+          onClick={() => {
+            if (queuedJourney.current || queuedLanguageDecision.current || !clearFromCurrentRender()) return;
+            onOpenOwner();
+          }}>{({ en: "Sign in to open my business", te: "నా వ్యాపారం తెరవడానికి సైన్ ఇన్ చేయండి", hi: "अपना कारोबार खोलने के लिए साइन इन करें" } as const)[locale]}</button>}
       <div className="space-y-1">
         <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
         <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
@@ -512,14 +550,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             basis={state.buyerBasis} check={state.buyerCheck} onAction={buyerAction} />
         : <button type="button" className={btn} data-testid={name("buyer-open")} aria-expanded={false}
             onClick={() => buyerAction({ type: "openBuyer" })}>{bc.title}</button>}
-      <fieldset className="space-y-2 rounded-xl border border-borderSubtle p-3">
-        <legend className="font-semibold">{sc.size}</legend>
+      <fieldset className="max-w-full min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
+        <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{sc.size}</legend>
         <p className="text-sm">{sc.sizeHelp}</p>
         {field("unit", sc.unit)}
         {numeric("quantity")}{numeric("availableMinutes")}{numeric("minutesPerUnit")}
       </fieldset>
       <details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
-        <summary className="min-h-[44px] cursor-pointer font-semibold">{channels.scope}</summary>
+        <summary className="min-h-[48px] cursor-pointer font-semibold">{channels.scope}</summary>
         <p className="text-sm">{pc.scopeHelp}</p>
         {placeRoles.map(role => <div key={role}>{placeField(role)}</div>)}
         <p className="text-sm">{channels.help}</p>
@@ -593,12 +631,17 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
       {customerStep}
+      {fixtureStatus === "fixtureRetired" && !customerStep && state.customerCheck?.finding &&
+        <aside data-testid={name("source-retired-buyer-note")} className="rounded-xl border border-borderSubtle p-3">
+          <strong>{({ en: "Your earlier buyer note", te: "మీ ముందరి కొనుగోలుదారు గమనిక", hi: "आपका पहले का ग्राहक नोट" } as const)[locale]}:</strong>{" "}
+          {customerCheckCopy[locale].findings[state.customerCheck.finding]}
+        </aside>}
       {basis?.phase === "review" && state.mode === "critique" && preSpend?.reviewIdentity
         ? <IdeaDifferenceReview key={state.revision + ":" + state.displayRevision} locale={locale}
           context={ideaDifferenceContext(state.plan.packet, state.revision, state.displayRevision, preSpend.reviewIdentity)}
           isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current && !queuedLanguageDecision.current}
-          renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} />} />
-        : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} />
+          renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} sourceStatus={fixtureStatus} />} />
+        : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />
           : <p className="text-sm">{c.noVerifiedFacts}</p>}
       {preSpend?.reviewIdentity && <PreSpendCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
         caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
@@ -677,7 +720,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <p><strong>{c.next}:</strong> {receiptHandoverHold ? c.decisions.revise : cycleHold ? cycleCopy.revise : state.timingReviewRequired ? privacy.cashNext
           : nextBatchShort && itemized ? datedCopy.short : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
-      {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} />}
+      {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />}
       <div className="flex flex-wrap gap-2">
         {choices.filter(value => journeyAllowsReceiptChoice(state, value))
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
@@ -749,8 +792,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           aria-expanded={batch.picks !== null} aria-controls={batch.picks ? name("next-batch-scope") : undefined}
           onClick={() => batchAction({ type: "open" })}>{batchCopy.open}</button>
         {batch.picks && <fieldset id={name("next-batch-scope")} data-testid={name("next-batch-scope")}
-          className="space-y-2 rounded-xl border border-borderSubtle p-3">
-          <legend className="font-semibold">{batchCopy.title}</legend>
+          className="max-w-full min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
+          <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{batchCopy.title}</legend>
           <p>{batchCopy.boundary}</p>
           <label className="flex min-h-[48px] items-start gap-2 py-2">
             <input type="checkbox" className="mt-1 size-5" data-testid={name("next-batch-keep-offer")}

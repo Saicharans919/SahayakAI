@@ -1,5 +1,5 @@
 import type { CanvasLocale } from "../founder_canvas/model";
-import type { ChangeCondition, CostGrade, DecisionBasis, PracticeOutcomeGrade } from "./decision-basis";
+import type { ChangeCondition, CostGrade, DecisionBasis, PracticeOutcomeGrade, FixtureEvidenceDisclosure } from "./decision-basis";
 import { customerCheckCopy } from "./customer-check-copy";
 import { laterFeeCopy } from "./first-cycle-copy";
 import type { IdeaDifferenceResult } from "./idea-difference";
@@ -160,7 +160,16 @@ const prompts = {
 
 const testId = (part: string) => "local-founder-decision-basis-" + part;
 
-export function DecisionBasisReadout({ basis, locale, idea }: { basis: DecisionBasis; locale: CanvasLocale; idea?: IdeaDifferenceResult | null }) {
+const fixtureLifecycleCopy: Record<CanvasLocale, Record<FixtureEvidenceDisclosure, string>> = {
+  en: { fixtureCurrent: "A fictional local quote was included for practice only. It is not a real supplier price.",
+    fixtureRetired: "The earlier source is no longer available. Recheck the cost and receipt before using this decision. Your own notes remain." },
+  te: { fixtureCurrent: "సాధన కోసం మాత్రమే ఒక ఊహాత్మక స్థానిక కొటేషన్ వాడాం. ఇది నిజమైన సరఫరాదారు ధర కాదు.",
+    fixtureRetired: "ముందు చూసిన మూలం ఇప్పుడు అందుబాటులో లేదు. ఈ నిర్ణయం వాడే ముందు ఖర్చు, రసీదు మళ్లీ చూసుకోండి. మీ సొంత గమనికలు అలాగే ఉన్నాయి." },
+  hi: { fixtureCurrent: "अभ्यास के लिए एक काल्पनिक स्थानीय भाव शामिल था। यह किसी असली सप्लायर की कीमत नहीं है।",
+    fixtureRetired: "पहले का स्रोत अब उपलब्ध नहीं है। इस फैसले को अपनाने से पहले खर्च और रसीद फिर जाँचें। आपके अपने नोट सुरक्षित हैं।" },
+};
+
+export function DecisionBasisReadout({ basis, locale, idea, sourceStatus }: { basis: DecisionBasis; locale: CanvasLocale; idea?: IdeaDifferenceResult | null; sourceStatus?: FixtureEvidenceDisclosure }) {
   const c = decisionBasisCopy[locale];
   const condition = basis.phase === "review" && basis.condition === "buyerNeed" && idea
     ? ideaDifferenceNext(locale, idea) : c.conditions[basis.condition];
@@ -173,6 +182,7 @@ export function DecisionBasisReadout({ basis, locale, idea }: { basis: DecisionB
     <p data-testid={testId("cost")} data-grade={basis.cost}>{c.cost[basis.cost]}</p>
     {basis.phase === "receipt" && <p data-testid={testId("outcome")} data-grade={basis.outcome}>{c.outcomes[basis.outcome]}</p>}
     <p data-testid={testId("evidence")} data-grade={basis.evidence}>{c.evidence}</p>
+    {sourceStatus && <p role="status" data-testid={testId("source-status")} data-status={sourceStatus}>{fixtureLifecycleCopy[locale][sourceStatus]}</p>}
     <p data-testid={testId("condition")} data-condition={basis.condition} data-next-check={next} aria-live="polite">
       <strong>{c.change}:</strong> {condition}
       {next !== "followCondition" && <span className="block" data-testid={testId("next-check")}>{prompts[locale][next]}</span>}

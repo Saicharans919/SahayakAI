@@ -138,6 +138,8 @@ export function PrivateReceiptCheck({
   const [newAmount, setNewAmount] = useState("");
   const [newNote, setNewNote] = useState("");
   const [settleAmount, setSettleAmount] = useState("");
+  const currentSettleAmount = useRef("");
+  const settleLocked = useRef(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionStatus, setActionStatus] = useState<{ kind: "ok" | "err"; message: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -198,12 +200,14 @@ export function PrivateReceiptCheck({
     if(id&&!row)return;
     const gen={};selectedGen.current=gen;
     const basis=row?issueReceiptBasis(row,()=>selectedGen.current===gen&&live.current===lease&&(!authority||authority())):null;
+    currentSettleAmount.current = ""; setSettleAmount("");
     change({selected:id,basis,selectionGeneration:gen,relation:"",mode:"",amount:""});
   }
   function refresh() {
     if (!currentDraft()) return;
     live.current = null;
     current.current = null;selectedGen.current=null;
+    currentSettleAmount.current = ""; setSettleAmount("");
     setRevision({});
   }
 
@@ -271,12 +275,16 @@ export function PrivateReceiptCheck({
   }
 
   async function submitSettleUdhaar(row: DebtRow) {
-    if (!canWrite || actionBusy || row.due === null) return;
-    const raw = settleAmount.trim() || (row.due / 100).toFixed(2);
-    if (!/^[0-9]+(?:\.[0-9]{1,2})?$/.test(raw) || Number(raw) <= 0) {
+    if (!canWrite || actionBusy || settleLocked.current || row.due === null ||
+      !currentDraft() || selected !== row || currentSettleAmount.current !== settleAmount) return;
+    const raw = settleAmount.trim();
+    const entered = exactNumber({ text: raw, locale: language }, "rupees");
+    if (!/^[0-9]+(?:\.[0-9]{1,2})?$/.test(raw) || entered.status !== "ok" ||
+      entered.value === null || entered.value <= 0 || entered.value > row.due) {
       setActionStatus({ kind: "err", message: ut("badAmount") });
       return;
     }
+    settleLocked.current = true;
     setActionBusy(true);
     setActionStatus(null);
     try {
@@ -288,12 +296,13 @@ export function PrivateReceiptCheck({
         },
         token,
       );
-      setSettleAmount("");
+      currentSettleAmount.current = ""; setSettleAmount("");
       setActionStatus({ kind: "ok", message: ut("saved") });
       refresh();
     } catch {
       setActionStatus({ kind: "err", message: ut("saveError") });
     } finally {
+      settleLocked.current = false;
       setActionBusy(false);
     }
   }
@@ -390,15 +399,14 @@ export function PrivateReceiptCheck({
               autoComplete="off"
               data-testid="udhaar-settle-amount-input"
               className={fieldStyle}
-              placeholder={(selected.due / 100).toFixed(2)}
               value={settleAmount}
-              onChange={(event) => setSettleAmount(event.currentTarget.value)}
+              onChange={(event) => { if (!currentDraft()) return; currentSettleAmount.current = event.currentTarget.value; setSettleAmount(event.currentTarget.value); }}
             />
           </label>
           <button
             type="button"
             data-testid="udhaar-settle-submit-btn"
-            disabled={actionBusy}
+            disabled={actionBusy || !settleAmount.trim()}
             onClick={() => void submitSettleUdhaar(selected)}
             className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 font-bold text-primaryInk disabled:opacity-60"
           >

@@ -38,7 +38,7 @@ export function ReviewLotDecisionFacts({base,locale,lease,current,cashReview,chi
  const usePrior=()=>{if(!valid()||!reusable||!cashReview?.isCurrent())return;
   move({d:{...d,originalDue:cashReview.day,cash:"set_aside",cashFor:"original",heldOn:cashReview.day,heldAmount:formatPaise(cashReview.reserved,locale).slice(1),reserved:true},result:null,reused:cashReview});
  };
- return <section className="space-y-2" data-testid={fid("form")}><h4>{t("heading")}</h4><p>{t("intro")}</p><p>{t("original")}: <bdi>{formatPaise(base.upfrontPaise,locale)}</bdi></p>
+ return <section className="space-y-2 tabular-nums" data-testid={fid("form")}><h4>{t("heading")}</h4><p>{t("intro")}</p><p>{t("original")}: <bdi>{formatPaise(base.upfrontPaise,locale)}</bdi></p>
   {base.mode==="hypothetical"?<p data-testid={fid("estimate")}>{t("estimate_only")}</p>:
    sel("source",["quote_not_paid","already_paid","estimate_only","unsure"],v=>edit({...newLotDecisionDraft(base.mode),source:v as LotSource}))}
   {d.source==="quote_not_paid"&&val("originalDue")}

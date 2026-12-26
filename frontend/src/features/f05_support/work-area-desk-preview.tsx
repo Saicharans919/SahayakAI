@@ -12,7 +12,7 @@ const copy = {
     review:"Review my choices", confirm:"Check the reviewed desk evidence", edit:"Change these details", back:"Use paper instead",
     reading:"Checking the reviewed source…",
     plan:"Review your business profile in Plan first. Nothing was changed.", unavailable:"I can’t match this response to your details. Use the paper question instead.",
-    empty:"No reviewed desk is established for these details.", demo:"Test evidence only: this desk matched the activity on the date you chose. This does not establish today's desk or give permission to act.",
+    empty:"No reviewed desk is established for these details.", demo:"Practice example only: this example desk matches the work and date you chose. It does not confirm which desk to visit today or give you permission to act.",
     source:"Source record", checked:"Source checked on",
   },
   te: {
@@ -21,7 +21,7 @@ const copy = {
     review:"నా ఎంపికలు చూసుకుంటాను", confirm:"ఈ వివరాలతో కౌంటర్ గురించి చూడండి", edit:"వివరాలు మార్చండి", back:"కాగితంపై రాసుకుంటాను",
     reading:"పరిశీలించిన ఆధారాన్ని చూస్తున్నాం…",
     plan:"ముందు ప్లాన్‌లో మీ వ్యాపార వివరాలు చూసుకోండి. ఏమీ మార్చలేదు.", unavailable:"వచ్చిన జవాబు ఈ వివరాలకు సరిపోలలేదు. కాగితంపై ప్రశ్న రాసుకోండి.",
-    empty:"ఈ వివరాలకు సరిపడే కౌంటర్ గురించి పరిశీలించిన ఆధారం లేదు.", demo:"పరీక్ష కోసం మాత్రమే: ఈ పనికి, తేదీకి సరిపోలిన కౌంటర్ పేరు ఇది. ఇది అనుమతి కాదు.",
+    empty:"ఈ వివరాలకు సరిపడే కౌంటర్ గురించి పరిశీలించిన ఆధారం లేదు.", demo:"అభ్యాసం కోసం మాత్రమే: మీరు ఎంచుకున్న పనికి, తేదీకి సరిపడే ఉదాహరణ కౌంటర్ ఇది. ఈ రోజు ఏ కౌంటర్‌కు వెళ్లాలో ఇది నిర్ధారించదు, పని చేయడానికి అనుమతి కూడా కాదు.",
     source:"ఆధార పత్రం", checked:"ఆధారం చూసిన తేదీ",
   },
   hi: {
@@ -30,7 +30,7 @@ const copy = {
     review:"अपने विकल्प देखें", confirm:"इन विवरणों के लिए काउंटर का स्रोत देखें", edit:"विवरण बदलें", back:"कागज़ वाला सवाल इस्तेमाल करें",
     reading:"जाँचा हुआ स्रोत देख रहे हैं…",
     plan:"पहले प्लान में अपने कारोबार की जानकारी देखें। कुछ बदला नहीं गया।", unavailable:"यह जवाब आपके विवरणों से मेल नहीं खाता। कागज़ वाला सवाल इस्तेमाल करें।",
-    empty:"इन विवरणों के लिए किसी काउंटर का जाँचा हुआ स्रोत नहीं मिला।", demo:"केवल परीक्षण: यह काउंटर चुने हुए काम और तारीख से मेल खाता है। यह कोई अनुमति नहीं है।",
+    empty:"इन विवरणों के लिए किसी काउंटर का जाँचा हुआ स्रोत नहीं मिला।", demo:"सिर्फ़ अभ्यास के लिए: यह उदाहरण वाला काउंटर चुने हुए काम और तारीख से मेल खाता है। इससे आज किस काउंटर पर जाना है, इसकी पुष्टि नहीं होती और काम करने की अनुमति भी नहीं मिलती।",
     source:"स्रोत दस्तावेज़", checked:"स्रोत जाँचने की तारीख",
   },
 } as const;

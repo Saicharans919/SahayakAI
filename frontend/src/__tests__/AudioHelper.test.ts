@@ -86,13 +86,14 @@ describe("AudioHelper, TTS Blob URL revocation, Indic voice guard & privacy mask
       fallback_to_browser: false,
     });
     const origAudio = globalThis.Audio;
-    const holder: { endedCb: (() => void) | null } = { endedCb: null };
+    const holder: { endedCb: (() => void) | null; rate?: number } = { endedCb: null };
     class FakeAudio {
       playbackRate = 1;
       addEventListener(ev: string, cb: () => void) {
         if (ev === "ended") holder.endedCb = cb;
       }
       play() {
+        holder.rate = this.playbackRate;
         return Promise.resolve();
       }
       pause() {}
@@ -104,6 +105,8 @@ describe("AudioHelper, TTS Blob URL revocation, Indic voice guard & privacy mask
       const playPromise = playServerTts("Hello", { language: "en", slowMode: true });
       await new Promise((r) => setTimeout(r, 10));
       expect(createMock).toHaveBeenCalledTimes(1);
+      expect(apiClient.synthesizeTts).toHaveBeenCalledWith(expect.objectContaining({ slow_mode: true }), expect.any(AbortSignal));
+      expect(holder.rate).toBe(1.0);
       holder.endedCb?.();
       await playPromise;
       expect(revokeMock).toHaveBeenCalledWith("blob:tts-test-1");

@@ -75,6 +75,7 @@ export function EntryReceipt({
           ariaLabel={`${t.repeatAudio}: ${title}`}
           language={language}
           silentMode={silentMode}
+          hideAmounts={hideAmounts}
           slowMode={true}
         />
       </div>
@@ -88,7 +89,7 @@ export function EntryReceipt({
         >
           {displayAmount}
         </p>
-        {receipt.item && <p className="mt-1 text-sm font-semibold text-ink">{receipt.item}</p>}
+        {!hideAmounts && receipt.item && <p className="mt-1 text-sm font-semibold text-ink">{receipt.item}</p>}
         {!hideAmounts && receipt.transactionId && (
           <details className="mt-2 text-sm text-inkMuted">
             <summary className="min-h-[48px] cursor-pointer content-center font-semibold">
@@ -107,7 +108,7 @@ export function EntryReceipt({
           className="flex items-start gap-2 rounded-xl border border-accent bg-practiceBg px-3.5 py-2.5 text-sm font-semibold text-practiceInk"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{receipt.warningText}</span>
+          <span>{hideAmounts ? t.home.summaryVoiceMasked : receipt.warningText}</span>
         </div>
       )}
 

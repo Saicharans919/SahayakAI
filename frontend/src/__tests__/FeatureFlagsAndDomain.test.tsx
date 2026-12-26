@@ -122,7 +122,8 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
 
     fireEvent.click(screen.getByTestId("nav-business"));
     fireEvent.click(await screen.findByTestId("biz-tab-profit"));
-    expect(await screen.findByTestId("f03-actual-profit")).toBeInTheDocument();
+    expect(await screen.findByTestId("f03-guest-note")).toBeInTheDocument();
+    expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
     expect(screen.queryByTestId("teach-back-card")).not.toBeInTheDocument();
 
     fireEvent.click(await screen.findByTestId("biz-tab-ledger"));

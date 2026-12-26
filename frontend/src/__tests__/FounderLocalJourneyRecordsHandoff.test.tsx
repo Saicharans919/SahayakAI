@@ -123,11 +123,11 @@ test("identified owner may land on existing ledger, but never receives practice 
  expect(screen.getByTestId("entry-note-input")).toHaveValue("");
 });
 
-test("leaving a pending Ledger chunk retires the one-use handoff before it can mount", async () => {
+test("leaving a pending operations chunk retires the one-use ledger handoff before it can mount", async () => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const requested = vi.fn();
-  vi.doMock("../screens/MyBusinessView", async importOriginal => {
+  vi.doMock("../features/f04_operate", async importOriginal => {
     requested();
     await gate;
     return importOriginal();
@@ -139,13 +139,18 @@ test("leaving a pending Ledger chunk retires the one-use handoff before it can m
     click("open-records");
     const home = await screen.findByTestId("nav-cofounder");
     await waitFor(() => expect(requested).toHaveBeenCalled());
-    absent("biz-tab-ledger");
+    // My Business is now eager. Its Ledger tab can be selected while
+    // the actual lazy operations content is still waiting to mount.
+    expect(screen.getByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected","true");
+    absent("f04-flow");
+    absent("open-money-safety");
     expect(app.preview).not.toHaveBeenCalled();
     expect(app.commit).not.toHaveBeenCalled();
     fireEvent.click(home);
     expect(home).toHaveAttribute("aria-current", "page");
     fireEvent.click(screen.getByTestId("nav-business"));
     release();
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(await screen.findByTestId("biz-tab-plan")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected", "false");
     act(stale);
@@ -157,7 +162,7 @@ test("leaving a pending Ledger chunk retires the one-use handoff before it can m
     expect(app.fetcher.mock.calls.every(([,init]) => !init?.method || init.method === "GET")).toBe(true);
   } finally {
     release();
-    vi.doUnmock("../screens/MyBusinessView");
+    vi.doUnmock("../features/f04_operate");
   }
 });
 

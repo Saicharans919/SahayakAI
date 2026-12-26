@@ -36,6 +36,7 @@ describe("IndexedDB Offline Queue v2, Multi-Tab Lease, B4 Expiry & B1 Reconcilia
     window.localStorage.setItem("sahayak_session_hint", "lakshmi");
 
     const op = await enqueueOfflineOperation({
+      owner_id: "founder_a",
       action_type: "expense",
       expected_record_version: 1,
       preview_hash: "a".repeat(64),
@@ -48,6 +49,15 @@ describe("IndexedDB Offline Queue v2, Multi-Tab Lease, B4 Expiry & B1 Reconcilia
 
     await purgeAllSensitiveCaches();
     expect(window.localStorage.length).toBe(0);
+    expect(await getPendingOperationCount()).toBe(0);
+  });
+
+  it("rejects unowned and practice entries before creating new queue records", async () => {
+    await purgeAllSensitiveCaches();
+    const input = { action_type:"expense" as const, expected_record_version: 1, preview_hash: "a".repeat(64), payload:{amount_inr:"5.00"} };
+    for (const owner_id of [undefined, "", "guest", LEGACY_UNOWNED_OWNER_ID, "@practice:owner"]) {
+      await expect(enqueueOfflineOperation({...input, owner_id})).rejects.toThrow();
+    }
     expect(await getPendingOperationCount()).toBe(0);
   });
 

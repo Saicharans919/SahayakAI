@@ -5,7 +5,7 @@ import { apiClient } from "../api/client";
 import { App } from "../App";
 
 describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
-  it("completes F01 onboarding without typing, computes ₹4,000 limit, and keeps QA harnesses out of citizen view", async () => {
+  it("keeps unconfirmed F01 details separate from a business limit and hides QA harnesses", async () => {
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("nav-business"));
     fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));

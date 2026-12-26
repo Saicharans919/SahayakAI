@@ -1,7 +1,6 @@
 /** First-lot cost, through the signed-in App and real typed client; all transport is synthetic. */
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
 import type { SessionContextValue } from "../app/SessionProvider";
@@ -10,8 +9,10 @@ import { formatPaise } from "../i18n/localNumbers";
 
 const fx=vi.hoisted(()=>({session:null as SessionContextValue|null, profile:vi.fn(), preview:vi.fn(),
   pair:vi.fn(), save:vi.fn(), calls:vi.fn(), other:vi.fn(), mutation:vi.fn()}));
-vi.mock("../app/SessionProvider",()=>({SessionProvider:({children}:{children:ReactNode})=>children,
-  useSession:()=>fx.session!}));
+vi.mock("../app/SessionProvider",async()=>{
+  const {createSyntheticF03ProfileProvider}=await import("./fixtures/syntheticF03Profile");
+  return {SessionProvider:createSyntheticF03ProfileProvider(()=>fx.session!),useSession:()=>fx.session!};
+});
 vi.mock("../api/client",async load=>{
   const original=await load<typeof import("../api/client")>();
   const blocked=Object.fromEntries(Object.keys(original.apiClient).map(k=>[k,()=>{fx.other(k);throw Error("Not a fixture read");}]));

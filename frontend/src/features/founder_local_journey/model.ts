@@ -135,7 +135,7 @@ export type CustomerAction =
   | { type: "editRevisedTrial"; field: RevisedTrialField; value: string; locale: NumberDraft["locale"] }
   | { type: "createRevisedTrial" | "cancelRevisedTrial" };
 
-type FirstCycleState = Readonly<{ revision: number; salesSelected: boolean;
+type FirstCycleState = Readonly<{ revision: number; salesSelected: boolean; sourceRetired?: true;
   accepted: Readonly<{ plan: Plan; authority: FirstCycleAuthority }> | null }>;
 type FirstHandoverStamp = Readonly<{ scope: string; reviewIdentity: object; revision: number }>;
 type FirstHandoverReview = Readonly<{ revision: number; frame: FirstHandoverFrame; plan: Plan | null; scope: string | null }>;
@@ -678,7 +678,11 @@ function advanceFirstCycle(state: State, action: Extract<Action, { firstCycleSta
   if (action.type === "expireFirstCycle") {
     if (!state.firstCycle || !action.authority || activeFirstCycleAuthority(state) !== action.authority) return state;
     const receipt = state.receipt;
-    return { ...state, firstHandover: retireFirstHandover(state), firstCycle: retireFirstCycle(state), ...retireCustomerCheck(state),
+    // Quote retirement must not erase an independently reported buyer finding.
+    // The new estimate revision invalidates its old controls and cost-dependent decisions.
+    return { ...state, firstHandover: retireFirstHandover(state),
+      firstCycle: { ...state.firstCycle, revision: state.firstCycle.revision + 1, accepted: null, sourceRetired: true },
+      customerRevision: state.customerRevision + 1,
       nextBatchPickRevision: state.nextBatchPickRevision + 1, nextBatchPicks: null,
       receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: timingReviewAfterDiscard(state),
       receipt: receipt && (receipt.chosen === "try" || receipt.chosen === "keepRunning") ? { ...receipt, chosen: null } : receipt };

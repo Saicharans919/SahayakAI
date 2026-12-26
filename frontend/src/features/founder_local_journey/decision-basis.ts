@@ -21,6 +21,13 @@ export type CanonicalDecisionBasis =
 
 export type DecisionBasis = CanonicalDecisionBasis & Readonly<{ nextCheck: NextCheck }>;
 
+// Synthetic source lifecycle is display-only. It cannot escalate the packet\u0027s
+// evidence grade beyond noneAdmitted or grant a purchase or payment action.
+export type FixtureEvidenceDisclosure = "fixtureCurrent" | "fixtureRetired";
+export function fixtureEvidenceDisclosure(hasCurrentQuote: boolean, sourceRetired: boolean): FixtureEvidenceDisclosure | undefined {
+  return sourceRetired ? "fixtureRetired" : hasCurrentQuote ? "fixtureCurrent" : undefined;
+}
+
 function currentHold(packet: LocalDecisionPacket): CurrentDecisionHold | null {
   const { firstCycle: cycle, firstHandover: handover } = packet;
   if (handover === "short") return "firstHandoverShort";

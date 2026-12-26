@@ -70,7 +70,7 @@ export function FirstLotCashCheck({upfront,language,isCurrent,onReviewed}: {upfr
   const edit=(key:"paymentDay"|"reservedFor"|"amount",text:string)=>move({open:true,draft:{...v.draft,[key]:text,attested:false}});
   const proposal=reviewLotCash(upfront,v.draft,language);
   const ready=proposal.kind==="short" || proposal.kind==="covers";
-  return <section data-testid="f03-lot-cash" className="space-y-3 rounded-xl border p-3">
+  return <section data-testid="f03-lot-cash" className="space-y-3 rounded-xl border p-3 tabular-nums">
     <h4 className="font-bold">{t("title")}</h4><p>{t("note")}</p>
     <label className="block">{t("due")} <input type="date" className={btn} data-testid="f03-lot-cash-due" value={v.draft.paymentDay} onChange={e=>edit("paymentDay",e.currentTarget.value)} /></label>
     <label className="block">{t("amount")} <input type="text" inputMode="decimal" maxLength={32} className={btn} data-testid="f03-lot-cash-amount" value={v.draft.amount} onChange={e=>edit("amount",e.currentTarget.value)} /></label>

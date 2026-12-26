@@ -221,7 +221,7 @@ function QuantityPair({ body, base, token, language, choose, close, isCurrent, o
     live.current = null; pending.current?.abort(); pending.current = null;
     if (quantity === undefined) close(); else choose(quantity);
   };
-  return <section data-testid="f03-quantity-pair" className="space-y-3 rounded-xl border p-4">
+  return <section data-testid="f03-quantity-pair" className="space-y-3 rounded-xl border p-4 tabular-nums">
     <h3 className="font-bold">{text("open")}</h3><p>{text("basis")}</p>
     <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" checked={state.a}
       data-testid="f03-pair-anchor" onChange={e => edit(e.currentTarget.checked,state.b)} />
@@ -253,7 +253,11 @@ function QuantityPair({ body, base, token, language, choose, close, isCurrent, o
 }
 
 export function F03MoneyShell(props: F03MoneyProps) {
-  return props.authToken ? <SignedMoney {...props} /> : <MoneyView {...props} reviewAllowed={false} />;
+  if (!props.authToken) return <div data-testid="f03-flow" className="space-y-3">
+    <h1 className="text-lg font-bold">{props.t.cards.f03.title}</h1>
+    <p role="status" data-testid="f03-guest-note">{props.hideAmounts ? props.t.home.summaryVoiceMasked : props.t.flows.f03.guestPreviewNote}</p>
+  </div>;
+  return <SignedMoney {...props} />;
 }
 
 function SignedMoney(props: F03MoneyProps) {
@@ -652,78 +656,7 @@ function MoneyView({
   }, [allowed, runPreview]);
   useEffect(() => { if (allowed) void loadScenarios(); }, [allowed, loadScenarios]);
 
-  const guestHoursUnavailable = !authToken && (!Number.isFinite(hours) || hours < 0);
-  const guestService = !authToken && domainPack.economic_archetype === "service_time";
-  const guestServiceHoursUnavailable = guestService && guestHoursUnavailable;
-  const restoreUnknownHours = guestService && (!Number.isFinite(dailyHours) || dailyHours < 0);
-  const scenarioRestoreHours = restoreUnknownHours ? dailyHours : dailyHours || 4;
-  const serviceHoursNotice = pickLocalized(language, {
-    te: "పని గంటలు ఇంకా తెలియవు. అమ్మకాలు, లాభం, చేతిలో డబ్బు ఎంత ఉంటాయో ఇప్పుడే లెక్క వేయలేం.",
-    hi: "काम के घंटे अभी पता नहीं हैं। बिक्री, मुनाफ़ा और हाथ में नकद का अंदाज़ा अभी नहीं लगा सकते।",
-    en: "Work hours are unknown. Service sales, profit and cash can’t be estimated yet.",
-  });
-
-  // Guest-only preview calculator (NEVER used when authToken is present)
-  const guestEstimate = useMemo(() => {
-    if (authToken) return null;
-    const effectiveUnitCost = shock20 ? Math.round(unitCostInr * 1.2) : unitCostInr;
-    const committed = postShopCommitted && cancelledUnits > 0;
-    if (guestServiceHoursUnavailable) {
-      return { kind: "unavailable" as const, committedCost: committed ? dailyUnits * effectiveUnitCost : null };
-    }
-    const requestedFulfilled = Math.max(0, dailyUnits - cancelledUnits);
-    const fulfilledUnits =
-      // Zero is known capacity; an unavailable duration is not a zero-hour choice.
-      domainPack.economic_archetype === "service_time" && Number.isFinite(hours) && hours >= 0
-        ? Math.min(requestedFulfilled, Math.floor(hours / 0.5))
-        : requestedFulfilled;
-    const revenue = fulfilledUnits * priceInr;
-    const billedUnits = committed ? dailyUnits : fulfilledUnits;
-    const totalCost = billedUnits * effectiveUnitCost;
-    const actualProfit = revenue - totalCost;
-    const cashOnHand = revenue + customerAdvanceInr - totalCost - ownerDrawInr + supplierCreditInr;
-    const zeroHourGuard = hours <= 0;
-    const hourlyPay = guestHoursUnavailable || zeroHourGuard ? null : Number((actualProfit / hours).toFixed(2));
-    const wcNeeded = Math.max(0, totalCost - supplierCreditInr);
-    const turnover =
-      domainPack.economic_archetype === "buy_resell" && wcNeeded > 0
-        ? Number((revenue / wcNeeded).toFixed(2))
-        : null;
-    const capitalRatio =
-      businessLimitInr > 0 ? Math.min(100, Math.round((wcNeeded / businessLimitInr) * 100)) : 100;
-
-    return {
-      kind: "calculated" as const,
-      effectiveUnitCost,
-      fulfilledUnits,
-      revenue,
-      totalCost,
-      actualProfit,
-      cashOnHand,
-      zeroHourGuard,
-      hourlyPay,
-      turnover,
-      capitalRatio,
-    };
-  }, [
-    authToken,
-    businessLimitInr,
-    cancelledUnits,
-    customerAdvanceInr,
-    dailyUnits,
-    domainPack.economic_archetype,
-    guestHoursUnavailable,
-    guestServiceHoursUnavailable,
-    hours,
-    ownerDrawInr,
-    postShopCommitted,
-    priceInr,
-    shock20,
-    supplierCreditInr,
-    unitCostInr,
-  ]);
-
-  const guestCalc = guestEstimate?.kind === "calculated" ? guestEstimate : null;
+  const scenarioRestoreHours = dailyHours;
 
   async function handleTeachBack(
     action: "answer" | "skip" | "explain_simpler",
@@ -763,86 +696,39 @@ function MoneyView({
   const showServerError = isAuth && Boolean(whatIfError) && !liveResult;
   const showServerLoading = isAuth && !liveResult && !whatIfError && (contextMode === "automatic" || loadingWhatIf);
   const showFreshPreview = isAuth && contextMode === "explicit" && !liveResult && !whatIfError && !loadingWhatIf && !!body;
-  const showCalculation = !isAuth || !!liveResult;
+  const showCalculation = !!liveResult;
   const contextText = (key: keyof typeof contextCopy) => pickLocalized(language, contextCopy[key]);
 
-  const profitNumeric = isAuth
-    ? Number(liveResult?.actual_profit_inr ?? 0)
-    : (guestCalc?.actualProfit ?? 0);
-
-  const profitDisplay = isAuth
-    ? formatInr(liveResult?.actual_profit_inr, { hideAmounts })
-    : guestServiceHoursUnavailable ? "—" : formatInr(guestCalc?.actualProfit ?? 0, { hideAmounts });
-
-  const cashDisplay = isAuth
-    ? formatInr(liveResult?.cash_on_hand_inr, { hideAmounts })
-    : guestServiceHoursUnavailable ? "—" : formatInr(guestCalc?.cashOnHand ?? 0, { hideAmounts });
-
-  const zeroGuardTriggered = isAuth
-    ? Boolean(liveResult?.zero_hour_guard_triggered)
-    : Boolean(guestCalc?.zeroHourGuard);
-
-  const hourlyDisplay = guestHoursUnavailable ? "—" : zeroGuardTriggered
+  const profitNumeric = Number(liveResult?.actual_profit_inr ?? 0);
+  const profitDisplay = formatInr(liveResult?.actual_profit_inr, { hideAmounts });
+  const cashDisplay = formatInr(liveResult?.cash_on_hand_inr, { hideAmounts });
+  const zeroGuardTriggered = Boolean(liveResult?.zero_hour_guard_triggered);
+  const hourlyDisplay = zeroGuardTriggered || liveResult?.hourly_earnings_inr == null
     ? t.flows.f03.zeroHours
-    : isAuth
-      ? liveResult?.hourly_earnings_inr === null || liveResult?.hourly_earnings_inr === undefined
-        ? t.flows.f03.zeroHours
-        : `${formatInr(liveResult.hourly_earnings_inr, { hideAmounts })}${t.flows.f03.perHourSuffix}`
-      : guestCalc?.hourlyPay === null || guestCalc?.hourlyPay === undefined
-        ? t.flows.f03.zeroHours
-        : `${formatInr(guestCalc.hourlyPay, { hideAmounts })}${t.flows.f03.perHourSuffix}`;
-
-  const breakdownLine = guestServiceHoursUnavailable ? serviceHoursNotice : hideAmounts
+    : `${formatInr(liveResult.hourly_earnings_inr, { hideAmounts })}${t.flows.f03.perHourSuffix}`;
+  const breakdownLine = hideAmounts
     ? t.home.summaryVoiceMasked
-    : isAuth
-      ? liveResult
-        ? interpolate(t.flows.f03.salesCostBreakdown, {
-            revenue: liveResult.revenue_inr.replace(/\.00$/, ""),
-            cost: liveResult.total_operating_cost_inr.replace(/\.00$/, ""),
-            unitCost: liveResult.effective_unit_ingredient_cost_inr.replace(/\.00$/, ""),
-            unit: unitLabel,
-          })
-        : ""
-      : interpolate(t.flows.f03.salesCostBreakdown, {
-          revenue: guestCalc?.revenue ?? 0,
-          cost: guestCalc?.totalCost ?? 0,
-          unitCost: guestCalc?.effectiveUnitCost ?? 0,
+    : liveResult
+      ? interpolate(t.flows.f03.salesCostBreakdown, {
+          revenue: liveResult.revenue_inr.replace(/\.00$/, ""),
+          cost: liveResult.total_operating_cost_inr.replace(/\.00$/, ""),
+          unitCost: liveResult.effective_unit_ingredient_cost_inr.replace(/\.00$/, ""),
           unit: unitLabel,
-        });
-
-  const wcCostNum = isAuth
-    ? Number(liveResult?.working_capital_needed_inr ?? 0)
-    : guestEstimate?.kind === "unavailable" ? guestEstimate.committedCost : (guestCalc?.totalCost ?? 0);
-  const capitalRatioPct = wcCostNum === null ? null
-    : businessLimitInr > 0 ? Math.min(100, Math.round((wcCostNum / businessLimitInr) * 100)) : 100;
-
-  const turnoverDisplay = isAuth
-    ? liveResult?.working_capital_turnover ?? null
-    : guestCalc?.turnover !== null && guestCalc?.turnover !== undefined
-      ? String(guestCalc.turnover)
-      : null;
-
+        })
+      : "";
+  const wcCostNum = Number(liveResult?.working_capital_needed_inr ?? 0);
+  const capitalRatioPct = businessLimitInr > 0 ? Math.min(100, Math.round((wcCostNum / businessLimitInr) * 100)) : 100;
+  const turnoverDisplay = liveResult?.working_capital_turnover ?? null;
   const spokenSummary = hideAmounts
     ? t.home.summaryVoiceMasked
     : recorded ? unitText("estimate")
-    : isAuth && liveResult
+    : liveResult
       ? pickLocalized(language, {
           te: liveResult.explanation_te,
           hi: liveResult.explanation_hi,
           en: liveResult.explanation_en,
         })
-      : guestCalc
-        ? interpolate(t.flows.f03.localSummary, {
-            units: guestCalc.fulfilledUnits,
-            unit: unitLabel,
-            revenue: guestCalc.revenue,
-            cost: guestCalc.totalCost,
-            profitWord:
-              guestCalc.actualProfit >= 0 ? t.flows.f03.profitWord : t.flows.f03.lossWord,
-            profit: Math.abs(guestCalc.actualProfit),
-            cash: guestCalc.cashOnHand,
-          })
-        : guestServiceHoursUnavailable ? serviceHoursNotice : t.cards.f03.desc;
+      : t.cards.f03.desc;
 
   const teachBackPromptText =
     isAuth && liveResult && liveResult.teach_back_prompt_en
@@ -1056,7 +942,7 @@ function MoneyView({
 
             <div className="rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
               <div className="text-sm font-semibold text-inkMuted">
-                {guestHoursUnavailable ? t.flows.f03.hourlyPayLabel : interpolate(t.flows.f03.hourlyWithHours, {
+                {interpolate(t.flows.f03.hourlyWithHours, {
                   label: t.flows.f03.hourlyPayLabel,
                   hours: recorded ? (body?.founder_hours_per_day ?? "") : hours,
                 })}
@@ -1284,13 +1170,7 @@ function MoneyView({
             className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink"
           >
             {hours === 0
-              ? restoreUnknownHours
-                ? pickLocalized(language, {
-                    te: "పని గంటలు తెలియని స్థితికి తిరిగి వెళ్లండి",
-                    hi: "फिर से मानें कि काम के घंटे पता नहीं हैं",
-                    en: "Back to unknown hours",
-                  })
-                : interpolate(t.flows.f03.backToHoursBtn, { hours: scenarioRestoreHours })
+              ? interpolate(t.flows.f03.backToHoursBtn, { hours: scenarioRestoreHours })
               : t.flows.f03.tryZeroHoursBtn}
           </button>
 
@@ -1358,7 +1238,7 @@ function MoneyView({
               />
             </div>
           )}
-          {!guestServiceHoursUnavailable && postShopCommitted && cancelledUnits > 0 && (
+          {postShopCommitted && cancelledUnits > 0 && (
             <div
               role="alert"
               className="flex items-start gap-2 rounded-xl border border-danger bg-dangerSoft px-3.5 py-2.5 text-sm font-bold text-dangerInk"

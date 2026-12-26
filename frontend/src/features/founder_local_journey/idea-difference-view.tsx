@@ -158,8 +158,8 @@ export function IdeaDifferenceReview({ context, locale, isCurrent, renderBasis }
   }
   function choices<K extends string>(group: string, title: string, options: readonly K[], labels: Readonly<Record<K, string>>,
       value: K | null, choose: (next: K) => void) {
-    return <fieldset className="space-y-1">
-      <legend className="font-semibold">{title}</legend>
+    return <fieldset className="max-w-full min-w-0 space-y-1">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{title}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map(next => <button className={btn} key={next} type="button" data-testid={id(group + "-" + next)}
           aria-pressed={value === next} onClick={() => { if (next !== value) choose(next); }}>{labels[next]}</button>)}

@@ -382,6 +382,7 @@ async function requestJson<T>(
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
+      cache: "no-store",
       signal: combined.signal,
       headers,
     });
@@ -1794,6 +1795,7 @@ export const apiClient = {
     const combined = createRequestSignal(undefined, 20_000);
     try {
       const resp = await fetch(`${API_BASE_URL}/v1/documents/business-pack/pdf`, {
+        cache: "no-store",
         headers: {
           Authorization: `Bearer ${token}`,
           "Accept-Language": getActiveAcceptLanguage(),

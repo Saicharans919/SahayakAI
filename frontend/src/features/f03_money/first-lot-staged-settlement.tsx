@@ -55,7 +55,7 @@ export function FirstLotStagedSettlement({prior,locale,current}:{prior:PriorShor
  const check=(k:"sameWrittenLot"|"exactlyTwo"|"samePool")=><label key={k} className="block min-h-[48px]"><input type="checkbox" data-testid={"f03-stage-"+k} checked={d[k]} onChange={e=>change(k,e.currentTarget.checked)} /> {w[k]}</label>;
  const field=(k:"first"|"later"|"firstDay"|"laterDay")=><label key={k} className="block">{w[k]} <input className={btn} data-testid={"f03-stage-"+k} type={k.endsWith("Day")?"date":"text"} inputMode={k.endsWith("Day")?undefined:"decimal"} maxLength={32} value={d[k]} onChange={e=>change(k,e.currentTarget.value)}/></label>;
  const r=s.receipt;
- return <section data-testid="f03-stage" className="space-y-3 rounded-xl border p-3"><h4 className="font-bold">{w.open}</h4><p>{w.note}</p>
+ return <section data-testid="f03-stage" className="space-y-3 rounded-xl border p-3 tabular-nums"><h4 className="font-bold">{w.open}</h4><p>{w.note}</p>
    {check("sameWrittenLot")}{check("exactlyTwo")}
    {(["firstDay","first","laterDay","later"] as const).map(field)}
    <label className="block">{w.feeLabel} <select data-testid="f03-stage-fees" className={btn} value={d.fees} onChange={e=>{

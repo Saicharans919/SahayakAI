@@ -87,7 +87,7 @@ test.each(["en","te","hi"] as const)("founder explicitly checks only four scoped
 });
 test("mock dated-source label is not a permission or link",async()=>{
  wire(b=>({...response(b,true),snapshot_revision:"Fixture:v2/2026.02",desk_label:"Fictional counter 2"}));await mount(session());await prep();click("check");await screen.findByTestId("desk-result");
- expect(get("label")).toHaveTextContent("Fictional counter 2");expect(get("result")).toHaveTextContent("Test evidence only");
+ expect(get("label")).toHaveTextContent("Fictional counter 2");expect(get("result")).toHaveTextContent("Practice example only");expect(get("result")).toHaveTextContent("does not confirm which desk to visit today or give you permission to act");
  expect(get("result")).toHaveTextContent("notice-demo (r2)");expect(get("result")).toHaveTextContent("2026-01-06");expect(get("result").querySelector("a")).toBeNull();
  expect(get("result")).not.toHaveTextContent("example.invalid");
 });

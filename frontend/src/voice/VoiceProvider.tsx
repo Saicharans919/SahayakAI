@@ -14,7 +14,7 @@ import { apiClient, type DomainPackConfig } from "../api/client";
 import { useSession } from "../app/SessionProvider";
 import { useTask } from "../app/TaskProvider";
 import type { EntryKind, QueuedEntryDraft } from "../app/taskReducer";
-import { getTranslations, LANGUAGE_META, toBcp47Language, type Language } from "../i18n";
+import { getTranslations, LANGUAGE_META, resolveEnabledLanguage, toBcp47Language, type Language } from "../i18n";
 import { interpolate } from "../i18n/localize";
 import { audioController } from "./audioController";
 import {
@@ -111,8 +111,11 @@ export function VoiceProvider({
 
   // Sync voice consent from authenticated server consent records when present
   const voiceConsentRows = session.consents.filter((c) => c.purpose === "voice_transcription");
+  const voiceConsentGranted = Boolean(session.authToken) && !session.hydrating &&
+    voiceConsentRows.some((c) => c.status === "granted") &&
+    voiceConsentRows.every((c) => c.status === "granted");
   const voiceConsentWithdrawn = voiceConsentRows.some((c) => c.status !== "granted") ||
-    (Boolean(session.authToken) && !voiceConsentRows.some((c) => c.status === "granted"));
+    (Boolean(session.authToken) && !voiceConsentGranted);
 
   const stopAudioPlayback = useCallback(() => {
     audioController.stop(false);
@@ -148,7 +151,7 @@ export function VoiceProvider({
   ]);
   const previousOwnerLocale = useRef(ownerLocale);
   const hasReceipt = Boolean(task.state.receipt);
-  const voiceScope = useMemo(() => ({ live: false }), [
+  const voiceScope = useMemo(() => ({ live: false, explain: false }), [
     ownerLocale, enabled, hideAmounts, voiceConsentWithdrawn, hasReceipt,
   ]);
   const clearReviewReadout = useCallback(() => {
@@ -177,7 +180,10 @@ export function VoiceProvider({
   useLayoutEffect(() => {
     const changedOwnerLocale = previousOwnerLocale.current !== ownerLocale;
     previousOwnerLocale.current = ownerLocale;
-    voiceScope.live = enabled && !hideAmounts && !voiceConsentWithdrawn && !hasReceipt;
+    // The current visible scope may explain why consent is off; it may
+    // never acquire a mic, accept a clip, or dispatch speech in that state.
+    voiceScope.explain = enabled && !hideAmounts && !hasReceipt;
+    voiceScope.live = voiceScope.explain && !voiceConsentWithdrawn;
     if (!voiceScope.live || changedOwnerLocale) {
       stopAllMedia();
       lastReplyRef.current = "";
@@ -187,8 +193,20 @@ export function VoiceProvider({
       audioController.stop(true);
       dispatch({ type: "PRIVACY_LOCK_RESET" });
     }
-    return () => { voiceScope.live = false; generation.current++; stopAllMedia(); };
+    return () => {
+      voiceScope.live = false;
+      voiceScope.explain = false;
+      generation.current++;
+      stopAllMedia();
+    };
   }, [voiceScope, ownerLocale, enabled, hideAmounts, voiceConsentWithdrawn, hasReceipt, stopAllMedia]);
+
+  const explainWithdrawnConsent = useCallback(() => {
+    if (!voiceScope.explain || !voiceConsentWithdrawn) return false;
+    dispatch({ type: "OPEN_DOCK" });
+    dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice });
+    return true;
+  }, [voiceScope, voiceConsentWithdrawn, t.voice.consentWithdrawnNotice]);
 
   const showManualReview = useCallback((transcript: string, expectedReview: number) => {
     if (!voiceScope.live) return;
@@ -277,6 +295,7 @@ export function VoiceProvider({
 
   const speakReply = useCallback(
     async (text: string, _maskSensitive = false, langOverride?: Language) => {
+      if (!voiceScope.live) return;
       const was = generation.current;
       // Stop capture before playback so mic never hears TTS
       captureRef.current?.cancel();
@@ -290,16 +309,23 @@ export function VoiceProvider({
         return;
       }
       dispatch({ type: "START_SPEAKING", replyText: safeText });
-      await audioController.playServerTts(safeText, {
+      const options = {
         language: activeLang,
         silentMode: session.silentMode,
         hideAmounts,
         locked,
         slowMode: session.slowVoice,
-      });
+      };
+      if (voiceConsentGranted) {
+        await audioController.playServerTts(safeText, options);
+      } else {
+        // A guest's one-clip/mic choice is not approval to send reply text
+        // to a speech provider. Keep this readout on-device or as a caption.
+        audioController.speakText(safeText, { ...options, localOnly: true });
+      }
       if (was === generation.current) dispatch({ type: "FINISH_SPEAKING" });
     },
-    [hideAmounts, language, locked, session.silentMode, session.slowVoice, t, task],
+    [hideAmounts, language, locked, session.silentMode, session.slowVoice, t, task, voiceConsentGranted, voiceScope],
   );
 
   const processTranscript = useCallback(
@@ -329,6 +355,12 @@ export function VoiceProvider({
 
       switch (intent.type) {
         case "switch_language": {
+          if (!resolveEnabledLanguage(intent.language, session.sliceFlags.ENABLE_BETA_LANGUAGES === true)) {
+            // An inactive pack is not activated or claimed as the reply
+            // language by recognizing a spoken request for it.
+            dispatch({ type: "SET_REPLY", replyText: t.chooseLanguage });
+            return;
+          }
           session.selectLanguage(intent.language);
           const meta = LANGUAGE_META.find((m) => m.short === intent.language);
           const targetT = getTranslations(intent.language);
@@ -818,15 +850,11 @@ export function VoiceProvider({
   stopAndTranscribeRef.current = stopAndTranscribe;
 
   const requestClipSelection = useCallback(() => {
-    if (!voiceScope.live || !state.open) return false;
-    if (voiceConsentWithdrawn) {
-      dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice });
-      return false;
-    }
+    if (explainWithdrawnConsent() || !voiceScope.live || !state.open) return false;
     // This user action permits one selected file, not microphone use or a lasting account grant.
     chosenClipGeneration.current = generation.current;
     return true;
-  }, [voiceScope, state.open, t.voice.consentWithdrawnNotice, voiceConsentWithdrawn]);
+  }, [voiceScope, state.open, explainWithdrawnConsent]);
 
   const uploadAudioClip = useCallback(async (file: File | Blob) => {
     if (!voiceScope.live || chosenClipGeneration.current !== generation.current) return;
@@ -835,12 +863,8 @@ export function VoiceProvider({
   }, [voiceScope, transcribeAudio]);
 
   const allowMicAndStart = useCallback(async () => {
-    if (!voiceScope.live) return;
+    if (explainWithdrawnConsent() || !voiceScope.live) return;
     const was = generation.current;
-    if (voiceConsentWithdrawn) {
-      dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice });
-      return;
-    }
     consentGivenRef.current = true;
     audioController.stop(false);
 
@@ -868,16 +892,13 @@ export function VoiceProvider({
     }
   }, [
     voiceScope,
-    session.authToken,
-    session.phase,
-    t.voice.consentWithdrawnNotice,
+    explainWithdrawnConsent,
     t.voice.micDenied,
     t.voice.micUnavailable,
-    voiceConsentWithdrawn,
   ]);
 
   const requestMicPermissionAndStart = useCallback(() => {
-    if (!voiceScope.live) return;
+    if (explainWithdrawnConsent() || !voiceScope.live) return;
     // Barge-in: tapping Speak immediately stops ongoing AI speech!
     audioController.stop(false);
     if (!consentGivenRef.current) {
@@ -885,16 +906,16 @@ export function VoiceProvider({
       return;
     }
     void allowMicAndStart();
-  }, [voiceScope, allowMicAndStart]);
+  }, [voiceScope, allowMicAndStart, explainWithdrawnConsent]);
 
   const openDock = useCallback(() => {
-    if (!voiceScope.live) return;
+    if (explainWithdrawnConsent() || !voiceScope.live) return;
     audioController.stop(false);
     dispatch({ type: "OPEN_DOCK" });
     if (!consentGivenRef.current) {
       dispatch({ type: "REQUEST_CONSENT" });
     }
-  }, [voiceScope]);
+  }, [voiceScope, explainWithdrawnConsent]);
 
   const closeDock = useCallback(() => {
     generation.current++;

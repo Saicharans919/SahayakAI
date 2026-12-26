@@ -63,7 +63,8 @@ async function app(s: SessionContextValue = session()) {
   fx.session = s;
   history.replaceState(null, "", "/#/f04");
   const ui = render(<App initialLanguage={s.effectiveLanguage} />);
-  await screen.findByTestId("f04-flow");
+  if (s.hideAmounts) expect(screen.queryByTestId("f04-flow")).toBeNull();
+  else await screen.findByTestId("f04-flow");
   return (next: SessionContextValue) => act(async () => {
     fx.session = next;
     ui.rerender(<App initialLanguage={next.effectiveLanguage} />);
@@ -198,14 +199,21 @@ test("retained review is invalid after same-batch edit and explicit refresh; Hid
   const hidden = handler(get("review"), "onClick");
   await update(session({ hideAmounts: true }));
   act(() => hidden());
-  expect(get("masked")).toBeVisible();
+  expect(screen.queryByTestId("f04-flow")).toBeNull();
+  expect(screen.queryByTestId("udhaar-tracker-card")).toBeNull();
   absent("records");
   absent("amount");
   absent("result");
-  expect(card()).not.toHaveTextContent(/Synthetic buyer|₹/u);
+  expect(document.body).not.toHaveTextContent("Synthetic buyer");
+  expect(fx.debits).toHaveBeenCalledTimes(2);
+  fx.debits.mockResolvedValueOnce(summary(debt("debt40", "32.00", "Fresh owner buyer")));
   await update(session());
   await screen.findByTestId("f04-due-select");
   expect(get("select")).toHaveValue("");
+  expect(get("records")).toHaveTextContent("Fresh owner buyer");
+  expect(get("records")).toHaveTextContent("₹32.00");
+  expect(fx.debits).toHaveBeenCalledTimes(3);
+  act(() => hidden()); absent("result");
   choose("debt40");
   value("2");
   const priorRoute = handler(get("review"), "onClick");
@@ -217,13 +225,15 @@ test("retained review is invalid after same-batch edit and explicit refresh; Hid
   await screen.findByTestId("f04-due-select");
   expect(get("select")).toHaveValue("");
   absent("result");
+  expect(fx.debits.mock.calls).toEqual(Array(4).fill(["synthetic-debt-token"]));
 });
 
 test("pending old owner read cannot reveal records; guest, masked and disabled state read nothing", async () => {
   let finishOld!: (value: ReturnType<typeof summary>) => void;
   fx.debits.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
   const update = await app(session({ hideAmounts: true }));
-  expect(get("masked")).toBeVisible();
+  expect(screen.queryByTestId("f04-flow")).toBeNull();
+  expect(screen.queryByTestId("udhaar-tracker-card")).toBeNull();
   expect(fx.debits).not.toHaveBeenCalled();
   await update(session());
   expect(fx.debits.mock.calls).toEqual([["synthetic-debt-token"]]);
