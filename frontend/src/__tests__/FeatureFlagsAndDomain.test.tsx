@@ -37,6 +37,19 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(document.documentElement.getAttribute("lang")).toBe("ml");
   });
 
+  it("preserves the selected business tab across language changes", async () => {
+    render(<App initialLanguage="en" />);
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
+    await screen.findByTestId("f04-flow");
+    fireEvent.click(screen.getByTestId("lang-pill"));
+    fireEvent.click(screen.getByTestId("lang-option-hi"));
+    expect(await screen.findByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("biz-tab-plan")).toHaveAttribute("aria-selected", "false");
+    expect(await screen.findByTestId("f04-flow")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("hi");
+  });
+
   it("maintains strict i18n key parity across all 6 languages and translates inner F01/F04 flows", async () => {
     const baseKeys = Object.keys(getTranslations("en").flows.f04).sort();
     for (const meta of LANGUAGE_META) {

@@ -255,7 +255,7 @@ export function ReadBillView({
     }).catch(() => { if (stillCurrent()) setStatusView({ ticket, phase: "error", rows: [] }); });
   }
   const statusOnly = !localShown && canReveal && !!ownerToken && !!record && !visibleDetails;
-  const resultText = visibleDetails?.text;
+  const resultText = visibleDetails?.text?.trim() || undefined;
   const confirmationStatus = record?.state ?? "unconfirmed";
   const redactionTotal = visibleDetails?.redactions ?? 0;
   const isBlurry = visibleDetails?.blurry ?? false;
@@ -384,7 +384,7 @@ export function ReadBillView({
   function handleDecision(decision: "confirmed" | "rejected") {
     if (!ownerToken || !record || record.state !== "unconfirmed" || pendingDecision.current || !canReveal ||
         !isCurrentLane("file") || !isLiveBasis(privacy) || recordRef.current !== record) return;
-    if (decision === "confirmed" && (!visibleDetails?.legible || !canRead(privacy) || currentStep !== 3)) return;
+    if (decision === "confirmed" && (!visibleDetails?.legible || !resultText || !canRead(privacy) || currentStep !== 3)) return;
     const requestLane = changeLane("file");
     setError(null);
     setReviewing(true);
@@ -631,7 +631,7 @@ export function ReadBillView({
               {isBlurry ? t.bill.blurryRetryTitle : t.bill.step2Title}
             </h2>
             <div className="flex items-center gap-2">
-              {!isBlurry && visibleDetails && (
+              {!isBlurry && visibleDetails && resultText && (
                 <button type="button" data-testid="doc-listen-btn" aria-label={t.repeatAudio}
                   className="min-h-[48px] rounded-full border border-borderStrong px-4 py-2 font-semibold"
                   onClick={() => {
@@ -728,7 +728,7 @@ export function ReadBillView({
               <button
                 type="button"
                 data-testid="doc-confirm-btn"
-                disabled={reviewing || !visibleDetails?.legible}
+                disabled={reviewing || !visibleDetails?.legible || !resultText}
                 onClick={() => handleDecision("confirmed")}
                 className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk"
               >

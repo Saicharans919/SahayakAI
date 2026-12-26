@@ -220,7 +220,7 @@ export function MyBusinessView({
       <div role="tabpanel" id={`business-panel-${activeTab}`} aria-labelledby={`business-tab-${activeTab}`} className="daybook-panel">
       <h2 className="daybook-section-heading">{selectedTitle}</h2>
       {/* A slow tab must not retain a previous visit’s private draft on quick return. */}
-      <Suspense key={tabVisit} fallback={<ScreenLoading language={language} />}>
+      <Suspense key={tabVisit + ":" + language} fallback={<ScreenLoading language={language} />}>
       {/* TAB 1: MY PLAN & SAFE CASH */}
       {activeTab === "plan" && (
         <div className="space-y-4">

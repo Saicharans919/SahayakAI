@@ -602,7 +602,7 @@ function AppShell({
             </Suspense>
           )}
 
-          <Suspense key={activeView + ":" + language} fallback={<ScreenLoading language={language} />}>
+          <Suspense key={activeView === "business" ? activeView : activeView + ":" + language} fallback={<ScreenLoading language={language} />}>
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
           {(activeView === "home" || activeView === "business") && !moneyModalOpen && (
             <CoFounderWorkspace

@@ -19,7 +19,8 @@ describe("ErrorBoundary", () => {
       );
       expect(screen.getByTestId("error-boundary-fallback")).toBeInTheDocument();
       expect(screen.getByTestId("error-boundary-reload-btn")).toBeInTheDocument();
-      expect(screen.getByTestId("error-boundary-reset-btn")).toBeInTheDocument();
+      expect(screen.queryByTestId("error-boundary-reset-btn")).not.toBeInTheDocument();
+      expect(errSpy).toHaveBeenCalledWith("SahayakAI screen could not open");
     } finally {
       window.localStorage.removeItem("sahayak_lang");
       errSpy.mockRestore();

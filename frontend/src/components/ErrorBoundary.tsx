@@ -1,5 +1,5 @@
-import { AlertTriangle, RotateCcw, LogOut } from "lucide-react";
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { AlertTriangle, RotateCcw } from "lucide-react";
+import { Component, type ReactNode } from "react";
 
 import { getTranslations, type Language } from "../i18n";
 
@@ -24,14 +24,6 @@ function readStoredLanguage(): Language {
   return "en";
 }
 
-function clearLocalSessionKeys(): void {
-  try {
-    window.localStorage.removeItem("sahayak_auth_token");
-  } catch {
-    // Ignore storage access errors
-  }
-}
-
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false };
 
@@ -39,9 +31,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
-    // Keep console visibility for debugging without exposing raw stack traces to citizens
-    console.error("SahayakAI UI ErrorBoundary caught error:", error.message, info.componentStack);
+  componentDidCatch(): void {
+    // Do not log exception text or component details from a private screen.
+    console.error("SahayakAI screen could not open");
   }
 
   private handleReload = (): void => {
@@ -50,12 +42,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       this.props.onReset();
       return;
     }
-    window.location.reload();
-  };
-
-  private handleResetSession = (): void => {
-    clearLocalSessionKeys();
-    this.setState({ hasError: false });
     window.location.reload();
   };
 
@@ -91,15 +77,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             >
               <RotateCcw className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>{help.reload}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="error-boundary-reset-btn"
-              onClick={this.handleResetSession}
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-borderSubtle bg-surfaceSubtle px-4 py-3 text-sm font-bold text-ink"
-            >
-              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{help.signOut}</span>
             </button>
           </div>
           <p className="text-sm text-inkMuted">{t.appTitle}</p>
