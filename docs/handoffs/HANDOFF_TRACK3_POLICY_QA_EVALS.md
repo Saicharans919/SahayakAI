@@ -11,7 +11,7 @@
 
 ### Windows PowerShell
 ```powershell
-git clone https://github.com/<OWNER>/SahayakAI.git
+git clone https://github.com/Saicharans919/SahayakAI.git
 Set-Location SahayakAI
 git checkout track3/policy-corpus-evals-qa
 Copy-Item .env.example .env
@@ -23,7 +23,7 @@ uv sync --all-extras
 
 ### macOS / Linux
 ```bash
-git clone https://github.com/<OWNER>/SahayakAI.git
+git clone https://github.com/Saicharans919/SahayakAI.git
 cd SahayakAI
 git checkout track3/policy-corpus-evals-qa
 cp .env.example .env
