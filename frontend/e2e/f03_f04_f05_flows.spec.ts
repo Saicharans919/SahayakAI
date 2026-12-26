@@ -32,10 +32,12 @@ for (const width of [320, 375] as const) {
     await local(page, "mode-operate").click();
     const offer = "Fictional basket handle repair";
     await local(page, "offer").fill(offer);
+    await local(page, "step-next").click();
     await local(page, "unit").fill("repair");
     await local(page, "quantity").fill("2");
     await local(page, "availableMinutes").fill("60");
     await local(page, "minutesPerUnit").fill("20");
+    await local(page, "step-next").click();
     await local(page, "scope").locator("summary").click();
     await local(page, "work").fill("Fictional work area");
     await local(page, "sell").fill("Fictional sale area");

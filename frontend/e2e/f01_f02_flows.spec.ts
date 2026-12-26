@@ -35,8 +35,10 @@ for (const width of [320, 375] as const) {
     await local(page, "mode-discover").click();
     await expect(local(page, "skill")).toHaveValue("");
     await expect(local(page, "offer")).toHaveValue("");
+    await local(page, "step-next").click();
     await expect(local(page, "quantity")).toHaveValue("");
     await expect(local(page, "availableMinutes")).toHaveValue("");
+    await local(page, "step-back").click();
     const skill = "Fictional bag strap repairing";
     await local(page, "skill").fill(skill);
     await local(page, "skill-observation-open").click();
@@ -52,7 +54,9 @@ for (const width of [320, 375] as const) {
     await expect(local(page, "discovery-preview")).toContainText(skill);
     await local(page, "discovery-use").click();
     expect(await local(page, "offer").inputValue()).toContain(skill);
+    await local(page, "step-next").click();
     await expect(local(page, "quantity")).toHaveValue("");
+    await local(page, "step-next").click();
     await local(page, "review-offer").click();
     await expect(local(page, "scenario-cash")).toHaveAttribute("data-cash-state", "noSpend");
     await expect(local(page, "decision-basis-evidence")).toHaveAttribute("data-grade", "noneAdmitted");
