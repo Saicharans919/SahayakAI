@@ -24,10 +24,10 @@ function supplierQuestion(locale:Loc,item:string,check:boolean){
   if(locale==="hi")return named+" — "+(check?"बताए गए पैक में कितनी इकाइयाँ हैं? न्यूनतम मात्रा, कीमत और शर्तें किस तारीख तक लागू हैं?":"क्या आप यही सामान देते हैं? किस इकाई या पैक में और कम से कम कितनी मात्रा?")+" अभी सिर्फ जानकारी चाहिए, ऑर्डर नहीं।";
   return named+": "+(check?"How many units are in the pack you quoted, what is the minimum, and until when do that price and those terms apply?":"Do you supply this exact item? In which unit or pack, and what is the minimum?")+" I am comparing, not placing an order.";
 }
-export function GoodsOptions({locale,token,visit,current,enter,source}:{locale:Loc;token:string;visit:object;current:()=>boolean;enter:()=>boolean;source?:EarningLiteralSource}){
+export function GoodsOptions({locale,token,visit,current,enter,source,seed,onReject}:{locale:Loc;token:string;visit:object;current:()=>boolean;enter:()=>boolean;source?:EarningLiteralSource;seed?:import("../founder_local_journey/cross-family").GoodsFamilyFacts;onReject?:()=>void}){
   const [s,set]=useState<S>(()=>fresh());const live=useRef<S|null>(null),pending=useRef<AbortController|null>(null),focus=useRef<GoodsField|null>(null);
   const fields=useRef<Partial<Record<GoodsField,HTMLSelectElement>>>({}),sections=useRef<Partial<Record<GoodsRoute,HTMLDetailsElement>>>({});
-  useLayoutEffect(()=>{const start=fresh();live.current=start;set(start);return()=>{live.current=null;pending.current?.abort();};},[locale,token,visit]);
+  useLayoutEffect(()=>{const start:S=seed?{...fresh("edit"),item:seed.name,shape:"tangible_item",fields:seed.fields}:fresh();live.current=start;set(start);return()=>{live.current=null;pending.current?.abort();};},[locale,token,visit,seed]);
   const valid=()=>live.current===s&&current()&&live.current===s;
   const update=(n:S)=>{if(!valid())return false;live.current=n;set(n);return true;};
   const edit=(delta:Partial<S>)=>update({...fresh("edit"),item:s.item,shape:s.shape,fields:s.fields,...delta});
@@ -78,8 +78,8 @@ export function GoodsOptions({locale,token,visit,current,enter,source}:{locale:L
       {!chosen&&s.result.question&&s.result.question!=="item_shape"&&<button type="button" className={baseBtn} data-testid={id("clarify")}
         onClick={()=>{const v=s.result!.question;if(v&&v!=="item_shape"&&valid()){focus.current=v;edit({});}}}>{t("ask")}: {t(s.result.question)}</button>}
       {chosen&&selectedTest&&<div data-testid={id("trial")} data-route={chosen.route} data-check={chosen.next_test}><h4>{t(chosen.route)}{s.item?": "+s.item:""}</h4>
-        <OfferChosenIdea locale={locale} revision={s} pick={{family:"goods",result:s.result,selected:chosen}} label={s.item}
-         readCurrent={()=>{const row=live.current;if(!row?.result||!valid()||row.phase!=="result")return null;const selected=row.result.options.find(o=>o.route===row.chosen);return selected?{family:"goods",result:row.result,selected}:null}}/>
+        {(!seed||!supplier(chosen))&&<OfferChosenIdea locale={locale} revision={s} pick={{family:"goods",result:s.result,selected:chosen}} label={s.item}
+         readCurrent={()=>{const row=live.current;if(!row?.result||!valid()||row.phase!=="result")return null;const selected=row.result.options.find(o=>o.route===row.chosen);return selected?{family:"goods",result:row.result,selected}:null}}/>}
         <BorrowedResourceTrial key={chosen.route} locale={locale} route={chosen.route} scope={s.result} current={valid}
           need={s.resourceNeeds?.[chosen.route]} retireTrial={kind=>update({...s,resourceNeeds:{...s.resourceNeeds,[chosen.route]:kind},observation:undefined,reviewed:false})}
           alternate={s.result.options.some(o=>o.route!==chosen.route&&!!o.next_test)?()=>update({...s,chosen:s.result?.options.find(o=>o.route!==chosen.route&&!!o.next_test)?.route,observation:undefined,reviewed:false}):undefined}>
@@ -95,6 +95,6 @@ export function GoodsOptions({locale,token,visit,current,enter,source}:{locale:L
         </BorrowedResourceTrial>
       </div>}</div>}
     {s.phase!=="edit"&&<button type="button" className={baseBtn} data-testid={id("edit")} onClick={()=>edit({})}>{t("edit")}</button>}
-    <button type="button" className={baseBtn} data-testid={id("reject")} onClick={()=>{if(update(fresh("rejected")))pending.current?.abort();}}>{t("reject")}</button><p>{t("boundary")}</p>
+    <button type="button" className={baseBtn} data-testid={id("reject")} onClick={()=>{if(update(fresh("rejected"))){pending.current?.abort();onReject?.();}}}>{t("reject")}</button><p>{t("boundary")}</p>
   </section>;
 }

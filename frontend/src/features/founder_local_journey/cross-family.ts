@@ -1,5 +1,5 @@
-import { expectedOpportunity, type Reach, type Route, type Tri } from "../../api/earningOpportunityContract.ts";
-import { expectedGoods, type GoodsPacket, type GoodsRoute } from "../../api/goodsOpportunityContract.ts";
+import { expectedOpportunity, type Fact, type Loc, type OpportunityPacket, type Reach, type Route, type Tri } from "../../api/earningOpportunityContract.ts";
+import { expectedGoods, type GoodsField, type GoodsPacket, type GoodsRoute } from "../../api/goodsOpportunityContract.ts";
 import { safeCaseText } from "./case-packet.ts";
 
 export type Family = "service" | "goods";
@@ -42,23 +42,31 @@ export type Pick = Readonly<{family:Family;route:FamilyRoute;name:string;test:st
 export const supplierFirst = (p:Pick|null) => p?.family==="goods" && p.route==="resell_item" &&
   (p.test==="ask_supplier_about_item"||p.test==="check_supplier_item_terms");
 
-export function familyPick(d:FamilyDraft,f:Family):Pick|null{
-  const row=d[f]; const text=safeCaseText("offer",row.name);
-  if(!text.ok||!text.value||!row.route||!(routes[f] as readonly string[]).includes(row.route))return null;
-  const o=f==="service"?expectedOpportunity({
-    version:"discovery_offer_v2",purpose:"compare_service_offer_hypotheses",confirmed:true,language:"en",task_shape:"service_task",
+export type ServiceFamilyFacts = {name:string;answers:{[K in Fact]:OpportunityPacket[K]}};
+export type GoodsFamilyFacts = {name:string;fields:{[K in GoodsField]:GoodsPacket[K]}};
+// The same projections drive the local shortlist and a signed-in, editable review.
+// No label or other-family fields are included in a remote packet.
+export function serviceFacts(row:FamilyDraft["service"]):ServiceFamilyFacts["answers"] { return {
     can_deliver:row.route==="deliver_task"?row.ready:"unknown",delivery_time:row.route==="deliver_task"?row.time:"unknown",
     delivery_assets:row.route==="deliver_task"?row.assets:"unknown",buyer_reach:row.route==="deliver_task"?row.reach:"unknown",
     can_guide:row.route==="guide_one_step"?row.ready:"unknown",guidance_time:row.route==="guide_one_step"?row.time:"unknown",
     guidance_assets:row.route==="guide_one_step"?row.assets:"unknown",learner_reach:row.route==="guide_one_step"?row.reach:"unknown",
-  }).options.find(o=>o.route===row.route):expectedGoods({
-    version:"discovery_goods_v3",purpose:"compare_goods_offer_hypotheses",confirmed:true,language:"en",item_shape:"tangible_item",
+  }; }
+export function goodsFacts(row:FamilyDraft["goods"]):GoodsFamilyFacts["fields"] { return {
     can_make:row.route==="make_to_order"?row.ready:"unknown",make_materials:row.route==="make_to_order"?row.assets:"unknown",
     make_time:row.route==="make_to_order"?row.time:"unknown",make_handover:row.route==="make_to_order"?row.handover:"unknown",
     make_buyer_reach:row.route==="make_to_order"?row.reach:"unknown",resale_basis:row.route==="resell_item"?row.basis:"unknown",
     resale_time:row.route==="resell_item"?row.time:"unknown",resale_handover:row.route==="resell_item"?row.handover:"unknown",
     resale_buyer_reach:row.route==="resell_item"?row.reach:"unknown",
-  }).options.find(o=>o.route===row.route);
+  }; }
+export function familyPick(d:FamilyDraft,f:Family,language:Loc="en"):Pick|null{
+  const row=d[f]; const text=safeCaseText("offer",row.name);
+  if(!text.ok||!text.value||!row.route||!(routes[f] as readonly string[]).includes(row.route))return null;
+  const options=f==="service"?expectedOpportunity({version:"discovery_offer_v2",purpose:"compare_service_offer_hypotheses",
+    confirmed:true,language,task_shape:"service_task",...serviceFacts(row)}).options:
+    expectedGoods({version:"discovery_goods_v3",purpose:"compare_goods_offer_hypotheses",
+    confirmed:true,language,item_shape:"tangible_item",...goodsFacts(row)}).options;
+  const o=options.find(o=>o.route===row.route);
   return o?.next_test && !o.blocked_by.length && !o.unknowns.length?
     {family:f,route:row.route,name:text.value,test:o.next_test}:null;
 }
