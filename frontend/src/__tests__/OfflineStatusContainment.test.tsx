@@ -243,7 +243,7 @@ test("non-OK batch responses retain previous status/code and localized error sem
   await expect(apiClient.syncOfflineBatch(directRequest(),"fake")).rejects.toMatchObject({
     status:401,code:"FIXTURE_ERROR",message:"Fixture only",messageTe:"Fixture TE",messageHi:"Fixture HI"});
   await expect(apiClient.syncOfflineBatch(directRequest(),"fake")).rejects.toMatchObject({
-    status:503,code:"API_ERROR",message:"API /v1/sync/batch failed with HTTP 503"});
+    status:503,code:"API_ERROR",message:"We couldn’t confirm the result. Check before trying again."});
 });
 
 test("known batch acknowledgement in mounted UI is accepted without a new verified receipt; old receipt unchanged",async()=>{

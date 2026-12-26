@@ -29,7 +29,7 @@ describe("Milestone 2 hardening — language lock, debouncing, resilience & offl
     );
     const timeoutErr = new DOMException("Request timed out", "TimeoutError");
     expect(formatApiError(timeoutErr, "en")).toContain("timed out");
-    const apiErr = new ApiError("Server denied", 403, "DOC_CONSENT", "తెలుగు లోపం", "दस्तावेज़ अनुमति चाहिए।");
+    const apiErr = new ApiError("Server denied", 403, "DOCUMENT_CONSENT_REQUIRED", "తెలుగు లోపం", "दस्तावेज़ अनुमति चाहिए।");
     expect(formatApiError(apiErr, "hi")).toBe("दस्तावेज़ अनुमति चाहिए।");
     expect(formatApiError(apiErr, "te")).toBe("తెలుగు లోపం");
   });

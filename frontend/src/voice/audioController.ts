@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { apiClient } from "../api/client";
-import { toBcp47Language, type Language } from "../i18n";
+import { getTranslations, toBcp47Language, type Language } from "../i18n";
 
 export interface AudioPlaybackOptions {
   language: Language;
@@ -29,17 +29,8 @@ const INDIC_VOICE_NAME_HINTS: Record<Language, string> = {
   en: "english",
 };
 
-const MISSING_INDIC_VOICE_NOTICES: Record<Language, string> = {
-  te: "తెలుగు వాయిస్ కోసం లైవ్ జెమిని TTS లేదా పరికర తెలుగు వాయిస్ అవసరం — పై సారాంశాన్ని చదవండి.",
-  hi: "हिन्दी आवाज़ के लिए लाइव जेमिनी TTS या डिवाइस की हिन्दी आवाज़ ज़रूरी है — ऊपर दिया सारांश पढ़ें।",
-  kn: "Kannada voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-  ta: "Tamil voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-  ml: "Malayalam voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-  en: "Indic voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-};
-
 export function getMissingVoiceNotice(language: Language): string {
-  return MISSING_INDIC_VOICE_NOTICES[language] ?? MISSING_INDIC_VOICE_NOTICES.en;
+  return getTranslations(language).founderHelp.missingVoice;
 }
 
 export function findMatchingBrowserVoice(language: Language): SpeechSynthesisVoice | null {

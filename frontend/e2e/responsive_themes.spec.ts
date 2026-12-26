@@ -182,3 +182,36 @@ test("English Co-Founder workspace has zero engineering jargon and zero overflow
   );
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+for (const lang of ["te", "hi", "kn", "ta", "ml"] as const) {
+  test(`mobile dock wraps complete ${lang} labels without clipping`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    // A returning founder, including Beta locales, without a live account.
+    await page.route("**/v1/**", route => route.abort());
+    await page.addInitScript(code => localStorage.setItem("sahayak_lang", code), lang);
+    await page.goto("/");
+    const dock = page.getByTestId("bottom-nav");
+    await expect(dock).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await page.evaluate(() => document.fonts.ready);
+    const labels = await dock.locator("button").evaluateAll(buttons => buttons.map(button => {
+      const label = button.querySelector("span")!;
+      const style = getComputedStyle(label);
+      const bounds = button.getBoundingClientRect();
+      return {
+        wraps: style.whiteSpace === "normal" && style.textOverflow !== "ellipsis",
+        complete: label.scrollHeight <= label.clientHeight + 1 && label.scrollWidth <= label.clientWidth + 1,
+        leading: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
+        width: bounds.width, height: bounds.height,
+      };
+    }));
+    expect(labels).toHaveLength(3);
+    for (const label of labels) {
+      expect(label.wraps).toBe(true);
+      expect(label.complete).toBe(true);
+      expect(label.leading).toBeGreaterThanOrEqual(1.74);
+      expect(label.width).toBeGreaterThanOrEqual(48);
+      expect(label.height).toBeGreaterThanOrEqual(48);
+    }
+  });
+}

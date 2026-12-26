@@ -5,11 +5,11 @@ import { apiClient } from "../api/client";
 import { App } from "../App";
 
 describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
-  it("completes F01 onboarding without typing, computes ₹4,000 limit, and keeps QA harnesses out of citizen view", () => {
+  it("completes F01 onboarding without typing, computes ₹4,000 limit, and keeps QA harnesses out of citizen view", async () => {
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
-    expect(screen.getByTestId("f01-flow")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
+    expect(await screen.findByTestId("f01-flow")).toBeInTheDocument();
     expect(screen.queryByTestId("fw-business-limit")).not.toBeInTheDocument();
 
     expect(screen.queryByTestId("toggle-asr-outage")).not.toBeInTheDocument();
@@ -20,7 +20,7 @@ describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
     fireEvent.click(screen.getByTestId("confirm-onboarding-btn"));
   });
 
-  it("F02 offers a no-spend paper choice rather than a compliance or paid-order action", () => {
+  it("F02 offers a no-spend paper choice rather than a compliance or paid-order action", async () => {
     const bootstrap = vi.spyOn(apiClient, "getBootstrap").mockRejectedValue(new Error("Synthetic offline guest"));
     const policy = vi.spyOn(apiClient, "runComplianceCheck").mockRejectedValue(new Error("No compliance call"));
     const pilot = vi.spyOn(apiClient, "createPilotExperiment").mockRejectedValue(new Error("No pilot writes"));
@@ -28,8 +28,8 @@ describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
     try {
       render(<App initialLanguage="te" />);
       fireEvent.click(screen.getByTestId("nav-business"));
-      fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
-      expect(screen.getByTestId("f02-flow")).toBeInTheDocument();
+      fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
+      expect(await screen.findByTestId("f02-flow")).toBeInTheDocument();
       expect(screen.queryByTestId("sim-30-family-replies")).not.toBeInTheDocument();
       expect(screen.queryByTestId("add-refunded-order")).not.toBeInTheDocument();
       expect(screen.queryByTestId("add-duplicate-order")).not.toBeInTheDocument();

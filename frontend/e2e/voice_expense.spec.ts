@@ -75,13 +75,15 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
         return route.fulfill({ status: 501, json: { error: { code: "NOT_MOCKED" } } });
       }
       if (path === "/v1/compiler/transcribe-audio") {
+        const expectedLanguage = asrQueue.length > 3 ? "te-IN" : "hi-IN";
+        expect(route.request().postDataBuffer()?.toString("utf8")).toContain(`name="language_hint"\r\n\r\n${expectedLanguage}`);
         const transcript = asrQueue.shift() ?? "stop";
         return route.fulfill({
           status: 200,
           json: {
             transcript,
             confidence: 0.96,
-            language_code: "te-IN",
+            language_code: expectedLanguage,
             detected_numbers: [],
             requires_readback_confirmation: false,
             fallback_required: false,
@@ -94,14 +96,14 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
         });
       }
       if (path === "/v1/compiler/tts") {
-        const body = route.request().postDataJSON() as { text?: string };
+        const body = route.request().postDataJSON() as { text?: string; language_code?: string };
         ttsTexts.push(body.text ?? "");
         return route.fulfill({
           status: 200,
           json: {
             audio_base64: "",
             mime_type: "audio/wav",
-            language_code: "te-IN",
+            language_code: body.language_code,
             char_count: (body.text ?? "").length,
             provider: "gemini-mock-e2e",
             slow_mode: true,
@@ -231,6 +233,9 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
     await page.getByTestId("lang-option-hi").click();
     await page.getByTestId("biz-tab-ledger").click();
     await page.getByTestId("open-money-safety").click();
+    // The prefilled second draft needs its own current preview before dictation.
+    // A reply arriving during a new review is intentionally discarded.
+    await expect(page.getByTestId("entry-confirm-btn")).toBeEnabled();
     await page.getByTestId("entry-voice-open").click();
 
     // Upload Hindi audio turns ("दूध डेढ़ सौ" -> "नहीं, एक सौ बीस" -> "हाँ, लिखो")

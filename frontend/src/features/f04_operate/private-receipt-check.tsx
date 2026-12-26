@@ -302,7 +302,7 @@ export function PrivateReceiptCheck({
     draft.result.relation==="already_reflected"?"already":draft.result.relation==="total_received_to_date"?"cumulative":draft.result.stated===0?"no_receipt":draft.result.remaining===0?"full":"partial";
   const fieldStyle = "min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base text-ink";
   const recordLabel = (row: DebtRow) => [text("record") + " " + row.order, row.label, row.asOf?bt("created")+": "+row.asOf:null].filter(Boolean).join(" · ");
-  return <div className="space-y-3 text-sm">
+  return <div className="space-y-3 text-sm tabular-nums">
     <button type="button" data-testid="f04-due-refresh" onClick={refresh}
       className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-bold">{text("refresh")}</button>
     {!currentRead || !currentRead.data ? <p data-testid="f04-due-read-status" role="status">

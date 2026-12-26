@@ -892,7 +892,7 @@ function MoneyView({
   }
 
   return (
-    <div className="space-y-4" data-testid="f03-flow">
+    <div className="space-y-4 tabular-nums" data-testid="f03-flow">
       {/* Uncrushed 360px Header Row: Title | Listen */}
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -929,7 +929,7 @@ function MoneyView({
         {pickLocalized(language, previewCopy.unsaved)} {!liveResult.review_key && pickLocalized(language, previewCopy.review)}
       </p>}
       {liveResult?.review_key && acknowledged.current.has(liveResult.review_key) && ack?.key !== liveResult.review_key && (
-        <button type="button" onClick={() => void loadScenarios()}>{pickLocalized(language, previewCopy.history)}</button>
+        <button type="button" className="min-h-[48px] min-w-[48px] px-3" onClick={() => void loadScenarios()}>{pickLocalized(language, previewCopy.history)}</button>
       )}
       {liveResult?.review_key && uncertain.current.has(liveResult.review_key) && <div role="status">
         {pickLocalized(language, previewCopy.uncertain)}

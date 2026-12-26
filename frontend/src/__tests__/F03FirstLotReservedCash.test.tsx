@@ -74,11 +74,12 @@ let language:"en"|"te"|"hi"="en";
 async function mount(s=session({language,effectiveLanguage:language})) {
   fx.session=s;history.replaceState(null,"","/#/business");
   const ui=render(<App initialLanguage={language}/>);
-  await act(async()=>{fireEvent.click(await screen.findByTestId("biz-tab-profit"));});
+  fireEvent.click(await screen.findByTestId("biz-tab-profit"));
+  await screen.findByTestId("f03-flow");
   return (next: SessionContextValue)=>act(async()=>{fx.session=next;ui.rerender(<App initialLanguage={next.effectiveLanguage}/>);});
 }
 async function recorded(){
-  await act(async()=>{click("use-recorded-unit");});
+  fireEvent.click(await screen.findByTestId("f03-use-recorded-unit"));
   await screen.findByTestId("f03-recorded-unit-entry");absent("lot-open");
   ["price","cost","units","hours","time","waste","overhead"].forEach((f,i)=>edit("unit-"+f,["80","30.50","3","2","0.50","0","0"][i]));
   click("unit-assumptions");click("preview-current");await screen.findByTestId("f03-lot-open");

@@ -1,4 +1,4 @@
-import { AlertTriangle, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, RotateCcw, LogOut } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 import { getTranslations, type Language } from "../i18n";
@@ -66,26 +66,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     const lang = readStoredLanguage();
     const t = getTranslations(lang);
-    const title =
-      lang === "te"
-        ? "ఏదో సాంకేతిక సమస్య వచ్చింది"
-        : lang === "hi"
-          ? "कुछ तकनीकी समस्या आ गई"
-          : "Something went wrong";
-    const body =
-      lang === "te"
-        ? "దయచేసి పేజీని మళ్లీ లోడ్ చేయండి. మీ సేవ్ చేసిన ఖాతా వివరాలు సురక్షితంగా ఉంటాయి."
-        : lang === "hi"
-          ? "कृपया पेज को फिर से लोड करें। आपका सेव किया गया डेटा सुरक्षित रहेगा।"
-          : "Please reload the app. Your saved records remain safe.";
-    const reloadLabel =
-      lang === "te" ? "మళ్లీ లోడ్ చేయండి" : lang === "hi" ? "फिर से लोड करें" : "Reload App";
-    const resetLabel =
-      lang === "te"
-        ? "లాకల్ సెషన్ రీసెట్ చేయండి"
-        : lang === "hi"
-          ? "लोकल सेशन रीसेट करें"
-          : "Reset Local Session";
+    const help = t.founderHelp;
 
     return (
       <div
@@ -98,8 +79,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <AlertTriangle className="h-7 w-7" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-xl font-extrabold text-ink">{title}</h1>
-            <p className="text-sm text-inkMuted">{body}</p>
+            <h1 className="text-xl font-extrabold text-ink">{help.errorTitle}</h1>
+            <p className="text-sm text-inkMuted">{help.errorBody}</p>
           </div>
           <div className="flex flex-col gap-2.5">
             <button
@@ -109,7 +90,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk"
             >
               <RotateCcw className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>{reloadLabel}</span>
+              <span>{help.reload}</span>
             </button>
             <button
               type="button"
@@ -117,8 +98,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               onClick={this.handleResetSession}
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-borderSubtle bg-surfaceSubtle px-4 py-3 text-sm font-bold text-ink"
             >
-              <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{resetLabel}</span>
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{help.signOut}</span>
             </button>
           </div>
           <p className="text-sm text-inkMuted">{t.appTitle}</p>

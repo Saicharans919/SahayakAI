@@ -89,13 +89,15 @@ export function EntryReceipt({
           {displayAmount}
         </p>
         {receipt.item && <p className="mt-1 text-sm font-semibold text-ink">{receipt.item}</p>}
-        {receipt.transactionId && (
-          <p
-            data-testid="entry-receipt-txnid"
-            className="mt-2 break-all text-xs font-medium text-inkMuted"
-          >
-            {interpolate(t.entries.receiptTxnId, { id: receipt.transactionId })}
-          </p>
+        {!hideAmounts && receipt.transactionId && (
+          <details className="mt-2 text-sm text-inkMuted">
+            <summary className="min-h-[48px] cursor-pointer content-center font-semibold">
+              {interpolate(t.entries.receiptTxnId, { id: `…${receipt.transactionId.slice(-8)}` })}
+            </summary>
+            <p data-testid="entry-receipt-txnid" className="break-all">
+              {receipt.transactionId}
+            </p>
+          </details>
         )}
       </div>
 

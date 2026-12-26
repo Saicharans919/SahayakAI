@@ -111,7 +111,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
     await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
     fireEvent.click(await screen.findByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
+    fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("f01-profile-review-card")).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId("f01-profile-stage"), { target: { value: "start_new" } });
@@ -170,7 +170,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
     await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
     fireEvent.click(await screen.findByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
+    fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("f02-flow")).toBeInTheDocument();
     expect(screen.getByTestId("f02-paper-not-checked")).toBeInTheDocument();
     expect(screen.queryByTestId("comp-empty-state")).not.toBeInTheDocument();
@@ -194,7 +194,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
     await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
     fireEvent.click(await screen.findByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-profit"));
+    fireEvent.click(await screen.findByTestId("biz-tab-profit"));
     expect(await screen.findByTestId("f03-error")).toBeInTheDocument();
     expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
 

@@ -22,18 +22,18 @@ import {
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
 import type { EntryKind } from "./app/taskReducer";
+import {
+  AuthScreen, CoFounderWorkspace, F01UnderstandShell, F02StartShell, F03MoneyShell,
+  F04OperateShell, F05SupportShell, MyBusinessView, PreferencesScreen, ReadBillView,
+} from "./app/lazyScreens";
+import { ScreenLoading } from "./components/ScreenLoading";
 import { BrandMark } from "./components/BrandMark";
 import { LanguageSheet } from "./components/LanguageSheet";
 import { MoneySafetyModal } from "./components/MoneySafetyModal";
 import { PracticeBanner } from "./components/PracticeBanner";
 import { PinLockGate } from "./components/PrivacyLock";
 import { SyncStatus } from "./components/SyncStatus";
-import { F01UnderstandShell, type FounderOnboardingState } from "./features/f01_understand";
-import { F02StartShell } from "./features/f02_start";
-import { F03MoneyShell } from "./features/f03_money";
-import { F04OperateShell } from "./features/f04_operate";
-import { ReadBillView } from "./features/f05_bill/ReadBillView";
-import { F05SupportShell } from "./features/f05_support";
+import type { FounderOnboardingState } from "./features/f01_understand";
 const qaInspectorBuildEnabled = import.meta.env.VITE_ENABLE_QA_INSPECTOR === "true";
 const QaInspectorShell = qaInspectorBuildEnabled
   ? lazy(() => import("./features/qa_inspector").then(({ QaInspectorShell: shell }) => ({ default: shell })))
@@ -41,12 +41,9 @@ const QaInspectorShell = qaInspectorBuildEnabled
 import { getTranslations, LANGUAGE_META, type Language } from "./i18n";
 import { FALLBACK_DOMAIN_PACKS } from "./i18n/domainPacksFallback";
 import { flushPendingOperations, getPendingOperationCount, setOfflineSyncOwner } from "./offline/syncWorker";
-import { AuthScreen } from "./screens/AuthScreen";
-import { CoFounderWorkspace, type CoFounderTurnEntry } from "./screens/CoFounderWorkspace";
+import type { CoFounderTurnEntry } from "./screens/CoFounderWorkspace";
 import { LanguageStart } from "./screens/LanguageStart";
 import "./styles/founder-shell-v2.css";
-import { MyBusinessView } from "./screens/MyBusinessView";
-import { PreferencesScreen } from "./screens/PreferencesScreen";
 import { audioController, useAudioState } from "./voice/audioController";
 import { VoiceDock } from "./voice/VoiceDock";
 import { VoiceFieldProvider } from "./voice/VoiceFieldContext";
@@ -227,14 +224,17 @@ function AppShell({
       (session.phase === "guest" && !session.authToken && !session.founderId) ||
       (session.phase === "authenticated" && Boolean(session.authToken && session.founderId))
     );
+  const consumeRecordsTab = useCallback(() => {
+    if (recordNavigation) recordNavigation.current = null;
+  }, [recordNavigation]);
   useLayoutEffect(() => {
-    // My Business receives the enum on its initial mount only. A language
-    // chooser can precede that mount, while leaving the route retires it.
+    // A language chooser or lazy page may precede My Business's commit.
+    // Retire a seed on exit or privacy changes, not merely on shell mount.
     if (recordNavigation && recordNavigation.current &&
-        (view !== "business" || session.language !== null || session.practiceMode)) {
+        (view !== "business" || session.practiceMode || session.hideAmounts)) {
       recordNavigation.current = null;
     }
-  }, [recordNavigation, view, session.language, session.practiceMode]);
+  }, [recordNavigation, view, session.practiceMode, session.hideAmounts]);
   useLayoutEffect(() => {
     if (view === "founder-canvas" && !canvasAllowed) resetHome();
     if (view === "home" && returnCanvasFocus.current) {
@@ -328,7 +328,7 @@ function AppShell({
     return (
       <div className="min-h-dvh w-full bg-canvas text-ink">
         <div className="mx-auto w-full max-w-5xl px-4 py-6">
-          <Suspense fallback={<div role="status">…</div>}><QaInspectorShell
+          <Suspense fallback={<ScreenLoading language={language} />}><QaInspectorShell
             bootstrap={session.bootstrap}
             activeCategory={onboarding.businessCategory}
             activeLanguage={language}
@@ -595,13 +595,14 @@ function AppShell({
             </button>
           )}
           {canvasActive && FounderCanvas !== null && canvasLocale !== null && (
-            <Suspense fallback={null}>
+            <Suspense fallback={<ScreenLoading language={canvasLocale} />}>
               <FounderCanvas locale={canvasLocale} hideAmounts={session.hideAmounts}
                 registerCustomerGoalPrivacy={registerCustomerGoalPrivacy}
                 onExit={() => { returnCanvasFocus.current = true; resetHome(); }} />
             </Suspense>
           )}
 
+          <Suspense key={activeView + ":" + language} fallback={<ScreenLoading language={language} />}>
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
           {(activeView === "home" || activeView === "business") && !moneyModalOpen && (
             <CoFounderWorkspace
@@ -668,7 +669,9 @@ function AppShell({
           {/* MY BUSINESS (READ-FIRST OVERVIEW + OPTIONAL MANUAL EDITING) */}
           {activeView === "business" && (
             <MyBusinessView
-              initialTab={openRecordsTab ? "ledger" : undefined}
+              initialTab={() => openRecordsTab && recordNavigation?.current === "ledger" &&
+                localFounderOriginPath() && window.location.hash === recordsHash ? "ledger" : "plan"}
+              onInitialTabMounted={consumeRecordsTab}
               ventureContextUnknown={ventureContextUnknown}
               ventureCreationUnknown={ventureCreationUnknown}
               ventureExpenseUnknown={ventureExpenseUnknown}
@@ -875,6 +878,8 @@ function AppShell({
             </div>
           )}
 
+          </Suspense>
+
           {/* Owner-scoped Offline Queue & Last Verified Receipt */}
           {!canvasActive && session.founderId && (
             <SyncStatus
@@ -923,7 +928,7 @@ function AppShell({
             }`}
           >
             <Sparkles className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="truncate leading-tight">{t.navCoFounder}</span>
+            <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{t.navCoFounder}</span>
           </button>
 
           <button
@@ -936,7 +941,7 @@ function AppShell({
             }`}
           >
             <BriefcaseBusiness className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="truncate leading-tight">{t.navMyBusiness}</span>
+            <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{t.navMyBusiness}</span>
           </button>
 
           <button
@@ -949,7 +954,7 @@ function AppShell({
             }`}
           >
             <ReceiptText className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="truncate leading-tight">{t.navReadBill}</span>
+            <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{t.navReadBill}</span>
           </button>
         </div>
       </nav>
@@ -1186,13 +1191,13 @@ function LocalFounderSwitch(props: AppProps) {
   // old Home button and old direct practice URL keep their existing exits.
   const privateVisitIsCurrent = useCallback(() => !!visit && activeVisit.current === visit && localFounderLane() === "private", [visit]);
   if (visit?.lane === "private" && PrivateFounderEntry !== null && FounderLocalJourney !== null) {
-    return <Suspense fallback={null}><PrivateFounderEntry key={visit.key} Journey={FounderLocalJourney}
+    return <Suspense fallback={<ScreenLoading language={isCanvasLanguage(props.initialLanguage) ? props.initialLanguage : "te"} />}><PrivateFounderEntry key={visit.key} Journey={FounderLocalJourney}
       isCurrent={privateVisitIsCurrent} /></Suspense>;
   }
   if (visit?.lane === "direct" && FounderLocalJourney !== null) {
     const selected = visit.homeLocale ?? props.initialLanguage;
     const initialLocale = isCanvasLanguage(selected) ? selected : undefined;
-    return <Suspense fallback={null}><FounderLocalJourney key={visit.key} initialLocale={initialLocale}
+    return <Suspense fallback={<ScreenLoading language={initialLocale} />}><FounderLocalJourney key={visit.key} initialLocale={initialLocale}
       onExit={() => {
         if (activeVisit.current !== visit || localFounderLane() !== "direct") return;
         recordNavigation.current = null;

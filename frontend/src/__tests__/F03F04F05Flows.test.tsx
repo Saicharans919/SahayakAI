@@ -8,11 +8,11 @@ import { App } from "../App";
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive Flows", () => {
-  it("F03 verifies +20% shock (A06), 0-hour guard (A07), pre/post cancellation (A14), editable inputs, and Teach-Back (A13)", () => {
+  it("F03 verifies +20% shock (A06), 0-hour guard (A07), pre/post cancellation (A14), editable inputs, and Teach-Back (A13)", async () => {
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-profit"));
-    expect(screen.getByTestId("f03-flow")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("biz-tab-profit"));
+    expect(await screen.findByTestId("f03-flow")).toBeInTheDocument();
     expect(screen.getByTestId("f03-actual-profit")).toHaveTextContent("₹300");
     expect(screen.getByTestId("f03-price-input")).toBeInTheDocument();
     expect(screen.getByTestId("f03-cost-input")).toBeInTheDocument();
@@ -41,8 +41,8 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive
     const parser = vi.spyOn(apiClient, "draftAction").mockRejectedValue(new Error("No parser in F04 private readback"));
     render(<App initialLanguage="te" />);
     fireEvent.click(await screen.findByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
-    expect(screen.getByTestId("f04-flow")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
+    expect(await screen.findByTestId("f04-flow")).toBeInTheDocument();
 
     const note = "repu ₹314 plan";
     fireEvent.change(screen.getByTestId("f04-money-note"), { target: { value: note } });
@@ -71,15 +71,15 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive
 
     // Split Read a Bill 3-step progressive view (guest practice flow — no OCR call without consent/auth)
     fireEvent.click(screen.getByTestId("nav-bill"));
-    expect(screen.getByTestId("read-bill-view")).toBeInTheDocument();
+    expect(await screen.findByTestId("read-bill-view")).toBeInTheDocument();
     expect(screen.queryByTestId("scan-bill-btn")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("bill-practice-open"));
     expect(screen.getByTestId("bill-practice-card")).toBeInTheDocument();
 
     // Go My Business -> Schemes / Local Help
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-schemes"));
-    expect(screen.getByTestId("f05-flow")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("biz-tab-schemes"));
+    expect(await screen.findByTestId("f05-flow")).toBeInTheDocument();
     expect(screen.queryByTestId("scan-injection-test-btn")).not.toBeInTheDocument();
 
     // No evidence was admitted; the Schemes panel does not advertise a rule status.

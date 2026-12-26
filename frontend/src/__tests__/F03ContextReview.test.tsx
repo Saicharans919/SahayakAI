@@ -139,7 +139,7 @@ test("My Business review action opens the existing manual Plan and requires expl
   const oldPlan = handler(plan, "onClick");
   fireEvent.click(plan);
   expect(screen.getByTestId("biz-tab-plan")).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByTestId("biz-manual-edit-plan")).toHaveAttribute("aria-expanded", "true");
+  expect(await screen.findByTestId("biz-manual-edit-plan")).toHaveAttribute("aria-expanded", "true");
   expect(await screen.findByTestId("f01-flow")).toBeVisible();
   expect(fx.pilots.mock.calls).toEqual([["synthetic-review-token"]]);
   expect(fx.save).not.toHaveBeenCalled();

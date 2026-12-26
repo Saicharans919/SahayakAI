@@ -8,17 +8,15 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "../api/client";
 import type { CoFounderSavedState } from "../app/coFounderStore";
 import { useSession, type CapitalFirewallViewState } from "../app/SessionProvider";
-import { F01UnderstandShell, type FounderOnboardingState } from "../features/f01_understand";
+import type { FounderOnboardingState } from "../features/f01_understand";
+import { F01UnderstandShell, F02StartShell, F03MoneyShell, F04OperateShell, F05SupportShell } from "../app/lazyScreens";
+import { ScreenLoading } from "../components/ScreenLoading";
 import { DecisionReadiness, ceilingLabel } from "../features/f01_understand/decision-readiness";
-import { F02StartShell } from "../features/f02_start";
-import { F03MoneyShell } from "../features/f03_money";
-import { F04OperateShell } from "../features/f04_operate";
-import { F05SupportShell } from "../features/f05_support";
 import type { Language, TranslationBundle } from "../i18n";
 import { formatInr } from "../i18n/humanize";
 
@@ -65,7 +63,8 @@ interface MyBusinessViewProps {
   capitalFirewall: CapitalFirewallViewState | null;
   effectiveBusinessLimit: number;
   savedState: CoFounderSavedState;
-  initialTab?: MyBusinessTabId;
+  initialTab?: MyBusinessTabId | (() => MyBusinessTabId);
+  onInitialTabMounted?: () => void;
   ventureContextUnknown?: { current: boolean };
   ventureCreationUnknown?: { current: VentureCreationProof | null };
   ventureExpenseUnknown?: { current: VentureExpenseRecoveryProof | null };
@@ -97,6 +96,7 @@ export function MyBusinessView({
   effectiveBusinessLimit,
   savedState,
   initialTab = "plan",
+  onInitialTabMounted,
   ventureContextUnknown,
   ventureCreationUnknown,
   ventureExpenseUnknown,
@@ -112,12 +112,19 @@ export function MyBusinessView({
 }: MyBusinessViewProps) {
   const mb = t.myBusiness;
   const [activeTab, setActiveTab] = useState<MyBusinessTabId>(initialTab);
-  const currentTab = useRef(initialTab);
+  const currentTab = useRef(activeTab);
+  // Consume the route-only handoff only when this real view mounts. No
+  // mutation occurs in the initial-tab resolver (including StrictMode).
+  useLayoutEffect(() => { onInitialTabMounted?.(); }, [onInitialTabMounted]);
   const visitEpoch = useRef(0);
   const [visit, setVisit] = useState(0);
+  const [tabVisit, setTabVisit] = useState(0);
   function retirePlanVisit() { setVisit(++visitEpoch.current); }
   function selectTab(tab: MyBusinessTabId) {
-    if (tab !== currentTab.current) retirePlanVisit();
+    if (tab !== currentTab.current) {
+      retirePlanVisit();
+      setTabVisit(previous => previous + 1);
+    }
     currentTab.current = tab;
     setActiveTab(tab);
   }
@@ -212,6 +219,8 @@ export function MyBusinessView({
 
       <div role="tabpanel" id={`business-panel-${activeTab}`} aria-labelledby={`business-tab-${activeTab}`} className="daybook-panel">
       <h2 className="daybook-section-heading">{selectedTitle}</h2>
+      {/* A slow tab must not retain a previous visit’s private draft on quick return. */}
+      <Suspense key={tabVisit} fallback={<ScreenLoading language={language} />}>
       {/* TAB 1: MY PLAN & SAFE CASH */}
       {activeTab === "plan" && (
         <div className="space-y-4">
@@ -276,6 +285,7 @@ export function MyBusinessView({
             )}
           {manualPlanOpen && hideAmounts && hiddenPanel}
           {manualPlanOpen && !hideAmounts && (
+            <Suspense fallback={<ScreenLoading language={language} />}>
             <div className="space-y-4">
               <F01UnderstandShell
                 t={t}
@@ -302,6 +312,7 @@ export function MyBusinessView({
                 onCaptionUpdate={onCaptionUpdate}
               />
             </div>
+            </Suspense>
           )}
         </div>
       )}
@@ -443,6 +454,7 @@ export function MyBusinessView({
           )}
         </div>
       )}
+      </Suspense>
       </div></div></div>
     </div>
   );

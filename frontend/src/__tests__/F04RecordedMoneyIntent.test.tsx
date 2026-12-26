@@ -243,7 +243,7 @@ test("the existing My Business Ledger also uses private readback; submitting it 
   history.replaceState(null, "", "/");
   render(<App initialLanguage="en" />);
   fireEvent.click(await screen.findByTestId("nav-business"));
-  await act(async () => { fireEvent.click(screen.getByTestId("biz-tab-ledger")); });
+  fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
   await screen.findByTestId("f04-flow");
   change("direction", "paid"); change("amount", "99.01"); click("review");
   expect(get("reviewed-amount")).toHaveTextContent("₹99.01");

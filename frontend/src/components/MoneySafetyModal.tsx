@@ -1,10 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Mic, ShieldCheck, X } from "lucide-react";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import { useTask } from "../app/TaskProvider";
 import type { EntryKind } from "../app/taskReducer";
-import { EntryEditor } from "../features/entries/EntryEditor";
+const EntryEditor = lazy(() => import("../features/entries/EntryEditor").then(module => ({ default: module.EntryEditor })));
 import type { TranslationBundle } from "../i18n";
 
 interface MoneySafetyModalProps {
@@ -92,6 +92,7 @@ export function MoneySafetyModal({
           ) : (
             <p className="daybook-private-note" data-testid="entry-voice-disabled">{t.voice.consentWithdrawnNotice}</p>
           ))}
+          <Suspense fallback={<p role="status">{t.moneySafetyReadback}…</p>}>
           <EntryEditor
             registerOfflineProofPrivacy={registerOfflineProofPrivacy}
             t={t}
@@ -108,6 +109,7 @@ export function MoneySafetyModal({
             }}
             onClose={() => onOpenChange(false)}
           />
+          </Suspense>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

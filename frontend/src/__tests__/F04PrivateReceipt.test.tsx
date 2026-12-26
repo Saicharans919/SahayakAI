@@ -213,7 +213,7 @@ test("retained review is invalid after same-batch edit and explicit refresh; Hid
   expect(screen.queryByTestId("udhaar-tracker-card")).not.toBeInTheDocument();
   act(() => priorRoute());
   fireEvent.click(screen.getByTestId("nav-business"));
-  fireEvent.click(screen.getByTestId("biz-tab-ledger"));
+  fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
   await screen.findByTestId("f04-due-select");
   expect(get("select")).toHaveValue("");
   absent("result");
