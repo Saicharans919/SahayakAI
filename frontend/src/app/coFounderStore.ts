@@ -22,6 +22,7 @@ export interface ApprovedBusinessPlan {
 export interface ApprovedProfitCheck {
   id: string;
   businessTitle?: string;
+  ventureAtApproval?:string|null;
   scenarioName: string;
   sellingPriceInr: number;
   unitCostInr: number;
@@ -87,30 +88,12 @@ export function validArea(value: unknown): value is AreaType {
   return value === "metro" || value === "rural_aspirational";
 }
 
-const CURATED_METRO_PINS: ReadonlySet<string> = new Set([
-  "500020", "500081", "500037", "500060", "110001", "400001",
-]);
-
 export function mergeCoFounderTurnContext(prev: CoFounderSavedState, res: CoFounderTurnResponse): CoFounderSavedState {
-  // A cancelled utterance must not persist a PIN or a new inferred location.
   if (res.intent === "cancel") return prev;
-  const office = res.proposal?.office_locator;
-  const pin = validPin(res.resolved_pincode) ? res.resolved_pincode
-    : validPin(office?.pincode) ? office.pincode : null;
-  const curatedOffice = office?.source === "curated_verified" && office.pincode === pin;
-  const changedPin = pin !== null && pin !== prev.pincode;
-  // "metro" is the required wire default, even when nothing resolved. Only
-  // curated routing confirms metro; a state or prefix match alone doesn't.
-  const area = curatedOffice && validArea(office.area_type) ? office.area_type
-    : res.resolved_area_type === "rural_aspirational" ? "rural_aspirational"
-    : res.resolved_area_type === "metro" && pin !== null && CURATED_METRO_PINS.has(pin) ? "metro"
-    : changedPin ? null : prev.areaType;
-  const resolvedState = identifierFreeText(res.resolved_state, 80).trim() || null;
+  // A returned office location (even a curated one) is not this founder’s work/sale/delivery address.
+  // Keep the concrete office in its response card. Do not promote a new location into durable founder state.
   return {
     ...prev,
-    pincode: pin ?? prev.pincode,
-    state: resolvedState ?? (changedPin ? null : prev.state),
-    areaType: area,
     currentStage: validStage(res.workflow_stage) ? res.workflow_stage : prev.currentStage,
     // /turn (including the non-stream fallback) can return inferred stages.
     // Only an approval receipt writes completion; a later preview never resets it.
@@ -138,7 +121,7 @@ export function approveVenture(state: CoFounderSavedState, plan: ApprovedBusines
 export function approvePricing(state: CoFounderSavedState, check: ApprovedProfitCheck, source: MilestoneSource, ventureAtApproval: string | null, practice: boolean): CoFounderSavedState {
   const evidence = evidenceFrom(state.milestoneEvidence);
   if (!practice && (state.approvedPlan?.approvedAt ?? null) === ventureAtApproval && evidence.S2_PRICING_FEES !== "remote") evidence.S2_PRICING_FEES = source;
-  return withEvidence({...state, profitChecks: [check, ...state.profitChecks.filter(p => p.id !== check.id)].slice(0, 12)}, evidence);
+  return withEvidence({...state, profitChecks: [{...check,ventureAtApproval:state.approvedPlan?.approvedAt===ventureAtApproval?ventureAtApproval:null}, ...state.profitChecks.filter(p => p.id !== check.id)].slice(0, 12)}, evidence);
 }
 export function approveLedgerRow(state: CoFounderSavedState, entry: ApprovedLedgerEntry, ventureAtApproval: string | null, practice: boolean): CoFounderSavedState {
   const evidence = evidenceFrom(state.milestoneEvidence);
@@ -204,6 +187,7 @@ function cleanState(parsed: Partial<CoFounderSavedState>): CoFounderSavedState {
       .filter(row => row && typeof row === "object")
       .map(row => ({
         id: row.id, businessTitle: safeOfflineText(row.businessTitle, 120),
+        ventureAtApproval: typeof row.ventureAtApproval==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(row.ventureAtApproval)?row.ventureAtApproval:null,
         scenarioName: safeOfflineText(row.scenarioName, 120), sellingPriceInr: finite(row.sellingPriceInr),
         unitCostInr: finite(row.unitCostInr), unitsPerDay: finite(row.unitsPerDay), actualProfitInr: finite(row.actualProfitInr),
         cashOnHandInr: row.cashOnHandInr, hourlyEarningsInr: row.hourlyEarningsInr,

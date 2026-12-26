@@ -21,6 +21,7 @@ export interface FounderOnboardingState {
   unitLabel: string;
   skills: string[];
   dailyHours: number;
+  reportedDailyHours?: number|null;
   equipment: string[];
   totalSavingsInr: number;
   householdReserveInr: number;
@@ -392,7 +393,7 @@ export function F01UnderstandShell({
     return () => { currentPaper.current = null; };
   }, [paperVisit, localPlan, maskedProfile]);
   const acceptOwnerProfile = useCallback((values: ProfileChoice) => {
-    onUpdateOnboarding({ ...latestOnboarding.current, ...values, confirmed: true });
+    onUpdateOnboarding({ ...latestOnboarding.current, ...values, reportedDailyHours:values.dailyHours,confirmed: true });
   }, [onUpdateOnboarding]);
 
   // The paper practice can still use the old hours control; it cannot author an account profile.
@@ -410,7 +411,7 @@ export function F01UnderstandShell({
       const value = Number(String(updates.daily_hours).replace(/[^\d.]/g, ""));
       if (!Number.isFinite(value) || value < 1 || value > 16) return { applied: [], skipped: ["daily_hours"] };
       ++hoursRevision.current;
-      onUpdateOnboarding({ ...onboarding, dailyHours: value });
+      onUpdateOnboarding({ ...onboarding, dailyHours: value,reportedDailyHours:value });
       return { applied: ["daily_hours"], skipped: [] };
     },
   });
@@ -614,7 +615,7 @@ export function F01UnderstandShell({
                 type="button"
                 data-testid={`hours-${hrs}`}
                 aria-pressed={onboarding.dailyHours === hrs}
-                onClick={() => { if (currentPaper.current === paperVisit) { ++hoursRevision.current; onUpdateOnboarding({ ...onboarding, dailyHours: hrs }); } }}
+                onClick={() => { if (currentPaper.current === paperVisit) { ++hoursRevision.current; onUpdateOnboarding({ ...onboarding, dailyHours: hrs,reportedDailyHours:hrs }); } }}
                 className={`min-h-[48px] min-w-[64px] rounded-xl border-2 px-3.5 py-2.5 text-sm font-bold tabular-nums ${
                   onboarding.dailyHours === hrs
                     ? "border-primary bg-primary text-primaryInk"

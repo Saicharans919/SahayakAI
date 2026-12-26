@@ -625,7 +625,7 @@ function AppShell({
               businessCategory={onboarding.businessCategory}
               offeringName={onboarding.offeringName}
               entryMode={onboarding.entryMode}
-              dailyHours={onboarding.dailyHours}
+              dailyHours={onboarding.reportedDailyHours??null}
               capitalFirewall={session.practiceMode ? null : session.capitalFirewall}
               fallbackBusinessLimitInr={onboarding.businessLimitInr}
               fallbackTotalSavingsInr={onboarding.totalSavingsInr}
@@ -1254,7 +1254,7 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerEx
       entryMode: "start_new" | "already_running";
       unitLabel: string;
       offeringName: string;
-      dailyHours: number;
+      dailyHours: number|null;
       skills: string[];
       equipment: string[];
       confirmed: boolean;
@@ -1266,7 +1266,8 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerEx
         entryMode: profile.entryMode,
         unitLabel: profile.unitLabel,
         offeringName: profile.offeringName,
-        dailyHours: profile.dailyHours,
+        // Keep the explicit evidence separately from the legacy worksheet’s numeric input.
+        reportedDailyHours: profile.dailyHours, dailyHours: profile.dailyHours??0,
         skills: profile.skills,
         equipment: profile.equipment,
         confirmed: profile.confirmed,

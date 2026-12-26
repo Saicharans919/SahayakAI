@@ -25,6 +25,7 @@ function marker(){
   // Inert in-memory NON-audio marker for the mocked API boundary, never a real file/device or upload.
   fireEvent.change(q("cofounder-audio-upload"),{target:{files:[new File(["mock boundary marker, not audio"],"fixture.bin",{type:"application/octet-stream"})]}});
 }
+function confirmTestContext(){click("personal-context-open");set("personal-context-state","Telangana");set("personal-context-hours","1");click("personal-context-confirm");}
 async function mounted(locale:ReviewLanguage,enabled=true){
   vi.resetModules();
   vi.stubEnv("VITE_ENABLE_COFOUNDER_FINAL_VOICE_TEXT_REVIEW",String(enabled));
@@ -55,6 +56,8 @@ async function mounted(locale:ReviewLanguage,enabled=true){
   }
   const ui=render(<Harness/>);
   await screen.findByTestId("reviewed-intent-open");
+  // Real personalized audio needs reviewed context before the mock upload; never assume a State or hours.
+  confirmTestContext();
   return {ui,Harness,voice,text,reviewed,apply,interpret,fetch};
 }
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();});
@@ -105,9 +108,10 @@ test("owner switch, consent revocation and Hide retire old final/preview even if
   w.voice.mockImplementationOnce(()=>new Promise(r=>{done=r;}));marker();await waitFor(()=>expect(w.voice).toHaveBeenCalledTimes(1));
   w.ui.rerender(<w.Harness owner="owner-b"/>);await act(async()=>done(payload("en","repair bags")));
   expect(screen.queryByTestId(id("open"))).toBeNull();
+  expect(screen.queryByTestId("personal-context-confirmed")).toBeNull();confirmTestContext();
   w.voice.mockResolvedValueOnce(payload("en","new task","turn_new_voice"));marker();await screen.findByTestId(id("open"));click(id("open"));
   const old=retained(id("use"));w.ui.rerender(<w.Harness owner="owner-b" hide/>);act(()=>old());expect(screen.queryByTestId(id("draft"))).toBeNull();
-  w.ui.rerender(<w.Harness owner="owner-b"/>);w.voice.mockResolvedValueOnce(payload("en","third task","turn_third_voice"));marker();
+  w.ui.rerender(<w.Harness owner="owner-b"/>);confirmTestContext();w.voice.mockResolvedValueOnce(payload("en","third task","turn_third_voice"));marker();
   await screen.findByTestId(id("open"));click(id("open"));const revoked=retained(id("use"));
   w.ui.rerender(<w.Harness owner="owner-b" allowed={false}/>);act(()=>revoked());expect(screen.queryByTestId(id("panel"))).toBeNull();
   expect(w.text).not.toHaveBeenCalled();expect(w.fetch).not.toHaveBeenCalled();

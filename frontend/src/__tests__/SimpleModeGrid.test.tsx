@@ -130,6 +130,10 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
 
     render(<App initialLanguage="en" />);
     fireEvent.click(await screen.findByTestId("starter-prompt-1"));
+    expect(screen.queryByTestId("proposal-card-explore_business")).toBeNull();
+    fireEvent.change(screen.getByTestId("personal-context-state"),{target:{value:"Telangana"}});
+    fireEvent.change(screen.getByTestId("personal-context-hours"),{target:{value:"2"}});
+    fireEvent.click(screen.getByTestId("personal-context-confirm"));fireEvent.click(screen.getByTestId("cofounder-send-btn"));
 
     expect(await screen.findByTestId("proposal-card-explore_business")).toBeInTheDocument();
     expect(screen.queryByTestId("proposal-edit-panel")).not.toBeInTheDocument();

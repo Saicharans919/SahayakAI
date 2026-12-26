@@ -3,7 +3,7 @@ import {
   LogIn,
   Mic,
   Send,
-  Square, BookOpen, ChevronRight, Sprout, Utensils, GraduationCap, ReceiptText, MapPin, Upload, Wallet, Check, X,
+  Square, BookOpen, ChevronRight, Sprout, Utensils, GraduationCap, ReceiptText, Upload, Wallet, Check, X,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getDaybookCopy } from "../i18n/daybookCopy";
@@ -28,7 +28,8 @@ import {
   type CoFounderSchemeMatch, type CoFounderStreamEvent, type CoFounderFinalTurnPayload, type CoFounderProposal,
   type CoFounderTurnResponse,
 } from "../api/client";
-import { COFOUNDER_STAGES, validPin } from "../app/coFounderStore";
+import {usePersonalContextReview} from "../features/cofounder_context/PersonalContextReview";
+import { COFOUNDER_STAGES } from "../app/coFounderStore";
 import type {
   ApprovedBusinessPlan,
   ApprovedLedgerEntry,
@@ -82,7 +83,7 @@ interface CoFounderWorkspaceProps {
   businessCategory: string;
   offeringName: string;
   entryMode?: "start_new" | "already_running";
-  dailyHours: number;
+  dailyHours: number|null;
   capitalFirewall: CapitalFirewallViewState | null;
   fallbackBusinessLimitInr: number;
   fallbackTotalSavingsInr?: number;
@@ -159,9 +160,6 @@ export function CoFounderWorkspace({
   offeringName,
   entryMode = "start_new",
   dailyHours,
-  capitalFirewall,
-  fallbackBusinessLimitInr,
-  fallbackHouseholdReserveInr,
   savedState,
   turns,
   onTurnsChange,
@@ -195,7 +193,13 @@ export function CoFounderWorkspace({
   const generation=useRef(0);
   const isHidden=useRef(hideAmounts);
   isHidden.current=hideAmounts;
-  const [inputText, setInputText] = useState("");
+  const [composerDraft, setComposerDraft] = useState(()=>({text:""}));
+  const currentDraft=useRef(composerDraft);
+  const inputText=composerDraft.text;
+  function setInputText(update:string|((text:string)=>string)){
+    const next={text:typeof update==="string"?update:update(currentDraft.current.text)};
+    currentDraft.current=next;setComposerDraft(next);return next;
+  }
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const composerInput = useRef<HTMLInputElement>(null);
@@ -332,27 +336,24 @@ export function CoFounderWorkspace({
   },[turns.length,compactVoiceOnly]);
   // Send the approved cap, not the remaining amount. The backend ledger
   // accounts for committed spending independently.
-  const activeBudgetInr = capitalFirewall?.hydrated?capitalFirewall.businessLimitInr:(savedState.approvedPlan?.businessLimitInr??fallbackBusinessLimitInr);
-  const availableBudgetInr = capitalFirewall?.hydrated ? capitalFirewall.remainingLimitInr : activeBudgetInr;
-  const activeReserveInr=capitalFirewall?.hydrated?capitalFirewall.householdReserveInr:(savedState.approvedPlan?.householdReserveInr??fallbackHouseholdReserveInr);
-  const hasApprovedBusiness = Boolean(savedState.approvedPlan || capitalFirewall?.hydrated);
+  const activeBudgetInr = savedState.approvedPlan?.businessLimitInr??0;
+  const activeReserveInr=savedState.approvedPlan?.householdReserveInr??0;
+  const hasApprovedBusiness = Boolean(savedState.approvedPlan);
+  const personal=usePersonalContextReview({business:privateTimeBusiness,language,hidden:hideAmounts,hours:dailyHours,busy:busy||recording,mode:practiceMode});
   const displayName = savedState.approvedPlan?.offeringName || offeringName;
   const stageNumber = Math.max(1, COFOUNDER_STAGES.indexOf(savedState.currentStage) + 1);
-  const lastGuide = turns.filter(e=>!e.example).slice().reverse().map((entry) => entry.turn.proposal?.playbook_guide).find(Boolean);
-  const useGuide = lastGuide && (!savedState.approvedPlan || lastGuide.business_title === displayName);
-  const guide = useGuide ? lastGuide : undefined;
-  const latestProfit = savedState.profitChecks.find((check) => check.businessTitle
-    ? check.businessTitle === displayName
-    : Boolean(savedState.approvedPlan && check.approvedAt >= savedState.approvedPlan.approvedAt));
-  const guideProfit = guide?.verified_profit_plan;
+  const plan=savedState.approvedPlan;
+  // A returned playbook, a matching display name, or a budget limit is not an approved venture identity.
+  const latestProfit = plan&&typeof plan.approvedAt==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(plan.approvedAt)?savedState.profitChecks.find(check=>check.ventureAtApproval===plan.approvedAt&&check.businessTitle===plan.offeringName):undefined;
   const history = coFounderHistory(turns);
   const activeBusiness: CoFounderActiveBusinessInput = {
-    business_key: guide?.business_key ?? null,
-    title: redactFounderText(guide?.business_title || displayName || "").slice(0, 160) || null,
-    business_category: (savedState.approvedPlan?.businessCategory ?? guideProfit?.business_category ?? businessCategory) as CoFounderActiveBusinessInput["business_category"],
+    business_key:null,
+    title: plan?redactFounderText(plan.offeringName).slice(0,160)||null:null,
+    business_category: plan?.businessCategory??null,
     startup_budget_inr: hasApprovedBusiness?String(Math.max(0, activeBudgetInr)):null, safe_reserve_inr: hasApprovedBusiness?String(Math.max(0, activeReserveInr)):null,
-    total_savings_inr: capitalFirewall?.hydrated ? capitalFirewall.totalSavingsInr : (savedState.approvedPlan?.totalSavingsInr??null),
-    pincode: validPin(savedState.pincode) ? savedState.pincode : null, state: savedState.state, area_type: savedState.areaType,
+    total_savings_inr: plan?.totalSavingsInr??null,
+    // A lookup result is not a founder confirmation of either this question’s PIN or its area class.
+    pincode:null,state:personal.shown?.state??null,area_type:null,
     current_stage: savedState.currentStage, completed_stages: savedState.completedStages,
     pricing_snapshot: latestProfit ? {
       selling_price_per_unit_inr: latestProfit.sellingPriceInr, unit_cost_inr: latestProfit.unitCostInr,
@@ -361,18 +362,17 @@ export function CoFounderWorkspace({
     } : null,
   };
 
-  const contextPayload: CoFounderContextInput = {
-    business_category: (savedState.approvedPlan?.businessCategory ?? businessCategory) as CoFounderContextInput["business_category"],
+  const contextPayload: CoFounderContextInput|null = personal.shown?.state?{
+    business_category: plan?.businessCategory??null,
     offering_name: activeBusiness.title || undefined,
     business_limit_inr: hasApprovedBusiness?String(Math.max(0, activeBudgetInr)):undefined,
     household_reserve_inr: hasApprovedBusiness?String(Math.max(0, activeReserveInr)):undefined,
     total_savings_inr: activeBusiness.total_savings_inr != null ? String(activeBusiness.total_savings_inr) : undefined,
-    daily_hours: String(dailyHours || 4),
-    ...(savedState.state ? {state: savedState.state} : {}),
-    area_type: savedState.areaType,
+    daily_hours:String(personal.shown.hours),state:personal.shown.state,
+    area_type:null,
     pincode: activeBusiness.pincode,
     stage_step: stageNumber,
-  };
+  }:null;
 
   function handleTurnSuccess(payload: CoFounderFinalTurnPayload, userText: string, example=false) {
     if(!payload.turn || payload.error) throw new Error("Interrupted turn");
@@ -430,21 +430,26 @@ export function CoFounderWorkspace({
     // Show only validated final copy, never unreviewed partial speech.
   }
   async function submitText(rawText:string,example=false) {
-    retireLocalReview();
+    // A previous DOM callback must not send an edited-away draft or replay a completed turn.
+    if(currentDraft.current!==composerDraft||(!example&&!personal.isCurrent()))return;
     const clean=redactFounderText(rawText.trim()).slice(0,1000);
     if(!clean||recording||requestingMicRef.current) return;
+    if(!example&&(!personal.read()?.state||!contextPayload)){if(!isHidden.current)setInputText(old=>old||clean);personal.ask();setErrorMsg(personal.notice);return;}
+    retireLocalReview();
     if(navigator.onLine===false){setErrorMsg(copy.noNetwork);return;}
     const c=beginRequest();if(!c)return;
-    setInputText("");
+    const sentDraft=setInputText("");
     try{
       const result=await apiClient.coFounderStream({message:clean,language_code:language,founder_context:example?undefined:contextPayload,
         active_business:example?undefined:activeBusiness,history:example?[]:history,hide_amounts:isHidden.current},
         e=>receiveFrame(e,c),practiceMode||example?undefined:authToken??undefined,c.signal);
       if(!c.signal.aborted)handleTurnSuccess(result,clean,example);
-    }catch{if(mounted.current&&!c.signal.aborted){setErrorMsg(copy.interrupted);if(!example&&!isHidden.current)setInputText(clean);}}
+    }catch{if(mounted.current&&!c.signal.aborted){setErrorMsg(copy.interrupted);if(!example&&!isHidden.current&&currentDraft.current===sentDraft)setInputText(clean);}}
     finally{finishRequest(c);}
   }
   async function submitAudioBlob(blob:Blob){
+    if(!personal.isCurrent())return;
+    if(!personal.read()?.state||!contextPayload){personal.ask();setErrorMsg(personal.notice);return;}
     if(!voicePermitted.current || ((!authenticated||practiceMode)&&!guestVoiceConsent.current)){setErrorMsg(copy.voiceOff);return;}
     if(!blob.size || blob.size>8*1024*1024){setErrorMsg(cf.voiceError);return;}
     if(navigator.onLine===false){setErrorMsg(copy.noNetwork);return;}
@@ -535,6 +540,8 @@ export function CoFounderWorkspace({
   }
   async function handleApproveBusiness(turnId: string, data: EditedBusinessApproval) {
     if(isHidden.current||applyLock.current.has(turnId))return;
+    if(!personal.isCurrent())return;
+    const facts=personal.read();if(!facts){personal.ask(true);setErrorMsg(personal.notice);return;}
     applyLock.current.add(turnId);const id=generation.current;
     updateTurnStatus(turnId, "saving");
     const call=startApply(turnId);
@@ -549,7 +556,7 @@ export function CoFounderWorkspace({
             offering_name: redactFounderText(data.offeringName),
             unit_label: redactFounderText(data.option.unit_label),
             entry_mode: entryMode,
-            daily_hours: String(dailyHours || 4),
+            daily_hours:String(facts.hours),
             total_savings_inr: data.totalSavingsInr,
             household_reserve_inr: data.householdReserveInr,
             skills: [],
@@ -774,6 +781,8 @@ export function CoFounderWorkspace({
   const statusBlock=<>{status&&<p role="status" aria-live="polite" data-testid={recording?"cofounder-listening":"cofounder-thinking"} className="cf-status">{status}</p>}
     {errorMsg&&<p role="alert" className="cf-alert">{errorMsg}</p>}</>;
   function audioAction(action:"speak"|"upload"){
+    if(!personal.isCurrent())return;
+    if(!recording&&(!personal.read()?.state||!contextPayload)){personal.ask();setErrorMsg(personal.notice);return;}
     if(!voicePermitted.current){setShortType(true);setErrorMsg(copy.voiceOff);return;}
     if((!authenticated||practiceMode)&&!guestVoiceConsent.current){setConsentChoice(action);setErrorMsg(null);return;}
     if(action==="speak")void toggleSpeak();else fileInputRef.current?.click();
@@ -789,7 +798,7 @@ export function CoFounderWorkspace({
     <span>{recording?cf.stopRecordingBtn:cf.speakBtn}</span>
     {recording&&<span aria-hidden="true" className="cf-spectrum">{bands.slice(0,7).map((n,i)=><i key={i} style={{height:Math.max(3,Math.min(22,n*22))}}/>)}</span>}
   </button>;
-  if(compactVoiceOnly)return <div className="cf-compact">{speak(true)}{uploadInput}
+  if(compactVoiceOnly)return <div className="cf-compact">{speak(true)}{uploadInput}{personal.view}
     <button type="button" className="cf-utility" aria-expanded={shortType} onClick={()=>setShortType(v=>!v)}>{copy.typeInstead}</button>
     {micDenied&&voiceAllowed&&<button type="button" className="cf-utility" onClick={()=>audioAction("upload")}>{copy.upload}</button>}{audioNotice}{statusBlock}
     {shortType&&<form className="cf-type" onSubmit={e=>{e.preventDefault();void submitText(inputText);}}>
@@ -804,9 +813,8 @@ export function CoFounderWorkspace({
   const notebook=<>
     <div className="cf-panel-heading"><div><span className="cf-kicker"><BookOpen size={16} aria-hidden="true"/>{copy.cockpit}</span><h2 id="cf-notebook-title">{ventureTitle}</h2></div>
       {!desktop&&<button type="button" className="cf-icon" aria-label={copy.close} onClick={closeNotebook}><X aria-hidden="true"/></button>}</div>
-    {savedState.pincode&&<p className="cf-location"><MapPin size={15} aria-hidden="true"/>{savedState.pincode} · {savedState.areaType==="metro"?copy.areaMetro:savedState.areaType==="rural_aspirational"?copy.areaRural:copy.areaHint}</p>}
     {finance?<div data-testid="capital-firewall" className="cf-firewall"><div className="cf-tank" aria-hidden="true"><span style={{width:portion+"%"}}/></div>
-      <dl><div><dt>{copy.protected}</dt><dd data-amount="true">{safeMoney(activeReserveInr)}</dd></div><div><dt>{copy.cash}</dt><dd data-amount="true">{safeMoney(availableBudgetInr)}</dd></div></dl></div>
+      <dl><div><dt>{copy.protected}</dt><dd data-amount="true">{safeMoney(activeReserveInr)}</dd></div><div><dt>{personal.cap}</dt><dd data-amount="true">{safeMoney(activeBudgetInr)}</dd></div></dl></div>
       :<p className="cf-muted">{hideAmounts?copy.privacy:copy.start}</p>}
     {!hideAmounts && (["S1_IDEA_SETUP","S2_PRICING_FEES","S3_GET_CUSTOMERS"] as const).map(stage => {
       const source=savedState.milestoneEvidence?.[stage];
@@ -879,7 +887,7 @@ export function CoFounderWorkspace({
       <section className="cf-composer" data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
         <div className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed}
           data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>
-        {uploadInput}{audioNotice}{statusBlock}
+        {uploadInput}{audioNotice}{statusBlock}{personal.view}
         <form onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
           <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
             maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}

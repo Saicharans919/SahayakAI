@@ -1,3 +1,4 @@
+import {reportedHours} from "../features/cofounder_context/personal-context";
 import { flushSync } from "react-dom";
 import {
   createContext,
@@ -197,7 +198,7 @@ interface SessionProviderProps {
     entryMode: "start_new" | "already_running";
     unitLabel: string;
     offeringName: string;
-    dailyHours: number;
+    dailyHours: number|null;
     skills: string[];
     equipment: string[];
     confirmed: boolean;
@@ -486,7 +487,7 @@ export function SessionProvider({
           entryMode: profile.entry_mode,
           unitLabel: profile.unit_label,
           offeringName: profile.offering_name,
-          dailyHours: Number(profile.daily_hours) || 4,
+          dailyHours: reportedHours(profile.daily_hours),
           skills: profile.skills ?? [],
           equipment: profile.equipment ?? [],
           confirmed: profile.status === "confirmed",
