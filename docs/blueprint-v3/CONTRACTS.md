@@ -90,6 +90,19 @@ unknown connection outcome -> reconcile same operation id; never create a new on
 
 In one durable owner-scoped transaction recheck owner, audience, amount, recipient, binding, current revisions, eligibility to perform the action, current approval and uniqueness, apply once, and persist the receipt. Same key + identical approved content may return the same receipt; same key + different content is a conflict, never a successful deduplication. A concurrent duplicate cannot produce two receipts. Existing /sync/batch checks an existing operation before comparing requested content: explicitly test and close that gap before declaring the target fulfilled. Define cancellation precedence around the server commit: before commit, cancellation/tombstone prevents replay; after a receipt, say it was committed and offer an independently reviewed reversal if supported, never pretend cancellation undid the ledger.
 
+**Offline batch amount format (local candidate, not a release notice).** In
+`POST /v1/sync/batch`, `operations[].payload.amount_inr` is **rupees**. Prefer
+a positive decimal string exactly representable in paise (e.g. `"63.42"` for
+₹63.42), or send a positive JSON integer (e.g. `63` for ₹63.00). The ledger
+maximum is ₹9,999,999,999.99. JSON numbers written with a decimal point or exponent (e.g.
+`63.42`, `63.0`, `63e0`), booleans, and amounts with fractional paise (e.g.
+`"63.421"`) are not accepted. Earlier builds accepted
+some numeric decimal amounts. Never round an old amount or change its operation
+ID to get it through. Uncertain legacy replays stay in **Needs Review**. Before
+rollout, verify all producers and migrate or explicitly review affected queued
+entries. This batch contract does not certify other recovery paths or concurrent
+production writes.
+
 Persist only the allowlisted structured approved subset under that owner; no transcripts, recordings, government IDs, provider credentials or arbitrary notes in queue/analytics. Protect revoke/tombstone across process death, reconnect and stale workers, and handle server/client clock skew by server decision. Expired or changed facts/recipient force a fresh preview + approval. A stale cached toggle must not sync. In simulation keep distinct in-memory state and mark every receipt/export synthetic. Local generation is not external delivery. Viewing/cancelling the sample turn cannot save a business fact, ledger entry, send, or application.
 
 ## 7. Contract examples

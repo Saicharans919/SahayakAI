@@ -1,0 +1,19 @@
+[
+{"id":"d01","query":"Bicycle tools repair time","scopes":[{"catchment":"hyderabad","place":"metro-a","jurisdiction":"ward-hyp-a","role":"operating","activity":"repair","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d02","query":"lending scheme eligibility","scopes":[{"catchment":"hyderabad","place":"metro-a","jurisdiction":"ward-hyp-a","role":"operating","activity":"repair","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d03","query":"బ్రేకులు పనిముట్లు","scopes":[{"catchment":"hyderabad","place":"metro-a","jurisdiction":"ward-hyp-a","role":"operating","activity":"repair","channel":"direct","locale":"te"}],"asOf":"2026-12-20"},
+{"id":"d04","query":"cycle repair tools unnaya","scopes":[{"catchment":"hyderabad","place":"metro-a","jurisdiction":"ward-hyp-a","role":"operating","activity":"repair","channel":"direct","locale":"te"}],"asOf":"2026-12-20"},
+{"id":"d05","query":"Substitute tube repair","scopes":[{"catchment":"warangal","place":"town-a","jurisdiction":"ward-war-a","role":"selling","activity":"repair","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d06","query":"tube thik karna doosra tareeka","scopes":[{"catchment":"warangal","place":"town-a","jurisdiction":"ward-war-a","role":"selling","activity":"repair","channel":"direct","locale":"hi"}],"asOf":"2026-12-20"},
+{"id":"d07","query":"Minimum pack quantity and delivery freight","scopes":[{"catchment":"vijayawada","place":"shop-a","jurisdiction":"ward-vij-a","role":"procurement","activity":"retail","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d08","query":"seller can join platform? merchant onboarding","scopes":[{"catchment":"vijayawada","place":"shop-a","jurisdiction":"ward-vij-a","role":"onboarding","activity":"retail","channel":"platform-demo","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d09","query":"Buyer delivery coverage","scopes":[{"catchment":"vijayawada","place":"buyer-zone-a","jurisdiction":"ward-vij-b","role":"delivery","activity":"retail","channel":"platform-demo","locale":"en"},{"catchment":"vijayawada","place":"shop-a","jurisdiction":"ward-vij-a","role":"onboarding","activity":"retail","channel":"platform-demo","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d10","query":"సంత రోజు రకం కిలో","scopes":[{"catchment":"markapuram","place":"village-a","jurisdiction":"mandal-mkp-a","role":"selling","activity":"fresh-produce","channel":"direct","locale":"te"}],"asOf":"2026-12-20"},
+{"id":"d11","query":"market lot kg for direct buyer","scopes":[{"catchment":"markapuram","place":"village-a","jurisdiction":"mandal-mkp-a","role":"selling","activity":"fresh-produce","channel":"direct","locale":"te"}],"asOf":"2026-12-20"},
+{"id":"d12","query":"Venue is it allowed to use?","scopes":[{"catchment":"kurnool","place":"town-a","jurisdiction":"ward-kur-a","role":"operating","activity":"tutoring","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d13","query":"teaching slot time travel","scopes":[{"catchment":"kurnool","place":"town-a","jurisdiction":"ward-kur-a","role":"operating","activity":"tutoring","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d14","query":"Returning learner","scopes":[{"catchment":"kurnool","place":"town-a","jurisdiction":"ward-kur-a","role":"selling","activity":"tutoring","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d15","query":"nearest market without deciding locality","scopes":[],"asOf":"2026-12-20"},
+{"id":"d16","query":"travel fee","scopes":[{"catchment":"hyderabad","place":"metro-a","jurisdiction":"ward-hyp-a","role":"operating","activity":"repair","channel":"direct","locale":"en"}],"asOf":"2026-12-20"},
+{"id":"d17","query":"दोनों तरीकों में फर्क","scopes":[{"catchment":"warangal","place":"town-a","jurisdiction":"ward-war-a","role":"selling","activity":"repair","channel":"direct","locale":"hi"}],"asOf":"2026-12-20"}
+]

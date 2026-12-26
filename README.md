@@ -24,19 +24,22 @@ docker compose up -d postgres
 ```
 *(Or run the entire stack in Docker: `docker compose up -d --build`, optionally adding `--profile local-llm` for local Ollama.)*
 
-### 3. Run Migrations & Idempotent Demo Seeding
+### 3. Install Dependencies, Run Migrations & Idempotent Demo Seeding
 ```powershell
 # Windows PowerShell
 cd backend
+uv sync --all-extras
 .\.venv\Scripts\alembic.exe upgrade head
 .\.venv\Scripts\python.exe scripts/seed_demo.py --reset
 ```
 ```bash
-# Linux / macOS (with uv or activated venv)
+# Linux / macOS
 cd backend
+uv sync --all-extras
 uv run alembic upgrade head
 uv run python scripts/seed_demo.py --reset
 ```
+*(When using full Docker Compose `docker compose up -d --build`, run migrations and seeding once inside the container: `docker compose exec backend uv run --no-sync alembic upgrade head` and `docker compose exec backend uv run --no-sync python scripts/seed_demo.py --reset`.)*
 
 Seeded demo personas (all use password `DemoPass123!` and PIN `2468`):
 - **Lakshmi (`food` · `make_to_order` · `te-IN` · `start_new`)** — Phone `9000000001`
@@ -45,7 +48,7 @@ Seeded demo personas (all use password `DemoPass123!` and PIN `2468`):
 
 ### 4. Start Backend & Frontend Dev Servers
 ```powershell
-# Terminal 1 (Backend)
+# Terminal 1 (Backend — Windows PowerShell)
 cd backend
 .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
 
@@ -54,8 +57,13 @@ cd frontend
 npm install
 npm run dev
 ```
+```bash
+# Terminal 1 (Backend — Linux / macOS)
+cd backend
+uv run uvicorn app.main:app --reload --port 8000
+```
 
-Open `http://127.0.0.1:5173` (main PWA) or `http://127.0.0.1:5173/qa` (`/qa` Inspector & Model Arena, enabled whenever `APP_ENV != production`).
+Open `http://127.0.0.1:5173` (main PWA) or `http://127.0.0.1:5173/qa` (`/qa` Inspector & Model Arena, requires `APP_ENV != production` and `VITE_ENABLE_QA_INSPECTOR=true` in `.env` — enabled by default in `.env.example`).
 
 ---
 
@@ -65,11 +73,11 @@ Adapters can be switched via `.env` (`ASR_MODEL`, `LLM_MODEL`, `TTS_MODEL`, `VLM
 
 | Slot | Candidates | Env Credentials / Notes |
 |---|---|---|
-| **ASR** | `mock`, `sarvam:saaras-v4-codemix`, `sarvam:saaras-v4-translate`, `gemini_audio:gemini-3.8-flash`, `whisper:large-v3-turbo`, `bhashini:indic-conformer` | `SARVAM_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `BHASHINI_API_KEY` + `BHASHINI_USER_ID` |
-| **LLM** | `mock`, `ollama:qwen2.5:7b`, `gemini:gemini-3.8-flash`, `gemini:gemini-3.5-flash-lite`, `sarvam:sarvam-105b`, `openai:gpt-4o-mini` | `OLLAMA_LIVE=1` + `OLLAMA_BASE_URL` for local Ollama, or cloud keys |
-| **TTS** | `mock`, `sarvam:bulbul-v4-flash` (`ml-IN` auto-routes to `bulbul:v3`), `gemini_tts:gemini-3.8-flash-lite-tts`, `bhashini:tts` | Static card `.wav` clips cached offline under `frontend/public/audio/{lang}/` |
-| **VLM** | `mock`, `gemini:gemini-3.8-flash`, `sarvam_vision:2.1`, `openai:gpt-4o-mini` | Strict **A08** zero-tool sandbox (`tools` omitted on all requests) |
-| **Embeddings** | `mock`, `ollama:nomic-embed-text`, `gemini:text-embedding-004` | Normalized 768-dim vectors matching `policy_chunks.embedding VECTOR(768)` |
+| **ASR** | `mock`, `sarvam:saaras-v4-codemix`, `sarvam:saaras-v4-translate`, `gemini:gemini-2.5-flash-lite-audio`, `gemini:gemini-2.5-flash-audio`, `whisper:whisper-large-v3-turbo`, `bhashini:indic-conformer` | `SARVAM_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `BHASHINI_API_KEY` + `BHASHINI_USER_ID` |
+| **LLM** | `mock`, `ollama:qwen2.5:7b`, `gemini:gemini-2.5-flash`, `gemini:gemini-2.5-flash-lite`, `sarvam:sarvam-105b` | `OLLAMA_LIVE=1` + `OLLAMA_BASE_URL` for local Ollama, or cloud keys |
+| **TTS** | `mock`, `sarvam:bulbul-v4-flash` (`ml-IN` auto-routes to `bulbul:v3`), `gemini:gemini-2.5-flash-preview-tts`, `gemini:gemini-2.5-pro-preview-tts`, `bhashini:tts` | Live server TTS (`POST /v1/compiler/tts`) with browser fallback notice |
+| **VLM** | `mock`, `gemini:gemini-2.5-flash-lite`, `gemini:gemini-2.5-flash`, `sarvam:sarvam-vision-2.1` | Strict **A08** zero-tool sandbox (`tools` omitted on all requests) |
+| **Embeddings** | `ollama:nomic-embed-text`, `gemini:gemini-embedding-001` | Normalized 768-dim vectors matching `policy_chunks.embedding VECTOR(768)` |
 
 When `APP_ENV` is `development` or `test` and a provider's API key is blank, adapters automatically fall back to deterministic `dry-run` mode so teammates can switch Arena dropdowns with zero billing surprises. In `production`/`staging`, missing credentials raise immediately and header overrides are blocked.
 
