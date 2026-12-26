@@ -1,0 +1,12 @@
+# Wave 2: local safeguards and measured parity
+
+The [Wave 1 jury ZIP](WAVE_01.md) is unchanged. These are additive development changes on the same local branch, not runtime activation.
+
+- `5e592e9`: Public display hints default closed, don’t expose an owner or grant, and preserve neutral exit in the protected lesson. The coverage generator validates ownership, dependencies and evidence for each of the 144 proposed rows; eight tests passed. Seven narrow browser observations are evidence for the fixture, not permission to switch those features on.
+- `d0e882d`: The receipt-reuse helper compares exact, unexpired confirmed records, returns only reusable or needs-review, and makes no application or storage calls. 147 isolated blueprint tests passed, including 45 receipt checks. See [VOICE_GATE.md](VOICE_GATE.md) for the independent, source-backed Telugu trial matrix. There is no live microphone test.
+- `986df88`: Eight clean offline Chrome runs matched the shared reserve, correction, quote gap and cancellation outcomes across browser and Android web assets. The exact delivered browser archive also matched the ten expected web assets. The Android lane ran in desktop Chrome, not native. The web additionally displays the erroneous aggregate before repair; Android assets show the two unit prices and return retry to the budget instead of the quote. No real approval, finance write, paid-item replay or storage was exercised. See [the parity commands](../../contracts/blueprint-v3/parity/README.md).
+- The same commit adds an opt-in speech-readiness check. Unknown states fall back to tap, including denial, cancellation and a two-second timeout. Thirty mocked tests and the full frontend TypeScript check passed. The check is not wired to a microphone, capture route, jury assets or a provider.
+
+## Next runnable step
+
+Use the pure receipt and capability adapters in a disposable synthetic staging exercise for one owner/venture and one purchase or expense preview. Test rollback, no-write cancellation, expiry and same-operation replay against a temporary store with no access to the existing app DB; do not register a production endpoint or enable a flag as a substitute. Keep the pinned release intact. Real Telugu recognition separately requires adult trial consent and a proven installed local pack. Native APK requires the licensed SDK, authorised signing, and device tests. No deployment or Git push has occurred.

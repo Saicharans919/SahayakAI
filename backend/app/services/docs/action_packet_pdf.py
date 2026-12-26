@@ -6,14 +6,13 @@ import unicodedata
 from decimal import Decimal
 
 from app.schemas.domain import CoFounderDocumentPdfRequest
-from app.services.cofounder.playbooks import (
-    build_playbook_guide,
-    english_title_for_playbook,
-    match_playbook_key,
-)
 from app.services.finance.decimal_utils import ZERO, quantize_inr
 from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
-from app.services.location.pincode_router import CURATED_PINCODES, get_confirmed_pincode_state, get_pincode_metadata, resolve_pincode_offices
+from app.services.location.pincode_router import (
+    CURATED_PINCODES,
+    get_confirmed_pincode_state,
+    resolve_pincode_offices,
+)
 
 PMMY_INFO_URL = "https://www.financialservices.gov.in/node/3467"
 PLACEHOLDER = "[Carry ORIGINAL in person to Bank / CSC]"
@@ -51,6 +50,8 @@ def note_figures(
     price: Decimal | None, cost: Decimal | None, units: int | None,
 ) -> tuple[Decimal, Decimal, Decimal, Decimal, int, bool]:
     """One engine and identical pricing assumptions for preview and download."""
+    from app.services.cofounder.playbooks import build_playbook_guide
+
     guide = build_playbook_guide(business_key=key, business_category=category,
                                  business_limit_inr=budget, state=state, language_code="en")
     plan = guide.verified_profit_plan
@@ -73,90 +74,138 @@ def note_figures(
             p, c, n, outcome.exceeds_business_limit)
 
 
+def _checked_copy(value: object, *, limit: int = 160) -> str:
+    """Clean BEFORE shortening so a number cannot survive as a partial identifier."""
+    normalized = unicodedata.normalize("NFKC", str(value))
+    cleaned = "".join(c for c in normalized if unicodedata.category(c) != "Cf")
+    return _ascii(cleaned)[:limit].strip()
+
+
+def _explicit_amount(payload: CoFounderDocumentPdfRequest, key: str) -> Decimal | None:
+    value = getattr(payload, key) if key in payload.model_fields_set else None
+    # Unbounded external numerals must not cause huge quantizations or wrap a printed cell.
+    if not isinstance(value, Decimal) or not value.is_finite() or value < ZERO or value > Decimal("9999999999.99"):
+        return None
+    return value
+
+
 async def generate_action_packet_pdf(payload: CoFounderDocumentPdfRequest) -> bytes:
-    # Import lazily: the unrelated turn API remains available when deployment
-    # is missing the pinned fpdf2 dependency. The PDF route returns 503 in that case.
+    # Do not initialize any renderer, look up an address, or calculate financials when private.
+    if getattr(payload, "hide_amounts", False):
+        raise ValueError("PDF export is disabled while amounts are hidden.")
     from fpdf import FPDF
-    from fpdf.enums import XPos, YPos
+
+    from app.services.cofounder.playbooks import english_title_for_playbook, match_playbook_key
+
+    from .packet_layout import LABELS, Sheet
 
     pin = safe_pincode(payload.pincode)
-    area = payload.area_type or "metro"
-    state = get_confirmed_pincode_state(pin) or (payload.state.strip() if "state" in payload.model_fields_set else "")
-    if pin:
-        _, mapped_area = get_pincode_metadata(pin)
-        area = mapped_area if pin in CURATED_PINCODES else (payload.area_type or mapped_area)
     cat = payload.business_category
-    key = payload.business_key
-    if key not in _FLAGSHIPS:
-        key = match_playbook_key(title=payload.business_title, category=cat)
-    # Don't transliterate arbitrary inputs or echo identifiers from a name.
-    # When a localized title can't be printed, use the English playbook title.
-    fallback = "Micro Business" if not payload.business_title.isascii() else _ascii(payload.business_title)
-    title = english_title_for_playbook(key, fallback or "Micro Business")
+    key = payload.business_key if payload.business_key in _FLAGSHIPS else match_playbook_key(
+        title=payload.business_title, category=cat)
+    # A contradictory client category is not evidence that a tuition venture handles food.
+    if key == "home_tuition" and cat == "food":
+        cat = "tuition"
+    title = english_title_for_playbook(key, "Micro Business")
     loan = payload.doc_type == "loan_project_note"
-    max_budget = payload.startup_budget_inr
-    if payload.total_savings_inr is not None:
-        max_budget = min(max_budget, max(ZERO, payload.total_savings_inr - payload.safe_reserve_inr))
-    doc = FPDF()
-    doc.set_auto_page_break(auto=True, margin=16)
-    doc.set_title("SahayakAI business preparation sheet")
-    doc.add_page()
+    # A validated postal PIN is a routing hint, not proof of eligibility or of residence.
+    state = get_confirmed_pincode_state(pin) or (
+        _checked_copy(payload.state, limit=50) if "state" in payload.model_fields_set else "")
+    budget = _explicit_amount(payload, "startup_budget_inr")
+    reserve = _explicit_amount(payload, "safe_reserve_inr")
+    savings = _explicit_amount(payload, "total_savings_inr")
+    cap = budget
+    if savings is not None and reserve is not None:
+        remaining = max(ZERO, savings - reserve)
+        cap = min(budget, remaining) if budget is not None else remaining
+    elif payload.total_savings_inr is not None:
+        # Do not certify a budget against an unknown reserve or an invalid savings input.
+        cap = None
 
-    def line(value: object, *, heading: bool = False) -> None:
-        doc.set_font("Helvetica", style="B" if heading else "", size=12 if heading else 10)
-        doc.multi_cell(0, 6, text=_ascii(value), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-
-    line("Loan project note" if loan else "Registration preparation kit", heading=True)
-    line(title)
-    line("Preparation only. This is not an application, approval, or proof of eligibility.")
-    line(f"State: {state or 'not confirmed'} | PIN: {pin or 'not supplied'}")
-    line("Private IDs: " + PLACEHOLDER)
-    # Do not render founder_name, scheme_focus, user-supplied counter_script,
-    # or arbitrary user-supplied URLs. Nothing is written to disk or the DB.
-    if loan:
-        daily, monthly, p, c, n, exceeds = note_figures(
-            key=key, category=cat, budget=max_budget, state=state,
-            price=payload.selling_price_per_unit_inr, cost=payload.unit_cost_inr,
-            units=payload.units_per_day,
-        )
-        line("Business planning scenario", heading=True)
-        line(f"Assumed selling price {_money(p)}; unit cost {_money(c)}; {n} units per day.")
-        line(f"Projected daily profit: {_money(daily)}. Projected monthly profit: {_money(monthly)}.")
+    price = _explicit_amount(payload, "selling_price_per_unit_inr")
+    cost = _explicit_amount(payload, "unit_cost_inr")
+    units = payload.units_per_day if "units_per_day" in payload.model_fields_set else None
+    if units is not None and not 1 <= units <= 1000000:
+        units = None
+    daily = monthly = marker = None
+    exceeds = False
+    if loan and cap is not None and price is not None and cost is not None and units is not None:
+        daily, monthly, _, _, _, exceeds = note_figures(
+            key=key, category=cat, budget=cap, state=state, price=price, cost=cost, units=units)
         marker = quantize_inr(max(ZERO, monthly) * Decimal("0.30"))
-        line(f"Illustrative monthly EMI marker (30% of positive projected profit): {_money(marker)}.")
-        line("This is a planning cap, not an affordability test, promise, or recommendation to borrow.")
-        line(f"Business spending limit: {_money(max_budget)}. Protected household reserve: {_money(payload.safe_reserve_inr)}.")
-        if exceeds:
-            line("Warning: this scenario exceeds the available business limit. Do not draw on household reserves.")
-        if area == "rural_aspirational":
-            line("Ask the block office about DAY-NRLM group credit or the RSETI about free training. Confirm local eligibility.")
-        else:
-            line("Ask the district industries centre or participating bank about options for the business.")
-        line("A participating bank can explain MUDRA; final underwriting and sanction are the lender's decision.")
-        line("Checklist: pricing and cost assumptions; expected sales volume; budget and reserves; supplier estimates.")
-        line("Official PMMY / MUDRA information: " + PMMY_INFO_URL)
+
+    doc = FPDF(format="A4")
+    doc.set_title("SahayakAI | Business preparation sheet")
+    doc.set_subject("Local preparation sheet, not a submitted application")
+    sheet = Sheet(doc, payload.language_code)
+    sheet.text(14, 10, 96, "SAHAYAKAI  /  FOUNDER DAYBOOK", 9, bold=True, color=(13, 83, 74))
+    sheet.text(111, 10, 85, "BANK / CSC  |  PREPARATION COPY", 8, align="R")
+    head = "loan" if loan else "registration"
+    sheet.text(14, 20, 182, LABELS[head][0], 20, bold=True)
+    if sheet.native:
+        sheet.text(14, 30, 182, sheet.local(head), 14, native=True)
     else:
-        line("Registration checklist", heading=True)
-        line("Udyam registration is 100% free. Do not pay a lookalike website or agent.")
-        line("Official Udyam portal: https://udyamregistration.gov.in/")
+        subtitle = ("English print copy: a supported local-script font or shaping engine is unavailable."
+                    if payload.language_code in ("hi", "te") else "English print copy.")
+        sheet.text(14, 30, 182, subtitle, 9)
+    sheet.text(14, 40, 182, f"{title}  |  PIN: {pin or 'not supplied'}  |  State: {state or 'not confirmed'}", 10)
+    sheet.pair(48, "draft")
+
+    def fmt(v: Decimal | None) -> str | None:
+        return _money(v) if v is not None else None
+    sheet.band(63, "firewall")
+    sheet.metric(73, "reserve", fmt(reserve))
+    sheet.metric(82, "budget", fmt(cap))
+
+    sheet.band(94, "economics")
+    sheet.metric(104, "price", fmt(price))
+    sheet.metric(113, "cost", fmt(cost))
+    sheet.metric(122, "volume", str(units) if units is not None else None)
+    if loan:
+        # Large valid values get their own row each; never trim or mislabel amounts to fit.
+        sheet.text(15, 133, 66, LABELS["profit"][0], 9)
+        if sheet.native:
+            sheet.text(80, 133, 75, sheet.local("profit"), 9.5, native=True)
+        sheet.text(15, 140, 178, (f"Day: {_money(daily)}    /    Month: {_money(monthly)}"
+            if daily is not None and monthly is not None else "Not calculated: confirm price, cost, volume and budget."), 9)
+        sheet.metric(149, "emi", fmt(marker))
+        sheet.pair(159, "overspend" if exceeds else "assumptions")
+        sheet.text(15, 170, 178, "EMI marker: 30% of positive projected monthly profit. Not a borrowing or affordability assessment.", 8)
+    else:
+        sheet.pair(133, "free")
+        sheet.text(15, 146, 178, "Official portal: https://udyamregistration.gov.in/", 9)
         if cat == "food":
-            line("Food business only: check the correct registration or licence tier and current fee in FoSCoS.")
-            line("Official FoSCoS portal: https://foscos.fssai.gov.in/")
-        line("Prepare your business name, activity, locality and expected investment/turnover.")
-        line("Ask the local office which supporting documents you must bring; do not send ID numbers to this app.")
+            sheet.pair(153, "food")
+            sheet.text(15, 166, 178, "Official portal: https://foscos.fssai.gov.in/", 9)
 
-    if pin:
+    sheet.band(178, "referral")
+    # PDF generation does not need a network lookup. A verified directory row may be
+    # printed; for uncurated PINs the caller can use the separate live office search.
+    office_name = "Confirm the appropriate bank / CSC or district office for your locality."
+    address = "Exact branch details not verified. Use the app's Local Offices search before travel."
+    if pin and pin in CURATED_PINCODES:
         loc = await resolve_pincode_offices(pincode=pin, business_category=cat,
-            business_title=title, goal="loan" if loan else "registration", language_code="en", area_type_hint=payload.area_type)
+            business_title=title, goal="loan" if loan else "registration", language_code="en",
+            area_type_hint=payload.area_type)
         if loc.offices:
-            office = loc.offices[0]
-            line("Office to contact (confirm location and opening hours before travelling)", heading=True)
-            line(f"{office.role_label}: {office.name}")
-            line(office.address)
-        else:
-            line("Office not verified for this PIN; check with the district administration.")
-    else:
-        line("No PIN supplied; confirm the appropriate local office before travelling.")
-    line("Personal verification: " + PLACEHOLDER)
-    return bytes(doc.output())
+            office_name = _checked_copy(loc.offices[0].name, limit=130)
+            address = _checked_copy(loc.offices[0].address, limit=230)
+    sheet.text(15, 187, 178, office_name, 10, bold=True)
+    # Directory addresses contain spaces, but must still be bounded to fit the page.
+    from textwrap import wrap
+    addr = wrap(address, width=98, break_long_words=True, break_on_hyphens=False)
+    for i, part in enumerate(addr[:3]):
+        sheet.text(15, 193 + i * 4.5, 178, part, 9)
+    sheet.pair(207, "visit")
 
+    sheet.band(221, "safety", warning=True)
+    sheet.pair(231, "noid")
+    sheet.text(15, 244, 178, "Personal verification: " + PLACEHOLDER, 9, bold=True)
+    sheet.band(254, "bring")
+    sheet.pair(264, "docs")
+    if loan:
+        sheet.text(15, 277, 179, "Official PMMY / MUDRA information: " + PMMY_INFO_URL, 8)
+    doc.set_draw_color(180, 197, 187)
+    doc.line(14, 286, 196, 286)
+    sheet.text(14, 286, 182, "DISCUSSION COPY   /   NOTHING SUBMITTED                                      SAHAYAKAI   /   1 OF 1", 8, color=(13, 83, 74))
+    return bytes(doc.output())

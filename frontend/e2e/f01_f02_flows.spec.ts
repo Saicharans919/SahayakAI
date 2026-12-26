@@ -15,7 +15,8 @@ for (const width of [320, 375] as const) {
     await page.getByTestId("nav-business").click();
     await page.getByTestId("biz-manual-edit-plan").click();
     await expect(page.getByTestId("f01-flow")).toBeVisible();
-    await expect(page.getByTestId("fw-business-limit")).toContainText("₹4,000");
+    await page.getByTestId("hours-3").click();
+    await page.getByTestId("confirm-onboarding-btn").click();
 
     // Zero overflow in F01
     const f01Overflow = await page.evaluate(
@@ -27,20 +28,15 @@ for (const width of [320, 375] as const) {
     await expect(page.getByTestId("toggle-asr-outage")).not.toBeVisible();
     await expect(page.getByTestId("save-pin-demo-btn")).not.toBeVisible();
 
-    // F02 Start Safely sits right below F01 inside manual edit
+    // F02 Start Safely sits right below F01 inside manual edit (paper trial mode for guest)
     await expect(page.getByTestId("f02-flow")).toBeVisible();
+    await page.getByTestId("f02-paper-choose").click();
+    await expect(page.getByTestId("f02-paper-question")).toBeVisible();
+    await page.getByTestId("f02-paper-pause").click();
+    await expect(page.getByTestId("f02-paper-paused")).toBeVisible();
 
-    // A05 compliance block -> acknowledge -> pilot active
-    await page.getByTestId("launch-pilot-btn").click();
-    await expect(page.getByTestId("a05-compliance-block-alert")).toBeVisible();
-    await page.getByTestId("acknowledge-compliance-btn").click();
-    await page.getByTestId("launch-pilot-btn").click();
-    await expect(page.getByTestId("a05-compliance-block-alert")).not.toBeVisible();
-
-    // QA simulation buttons removed from citizen F02; real paid order remains
+    // QA simulation buttons remain removed from citizen F02
     await expect(page.getByTestId("sim-30-family-replies")).not.toBeVisible();
-    await page.getByTestId("add-paid-neighbour-order").click();
-    await expect(page.getByTestId("ev-paid-count")).toContainText("1");
 
     // Zero horizontal overflow in F02 at 320px / 375px
     const f02Overflow = await page.evaluate(

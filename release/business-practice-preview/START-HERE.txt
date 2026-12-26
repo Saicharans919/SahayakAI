@@ -1,0 +1,45 @@
+SAHAYAKAI | OFFLINE BUSINESS PRACTICE
+Your own business question comes first. All examples are fictional.
+
+1. Extract the entire ZIP into a fresh local folder, keeping the folders inside
+   web together. Open web/open-business-intake/index.html in desktop Chrome
+   with JavaScript enabled. Use the extracted file, not the ZIP viewer.
+   No server, account, network, installation or sign-in is needed.
+2. Select Telugu (default), Hindi, or English. Type the business you're
+   thinking about, in your own words, then use Ask about your business.
+   Examples are optional. You can add a fictional area and buyer group or ask
+   your own question, including after the first response. Prefer general
+   examples, not names, contact information, addresses or real business data.
+3. Ask about a small operating workflow to open the in-page operating
+   rehearsal. Walk through one small job from request to handover. This is an
+   editable practice plan, not a promise to deliver. No budget is required.
+4. Optional practice, in separate tabs with no intake details transferred:
+   - Ask about setup costs to open a fictional delivered-quote comparison.
+     It compares like-for-like terms and leaves unreliable totals unknown.
+     Direct file: web/local-quote-preview/index.html
+   - Ask about your first customer or a demand test. Add a fictional buyer
+     group if asked, then open the first-customer exercise. Enter any practice
+     offer or choose the optional example. Compare two variants that change
+     one thing and the buyer's usual way. Not sure and neither are valid.
+     Direct file: web/first-customer-practice/index.html
+
+What this preview does
+- Local deterministic rules, not a live model or a local market lookup.
+- Fictional responses, not proof of demand, live prices, business advice,
+  policy, eligibility, approval, supplier offers or sales.
+- No live voice or microphone, account, authentication, customer contact,
+  payment, application, booking, orders or calls to external services.
+- Use Stop and clear or Start over where offered, or reload/close the tab to
+  discard entered practice details. Each optional tab starts separately.
+- Browser checks were done in desktop Chrome. Phone-sized viewports are not
+  proof of physical device, Android, native audio or a user/field study.
+
+If a page is blank or unstyled
+Close it, re-extract the verified ZIP into a new folder, and open the exact
+entry file above. Keep all sibling files in place. Do not weaken browser
+security or run a server just to open this exercise.
+
+BUILD.json names the pinned source revision and the three test runners.
+SHA256SUMS.txt covers all archive members except itself. Compare the ZIP
+SHA-256 with the value supplied alongside it. A matching hash checks the
+intended artifact, not whether an archive from an unknown sender is safe.

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="te">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>SahayakAI</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vernacular-clues.js"></script>
+  <script defer src="intake.js"></script>
+  <script defer src="operations.js"></script>
+  <script defer src="operations-view.js"></script>
+  <script defer src="next-step.js"></script>
+  <script defer src="evidence-checklist.js"></script>
+  <script defer src="evidence-view.js"></script>
+  <script defer src="evidence-record.js"></script>
+  <script defer src="evidence-record-view.js"></script>
+  <script defer src="first-order-close.js"></script>
+  <script defer src="first-order-close-view.js"></script>
+  <script defer src="typed-clear-intent.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">S</span>
+        <span>SahayakAI</span>
+      </div>
+      <div class="language">
+        <label for="language" data-copy="language">భాష</label>
+        <select id="language">
+          <option value="te" lang="te" selected>తెలుగు</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="desk">
+      <section class="hero" aria-labelledby="hero-title">
+        <p class="kicker" data-copy="kicker">వ్యాపార సాధన</p>
+        <h1 id="hero-title" data-copy="hero">మీ ఆలోచనతో మొదలుపెట్టండి.</h1>
+        <p class="hero-text" data-copy="heroText">పెద్ద ప్రణాళిక అవసరం లేదు. మీరు అనుకుంటున్న పని గురించి మీ మాటల్లో చెప్పండి.</p>
+        <figure class="sketch" aria-hidden="true">
+          <div class="shop">
+            <div class="roof"></div><div class="front"><span></span><span></span></div>
+          </div>
+          <div class="seed seed-a"></div><div class="seed seed-b"></div>
+          <div class="seed seed-c"></div>
+        </figure>
+      </section>
+      <section class="surface" aria-labelledby="business-title">
+        <p class="badge" data-copy="demo">ఆఫ్‌లైన్ సాధన</p>
+        <div class="question-title" id="business-title">
+          <label for="business" data-copy="businessTitle">ఏ వ్యాపారం చేయాలని అనుకుంటున్నారు?</label>
+        </div>
+        <form id="intake-form" autocomplete="off">
+          <p class="subtext" id="business-help" data-copy="businessHelp">ఒక వాక్యం చాలు. జాబితాలో ఏదీ ఎంచుకోవాల్సిన పని లేదు.</p>
+          <textarea id="business" required maxlength="500" autocomplete="off" spellcheck="false" rows="4" aria-describedby="business-help privacy"></textarea>
+          <p class="error" id="form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button class="primary" id="ask-business" type="submit" data-copy="askBusiness">మీ వ్యాపారం గురించి అడగండి</button>
+          </div>
+          <details class="minor" id="optional-details">
+            <summary data-copy="optionalDetails">కావాలంటే మరికొన్ని వివరాలు</summary>
+            <div class="details-grid">
+              <div class="field">
+                <label for="locality" data-copy="locality">ఏ ప్రాంతంలో?</label>
+                <input id="locality" maxlength="100" type="text" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="buyer" data-copy="buyer">ఎవరు కొనవచ్చు?</label>
+                <input id="buyer" maxlength="120" type="text" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="selling-locality" data-copy="sellingLocality">అమ్మే లేదా ఇచ్చే ప్రాంతం (తెలిస్తే)</label>
+                <input id="selling-locality" maxlength="100" type="text" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="operating-locality" data-copy="operatingLocality">మీరు పని చేసే ప్రాంతం (తెలిస్తే)</label>
+                <input id="operating-locality" maxlength="100" type="text" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field wide">
+                <label for="initial-question" data-copy="initialQuestion">మీకు ఇప్పుడేం తెలుసుకోవాలి?</label>
+                <textarea id="initial-question" maxlength="500" autocomplete="off" spellcheck="false" rows="2"></textarea>
+              </div>
+            </div>
+          </details>
+          <details class="minor" id="examples">
+            <summary data-copy="examples">ఉదాహరణలు చూడండి</summary>
+            <div id="example-list" class="chips"></div>
+          </details>
+        </form>
+      </section>
+    </div>
+
+    <section class="surface response" id="response" aria-labelledby="response-title" data-state="idle" hidden>
+      <div class="response-inner">
+        <div class="readback">
+          <p class="meta" data-copy="yourWords">మీరు చెప్పింది</p>
+          <blockquote id="business-readback" translate="no"></blockquote>
+          <p class="meta" id="your-question-label" data-copy="yourQuestion" hidden>మీ ప్రశ్న</p>
+          <blockquote id="question-readback" translate="no" hidden></blockquote>
+        </div>
+        <div class="reply">
+          <p class="badge" data-copy="practiceReply">సాధన కోసం</p>
+          <h2 id="response-title" tabindex="-1"></h2>
+          <p id="clarification-question" class="callout" hidden></p>
+          <div id="clarification-practice" class="clarification-practice" hidden>
+            <p class="subtext" data-copy="clarificationPracticeHint">కావాలంటే ఒక సాధన ఎంచుకోండి. లేదా మీ మాటల్లో చెప్పండి.</p>
+            <div class="actions">
+              <button id="choose-clarification-buyer" class="quiet" type="button" aria-controls="clarification-buyer-handoff" aria-pressed="false" data-copy="clarificationBuyer">మొదటి కొనుగోలుదారు</button>
+              <button id="choose-clarification-rate" class="quiet" type="button" aria-controls="evidence-mount" aria-pressed="false" data-copy="clarificationRate">స్థానిక ధర గురించి ఏం చూడాలి?</button>
+            </div>
+            <p id="clarification-choice-status" role="status" hidden></p>
+            <div id="clarification-buyer-handoff" class="quote-handoff" hidden></div>
+          </div>
+          <p id="response-explanation" class="subtext" hidden></p>
+          <div id="next-action" class="callout" hidden>
+            <h3 data-copy="nextAction">ఇప్పుడు చేయగల చిన్న పని</h3>
+            <p id="next-action-text"></p>
+            <div class="rehearsal-cue" id="rehearsal-cue" hidden>
+              <p id="rehearsal-cue-text" role="status" tabindex="-1"></p>
+              <button class="quiet" type="button" id="review-rehearsal-scope" data-copy="cueReviewed" hidden>మార్పు చూసాను</button>
+            </div>
+            <div id="estimate-handoff" class="estimate-handoff" hidden></div>
+          </div>
+          <ul id="response-notes" hidden></ul>
+          <div class="evidence-handoff" id="evidence-handoff" hidden>
+            <button class="quiet" type="button" id="open-evidence-checklist" aria-controls="evidence-mount" aria-expanded="false" data-copy="evidenceOpen">ఏది చూసుకోవాలో చూడండి</button>
+            <p class="subtext" data-copy="evidenceHint">ఒక విషయం ఎంచుకోండి. ఏ ఆధారం చూడాలో చెప్పగలం; ఈ పేజీ దాన్ని నిర్ధారించదు.</p>
+          </div>
+          <div class="evidence-mount" id="evidence-mount" hidden></div>
+          <div class="evidence-handoff" id="written-quote-review-handoff" hidden>
+            <button class="quiet" type="button" id="open-written-quote-review" aria-controls="written-quote-review-panel" aria-expanded="false" data-copy="writtenQuoteOpen">కల్పిత ధర వివరాలతో సాధన చేయండి</button>
+          </div>
+          <div class="written-quote-review" id="written-quote-review-panel" hidden>
+            <div id="written-quote-review-mount" hidden></div>
+            <button class="quiet" type="button" id="close-written-quote-review" data-copy="writtenQuoteClose">ఏది చూడాలో చెప్పే సూచనకు తిరిగి వెళ్లండి</button>
+          </div>
+          <details id="quote-tools" class="quote-tools" hidden>
+            <summary data-copy="quoteTools">రెండు కల్పిత ధరల్ని పోల్చడం</summary>
+            <div id="quote-handoff" class="quote-handoff" hidden></div>
+          </details>
+          <div id="customer-handoff" class="quote-handoff" hidden></div>
+          <div id="operations-handoff" class="practice-handoff" hidden>
+            <button type="button" id="open-operations" aria-controls="operations-mount" aria-expanded="false" data-copy="operationsOpen">పని ఎలా నడుస్తుందో సాధన చూడండి</button>
+            <p class="subtext" data-copy="operationsHint">ఇది సాధన మాత్రమే. ఆర్డర్, డెలివరీ, చెల్లింపు ఏదీ పూర్తయినట్టు కాదు.</p>
+          </div>
+          <form id="followup-form" autocomplete="off">
+            <label class="followup-label" for="followup" id="followup-label"></label>
+            <textarea id="followup" maxlength="500" autocomplete="off" spellcheck="false" rows="2"></textarea>
+            <p id="followup-error" class="error" role="alert" hidden></p>
+            <div class="actions followup-actions">
+              <button id="answer-clarification" class="primary" type="submit" value="answer" data-copy="useAnswer" hidden>ఈ జవాబు వాడండి</button>
+              <button id="ask-followup" type="submit" value="ask" data-copy="askFollowup">మీ ప్రశ్న అడగండి</button>
+              <button id="skip-clarification" type="button" data-copy="skip" hidden>ఇప్పటికి వదిలేయండి</button>
+            </div>
+          </form>
+          <button class="quiet" id="reset" type="button" data-copy="reset">మళ్లీ మొదలుపెట్టండి</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="operations-mount" id="operations-mount" hidden></div>
+    <template id="first-order-finish-template">
+      <div class="first-order-finish" hidden>
+        <button class="quiet" type="button" id="open-first-order-close" aria-controls="first-order-close-panel" aria-expanded="false" data-copy="firstOrderOpen">ఒక ఊహా ఆర్డర్‌ను ముగించే సాధన</button>
+        <div class="first-order-close-panel" id="first-order-close-panel" hidden>
+          <div id="first-order-close-mount" hidden></div>
+          <button class="quiet" type="button" id="close-first-order-close" data-copy="firstOrderClose">ముగింపు దశకు తిరిగి వెళ్లండి</button>
+        </div>
+      </div>
+    </template>
+
+    <footer class="footer">
+      <p id="privacy" data-copy="privacy">సాధనకు కల్పిత ఉదాహరణలే వాడండి. పేర్లు, ఫోన్ నంబర్లు, పూర్తి చిరునామాలు పెట్టొద్దు.</p>
+      <p data-copy="boundary">ఈ పేజీ ఇంటర్నెట్‌కి ఏమీ పంపదు. ఇది ప్రత్యక్ష సలహా కాదు. పేజీని మూసినా, మళ్లీ తెరిచినా వివరాలు పోతాయి.</p>
+    </footer>
+    <div id="announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <noscript>ఈ సాధన కోసం JavaScript అవసరం. / इस अभ्यास के लिए JavaScript चालू करें। / JavaScript is required for this practice.</noscript>
+  </main>
+  <dialog id="typed-clear-confirmation" class="surface typed-clear-confirmation" aria-labelledby="typed-clear-title" aria-describedby="typed-clear-help">
+    <h2 id="typed-clear-title" data-copy="typedClearTitle">ఈ సాధనలో రాసింది తీసేయాలా?</h2>
+    <p id="typed-clear-help" data-copy="typedClearHelp">ఈ పేజీలోని వివరాలు, జవాబు, తెరిచిన సాధనలు ఖాళీ అవుతాయి. వేరే పేజీలకు మార్పు ఉండదు.</p>
+    <div class="actions">
+      <button type="button" id="keep-typed-clear" autofocus data-copy="typedClearKeep">ఇలాగే ఉంచండి</button>
+      <button type="button" id="confirm-typed-clear" class="typed-clear-confirm" data-copy="typedClearConfirm">ఈ సాధన తుడిచేయండి</button>
+    </div>
+  </dialog>
+</body>
+</html>

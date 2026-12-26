@@ -52,7 +52,7 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
   });
 
   it("supports full Co-Founder Propose -> Optional Edit -> Approve -> Saved to My Business loop", async () => {
-    vi.spyOn(apiClient, "coFounderTurn").mockResolvedValue({
+    const idea: NonNullable<Awaited<ReturnType<typeof apiClient.coFounderStream>>["turn"]> = {
       turn_id: "turn_test_1",
       transcript: "I want to start a mushroom business near me",
       language_code: "en-IN",
@@ -95,6 +95,11 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
         schemes: [],
         clarify_options: [],
       },
+    };
+    vi.spyOn(apiClient, "coFounderStream").mockImplementation(async (_request, onEvent) => {
+      const payload = { turn: idea, proposals: [idea.proposal!], error: null, founder_case: null };
+      onEvent({ version: 1, type: "final_turn", seq: 1, turn_id: idea.turn_id, payload });
+      return payload;
     });
     vi.spyOn(apiClient, "coFounderApply").mockResolvedValue({
       applied: true,
@@ -147,7 +152,7 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
     fireEvent.click(screen.getByTestId("biz-tab-ledger"));
     fireEvent.click(screen.getByTestId("open-money-safety"));
     await waitFor(() => {
-      expect(screen.getByTestId("money-safety-amount")).toHaveTextContent("₹1,500");
+      expect(screen.getByTestId("money-safety-amount")).toHaveTextContent("₹0");
     });
 
     fireEvent.click(screen.getByRole("button", { name: "తుడువు" }));

@@ -1,0 +1,29 @@
+﻿agent_id,role,deliverable,reviewer_1,reviewer_2
+A01,Delivery lead,"Maintain scope, dependency board, integration order, decision log, release verdict and unresolved risks.",A02,A25
+A02,Architecture,"Compare stacks, own contract versions, module boundaries, migrations and rollback designs.",A10,A23
+A03,Field research,"Run evidence reviews, consented study plans, benchmark tasks and a log of design changes from observations.",A05,A22
+A04,Founder journey,"Own idea, setup, sale, maintenance, recovery and growth flows with clear task outcomes.",A03,A14
+A05,Product design,"Build competing prototypes, responsive components, interaction states and visual acceptance evidence.",A03,A06
+A06,Language and access,"Own native copy, script shaping, translation review, audio comprehension, keyboard and TalkBack tests.",A03,A25
+A07,Voice experience,"Benchmark recognition, turn detection, interruption, synthesis, correction and quiet alternatives.",A06,A26
+A08,Android,"Deliver installable builds, permissions, secure local behaviour, lifecycle recovery and device tests.",A05,A23
+A09,Web,"Deliver mobile and desktop journeys, adaptive design, installability, browser fallbacks and web performance.",A05,A25
+A10,Backend services,"Own identity and venture access, APIs, configuration, action previews, approvals and idempotent writes.",A02,A23
+A11,Memory and sync,"Implement fact provenance, consent, conflict handling, offline replay, deletion and restore tests.",A10,A22
+A12,AI orchestration,"Build task decomposition, safe tool planning, partial replies, model adapters and evidence checks.",A13,A26
+A13,Business scope,"Define allowed purposes, mixed turns, redirection, sensitive-action rules and refusal recovery.",A04,A26
+A14,Financial engine,"Implement exact costing, reserve, break-even, repayment and scenario tests with independent expected values.",A04,A25
+A15,Books and bills,"Build ledger, OCR, receipt deduplication, stock entries, credit, reconciliation and corrections.",A14,A22
+A16,Knowledge systems,"Own ingestion, provenance, retrieval, change history, coverage, freshness and source rollback.",A17,A23
+A17,National policy,"Verify national credit, grants, training, Udyam, GST, food rules and dated rule fixtures.",A14,A18
+A18,State and district data,"Build nine priority packs, national expansion matrix, locality mapping, desk scripts and district checks.",A06,A17
+A19,Live search and maps,"Reconcile live and stored facts, rank sources by field, detect moved offices and test navigation.",A16,A18
+A20,Integrations,"Deliver least-access contacts, messaging, calendar, export, partner adapters and fallback contracts.",A22,A23
+A21,Commerce and growth,"Build order, catalogue, poster, rate card, buyer test, supplier comparison and growth tools.",A04,A14
+A22,Privacy and children,"Own learning mode, shared phones, consent, rights, retention, risk review and legal questions.",A06,A23
+A23,Security,"Review permissions, isolation, redaction, dependency risks, abuse controls and incident playbooks.",A22,A26
+A24,Reliability,"Own CI, environments, secret injection, cost controls, performance, backups, monitoring and rollback.",A02,A23
+A25,Quality engineering,"Maintain cross-platform regression, money fixtures, accessibility evidence and release test reports.",A06,A26
+A26,Independent evaluation,"Challenge scope, hallucinations, misleading data, language failures, permission errors and repeated actions.",A22,A25
+A27,Jury release,"Package a clean APK and web demo, verify installation, fixture reset, checksums and jury walkthrough.",A08,A25
+A28,Market launch,"Prepare pilot operations, pricing research, partner and support materials, outcome metrics and rollout plan.",A03,A22

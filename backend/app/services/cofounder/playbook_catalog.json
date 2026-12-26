@@ -1,0 +1,466 @@
+{
+  "version": 1,
+  "playbooks": [
+    {
+      "key": "home_tuition",
+      "title": {
+        "te": "గృహ ట్యూషన్ కేంద్రం",
+        "hi": "होम ट्यूशन सेंटर",
+        "en": "Home Tuition Centre"
+      },
+      "tiers": [
+        {
+          "tier_name": {
+            "te": "తరగతి 1–5 (ప్రాథమిక)",
+            "hi": "कक्षा 1–5 (प्राथमिक)",
+            "en": "Class 1–5 (Primary)"
+          },
+          "price_range_inr": {
+            "te": "₹500–₹800 / నెల",
+            "hi": "₹500–₹800 / महीना",
+            "en": "₹500–₹800 / month"
+          },
+          "suggested_price_inr": "650.00",
+          "suggested_unit_cost_inr": "40.00",
+          "suggested_units": 10,
+          "notes": {
+            "te": "చిన్న బ్యాచ్: 8–12 విద్యార్థులు (రోజుకు 1.5 గంట)",
+            "hi": "छोटा बैच: 8–12 छात्र (रोज़ 1.5 घंटे)",
+            "en": "Small batch: 8–12 students (1.5 hrs/day)"
+          }
+        },
+        {
+          "tier_name": {
+            "te": "తరగతి 6–8 (మధ్యస్థం)",
+            "hi": "कक्षा 6–8 (मिडिल)",
+            "en": "Class 6–8 (Middle)"
+          },
+          "price_range_inr": {
+            "te": "₹800–₹1,200 / నెల",
+            "hi": "₹800–₹1,200 / महीना",
+            "en": "₹800–₹1,200 / month"
+          },
+          "suggested_price_inr": "1000.00",
+          "suggested_unit_cost_inr": "50.00",
+          "suggested_units": 10,
+          "notes": {
+            "te": "ఏ పాఠం కావాలో తల్లిదండ్రులను అడగండి.",
+            "hi": "अभिभावक से पूछें कि किन विषयों में मदद चाहिए।",
+            "en": "Ask parents which subjects their child needs help with."
+          }
+        },
+        {
+          "tier_name": {
+            "te": "తరగతి 9–10 (హై స్కూల్)",
+            "hi": "कक्षा 9–10 (हाई स्कूल)",
+            "en": "Class 9–10 (Board Prep)"
+          },
+          "price_range_inr": {
+            "te": "₹1,200–₹1,800 / నెల",
+            "hi": "₹1,200–₹1,800 / महीना",
+            "en": "₹1,200–₹1,800 / month"
+          },
+          "suggested_price_inr": "1500.00",
+          "suggested_unit_cost_inr": "60.00",
+          "suggested_units": 8,
+          "notes": {
+            "te": "వారంకోసారి చిన్న పరీక్షలు మరియు తల్లిదండ్రులకు అప్‌డేట్",
+            "hi": "हर हफ्ते छोटा टेस्ट और माता-पिता को रिपोर्ट",
+            "en": "Weekly practice test + parent progress note"
+          }
+        }
+      ],
+      "scenario": {
+        "scenario_name": {
+          "te": "ఉదాహరణ: 10 మంది, నెలలో 26 రోజుల తరగతులు",
+          "hi": "मिसाल: दस बच्चे, महीने में पढ़ाई के 26 दिन",
+          "en": "Example: ten students, 26 teaching days per month"
+        },
+        "business_category": "tuition",
+        "economic_archetype": "service_time",
+        "unit_label": "student_day",
+        "selling_price": "38.46",
+        "unit_cost": "2.00",
+        "units_per_day": 10,
+        "founder_hours": "3.00",
+        "fixed_daily_overhead": "15.00",
+        "hours_per_unit": "0.25"
+      },
+      "steps": [
+        {
+          "te": "ఒక చిన్న పాఠం చూపించండి. తర్వాత ఏం అర్థమైందో పిల్లవాడినే చెప్పనివ్వండి.",
+          "hi": "एक छोटा पाठ पढ़ाएँ। फिर बच्चे से अपने शब्दों में समझाने को कहें।",
+          "en": "Offer a short trial lesson. Ask the child to explain it back."
+        },
+        {
+          "te": "తర్వాతి తరగతికి ముందు ఫీజు, నెలలో ఎన్ని తరగతులో తల్లిదండ్రులతో ఒప్పుకోండి.",
+          "hi": "अगली कक्षा से पहले अभिभावक से फीस और महीने की कक्षाएँ तय करें।",
+          "en": "Before the next lesson, agree on the fee and number of classes with the parent."
+        },
+        {
+          "te": "మొదటి చెల్లింపు వచ్చిన తర్వాత నిజమైన అమ్మకం, ఖర్చు నమోదు చేయండి. మళ్లీ కావాలా అని అడగండి.",
+          "hi": "पहला भुगतान मिलने पर असली बिक्री और खर्च लिखें। फिर पूछें कि उन्हें दोबारा चाहिए या नहीं।",
+          "en": "After your first payment, record the actual sale and cost. Ask whether the buyer wants another order."
+        }
+      ],
+      "pitch": {
+        "te": "నమస్కారం! మీ పిల్లలకు ఏ పాఠం కష్టంగా ఉంది? చిన్న తరగతి ప్రయత్నించాలంటే నాకు చెప్పండి. సమయం, ఫీజు ముందే మాట్లాడుకుందాం.",
+        "hi": "नमस्ते! आपके बच्चे को किस पाठ में मदद चाहिए? छोटी कक्षा आज़माना चाहें तो बताइए। समय और फीस पहले तय कर लेंगे।",
+        "en": "Hello! What lesson does your child need help with? Message me if you would like to try a small class. We can agree on a time and fee first."
+      },
+      "aliases": [
+        "tuition",
+        "tutor",
+        "teach",
+        "coaching",
+        "home class",
+        "ట్యూషన్",
+        "పాఠ",
+        "ट्यूशन",
+        "पढ़ा"
+      ],
+      "category_default": "tuition",
+      "sample_note": {
+        "te": "ఇవి లెక్క నేర్చుకోవడానికి పెట్టిన ధరలు. మీ ఊరిలో ధర, ఖర్చు అడిగి మార్చండి.",
+        "hi": "ये मिसाल की दरें हैं। अपने इलाके में भाव और खर्च पूछकर इन्हें बदलें।",
+        "en": "These rates and costs are examples. Ask a nearby buyer and supplier before setting yours."
+      },
+      "first_step": {
+        "unknown": {
+          "te": "దగ్గర్లో ఒక తల్లిదండ్రిని అడగండి: పిల్లలకు ఏ పాఠంలో సాయం కావాలి?",
+          "hi": "पास के किसी अभिभावक से पूछें: बच्चे को किस पाठ में मदद चाहिए?",
+          "en": "Ask one nearby parent which lesson their child wants help with."
+        },
+        "metro": {
+          "te": "మీ వీధిలో లేదా అపార్ట్‌మెంట్‌లో ఒక తల్లిదండ్రిని అడగండి: చిన్న తరగతికి ఏ సమయం బాగుంటుంది?",
+          "hi": "अपनी गली या सोसाइटी के एक अभिभावक से पूछें: छोटी कक्षा के लिए कौन सा समय ठीक है?",
+          "en": "Ask one parent on your street or in your building what time a short class would work."
+        },
+        "rural_aspirational": {
+          "te": "దగ్గర్లో ఒక కుటుంబాన్ని కలవండి. పిల్లలు బడి నుంచి తిరిగి వచ్చాక నడిచి వచ్చే చోటు, సమయం అడగండి.",
+          "hi": "पास के एक परिवार से पूछें: स्कूल के बाद बच्चा पैदल कहाँ और कब पढ़ने आ सकता है?",
+          "en": "Ask a nearby family where their child could walk to a class after school, and at what time."
+        }
+      },
+      "compliance": [
+        {
+          "te": "మీరు ఎక్కడ, ఎలా అమ్ముతారో బట్టి పన్ను నమోదు అవసరం మారవచ్చు. వార్షిక అమ్మకాలు, రాష్ట్రం చెప్పి అర్హత తెలిసిన సలహాదారుని అడగండి.",
+          "hi": "कर पंजीकरण की जरूरत जगह, बिक्री के तरीके और साल की बिक्री पर निर्भर कर सकती है। अपनी स्थिति बताकर सलाह लें।",
+          "en": "Check tax registration for your actual state, supply type and annual sales; a PIN alone does not establish eligibility."
+        }
+      ],
+      "prompt_note": "Example monthly fee bands: Classes 1–5 ₹500–800, 6–8 ₹800–1,200, 9–10 ₹1,200–1,800; ten students are hypothetical, never confirmed. Compare local options with parents."
+    },
+    {
+      "key": "home_tiffin",
+      "title": {
+        "te": "హోమ్ టిఫిన్ & వంట కేంద్రం",
+        "hi": "होम टिफिन और कुकिंग",
+        "en": "Home Tiffin & Cooking Kitchen"
+      },
+      "tiers": [
+        {
+          "tier_name": {
+            "te": "ఉదయం టిఫిన్ బాక్స్",
+            "hi": "सुबह का नाश्ता बॉक्स",
+            "en": "Breakfast Box"
+          },
+          "price_range_inr": {
+            "te": "₹40–₹60 / బాక్స్",
+            "hi": "₹40–₹60 / बॉक्स",
+            "en": "₹40–₹60 / box"
+          },
+          "suggested_price_inr": "50.00",
+          "suggested_unit_cost_inr": "26.00",
+          "suggested_units": 15,
+          "notes": {
+            "te": "సరుకు ఖర్చు 52% లోపు ఉంచండి",
+            "hi": "कच्चे माल की लागत 52% से कम रखें",
+            "en": "Keep raw material cost <=52%"
+          }
+        },
+        {
+          "tier_name": {
+            "te": "మధ్యాహ్నం / రాత్రి భోజనం",
+            "hi": "दोपहर / रात टिफिन",
+            "en": "Lunch / Dinner Box"
+          },
+          "price_range_inr": {
+            "te": "₹80–₹120 / బాక్స్",
+            "hi": "₹80–₹120 / बॉक्स",
+            "en": "₹80–₹120 / box"
+          },
+          "suggested_price_inr": "100.00",
+          "suggested_unit_cost_inr": "52.00",
+          "suggested_units": 15,
+          "notes": {
+            "te": "ఇంటి రుచి + ప్యాకింగ్ కలిపి సరైన ధర",
+            "hi": "घर का स्वाद और साफ़ पैकिंग सहित सही दाम",
+            "en": "Balanced home-style meal margin"
+          }
+        },
+        {
+          "tier_name": {
+            "te": "వారపు సబ్‌స్క్రిప్షన్ (6 రోజులు)",
+            "hi": "साप्ताहिक प्लान (6 दिन)",
+            "en": "Weekly Subscription (6 Days)"
+          },
+          "price_range_inr": {
+            "te": "₹450–₹650 / వారం",
+            "hi": "₹450–₹650 / हफ़्ता",
+            "en": "₹450–₹650 / week"
+          },
+          "suggested_price_inr": "95.00",
+          "suggested_unit_cost_inr": "50.00",
+          "suggested_units": 12,
+          "notes": {
+            "te": "ధర ఆరు భోజనాలకు; లెక్కలో ధర మాత్రం ఒక్క భోజనానికి.",
+            "hi": "सीमा छह खानों की है; गणना में दर एक खाने की है।",
+            "en": "Range covers six meals; the calculator uses the per-meal example price."
+          }
+        }
+      ],
+      "scenario": {
+        "scenario_name": {
+          "te": "ఉదాహరణ: రోజుకు 15 టిఫిన్ పెట్టెలు",
+          "hi": "मिसाल: रोज़ खाने के 15 डिब्बे",
+          "en": "Example: fifteen meal boxes per day"
+        },
+        "business_category": "food",
+        "economic_archetype": "make_to_order",
+        "unit_label": "meal",
+        "selling_price": "100.00",
+        "unit_cost": "52.00",
+        "units_per_day": 15,
+        "founder_hours": "4.00",
+        "fixed_daily_overhead": "60.00",
+        "hours_per_unit": "0.25"
+      },
+      "steps": [
+        {
+          "te": "పదార్థాలు, ఇంధనం, డబ్బా కలిపి ఒక భోజనం ఖర్చు లెక్కించండి.",
+          "hi": "सामग्री, ईंधन और डिब्बा जोड़कर एक खाने का खर्च निकालें।",
+          "en": "Price the ingredients, fuel and container for one meal."
+        },
+        {
+          "te": "అమ్మకానికి అవసరమైన నమోదు చూసుకోండి. ధర చెప్పి ఆర్డరు వచ్చాకే ఆ మేరకు వండండి.",
+          "hi": "बिक्री के लिए जरूरी पंजीकरण जाँचें। दाम बताएँ और ऑर्डर मिलने पर ही उतना पकाएँ।",
+          "en": "Check the food registration before paid sales. Quote a price; cook only the confirmed orders."
+        },
+        {
+          "te": "మొదటి చెల్లింపు వచ్చిన తర్వాత నిజమైన అమ్మకం, ఖర్చు నమోదు చేయండి. మళ్లీ కావాలా అని అడగండి.",
+          "hi": "पहला भुगतान मिलने पर असली बिक्री और खर्च लिखें। फिर पूछें कि उन्हें दोबारा चाहिए या नहीं।",
+          "en": "After your first payment, record the actual sale and cost. Ask whether the buyer wants another order."
+        }
+      ],
+      "pitch": {
+        "te": "నమస్కారం! ఇంటి భోజనం తీసుకోవాలని ఉందా? ఏ రోజు, ఎంతమందికి కావాలో చెప్పండి. వంటకం, ధర చెప్పాక మీరే నిర్ణయించండి.",
+        "hi": "नमस्ते! घर का खाना लेना चाहेंगे? दिन और लोगों की संख्या बताइए। मेनू और दाम सुनकर तय कीजिए।",
+        "en": "Would you like to try a home-cooked meal? Tell me the day and how many people. I’ll share the menu and price before you decide."
+      },
+      "aliases": [
+        "tiffin",
+        "cook",
+        "kitchen",
+        "lunch",
+        "breakfast",
+        "meal",
+        "snack",
+        "వంట",
+        "టిఫిన్",
+        "భోజన",
+        "खाना",
+        "टिफिन",
+        "नाश्ता",
+        "रसोई"
+      ],
+      "category_default": "food",
+      "sample_note": {
+        "te": "ఇవి లెక్క నేర్చుకోవడానికి పెట్టిన ధరలు. మీ ఊరిలో ధర, ఖర్చు అడిగి మార్చండి.",
+        "hi": "ये मिसाल की दरें हैं। अपने इलाके में भाव और खर्च पूछकर इन्हें बदलें।",
+        "en": "These rates and costs are examples. Ask a nearby buyer and supplier before setting yours."
+      },
+      "first_step": {
+        "unknown": {
+          "te": "దగ్గర్లో ఒకరిని అడగండి: ఏ భోజనం, ఏ సమయానికి కావాలి?",
+          "hi": "पास के किसी व्यक्ति से पूछें: क्या खाना चाहिए और किस समय?",
+          "en": "Ask one nearby person what meal they would order and at what time."
+        },
+        "metro": {
+          "te": "దగ్గర్లో ఒక ఆఫీసు ఉద్యోగిని లేదా హాస్టల్‌లో ఉండే వారిని అడగండి: భోజనం ఎక్కడ తీసుకుంటారు?",
+          "hi": "पास के किसी कर्मचारी या छात्रावास में रहने वाले से पूछें: वे खाना कहाँ लेना चाहेंगे?",
+          "en": "Ask a nearby worker or hostel resident where they would collect a meal."
+        },
+        "rural_aspirational": {
+          "te": "సంతకు వచ్చే ఒకరిని అడగండి: సంత రోజున ఏ భోజనం, ఎప్పుడు తీసుకుంటారు?",
+          "hi": "हाट आने वाले किसी व्यक्ति से पूछें: हाट के दिन क्या खाना लेंगे और कब?",
+          "en": "Ask one market-day visitor which meal and collection time would suit them."
+        }
+      },
+      "compliance": [
+        {
+          "te": "వంట లేదా ప్యాక్ చేసిన ఆహారం అమ్మే ముందు మీ పని, అమ్మకాల వివరాలతో ఫోస్కోస్‌లో సరైన నమోదు లేదా లైసెన్సు ఏదో చూడండి.",
+          "hi": "पका या पैक किया खाना बेचने से पहले अपने काम और बिक्री के हिसाब से फ़ॉसकॉस पर पंजीकरण या लाइसेंस की श्रेणी जाँचें।",
+          "en": "Before selling prepared or packaged food, check the appropriate registration or licence on the official FoSCoS portal for your activity and turnover."
+        },
+        {
+          "te": "మీరు ఎక్కడ, ఎలా అమ్ముతారో బట్టి పన్ను నమోదు అవసరం మారవచ్చు. వార్షిక అమ్మకాలు, రాష్ట్రం చెప్పి అర్హత తెలిసిన సలహాదారుని అడగండి.",
+          "hi": "कर पंजीकरण की जरूरत जगह, बिक्री के तरीके और साल की बिक्री पर निर्भर कर सकती है। अपनी स्थिति बताकर सलाह लें।",
+          "en": "Check tax registration for your actual state, supply type and annual sales; a PIN alone does not establish eligibility."
+        }
+      ],
+      "prompt_note": "Illustrative breakfast ₹40–60/box and lunch ₹80–120/box. Quote price after checking ingredients, fuel and packing. Confirm paid orders before buying. Do not promise loans or universal GST exemptions."
+    },
+    {
+      "key": "mushroom_farming",
+      "title": {
+        "te": "ఆయిస్టర్ పుట్టగొడుగుల పెంపకం",
+        "hi": "ऑयस्टर मशरूम की खेती",
+        "en": "Oyster Mushroom Farming"
+      },
+      "tiers": [
+        {
+          "tier_name": {
+            "te": "హోల్‌సేల్ (మార్కెట్ / వ్యాపారులకు)",
+            "hi": "थोक भाव (सब्ज़ी विक्रेता)",
+            "en": "Wholesale (Vendors)"
+          },
+          "price_range_inr": {
+            "te": "₹160–₹200 / కిలో",
+            "hi": "₹160–₹200 / किलो",
+            "en": "₹160–₹200 / kg"
+          },
+          "suggested_price_inr": "180.00",
+          "suggested_unit_cost_inr": "95.00",
+          "suggested_units": 5,
+          "notes": {
+            "te": "పెద్ద మొత్తంలో ఒకేసారి అమ్ముకోవడానికి",
+            "hi": "एक साथ ज़्यादा फसल बेचने के लिए",
+            "en": "Fast bulk clearing to mandis/vendors"
+          }
+        },
+        {
+          "tier_name": {
+            "te": "రిటైల్ (కుటుంబాలకు నేరుగా)",
+            "hi": "रिटेल (परिवारों को सीधा)",
+            "en": "Retail (Direct Home)"
+          },
+          "price_range_inr": {
+            "te": "₹220–₹260 / కిలో",
+            "hi": "₹220–₹260 / किलो",
+            "en": "₹220–₹260 / kg"
+          },
+          "suggested_price_inr": "240.00",
+          "suggested_unit_cost_inr": "95.00",
+          "suggested_units": 4,
+          "notes": {
+            "te": "ఉదాహరణ: 250 గ్రాములకు ₹60. స్థానిక ధర అడగండి.",
+            "hi": "मिसाल: 250 ग्राम के ₹60। स्थानीय भाव पूछें।",
+            "en": "Example: ₹60 for 250 g. Check the price buyers actually offer."
+          }
+        },
+        {
+          "tier_name": {
+            "te": "ప్రారంభ సెటప్ (50–100 బ్యాగులు)",
+            "hi": "शुरुआती सेटअप (50–100 बैग)",
+            "en": "Starter Setup (50–100 Bags)"
+          },
+          "price_range_inr": {
+            "te": "₹10,000–₹18,000 మొత్తం",
+            "hi": "₹10,000–₹18,000 कुल",
+            "en": "₹10,000–₹18,000 total"
+          },
+          "suggested_price_inr": "220.00",
+          "suggested_unit_cost_inr": "95.00",
+          "suggested_units": 4,
+          "notes": {
+            "te": "ఇది ఏర్పాటుకు ఒక అంచనా మాత్రమే. లాభం లెక్కలో చూపే ధర మాత్రం కిలోకు.",
+            "hi": "यह शुरुआती सेटअप का अनुमान है। मुनाफे की दर प्रति किलो है।",
+            "en": "Setup estimate only, not a sale price. The calculator's unit is one kilogram."
+          }
+        }
+      ],
+      "scenario": {
+        "scenario_name": {
+          "te": "ఉదాహరణ: రోజుకు 4 కిలోలు అమ్మితే",
+          "hi": "मिसाल: रोज़ चार किलो बिके तो",
+          "en": "Example: if four kilograms sell each day"
+        },
+        "business_category": "food",
+        "economic_archetype": "make_to_order",
+        "unit_label": "kg",
+        "selling_price": "220.00",
+        "unit_cost": "95.00",
+        "units_per_day": 4,
+        "founder_hours": "2.50",
+        "fixed_daily_overhead": "40.00",
+        "hours_per_unit": "0.50"
+      },
+      "steps": [
+        {
+          "te": "చిన్న పరిమాణానికి ప్యాకింగ్, రవాణా, అమ్ముడుకాని సరుకు ఖర్చు చూసుకోండి.",
+          "hi": "छोटी मात्रा के लिए पैकिंग, ढुलाई और न बिके माल का खर्च देखें।",
+          "en": "For a small test quantity, check packing, transport and losses on unsold stock."
+        },
+        {
+          "te": "సరుకు పంపే ముందు పరిమాణం, ధర, తీసుకునే రోజు కొనేవారితో ఒప్పుకోండి.",
+          "hi": "भेजने से पहले मात्रा, भाव और लेने का दिन खरीदार से तय करें।",
+          "en": "Agree on weight, price and pickup day with the buyer before dispatch."
+        },
+        {
+          "te": "మొదటి చెల్లింపు వచ్చిన తర్వాత నిజమైన అమ్మకం, ఖర్చు నమోదు చేయండి. మళ్లీ కావాలా అని అడగండి.",
+          "hi": "पहला भुगतान मिलने पर असली बिक्री और खर्च लिखें। फिर पूछें कि उन्हें दोबारा चाहिए या नहीं।",
+          "en": "After your first payment, record the actual sale and cost. Ask whether the buyer wants another order."
+        }
+      ],
+      "pitch": {
+        "te": "నమస్కారం! తాజా పుట్టగొడుగులు తీసుకోవాలని ఉందా? ఎంత పరిమాణం, ఏ రోజు కావాలో చెప్పండి. సరుకు ఉందో చూసి ధర చెబుతాను.",
+        "hi": "नमस्ते! ताज़े मशरूम लेना चाहेंगे? मात्रा और दिन बताइए। उपलब्धता देखकर भाव बताऊँगा।",
+        "en": "Interested in fresh mushrooms? Tell me how much you need and which day. I’ll check availability and quote a price."
+      },
+      "aliases": [
+        "mushroom",
+        "oyster",
+        "పుట్టగొడుగ",
+        "మష్రూమ్",
+        "मशरूम"
+      ],
+      "category_default": null,
+      "sample_note": {
+        "te": "ఇవి లెక్క నేర్చుకోవడానికి పెట్టిన ధరలు. మీ ఊరిలో ధర, ఖర్చు అడిగి మార్చండి.",
+        "hi": "ये मिसाल की दरें हैं। अपने इलाके में भाव और खर्च पूछकर इन्हें बदलें।",
+        "en": "These rates and costs are examples. Ask a nearby buyer and supplier before setting yours."
+      },
+      "first_step": {
+        "unknown": {
+          "te": "పెట్టుబడి పెట్టే ముందు ఒక కూరగాయల వ్యాపారిని అడగండి: ఎంత తాజా సరుకు, ఏ ధరకు తీసుకుంటారు?",
+          "hi": "पैसे लगाने से पहले एक सब्ज़ी विक्रेता से पूछें: कितना ताज़ा माल और किस भाव पर लेंगे?",
+          "en": "Before spending, ask one vegetable seller how much fresh produce they would take and at what price."
+        },
+        "metro": {
+          "te": "దగ్గర్లో ఒక కూరగాయల దుకాణంలో అడగండి: చిన్న ప్యాక్ కావాలా లేక కిలోల లెక్కనా?",
+          "hi": "पास की सब्ज़ी दुकान में पूछें: छोटा पैक चाहिए या किलो के हिसाब से माल?",
+          "en": "Ask one local greengrocer whether they want small packs or loose kilograms."
+        },
+        "rural_aspirational": {
+          "te": "దగ్గరలోని సంతలో ఒక వ్యాపారిని అడగండి: ఏ రోజు సరుకు తీసుకుంటారు? అక్కడికి తీసుకెళ్లే ఖర్చు కూడా తెలుసుకోండి.",
+          "hi": "नज़दीकी हाट में एक विक्रेता से पूछें: किस दिन माल लेंगे? वहाँ तक पहुँचाने का खर्च भी पूछें।",
+          "en": "Ask one seller at the nearest haat which day they buy. Check the cost of getting the produce there."
+        }
+      },
+      "compliance": [
+        {
+          "te": "పంటను అలాగే అమ్మడమా, ప్యాక్ చేయడమా, వంట చేసి అమ్మడమా చెప్పి స్థానిక అధికారిని వర్తించే నియమాలు అడగండి.",
+          "hi": "उपज जस की तस बेचेंगे, पैक करेंगे या पकाएँगे? अपना तरीका बताकर संबंधित कार्यालय से नियम पूछें।",
+          "en": "Check the rules for your exact activity: selling farm produce, packing it, and selling cooked food are different."
+        },
+        {
+          "te": "మీరు ఎక్కడ, ఎలా అమ్ముతారో బట్టి పన్ను నమోదు అవసరం మారవచ్చు. వార్షిక అమ్మకాలు, రాష్ట్రం చెప్పి అర్హత తెలిసిన సలహాదారుని అడగండి.",
+          "hi": "कर पंजीकरण की जरूरत जगह, बिक्री के तरीके और साल की बिक्री पर निर्भर कर सकती है। अपनी स्थिति बताकर सलाह लें।",
+          "en": "Check tax registration for your actual state, supply type and annual sales; a PIN alone does not establish eligibility."
+        }
+      ],
+      "prompt_note": "Illustrative wholesale ₹160–200/kg and direct-sale ₹220–260/kg; no confirmed local demand, yield or harvest date. Ask a real buyer, then check packing, spoilage and transport."
+    }
+  ]
+}

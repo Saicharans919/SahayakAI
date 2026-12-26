@@ -1,0 +1,7 @@
+# Wave 14: separate delivery area for local-rate practice
+
+- Revision `bd62b44d7a232f7539b861c1bdc6fadc90ade955`. ZIP `SahayakAI-delivery-area-bd62b44d7a23.zip`, 539,748 bytes, 34 unique members. SHA-256 `555ded5f8bbe979a9e98a45fc30acb5519121e25c8356974f4f2c1dd08d7353c`. All CRCs, 33 listed checksums and 32 payload hashes matched on independent readback.
+- Four prior fictional founder journeys exposed an incomplete delivery path. Local-price practice now asks for a broad, made-up delivery area only when explicitly selected. Unspecified delivery never borrows a selling, operating or sourcing area. Changing place role keeps the topic; editing delivery retires a prior written-quote exercise. Only an unverified, opaque indication of a supplied area remains. Raw input is not echoed or passed into a companion or sample.
+- Both package build and independent saved-copy verification passed 46 offline Chrome 159 runs across 12 suites and ten physical omissions. The focused delivery suite exercises Telugu narrow and wide, Hindi narrow, and English desktop. Narrow Telugu includes 200% CSS text and mobile keyboard hints verified under emulation. This is not native-language signoff, an actual phone or voice test, a verified price, or a deployment.
+- Extract all files and open `web/open-business-intake/index.html`. Verified in the private delivery conversation; earlier ZIPs remain unchanged.
+- Reproduce without rebuilding: `python -B release/delivery-area-preview/package.py verify --revision bd62b44d7a232f7539b861c1bdc6fadc90ade955`.

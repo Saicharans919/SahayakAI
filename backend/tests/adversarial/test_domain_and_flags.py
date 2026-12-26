@@ -184,11 +184,9 @@ async def test_a21_api_tailoring_and_tuition_never_receive_fssai_or_tiffin(
         headers=headers,
         json={"daily_hours_available": "3"},
     )
-    assert opts.status_code == 200
-    assert opts.json()["unit_label"] == "session"
-    assert "FSSAI" not in opts.text
-    assert "tiffin" not in opts.text.lower()
-    assert "టిఫిన్" not in opts.text
+    assert opts.status_code == 428
+    assert opts.json()["error"]["code"] == "PILOT_OPTIONS_EVIDENCE_REQUIRED"
+    assert "options" not in opts.json()
 
     bp = await api_client.post("/v1/documents/business-pack", headers=headers)
     assert bp.status_code == 200
@@ -251,16 +249,46 @@ async def test_a22_feature_flag_isolation_blocks_disabled_slices_cleanly(
             assert doc_resp.status_code == 403
             assert doc_resp.json()["error"]["code"] == "feature_disabled"
 
-            # Core What-If continues working cleanly
+            # Core What-If continues working cleanly (with checked profile/cap + If-Match preview)
+            bp_payload = {
+                "business_category": "food",
+                "entry_mode": "start_new",
+                "offering_name": "Tiffins",
+                "unit_label": "meal",
+                "daily_hours": "4",
+                "skills": ["cooking"],
+                "equipment": ["stove"],
+            }
+            bp_prev = (
+                await api_client.post(
+                    "/v1/context/business-profile/preview",
+                    headers=headers,
+                    json=bp_payload,
+                )
+            ).json()
+            await api_client.post(
+                "/v1/context/business-profile/checked-save",
+                headers={**headers, "If-Match": f'"{bp_prev["review_key"]}"'},
+                json=bp_payload,
+            )
+            await api_client.post(
+                "/v1/context/capital-firewall",
+                headers=headers,
+                json={"total_savings_inr": "10000", "household_reserve_inr": "6000"},
+            )
+            wi_payload = {
+                "selling_price_per_meal_inr": "100.00",
+                "ingredient_cost_per_meal_inr": "60.00",
+                "daily_meals": 5,
+                "founder_hours_per_day": "2",
+            }
+            wi_prev = (
+                await api_client.post("/v1/finance/what-if/preview", headers=headers, json=wi_payload)
+            ).json()
             core_fin = await api_client.post(
                 "/v1/finance/what-if",
-                headers=headers,
-                json={
-                    "selling_price_per_meal_inr": "100.00",
-                    "ingredient_cost_per_meal_inr": "60.00",
-                    "daily_meals": 5,
-                    "founder_hours_per_day": "2",
-                },
+                headers={**headers, "If-Match": f'"{wi_prev["review_key"]}"'},
+                json=wi_payload,
             )
             assert core_fin.status_code == 200
     finally:

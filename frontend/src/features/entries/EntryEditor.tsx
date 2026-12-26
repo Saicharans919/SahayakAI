@@ -6,10 +6,11 @@ import {
   Delete,
   RefreshCcw,
   ShieldCheck,
+  Info,
   WifiOff,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { formatApiError } from "../../api/requestPolicy";
 import { useSession } from "../../app/SessionProvider";
@@ -20,7 +21,7 @@ import type { TranslationBundle } from "../../i18n";
 import { formatInr, humanizeActionType } from "../../i18n/humanize";
 import { interpolate } from "../../i18n/localize";
 import { generateOperationId } from "../../offline/operationId";
-import { enqueueOfflineOperation, reconcileOperation } from "../../offline/syncWorker";
+import { enqueueOfflineOperation, reconcileOperation, offlineExpenseProofEnabled, isOfflineProofOperation } from "../../offline/syncWorker";
 import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
 import {
   ALLOWED_ENTRY_KINDS,
@@ -32,6 +33,8 @@ import { EntryReceipt } from "./EntryReceipt";
 import {
   getLocalizedReadback,
   getLocalizedWarning,
+  uncheckedBudgetNote,
+  withinReviewedLimitNote,
   isPreviewExpired,
   isReviewValidForDraft,
   requestBoundPreview,
@@ -41,6 +44,7 @@ import { createSingleFlightGuard, reverseCommittedEntry, submitBoundEntry } from
 const KEYPAD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "BACK"] as const;
 
 interface EntryEditorProps {
+  registerOfflineProofPrivacy?:(retire:()=>void)=>()=>void;
   t: TranslationBundle;
   initialAmount?: string;
   initialKind?: EntryKind;
@@ -54,8 +58,9 @@ interface EntryEditorProps {
 }
 
 export function EntryEditor({
+  registerOfflineProofPrivacy,
   t,
-  initialAmount = "150",
+  initialAmount = "",
   initialKind = "expense",
   initialItem = "",
   initialNote = "",
@@ -89,6 +94,28 @@ export function EntryEditor({
 
   const previewAbortRef = useRef<AbortController | null>(null);
   const commitGuardRef = useRef(createSingleFlightGuard());
+  const visit=useMemo(()=>({}),[draft?.draftId,draft?.revision,session.generation,session.founderId,
+    session.authToken,session.practiceMode,hideAmounts,Boolean(receipt)]);
+  const liveVisit=useRef<object|null>(null);
+  const offlineCheck=useRef<AbortController|null>(null);
+  const proofVersion=useRef(0);
+  const [proofRender,setProofRender]=useState(0);
+  useLayoutEffect(()=>registerOfflineProofPrivacy?.(()=>{
+    proofVersion.current++;
+    offlineCheck.current?.abort();offlineCheck.current=null;
+    setProofRender(proofVersion.current);
+  }),[registerOfflineProofPrivacy]);
+  useLayoutEffect(()=>{
+    liveVisit.current=visit;
+    return ()=>{liveVisit.current=null;offlineCheck.current?.abort();offlineCheck.current=null;};
+  },[visit]);
+  const checkPending=useRef<{id:string;owner:string|null;draftId:string;revision:number}|null>(null);
+  const proofCurrent=()=>liveVisit.current===visit&&proofVersion.current===proofRender&&!hideAmounts;
+  const isExpenseProofId=(id:string)=>id.startsWith("ce1_")||id.startsWith("ose1_");
+  const expensePending=!!unknownOpId && isExpenseProofId(unknownOpId) && checkPending.current?.id===unknownOpId
+    && checkPending.current.owner===session.founderId && checkPending.current.draftId===draft?.draftId
+    && checkPending.current.revision===draft?.revision;
+
 
   useEffect(() => {
     if (autoStartDraft && !draft && !receipt) {
@@ -104,7 +131,7 @@ export function EntryEditor({
   // Register Entry Sheet fields in VoiceFieldContext with higher modal priority (20)
   useRegisterVoiceFields(
     "entry_sheet",
-    registerVoiceConfirm && !receipt
+    registerVoiceConfirm && !hideAmounts && !receipt
       ? {
           screenId: "entry_sheet",
           priority: 20,
@@ -191,7 +218,7 @@ export function EntryEditor({
     previewAbortRef.current?.abort();
     previewAbortRef.current = null;
 
-    if (!draft || receipt || locked) {
+    if (!draft || receipt || hideAmounts) {
       setPreviewLoading(false);
       return;
     }
@@ -268,12 +295,13 @@ export function EntryEditor({
     session.authToken,
     session.practiceMode,
     session.generation,
-    locked,
+    hideAmounts,
     previewRefreshTick,
   ]);
 
   const handleEditField = useCallback(
     (patch: Partial<QueuedEntryDraft>) => {
+      if(expensePending || liveVisit.current!==visit)return;
       setStatusMessage(null);
       setPreviewError(null);
       setUnknownOpId(null);
@@ -291,7 +319,7 @@ export function EntryEditor({
       }
       task.editDraft(patch, { source: "manual" });
     },
-    [task, initialKind, initialItem, initialAmount, initialNote],
+    [task, initialKind, initialItem, initialAmount, initialNote, expensePending, visit],
   );
 
   function handleKeypadKey(key: (typeof KEYPAD_KEYS)[number]) {
@@ -316,11 +344,15 @@ export function EntryEditor({
     !submitting &&
     !locked &&
     Boolean(draft) &&
-    Boolean(positiveAmount) &&
+    Boolean(positiveAmount) && !expensePending &&
     (session.practiceMode || (Boolean(session.authToken) && hasValidPreview && !previewLoading));
 
-  const handleConfirm = useCallback(async () => {
-    if (!draft) return;
+  const handleConfirm = useCallback(async (offlineOnly=false) => {
+    if (!draft || hideAmounts || liveVisit.current!==visit || expensePending) return;
+    const markedOffline=draft.kind==="expense"&&offlineExpenseProofEnabled()&&
+      (offlineOnly||(typeof navigator!=="undefined"&&navigator.onLine===false));
+    if(markedOffline&&!proofCurrent())return;
+    const currentReview=()=>liveVisit.current===visit&&(!markedOffline||proofCurrent());
     if (!session.practiceMode && !hasValidPreview) {
       setStatusMessage({ tone: "caution", text: t.entries.stalePreviewError });
       return;
@@ -337,10 +369,12 @@ export function EntryEditor({
         authToken: session.authToken,
         founderId: session.founderId,
         generation: session.generation,
+        offlineOnly,
+        stillCurrent:currentReview,
         language,
       });
 
-      if (!outcome) return;
+      if (!outcome || !currentReview()) return;
 
       if (outcome.kind === "practice_done") {
         task.setReceipt(outcome.receipt);
@@ -370,6 +404,7 @@ export function EntryEditor({
       }
 
       if (outcome.kind === "unknown") {
+        checkPending.current={id:outcome.operationId,owner:session.founderId,draftId:draft.draftId,revision:draft.revision};
         setUnknownOpId(outcome.operationId);
         task.dispatch({ type: "SET_DRAFT_STATUS", status: "unknown" });
         setStatusMessage({ tone: "caution", text: t.entries.unknownOutcomeNotice });
@@ -384,21 +419,29 @@ export function EntryEditor({
     } finally {
       setSubmitting(false);
     }
-  }, [draft, review, session, language, t, task, hideAmounts, hasValidPreview, onCommitted]);
+  }, [draft, review, session, language, t, task, hideAmounts, hasValidPreview, onCommitted, visit, expensePending,proofRender]);
 
   useEffect(() => {
-    if (!registerVoiceConfirm) return;
+    if (!registerVoiceConfirm || hideAmounts) return;
     task.registerConfirmHandler(handleConfirm);
     return () => {
       task.registerConfirmHandler(null);
     };
-  }, [registerVoiceConfirm, task, handleConfirm]);
+  }, [registerVoiceConfirm, hideAmounts, task, handleConfirm]);
 
   async function handleSaveOfflineNow() {
-    if (!draft) return;
+    if (!draft || liveVisit.current!==visit || expensePending) return;
     if (session.practiceMode) {
       setStatusMessage({ tone: "info", text: t.entries.practiceReadyNote });
       return;
+    }
+    if(draft.kind==="expense"&&offlineExpenseProofEnabled()){
+      if(hideAmounts||!hasValidPreview||previewLoading||!session.authToken||!session.founderId){
+        setStatusMessage({tone:"caution",text:t.entries.stalePreviewError});return;
+      }
+      // Explicit offline save uses the exact same current review-bound producer.
+      // No placeholder, re-preview, note downgrade or online commit.
+      await handleConfirm(true);return;
     }
     const amt = parsePositiveAmountInr(draft.amountInr);
     if (!amt) {
@@ -406,7 +449,7 @@ export function EntryEditor({
       return;
     }
     const opId = generateOperationId("op");
-    await enqueueOfflineOperation({
+    const kept=await enqueueOfflineOperation({
       operation_id: opId,
       owner_id: session.founderId ?? undefined,
       action_id: review?.preview.action_id ?? `act_${draft.draftId}_r${draft.revision}`,
@@ -425,12 +468,25 @@ export function EntryEditor({
         expires_at: review?.preview.expires_at ?? undefined,
       },
     });
+    if(liveVisit.current!==visit)return;
+    if(kept.recovery || kept.operation_id.startsWith("ce1_") || isOfflineProofOperation(kept)){
+      checkPending.current={id:kept.operation_id,owner:session.founderId,draftId:draft.draftId,revision:draft.revision};
+      setUnknownOpId(kept.operation_id);
+      setStatusMessage({tone:"caution",text:t.entries.unknownOutcomeNotice});return;
+    }
     setStatusMessage({ tone: "caution", text: t.entries.queuedOfflineNotice });
   }
 
   async function handleCheckUnknownStatus() {
     if (!unknownOpId || !session.authToken || !session.founderId) return;
-    const res = await reconcileOperation(unknownOpId, session.authToken, session.founderId);
+    if(hideAmounts || liveVisit.current!==visit || (isExpenseProofId(unknownOpId) && !expensePending) ||
+       (unknownOpId.startsWith("ose1_")&&(!offlineExpenseProofEnabled()||!proofCurrent())))return;
+    const scope=unknownOpId.startsWith("ose1_")?new AbortController():undefined;
+    if(scope){offlineCheck.current?.abort();offlineCheck.current=scope;}
+    const guard=scope?proofCurrent:()=>liveVisit.current===visit;
+    const res = await reconcileOperation(unknownOpId, session.authToken, session.founderId,
+      guard,undefined,scope?.signal);
+    if(!guard())return;
     if (res.outcome === "committed" && res.receipt) {
       setUnknownOpId(null);
       setStatusMessage(null);
@@ -462,6 +518,8 @@ export function EntryEditor({
         recordedAt: res.receipt.recorded_at,
       });
       void session.refreshCapitalFirewall();
+    } else if (res.outcome === "error" && expensePending) {
+      setStatusMessage({tone:"caution",text:t.entries.unknownOutcomeNotice});
     } else if (res.outcome === "not_found") {
       setUnknownOpId(null);
       setStatusMessage({ tone: "caution", text: t.sync.needsReviewNotFound });
@@ -499,6 +557,15 @@ export function EntryEditor({
     task.startDraft({ kind: initialKind, item: "", amountInr: "", note: "" });
   }
 
+  if (hideAmounts) {
+    return (
+      <div className="daybook-private-note" data-testid="entry-editor">
+        <p id="money-safety-desc">{t.home.summaryVoiceMasked}</p>
+        <p aria-label={t.home.maskedAriaBudget} data-testid="money-safety-amount">••••</p>
+        {!locked && <button type="button" className="daybook-ask" onClick={session.toggleHideAmounts}>{t.privacyShowAmounts}</button>}
+      </div>
+    );
+  }
   if (receipt) {
     return (
       <EntryReceipt
@@ -516,26 +583,31 @@ export function EntryEditor({
 
   const amountText = draft?.amountInr || "0";
   const formattedHero = hideAmounts ? "₹ ••••" : formatInr(amountText, { showDecimals: false });
-  const warningText = review ? getLocalizedWarning(review.preview, language) : null;
-  const effectiveBusinessLimit = session.capitalFirewall?.hydrated
-    ? session.capitalFirewall.remainingLimitInr
-    : 4000;
-  const numericAmt = Number(parsePositiveAmountInr(draft?.amountInr) ?? 0);
-  const localExceeds = !review && numericAmt > effectiveBusinessLimit;
-  const reserveNote =
-    warningText ?? (localExceeds ? t.moneySafetyReserveNote : t.moneySafetySafeNote);
+  const activeKind = draft?.kind ?? initialKind;
+  const realExpense = activeKind === "expense" && !session.practiceMode;
+  const budgetCompared = realExpense && hasValidPreview && review?.preview.budget_review_needed === false;
+  const budgetUnknown = realExpense && !budgetCompared;
+  const neutralNote = budgetUnknown
+    ? uncheckedBudgetNote(language, hasValidPreview && review?.preview.budget_review_needed === true)
+    : null;
+  const warningText = review && !budgetUnknown ? getLocalizedWarning(review.preview, language) : null;
+  // Only the old non-expense/practice presentation uses its local display allowance.
+  const localExceeds = !realExpense && !review && Number(parsePositiveAmountInr(draft?.amountInr) ?? 0) >
+    (session.capitalFirewall?.hydrated ? session.capitalFirewall.remainingLimitInr : 4000);
+  const reserveNote = neutralNote ?? warningText ?? (budgetCompared
+    ? withinReviewedLimitNote(language)
+    : localExceeds ? t.moneySafetyReserveNote : t.moneySafetySafeNote);
   const readbackLine = hideAmounts
     ? t.home.summaryVoiceMasked
-    : review
-      ? `${getLocalizedReadback(review.preview, language)} ${warningText ?? ""}`.trim()
+    : review && (!realExpense || hasValidPreview)
+      ? `${getLocalizedReadback(review.preview, language)} ${neutralNote ?? warningText ?? ""}`.trim()
       : `${t.moneySafetyReadback}: ${formatInr(amountText)}. ${reserveNote}`;
 
-  const activeKind = draft?.kind ?? initialKind;
   const showCounterparty = activeKind === "udhaar_sale" || activeKind === "advance";
   const vf = draft?.voiceFilledFields ?? {};
 
   return (
-    <div data-testid="entry-editor" className="space-y-4">
+    <div data-testid="entry-editor" className="daybook-entry-fields space-y-4">
       {/* Multi-draft Queue Stepper (never silently drops drafts[1..N]) */}
       {draftQueue.length > 1 && (
         <div
@@ -628,12 +700,12 @@ export function EntryEditor({
 
         <div
           className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${
-            warningText || localExceeds
+            budgetUnknown ? "bg-slate-100 text-slate-700" : warningText || localExceeds
               ? "bg-practiceBg text-practiceInk"
               : "bg-primarySoft text-primary"
           }`}
         >
-          {warningText || localExceeds ? (
+          {budgetUnknown ? <Info className="h-4 w-4 shrink-0" aria-hidden="true" /> : warningText || localExceeds ? (
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           ) : (
             <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -645,7 +717,7 @@ export function EntryEditor({
       </div>
 
       {/* Editable Fields with Voice-Filled highlight & 1-tap Undo */}
-      <div className="grid gap-3">
+      <div className="daybook-fields grid gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="entry-item-field" className="text-sm font-bold text-ink">
@@ -831,7 +903,7 @@ export function EntryEditor({
           }`}
         >
           <span>{statusMessage.text}</span>
-          {unknownOpId && (
+          {unknownOpId && (!unknownOpId.startsWith("ose1_")||offlineExpenseProofEnabled()) && (
             <button
               type="button"
               data-testid="entry-check-status-btn"
@@ -845,7 +917,7 @@ export function EntryEditor({
       )}
 
       {/* Tactile Numeric Keypad (56px targets, localized aria-labels) */}
-      <div className="grid grid-cols-3 gap-2" aria-label={t.entries.amountLabel}>
+      <div className="daybook-keypad grid grid-cols-3 gap-2" aria-label={t.entries.amountLabel}>
         {KEYPAD_KEYS.map((key) => {
           const isAction = key === "C" || key === "BACK";
           return (
@@ -906,6 +978,7 @@ export function EntryEditor({
         <button
           type="button"
           data-testid="entry-save-offline-btn"
+            disabled={expensePending}
           onClick={() => void handleSaveOfflineNow()}
           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
         >

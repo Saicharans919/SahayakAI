@@ -407,7 +407,12 @@ def calculate_buy_resell(inp: FinanceScenarioInput) -> FinanceScenarioOutput:
     wc_turnover = turnover_res.value if not turnover_res.divided_by_zero else None
 
     shock_20_unit = quantize_inr(base_wholesale_cost * Decimal("1.20"))
-    shock_20_outlay = quantize_inr(shock_20_unit * Decimal(stocked_units))
+    shock_20_outlay_raw = quantize_inr(shock_20_unit * Decimal(stocked_units))
+    shock_20_outlay = (
+        quantize_inr(max(ZERO, shock_20_outlay_raw - recoverable))
+        if inp.cancelled_orders > 0 and inp.ingredients_already_purchased
+        else shock_20_outlay_raw
+    )
     shock_20_waste = quantize_inr(shock_20_outlay * (wastage_pct / ONE_HUNDRED))
     shock_20_profit = quantize_inr(revenue - (shock_20_outlay + shock_20_waste + fixed_overhead))
 
@@ -464,20 +469,14 @@ def calculate_service_time(inp: FinanceScenarioInput) -> FinanceScenarioOutput:
     monthly_emi = quantize_inr(inp.proposed_monthly_emi_inr)
     biz_limit = quantize_inr(inp.business_limit_inr)
     hours_per_unit = to_decimal(inp.hours_per_unit)
+    if not hours_per_unit.is_finite() or hours_per_unit <= ZERO:
+        raise ValueError("hours_per_unit must be finite and positive for a time-based service.")
 
-    max_units_cap: int | None = None
-    capacity_exceeded = False
+    # Zero available hours is a known zero capacity, not unrestricted capacity.
     requested_fulfilled = inp.daily_meals - inp.cancelled_orders
-    if hours > ZERO and hours_per_unit > ZERO:
-        max_units_cap = int(hours // hours_per_unit)
-        capacity_exceeded = requested_fulfilled > max_units_cap
-        fulfilled_units = min(requested_fulfilled, max_units_cap)
-    elif hours == ZERO:
-        max_units_cap = 0
-        capacity_exceeded = requested_fulfilled > 0
-        fulfilled_units = requested_fulfilled
-    else:
-        fulfilled_units = requested_fulfilled
+    max_units_cap = int(hours // hours_per_unit)
+    capacity_exceeded = requested_fulfilled > max_units_cap
+    fulfilled_units = min(requested_fulfilled, max_units_cap)
 
     shock_multiplier = Decimal("1") + (shock_pct / ONE_HUNDRED)
     unit_cost = quantize_inr(base_consumable_cost * shock_multiplier)

@@ -13,6 +13,7 @@ from tests.conftest import live_db_enabled
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
 async def test_a10_duplicate_offline_operation_id_deduplicated_and_atomic_rollback(
     api_client: AsyncClient,
@@ -121,6 +122,7 @@ async def test_a10_duplicate_offline_operation_id_deduplicated_and_atomic_rollba
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
 async def test_a12_unresolved_referral_surfaces_verified_fallback_contact(
     api_client: AsyncClient,
@@ -184,6 +186,7 @@ async def test_a12_unresolved_referral_surfaces_verified_fallback_contact(
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
 async def test_a13_wrong_teach_back_simplifies_without_blocking(
     api_client: AsyncClient,
@@ -238,6 +241,7 @@ async def test_a17_asr_outage_signals_keypad_fallback_cleanly(api_client: AsyncC
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
 async def test_a18_rejected_ai_advice_leaves_database_unchanged(
     api_client: AsyncClient,
@@ -287,6 +291,7 @@ async def test_a18_rejected_ai_advice_leaves_database_unchanged(
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
 async def test_a19_dropped_connection_draft_recovers_cleanly_on_reconnect(
     api_client: AsyncClient,

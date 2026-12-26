@@ -53,6 +53,26 @@ export function getLocalizedReadback(preview: BoundPreviewResponse, language: La
   });
 }
 
+export function withinReviewedLimitNote(language: Language): string {
+  return pickLocalized(language, {
+    en: "This expense is within the reviewed limit based on recorded spending. This is not a cash balance.",
+    te: "నమోదైన ఖర్చుల ప్రకారం ఈ ఖర్చు మీరు చూసిన పరిమితిలోనే ఉంది. ఇది చేతిలో ఉన్న నగదు కాదు.",
+    hi: "दर्ज खर्च के हिसाब से यह खर्च आपकी जाँची हुई सीमा में है। यह हाथ में मौजूद नकदी नहीं है।",
+  });
+}
+
+export function uncheckedBudgetNote(language: Language, needsReview: boolean): string {
+  return pickLocalized(language, needsReview ? {
+    en: "Review your savings and reserve in Plan to compare this expense. You can still record what you spent.",
+    te: "ఈ ఖర్చును పోల్చడానికి ప్లాన్‌లో మీ పొదుపు, ఇంటికి దాచిన డబ్బు చూసుకోండి. చేసిన ఖర్చును ఇప్పుడే నమోదు చేయవచ్చు.",
+    hi: "इस खर्च की तुलना के लिए प्लान में बचत और घर के लिए रखी रकम जाँचें। जो खर्च हुआ है, उसे अभी भी दर्ज कर सकते हैं।",
+  } : {
+    en: "There is no budget comparison for this entry.",
+    te: "ఈ నమోదుకు బడ్జెట్‌తో పోలిక అందుబాటులో లేదు.",
+    hi: "इस प्रविष्टि के लिए बजट से तुलना उपलब्ध नहीं है।",
+  });
+}
+
 export function getLocalizedWarning(
   preview: BoundPreviewResponse,
   language: Language,

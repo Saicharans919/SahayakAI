@@ -1,7 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 export const OFFLINE_DB_NAME = "sahayakai_offline_v1";
-export const OFFLINE_DB_VERSION = 2;
+import { isMoneyAction, safeAmount, safeOfflineText, safeQueuePayload } from "./privacy";
+export const OFFLINE_DB_VERSION = 3;
 export const LEGACY_UNOWNED_OWNER_ID = "__legacy_unowned__";
 export const SYNC_UPDATED_EVENT = "sahayak-sync-updated";
 
@@ -21,6 +22,8 @@ export type PendingOperationStatus =
   | "rejected";
 
 export interface PendingOperationRecord {
+  offline_recovery?: import("./expense-recovery-proof").OfflineExpenseProofMeta;
+  recovery?: import("../features/entries/expense-recovery-proof").ExpenseProofMeta;
   operation_id: string;
   owner_id: string;
   action_id: string;
@@ -97,7 +100,7 @@ export function emitSyncUpdated(): void {
 
 export function getOfflineDb(): Promise<IDBPDatabase<SahayakOfflineSchema>> {
   if (!dbPromise) {
-    dbPromise = openDB<SahayakOfflineSchema>(OFFLINE_DB_NAME, OFFLINE_DB_VERSION, {
+    const opening = openDB<SahayakOfflineSchema>(OFFLINE_DB_NAME, OFFLINE_DB_VERSION, {
       async upgrade(db, oldVersion, _newVersion, tx) {
         // Ensure v1 stores exist for fresh installs
         if (oldVersion < 1) {
@@ -186,8 +189,40 @@ export function getOfflineDb(): Promise<IDBPDatabase<SahayakOfflineSchema>> {
             receiptsStore.createIndex("by-recorded-at", "recorded_at");
           }
         }
+        // Keep original IDs, owners and approvals. Remove unsafe legacy payload fields
+        // and hold a row for review if preserving those fields was necessary to bind it.
+        let op = await tx.objectStore("pending_operations").openCursor();
+        while (op) {
+          const row = op.value;
+          const clean = safeQueuePayload(row.payload ?? {});
+          const uncertain = row.status === "syncing";
+          const review = clean.review && row.status === "pending";
+          await op.update({ ...row, payload: clean.payload,
+            status: uncertain ? "unknown" : review ? "needs_review" : row.status,
+            reason: uncertain ? "lease_interrupted" : review ? "entry_recheck_needed" : null,
+            claim_id: null, claimed_at: null });
+          op = await op.continue();
+        }
+        let draft = await tx.objectStore("drafts").openCursor();
+        while (draft) {
+          await draft.update({ ...draft.value, payload: cleanDraftPayload(draft.value.payload ?? {}) });
+          draft = await draft.continue();
+        }
+        let receipt = await tx.objectStore("receipts").openCursor();
+        while (receipt) {
+          await receipt.update(cleanReceipt(receipt.value));
+          receipt = await receipt.continue();
+        }
+      },
+      blocking() {
+        void opening.then((db) => {
+          db.close();
+          if (dbPromise === opening) dbPromise = null;
+        });
       },
     });
+    dbPromise = opening;
+    void opening.catch(() => { if (dbPromise === opening) dbPromise = null; });
   }
   return dbPromise;
 }
@@ -196,9 +231,39 @@ export function resetOfflineDbHandle(): void {
   dbPromise = null;
 }
 
-export async function saveLocalDraft(record: LocalDraftRecord): Promise<void> {
+function cleanDraftPayload(payload: Record<string, unknown>): Record<string, unknown> {
+  const fields = ["kind", "item", "amountInr", "note", "counterpartyLabel"];
+  const revisions = payload.fieldRevisions as Record<string, unknown> | undefined;
+  return {
+    draftId: safeOfflineText(payload.draftId, 90),
+    kind: isMoneyAction(payload.kind) ? payload.kind : "expense",
+    item: safeOfflineText(payload.item, 100),
+    amountInr: safeAmount(payload.amountInr, false) ?? "",
+    // Legacy entry handlers may use an unmodified utterance as a note.
+    note: "",
+    counterpartyLabel: safeOfflineText(payload.counterpartyLabel, 100),
+    fieldRevisions: Object.fromEntries(fields.map((name) => {
+      const n = revisions?.[name];
+      return [name, typeof n === "number" && Number.isSafeInteger(n) ? n : 0];
+    })),
+  };
+}
+
+function cleanReceipt(row: VerifiedReceiptRecord): VerifiedReceiptRecord {
+  return { ...row, item: safeOfflineText(row.item, 100), note: "", warning_text: null };
+}
+
+export async function saveLocalDraft(record: LocalDraftRecord, isCurrent = () => true): Promise<void> {
+  if (record.flow !== "entries" || !record.owner_id || record.owner_id.startsWith("@practice:") || !isCurrent()) return;
   const db = await getOfflineDb();
-  await db.put("drafts", record);
+  if (!isCurrent()) return;
+  const tx = db.transaction("drafts", "readwrite");
+  const existing = await tx.store.get(record.draft_id);
+  if (isCurrent() && (!existing || existing.owner_id === record.owner_id)
+    && (!existing || existing.revision <= record.revision || existing.payload.draftId !== record.payload.draftId)) {
+    await tx.store.put({ ...record, payload: cleanDraftPayload(record.payload) });
+  }
+  await tx.done;
 }
 
 export async function listLocalDrafts(ownerId: string): Promise<LocalDraftRecord[]> {
@@ -206,14 +271,27 @@ export async function listLocalDrafts(ownerId: string): Promise<LocalDraftRecord
   return db.getAllFromIndex("drafts", "by-owner", ownerId);
 }
 
-export async function deleteLocalDraft(draftId: string): Promise<void> {
+export async function deleteLocalDraft(
+  draftId: string, ownerId?: string, isCurrent = () => true,
+): Promise<void> {
   const db = await getOfflineDb();
-  await db.delete("drafts", draftId);
+  if (!isCurrent()) return;
+  const tx = db.transaction("drafts", "readwrite");
+  const current = await tx.store.get(draftId);
+  if (isCurrent() && current && (!ownerId || current.owner_id === ownerId)) await tx.store.delete(draftId);
+  await tx.done;
 }
 
 export async function saveVerifiedReceipt(record: VerifiedReceiptRecord): Promise<void> {
   const db = await getOfflineDb();
-  await db.put("receipts", record);
+  if (!record.owner_id || record.owner_id.startsWith("@practice:")) return;
+  const tx = db.transaction("receipts", "readwrite");
+  const existing = await tx.store.get(record.operation_id);
+  if (!existing || (existing.owner_id === record.owner_id
+    && (existing.status !== "reversed" || record.status === "reversed"))) {
+    await tx.store.put(cleanReceipt(record));
+  }
+  await tx.done;
   emitSyncUpdated();
 }
 

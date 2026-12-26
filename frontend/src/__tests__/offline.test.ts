@@ -114,7 +114,7 @@ describe("IndexedDB Offline Queue v2, Multi-Tab Lease, B4 Expiry & B1 Reconcilia
     expect(expired?.reason).toBe("preview_expired");
   });
 
-  it("matches partial batch results by operation_id (atomic_batch=false) and reconciles unknown via B1", async () => {
+  it("counts exact partial batch acknowledgements and holds weak legacy B1 reads without receipts", async () => {
     await purgeAllSensitiveCaches();
     const future = new Date(Date.now() + 600_000).toISOString();
     await enqueueOfflineOperation({
@@ -172,9 +172,9 @@ describe("IndexedDB Offline Queue v2, Multi-Tab Lease, B4 Expiry & B1 Reconcilia
     const flush = await flushPendingOperations("tok_a", "founder_a");
     expect(flush.syncedCount).toBe(1);
     expect(flush.needsReviewCount).toBe(1);
-    expect((await getLatestVerifiedReceipt("founder_a"))?.transaction_id).toBe("txn-ok-1");
+    expect(await getLatestVerifiedReceipt("founder_a")).toBeNull();
 
-    // Reconcile lost-reply reversed item & 404 item via B1
+    // Weak reversal and 404 reads both leave the exact entry unresolved
     await enqueueOfflineOperation({
       operation_id: "op_rev",
       owner_id: "founder_a",
@@ -195,12 +195,15 @@ describe("IndexedDB Offline Queue v2, Multi-Tab Lease, B4 Expiry & B1 Reconcilia
     });
 
     const r1 = await reconcileOperation("op_rev", "tok_a", "founder_a");
-    expect(r1.outcome).toBe("reversed");
-    expect(r1.receipt?.reversal_txn_id).toBe("txn-rev-linked");
+    expect(r1.outcome).toBe("error");
+    expect(r1.receipt).toBeUndefined();
 
     const r2 = await reconcileOperation("op_404", "tok_a", "founder_a");
-    expect(r2.outcome).toBe("not_found");
+    expect(r2.outcome).toBe("error");
     const remaining = await listPendingOperations("founder_a");
     expect(remaining.find((o) => o.operation_id === "op_404")?.status).toBe("needs_review");
+    expect(remaining.find((o) => o.operation_id === "op_rev")?.status).toBe("needs_review");
+    expect(remaining.find((o) => o.operation_id === "op_ok")).toBeUndefined();
+    expect(await getLatestVerifiedReceipt("founder_a")).toBeNull();
   });
 });

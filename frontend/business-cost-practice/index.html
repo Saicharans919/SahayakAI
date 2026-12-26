@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="te">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>SahayakAI</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="../local-quote-preview/quote.js"></script>
+  <script defer src="cost-handoff.js"></script>
+  <script defer src="../locale-readiness/local-numbers.js"></script>
+  <script defer src="cost-view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand"><span class="mark" aria-hidden="true">S</span><span>SahayakAI</span></div>
+      <div class="toolbar">
+        <div class="locale"><label for="language" data-t="language">భాష</label><select id="language"><option value="te" lang="te" selected>తెలుగు</option><option value="hi" lang="hi">हिन्दी</option><option value="en" lang="en">English</option></select></div>
+        <button id="stop" class="secondary" type="button" data-t="reset">ఆపి, వివరాలు తుడిచేయండి</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="tag" data-t="tag">ఖర్చుల సాధన</p>
+        <h1 id="title" data-t="title">ఒక్క చిన్న ప్రయత్నానికి ఎంత ఖర్చు?</h1>
+        <p id="fictional-notice" data-t="notice">కల్పిత సాధన మాత్రమే. ఇవి నిజమైన ధరలు, ఖర్చులు లేదా బిల్లులు కావు.</p>
+      </div>
+      <div class="receipt" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+    </section>
+
+    <section class="surface entry" id="entry" aria-labelledby="entry-title">
+      <div>
+        <p class="kicker" data-t="offline">ఇంటర్నెట్ అవసరం లేదు</p>
+        <h2 id="entry-title" tabindex="-1"><label for="business-idea" data-t="idea">ఏ పని ఖర్చు చూసుకోవాలి?</label></h2>
+        <p id="idea-help" class="muted" data-t="ideaHelp">మీ ఆలోచనను మీ మాటల్లో రాయండి. వ్యాపారం ఏదైనా సరే.</p>
+      </div>
+      <form id="start-form" autocomplete="off">
+        <textarea id="business-idea" maxlength="450" rows="3" autocomplete="off" spellcheck="false" aria-describedby="idea-help privacy"></textarea>
+        <p class="error" id="form-error" role="alert" hidden></p>
+        <div class="actions">
+          <button id="start-cost-practice" class="primary" type="submit" data-t="start">నా ఖర్చులు చూసుకుందాం</button>
+          <button id="cost-example" class="secondary" type="button" data-t="example">కల్పిత ఖర్చు ఉదాహరణ</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="work" id="work" aria-labelledby="work-title" hidden>
+      <div class="work-bar">
+        <h2 id="work-title" tabindex="-1" data-t="workTitle">ఈ సాధనలో ఖర్చులు</h2>
+        <button class="secondary" id="edit-idea" type="button" data-t="edit">ఆలోచన మార్చండి</button>
+      </div>
+      <p id="work-hint" class="work-hint" data-t="workHint">తెలియని ధరను ఖాళీగా వదిలేయండి. అది సున్నా కాదు.</p>
+      <div id="cost-mount"></div>
+    </section>
+
+    <footer class="footer">
+      <p id="privacy" data-t="privacy">కల్పిత వివరాలే వాడండి. పేర్లు, ఫోన్ నంబర్లు, పూర్తి చిరునామాలు, ఖాతా వివరాలు రాయొద్దు.</p>
+      <p data-t="limits">ఇక్కడ ఏదీ సేవ్ చేయం, పంపం లేదా చెల్లించం. పేజీ మూసినా మళ్లీ తెరిచినా వివరాలు పోతాయి.</p>
+      <p id="announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+    </footer>
+    <noscript>ఈ సాధనకు JavaScript అవసరం. / इस अभ्यास में JavaScript ज़रूरी है। / This practice needs JavaScript.</noscript>
+  </main>
+</body>
+</html>

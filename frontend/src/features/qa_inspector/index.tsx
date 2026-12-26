@@ -58,6 +58,12 @@ interface QaInspectorProps {
   onClose: () => void;
 }
 
+// A demo reset changes session generation and remounts this QA-only view.
+// Pass a one-shot, short-lived completion bit across that boundary; never carry
+// the old persona, token, traces, or any application data to the new view.
+let pendingResetAckUntil = 0;
+const resetAck = "Demo state reset. The demo is ready.";
+
 export function QaInspectorShell({
   bootstrap,
   activeCategory,
@@ -68,7 +74,8 @@ export function QaInspectorShell({
 }: QaInspectorProps) {
   const [arena, setArena] = useState<ArenaHeadersState>(() => getActiveArenaHeaders());
   const [traces, setTraces] = useState<Array<Record<string, unknown>>>([]);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [statusMessage, setStatusMessage] = useState(() => Date.now() < pendingResetAckUntil ? resetAck : "");
+  useEffect(() => { pendingResetAckUntil = 0; }, []);
   const [copiedBug, setCopiedBug] = useState(false);
   const [busyPersona, setBusyPersona] = useState<string | null>(null);
   const [checkResult, setCheckResult] = useState<string>("");
@@ -112,6 +119,7 @@ export function QaInspectorShell({
       }
       try {
         const res = await apiClient.resetQaPersona({ persona: "lakshmi" });
+        pendingResetAckUntil = Date.now() + 4000;
         onPersonaActivated(res);
         setStatusMessage(
           `Demo state reset: local caches cleared & re-seeded ${res.display_name}.`,

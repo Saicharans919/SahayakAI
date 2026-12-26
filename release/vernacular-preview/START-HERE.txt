@@ -1,0 +1,60 @@
+SAHAYAKAI | OFFLINE EVERYDAY-QUESTION PREVIEW
+Only invented businesses, places, buyers and examples belong in this preview.
+
+1. Extract the entire ZIP. Open web/open-business-intake/index.html in
+   desktop Chrome with JavaScript enabled. Do not open it inside the ZIP
+   viewer. No server, account, permission prompt or internet is needed.
+2. Choose Telugu (default), Hindi or English. Enter a made-up business.
+   In the optional details ask "How can I make my first sale?" or, in
+   Telugu, "మొదటి అమ్మకం ఎలా చేయాలి?" Give a fictional buyer group if
+   asked; no name or cash is needed. This is a first-customer practice,
+   not a prediction of sales. Try "How much are these boxes going for
+   around here?" to see an evidence checklist without an invented price.
+   The displayed reference is only a kind of source to check. It does
+   not verify a quote or assume a place from the words "around here."
+3. An explicit "I don't want a loan. How can I find my first customer?"
+   can leave funding aside. Genuine or unclear funding questions still
+   need evidence. The app recognizes some common typed phrases, not
+   every way of asking, and never checks eligibility or gives an approval.
+4. Open the optional first-customer practice from a supported answer, or
+   open web/first-customer-practice/index.html directly. Pick the Time or
+   Quantity comparison axis for two fictional options. For time, give
+   one 24-hour HH:MM per option, such as 17:00 or ౧౭:౦౦. Use an ordinary
+   colon. For quantity give one whole number from 1 to 999 per option.
+   Keyboard digits work in all three languages; Telugu also accepts
+   Telugu digits, and Hindi Devanagari digits. Use one script per value,
+   including both sides of the colon. No grouping, spaces, signs or units
+   in these fields. Blank is unknown, not zero. The usual choice and
+   authored handover/place descriptions stay as written. "Not sure",
+   "neither" and the usual way are valid buyer responses.
+5. Keep private details out. The limited local guard rejects certain
+   identifier-shaped text, including equivalent localized digits. When
+   a private follow-up is refused, it clears that follow-up and retires
+   the old practice. A separately accepted earlier question can remain
+   in its input but is not reused as the new answer.
+
+Other practices
+- Ask "How should I organize my workflow?" with a fictional buyer group
+  and places. In the operating rehearsal's Finish step, optionally
+  practise closing a made-up order. It opens blank and does not inherit
+  your answers. The sample is Rs 100 for all ten items. Only its Rs 40
+  cash belongs in the till check; Rs 30 digital and Rs 30 unpaid do not.
+  Unknown is not zero; a gap prompts a recount, never an invented sale.
+- Optional estimate and delivered-quote tabs start clean, without your
+  inputs. Direct entries: web/business-cost-practice/index.html and
+  web/local-quote-preview/index.html. In those two pages the quantity
+  range is 1 to 500. Enter rupees with an ordinary decimal dot and up
+  to two fractional digits, one digit script, no separators or signs.
+  Evidence-only written-quote practice checks terms without pricing.
+
+Reset and limits
+- Clear the practice or use Start over. Reload or close the tab to discard
+  local inputs. Keep extracted folders together. If one page fails to
+  open, extract the verified ZIP into a new folder; do not weaken browser
+  settings or run a server as a workaround.
+- Rules-based text only. No live AI, voice, sensors, account, real order,
+  payment, contact, purchase, application or ledger. Desktop Chrome
+  layout checks are not physical-phone, native-language or field proof.
+
+BUILD.json records the pinned source, exact files and required browser gates.
+SHA256SUMS.txt lists every other archive member's integrity hash.

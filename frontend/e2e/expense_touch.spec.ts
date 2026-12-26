@@ -213,11 +213,10 @@ test.describe("M4 Touch Expense Lifecycle & Reversal (B2)", () => {
     await expect(page.getByTestId("entry-status-notice")).toBeVisible();
     await expect(page.getByTestId("entry-receipt")).toHaveCount(0);
 
-    // Close modal & verify F04 mounts the exact same EntryEditor
+    // Close modal & verify F04 mounts the exact same EntryEditor via open-money-safety
     await page.getByTestId("entry-cancel-btn").click();
     await page.getByTestId("biz-tab-ledger").click();
-    await page.getByTestId("compiler-parse-voice").click();
-    await page.getByTestId("compiler-clarify-confirm").click();
+    await page.getByTestId("open-money-safety").click();
     await expect(page.getByTestId("entry-editor")).toBeVisible();
   });
 });

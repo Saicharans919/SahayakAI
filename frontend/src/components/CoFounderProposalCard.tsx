@@ -22,6 +22,7 @@ import type {
   CoFounderSchemeMatch,
 } from "../api/client";
 import type { Language, TranslationBundle } from "../i18n";
+import { getDaybookCopy } from "../i18n/daybookCopy";
 import { formatInr, humanizeActionType, humanizePolicyOutcome } from "../i18n/humanize";
 
 export interface EditedBusinessApproval {
@@ -55,7 +56,7 @@ interface CoFounderProposalCardProps {
   t: TranslationBundle;
   language: Language;
   hideAmounts: boolean;
-  status: "pending" | "saving" | "approved" | "cancelled";
+  status: "pending" | "saving" | "approved" | "cancelled" | "unknown";
   savedMessage?: string;
   verifiedProfit?: VerifiedProfitView;
   authToken?: string;
@@ -63,6 +64,8 @@ interface CoFounderProposalCardProps {
   onApproveBusiness: (data: EditedBusinessApproval) => Promise<void>;
   onApproveProfit: (data: EditedProfitApproval) => Promise<void>;
   onApproveMoney: (data: EditedMoneyApproval) => Promise<void>;
+  onVerifyMoney?: () => void;
+  onPreviewQuantity?: (n:number)=>void;
   onCancel: () => void;
   onOpenBillScanner: () => void;
   onOpenMyBusiness: () => void;
@@ -71,6 +74,16 @@ interface CoFounderProposalCardProps {
 
 const ACTION_BUTTON = "inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-center text-sm font-bold text-primary disabled:opacity-60";
 const PIN_CHOICES = ["500020", "110001", "400001", "504293", "271831", "823001"] as const;
+const FSSAI_VERIFICATION_COPY = {
+  en: { badge: "Needs verification", summary: "The registration or licence type and current fee are not verified for this activity. This is not permission to sell.", next: "Check the official FoSCoS portal before paying." },
+  te: { badge: "నిర్ధారణ అవసరం", summary: "ఈ పనికి ఏ నమోదు లేదా లైసెన్స్ అవసరమో, ప్రస్తుత ఫీజు ఎంతో నిర్ధారించలేదు. ఇది అమ్మకాలకు అనుమతి కాదు.", next: "డబ్బు చెల్లించే ముందు అధికారిక FoSCoS పోర్టల్‌లో తెలుసుకోండి." },
+  hi: { badge: "पुष्टि बाकी", summary: "इस काम के लिए सही पंजीकरण या लाइसेंस और मौजूदा शुल्क की पुष्टि नहीं हुई है। यह बिक्री की अनुमति नहीं है।", next: "पैसे देने से पहले आधिकारिक FoSCoS पोर्टल पर जाँच करें।" },
+} as const;
+const GST_VERIFICATION_COPY = {
+  en: { badge: "Needs verification", categoryBadge: "Reported category only", summary: "Current GST treatment for this business is not verified.", categorySummary: "This check was not applied to the reported activity category. Current GST treatment is not verified.", next: "Check the actual work state, goods or services supplied, and where and how you sell with a tax adviser.", heading: "Schemes and checks" },
+  te: { badge: "నిర్ధారణ అవసరం", categoryBadge: "చెప్పిన పని వర్గానికి మాత్రమే", summary: "ఈ వ్యాపారానికి ప్రస్తుతం GST ఎలా వర్తిస్తుందో నిర్ధారించలేదు.", categorySummary: "మీరు చెప్పిన పని వర్గానికి ఈ పరిశీలన చేయలేదు. ప్రస్తుతం GST ఎలా వర్తిస్తుందో నిర్ధారించలేదు.", next: "పని చేసే రాష్ట్రం, ఇచ్చే వస్తువులు లేదా సేవలు, ఎక్కడ ఎలా అమ్ముతారో పన్ను సలహాదారుతో పరిశీలించండి.", heading: "పథకాలు, పరిశీలనలు" },
+  hi: { badge: "पुष्टि बाकी", categoryBadge: "केवल बताई गई काम की श्रेणी", summary: "इस कारोबार पर अभी GST कैसे लागू होता है, इसकी पुष्टि नहीं हुई है।", categorySummary: "बताई गई काम की श्रेणी पर यह जाँच नहीं की गई। अभी GST कैसे लागू होता है, इसकी पुष्टि नहीं हुई है।", next: "काम करने का राज्य, दी जाने वाली वस्तुएँ या सेवाएँ और कहाँ व कैसे बेचते हैं, कर सलाहकार से जाँचें।", heading: "योजनाएँ और जाँच" },
+} as const;
 const CARD_COPY = {
   en: {tiers:"Pricing options", profit:"Estimated monthly profit", customers:"How to find customers", copy:"Copy WhatsApp pitch", copied:"Pitch copied", copyFail:"Could not copy. Select and copy the pitch below.", pdf:"Prepare my PDF", office:"Find a local office", metro:"Metro", rural:"Rural / aspirational district", docs:"Documents to carry", script:"What to say at the counter", map:"Open in Google Maps ↗", portal:"Official portal ↗", pins:"Choose another PIN", privacy:"Privacy", scam:"Avoid scams", download:"Download ready-to-print PDF", downloading:"Preparing PDF…", downloadError:"The PDF could not be downloaded. Try again.", downloadStarted:"PDF download started.", show:"Show amounts first to copy or download.", notes:"Things to check", verify:"Check the office address and opening hours before travelling.", fallback:"Approximate location; confirm locally.", profitRecheck:"Inputs changed. Verify the daily profit before using it.", invalidNumber:"Enter valid amounts to continue.", invalidReserve:"Enter valid amounts. Keep the home reserve at or below your savings."},
   te: {tiers:"ధరల ఎంపికలు", profit:"నెలకు అంచనా లాభం", customers:"కొత్త కస్టమర్లను ఎలా తెచ్చుకోవాలి", copy:"వాట్సాప్ సందేశం కాపీ చేయండి", copied:"సందేశం కాపీ అయింది", copyFail:"కాపీ కాలేదు. కింద ఉన్న సందేశాన్ని ఎంచుకుని కాపీ చేయండి.", pdf:"నా పత్రం తయారు చేయండి", office:"దగ్గర్లో ఆఫీసు వెతకండి", metro:"నగరం", rural:"గ్రామీణ ప్రాంతం / ఆకాంక్షల జిల్లా", docs:"తీసుకెళ్లాల్సిన పత్రాలు", script:"కౌంటర్లో ఇలా అడగండి", map:"గూగుల్ మ్యాప్స్‌లో చూడండి ↗", portal:"అధికారిక వెబ్‌సైట్ ↗", pins:"మరో పిన్ కోడ్ ఎంచుకోండి", privacy:"గోప్యత", scam:"మోసాల పట్ల జాగ్రత్త", download:"ముద్రించడానికి పత్రం డౌన్‌లోడ్ చేయండి", downloading:"పత్రం సిద్ధమవుతోంది…", downloadError:"పత్రం డౌన్‌లోడ్ కాలేదు. మళ్లీ ప్రయత్నించండి.", downloadStarted:"పత్రం డౌన్‌లోడ్ మొదలైంది.", show:"కాపీ లేదా డౌన్‌లోడ్ కోసం ముందుగా మొత్తాలు చూపించండి.", notes:"చూసుకోవాల్సినవి", verify:"వెళ్లే ముందు చిరునామా, పనివేళలు నిర్ధారించుకోండి.", fallback:"ఇది సుమారు ప్రదేశం. స్థానికంగా నిర్ధారించండి.", profitRecheck:"మీరు మొత్తాలు మార్చారు. ఉపయోగించే ముందు రోజువారీ లాభాన్ని మరోసారి లెక్కించండి.", invalidNumber:"కొనసాగడానికి సరైన మొత్తాలు నమోదు చేయండి.", invalidReserve:"సరైన మొత్తాలు నమోదు చేయండి. ఇంటి కోసం పక్కన పెట్టే మొత్తం మీ పొదుపు కంటే ఎక్కువ ఉండకూడదు."},
@@ -106,7 +119,7 @@ function parseApprovalNumber(value: string): number | null {
   return Number.isFinite(n) && n <= Number.MAX_SAFE_INTEGER ? n : null;
 }
 function cleanPdfText(value: string, limit: number): string {
-  return value.replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, " ").replace(/\b\d{4}[ -]?\d{4}[ -]?\d{4}\b/g, " ").trim().slice(0, limit);
+  return value.normalize("NFKC").replace(/(?<![\p{L}\p{N}])[A-Z]{5}\p{Nd}{4}[A-Z](?![\p{L}\p{N}])/giu, " ").replace(/(?<!\p{Nd})\p{Nd}{4}[ -]?\p{Nd}{4}[ -]?\p{Nd}{4}(?!\p{Nd})/gu, " ").trim().slice(0, limit);
 }
 function pdfBody(p: CoFounderDocumentPacketProposal, language: Language, active?: CoFounderActiveBusinessInput): CoFounderDocumentPdfRequest {
   if (active?.title?.trim().toLowerCase() !== p.business_title.trim().toLowerCase()) active = undefined;
@@ -136,6 +149,8 @@ export function CoFounderProposalCard({
   onApproveBusiness,
   onApproveProfit,
   onApproveMoney,
+  onVerifyMoney,
+  onPreviewQuantity,
   onCancel,
   onOpenBillScanner,
   onOpenMyBusiness,
@@ -177,7 +192,7 @@ export function CoFounderProposalCard({
     const controller = new AbortController(); pdfRequest.current = controller;
     let url: string | undefined;
     try {
-      const body = pdfBody(packet, language, requestBusiness);
+      const body = {...pdfBody(packet, language, requestBusiness),hide_amounts:masked.current};
       const blob = await apiClient.coFounderDocumentPdf(body, authToken, controller.signal);
       if (controller.signal.aborted || masked.current) return;
       url = URL.createObjectURL(blob);
@@ -203,7 +218,8 @@ export function CoFounderProposalCard({
   useEffect(() => { if (hideAmounts) setEditOpen(false); }, [hideAmounts]);
 
   const activeOpt = businessOptions[selectedOptIdx] ?? businessOptions[0] ?? null;
-  const firstDraft = moneyDrafts[0] ?? null;
+  // Workspace supplies exactly one wire row per independent approval surface.
+  const firstDraft = moneyDrafts.length === 1 ? moneyDrafts[0] : null;
 
   // Optional edit buffers (only shown when founder taps Edit Details)
   const [editBizName, setEditBizName] = useState(activeOpt?.title ?? "");
@@ -236,7 +252,7 @@ export function CoFounderProposalCard({
     const n = Number(val ?? 0);
     return formatInr(Number.isFinite(n) ? n : 0, {
       hideAmounts,
-      showDecimals: false,
+      showDecimals: true,
     });
   };
 
@@ -306,6 +322,11 @@ export function CoFounderProposalCard({
     }
   }
 
+  // Do not leave arbitrary, amount-bearing free text in the DOM/clipboard or accessibility tree.
+  if(status==="unknown")return <section data-testid="proposal-save-unknown" role="status" className="cf-private-card"><ShieldCheck size={19} aria-hidden="true"/>
+    <p>{getDaybookCopy(language).unknownSave}</p>{onVerifyMoney && !hideAmounts && <button type="button" onClick={onVerifyMoney} className={ACTION_BUTTON}>{getDaybookCopy(language).checkSave}</button>}<button type="button" onClick={onOpenMyBusiness} className={ACTION_BUTTON}>{cf.viewInBusiness}</button></section>;
+  if (hideAmounts && status!=="cancelled") return <section data-testid={`proposal-card-${proposal.intent}`} className="cf-private-card"><ShieldCheck size={19} aria-hidden="true"/>
+    <p>{genericMasked}</p><span data-amount="true">{formatInr(0,{hideAmounts:true})}</span></section>;
   if (status === "cancelled") {
     return (
       <div
@@ -317,7 +338,20 @@ export function CoFounderProposalCard({
     );
   }
 
-  const renderSchemeBadge = (s: CoFounderSchemeMatch) => (
+  if (proposal.intent==="record_money" && status==="approved") return <section data-testid="proposal-card-record_money" className="cf-private-card">
+    <span data-testid="proposal-saved-badge" role="status">{savedMessage || cf.savedToBusiness}</span>
+    <button type="button" data-testid="proposal-view-business-btn" onClick={onOpenMyBusiness} className={ACTION_BUTTON}>{cf.viewInBusiness}</button></section>;
+  const renderSchemeBadge = (s: CoFounderSchemeMatch) => {
+    // A retained legacy classification is not current registration authority.
+    const gst = s.rule_code === "GST_TRIAGE_CGST";
+    const gstCategoryOnly = gst && s.outcome === "not_applicable" && s.matched_tier === null;
+    const recheck = gst || (s.rule_code === "FSSAI_REG_2026" && s.outcome !== "not_applicable");
+    const locale = language === "te" ? "te" : language === "hi" ? "hi" : "en";
+    const gstCopy = GST_VERIFICATION_COPY[locale];
+    const verification = gst
+      ? { badge: gstCategoryOnly ? gstCopy.categoryBadge : gstCopy.badge, summary: gstCategoryOnly ? gstCopy.categorySummary : gstCopy.summary, next: gstCopy.next }
+      : FSSAI_VERIFICATION_COPY[locale];
+    return (
     <div
       key={s.rule_code}
       className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm"
@@ -326,20 +360,23 @@ export function CoFounderProposalCard({
         <span className="font-bold text-ink">{s.scheme_name}</span>
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-            s.outcome === "applicable"
+            recheck
+              ? "bg-surfaceRaised text-inkMuted border border-borderStrong"
+              : s.outcome === "applicable"
               ? "bg-primarySoft text-primary"
               : s.outcome === "stale_or_paused"
                 ? "bg-dangerSoft text-dangerInk"
                 : "bg-surfaceRaised text-inkMuted border border-borderStrong"
           }`}
         >
-          {humanizePolicyOutcome(s.outcome, language)}
+          {recheck ? verification.badge : humanizePolicyOutcome(s.outcome, language)}
         </span>
       </div>
-      <p className="mt-1 text-inkMuted">{s.summary}</p>
-      {s.next_step && <p className="mt-1 font-semibold text-primary">{s.next_step}</p>}
+      <p className="mt-1 text-inkMuted">{recheck ? verification.summary : s.summary}</p>
+      {(recheck || s.next_step) && <p className="mt-1 font-semibold text-primary">{recheck ? verification.next : s.next_step}</p>}
     </div>
-  );
+    );
+  };
 
   return (
     <section
@@ -491,7 +528,7 @@ export function CoFounderProposalCard({
 
                     {(opt.schemes ?? []).length > 0 && (
                       <div className="space-y-1.5">
-                        <p className="text-xs font-bold text-inkMuted">{cf.verifiedSchemesTitle}</p>
+                        <p className="text-xs font-bold text-inkMuted">{(opt.schemes ?? []).some(s => s.rule_code === "GST_TRIAGE_CGST" || (s.rule_code === "FSSAI_REG_2026" && s.outcome !== "not_applicable")) ? GST_VERIFICATION_COPY[language === "te" ? "te" : language === "hi" ? "hi" : "en"].heading : cf.verifiedSchemesTitle}</p>
                         {(opt.schemes ?? []).map(renderSchemeBadge)}
                       </div>
                     )}
@@ -516,6 +553,9 @@ export function CoFounderProposalCard({
               {fmt(verifiedProfit?.dailyProfitInr ?? proposal.profit_plan.actual_profit_inr)}
             </p>
           </div>
+          {onPreviewQuantity && <div className="cf-stepper"><span>{getDaybookCopy(language).priceTest}</span><div>
+            <button type="button" className="cf-icon" disabled={proposal.profit_plan.units_per_day<=1} aria-label={getDaybookCopy(language).quantity+" −"} onClick={()=>onPreviewQuantity(proposal.profit_plan!.units_per_day-1)}>−</button>
+            <strong>{proposal.profit_plan.units_per_day}</strong><button type="button" className="cf-icon" disabled={proposal.profit_plan.units_per_day>=100000} aria-label={getDaybookCopy(language).quantity+" +"} onClick={()=>onPreviewQuantity(proposal.profit_plan!.units_per_day+1)}>+</button></div></div>}
           {showOriginalProfitDetails && <>
           <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
             <p className="text-xs font-semibold text-inkMuted">{cf.cashInHandLabel}</p>
@@ -772,6 +812,7 @@ export function CoFounderProposalCard({
           <button
             type="button"
             data-testid="proposal-cancel-btn"
+            disabled={status === "saving"}
             onClick={onCancel}
             className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-danger"
           >
@@ -804,5 +845,3 @@ export function CoFounderProposalCard({
     </section>
   );
 }
-
-

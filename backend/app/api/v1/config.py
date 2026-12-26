@@ -47,7 +47,7 @@ async def get_bootstrap_config() -> BootstrapConfigResponse:
 
     return BootstrapConfigResponse(
         app_env=settings.app_env,
-        qa_enabled=settings.app_env in ("development", "test", "staging"),
+        qa_enabled=settings.demo_qa_enabled,
         slices=flags.slices.model_dump(),
         domains_enabled=flags.domains.model_dump(),
         domain_packs=enabled_packs,

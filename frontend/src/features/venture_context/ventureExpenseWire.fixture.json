@@ -1,0 +1,692 @@
+{
+  "format": "selected-expense-builder-registered-wire-v1",
+  "source_freeze_sha256": "2dfa2412e79ac83b01c2142edf54b93587ec83aaf2d438745559630beeb7c6e4",
+  "synthetic_only": true,
+  "cases": [
+    {
+      "case": "en",
+      "calls": [
+        {
+          "step": "catalogue",
+          "method": "GET",
+          "path": "/v1/ventures/catalogue",
+          "request": null,
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"venture_ids\":[\"00000000-0000-0000-0000-000000000002\",\"00000000-0000-0000-0000-000000000003\"]}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "issue",
+          "method": "POST",
+          "path": "/v1/ventures/selection",
+          "request": {
+            "venture_id": "00000000-0000-0000-0000-000000000002",
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"2d3fe3e3-5059-4332-99bf-a19329f22723\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "observe_visit",
+          "method": "POST",
+          "path": "/v1/ventures/selection/read",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "2d3fe3e3-5059-4332-99bf-a19329f22723",
+              "version": 1
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"2d3fe3e3-5059-4332-99bf-a19329f22723\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "preview",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/preview",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "2d3fe3e3-5059-4332-99bf-a19329f22723",
+              "version": 1
+            },
+            "revision": 3,
+            "amount": "19.25",
+            "item": "Fictional paper",
+            "note": null,
+            "counterparty": null
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"preview\":{\"draft\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"2d3fe3e3-5059-4332-99bf-a19329f22723\",\"version\":1},\"revision\":3,\"amount\":\"19.25\",\"item\":\"Fictional paper\",\"note\":null,\"counterparty\":null},\"operation_id\":\"vexp1_d82ea98817e44d0b945e83f177806847\",\"action_id\":\"vexpact1_08fd48d2ad9d431cba09844e9fdef9b9\",\"expires_at\":\"2032-05-01T12:05:00Z\",\"tag\":\"bc135d6b26050fc15da2641c9b6bc9480ff1da40bcbe109c7150bbe381d37977\"},\"owner_budget\":{\"state\":\"review_needed\",\"over_limit_by\":null}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "commit",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/commit",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "2d3fe3e3-5059-4332-99bf-a19329f22723",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "Fictional paper",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_d82ea98817e44d0b945e83f177806847",
+              "action_id": "vexpact1_08fd48d2ad9d431cba09844e9fdef9b9",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "bc135d6b26050fc15da2641c9b6bc9480ff1da40bcbe109c7150bbe381d37977"
+            },
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"2d3fe3e3-5059-4332-99bf-a19329f22723\",\"version\":1},\"operation_id\":\"vexp1_d82ea98817e44d0b945e83f177806847\",\"transaction_id\":\"0b78e676-37b1-4546-9c66-d16bcb4f6706\",\"amount\":\"19.25\",\"deduplicated\":false,\"owner_budget\":{\"state\":\"review_needed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "status",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/status",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "2d3fe3e3-5059-4332-99bf-a19329f22723",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "Fictional paper",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_d82ea98817e44d0b945e83f177806847",
+              "action_id": "vexpact1_08fd48d2ad9d431cba09844e9fdef9b9",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "bc135d6b26050fc15da2641c9b6bc9480ff1da40bcbe109c7150bbe381d37977"
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"2d3fe3e3-5059-4332-99bf-a19329f22723\",\"version\":1},\"operation_id\":\"vexp1_d82ea98817e44d0b945e83f177806847\",\"transaction_id\":\"0b78e676-37b1-4546-9c66-d16bcb4f6706\",\"amount\":\"19.25\",\"deduplicated\":true,\"owner_budget\":{\"state\":\"not_recomputed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        }
+      ]
+    },
+    {
+      "case": "te",
+      "calls": [
+        {
+          "step": "catalogue",
+          "method": "GET",
+          "path": "/v1/ventures/catalogue",
+          "request": null,
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"venture_ids\":[\"00000000-0000-0000-0000-000000000002\",\"00000000-0000-0000-0000-000000000003\"]}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "issue",
+          "method": "POST",
+          "path": "/v1/ventures/selection",
+          "request": {
+            "venture_id": "00000000-0000-0000-0000-000000000002",
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "observe_visit",
+          "method": "POST",
+          "path": "/v1/ventures/selection/read",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5",
+              "version": 1
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "preview",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/preview",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5",
+              "version": 1
+            },
+            "revision": 3,
+            "amount": "19.25",
+            "item": "కాగితం",
+            "note": null,
+            "counterparty": null
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"preview\":{\"draft\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5\",\"version\":1},\"revision\":3,\"amount\":\"19.25\",\"item\":\"కాగితం\",\"note\":null,\"counterparty\":null},\"operation_id\":\"vexp1_f9e33aaf089e4307a646b040db3d7b1c\",\"action_id\":\"vexpact1_2fb265c962ab4d3796522b1c6b9cc5d1\",\"expires_at\":\"2032-05-01T12:05:00Z\",\"tag\":\"cbd39bbe3204b7c7896860431846b23353f3345619b348638f25670d18966031\"},\"owner_budget\":{\"state\":\"review_needed\",\"over_limit_by\":null}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "commit",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/commit",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "కాగితం",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_f9e33aaf089e4307a646b040db3d7b1c",
+              "action_id": "vexpact1_2fb265c962ab4d3796522b1c6b9cc5d1",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "cbd39bbe3204b7c7896860431846b23353f3345619b348638f25670d18966031"
+            },
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5\",\"version\":1},\"operation_id\":\"vexp1_f9e33aaf089e4307a646b040db3d7b1c\",\"transaction_id\":\"c41c84a6-030b-45ac-9dc8-7169e3ea809c\",\"amount\":\"19.25\",\"deduplicated\":false,\"owner_budget\":{\"state\":\"review_needed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "status",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/status",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "కాగితం",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_f9e33aaf089e4307a646b040db3d7b1c",
+              "action_id": "vexpact1_2fb265c962ab4d3796522b1c6b9cc5d1",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "cbd39bbe3204b7c7896860431846b23353f3345619b348638f25670d18966031"
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"ac6a3e5c-a300-4318-a111-ecd4ba6f0dc5\",\"version\":1},\"operation_id\":\"vexp1_f9e33aaf089e4307a646b040db3d7b1c\",\"transaction_id\":\"c41c84a6-030b-45ac-9dc8-7169e3ea809c\",\"amount\":\"19.25\",\"deduplicated\":true,\"owner_budget\":{\"state\":\"not_recomputed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        }
+      ]
+    },
+    {
+      "case": "hi",
+      "calls": [
+        {
+          "step": "catalogue",
+          "method": "GET",
+          "path": "/v1/ventures/catalogue",
+          "request": null,
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"venture_ids\":[\"00000000-0000-0000-0000-000000000002\",\"00000000-0000-0000-0000-000000000003\"]}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "issue",
+          "method": "POST",
+          "path": "/v1/ventures/selection",
+          "request": {
+            "venture_id": "00000000-0000-0000-0000-000000000002",
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"97f4b437-9fa7-42bb-9f0d-bed25aca6baa\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "observe_visit",
+          "method": "POST",
+          "path": "/v1/ventures/selection/read",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "97f4b437-9fa7-42bb-9f0d-bed25aca6baa",
+              "version": 1
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"97f4b437-9fa7-42bb-9f0d-bed25aca6baa\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "preview",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/preview",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "97f4b437-9fa7-42bb-9f0d-bed25aca6baa",
+              "version": 1
+            },
+            "revision": 3,
+            "amount": "19.25",
+            "item": "कागज काम",
+            "note": null,
+            "counterparty": null
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"preview\":{\"draft\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"97f4b437-9fa7-42bb-9f0d-bed25aca6baa\",\"version\":1},\"revision\":3,\"amount\":\"19.25\",\"item\":\"कागज काम\",\"note\":null,\"counterparty\":null},\"operation_id\":\"vexp1_e5d0e63ec3844d8da249064f4675d35a\",\"action_id\":\"vexpact1_e270697937c2434aa09b127a1c0f4e00\",\"expires_at\":\"2032-05-01T12:05:00Z\",\"tag\":\"c7759031576e934d9f7c7e6c99be22943a159db2ba9d8d6686a6276ec36d61f5\"},\"owner_budget\":{\"state\":\"review_needed\",\"over_limit_by\":null}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "commit",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/commit",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "97f4b437-9fa7-42bb-9f0d-bed25aca6baa",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "कागज काम",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_e5d0e63ec3844d8da249064f4675d35a",
+              "action_id": "vexpact1_e270697937c2434aa09b127a1c0f4e00",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "c7759031576e934d9f7c7e6c99be22943a159db2ba9d8d6686a6276ec36d61f5"
+            },
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"97f4b437-9fa7-42bb-9f0d-bed25aca6baa\",\"version\":1},\"operation_id\":\"vexp1_e5d0e63ec3844d8da249064f4675d35a\",\"transaction_id\":\"c4800f23-a1de-47b1-b615-e8b591d0dd75\",\"amount\":\"19.25\",\"deduplicated\":false,\"owner_budget\":{\"state\":\"review_needed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "status",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/status",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "97f4b437-9fa7-42bb-9f0d-bed25aca6baa",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "कागज काम",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_e5d0e63ec3844d8da249064f4675d35a",
+              "action_id": "vexpact1_e270697937c2434aa09b127a1c0f4e00",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "c7759031576e934d9f7c7e6c99be22943a159db2ba9d8d6686a6276ec36d61f5"
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"97f4b437-9fa7-42bb-9f0d-bed25aca6baa\",\"version\":1},\"operation_id\":\"vexp1_e5d0e63ec3844d8da249064f4675d35a\",\"transaction_id\":\"c4800f23-a1de-47b1-b615-e8b591d0dd75\",\"amount\":\"19.25\",\"deduplicated\":true,\"owner_budget\":{\"state\":\"not_recomputed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        }
+      ]
+    },
+    {
+      "case": "unknown",
+      "calls": [
+        {
+          "step": "catalogue",
+          "method": "GET",
+          "path": "/v1/ventures/catalogue",
+          "request": null,
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"venture_ids\":[\"00000000-0000-0000-0000-000000000002\",\"00000000-0000-0000-0000-000000000003\"]}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "issue",
+          "method": "POST",
+          "path": "/v1/ventures/selection",
+          "request": {
+            "venture_id": "00000000-0000-0000-0000-000000000002",
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"bff3dd34-c75d-4ad0-9918-c0d169379604\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "observe_visit",
+          "method": "POST",
+          "path": "/v1/ventures/selection/read",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "bff3dd34-c75d-4ad0-9918-c0d169379604",
+              "version": 1
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"bff3dd34-c75d-4ad0-9918-c0d169379604\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "preview",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/preview",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "bff3dd34-c75d-4ad0-9918-c0d169379604",
+              "version": 1
+            },
+            "revision": 3,
+            "amount": "19.25",
+            "item": "Fictional paper",
+            "note": null,
+            "counterparty": null
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"preview\":{\"draft\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"bff3dd34-c75d-4ad0-9918-c0d169379604\",\"version\":1},\"revision\":3,\"amount\":\"19.25\",\"item\":\"Fictional paper\",\"note\":null,\"counterparty\":null},\"operation_id\":\"vexp1_6b045095bab0447ab32228835902192e\",\"action_id\":\"vexpact1_bfc45b806eab405d96eb0547370542fd\",\"expires_at\":\"2032-05-01T12:05:00Z\",\"tag\":\"3debc0f98176c5f7a7563083a66f893e10c20d56bf07080694ce743862fe0bb0\"},\"owner_budget\":{\"state\":\"review_needed\",\"over_limit_by\":null}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "commit",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/commit",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "bff3dd34-c75d-4ad0-9918-c0d169379604",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "Fictional paper",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_6b045095bab0447ab32228835902192e",
+              "action_id": "vexpact1_bfc45b806eab405d96eb0547370542fd",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "3debc0f98176c5f7a7563083a66f893e10c20d56bf07080694ce743862fe0bb0"
+            },
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"unknown_completion\"}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "status",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/status",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "bff3dd34-c75d-4ad0-9918-c0d169379604",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "Fictional paper",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_6b045095bab0447ab32228835902192e",
+              "action_id": "vexpact1_bfc45b806eab405d96eb0547370542fd",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "3debc0f98176c5f7a7563083a66f893e10c20d56bf07080694ce743862fe0bb0"
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"bff3dd34-c75d-4ad0-9918-c0d169379604\",\"version\":1},\"operation_id\":\"vexp1_6b045095bab0447ab32228835902192e\",\"transaction_id\":\"8ebda9fd-9046-43f0-8d26-326f1464e458\",\"amount\":\"19.25\",\"deduplicated\":true,\"owner_budget\":{\"state\":\"not_recomputed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        }
+      ]
+    },
+    {
+      "case": "warning",
+      "calls": [
+        {
+          "step": "catalogue",
+          "method": "GET",
+          "path": "/v1/ventures/catalogue",
+          "request": null,
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"venture_ids\":[\"00000000-0000-0000-0000-000000000002\",\"00000000-0000-0000-0000-000000000003\"]}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "issue",
+          "method": "POST",
+          "path": "/v1/ventures/selection",
+          "request": {
+            "venture_id": "00000000-0000-0000-0000-000000000002",
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"53f1a91a-defd-46a8-8131-b560f6d0b829\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "observe_visit",
+          "method": "POST",
+          "path": "/v1/ventures/selection/read",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "53f1a91a-defd-46a8-8131-b560f6d0b829",
+              "version": 1
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"53f1a91a-defd-46a8-8131-b560f6d0b829\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "preview",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/preview",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "53f1a91a-defd-46a8-8131-b560f6d0b829",
+              "version": 1
+            },
+            "revision": 3,
+            "amount": "19.25",
+            "item": "Fictional paper",
+            "note": null,
+            "counterparty": null
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"preview\":{\"draft\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"53f1a91a-defd-46a8-8131-b560f6d0b829\",\"version\":1},\"revision\":3,\"amount\":\"19.25\",\"item\":\"Fictional paper\",\"note\":null,\"counterparty\":null},\"operation_id\":\"vexp1_82686470f43f4b7bb5d16c9f334247da\",\"action_id\":\"vexpact1_25520d10bf9e40839b28b87ff5227aaa\",\"expires_at\":\"2032-05-01T12:05:00Z\",\"tag\":\"c2be8e0f3b0cc2cdee58ad665d5684f32ca5c5f5506542138e03f9a714cb0f93\"},\"owner_budget\":{\"state\":\"over_reviewed_cap\",\"over_limit_by\":\"9.25\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "commit",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/commit",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "53f1a91a-defd-46a8-8131-b560f6d0b829",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "Fictional paper",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_82686470f43f4b7bb5d16c9f334247da",
+              "action_id": "vexpact1_25520d10bf9e40839b28b87ff5227aaa",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "c2be8e0f3b0cc2cdee58ad665d5684f32ca5c5f5506542138e03f9a714cb0f93"
+            },
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"53f1a91a-defd-46a8-8131-b560f6d0b829\",\"version\":1},\"operation_id\":\"vexp1_82686470f43f4b7bb5d16c9f334247da\",\"transaction_id\":\"24092967-22d7-4efb-a3ba-2b5e71768cff\",\"amount\":\"19.25\",\"deduplicated\":false,\"owner_budget\":{\"state\":\"over_reviewed_cap\",\"over_limit_by\":\"9.25\"}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "status",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/status",
+          "request": {
+            "preview": {
+              "draft": {
+                "scope": {
+                  "venture_id": "00000000-0000-0000-0000-000000000002",
+                  "selection_id": "53f1a91a-defd-46a8-8131-b560f6d0b829",
+                  "version": 1
+                },
+                "revision": 3,
+                "amount": "19.25",
+                "item": "Fictional paper",
+                "note": null,
+                "counterparty": null
+              },
+              "operation_id": "vexp1_82686470f43f4b7bb5d16c9f334247da",
+              "action_id": "vexpact1_25520d10bf9e40839b28b87ff5227aaa",
+              "expires_at": "2032-05-01T12:05:00Z",
+              "tag": "c2be8e0f3b0cc2cdee58ad665d5684f32ca5c5f5506542138e03f9a714cb0f93"
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"53f1a91a-defd-46a8-8131-b560f6d0b829\",\"version\":1},\"operation_id\":\"vexp1_82686470f43f4b7bb5d16c9f334247da\",\"transaction_id\":\"24092967-22d7-4efb-a3ba-2b5e71768cff\",\"amount\":\"19.25\",\"deduplicated\":true,\"owner_budget\":{\"state\":\"not_recomputed\",\"over_limit_by\":null}}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        }
+      ]
+    },
+    {
+      "case": "held",
+      "calls": [
+        {
+          "step": "catalogue",
+          "method": "GET",
+          "path": "/v1/ventures/catalogue",
+          "request": null,
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"ready\",\"venture_ids\":[\"00000000-0000-0000-0000-000000000002\",\"00000000-0000-0000-0000-000000000003\"]}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "issue",
+          "method": "POST",
+          "path": "/v1/ventures/selection",
+          "request": {
+            "venture_id": "00000000-0000-0000-0000-000000000002",
+            "confirmed": true
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"d3697ff1-abae-40db-a217-d3f51906f74e\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "observe_visit",
+          "method": "POST",
+          "path": "/v1/ventures/selection/read",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "d3697ff1-abae-40db-a217-d3f51906f74e",
+              "version": 1
+            }
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"d3697ff1-abae-40db-a217-d3f51906f74e\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-05-01T12:00:00Z\",\"expires_at\":\"2032-05-01T12:15:00Z\"}}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        },
+        {
+          "step": "preview",
+          "method": "POST",
+          "path": "/v1/ventures/expenses/preview",
+          "request": {
+            "scope": {
+              "venture_id": "00000000-0000-0000-0000-000000000002",
+              "selection_id": "d3697ff1-abae-40db-a217-d3f51906f74e",
+              "version": 1
+            },
+            "revision": 3,
+            "amount": "19.25",
+            "item": "Fictional paper",
+            "note": null,
+            "counterparty": null
+          },
+          "status_code": 200,
+          "response_body_utf8": "{\"status\":\"held\"}",
+          "cache_control": "no-store",
+          "content_type": "application/json"
+        }
+      ]
+    }
+  ]
+}

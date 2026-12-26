@@ -1,3 +1,4 @@
+import { uploadFixtureClip } from "./entry_audio";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -392,7 +393,7 @@ async function setupMockApi(page: Page, opts: MockApiOptions = {}) {
             { key: "database", label: "Database & Seeded Personas", ok: true, detail: "3/3 personas", meta: {} },
             { key: "gemini_models", label: "Gemini v1beta Model Slots", ok: true, detail: "Key present", meta: { gemini_key_present: true } },
             { key: "policy_corpus", label: "Policy Corpus & Rules Sanity", ok: true, detail: "GST ₹20L OK", meta: {} },
-            { key: "tts_cache", label: "TTS Cache & Browser Fallback", ok: true, detail: "TTS_MODEL=gemini:gemini-3.8-flash-lite-tts (LIVE GEMINI) · LRU ready", meta: { tts_mode: "live_gemini", tts_model: "gemini:gemini-3.8-flash-lite-tts" } },
+            { key: "tts_cache", label: "TTS Cache & Browser Fallback", ok: true, detail: "TTS_MODEL=gemini:gemini-2.5-flash-preview-tts (LIVE GEMINI) · LRU ready", meta: { tts_mode: "live_gemini", tts_model: "gemini:gemini-2.5-flash-preview-tts" } },
           ],
         },
       });
@@ -558,13 +559,14 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
   page,
 }) => {
   let commitCount = 0;
+  let voiceCalls = 0;
   const voiceQueue = [
     {
-      transcript: "price 150",
+      transcript: "amount 150",
       intent: "edit_fields",
       status: "ready",
       drafts: [],
-      field_updates: { price_per_unit: "150" },
+      field_updates: { amount_inr: "150" },
       clarification_text: null,
       spoken_confirmation: "Updated price to ₹150",
       language_code: "en-IN",
@@ -611,12 +613,18 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
       commitCount += 1;
     },
     voiceTurnHandler: async (route) => {
+      voiceCalls++;
       const next = voiceQueue.shift() ?? voiceQueue[voiceQueue.length - 1];
       return route.fulfill({ status: 200, json: next });
     },
   });
 
   await page.addInitScript(() => {
+    const qa=window as unknown as {__entryMicCalls:number};
+    qa.__entryMicCalls=0;
+    Object.defineProperty(navigator.mediaDevices,"getUserMedia",{
+      configurable:true,value:()=>{ qa.__entryMicCalls++; return Promise.reject(new DOMException("Denied","NotAllowedError")); }
+    });
     window.localStorage.setItem("sahayak_auth_token", "tok_m4_voice");
     window.localStorage.setItem("sahayak_lang", "en");
   });
@@ -624,41 +632,39 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
 
-  // 1. My Business -> Profit Check: manual typing + voice-to-field badge + 1-tap Undo
+  // Business Speak must remain Co-Founder; entry dictation is deliberately scoped to the Entry Sheet.
   await page.getByTestId("nav-business").click();
   await page.getByTestId("biz-tab-profit").click();
   await expect(page.getByTestId("f03-flow")).toBeVisible();
   await page.getByTestId("f03-price-input").fill("120");
   await page.getByTestId("f03-units-input").fill("12");
   await expect(page.getByTestId("f03-price-input")).toHaveValue("120");
-  await expect(page.getByTestId("f03-units-input")).toHaveValue("12");
-
   await page.getByTestId("nav-speak").click();
-  await expect(page.getByTestId("voice-dock")).toBeVisible();
-  if (await page.getByTestId("voice-permission-allow").isVisible()) {
-    await page.getByTestId("voice-permission-allow").click();
-  }
-  await expect(page.getByTestId("voice-dock-upload")).toBeAttached();
-  await page.getByTestId("voice-dock-upload").setInputFiles({
-    name: "price.wav",
-    mimeType: "audio/wav",
-    buffer: Buffer.from("RIFF0000WAVE"),
-  });
-  await expect(page.getByTestId("f03-price-input")).toHaveValue("150");
-  await expect(page.getByTestId("voice-filled-badge-price_per_unit")).toBeVisible();
-  await page.getByTestId("undo-voice-field-price_per_unit").click();
-  await expect(page.getByTestId("f03-price-input")).toHaveValue("120");
-
-  // 2. Entry Sheet + Voice Dock at 360x800: no overlap & negative phrases NEVER commit
-  await page.getByTestId("voice-dock-close").click();
+  await expect(page.getByTestId("voice-dock")).toHaveCount(0);
+  // That explicit Co-Founder Speak gesture legitimately reaches the OS. Establish its
+  // result before opening Ledger; no part of the entire clip-only Entry flow may ask again.
+  const micCalls=()=>page.evaluate(()=>(window as unknown as {__entryMicCalls:number}).__entryMicCalls);
+  await expect.poll(micCalls).toBe(1);
+  const beforeEntry=await micCalls();
   await page.getByTestId("biz-tab-ledger").click();
-  await page.getByTestId("nav-speak").click();
-  await expect(page.getByTestId("voice-dock")).toBeVisible();
   await page.getByTestId("open-money-safety").click();
-  await expect(page.getByTestId("money-safety-modal")).toBeVisible();
   await page.getByTestId("entry-item-input").fill("Milk");
   await page.getByTestId("entry-amount-input").fill("180");
-
+  const openVoice=page.getByTestId("entry-voice-open");
+  await openVoice.click();
+  await expect(page.getByTestId("voice-permission-explainer")).toBeVisible();
+  await page.getByTestId("voice-permission-cancel").click();
+  await expect(page.getByTestId("voice-dock")).toHaveCount(0);
+  expect(voiceCalls).toBe(0);
+  await openVoice.click();
+  const [chooser]=await Promise.all([
+    page.waitForEvent("filechooser"),page.getByTestId("voice-consent-upload").click(),
+  ]);
+  expect(voiceCalls).toBe(0);
+  await chooser.setFiles({name:"amount.wav",mimeType:"audio/wav",buffer:Buffer.from("RIFF0000WAVE")});
+  await expect(page.getByTestId("entry-amount-input")).toHaveValue("150");
+  await page.getByTestId("undo-voice-field-amountInr").click();
+  await expect(page.getByTestId("entry-amount-input")).toHaveValue("180");
   const modalBox = await page.getByTestId("money-safety-modal").boundingBox();
   const dockBox = await page.getByTestId("voice-dock").boundingBox();
   expect(modalBox).not.toBeNull();
@@ -666,14 +672,11 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
   expect(modalBox!.y + modalBox!.height).toBeLessThanOrEqual(dockBox!.y + 2);
 
   for (const label of ["hi_cancel", "te_cancel", "en_cancel"]) {
-    await page.getByTestId("voice-dock-upload").setInputFiles({
-      name: `${label}.wav`,
-      mimeType: "audio/wav",
-      buffer: Buffer.from("RIFF0000WAVE"),
-    });
-    await page.waitForTimeout(150);
+    await uploadFixtureClip(page,`${label}.wav`);
+    await expect.poll(()=>voiceCalls).toBe(1+["hi_cancel","te_cancel","en_cancel"].indexOf(label)+1);
     await expect(page.getByTestId("entry-receipt")).toHaveCount(0);
   }
+  expect(await micCalls()).toBe(beforeEntry);
   expect(commitCount).toBe(0);
 });
 
@@ -722,18 +725,14 @@ test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, a
   await page.getByTestId("nav-business").click();
   await expect(page.getByTestId("home-money-summary")).toBeVisible();
 
-  // 2. hideAmounts masks values across Plan, Profit, and Daily Ledger
+  // The private summary masks amounts; detailed money panels are removed, not merely styled away.
   await page.getByTestId("header-privacy-toggle").click();
-  await expect(page.getByTestId("home-business-budget")).toContainText("₹ ••••");
-
-  await page.getByTestId("biz-tab-profit").click();
-  await expect(page.getByTestId("f03-flow")).toBeVisible();
-  expect(await page.getByTestId("f03-flow").innerText()).not.toContain("₹300");
-
-  await page.getByTestId("biz-tab-ledger").click();
-  await expect(page.getByTestId("f04-flow")).toBeVisible();
-  expect(await page.getByTestId("f04-flow").innerText()).not.toContain("₹300");
-
+  await expect(page.getByTestId("home-business-budget")).toContainText("••••");
+  for (const [tab,flow] of [["profit","f03-flow"],["ledger","f04-flow"]]) {
+    await page.getByTestId("biz-tab-"+tab).click();
+    await expect(page.getByTestId(flow)).toHaveCount(0);
+    expect(await page.getByRole("tabpanel").ariaSnapshot()).not.toContain("₹300");
+  }
   // Disable hideAmounts for offline recovery test
   await page.getByTestId("header-privacy-toggle").click();
 
@@ -751,14 +750,16 @@ test("Shared-phone PIN lock survives reload, hideAmounts masks across screens, a
   simulatedOffline = false;
   await context.setOffline(false);
   // Browser `online` event auto-flushes pending queue & refreshes placeholder preview hash
-  await expect(page.getByTestId("sync-last-receipt")).toContainText("₹250");
-  expect(previewCalls.length).toBeGreaterThan(previewCountBeforeOffline);
-  expect(syncBatches.length).toBeGreaterThanOrEqual(1);
+  // Hardened containment removes the pending row after exact ACK without forging a synthetic receipt.
+  await expect(page.getByTestId("sync-pending-section")).toHaveCount(0);
+  await expect.poll(() => previewCalls.length).toBeGreaterThan(previewCountBeforeOffline);
+  await expect.poll(() => syncBatches.length).toBeGreaterThanOrEqual(1);
   expect(syncBatches[0]!.operations[0]!.preview_hash).not.toBe("0".repeat(64));
   expect(syncBatches[0]!.operations[0]!.preview_hash).toHaveLength(64);
-  // Verify verified receipt persists cleanly across reload
+  // After reload, pending stays cleared and no synthetic receipt was forged
   await page.reload();
-  await expect(page.getByTestId("sync-last-receipt")).toContainText("₹250");
+  await expect(page.getByTestId("sync-pending-section")).toHaveCount(0);
+  await expect(page.getByTestId("sync-last-receipt")).toHaveCount(0);
 });
 
 test("/qa Demo Health Preflight card renders checks and resets demo state", async ({ page }) => {

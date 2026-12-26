@@ -27,10 +27,11 @@ jobs:
     env:
       DATABASE_ADMIN_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/sahayakai
       DATABASE_URL: postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:5432/sahayakai
-      ASR_PROVIDER: mock
-      TTS_PROVIDER: mock
-      LLM_PROVIDER: mock
-      VLM_PROVIDER: mock
+      ASR_MODEL: mock
+      TTS_MODEL: mock
+      LLM_MODEL: mock
+      VLM_MODEL: mock
+      EMBEDDING_MODEL: mock
       RUN_LIVE_DB_TESTS: "1"
     steps:
       - name: Checkout repository
@@ -111,6 +112,8 @@ jobs:
 
       - name: Production PWA build
         working-directory: frontend
+        env:
+          VITE_ENABLE_QA_INSPECTOR: "true"
         run: npm run build
 
       - name: Install Playwright Chromium
@@ -119,4 +122,6 @@ jobs:
 
       - name: Run Playwright responsive & theme matrix (320/375/1024/1440 x Light/Dark/High-Contrast)
         working-directory: frontend
+        env:
+          VITE_ENABLE_QA_INSPECTOR: "true"
         run: npx playwright test

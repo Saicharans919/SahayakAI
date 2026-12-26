@@ -1,20 +1,18 @@
 """Flow F02: Domain-aware compliance (A05/A09/A21), competitors, 7-day pilot & evidence."""
 
-from datetime import UTC, date, datetime
-from decimal import Decimal
+from datetime import date
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import desc, select
 
-from app.api.v1.context import _upsert_context_fact_in_tx, get_active_business_profile_in_tx
+from app.api.v1.context import get_active_business_profile_in_tx
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_domain_enabled
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
-from app.models.founder import FounderContext
 from app.models.pilot import CompetitorObservation, PilotEvidence, PilotExperiment
 from app.schemas.domain import (
     BottomUpDemandRangeResponse,
@@ -33,9 +31,7 @@ from app.schemas.domain import (
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import quantize_inr
 from app.services.pilot.scoring import (
-    build_seven_day_pilot_kit,
     compute_bottom_up_demand_range,
-    generate_domain_options,
     score_pilot_evidence,
 )
 from app.services.policy.evaluator import PolicyEvaluationResult, evaluate_policy_rule
@@ -54,7 +50,7 @@ async def run_pre_activity_compliance_check(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> ComplianceCheckResponse:
     async with founder_rls_transaction(founder_id) as session:
-        stored_cat, arch, unit, offering, entry = await get_active_business_profile_in_tx(
+        stored_cat, *_ = await get_active_business_profile_in_tx(
             session, founder_id
         )
         category = payload.business_category or stored_cat
@@ -127,121 +123,28 @@ async def run_pre_activity_compliance_check(
                 as_of=eval_as_of,
                 business_category=pack.business_category,
             )
-        assert gst_eval is not None
-
-        if pack.requires_fssai:
-            has_missing = any(
-                ev.outcome == "missing_facts"
-                for ev in ([fssai_eval, gst_eval] if fssai_eval else [gst_eval])
-            )
-        else:
-            # Non-food domains never gate on FSSAI; require at least GST or primary rule facts
-            has_missing = gst_eval.outcome == "missing_facts" and all(
-                ev.outcome == "missing_facts" for ev in domain_evals
+        if gst_eval is None:
+            # The response requires a GST evaluation. Do not invent one or
+            # treat a missing seed as an approval.
+            raise SahayakError(
+                code="COMPLIANCE_REVIEW_REQUIRED",
+                message_en="The compliance check is not available. Verify the current requirements before paid sales. Continue with paper practice or a no-spend check.",
+                message_te="నిబంధనల తనిఖీ అందుబాటులో లేదు. డబ్బు తీసుకుని అమ్మే ముందు ప్రస్తుత నిబంధనలు నిర్ధారించుకోండి. కాగితంపై లేదా ఖర్చు లేకుండా సాధన చేయవచ్చు.",
+                message_hi="नियमों की जाँच अभी उपलब्ध नहीं है। पैसे लेकर बिक्री से पहले मौजूदा शर्तों की पुष्टि करें। कागज़ पर या बिना खर्च के अभ्यास कर सकते हैं।",
+                status_code=status.HTTP_428_PRECONDITION_REQUIRED,
             )
 
-        acknowledged = bool(payload.acknowledge_compliance and not has_missing)
-        can_proceed = acknowledged
-
-        if acknowledged:
-            primary_tier = (
-                domain_evals[0].matched_tier or domain_evals[0].rule_code
-                if domain_evals
-                else pack.compliance_rule_ids[0]
-            )
-            await _upsert_context_fact_in_tx(
-                session,
-                founder_id=founder_id,
-                fact_key="pre_activity_compliance_checked",
-                fact_value={
-                    "acknowledged": True,
-                    "business_category": pack.business_category,
-                    "fssai_outcome": fssai_eval.outcome if fssai_eval else "not_applicable",
-                    "fssai_tier": fssai_eval.matched_tier if fssai_eval else None,
-                    "primary_rule_tier": primary_tier,
-                    "gst_outcome": gst_eval.outcome,
-                    "gst_tier": gst_eval.matched_tier,
-                    "checked_at": datetime.now(UTC).isoformat(),
-                },
-                fact_status="confirmed",
-                provenance="pre_activity_compliance_triage",
-                business_category=pack.business_category,
-                economic_archetype=arch,
-                unit_label=unit,
-                offering_name=offering,
-                entry_mode=entry,
-            )
-
+    # This legacy endpoint receives self-reported triage facts, not the
+    # reviewed legal authority needed to authorize paid activity. Acknowledging
+    # an informational check cannot imply clearance or persist a confirmed fact.
     if pack.requires_fssai:
-        if has_missing:
-            alert_en = (
-                "Compliance check incomplete: provide turnover, Kind of Business, daily capacity, "
-                "and sales channel before paid food sales."
-            )
-            alert_te = (
-                "నిబంధనల తనిఖీ అసంపూర్ణంగా ఉంది: డబ్బు తీసుకుని అమ్మే ముందు వార్షిక ఆదాయం, "
-                "వ్యాపార రకం, రోజువారీ భోజనాల సంఖ్య, మరియు అమ్మకపు మార్గాన్ని ఇవ్వండి."
-            )
-            alert_hi = (
-                "नियमों की जाँच अधूरी है: पैसे लेकर बिक्री शुरू करने से पहले सालाना कमाई, "
-                "काम का प्रकार, रोज़ाना क्षमता और बिक्री का तरीका बताएं।"
-            )
-        elif not acknowledged:
-            alert_en = (
-                "FSSAI Basic Registration (₹100/yr) is required before paid food sales. "
-                "Acknowledge this check to prepare your 7-day validation pilot."
-            )
-            alert_te = (
-                "డబ్బు తీసుకుని ఆహారం అమ్మే ముందు FSSAI ప్రాథమిక నమోదు (₹100/సం) తప్పనిసరి. "
-                "7-రోజుల పైలట్ సిద్ధం చేయడానికి దీనిని నిర్ధారించండి."
-            )
-            alert_hi = (
-                "पैसे लेकर खाने की बिक्री से पहले FSSAI बुनियादी पंजीकरण (₹100/वर्ष) ज़रूरी है। "
-                "7-दिन का ट्रायल तैयार करने के लिए इसे स्वीकार करें।"
-            )
-        else:
-            alert_en = (
-                "Pre-activity compliance acknowledged. Complete FSSAI registration via "
-                "foscos.fssai.gov.in before taking paid orders."
-            )
-            alert_te = (
-                "ప్రాథమిక నిబంధనల తనిఖీ పూర్తయింది. డబ్బు తీసుకుని ఆర్డర్లు ప్రారంభించే ముందు "
-                "foscos.fssai.gov.in లో FSSAI నమోదు పూర్తి చేయండి."
-            )
-            alert_hi = (
-                "शुरुआती नियम जाँच पूरी हुई। पैसे वाले ऑर्डर लेने से पहले "
-                "foscos.fssai.gov.in पर FSSAI पंजीकरण पूरा करें।"
-            )
+        alert_en = "This check does not clear paid food sales. Verify the type of FSSAI registration or licence, current fee and other requirements for your activity before paying or taking paid orders. Paper or no-spend practice remains available."
+        alert_te = "ఈ తనిఖీ డబ్బు తీసుకుని ఆహారం అమ్మడానికి అనుమతి కాదు. డబ్బు చెల్లించే లేదా చెల్లింపు ఆర్డర్లు తీసుకునే ముందు మీ వ్యాపారానికి ఏ FSSAI నమోదు లేదా లైసెన్స్, ప్రస్తుత ఫీజు, ఇతర నిబంధనలు వర్తిస్తాయో నిర్ధారించుకోండి. కాగితంపై లేదా ఖర్చు లేకుండా సాధన చేయవచ్చు."
+        alert_hi = "यह जाँच पैसे लेकर खाना बेचने की अनुमति नहीं है। पैसे देने या भुगतान वाले ऑर्डर लेने से पहले अपने काम के लिए सही FSSAI पंजीकरण या लाइसेंस, मौजूदा शुल्क और बाकी शर्तों की पुष्टि करें। कागज़ पर या बिना खर्च के अभ्यास कर सकते हैं।"
     else:
-        domain_name_en = pack.localized_name("en")
-        domain_name_te = pack.localized_name("te")
-        domain_name_hi = pack.localized_name("hi")
-        if has_missing:
-            alert_en = (
-                f"Compliance triage incomplete for {domain_name_en}: provide estimated annual "
-                "turnover and sales channel."
-            )
-            alert_te = (
-                f"{domain_name_te} నిబంధనల తనిఖీ కోసం వార్షిక టర్నోవర్ మరియు అమ్మకపు వివరాలు ఇవ్వండి."
-            )
-            alert_hi = (
-                f"{domain_name_hi} नियम जाँच के लिए अनुमानित सालाना कमाई और बिक्री का तरीका बताएं।"
-            )
-        elif not acknowledged:
-            alert_en = (
-                f"Reviewed {domain_name_en} rules ({', '.join(pack.compliance_rule_ids[:2])}). "
-                "Acknowledge to unlock your 7-day validation pilot."
-            )
-            alert_te = (
-                f"{domain_name_te} నిబంధనలు తనిఖీ చేయబడ్డాయి. 7-రోజుల పైలట్ ప్రారంభించడానికి నిర్ధారించండి."
-            )
-            alert_hi = (
-                f"{domain_name_hi} के नियम जाँच लिए गए हैं। 7-दिन का ट्रायल शुरू करने के लिए पुष्टि करें।"
-            )
-        else:
-            alert_en = f"Pre-activity compliance triage acknowledged for {domain_name_en}."
-            alert_te = f"{domain_name_te} కోసం ప్రాథమిక నిబంధనల తనిఖీ నిర్ధారించబడింది."
-            alert_hi = f"{domain_name_hi} के लिए शुरुआती नियम जाँच की पुष्टि हो गई है।"
+        alert_en = "This check does not clear paid sales. Verify the current requirements for your activity with the appropriate authority before paying or taking paid orders. Paper or no-spend practice remains available."
+        alert_te = "ఈ తనిఖీ డబ్బు తీసుకుని అమ్మడానికి అనుమతి కాదు. డబ్బు చెల్లించే లేదా చెల్లింపు ఆర్డర్లు తీసుకునే ముందు మీ వ్యాపారానికి వర్తించే ప్రస్తుత నిబంధనలను సంబంధిత అధికారులతో నిర్ధారించుకోండి. కాగితంపై లేదా ఖర్చు లేకుండా సాధన చేయవచ్చు."
+        alert_hi = "यह जाँच पैसे लेकर बिक्री की अनुमति नहीं है। पैसे देने या भुगतान वाले ऑर्डर लेने से पहले संबंधित विभाग से अपने काम की मौजूदा शर्तों की पुष्टि करें। कागज़ पर या बिना खर्च के अभ्यास कर सकते हैं।"
 
     return ComplianceCheckResponse(
         business_category=pack.business_category,
@@ -249,8 +152,8 @@ async def run_pre_activity_compliance_check(
         fssai=fssai_eval,
         gst=gst_eval,
         domain_evaluations=domain_evals,
-        can_proceed_to_paid_sales=can_proceed,
-        acknowledged=acknowledged,
+        can_proceed_to_paid_sales=False,
+        acknowledged=False,
         alert_te=alert_te,
         alert_en=alert_en,
         alert_hi=alert_hi,
@@ -267,41 +170,13 @@ async def create_competitor_observation(
     payload: CompetitorObservationRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> CompetitorObservationResponse:
-    price = quantize_inr(payload.observed_price_inr)
-    radius = quantize_inr(payload.service_radius_km)
-
-    async with founder_rls_transaction(founder_id) as session:
-        obs = CompetitorObservation(
-            founder_id=founder_id,
-            competitor_label=payload.competitor_label.strip(),
-            item_name=payload.item_name.strip(),
-            observed_price=price,
-            service_radius_km=radius,
-            reachable_customers=payload.reachable_customers,
-            daily_capacity_bound=payload.daily_capacity_bound,
-        )
-        session.add(obs)
-        await session.flush()
-
-        session.add(
-            AuditEvent(
-                founder_id=founder_id,
-                event_type="competitor_observation_recorded",
-                entity_type="competitor_observations",
-                entity_id=str(obs.id),
-                payload_json={"item_name": obs.item_name, "observed_price": str(price)},
-            )
-        )
-        return CompetitorObservationResponse(
-            id=obs.id,
-            competitor_label=obs.competitor_label,
-            item_name=obs.item_name,
-            observed_price_inr=quantize_inr(obs.observed_price),
-            service_radius_km=quantize_inr(obs.service_radius_km),
-            reachable_customers=obs.reachable_customers,
-            daily_capacity_bound=obs.daily_capacity_bound,
-            observed_at=obs.observed_at,
-        )
+    raise SahayakError(
+        code="COMPETITOR_OBSERVATION_REVIEW_REQUIRED",
+        message_en="Nothing was recorded. Check the price unit, date and source first.",
+        message_te="ఏదీ నమోదు చేయలేదు. ఏ కొలతకు, ఎప్పుడు, ఎక్కడ చూశారో ముందు చూసుకోండి.",
+        message_hi="कुछ दर्ज नहीं हुआ। पहले जाँचें कि किस इकाई का भाव कब और कहाँ देखा था।",
+        status_code=status.HTTP_428_PRECONDITION_REQUIRED,
+    )
 
 
 @router.get(
@@ -364,55 +239,12 @@ async def get_home_food_options(
     payload: OpportunityOptionsRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> OpportunityOptionsResponse:
-    async with founder_rls_transaction(founder_id) as session:
-        stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
-        category = payload.business_category or stored_cat
-        require_domain_enabled(category)
-        pack = get_domain_pack(category)
-
-        limit = payload.business_limit_inr
-        if limit is None:
-            firewall_fact = (
-                await session.execute(
-                    select(FounderContext)
-                    .where(
-                        FounderContext.founder_id == founder_id,
-                        FounderContext.fact_key == "capital_firewall",
-                        FounderContext.superseded_by.is_(None),
-                    )
-                    .order_by(desc(FounderContext.version))
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            limit = (
-                quantize_inr(firewall_fact.fact_value["business_limit_inr"])
-                if firewall_fact is not None
-                else Decimal("4000.00")
-            )
-        else:
-            limit = quantize_inr(limit)
-
-        observations = (
-            await session.execute(
-                select(CompetitorObservation).where(
-                    CompetitorObservation.founder_id == founder_id
-                )
-            )
-        ).scalars().all()
-
-    demand = compute_bottom_up_demand_range(observations, unit_label=pack.unit_label)
-    options = generate_domain_options(
-        business_category=pack.business_category,
-        daily_hours_available=payload.daily_hours_available,
-        business_limit_inr=limit,
-        median_observed_price_inr=demand.median_observed_price_inr,
-    )
-    return OpportunityOptionsResponse(
-        business_category=pack.business_category,
-        unit_label=pack.unit_label,
-        business_limit_inr=limit,
-        daily_hours_available=quantize_inr(payload.daily_hours_available),
-        options=options,
+    raise SahayakError(
+        code="PILOT_OPTIONS_EVIDENCE_REQUIRED",
+        message_en="No options were generated. Comparable evidence and reviewed costs are needed.",
+        message_te="ఎంపికలు తయారు చేయలేదు. పోల్చగల వివరాలు, చూసిన ఖర్చులు కావాలి.",
+        message_hi="कोई विकल्प नहीं बनाया गया। तुलना योग्य जानकारी और जाँची हुई लागत चाहिए।",
+        status_code=status.HTTP_428_PRECONDITION_REQUIRED,
     )
 
 
@@ -426,111 +258,14 @@ async def create_pilot_experiment(
     payload: PilotExperimentCreateRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> PilotExperimentResponse:
-    spend_cap = quantize_inr(payload.spend_cap_inr)
-    item_price = quantize_inr(payload.item_price_inr)
-
-    async with founder_rls_transaction(founder_id) as session:
-        stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
-        category = payload.business_category or stored_cat
-        require_domain_enabled(category)
-        pack = get_domain_pack(category)
-
-        if payload.accepts_paid_orders:
-            compliance_fact = (
-                await session.execute(
-                    select(FounderContext)
-                    .where(
-                        FounderContext.founder_id == founder_id,
-                        FounderContext.fact_key == "pre_activity_compliance_checked",
-                        FounderContext.superseded_by.is_(None),
-                    )
-                    .order_by(desc(FounderContext.version))
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-
-            if compliance_fact is None or not bool(
-                compliance_fact.fact_value.get("acknowledged")
-            ):
-                if pack.requires_fssai:
-                    msg_en = (
-                        "Paid home-food sales require completing the pre-activity FSSAI & GST "
-                        "compliance check first (A05)."
-                    )
-                    msg_te = (
-                        "డబ్బు తీసుకుని ఆహారం అమ్మే ముందు తప్పనిసరిగా FSSAI & GST నిబంధనల "
-                        "తనిఖీ పూర్తి చేయాలి."
-                    )
-                else:
-                    msg_en = (
-                        f"Paid {pack.localized_name('en')} pilot requires completing the "
-                        "pre-activity compliance triage first."
-                    )
-                    msg_te = (
-                        f"{pack.localized_name('te')} పైలట్ ప్రారంభించే ముందు ప్రాథమిక నిబంధనల "
-                        "తనిఖీని నిర్ధారించండి."
-                    )
-                raise SahayakError(
-                    code="COMPLIANCE_CHECK_REQUIRED",
-                    message_en=msg_en,
-                    message_te=msg_te,
-                    status_code=status.HTTP_428_PRECONDITION_REQUIRED,
-                    details={
-                        "required_endpoint": "/v1/pilot/compliance-check",
-                        "business_category": pack.business_category,
-                    },
-                )
-
-        stop_rule, menu_card, outreach_script_te, survey = build_seven_day_pilot_kit(
-            option_title=payload.option_title.strip(),
-            duration_days=payload.duration_days,
-            spend_cap_inr=spend_cap,
-            item_price_inr=item_price,
-            menu_items_te=payload.menu_items_te,
-            business_category=pack.business_category,
-        )
-
-        pilot = PilotExperiment(
-            founder_id=founder_id,
-            option_title=payload.option_title.strip(),
-            duration_days=payload.duration_days,
-            spend_cap=spend_cap,
-            stop_rule_json=stop_rule,
-            menu_card_payload=menu_card,
-            outreach_script_te=outreach_script_te,
-            survey_payload=survey,
-            status="active",
-        )
-        session.add(pilot)
-        await session.flush()
-
-        session.add(
-            AuditEvent(
-                founder_id=founder_id,
-                event_type="pilot_experiment_created",
-                entity_type="pilot_experiments",
-                entity_id=str(pilot.id),
-                payload_json={
-                    "option_title": pilot.option_title,
-                    "business_category": pack.business_category,
-                    "spend_cap_inr": str(spend_cap),
-                    "accepts_paid_orders": payload.accepts_paid_orders,
-                },
-            )
-        )
-
-        return PilotExperimentResponse(
-            id=pilot.id,
-            option_title=pilot.option_title,
-            duration_days=pilot.duration_days,
-            spend_cap_inr=quantize_inr(pilot.spend_cap),
-            stop_rule_json=pilot.stop_rule_json,
-            menu_card_payload=pilot.menu_card_payload,
-            outreach_script_te=pilot.outreach_script_te,
-            survey_payload=pilot.survey_payload,
-            status=pilot.status,
-            created_at=pilot.created_at,
-        )
+    # Historical acknowledgements do not establish scope for a new pilot launch.
+    raise SahayakError(
+        code="PILOT_LAUNCH_REVIEW_REQUIRED",
+        message_en="This pilot cannot be started here. Review the current plan before launch.",
+        message_te="ఇక్కడ ట్రయల్ మొదలుపెట్టలేరు. మొదలుపెట్టే ముందు ప్రస్తుత ప్రణాళికను చూసుకోండి.",
+        message_hi="यहाँ से ट्रायल शुरू नहीं किया जा सकता। पहले मौजूदा योजना की जाँच करें।",
+        status_code=status.HTTP_428_PRECONDITION_REQUIRED,
+    )
 
 
 @router.get(

@@ -1,0 +1,152 @@
+{
+  "format": "registered-venture-fake-session-wire-v1",
+  "sourceFreezeSha256": "ee17fd263fc95d115d76dbe876e057fdb471615ce4234353c6fc327a2801ec84",
+  "repo": "actual SQLAlchemyVentureRepository with B02 synthetic session factories; no DB; actual JWT auth and registered ASGI bytes",
+  "cases": [
+    {
+      "case": "catalogue-ready",
+      "method": "GET",
+      "path": "/v1/ventures/catalogue",
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"ready\",\"venture_ids\":[\"00000000-0000-0000-0000-000000000002\",\"00000000-0000-0000-0000-000000000003\"]}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "catalogue-empty-other-synthetic-owner",
+      "method": "GET",
+      "path": "/v1/ventures/catalogue",
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"ready\",\"venture_ids\":[]}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "catalogue-disabled",
+      "method": "GET",
+      "path": "/v1/ventures/catalogue",
+      "request": null,
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "issue-foreign-held",
+      "method": "POST",
+      "path": "/v1/ventures/selection",
+      "request": {
+        "venture_id": "00000000-0000-0000-0000-000000000005",
+        "confirmed": true
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "issue-recorded",
+      "method": "POST",
+      "path": "/v1/ventures/selection",
+      "request": {
+        "venture_id": "00000000-0000-0000-0000-000000000002",
+        "confirmed": true
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"f42dcf4e-76fa-43b3-8040-24def164df74\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-01-02T03:00:00Z\",\"expires_at\":\"2032-01-02T03:15:00Z\"}}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "read-observed",
+      "method": "POST",
+      "path": "/v1/ventures/selection/read",
+      "request": {
+        "scope": {
+          "venture_id": "00000000-0000-0000-0000-000000000002",
+          "selection_id": "f42dcf4e-76fa-43b3-8040-24def164df74",
+          "version": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"observed\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"f42dcf4e-76fa-43b3-8040-24def164df74\",\"version\":1},\"state\":\"active\",\"issued_at\":\"2032-01-02T03:00:00Z\",\"expires_at\":\"2032-01-02T03:15:00Z\"}}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "read-other-owner-held",
+      "method": "POST",
+      "path": "/v1/ventures/selection/read",
+      "request": {
+        "scope": {
+          "venture_id": "00000000-0000-0000-0000-000000000002",
+          "selection_id": "f42dcf4e-76fa-43b3-8040-24def164df74",
+          "version": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "revoke-recorded",
+      "method": "POST",
+      "path": "/v1/ventures/selection/revoke",
+      "request": {
+        "scope": {
+          "venture_id": "00000000-0000-0000-0000-000000000002",
+          "selection_id": "f42dcf4e-76fa-43b3-8040-24def164df74",
+          "version": 1
+        },
+        "confirmed": true
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"recorded\",\"receipt\":{\"scope\":{\"venture_id\":\"00000000-0000-0000-0000-000000000002\",\"selection_id\":\"f42dcf4e-76fa-43b3-8040-24def164df74\",\"version\":2},\"state\":\"revoked\",\"issued_at\":\"2032-01-02T03:00:00Z\",\"expires_at\":\"2032-01-02T03:15:00Z\"}}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "read-terminal-held",
+      "method": "POST",
+      "path": "/v1/ventures/selection/read",
+      "request": {
+        "scope": {
+          "venture_id": "00000000-0000-0000-0000-000000000002",
+          "selection_id": "f42dcf4e-76fa-43b3-8040-24def164df74",
+          "version": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"held\"}",
+        "cache_control": "no-store"
+      }
+    },
+    {
+      "case": "issue-unknown-completion",
+      "method": "POST",
+      "path": "/v1/ventures/selection",
+      "request": {
+        "venture_id": "00000000-0000-0000-0000-000000000003",
+        "confirmed": true
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"unknown_completion\"}",
+        "cache_control": "no-store"
+      }
+    }
+  ],
+  "actualDatabase": false
+}

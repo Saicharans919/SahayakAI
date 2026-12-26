@@ -1,0 +1,141 @@
+{
+  "fixtureSourceSha256": "f450f5cad152870e699edd1abff07a251f7f46f605ba8feab85ba457f710631e",
+  "v1": {
+    "request": {
+      "expected_profile_basis": {
+        "profile_id": "00000000-0000-0000-0000-0000000002bf",
+        "version": 8
+      },
+      "proposed_first_lot_upfront_paise": 1500001
+    },
+    "response": {
+      "profile_basis": {
+        "profile_id": "00000000-0000-0000-0000-0000000002bf",
+        "version": 8
+      },
+      "proposed_first_lot_upfront_paise": 1500001,
+      "comparison_basis": "owner_business_spending_ceiling_before_expenses_or_allocation",
+      "ceiling_relation": "above_owner_ceiling",
+      "excess_above_ceiling_paise": 1,
+      "venture_headroom": "unknown_no_venture_attribution",
+      "available_cash": "unknown",
+      "verified_market_evidence": "none_admitted",
+      "next_check": "check_a_smaller_or_no_spend_first_lot",
+      "action_authorized": false
+    },
+    "status": 200
+  },
+  "covered": {
+    "name": "original_excess_smaller_covered",
+    "request": {
+      "version": "lot_decision_v2",
+      "purpose": "compare_reviewed_batch",
+      "confirmed": true,
+      "expected_profile_basis": {
+        "profile_id": "00000000-0000-0000-0000-0000000002bf",
+        "version": 8
+      },
+      "goal": "compare",
+      "original": {
+        "mode": "actual",
+        "source": "quote_not_paid",
+        "paise": 1500001,
+        "due": "2032-02-29"
+      },
+      "alternative": {
+        "units": 3,
+        "original_units": 5,
+        "paise": 1000000,
+        "due": "2032-02-29",
+        "same_scope": true,
+        "fresh_quote": true
+      },
+      "set_aside": {
+        "paise": 1000000,
+        "on": "2032-02-29",
+        "for_original": false,
+        "for_smaller": true,
+        "affirmed": true,
+        "mutually_exclusive": true
+      },
+      "cash_basis": "matched",
+      "constraints": {
+        "original": {
+          "capacity": null,
+          "margin": null
+        },
+        "alternative": null
+      }
+    },
+    "response": {
+      "version": "lot_decision_v2",
+      "profile_basis": {
+        "profile_id": "00000000-0000-0000-0000-0000000002bf",
+        "version": 8
+      },
+      "ceiling_basis": {
+        "review_ref": "ceiling_b76b2dc420a144d093d7d86b5bb2aa04",
+        "version": 3
+      },
+      "goal": "compare",
+      "comparison_basis": "owner_business_spending_ceiling_before_expenses_or_allocation",
+      "venture_headroom": "unknown_no_venture_attribution",
+      "verified_market_evidence": "none_admitted",
+      "evidence": "founder_report_only",
+      "action_authorized": false,
+      "original": {
+        "paise": 1500001,
+        "due": "2032-02-29",
+        "ceiling_relation": "above_owner_ceiling",
+        "excess_above_ceiling_paise": 1,
+        "cash_relation": "unknown",
+        "cash_gap_paise": null,
+        "time_relation": "unknown",
+        "margin_relation": "unknown",
+        "source": "quote_not_paid"
+      },
+      "alternative": {
+        "paise": 1000000,
+        "due": "2032-02-29",
+        "ceiling_relation": "not_above_owner_ceiling_only",
+        "excess_above_ceiling_paise": null,
+        "cash_relation": "covered_by_reported_set_aside_only",
+        "cash_gap_paise": 0,
+        "time_relation": "unknown",
+        "margin_relation": "unknown",
+        "source": "new_smaller_quote",
+        "units": 3,
+        "original_units": 5
+      },
+      "recommendation": {
+        "next_check": "review_smaller_quote",
+        "counterargument": "lower_cost_not_affordability",
+        "question": "smaller_capacity"
+      },
+      "alternatives": [
+        {
+          "next_check": "seek_terms_or_pause",
+          "counterargument": "excess_or_gap_not_loan_request",
+          "question": "next_reduced_terms"
+        },
+        {
+          "next_check": "pause_no_spend",
+          "counterargument": "no_verified_demand",
+          "question": "market_evidence"
+        }
+      ],
+      "unknowns": [
+        "original_set_aside",
+        "original_capacity",
+        "original_margin",
+        "smaller_capacity",
+        "smaller_margin",
+        "next_reduced_terms",
+        "market_evidence"
+      ],
+      "reasoning": "safe_deterministic"
+    },
+    "status": 200,
+    "cacheControl": "no-store"
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "getReady": {
+    "status": 200,
+    "body": "{\"status\":\"ready\",\"descriptor\":{\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash\",\"purpose\":\"founder_turn_interpretation_v1\",\"revision\":1}}"
+  },
+  "cases": [
+    {
+      "locale": "en",
+      "request": {
+        "expected": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "purpose": "founder_turn_interpretation_v1",
+          "revision": 1
+        },
+        "consent": true,
+        "clause": "I stitch bags"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"candidate\",\"candidate\":{\"script\":\"en\",\"intent\":\"discover\",\"resolution\":\"propose_review\",\"clarification\":null,\"claims\":[{\"kind\":\"skill\",\"role\":\"skill\",\"status\":\"current\",\"span\":{\"start\":0,\"end\":13},\"value\":null,\"replaces\":null}]}}"
+      }
+    },
+    {
+      "locale": "te",
+      "request": {
+        "expected": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "purpose": "founder_turn_interpretation_v1",
+          "revision": 1
+        },
+        "consent": true,
+        "clause": "నేను బట్టలు కుడతాను"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"candidate\",\"candidate\":{\"script\":\"native_te\",\"intent\":\"discover\",\"resolution\":\"propose_review\",\"clarification\":null,\"claims\":[{\"kind\":\"skill\",\"role\":\"skill\",\"status\":\"current\",\"span\":{\"start\":0,\"end\":19},\"value\":null,\"replaces\":null}]}}"
+      }
+    },
+    {
+      "locale": "hi",
+      "request": {
+        "expected": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "purpose": "founder_turn_interpretation_v1",
+          "revision": 1
+        },
+        "consent": true,
+        "clause": "मैं कपड़े सिलती हूँ"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"candidate\",\"candidate\":{\"script\":\"native_hi\",\"intent\":\"discover\",\"resolution\":\"propose_review\",\"clarification\":null,\"claims\":[{\"kind\":\"skill\",\"role\":\"skill\",\"status\":\"current\",\"span\":{\"start\":0,\"end\":19},\"value\":null,\"replaces\":null}]}}"
+      }
+    },
+    {
+      "locale": "en",
+      "request": {
+        "expected": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "purpose": "founder_turn_interpretation_v1",
+          "revision": 1
+        },
+        "consent": true,
+        "clause": "I can sew"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"status\":\"candidate\",\"candidate\":{\"script\":\"en\",\"intent\":\"discover\",\"resolution\":\"propose_review\",\"clarification\":null,\"claims\":[{\"kind\":\"skill\",\"role\":\"skill\",\"status\":\"current\",\"span\":{\"start\":6,\"end\":9},\"value\":null,\"replaces\":null}]}}"
+      }
+    }
+  ],
+  "postInvalid": {
+    "request": {
+      "expected": {
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "purpose": "founder_turn_interpretation_v1",
+        "revision": 1
+      },
+      "consent": true,
+      "clause": "I stitch bags"
+    },
+    "response": {
+      "status": 200,
+      "body": "{\"status\":\"manual\"}"
+    }
+  },
+  "getManual": {
+    "status": 200,
+    "body": "{\"status\":\"manual\"}"
+  },
+  "postManual": {
+    "request": {
+      "expected": {
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "purpose": "founder_turn_interpretation_v1",
+        "revision": 1
+      },
+      "consent": true,
+      "clause": "I stitch bags"
+    },
+    "response": {
+      "status": 200,
+      "body": "{\"status\":\"manual\"}"
+    }
+  },
+  "sourceFreezeSha256": "91ee572d4c761d922798bcf19b156638d18e9627038252df6f8a679db5825c6e",
+  "registeredPath": "/v1/cofounder/founder-turn/interpretation"
+}

@@ -1,0 +1,1197 @@
+{
+  "format": "regional_evidence_research_register_v1",
+  "version": 1,
+  "checked_on": "2026-12-23",
+  "timezone": "Asia/Kolkata",
+  "runtime_admission": false,
+  "areas": [
+    {
+      "id": "hyd",
+      "state": "Telangana",
+      "name": "Hyderabad",
+      "distinction": "Revenue district vs metropolitan and municipal areas"
+    },
+    {
+      "id": "wgl",
+      "state": "Telangana",
+      "name": "Warangal",
+      "distinction": "Warangal vs Hanumakonda district; Greater Warangal is a separate municipal layer"
+    },
+    {
+      "id": "vja",
+      "state": "Andhra Pradesh",
+      "name": "Vijayawada",
+      "distinction": "City/urban body in NTR district; not the whole district"
+    },
+    {
+      "id": "mkp",
+      "state": "Andhra Pradesh",
+      "name": "Markapuram",
+      "distinction": "District, same-named headquarters/mandal, and Markapur Municipality are distinct"
+    },
+    {
+      "id": "knl",
+      "state": "Andhra Pradesh",
+      "name": "Kurnool",
+      "distinction": "City/municipal corporation vs district"
+    }
+  ],
+  "records": [
+    {
+      "id": "hyd-civil",
+      "area_ids": [
+        "hyd"
+      ],
+      "kind": "administrative_boundary",
+      "claim": "Hyderabad revenue district covers only part of the metropolitan area. A city or postal name does not identify municipal jurisdiction.",
+      "scope": {
+        "geography_type": "revenue district",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "metro-wide coverage",
+          "PIN-to-ward assignment"
+        ]
+      },
+      "source": {
+        "authority": "Hyderabad District Administration",
+        "title": "About District",
+        "url": "https://hyderabad.telangana.gov.in/about-district/",
+        "document_id": null,
+        "locator": "Opening city-district description",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "prior_permission_required",
+        "terms_url": "https://hyderabad.telangana.gov.in/website-policies/",
+        "basis": "The district site requires permission and source acknowledgement; third-party materials are excluded."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Revenue and metropolitan scopes distinguished."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No verified field-specific reuse dates, translations or current steward grant."
+        ]
+      }
+    },
+    {
+      "id": "hyd-go55",
+      "area_ids": [
+        "hyd"
+      ],
+      "kind": "municipal_authority",
+      "claim": "The February order constituted Greater Hyderabad, Cyberabad and Malkajgiri municipal corporations under the then-governing framework; it is historical, not today's ward lookup.",
+      "scope": {
+        "geography_type": "municipal reorganisation",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "current desk assignment",
+          "any founder licence"
+        ]
+      },
+      "source": {
+        "authority": "Government of Telangana, MA&UD",
+        "title": "Municipal corporation reorganisation",
+        "url": "https://tg-bn-website-assets.flowwlabs.tech/GOs-and-ACTs/GO.Ms.No.55_11-02-2026.pdf",
+        "document_id": "G.O.Ms.No.55",
+        "locator": "Page 1, Notification (i)–(iii); order paragraph 4",
+        "language": "en",
+        "published_on": "2026-02-11"
+      },
+      "dates": {
+        "effective_from": "2026-02-11",
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "official_document_rights_not_adjudicated",
+        "terms_url": "https://buildnow.telangana.gov.in/terms-and-conditions/",
+        "basis": "BuildNow requires permission to copy, distribute or modify portal content. This portal policy is not a ruling on statutory reuse of the order itself; no product or translated-label grant is recorded."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Retrieved via the government BuildNow order register, 11 February entry. Read with the later October Act."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "Later statute and locality notifications must govern any current mapping."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://buildnow.telangana.gov.in/go-and-act/",
+          "locator": "Orders table: 11 February 2026, G.O.Ms.No.55"
+        }
+      ]
+    },
+    {
+      "id": "hyd-cure26",
+      "area_ids": [
+        "hyd"
+      ],
+      "kind": "municipal_authority",
+      "claim": "The October Act took immediate effect for the Core Urban Region. Its Schedule I framework and subsequent notifications must be checked before assigning a corporation; the older GHMC Act alone is not current authority.",
+      "scope": {
+        "geography_type": "Core Urban Region",
+        "place_role": null,
+        "activity": "municipal trade licensing framework",
+        "excludes": [
+          "exact current ward",
+          "licence required or granted",
+          "applicable fee"
+        ]
+      },
+      "source": {
+        "authority": "Government of Telangana, Law Department",
+        "title": "Core Urban Region (Integrated Governance) Act, 2026",
+        "url": "https://cmc.telangana.gov.in/img_NewDesign/CURE_ACT_No-2026.pdf",
+        "document_id": "Telangana Act 26 of 2026",
+        "locator": "Gazette Part IV-B Extraordinary, p.1; sections 1, 2(15), 3, 60–64 and Schedule I",
+        "language": "en",
+        "published_on": "2026-10-02"
+      },
+      "dates": {
+        "effective_from": "2026-10-02",
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "official_document_rights_not_adjudicated",
+        "terms_url": null,
+        "basis": "Official notification reviewed as evidence. Statutory reuse, third-party content and translated labels require separate review; no product grant recorded."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "October statute supersedes reliance on February order alone. An address-specific schedule/notification check is outstanding."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "Current locality mapping and later notifications not independently resolved."
+        ]
+      }
+    },
+    {
+      "id": "wgl-go74",
+      "area_ids": [
+        "wgl"
+      ],
+      "kind": "administrative_boundary",
+      "claim": "The 2021 reorganisation defines separate Hanumakonda and Warangal districts. Enumamula appears in the Warangal schedule; the former Warangal Urban label is not a current-district alias.",
+      "scope": {
+        "geography_type": "revenue district and scheduled revenue village",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "municipal ward",
+          "district assignment from office location"
+        ]
+      },
+      "source": {
+        "authority": "Government of Telangana, Revenue Department",
+        "title": "Reorganisation of Warangal Urban and Warangal Rural districts",
+        "url": "https://cdnbbsr.s3waas.gov.in/s3ec04ddcbe25988981920c872c1787382/uploads/2024/06/2024062599.pdf#page=2",
+        "document_id": "G.O.Ms.No.74",
+        "locator": "Appendix Form II and district schedules; Warangal schedule, Enumamula row",
+        "language": "en",
+        "published_on": "2021-08-12"
+      },
+      "dates": {
+        "effective_from": "2021-08-12",
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "official_document_rights_not_adjudicated",
+        "terms_url": null,
+        "basis": "Official notification reviewed as evidence. Statutory reuse, third-party content and translated labels require separate review; no product grant recorded."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Date is the order's, not the 2024 attachment upload. Official index is supplementary."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No verified field-specific reuse dates, translations or current steward grant."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://mhsrb.telangana.gov.in/gos",
+          "locator": "GOs table row 12"
+        }
+      ]
+    },
+    {
+      "id": "wgl-municipal",
+      "area_ids": [
+        "wgl"
+      ],
+      "kind": "municipal_authority",
+      "claim": "Hanumakonda's public utility directory lists Greater Warangal Municipal Corporation. This is a municipal body, not a synonym for either revenue district.",
+      "scope": {
+        "geography_type": "urban local body",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "all-district coverage",
+          "ward lookup"
+        ]
+      },
+      "source": {
+        "authority": "Hanumakonda District Administration",
+        "title": "Greater Warangal Municipal Corporation",
+        "url": "https://hanumakonda.telangana.gov.in/public-utility/greater-warangal-municipal-corporation/",
+        "document_id": null,
+        "locator": "Public Utility → Municipalities; corporation entry",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "no_structured_reuse_grant",
+        "terms_url": null,
+        "basis": "No structured product-use grant established; cite rather than reproduce."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "No effective-dated municipal limits or precise premises established."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No scope for the founder's specific premises, activity or date.",
+          "No verified field-specific reuse dates, translations or current steward grant."
+        ]
+      }
+    },
+    {
+      "id": "hyd-dic",
+      "area_ids": [
+        "hyd"
+      ],
+      "kind": "office_directory",
+      "claim": "The state lists a District Industries Centre contact for Hyderabad district. It is an industry enquiry route, not an approval for a particular business.",
+      "scope": {
+        "geography_type": "district administrative service",
+        "place_role": "work enquiry",
+        "activity": "district industrial assistance",
+        "excludes": [
+          "approval",
+          "eligibility",
+          "specific premises or walk-in location"
+        ]
+      },
+      "source": {
+        "authority": "Telangana Commissionerate of Industries",
+        "title": "TG-iPASS Key Contacts",
+        "url": "https://ipass.telangana.gov.in/Industries/keyContacts1.aspx",
+        "document_id": null,
+        "locator": "District Level Contacts, row 6; Hanumakonda is a separate row (5)",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "linking_allowed_no_data_grant",
+        "terms_url": "https://ipass.telangana.gov.in/UI/TSIPASS/TermsConditions.aspx",
+        "basis": "Direct unframed links allowed; not an express structured-republication grant."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Directory and RTI disclosure agree on district office designation; institution only, no contact details."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No scope for the founder's specific premises, activity or date.",
+          "No verified field-specific reuse dates, translations or current steward grant."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://ipass.telangana.gov.in/Industries/Library/RTI%20Act%202005%20Sec%204%281%29%20b%281%29-Final-25.09.2025.pdf",
+          "locator": "District-office table, p.31 row 3; date in filename is a version hint only."
+        }
+      ]
+    },
+    {
+      "id": "wgl-dic",
+      "area_ids": [
+        "wgl"
+      ],
+      "kind": "office_directory",
+      "claim": "The state lists a District Industries Centre contact for Warangal district. It is an industry enquiry route, not an approval for a particular business.",
+      "scope": {
+        "geography_type": "district administrative service",
+        "place_role": "work enquiry",
+        "activity": "district industrial assistance",
+        "excludes": [
+          "approval",
+          "eligibility",
+          "specific premises or walk-in location"
+        ]
+      },
+      "source": {
+        "authority": "Telangana Commissionerate of Industries",
+        "title": "TG-iPASS Key Contacts",
+        "url": "https://ipass.telangana.gov.in/Industries/keyContacts1.aspx",
+        "document_id": null,
+        "locator": "District Level Contacts, row 32; Hanumakonda is a separate row (5)",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "linking_allowed_no_data_grant",
+        "terms_url": "https://ipass.telangana.gov.in/UI/TSIPASS/TermsConditions.aspx",
+        "basis": "Direct unframed links allowed; not an express structured-republication grant."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Different directory details and a Kazipet office-location reference do not reassign Warangal jurisdiction; no directions or contacts shown."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No scope for the founder's specific premises, activity or date.",
+          "No verified field-specific reuse dates, translations or current steward grant."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://ipass.telangana.gov.in/Industries/Library/RTI%20Act%202005%20Sec%204%281%29%20b%281%29-Final-25.09.2025.pdf",
+          "locator": "District-office table, p.34 row 29; date in filename is a version hint only."
+        }
+      ]
+    },
+    {
+      "id": "vja-civil",
+      "area_ids": [
+        "vja"
+      ],
+      "kind": "administrative_boundary",
+      "claim": "Vijayawada is the headquarters of NTR district. NTR's mandal list distinguishes Vijayawada Rural, Central, East, North and West.",
+      "scope": {
+        "geography_type": "district headquarters and mandals",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "Krishna district by default",
+          "postal or municipal equivalence"
+        ]
+      },
+      "source": {
+        "authority": "NTR District Administration",
+        "title": "About District; Mandals",
+        "url": "https://ntr.ap.gov.in/about-district/",
+        "document_id": null,
+        "locator": "Opening district headquarters paragraph; companion Mandals table rows 15–19",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "prior_permission_required",
+        "terms_url": "https://ntr.ap.gov.in/website-policies/",
+        "basis": "The district website requires prior permission and prominent acknowledgement; third-party rights are separate."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Verified headquarters and current table labels, not a city boundary polygon."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No current multilingual label grant or steward-approved release."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://ntr.ap.gov.in/mandals/",
+          "locator": "Mandals list, rows 15–19"
+        }
+      ]
+    },
+    {
+      "id": "vja-pmegp-dic",
+      "area_ids": [
+        "vja"
+      ],
+      "kind": "office_directory",
+      "claim": "The central PMEGP office list identifies the NTR district DIC as a nodal office for this programme. It is a place to ask, not an eligibility determination.",
+      "scope": {
+        "geography_type": "NTR district",
+        "place_role": "work enquiry",
+        "activity": "PMEGP programme enquiry",
+        "excludes": [
+          "funding entitlement",
+          "loan approval",
+          "walk-in address"
+        ]
+      },
+      "source": {
+        "authority": "Ministry of MSME, PMEGP implementing-agency portal",
+        "title": "PMEGP nodal office list",
+        "url": "https://ia-pmegp.msme.gov.in/Home/NodalOfficeList",
+        "document_id": null,
+        "locator": "Andhra Pradesh, agency DIC, NTR (row 80)",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "no_structured_reuse_grant",
+        "terms_url": null,
+        "basis": "No structured product-use grant verified."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "District/agency/programme entry confirmed. No role mailbox or phone reproduced."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No activity-specific, effective-dated desk designation.",
+          "No current multilingual label grant or steward-approved release."
+        ]
+      }
+    },
+    {
+      "id": "mkp-go524",
+      "area_ids": [
+        "mkp"
+      ],
+      "kind": "administrative_boundary",
+      "claim": "The final notification formed Markapuram district with headquarters at Markapuram. Its schedule lists 15 mandals in Markapuram division and six in Kanigiri division, formerly in Prakasam.",
+      "scope": {
+        "geography_type": "district, headquarters and revenue divisions",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "all of former Prakasam",
+          "town name as district-wide work area"
+        ]
+      },
+      "source": {
+        "authority": "Andhra Pradesh Revenue Department, Prakasam District Gazette",
+        "title": "Formation of new district Markapuram: final notification",
+        "url": "https://cdn.s3waas.gov.in/s38f7d807e1f53eff5f9efbe5cb81090fb/uploads/2026/01/17678549325255.pdf",
+        "document_id": "Extraordinary No.230, G.O.Ms.No.524",
+        "locator": "p.1 Form II effective-date paragraph; p.2 Schedule I",
+        "language": "en",
+        "published_on": "2025-12-30"
+      },
+      "dates": {
+        "effective_from": "2025-12-31",
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "official_document_rights_not_adjudicated",
+        "terms_url": "https://markapuram.ap.gov.in/website-policies/",
+        "basis": "The district portal requires permission; separate Gazette-source reuse has not been adjudicated."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "The portal's 10 January 2026 document listing date is not the formation date."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No current multilingual label grant or steward-approved release."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://markapuram.ap.gov.in/document/markapuram-district-gazette-order/",
+          "locator": "Gazette Order download listing"
+        }
+      ]
+    },
+    {
+      "id": "mkp-trade",
+      "area_ids": [
+        "mkp"
+      ],
+      "kind": "office_directory",
+      "claim": "Markapur Municipality's service directory provides the local trade-licence enquiry/application route. It does not speak for the entire Markapuram district.",
+      "scope": {
+        "geography_type": "municipality",
+        "place_role": "work premises enquiry",
+        "activity": "municipal trade-licence enquiry",
+        "excludes": [
+          "district-wide applicability",
+          "individual permit",
+          "fee"
+        ]
+      },
+      "source": {
+        "authority": "Andhra Pradesh Commissioner & Director of Municipal Administration",
+        "title": "Markapur municipal services",
+        "url": "https://markapur.cdma.ap.gov.in/services",
+        "document_id": null,
+        "locator": "Municipal Services → Trade License",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "no_structured_reuse_grant",
+        "terms_url": null,
+        "basis": "No structured product-use grant verified."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "ULB service route only; not a claim about a particular trade's licensing requirement."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No activity-specific, effective-dated desk designation.",
+          "No current multilingual label grant or steward-approved release."
+        ]
+      }
+    },
+    {
+      "id": "knl-civil",
+      "area_ids": [
+        "knl"
+      ],
+      "kind": "administrative_boundary",
+      "claim": "Kurnool city is the headquarters of Kurnool district. The district name alone does not place a worksite within Kurnool Municipal Corporation.",
+      "scope": {
+        "geography_type": "district headquarters",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "Nandyal by historical association",
+          "current full mandal or ward routing"
+        ]
+      },
+      "source": {
+        "authority": "Kurnool District Administration",
+        "title": "District Kurnool",
+        "url": "https://kurnool.ap.gov.in/",
+        "document_id": null,
+        "locator": "About District: headquarters paragraph",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "prior_permission_required",
+        "terms_url": "https://kurnool.ap.gov.in/website-policies/",
+        "basis": "The district website requires prior permission and prominent acknowledgement; third-party rights are separate."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Current and older mandal pages disagree in scope; use neither to assign a current boundary here."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No current multilingual label grant or steward-approved release.",
+          "A dated definitive boundary source is required for mandal-level routing."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://kurnool.ap.gov.in/mandals/",
+          "locator": "Mandal list (scope not harmonised)."
+        },
+        {
+          "url": "https://kurnool.ap.gov.in/mandal/",
+          "locator": "Alternative mandal list (scope not harmonised)."
+        }
+      ]
+    },
+    {
+      "id": "knl-dic",
+      "area_ids": [
+        "knl"
+      ],
+      "kind": "office_directory",
+      "claim": "Kurnool's Industries department describes the District Industries Centre as a source of project guidance and marketing assistance for entrepreneurs.",
+      "scope": {
+        "geography_type": "district administrative service",
+        "place_role": "work enquiry",
+        "activity": "industrial project and marketing guidance",
+        "excludes": [
+          "receipt of a grant",
+          "approvals issued to a founder",
+          "physical contact routing"
+        ]
+      },
+      "source": {
+        "authority": "Kurnool District Administration",
+        "title": "Industries",
+        "url": "https://kurnool.ap.gov.in/industries/",
+        "document_id": null,
+        "locator": "District Industries Centres → Structure point 3; Activities point 7",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "prior_permission_required",
+        "terms_url": "https://kurnool.ap.gov.in/website-policies/",
+        "basis": "The district website requires prior permission and prominent acknowledgement; third-party rights are separate."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Cross-check: district officer directory, row 37 (Industries). Directory is not proof of up-to-date contact or jurisdiction."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No activity-specific, effective-dated desk designation.",
+          "No current multilingual label grant or steward-approved release."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://kurnool.ap.gov.in/district-officers-contact-list/",
+          "locator": "Row 37, Industries"
+        }
+      ]
+    },
+    {
+      "id": "vja-saras-20261019",
+      "area_ids": [
+        "vja"
+      ],
+      "kind": "historical_selling_event",
+      "claim": "On 19 October 2026 the Ministry reported a fair for women's self-help-group products in progress at Punnami Ghat, Vijayawada. Its advertised window was 13–31 October.",
+      "scope": {
+        "geography_type": "named event site",
+        "place_role": "selling venue",
+        "activity": "time-limited SHG product fair",
+        "excludes": [
+          "ongoing fair",
+          "vendor eligibility",
+          "future sales or demand",
+          "price"
+        ]
+      },
+      "source": {
+        "authority": "Ministry of Rural Development, via PIB Vijayawada",
+        "title": "Rs. 2.74 Crore in Cumulative Sales at National SARAS Mela 2026",
+        "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2326096&lang=2&reg=48",
+        "document_id": "PIB release 2326096",
+        "locator": "Opening paragraph; publication stamp 20:35 IST",
+        "language": "en",
+        "published_on": "2026-10-19"
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": "2026-10-19",
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "attributed_first_party_text_reproduction",
+        "terms_url": "https://www.pib.gov.in/ContentPage.aspx?lang=2&menuid=186&reg=3",
+        "basis": "PIB permits accurate, non-misleading reproduction with prominent attribution. This record uses first-party Ministry text only, not third-party photographs or statements."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "The period is the advertised schedule, not evidence that the fair ran every day or that sellers can enrol now."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "Historical channels are not a responsible-desk or exact wholesale-price field; no runtime release."
+        ]
+      },
+      "scheduled_event_window": {
+        "from": "2026-10-13",
+        "to": "2026-10-31"
+      }
+    },
+    {
+      "id": "hyd-enam",
+      "area_ids": [
+        "hyd"
+      ],
+      "kind": "market_directory",
+      "claim": "The e-NAM directory version identified by filename lists Gudimalkapur as a mandi. It supplies a historical lookup reference, not today's trading result.",
+      "scope": {
+        "geography_type": "named mandi",
+        "place_role": "selling market",
+        "activity": "agricultural produce marketing",
+        "excludes": [
+          "price",
+          "today's operation",
+          "delivery or seller onboarding"
+        ]
+      },
+      "source": {
+        "authority": "Small Farmers' Agribusiness Consortium, e-NAM",
+        "title": "e-NAM Mandi Directory",
+        "url": "https://www.enam.gov.in/web/assest/download/eNAM_Directory_20210720.pdf",
+        "document_id": "eNAM_Directory_20210720 (filename)",
+        "locator": "Telangana, p.132, Gudimalkapur AMC (Mehdipatnam, Hyderabad)",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "no_structured_reuse_grant",
+        "terms_url": null,
+        "basis": "No source-specific structured reuse grant confirmed for this directory."
+      },
+      "review": {
+        "independent_status": "source_lead_only",
+        "notes": "A market site, not the whole Hyderabad metropolitan area."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No exact dated price row, units, grade, or serviceability."
+        ]
+      }
+    },
+    {
+      "id": "wgl-enam",
+      "area_ids": [
+        "wgl"
+      ],
+      "kind": "market_directory",
+      "claim": "The e-NAM directory version identified by filename lists Warangal as a mandi. It supplies a historical lookup reference, not today's trading result.",
+      "scope": {
+        "geography_type": "named mandi",
+        "place_role": "selling market",
+        "activity": "agricultural produce marketing",
+        "excludes": [
+          "price",
+          "today's operation",
+          "delivery or seller onboarding"
+        ]
+      },
+      "source": {
+        "authority": "Small Farmers' Agribusiness Consortium, e-NAM",
+        "title": "e-NAM Mandi Directory",
+        "url": "https://www.enam.gov.in/web/assest/download/eNAM_Directory_20210720.pdf",
+        "document_id": "eNAM_Directory_20210720 (filename)",
+        "locator": "Telangana, p.137 row 56, Warangal AMC at Enumamula",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "no_structured_reuse_grant",
+        "terms_url": null,
+        "basis": "No source-specific structured reuse grant confirmed for this directory."
+      },
+      "review": {
+        "independent_status": "source_lead_only",
+        "notes": "The historical directory's old Warangal Urban wording must not determine the present district."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No exact dated price row, units, grade, or serviceability."
+        ]
+      }
+    },
+    {
+      "id": "knl-enam",
+      "area_ids": [
+        "knl"
+      ],
+      "kind": "market_directory",
+      "claim": "The e-NAM directory version identified by filename lists Kurnool as a mandi. It supplies a historical lookup reference, not today's trading result.",
+      "scope": {
+        "geography_type": "named mandi",
+        "place_role": "selling market",
+        "activity": "agricultural produce marketing",
+        "excludes": [
+          "price",
+          "today's operation",
+          "delivery or seller onboarding"
+        ]
+      },
+      "source": {
+        "authority": "Small Farmers' Agribusiness Consortium, e-NAM",
+        "title": "e-NAM Mandi Directory",
+        "url": "https://www.enam.gov.in/web/assest/download/eNAM_Directory_20210720.pdf",
+        "document_id": "eNAM_Directory_20210720 (filename)",
+        "locator": "Andhra Pradesh, Mandi and district columns both Kurnool; separate from Adoni",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "no_structured_reuse_grant",
+        "terms_url": null,
+        "basis": "No source-specific structured reuse grant confirmed for this directory."
+      },
+      "review": {
+        "independent_status": "source_lead_only",
+        "notes": "Names the Kurnool mandi itself; other yards elsewhere in the district are not substitutes."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No exact dated price row, units, grade, or serviceability."
+        ]
+      }
+    },
+    {
+      "id": "mkp-amc",
+      "area_ids": [
+        "mkp"
+      ],
+      "kind": "market_directory",
+      "claim": "A Prakasam agricultural marketing report lists the Markapur market committee and market yard. Read it as historical, not a current statement of district oversight.",
+      "scope": {
+        "geography_type": "historical market yard",
+        "place_role": "selling market",
+        "activity": "agricultural produce marketing",
+        "excludes": [
+          "current committee remit",
+          "price",
+          "available storage"
+        ]
+      },
+      "source": {
+        "authority": "Prakasam District Agricultural Marketing Department",
+        "title": "Agricultural Marketing Department – Prakasam",
+        "url": "https://cdn.s3waas.gov.in/s3f3f27a324736617f20abbf2ffd806f6d/uploads/2025/01/2025013171.pdf",
+        "document_id": "2025013171.pdf",
+        "locator": "AMC list entry 5 and market yard/godown table row 5",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "prior_permission_required",
+        "terms_url": "https://prakasam.ap.gov.in/website-policies/",
+        "basis": "Portal permission policy applies; no separate grant verified."
+      },
+      "review": {
+        "independent_status": "source_lead_only",
+        "notes": "January 2025 upload-path provenance only; source predates December 2025 district formation."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No dated transaction, current market registration or compatible price observation."
+        ]
+      }
+    },
+    {
+      "id": "ap-pmay-ulb",
+      "area_ids": [
+        "vja",
+        "mkp",
+        "knl"
+      ],
+      "kind": "administrative_boundary",
+      "claim": "In the housing programme's directory, the municipalities are paired with districts as follows: Vijayawada Municipal Corporation with NTR, Markapur Municipality with Markapuram, and Kurnool Municipal Corporation with Kurnool.",
+      "scope": {
+        "geography_type": "urban local body programme directory",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "district LGD codes",
+          "municipal boundary polygons",
+          "programme eligibility"
+        ]
+      },
+      "source": {
+        "authority": "Ministry of Housing and Urban Affairs, PMAY-Urban",
+        "title": "List of ULBs",
+        "url": "https://pmay-urban.gov.in/list-ulb.pdf",
+        "document_id": "ULB List_29-05-26 (workbook filename)",
+        "locator": "Andhra Pradesh table rows 81, 70 and 66 respectively",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "prior_permission_required",
+        "terms_url": "https://pmay-urban.gov.in/copyright",
+        "basis": "NIC permission required for reproduction; source acknowledgement for references."
+      },
+      "review": {
+        "independent_status": "source_lead_only",
+        "notes": "Column is ULB/UDA_Code. It does not certify an LGD district code or city-wide trade authority."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "No authority to adopt these programme IDs as runtime work-area keys."
+        ]
+      }
+    },
+    {
+      "id": "in-mandi-report",
+      "area_ids": [],
+      "kind": "market_reporting_source",
+      "claim": "DMI's national AGMARKNET catalogue describes daily wholesale minimum, maximum and modal price reports. These are different statistics, not interchangeable supplier or retail prices.",
+      "scope": {
+        "geography_type": "national market-report source",
+        "place_role": "selling-market reporting",
+        "activity": "agricultural wholesale reporting",
+        "excludes": [
+          "exact local observation",
+          "procurement quote",
+          "grade or lot conversion"
+        ]
+      },
+      "source": {
+        "authority": "Directorate of Marketing and Inspection, Department of Agriculture and Farmers Welfare",
+        "title": "Current daily price of various commodities from various markets (Mandi)",
+        "url": "https://data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi",
+        "document_id": null,
+        "locator": "Catalogue description, contributing organisation; linked variety-wise resource metadata",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "catalogue_licence_identified_row_not_verified",
+        "terms_url": "https://www.meity.gov.in/static/uploads/2024/02/Gazette-Notification_OpenDataLicense_13.02.2017.pdf",
+        "basis": "OGD names GODL-India for published datasets. Confirm the exact resource and row, exclusions, and attribution; it does not license other portals."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "Resource page did not supply a verifiable, complete pilot-market row to this review."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "Missing exact local market/date/item form/variety/grade/statistic/unit/lot and attributable source row."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://data.gov.in/resource/variety-wise-daily-market-prices-data-commodity",
+          "locator": "Variety-wise daily market prices, resource entry"
+        }
+      ]
+    },
+    {
+      "id": "in-lgd-reference",
+      "area_ids": [],
+      "kind": "administrative_boundary",
+      "claim": "The Ministry of Panchayati Raj's LGD catalogue provides separate district and local-body resources. A verified live row is required to bind the code and entity level; a postal code is neither.",
+      "scope": {
+        "geography_type": "national administrative reference",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "unverified local code",
+          "PIN mapping",
+          "workplace location"
+        ]
+      },
+      "source": {
+        "authority": "Ministry of Panchayati Raj via OGD India",
+        "title": "Local Government Directory (LGD) – Districts",
+        "url": "https://data.gov.in/resource/local-government-directory-lgd-districts",
+        "document_id": null,
+        "locator": "Districts resource and separate Local Bodies resource",
+        "language": "en",
+        "published_on": null
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": null,
+        "checked_on": "2026-12-23"
+      },
+      "rights": {
+        "status": "catalogue_licence_identified_row_not_verified",
+        "terms_url": "https://www.meity.gov.in/static/uploads/2024/02/Gazette-Notification_OpenDataLicense_13.02.2017.pdf",
+        "basis": "OGD's licence for published resources is not a grant over a third-party crosswalk or this app's multilingual labels."
+      },
+      "review": {
+        "independent_status": "scope_cross_checked",
+        "notes": "No exact current row from the licensed resource was obtained for all pilot areas. Omit numeric keys rather than transplant unlicensed programme rows."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "Retrieve and verify exact attributable resource row; independent review of version, role and labels."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://data.gov.in/resource/local-government-directory-lgd-local-bodies",
+          "locator": "Local Bodies resource"
+        }
+      ]
+    },
+    {
+      "id": "district-display-reference-pib-2292479",
+      "area_ids": [
+        "hyd",
+        "wgl",
+        "vja",
+        "mkp",
+        "knl"
+      ],
+      "kind": "district_display_reference",
+      "claim": "The Ministry's district-reporting annexure for 30 June 2026 lists the state and district display names Telangana / Hyderabad (row 622), Telangana / Warangal (row 630), Andhra Pradesh / NTR (row 23), Andhra Pradesh / Markapuram (row 30), and Andhra Pradesh / Kurnool (row 10). Hanumakonda is a separate Telangana district entry (row 637).",
+      "scope": {
+        "geography_type": "state and district reporting labels only",
+        "place_role": null,
+        "activity": null,
+        "excludes": [
+          "legal civil boundary or current jurisdiction determination",
+          "official district selection keys or code mappings",
+          "city, municipality, mandal, PIN, metro or ward equivalence",
+          "current medical or programme service availability",
+          "counts, prices, retail or wholesale market claims, demand",
+          "founder or vendor eligibility, approval, registration or action authority"
+        ]
+      },
+      "source": {
+        "authority": "Ministry of Chemicals and Fertilizers, Department of Pharmaceuticals, via PIB Delhi",
+        "title": "Operational PMBJAKs",
+        "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2292479&lang=1&reg=48",
+        "document_id": "PIB release 2292479",
+        "locator": "Lok Sabha written reply; 31 July 2026 16:36 IST publication stamp; Annexure reporting snapshot 30 June 2026, serials 622 (hyd), 630 (wgl), 23 (vja anchor: NTR district label only), 30 (mkp), 10 (knl), 637 (separate Hanumakonda reference only)",
+        "language": "en",
+        "published_on": "2026-07-31"
+      },
+      "dates": {
+        "effective_from": null,
+        "effective_to": null,
+        "observed_as_of": "2026-06-30",
+        "checked_on": "2026-12-24"
+      },
+      "rights": {
+        "status": "attributed_first_party_text_reproduction",
+        "terms_url": "https://www.pib.gov.in/content/3604_2_CopyrightPolicy.aspx?lang=1&reg=6",
+        "basis": "PIB permits accurate, non-misleading, non-derogatory reproduction without prior approval, with prominent source acknowledgement, excluding third-party material. Record takes only state/district names from the Ministry's own written reply; no other data columns, graphics, third-party material, or translation rights are claimed."
+      },
+      "review": {
+        "independent_status": "source_lead_only",
+        "notes": "All five display names were found in the same official dated annexure. Newer state-government lists corroborate the names only and are not licensed source copies: Telangana's state portal has conflicting copyright templates, and AP AePDS website policy requires NIC permission. NTR is a district label, not a synonym for Vijayawada; the existing research area IDs are not official geographic keys. This is a reporting snapshot, not a current legal administrative register. The original register-wide check date and prior 21 records are unchanged; this row has its own later check date."
+      },
+      "admission": {
+        "status": "research_only",
+        "blockers": [
+          "Exact primary PIB source URL depends on query parameters; current reviewed work catalogue document validator rejects any query or fragment. Do not strip the query, forge a URL, or relax the validator.",
+          "Source publication provides English, with Hindi and Urdu versions linked, but no Telugu version confirmed; independent EN/TE/HI local-label review and documented reuse scope remain required.",
+          "The dated 30 June 2026 reporting snapshot does not establish current legal boundary, parent/version, official key, work-role grant, or effective/expiry dates; updated civil authority and steward review dates are required.",
+          "No separately licensed activity vocabulary, approved work catalogue release or other runtime evidence admission. Names cannot imply services, business feasibility, markets, pricing, demand or eligibility."
+        ]
+      },
+      "supporting_sources": [
+        {
+          "url": "https://www.telangana.gov.in/About/districts/",
+          "locator": "Telangana Districts list: Hyderabad, Warangal and separate Hanumakonda; checked 24 December 2026. Verification only."
+        },
+        {
+          "url": "https://www.telangana.gov.in/website-policies/copyright-policy/",
+          "locator": "Conflicting moderate, conservative and liberal copyright templates. No reuse grant inferred."
+        },
+        {
+          "url": "https://aepos.ap.gov.in/smartepos/index.jsp",
+          "locator": "Districts in Andhra Pradesh list rows 14, 16 and 19: Kurnool, Markapuram, Ntr respectively; dashboard freshness 23 December 2026. Verification of names only, not codes, counts or prices."
+        },
+        {
+          "url": "https://aepos.ap.gov.in/smartepos/WebsitePolicies",
+          "locator": "Copyright Policy requires due NIC permission. No reuse claimed."
+        }
+      ]
+    }
+  ],
+  "runtime_holds": {
+    "catalogue": "No release-ready set of exact civil area keys, work-role grants, independently reviewed EN/TE/HI labels and separately licensed activities with source, effective and review dates.",
+    "desk": "An office directory or a statute does not bind a responsible desk to this founder's exact work jurisdiction, activity, entity and date. Current scope, source rights, reviewed labels and a steward-approved release are missing.",
+    "market": "No complete, reproducible, rights-reviewed dated sell-site/market, channel, commodity form, variety, grade, statistic, unit, lot and INR observation. No retail quote, demand estimate or delivery-service claim."
+  }
+}

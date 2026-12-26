@@ -1,3 +1,5 @@
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { isProofOperation, PROOF_ID_PREFIX } from "../features/entries/expense-recovery-proof";
 import { AlertTriangle, CheckCircle2, HelpCircle, RefreshCcw, RotateCcw, Trash2, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -10,11 +12,16 @@ import {
   deletePendingOperation,
   flushPendingOperations,
   getOwnerSyncSummary,
+  isUnresolvedLegacyOperation,
+  isOfflineProofOperation,
+  offlineExpenseProofEnabled,
+  issueMarkedExpenseFlushLease,
   reconcileAllUnknown,
   reconcileOperation,
 } from "../offline/syncWorker";
 
 interface SyncStatusProps {
+  registerOfflineProofPrivacy?:(retire:()=>void)=>()=>void;
   t: TranslationBundle;
   language: Language;
   ownerId: string | null;
@@ -31,6 +38,7 @@ interface SyncStatusProps {
 }
 
 export function SyncStatus({
+  registerOfflineProofPrivacy,
   t,
   language,
   ownerId,
@@ -47,6 +55,23 @@ export function SyncStatus({
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
 
+  const visit=useMemo(()=>({}),[ownerId,authToken,hideAmounts,language]);
+  const live=useRef<object|null>(null);
+  const proofCheck=useRef<AbortController|null>(null);
+  const proofVersion=useRef(0);
+  const [proofRender,setProofRender]=useState(0);
+  useLayoutEffect(()=>registerOfflineProofPrivacy?.(()=>{
+    proofVersion.current++;
+    proofCheck.current?.abort();proofCheck.current=null;
+    setProofRender(proofVersion.current);
+  }),[registerOfflineProofPrivacy]);
+  useLayoutEffect(()=>{
+    live.current=visit;
+    return ()=>{live.current=null;proofCheck.current?.abort();proofCheck.current=null;};
+  },[visit]);
+  const current=()=>live.current===visit && !hideAmounts;
+  const proofCurrent=()=>current()&&proofVersion.current===proofRender;
+
   const reload = useCallback(async () => {
     if (!ownerId) {
       setPending([]);
@@ -58,6 +83,7 @@ export function SyncStatus({
     }
     try {
       const summary = await getOwnerSyncSummary(ownerId);
+      if(live.current!==visit)return;
       setPending(summary.pending);
       setUnknown(summary.unknown);
       setNeedsReview(summary.needsReview);
@@ -68,7 +94,7 @@ export function SyncStatus({
     } catch {
       // Ignore transient IDB errors
     }
-  }, [ownerId, onPendingCountChange]);
+  }, [ownerId, onPendingCountChange, visit]);
 
   useEffect(() => {
     void reload();
@@ -80,19 +106,35 @@ export function SyncStatus({
   }, [reload]);
 
   const formatAmt = (raw: unknown) => formatInr(raw as string | number, { hideAmounts });
+  const acceptedWithoutReceipt = language==="te"
+    ? "పంపిన నమోదులను సర్వర్ స్వీకరించింది. వాటికి నిర్ధారించిన రసీదు ఇక్కడ లేదు."
+    : language==="hi" ? "भेजी गई प्रविष्टियाँ सर्वर ने स्वीकार कीं। उनकी पक्की रसीद यहाँ उपलब्ध नहीं है."
+    : "The synced entries were accepted. A verified receipt for them is not available here.";
+  const legacyOutcomeHeld = language==="te"
+    ? "ఈ నమోదు జరిగిందో లేదో ఇంకా నిర్ధారించలేదు. మీ లెక్కల్లో చూసుకోండి. ఇక్కడ మళ్లీ నమోదు చేయవద్దు."
+    : language==="hi" ? "यह प्रविष्टि हुई या नहीं, अभी पक्का नहीं है। अपने हिसाब में जाँचें। यहाँ फिर से दर्ज न करें।"
+    : "This entry could not be verified. Check your own records. Do not enter it again here.";
+
 
   async function handleFlush() {
-    if (!ownerId || !authToken || busy) return;
+    // Under the opt-in even a render with only ordinary rows can race a new
+    // marked queue row. Bind manual flush to the same synchronous proof
+    // generation as Check Again, rather than trusting its rendered rows.
+    const scoped=offlineExpenseProofEnabled()||pending.some(isOfflineProofOperation);
+    if (!ownerId || !authToken || busy || (scoped&&!proofCurrent())) return;
+    const scope=scoped?new AbortController():undefined;
+    const marked=scope&&offlineExpenseProofEnabled()?issueMarkedExpenseFlushLease(ownerId,scope.signal,proofCurrent)??undefined:undefined;
+    if(offlineExpenseProofEnabled()&&!marked)return;
+    if(scope){proofCheck.current?.abort();proofCheck.current=scope;}
     setBusy("flush");
     setNotice("");
     try {
-      const res = await flushPendingOperations(authToken, ownerId);
-      setNotice(
-        interpolate(t.sync.syncedSummary, {
-          synced: res.syncedCount,
-          remaining: res.remainingCount,
-        }),
-      );
+      const res = await flushPendingOperations(authToken, ownerId,Date.now(),scope?.signal,marked);
+      if(live.current!==visit||(scope&&(!proofCurrent()||scope.signal.aborted)))return;
+      setNotice(interpolate(t.sync.syncedSummary, {
+        synced: res.syncedCount,
+        remaining: res.remainingCount,
+      })+(res.syncedCount>0?" "+acceptedWithoutReceipt:""));
       if (res.syncedCount > 0) {
         onFirewallRefresh?.();
       }
@@ -107,7 +149,13 @@ export function SyncStatus({
     setBusy(operationId);
     setNotice("");
     try {
-      const res = await reconcileOperation(operationId, authToken, ownerId);
+      const seen=[...unknown,...needsReview].find(r=>r.operation_id===operationId);
+      if(!seen||!current()||(isOfflineProofOperation(seen)&&(!offlineExpenseProofEnabled()||!proofCurrent())))return;
+      const scope=isOfflineProofOperation(seen)?new AbortController():undefined;
+      if(scope){proofCheck.current?.abort();proofCheck.current=scope;}
+      const guard=scope?proofCurrent:current;
+      const res = await reconcileOperation(operationId, authToken, ownerId,guard,seen,scope?.signal);
+      if(!guard())return;
       if (res.outcome === "committed" || res.outcome === "reversed") {
         onFirewallRefresh?.();
       }
@@ -118,11 +166,12 @@ export function SyncStatus({
   }
 
   async function handleReconcileAll() {
-    if (!ownerId || !authToken || busy) return;
+    if (!ownerId || !authToken || busy || !current()) return;
     setBusy("reconcile_all");
     setNotice("");
     try {
-      const results = await reconcileAllUnknown(authToken, ownerId);
+      const results = await reconcileAllUnknown(authToken, ownerId, current);
+      if(!current())return;
       if (results.some((r) => r.outcome === "committed" || r.outcome === "reversed")) {
         onFirewallRefresh?.();
       }
@@ -133,6 +182,7 @@ export function SyncStatus({
   }
 
   async function handleReopen(op: PendingOperationRecord) {
+    if(isProofOperation(op)||isOfflineProofOperation(op)||isUnresolvedLegacyOperation(op)||!current())return;
     const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
     const actionType: EntryKind = allowed.includes(op.action_type as EntryKind)
       ? (op.action_type as EntryKind)
@@ -141,13 +191,14 @@ export function SyncStatus({
     const amountRaw = op.payload.amount_inr;
     const amountInr = amountRaw !== undefined && amountRaw !== null ? String(amountRaw).replace(/\.00$/, "") : "";
     const note = typeof op.payload.note === "string" ? op.payload.note : "";
-    await deletePendingOperation(op.operation_id);
+    if(!await deletePendingOperation(op.operation_id,op,current)||!current())return;
     onReopenOperation({ actionType, item, amountInr, note });
   }
 
   async function handleDiscard(operationId: string) {
-    await deletePendingOperation(operationId);
-    await reload();
+    const seen=needsReview.find(r=>r.operation_id===operationId);
+    if(operationId.startsWith(PROOF_ID_PREFIX)||!seen||isProofOperation(seen)||isOfflineProofOperation(seen)||isUnresolvedLegacyOperation(seen)||!current())return;
+    if(await deletePendingOperation(operationId,seen,current)&&current())await reload();
   }
 
   const hasContent =
@@ -217,7 +268,7 @@ export function SyncStatus({
                 className="flex items-center justify-between gap-2 rounded-lg bg-surfaceRaised px-3 py-2"
               >
                 <span className="min-w-0 truncate font-medium">
-                  {typeof op.payload.item === "string" && op.payload.item
+                  {!(hideAmounts && (isProofOperation(op)||isOfflineProofOperation(op)||isUnresolvedLegacyOperation(op))) && typeof op.payload.item === "string" && op.payload.item
                     ? op.payload.item
                     : humanizeActionType(op.action_type, language)}
                 </span>
@@ -241,11 +292,11 @@ export function SyncStatus({
               <HelpCircle className="h-4 w-4 shrink-0 text-practiceInk" aria-hidden="true" />
               <span>{t.sync.unknownHeading}</span>
             </span>
-            {authToken && unknown.length > 1 && (
+            {authToken && unknown.filter(op=>!isOfflineProofOperation(op)).length > 1 && (
               <button
                 type="button"
                 data-testid="sync-reconcile-all"
-                disabled={busy !== null}
+                disabled={busy !== null || hideAmounts}
                 onClick={() => void handleReconcileAll()}
                 className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-primaryInk disabled:opacity-50"
               >
@@ -266,16 +317,16 @@ export function SyncStatus({
                     {formatAmt(op.payload.amount_inr)}
                   </div>
                   <div className="truncate text-sm text-inkMuted">
-                    {typeof op.payload.item === "string" && op.payload.item
+                    {!(hideAmounts && (isProofOperation(op)||isOfflineProofOperation(op)||isUnresolvedLegacyOperation(op))) && typeof op.payload.item === "string" && op.payload.item
                       ? op.payload.item
                       : op.action_type}
                   </div>
                 </div>
-                {authToken && (
+                {authToken && (!isOfflineProofOperation(op)||offlineExpenseProofEnabled()) && (
                   <button
                     type="button"
                     data-testid={`sync-reconcile-${op.operation_id}`}
-                    disabled={busy !== null}
+                    disabled={busy !== null || hideAmounts}
                     onClick={() => void handleReconcileOne(op.operation_id)}
                     className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-primary bg-primarySoft px-3.5 py-2 text-sm font-bold text-primary disabled:opacity-50"
                   >
@@ -313,13 +364,18 @@ export function SyncStatus({
                     {formatAmt(op.payload.amount_inr)}
                   </span>
                   <span className="truncate text-inkMuted">
-                    {typeof op.payload.item === "string" && op.payload.item
+                    {!(hideAmounts && (isProofOperation(op)||isOfflineProofOperation(op)||isUnresolvedLegacyOperation(op))) && typeof op.payload.item === "string" && op.payload.item
                       ? op.payload.item
                       : op.action_type}
                   </span>
                 </div>
-                <p className="text-sm font-semibold text-dangerInk">{reasonText(op.reason)}</p>
-                <div className="flex flex-wrap gap-2">
+                <p className="text-sm font-semibold text-dangerInk">{isProofOperation(op)?t.entries.unknownOutcomeNotice:isOfflineProofOperation(op)?legacyOutcomeHeld:
+                  isUnresolvedLegacyOperation(op)?legacyOutcomeHeld:reasonText(op.reason)}</p>
+                {(isProofOperation(op)||isOfflineProofOperation(op))?(!isOfflineProofOperation(op)||offlineExpenseProofEnabled())?(
+                  <button type="button" data-testid={`sync-reconcile-${op.operation_id}`}
+                    disabled={!authToken||hideAmounts||busy!==null} onClick={()=>void handleReconcileOne(op.operation_id)}
+                    className="min-h-[48px] rounded-xl border px-3 py-2">{t.sync.reconcileBtn}</button>
+                ):null:isUnresolvedLegacyOperation(op)?null:(<div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     data-testid={`sync-reopen-${op.operation_id}`}
@@ -338,7 +394,7 @@ export function SyncStatus({
                     <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{t.sync.discardBtn}</span>
                   </button>
-                </div>
+                </div>)}
               </li>
             ))}
           </ul>
@@ -356,7 +412,7 @@ export function SyncStatus({
             <div className="min-w-0">
               <div className="text-sm font-semibold text-inkMuted">{t.sync.lastReceiptHeading}</div>
               <div className="truncate font-bold text-ink">
-                {lastReceipt.item || lastReceipt.action_type} ·{" "}
+                {hideAmounts&&lastReceipt.operation_id.startsWith("ose1_")?humanizeActionType(lastReceipt.action_type,language):lastReceipt.item || lastReceipt.action_type} ·{" "}
                 {lastReceipt.status === "reversed"
                   ? t.sync.receiptReversed
                   : t.sync.receiptCommitted}

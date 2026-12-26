@@ -1,0 +1,3578 @@
+{
+  "schema": "fictional-market-retrieval-releases-v1",
+  "fixture_hosts_only": true,
+  "releases": {
+    "base": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-minimum",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "minimum",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "minimum",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "minimum",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "minimum",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "minimum",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-minimum-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-neighbour",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-sienna",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-19",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-sienna",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-19",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-sienna",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-neighbour-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "kite-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-kite-market",
+              "selling_site": "fixture-west-counter",
+              "channel": "fixture-auction",
+              "commodity": "fixture-grain",
+              "form": "shelled",
+              "variety": "fixture-slate",
+              "grade": "sort-b",
+              "trade_day": "2041-03-10",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 2,
+                "unit_code": "tray"
+              },
+              "applies_to": {
+                "quantity": 6,
+                "unit_code": "tray"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-kite-authority",
+              "document_ref": "kite-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-23",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-kite-market",
+                "selling_site": "fixture-west-counter",
+                "channel": "fixture-auction",
+                "commodity": "fixture-grain",
+                "form": "shelled",
+                "variety": "fixture-slate",
+                "grade": "sort-b",
+                "trade_day": "2041-03-10",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 2,
+                  "unit_code": "tray"
+                },
+                "applies_to": {
+                  "quantity": 6,
+                  "unit_code": "tray"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Kite Desk",
+              "original_url": "https://fixture-kite-authority.invalid/archive/kite-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-kite-authority",
+                "document_ref": "kite-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-23",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-kite-market",
+                  "selling_site": "fixture-west-counter",
+                  "channel": "fixture-auction",
+                  "commodity": "fixture-grain",
+                  "form": "shelled",
+                  "variety": "fixture-slate",
+                  "grade": "sort-b",
+                  "trade_day": "2041-03-10",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 2,
+                    "unit_code": "tray"
+                  },
+                  "applies_to": {
+                    "quantity": 6,
+                    "unit_code": "tray"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-kite-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "kite-maximum",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-kite-market",
+              "selling_site": "fixture-west-counter",
+              "channel": "fixture-auction",
+              "commodity": "fixture-grain",
+              "form": "shelled",
+              "variety": "fixture-slate",
+              "grade": "sort-b",
+              "trade_day": "2041-03-10",
+              "statistic": "maximum",
+              "denominator": {
+                "quantity": 2,
+                "unit_code": "tray"
+              },
+              "applies_to": {
+                "quantity": 6,
+                "unit_code": "tray"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-kite-authority",
+              "document_ref": "kite-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-23",
+              "row_version": "print-v1",
+              "statistic": "maximum",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-kite-market",
+                "selling_site": "fixture-west-counter",
+                "channel": "fixture-auction",
+                "commodity": "fixture-grain",
+                "form": "shelled",
+                "variety": "fixture-slate",
+                "grade": "sort-b",
+                "trade_day": "2041-03-10",
+                "statistic": "maximum",
+                "denominator": {
+                  "quantity": 2,
+                  "unit_code": "tray"
+                },
+                "applies_to": {
+                  "quantity": 6,
+                  "unit_code": "tray"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Kite Desk",
+              "original_url": "https://fixture-kite-authority.invalid/archive/kite-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-kite-authority",
+                "document_ref": "kite-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-23",
+                "row_version": "print-v1",
+                "statistic": "maximum",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-kite-market",
+                  "selling_site": "fixture-west-counter",
+                  "channel": "fixture-auction",
+                  "commodity": "fixture-grain",
+                  "form": "shelled",
+                  "variety": "fixture-slate",
+                  "grade": "sort-b",
+                  "trade_day": "2041-03-10",
+                  "statistic": "maximum",
+                  "denominator": {
+                    "quantity": 2,
+                    "unit_code": "tray"
+                  },
+                  "applies_to": {
+                    "quantity": 6,
+                    "unit_code": "tray"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-kite-maximum-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 17605
+          }
+        ]
+      }
+    },
+    "future_release": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-19",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "publication_drift": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-15",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "review_drift": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-16",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "review_lapsed": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-17",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "missing_grant": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": null
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "grant_expired": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-17",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "grant_row_mismatch": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v2",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "grant_scope_mismatch": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-b",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "grant_use_mismatch": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "external_market_display",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "withdrawn_a": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-modal",
+            "revision": 2,
+            "supersedes": 1,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "withdrawn",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": null
+          }
+        ]
+      }
+    },
+    "current_b": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 3,
+            "supersedes": 2,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-b",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-modal",
+            "revision": 2,
+            "supersedes": 1,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "withdrawn",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": null
+          }
+        ]
+      }
+    },
+    "old_a_restored": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 3,
+            "supersedes": 2,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-b",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-modal",
+            "revision": 4,
+            "supersedes": 3,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-modal",
+            "revision": 2,
+            "supersedes": 1,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "withdrawn",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": null
+          }
+        ]
+      }
+    },
+    "row_tombstone": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-modal",
+            "revision": 2,
+            "supersedes": 1,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "withdrawn",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": null
+          }
+        ]
+      }
+    },
+    "unresolved": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "unresolved",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": null
+          }
+        ]
+      }
+    },
+    "conflicting_roots": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-27",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "other-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-kite-authority",
+              "document_ref": "kite-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-30",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Kite Desk",
+              "original_url": "https://fixture-kite-authority.invalid/archive/kite-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-kite-authority",
+                "document_ref": "kite-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-30",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-conflicting-grant",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          }
+        ]
+      }
+    },
+    "changed_same_revision": {
+      "bundle": {
+        "format": "reviewed_market_observation_v1",
+        "revision": "holdout-review-one",
+        "state": "reviewed",
+        "as_of": "2041-03-17",
+        "published_on": "2041-03-16",
+        "reviewed_on": "2041-03-15",
+        "review_by": "2041-03-26",
+        "expires_on": "2041-03-28",
+        "observations": [
+          {
+            "ref": "lantern-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-minimum",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-amber",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "minimum",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-11",
+              "row_version": "print-v1",
+              "statistic": "minimum",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-amber",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "minimum",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-11",
+                "row_version": "print-v1",
+                "statistic": "minimum",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-amber",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "minimum",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-minimum-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "lantern-neighbour",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-lantern-market",
+              "selling_site": "fixture-east-shed",
+              "channel": "fixture-wholesale",
+              "commodity": "fixture-pulse",
+              "form": "dried",
+              "variety": "fixture-sienna",
+              "grade": "sort-a",
+              "trade_day": "2041-03-11",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 1,
+                "unit_code": "bag"
+              },
+              "applies_to": {
+                "quantity": 4,
+                "unit_code": "bag"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-lantern-authority",
+              "document_ref": "lantern-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-19",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-lantern-market",
+                "selling_site": "fixture-east-shed",
+                "channel": "fixture-wholesale",
+                "commodity": "fixture-pulse",
+                "form": "dried",
+                "variety": "fixture-sienna",
+                "grade": "sort-a",
+                "trade_day": "2041-03-11",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 1,
+                  "unit_code": "bag"
+                },
+                "applies_to": {
+                  "quantity": 4,
+                  "unit_code": "bag"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Lantern Desk",
+              "original_url": "https://fixture-lantern-authority.invalid/archive/lantern-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-lantern-authority",
+                "document_ref": "lantern-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-19",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-lantern-market",
+                  "selling_site": "fixture-east-shed",
+                  "channel": "fixture-wholesale",
+                  "commodity": "fixture-pulse",
+                  "form": "dried",
+                  "variety": "fixture-sienna",
+                  "grade": "sort-a",
+                  "trade_day": "2041-03-11",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 1,
+                    "unit_code": "bag"
+                  },
+                  "applies_to": {
+                    "quantity": 4,
+                    "unit_code": "bag"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-lantern-neighbour-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "kite-modal",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-kite-market",
+              "selling_site": "fixture-west-counter",
+              "channel": "fixture-auction",
+              "commodity": "fixture-grain",
+              "form": "shelled",
+              "variety": "fixture-slate",
+              "grade": "sort-b",
+              "trade_day": "2041-03-10",
+              "statistic": "modal",
+              "denominator": {
+                "quantity": 2,
+                "unit_code": "tray"
+              },
+              "applies_to": {
+                "quantity": 6,
+                "unit_code": "tray"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-kite-authority",
+              "document_ref": "kite-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-23",
+              "row_version": "print-v1",
+              "statistic": "modal",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-kite-market",
+                "selling_site": "fixture-west-counter",
+                "channel": "fixture-auction",
+                "commodity": "fixture-grain",
+                "form": "shelled",
+                "variety": "fixture-slate",
+                "grade": "sort-b",
+                "trade_day": "2041-03-10",
+                "statistic": "modal",
+                "denominator": {
+                  "quantity": 2,
+                  "unit_code": "tray"
+                },
+                "applies_to": {
+                  "quantity": 6,
+                  "unit_code": "tray"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Kite Desk",
+              "original_url": "https://fixture-kite-authority.invalid/archive/kite-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-kite-authority",
+                "document_ref": "kite-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-23",
+                "row_version": "print-v1",
+                "statistic": "modal",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-kite-market",
+                  "selling_site": "fixture-west-counter",
+                  "channel": "fixture-auction",
+                  "commodity": "fixture-grain",
+                  "form": "shelled",
+                  "variety": "fixture-slate",
+                  "grade": "sort-b",
+                  "trade_day": "2041-03-10",
+                  "statistic": "modal",
+                  "denominator": {
+                    "quantity": 2,
+                    "unit_code": "tray"
+                  },
+                  "applies_to": {
+                    "quantity": 6,
+                    "unit_code": "tray"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-kite-modal-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 14673
+          },
+          {
+            "ref": "kite-maximum",
+            "revision": 1,
+            "supersedes": null,
+            "scope": {
+              "role": "sell",
+              "market": "fixture-kite-market",
+              "selling_site": "fixture-west-counter",
+              "channel": "fixture-auction",
+              "commodity": "fixture-grain",
+              "form": "shelled",
+              "variety": "fixture-slate",
+              "grade": "sort-b",
+              "trade_day": "2041-03-10",
+              "statistic": "maximum",
+              "denominator": {
+                "quantity": 2,
+                "unit_code": "tray"
+              },
+              "applies_to": {
+                "quantity": 6,
+                "unit_code": "tray"
+              },
+              "currency": "INR"
+            },
+            "state": "reviewed",
+            "reviewed_on": "2041-03-14",
+            "review_by": "2041-03-22",
+            "expires_on": "2041-03-23",
+            "steward_review_ref": "fixture-reader-approved",
+            "source": {
+              "publisher_ref": "fixture-kite-authority",
+              "document_ref": "kite-ledger",
+              "document_version": "table-v1",
+              "row_ref": "grid-row-23",
+              "row_version": "print-v1",
+              "statistic": "maximum",
+              "scope": {
+                "role": "sell",
+                "market": "fixture-kite-market",
+                "selling_site": "fixture-west-counter",
+                "channel": "fixture-auction",
+                "commodity": "fixture-grain",
+                "form": "shelled",
+                "variety": "fixture-slate",
+                "grade": "sort-b",
+                "trade_day": "2041-03-10",
+                "statistic": "maximum",
+                "denominator": {
+                  "quantity": 2,
+                  "unit_code": "tray"
+                },
+                "applies_to": {
+                  "quantity": 6,
+                  "unit_code": "tray"
+                },
+                "currency": "INR"
+              },
+              "kind": "primary_original_public_document",
+              "publisher_label": "Fixture Kite Desk",
+              "original_url": "https://fixture-kite-authority.invalid/archive/kite-ledger.pdf",
+              "published_on": "2041-03-12",
+              "reviewed_on": "2041-03-13",
+              "grant": {
+                "publisher_ref": "fixture-kite-authority",
+                "document_ref": "kite-ledger",
+                "document_version": "table-v1",
+                "row_ref": "grid-row-23",
+                "row_version": "print-v1",
+                "statistic": "maximum",
+                "scope": {
+                  "role": "sell",
+                  "market": "fixture-kite-market",
+                  "selling_site": "fixture-west-counter",
+                  "channel": "fixture-auction",
+                  "commodity": "fixture-grain",
+                  "form": "shelled",
+                  "variety": "fixture-slate",
+                  "grade": "sort-b",
+                  "trade_day": "2041-03-10",
+                  "statistic": "maximum",
+                  "denominator": {
+                    "quantity": 2,
+                    "unit_code": "tray"
+                  },
+                  "applies_to": {
+                    "quantity": 6,
+                    "unit_code": "tray"
+                  },
+                  "currency": "INR"
+                },
+                "ref": "fixture-kite-maximum-a",
+                "state": "granted",
+                "use": "internal_historical_paise_only",
+                "valid_from": "2041-03-12",
+                "valid_through": "2041-03-25",
+                "reviewed_on": "2041-03-13",
+                "review_by": "2041-03-24"
+              }
+            },
+            "amount_paise": 17605
+          }
+        ]
+      }
+    },
+    "malformed": {
+      "raw": "{\"format\":\"reviewed_market_observation_v1\",\"revision\":\"malformed\",\"revision\":\"ignored\"}"
+    }
+  }
+}

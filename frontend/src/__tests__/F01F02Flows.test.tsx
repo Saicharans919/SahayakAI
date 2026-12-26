@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { apiClient } from "../api/client";
 
 import { App } from "../App";
 
@@ -9,7 +10,7 @@ describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
     fireEvent.click(screen.getByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
     expect(screen.getByTestId("f01-flow")).toBeInTheDocument();
-    expect(screen.getByTestId("fw-business-limit")).toHaveTextContent("₹4,000");
+    expect(screen.queryByTestId("fw-business-limit")).not.toBeInTheDocument();
 
     expect(screen.queryByTestId("toggle-asr-outage")).not.toBeInTheDocument();
     expect(screen.queryByTestId("test-a02-reserve-warning")).not.toBeInTheDocument();
@@ -19,32 +20,34 @@ describe("Phase 1 (F01) & Phase 2 (F02) Interactive Flows", () => {
     fireEvent.click(screen.getByTestId("confirm-onboarding-btn"));
   });
 
-  it("enforces F02 A05 compliance gate, humanized policy outcomes, and hides QA simulation buttons", () => {
-    render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
-    expect(screen.getByTestId("f02-flow")).toBeInTheDocument();
-
-    expect(screen.queryByTestId("sim-30-family-replies")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("add-refunded-order")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("add-duplicate-order")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("launch-pilot-btn"));
-    expect(screen.getByTestId("a05-compliance-block-alert")).toBeInTheDocument();
-
-    // Missing sales channel shows humanized Telugu outcome (zero raw missing_facts enum!)
-    fireEvent.click(screen.getByTestId("channel-missing"));
-    expect(screen.getByTestId("fssai-outcome")).not.toHaveTextContent("missing_facts");
-    expect(screen.getByTestId("fssai-outcome")).toHaveTextContent("మరిన్ని వివరాలు కావాలి");
-
-    // Delivery Aggregator shows humanized Telugu tax rule
-    fireEvent.click(screen.getByTestId("channel-aggregator"));
-    expect(screen.getByTestId("gst-outcome")).toHaveTextContent("Sec 9(5)");
-    fireEvent.click(screen.getByTestId("acknowledge-compliance-btn"));
-    fireEvent.click(screen.getByTestId("launch-pilot-btn"));
-    expect(screen.queryByTestId("a05-compliance-block-alert")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("add-paid-neighbour-order"));
-    expect(screen.getByTestId("ev-paid-count")).toHaveTextContent("1");
+  it("F02 offers a no-spend paper choice rather than a compliance or paid-order action", () => {
+    const bootstrap = vi.spyOn(apiClient, "getBootstrap").mockRejectedValue(new Error("Synthetic offline guest"));
+    const policy = vi.spyOn(apiClient, "runComplianceCheck").mockRejectedValue(new Error("No compliance call"));
+    const pilot = vi.spyOn(apiClient, "createPilotExperiment").mockRejectedValue(new Error("No pilot writes"));
+    const evidence = vi.spyOn(apiClient, "recordPilotEvidence").mockRejectedValue(new Error("No pilot writes"));
+    try {
+      render(<App initialLanguage="te" />);
+      fireEvent.click(screen.getByTestId("nav-business"));
+      fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
+      expect(screen.getByTestId("f02-flow")).toBeInTheDocument();
+      expect(screen.queryByTestId("sim-30-family-replies")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("add-refunded-order")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("add-duplicate-order")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("launch-pilot-btn")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("add-paid-neighbour-order")).not.toBeInTheDocument();
+      expect(screen.getByTestId("f02-paper-channel")).toHaveValue("");
+      fireEvent.click(screen.getByTestId("f02-paper-choose"));
+      expect(screen.getByTestId("f02-paper-question")).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("f02-paper-pause"));
+      expect(screen.getByTestId("f02-paper-paused")).toBeInTheDocument();
+      expect(policy).not.toHaveBeenCalled();
+      expect(pilot).not.toHaveBeenCalled();
+      expect(evidence).not.toHaveBeenCalled();
+    } finally {
+      bootstrap.mockRestore();
+      policy.mockRestore();
+      pilot.mockRestore();
+      evidence.mockRestore();
+    }
   });
 });

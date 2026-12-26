@@ -74,18 +74,48 @@ async function mockCoFounderApi(
       });
     }
 
-    if (path === "/v1/cofounder/turn") {
+    if (path === "/v1/cofounder/stream") {
       const body = req.postDataJSON() as { message?: string; language_code?: string };
+      const sendTurn = ({ json: turn }: { status: number; json: Record<string, unknown> }) => {
+        const id = String(turn.turn_id);
+        const frame = (seq: number, type: string, payload: unknown) =>
+          "event: " + type + "\nid: " + id + ":" + seq + "\ndata: " +
+          JSON.stringify({ version: 1, turn_id: id, seq, type, payload }) + "\n\n";
+        const normalized = { workflow_stage: "S1_IDEA_SETUP", completed_stages: [],
+          resolved_area_type: "metro", ...turn };
+        return route.fulfill({ status: 200, contentType: "text/event-stream; charset=utf-8",
+          body: frame(1, "stage_update", { stage: "received" }) +
+            frame(2, "final_turn", { turn: normalized, proposals: turn.proposal ? [turn.proposal] : [],
+              error: null, founder_case: null, research_resources: [] }) });
+      };
       const msg = (body.message ?? "").toLowerCase();
       const respLang = body.language_code ?? lang;
 
+
+      if (msg === "sample pitch" || msg === "sample document") {
+        const pitch = msg === "sample pitch";
+        const intent = pitch ? "business_playbook_guide" : "generate_document";
+        const title = pitch ? "Starter playbook" : "Project note";
+        const proposal = { proposal_id: "fixture_" + intent, intent, title, summary: "Draft for review",
+          can_approve: false, business_options: [], money_drafts: [], schemes: [], clarify_options: [],
+          ...(pitch ? { playbook_guide: { business_title: "Tiffin", fee_tiers: [],
+            marketing_script: "Tiffin for ₹437", customer_acquisition_steps: [], compliance_notes: [] } }
+          : { document_packet: { doc_type:"loan_project_note", business_title:"Tiffin",
+              business_category:"food", title:"Tiffin project note", checklist_items:["Estimate: ₹437"],
+              subtitle:"Preview only", pincode:"500020", area_type:"metro", state:"Telangana",
+              startup_budget_inr:"437.00",safe_reserve_inr:"0.00",counter_script:"",
+              nearest_office_summary:"",privacy_notice:"",scam_warning:"",official_portal_url:"",
+              official_portal_label:"", monthly_profit_inr:null } }) };
+        return sendTurn({status:200,json:{ turn_id:"turn_"+intent, language_code:bcp47, intent, transcript:msg,
+          assistant_reply:"Draft only.",spoken_reply:"Draft only.",proposal,next_suggestions:[],provider:"mock"}});
+      }
       if (
         msg.includes("मत लिखो") ||
         msg.includes("రాయి వద్దు") ||
         msg.includes("don't save") ||
         msg.includes("cancel")
       ) {
-        return route.fulfill({
+        return sendTurn({
           status: 200,
           json: {
             turn_id: "t_cancel",
@@ -102,7 +132,7 @@ async function mockCoFounderApi(
       }
 
       if (msg.includes("15") && msg.includes("100") && msg.includes("60")) {
-        return route.fulfill({
+        return sendTurn({
           status: 200,
           json: {
             turn_id: "t_profit",
@@ -151,15 +181,16 @@ async function mockCoFounderApi(
       }
 
       if (msg.includes("milk") || msg.includes("120")) {
-        return route.fulfill({
+        const isSale=/sold|बेच|అమ్మ/.test(msg);
+        return sendTurn({
           status: 200,
           json: {
             turn_id: "t_money",
             transcript: body.message ?? "",
             language_code: bcp47,
             intent: "record_money",
-            assistant_reply: "Ready to record ₹120 expense for milk.",
-            spoken_reply: "Ready to record ₹120 expense for milk.",
+            assistant_reply: (isSale ? "Sale draft: ₹120" : "Ready to record ₹120 expense for milk."),
+            spoken_reply: (isSale ? "Sale draft: ₹120" : "Ready to record ₹120 expense for milk."),
             next_suggestions: ["Check profit"],
             provider: "mock",
             proposal: {
@@ -174,11 +205,11 @@ async function mockCoFounderApi(
               money_drafts: [
                 {
                   action_id: "cf_exp_120",
-                  action_type: "expense",
-                  localized_action_label: "Expense",
+                  action_type: isSale ? "sale" : "expense",
+                  localized_action_label: isSale ? "Sale" : "Expense",
                   amount_inr: "120.00",
-                  item: "milk",
-                  note: "spent ₹120 on milk",
+                  item: isSale ? "Mushrooms" : "milk",
+                  note: isSale ? "" : "spent ₹120 on milk",
                   counterparty_label: "",
                   expected_record_version: 1,
                   capital_reserve_warning: false,
@@ -197,7 +228,7 @@ async function mockCoFounderApi(
             ? "कम बजट में ऑयस्टर मशरूम का काम अच्छा विकल्प है। एक रास्ता चुनकर सेव करें।"
             : "Oyster mushroom cultivation works well in small home spaces. Pick one option and approve to save.";
 
-      return route.fulfill({
+      return sendTurn({
         status: 200,
         json: {
           turn_id: "t_mushroom",
@@ -333,7 +364,7 @@ async function assertGate(page: Page, label: string) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
-  expect(overflow, `${label}: horizontal overflow`).toBeLessThanOrEqual(1);
+  expect(overflow, `${label}: horizontal overflow`).toBe(0);
 
   const bodyText = await page.locator("body").innerText();
   expect(bodyText.match(RAW_ENUM_RE), `${label}: raw enum leak`).toBeNull();
@@ -350,7 +381,7 @@ async function assertGate(page: Page, label: string) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) return false;
         if (el.closest("[aria-hidden='true']")) return false;
-        return r.width < 47.5 || r.height < 47.5;
+        return r.width < 47.99 || r.height < 47.99;
       })
       .map((el) => ({
         tag: el.tagName.toLowerCase(),
@@ -393,7 +424,7 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
 
   // Toggle hideAmounts -> Proposal amounts mask immediately
   await page.getByTestId("header-privacy-toggle").click();
-  expect(await page.getByTestId("proposal-card-explore_business").innerText()).toContain("₹ ••••");
+  expect(await page.locator("body").innerText()).not.toMatch(/₹\s*(?:3,?500|6,?000|4,?000|10,?000)/);
   await page.getByTestId("header-privacy-toggle").click();
 
   // Expand Edit Details -> customize name -> Approve & Save
@@ -481,4 +512,155 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
     page.evaluate(() => (window as unknown as { __audioPlays: number }).__audioPlays),
   ).toBeGreaterThanOrEqual(1);
   await expect(page.getByTestId("tts-fallback-notice")).toHaveCount(0);
+});
+
+const FIELD_SCENARIOS = {
+  te: {skill:"నాకు పుట్టగొడుగులు పెంచడం తెలుసు", sale:"నేను పుట్టగొడుగులు అమ్మి ₹120 తీసుకున్నాను"},
+  hi: {skill:"मुझे मशरूम उगाना आता है", sale:"मैंने मशरूम बेचकर ₹120 लिए"},
+  en: {skill:"I know how to grow mushrooms", sale:"I sold two packs of mushrooms for ₹120"},
+} as const;
+
+for (const lang of ["te","hi","en"] as const) {
+  for (const viewport of [{width:360,height:800},{width:1440,height:900}]) {
+    test(`v2 skill to first sale remains a draft: ${lang} ${viewport.width}x${viewport.height}`, async ({page}) => {
+      const calls: string[] = [];
+      const errors: string[] = [];
+      page.on("request", r => { if (r.method() === "POST") calls.push(new URL(r.url()).pathname); });
+      page.on("pageerror", e => errors.push(e.message));
+      page.on("console", m => { if (m.type()==="error") errors.push(m.text()); });
+      await mockCoFounderApi(page,{language:lang});
+      await page.addInitScript(l => localStorage.setItem("sahayak_lang",l),lang);
+      await page.setViewportSize(viewport);
+      await page.goto("/");
+      const input=page.getByTestId("cofounder-text-input");
+      await expect(page.locator("html")).toHaveAttribute("lang",lang);
+      await input.fill(FIELD_SCENARIOS[lang].skill);
+      await page.getByTestId("cofounder-send-btn").click();
+      await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
+      await input.fill(FIELD_SCENARIOS[lang].sale);
+      await page.getByTestId("cofounder-send-btn").click();
+      await expect(page.getByTestId("proposal-card-record_money")).toBeVisible();
+      await expect(page.getByTestId("proposal-card-record_money")).toContainText("120");
+      expect(calls.filter(p=>p==="/v1/cofounder/stream")).toHaveLength(2);
+      expect(calls.filter(p=>p.includes("/apply")||p.includes("/commit"))).toHaveLength(0);
+      await assertGate(page,`${lang}/${viewport.width}/first-sale-preview`);
+      await page.getByTestId("header-privacy-toggle").click();
+      await expect(page.getByTestId("header-privacy-toggle")).toHaveAttribute("aria-pressed","true");
+      expect(await page.locator("body").innerText()).not.toMatch(/₹\s*120\b/);
+      expect(await page.locator("body").ariaSnapshot()).not.toMatch(/₹\s*120\b/);
+      expect(calls.filter(p=>p.includes("/document-pdf"))).toHaveLength(0);
+      expect(errors).toEqual([]);
+    });
+  }
+}
+
+test("v2 microphone denial preserves typed input and an operable upload",async ({page})=>{
+  await mockCoFounderApi(page);
+  await page.addInitScript(()=>{
+    localStorage.setItem("sahayak_lang","en");
+    const state=window as unknown as {__denialCalls:number};
+    state.__denialCalls=0;
+    Object.defineProperty(navigator.mediaDevices,"getUserMedia",{value:()=>{state.__denialCalls++;return Promise.reject(new DOMException("Not allowed","NotAllowedError"));},configurable:true});
+  });
+  await page.goto("/");
+  await page.getByTestId("cofounder-speak-btn").click();
+  await expect(page.getByTestId("cofounder-consent-voice")).toBeVisible();
+  expect(await page.evaluate(()=>(window as unknown as {__denialCalls:number}).__denialCalls)).toBe(0);
+  await page.getByTestId("cofounder-consent-voice").click();
+  await expect.poll(()=>page.evaluate(()=>(window as unknown as {__denialCalls:number}).__denialCalls)).toBe(1);
+  await expect(page.getByTestId("cofounder-text-input")).toBeEnabled();
+  const upload=page.getByTestId("cofounder-upload-audio-btn");
+  await expect(upload).toBeEnabled();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
+  expect(await chooser.element().getAttribute("accept")).toContain("audio");
+});
+
+test("v2 locked device never renders the QA inspector",async ({page})=>{
+  await mockCoFounderApi(page);
+  await page.addInitScript(()=>{
+    localStorage.setItem("sahayak_lang","en");
+    localStorage.setItem("sahayak_session_locked","1");
+  });
+  await page.goto("/qa");
+  await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
+  await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
+  await expect(page.getByTestId("cofounder-workspace")).toHaveCount(0);
+});
+
+for(const viewport of [{width:360,height:800},{width:1440,height:900}]){
+ test(`daybook navigation with keyboard and responsive layouts (${viewport.width}px)`,async({page},testInfo)=>{
+   await mockCoFounderApi(page,{language:"en"}); await page.setViewportSize(viewport); await page.goto("/");
+   const welcome=page.getByTestId("language-start-screen");
+   await expect(welcome.locator(".daybook-welcome")).toBeVisible();
+   await page.getByTestId("start-select-en").focus();await page.keyboard.press("Enter");
+   const desktop=viewport.width>=1024;
+   const businessNav=page.getByTestId(desktop?"desktop-nav-business":"nav-business");
+   await businessNav.focus();await page.keyboard.press("Enter");
+   const content=page.getByTestId("my-business-view").locator(".daybook-business-layout");
+   await expect(content).toBeVisible();
+   // Only synthetic test fixtures appear in this review artifact.
+   await page.evaluate(() => document.fonts.ready);
+   await page.screenshot({path:testInfo.outputPath("my-business.png"),animations:"disabled"});
+
+   const tracks=(locator:typeof content)=>locator.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(/\s+/).filter(Boolean).length);
+   expect(await tracks(content)).toBe(desktop?2:1);
+   await page.getByTestId("biz-tab-ledger").focus();await page.keyboard.press("Enter");
+   const open=page.getByTestId("open-money-safety");await open.focus();await page.keyboard.press("Enter");
+   const modal=page.getByTestId("money-safety-modal");await expect(modal).toBeVisible();
+   await expect(modal.locator(".daybook-entry-fields")).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+   await page.keyboard.press("Tab");
+   expect(await modal.evaluate(el=>el.contains(document.activeElement))).toBe(true);
+   await page.keyboard.press("Escape");await expect(modal).toHaveCount(0);
+   const prefs=page.getByTestId(desktop?"desktop-nav-preferences":"header-settings-btn");
+   await prefs.focus();await page.keyboard.press("Enter");
+   const settings=page.getByTestId("preferences-screen").locator(".daybook-settings-grid");
+   await expect(settings).toBeVisible();expect(await tracks(settings)).toBe(desktop?2:1);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+ });
+}
+
+test("privacy removes pitch copying and cancels a pending PDF without delivering a file", async ({page})=>{
+  await mockCoFounderApi(page,{language:"en"});
+  await page.addInitScript(()=>{
+    localStorage.setItem("sahayak_lang","en");
+    const state=window as unknown as {__fixtureCopies:string[]};
+    state.__fixtureCopies=[];
+    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
+      writeText:(text:string)=>{state.__fixtureCopies.push(text);return Promise.resolve();}
+    }});
+  });
+  const downloads:string[]=[]; page.on("download",d=>downloads.push(d.suggestedFilename()));
+  let finish!:()=>void;
+  const hold=new Promise<void>(resolve=>{finish=resolve;});
+  let pdfRequests=0;
+  await page.route("**/v1/cofounder/document-pdf",async route=>{
+    pdfRequests++;
+    await hold;
+    await route.fulfill({status:200,contentType:"application/pdf",body:"%PDF-1.4 synthetic"}).catch(()=>{});
+  });
+  await page.goto("/");
+  const ask=async(text:string)=>{
+    await page.getByTestId("cofounder-text-input").fill(text);
+    await page.getByTestId("cofounder-send-btn").click();
+  };
+  await ask("sample pitch");
+  const copy=page.getByRole("button",{name:"Copy WhatsApp pitch"});
+  await copy.click();
+  const copies=()=>page.evaluate(()=>(window as unknown as {__fixtureCopies:string[]}).__fixtureCopies);
+  expect(await copies()).toEqual(["Tiffin for ₹437"]);
+  await ask("sample document");
+  const download=page.getByTestId("cofounder-download-pdf");
+  await expect(download).toBeEnabled();
+  try {
+    await download.click(); await expect.poll(()=>pdfRequests).toBe(1);
+    await page.getByTestId("header-privacy-toggle").click();
+    await expect(download).toHaveCount(0);
+    await expect(copy).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toContain("437");
+    expect(await page.locator("body").ariaSnapshot()).not.toContain("437");
+  } finally {finish();}
+  await page.waitForLoadState("networkidle");
+  expect(await copies()).toEqual(["Tiffin for ₹437"]);
+  expect(pdfRequests).toBe(1);expect(downloads).toEqual([]);
 });

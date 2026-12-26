@@ -1,0 +1,12 @@
+# Wave 7: connected local-cost rehearsal
+
+- Source pin `899b0b174a72e5e8b6429b6cba23e45144134fd8`. ZIP `SahayakAI-connected-cost-899b0b174a72.zip`, 319,943 bytes, 23 members. SHA-256 `17ebcce422920743ea920ede82af9a6b027274567ed948eb0cae543ebe185a25`.
+- Extract it fully and open `web/open-business-intake/index.html` in Chrome. From a ready cost or pricing question, choose the optional estimate rehearsal. It opens a blank isolated sibling tab; no draft text, location, buyer, URL/referrer or opener crosses. Older packages stay unchanged.
+- Two independent clean extractions ran four browser suites (open-business/operations, quote, first-customer, and cost practice), each in Telugu 360×800 and 1366×768 plus English 1280×800. All 12 passed each round in offline Chrome 159. Main operations, quote, first-customer and cost links verified in all main runs. These are desktop browser viewports, not physical handsets.
+- Fictional example: explicit supplemental setup and recurring quote selections give ₹300 and ₹70, total ₹370. A mismatched unit, place, specification, quantity, expired quote or unknown delivery/tax is not treated as priced. Assumptions do not join verified-fictional totals. The optional business-only cash comparison distinguishes zero from unknown and clears after dependent input corrections. No live price, real funds, payments, network/provider/voice, market demand or deployment was exercised.
+
+## Language evidence and next work
+
+Tamil, Kannada and Malayalam now each cover all 72 text keys in the **older e3db06e integrated intake**, not this latest connected archive. Tamil and Malayalam and Kannada operations text drafts also cover their pinned source copy; companion quote/customer/cost surfaces require separate scope, native-copy and browser/device review. The [equal language gate](LANGUAGE_PACK_PARITY.md) keeps drafts out of the released chooser. Verified manifest/unit tests are not actual language or speech readiness.
+
+Next: one grounded optional action after a cost/operating rehearsal, and exact script-aware numeric input tests. Tie recommendations only to current safe fictional scope, distinguish zero, missing, stale and unknown, and block spending/approval or assumed demand. Preserve older ZIPs and all unrelated changes. A visible new action must have the same tested text/accessibility/privacy boundaries as the earlier entry, and no real contact or data prerequisites.

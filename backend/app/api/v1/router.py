@@ -12,12 +12,17 @@ from app.api.v1 import (
     context,
     documents,
     finance,
+    integrations,
     ops,
     pilot,
     policy,
     qa,
+    reviewed_discovery,
     sync,
     telemetry,
+    venture_creation,
+    venture_expenses,
+    ventures,
 )
 
 v1_router = APIRouter(prefix="/v1")
@@ -29,8 +34,10 @@ for sub_router in (
     context.router,
     pilot.router,
     finance.router,
+    integrations.router,
     compiler.router,
     cofounder.router,
+    reviewed_discovery.router,
     ops.router,
     documents.router,
     policy.router,
@@ -38,5 +45,8 @@ for sub_router in (
     sync.router,
     telemetry.router,
     qa.router,
+    ventures.router,
+    venture_creation.router,
+    venture_expenses.router,
 ):
     v1_router.include_router(sub_router)

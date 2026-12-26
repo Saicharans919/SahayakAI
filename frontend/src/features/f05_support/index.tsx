@@ -1,33 +1,19 @@
-import {
-  AlertOctagon,
-  CheckCircle2,
-  Download,
-  FileCheck2,
-  Handshake,
-} from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Handshake } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
-  ApiError,
   apiClient,
   type DomainPackConfig,
-  type PolicyScreenAllResponse,
-  type ReferralResponse,
-  type SupportResourceResponse,
 } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
-import { ListenPill } from "../../components/ListenPill";
-import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
+import { WorkAreaDeskPreview } from "./work-area-desk-preview";
+import { PrivateHelpSheet, PrivateHelpSheetClosed } from "./PrivateHelpSheet";
+import type { Language, TranslationBundle } from "../../i18n";
 import {
-  formatInr,
-  humanizePolicyOutcome,
   humanizeReferralStep,
-  humanizeRuleName,
-  humanizeSupportCategory,
-  humanizeSupportChannel,
 } from "../../i18n/humanize";
-import { interpolate, pickLocalized } from "../../i18n/localize";
-import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
+import { pickLocalized } from "../../i18n/localize";
+import { localSchemeHeading, SchemePreparation } from "./scheme-preparation";
 import type { FounderOnboardingState } from "../f01_understand";
 
 interface F05SupportProps {
@@ -45,72 +31,6 @@ interface F05SupportProps {
   onCaptionUpdate: (caption: string) => void;
 }
 
-const FALLBACK_SCHEMES_BY_CATEGORY = [
-  {
-    code: "FSSAI_REG_2026",
-    name: "FSSAI Basic Registration",
-    status: "active",
-    outcome: "applicable",
-    source: "foscos.fssai.gov.in",
-    effective: "2026-04-01",
-    categories: ["food"],
-  },
-  {
-    code: "PM_VISHWAKARMA_2023",
-    name: "PM Vishwakarma Artisan Support",
-    status: "active",
-    outcome: "applicable",
-    source: "pmvishwakarma.gov.in",
-    effective: "2023-09-17",
-    categories: ["tailoring", "care_repair", "crafts"],
-  },
-  {
-    code: "PM_SVANIDHI_2020",
-    name: "PM SVANidhi Street Vendor Loan",
-    status: "active",
-    outcome: "applicable",
-    source: "pmsvanidhi.mohua.gov.in",
-    effective: "2025-04-01",
-    categories: ["retail_vending", "food"],
-  },
-  {
-    code: "SHOP_ESTABLISHMENT_TRIAGE",
-    name: "State Shop Registration",
-    status: "active",
-    outcome: "not_applicable",
-    source: "labour.gov.in",
-    effective: "2024-01-01",
-    categories: ["retail_vending", "care_repair", "tailoring", "custom"],
-  },
-  {
-    code: "UDYAM_MICRO_2025",
-    name: "Udyam Micro Business Registration",
-    status: "active",
-    outcome: "applicable",
-    source: "udyamregistration.gov.in",
-    effective: "2025-04-01",
-    categories: ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
-  },
-  {
-    code: "PMMY_MUDRA",
-    name: "PMMY (MUDRA) Business Loan",
-    status: "active",
-    outcome: "applicable",
-    source: "jansamarth.in",
-    effective: "2024-10-24",
-    categories: ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
-  },
-  {
-    code: "PMEGP_KVIC_STATUS",
-    name: "PMEGP (KVIC / DIC)",
-    status: "paused",
-    outcome: "stale_or_paused",
-    source: "pmegp.msme.gov.in",
-    effective: "2026-04-01",
-    categories: ["food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"],
-  },
-] as const;
-
 const REFERRAL_STEPS = [
   "prepared",
   "consent_confirmed",
@@ -121,373 +41,281 @@ const REFERRAL_STEPS = [
   "closed",
 ] as const;
 
+const connectCopy = {
+  intro: { en: "Prepare a private question. Nothing is sent, booked or shared here.", te: "మీ కోసం ఒక ప్రశ్న సిద్ధం చేసుకోండి. ఇక్కడ ఏదీ పంపం, బుక్ చేయం, పంచుకోం.", hi: "अपने लिए एक सवाल तैयार करें। यहाँ कुछ भेजा, बुक या साझा नहीं किया जाता।" },
+  heading: { en: "Prepare for local help", te: "స్థానిక సహాయం కోసం సిద్ధం అవ్వండి", hi: "स्थानीय मदद के लिए तैयारी करें" },
+  chooser: { en: "Choose one listing or continue without one", te: "జాబితాలో ఒకటి ఎంచుకోండి లేదా ఏదీ ఎంచుకోకుండా కొనసాగండి", hi: "सूची से एक जगह चुनें या बिना चुने आगे बढ़ें" },
+  blank: { en: "Choose how to prepare", te: "ఎలా సిద్ధం కావాలో ఎంచుకోండి", hi: "तैयारी का तरीका चुनें" },
+  generic: { en: "No listing selected: prepare a general question", te: "జాబితాలో ఏదీ వద్దు: ఒక సాధారణ ప్రశ్న సిద్ధం చేయండి", hi: "कोई जगह नहीं चुनी: एक सामान्य सवाल तैयार करें" },
+  loading: { en: "Loading directory listings.", te: "జాబితాను చూస్తున్నాం.", hi: "सूची लोड हो रही है।" },
+  unavailable: { en: "The directory is unavailable. You can still prepare a general question.", te: "జాబితా అందుబాటులో లేదు. అయినా సాధారణ ప్రశ్న సిద్ధం చేయవచ్చు.", hi: "सूची उपलब्ध नहीं है। आप फिर भी एक सामान्य सवाल तैयार कर सकते हैं।" },
+  empty: { en: "No usable listing was returned. You can prepare a general question.", te: "వాడగలిగే నమోదు దొరకలేదు. సాధారణ ప్రశ్న సిద్ధం చేయవచ్చు.", hi: "कोई इस्तेमाल करने लायक जगह नहीं मिली। आप एक सामान्य सवाल तैयार कर सकते हैं।" },
+  source: { en: "Source: SahayakAI directory, as listed. Location, availability and contact details were not checked here.", te: "మూలం: సహాయక్‌ఏఐ జాబితాలో ఉన్న వివరాలు. స్థలం, అందుబాటు, సంప్రదింపు వివరాలు ఇక్కడ తనిఖీ కాలేదు.", hi: "स्रोत: सहायकएआई की सूची में दर्ज जानकारी। जगह, उपलब्धता और संपर्क की जानकारी यहाँ जाँची नहीं गई है।" },
+  location: { en: "Location as listed", te: "జాబితాలో ఉన్న స్థలం", hi: "सूची में दर्ज जगह" },
+  unknownLocation: { en: "Location not clear in the listing", te: "జాబితాలో స్థలం స్పష్టంగా లేదు", hi: "सूची में जगह साफ नहीं है" },
+  locationWithheld: { en: "Location withheld; it was not checked here", te: "స్థల వివరాలు చూపడం లేదు. వాటిని ఇక్కడ తనిఖీ చేయలేదు", hi: "जगह नहीं दिखाई गई है। इसकी यहाँ जाँच नहीं हुई है" },
+  topic: { en: "What do you want to ask about?", te: "దేని గురించి అడగాలనుకుంటున్నారు?", hi: "आप किस बारे में पूछना चाहते हैं?" },
+  topicBlank: { en: "Choose a topic", te: "ఒక విషయం ఎంచుకోండి", hi: "एक विषय चुनें" },
+  documents: { en: "Which papers are needed", te: "ఏ పత్రాలు కావాలి", hi: "कौन से कागज़ चाहिए" },
+  method: { en: "How to check the right contact method", te: "ఎలా సంప్రదించాలో తెలుసుకోవడం", hi: "संपर्क का सही तरीका कैसे पता करें" },
+  question: { en: "Write one question in your own words", te: "మీ మాటల్లో ఒక ప్రశ్న రాయండి", hi: "अपने शब्दों में एक सवाल लिखें" },
+  hint: { en: "Leave out amounts, phone numbers, links, IDs and private details.", te: "డబ్బు మొత్తాలు, ఫోన్ నంబర్లు, లింకులు, గుర్తింపు సంఖ్యలు, వ్యక్తిగత వివరాలు రాయవద్దు.", hi: "रकम, फ़ोन नंबर, लिंक, पहचान नंबर और निजी जानकारी न लिखें।" },
+  review: { en: "Review private question", te: "మీ ప్రశ్నను చూసుకోండి", hi: "निजी सवाल की जाँच करें" },
+  missing: { en: "Choose a listing or the general option, a topic, and one question.", te: "జాబితాలో ఒకటి లేదా సాధారణ ఎంపికను ఎంచుకోండి. ఒక విషయం, ఒక ప్రశ్న ఇవ్వండి.", hi: "एक जगह या सामान्य विकल्प चुनें, फिर विषय चुनकर एक सवाल लिखें।" },
+  edit: { en: "Use a short question without amounts, numbers, links or private details.", te: "మొత్తాలు, సంఖ్యలు, లింకులు లేదా వ్యక్తిగత వివరాలు లేకుండా చిన్న ప్రశ్న రాయండి.", hi: "रकम, नंबर, लिंक या निजी जानकारी के बिना छोटा सवाल लिखें।" },
+  pause: { en: "Pause and clear this question", te: "ఆపి ఈ ప్రశ్నను తీసేయండి", hi: "रुकें और यह सवाल मिटाएँ" },
+  paused: { en: "Paused. Your question and choice were cleared.", te: "ఆపాం. మీ ప్రశ్న, ఎంపిక తీసేశాం.", hi: "रुक गए। आपका सवाल और चुनाव हटा दिया गया।" },
+  resume: { en: "Prepare a new question", te: "కొత్త ప్రశ్న సిద్ధం చేయండి", hi: "नया सवाल तैयार करें" },
+  masked: { en: "Private Connect preparation is hidden.", te: "మీ స్థానిక సహాయం ప్రశ్న దాచబడింది.", hi: "स्थानीय मदद की निजी तैयारी छिपी है।" },
+  historical: { en: "Previous referral status, as recorded", te: "గత రిఫరల్‌లో నమోదైన స్థితి", hi: "पिछले रेफ़रल की दर्ज स्थिति" },
+  historyUnavailable: { en: "Previous referral status is unavailable.", te: "గత రిఫరల్ స్థితి అందుబాటులో లేదు.", hi: "पिछले रेफ़रल की स्थिति उपलब्ध नहीं है।" },
+  historyEmpty: { en: "No previous referral status was returned.", te: "గత రిఫరల్ స్థితి ఏదీ రాలేదు.", hi: "पिछले रेफ़रल की कोई स्थिति नहीं मिली।" },
+} as const;
+
+type ConnectResource = { id: string; name: string; location: string | null; locationWithheld: boolean };
+type DirectoryResult = { kind: "unavailable" } | { kind: "ready"; resources: ConnectResource[] };
+type HistoryResult = { kind: "unavailable" | "empty" } | { kind: "ready"; status: typeof REFERRAL_STEPS[number] };
+type ConnectTopic = "" | "documents" | "method";
+type ConnectDraft = {
+  scope: object; choice: string; topic: ConnectTopic; question: string;
+  phase: "draft" | "reviewed" | "paused"; issue: "missing" | "edit" | null;
+};
+
+type DirectoryLabel =
+  | { kind: "listed"; value: string }
+  | { kind: "missing" | "withheld" };
+
+function directoryLabel(value: unknown, limit: number): DirectoryLabel {
+  if (value == null || typeof value === "string" && !value.trim()) return { kind: "missing" };
+  if (typeof value !== "string" || value.length > limit) return { kind: "withheld" };
+
+  // Check compatibility characters and remove joining marks for the test only.
+  // An admitted label keeps its original words and script; a rejected one is not repaired.
+  const screened = value.normalize("NFKC").replace(/[\u200c\u200d]/gu, "").trim();
+  if (!/\p{L}/u.test(screened) || !/^[\p{L}\p{M}\p{Nd}\p{Zs} .,'’()&·\-–]+$/u.test(screened)) {
+    return { kind: "withheld" };
+  }
+  // Allow ordinary titles and separated initials: "Dr. B. R." is not a hostname.
+  // Any other period (including in arbitrary suffixes or full-width equivalents) is withheld.
+  const withoutInitialDots = screened.replace(/(?:^|\s)(?:Dr|Mr|Mrs|Ms|St|Sri|Shri|\p{L}\p{M}*)\.(?=\s|$)/giu,
+    match => match.slice(0, -1));
+  const digits = screened.match(/\p{Nd}/gu)?.length ?? 0;
+  if (withoutInitialDots.includes(".") || digits >= 6 ||
+      digits > 0 && /\b(?:phone|tel|mobile|call|fax|whatsapp|ext)\b/iu.test(screened)) {
+    return { kind: "withheld" };
+  }
+  return { kind: "listed", value: value.trim() };
+}
+
+function directoryRows(value: unknown): DirectoryResult {
+  if (!Array.isArray(value)) return { kind: "unavailable" };
+  const ids = new Map<string, number>();
+  for (const row of value) {
+    if (row && typeof row === "object" && typeof row.id === "string") ids.set(row.id, (ids.get(row.id) ?? 0) + 1);
+  }
+  const resources: ConnectResource[] = [];
+  for (const row of value) {
+    if (!row || typeof row !== "object" || row.is_active !== true ||
+        typeof row.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/u.test(row.id) ||
+        row.id === "general" || ids.get(row.id) !== 1) continue;
+    const name = directoryLabel(row.name, 120);
+    if (name.kind !== "listed") continue;
+    const labels = [directoryLabel(row.district, 80), directoryLabel(row.state, 80)];
+    const locationWithheld = labels.some(label => label.kind === "withheld");
+    const parts = labels.flatMap(label => label.kind === "listed" ? [label.value] : []);
+    const location = locationWithheld ? null : [...new Set(parts)].join(", ") || null;
+    resources.push({ id: row.id, name: name.value, location, locationWithheld });
+  }
+  return { kind: "ready", resources };
+}
+
+function historicalStatus(value: unknown): HistoryResult {
+  if (!Array.isArray(value)) return { kind: "unavailable" };
+  const row = value[0];
+  if (!value.length) return { kind: "empty" };
+  if (!row || typeof row !== "object" || !REFERRAL_STEPS.includes(row.status)) return { kind: "unavailable" };
+  return { kind: "ready", status: row.status };
+}
+
+function ConnectPreparation({ language, token, scope, currentVisit }: {
+  language: Language; token: string | null; scope: object; currentVisit: () => boolean;
+}) {
+  const text = (key: keyof typeof connectCopy) => pickLocalized(language, connectCopy[key]);
+  const lease = useMemo(() => ({}), [token, language, scope]);
+  const live = useRef<object | null>(null);
+  const latestDraft = useRef<ConnectDraft | null>(null);
+  const [directory, setDirectory] = useState<{ lease: object; result: DirectoryResult }>();
+  const [history, setHistory] = useState<{ lease: object; result: HistoryResult }>();
+  const currentDirectory = directory?.lease === lease ? directory.result : null;
+  const currentHistory = history?.lease === lease ? history.result : null;
+  const resources = currentDirectory?.kind === "ready" ? currentDirectory.resources : [];
+  const blank = useMemo<ConnectDraft>(() => ({
+    scope: {}, choice: "", topic: "", question: "", phase: "draft", issue: null,
+  }), [lease]);
+  const [issued, setIssued] = useState<ConnectDraft | null>(null);
+  const draft = issued?.scope === blank.scope ? issued : blank;
+
+  useLayoutEffect(() => {
+    live.current = lease;
+    return () => { if (live.current === lease) live.current = null; };
+  }, [lease]);
+  useLayoutEffect(() => {
+    latestDraft.current = blank;
+    return () => { latestDraft.current = null; };
+  }, [blank]);
+
+  useEffect(() => {
+    if (!currentVisit() || live.current !== lease) return;
+    let accepted = true;
+    const canRead = () => accepted && live.current === lease && currentVisit();
+    void (async () => {
+      try {
+        const list = await apiClient.listSupportResources();
+        if (canRead()) setDirectory({ lease, result: directoryRows(list) });
+      } catch {
+        if (canRead()) setDirectory({ lease, result: { kind: "unavailable" } });
+      }
+    })();
+    if (token) void (async () => {
+      try {
+        const records = await apiClient.listReferrals(token);
+        if (canRead()) setHistory({ lease, result: historicalStatus(records) });
+      } catch {
+        if (canRead()) setHistory({ lease, result: { kind: "unavailable" } });
+      }
+    })();
+    return () => { accepted = false; };
+  }, [token, lease, currentVisit]);
+
+  const chosen = resources.find(resource => resource.id === draft.choice);
+  function update(changes: Partial<Omit<ConnectDraft, "scope">>) {
+    if (!currentVisit() || live.current !== lease || latestDraft.current !== draft) return;
+    const next = { ...draft, phase: "draft" as const, issue: null, ...changes };
+    latestDraft.current = next;
+    setIssued(next);
+  }
+
+  function review() {
+    if ((!chosen && draft.choice !== "general") || !draft.topic || !draft.question.trim()) return update({ issue: "missing" });
+    if (draft.question.length > 180 || !/\p{L}/u.test(draft.question) ||
+        /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\p{N}\p{Sc}@<>{}]|https?:|www\.|\.(?:com|org|gov|in)\b/iu.test(draft.question)) {
+      return update({ issue: "edit" });
+    }
+    update({ phase: "reviewed" });
+  }
+
+  const fieldClass = "min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base text-ink";
+  return <div className="space-y-4 text-sm">
+    {token && currentHistory && <p data-testid="f05-connect-history" role="status">
+      {currentHistory.kind === "ready"
+        ? text("historical") + ": " + humanizeReferralStep(currentHistory.status, language)
+        : text(currentHistory.kind === "empty" ? "historyEmpty" : "historyUnavailable")}
+    </p>}
+    {draft.phase === "paused" ? <div>
+      <p data-testid="f05-connect-paused" role="status">{text("paused")}</p>
+      <button type="button" data-testid="f05-connect-resume" className="min-h-[48px] font-bold text-primary"
+        onClick={() => update({})}>{text("resume")}</button>
+    </div> : <>
+      <div data-testid="connect-resources-list" className="space-y-2">
+        {(!currentDirectory || currentDirectory.kind === "unavailable" || resources.length === 0) &&
+          <p data-testid="f05-connect-directory-status" role="status">
+            {text(!currentDirectory ? "loading" : currentDirectory.kind === "unavailable" ? "unavailable" : "empty")}
+          </p>}
+        <label className="block">{text("chooser")}
+          <select data-testid="f05-connect-choice" className={fieldClass} value={draft.choice} onChange={event => {
+            const id = event.currentTarget.value;
+            if (!id || id === "general" || resources.some(resource => resource.id === id)) {
+              update({ choice: id, topic: "", question: "" });
+            }
+          }}>
+            <option value="">{text("blank")}</option>
+            <option value="general">{text("generic")}</option>
+            {resources.map(resource => <option key={resource.id} value={resource.id}>
+              {resource.name}{resource.location ? " · " + resource.location : ""}
+            </option>)}
+          </select>
+        </label>
+        {chosen && <div data-testid="f05-connect-listed" className="rounded-xl bg-surfaceSubtle p-3">
+          <p className="font-bold">{chosen.name}</p>
+          <p>{chosen.location ? text("location") + ": " + chosen.location : text(chosen.locationWithheld ? "locationWithheld" : "unknownLocation")}</p>
+          <p>{text("source")}</p>
+        </div>}
+      </div>
+      {(chosen || draft.choice === "general") && <>
+        <label className="block">{text("topic")}
+          <select data-testid="f05-connect-topic" className={fieldClass} value={draft.topic} onChange={event => {
+            const topic = event.currentTarget.value;
+            if (topic === "" || topic === "documents" || topic === "method") update({ topic, question: "" });
+          }}>
+            <option value="">{text("topicBlank")}</option>
+            <option value="documents">{text("documents")}</option>
+            <option value="method">{text("method")}</option>
+          </select>
+        </label>
+        {draft.topic && <label className="block">
+          {text("question")}
+          <input data-testid="f05-connect-question" className={fieldClass} type="text" autoComplete="off"
+            aria-describedby="f05-connect-private-text-hint" value={draft.question}
+            onChange={event => update({ question: event.currentTarget.value })} />
+          <span id="f05-connect-private-text-hint">{text("hint")}</span>
+        </label>}
+        <button type="button" data-testid="f05-connect-review" onClick={review}
+          className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 font-bold text-primaryInk">{text("review")}</button>
+        {draft.issue && <p data-testid="f05-connect-clarify" data-reason={draft.issue} role="status">{text(draft.issue)}</p>}
+        {draft.phase === "reviewed" && <div data-testid="f05-connect-preview" role="status" className="rounded-xl bg-surfaceSubtle p-3">
+          <p className="font-bold">{chosen ? chosen.name : text("generic")}</p>
+          <p>{text(draft.topic || "topic")}</p>
+          <p data-testid="f05-connect-preview-question" className="whitespace-pre-wrap break-words">{draft.question}</p>
+          <p>{text("intro")}</p>
+        </div>}
+      </>}
+      <button type="button" data-testid="f05-connect-pause" className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-bold"
+        onClick={() => update({ phase: "paused", choice: "", topic: "", question: "" })}>{text("pause")}</button>
+    </>}
+  </div>;
+}
+
 /**
  * Cleanly tabbed Schemes & Local Help screen (OCR/Read a Bill moved to its own 3-step ReadBillView).
  * Zero raw snake_case enums, zero 13x13px bare checkboxes, >=48px targets everywhere.
  */
-export function F05SupportShell({
+export function F05SupportShell(props: F05SupportProps) {
+  return <SupportVisit key={props.initialSection ?? "support"} {...props} />;
+}
+
+function SupportVisit({
   t,
   language,
-  silentMode,
   hideAmounts = false,
   authToken,
-  founderName = "",
-  domainPack,
   initialSection = "support",
-  onboarding,
-  businessLimitInr,
-  onCaptionUpdate,
 }: F05SupportProps) {
   const session = useSession();
-  const [activeTab, setActiveTab] = useState<"schemes" | "connect">(
-    initialSection === "connect" ? "connect" : "schemes",
-  );
-
-  useEffect(() => {
-    setActiveTab(initialSection === "connect" ? "connect" : "schemes");
-  }, [initialSection]);
-
-  const getLatestConsent = useCallback(
-    (purpose: string): boolean | null => {
-      for (const row of session.consents) {
-        if (row.purpose === purpose) {
-          return row.status === "granted";
-        }
-      }
-      return null;
-    },
-    [session.consents],
-  );
-
-  const serverReferralConsent = getLatestConsent("referral_sharing");
-
-  // Founder-supplied policy facts
-  const [annualTurnoverInput, setAnnualTurnoverInput] = useState("");
-  const [hasCommercialShop, setHasCommercialShop] = useState(false);
-  const [isStreetVendor, setIsStreetVendor] = useState(
-    domainPack.business_category === "retail_vending",
-  );
-  const [liveScreened, setLiveScreened] = useState<PolicyScreenAllResponse | null>(null);
-  const turnoverRevRef = useRef(0);
-  const [turnoverVoicePrev, setTurnoverVoicePrev] = useState<string | null>(null);
-
-  // Connect directory & referrals
-  const [resources, setResources] = useState<SupportResourceResponse[]>([]);
-  const [selectedResourceId, setSelectedResourceId] = useState<string | null>(null);
-  const [activeReferral, setActiveReferral] = useState<ReferralResponse | null>(null);
-  const [sharingConsent, setSharingConsent] = useState<boolean>(
-    authToken ? serverReferralConsent === true : true,
-  );
-  const [stepIdx, setStepIdx] = useState(0);
-  const [consentBlockedAlert, setConsentBlockedAlert] = useState(false);
-  const [fallbackSurfaced, setFallbackSurfaced] = useState(false);
-  const [fallbackResource, setFallbackResource] = useState<SupportResourceResponse | null>(null);
-  const [referralError, setReferralError] = useState<string | null>(null);
-  const [pdfNotice, setPdfNotice] = useState("");
-  const [pdfError, setPdfError] = useState<string | null>(null);
-
-  useRegisterVoiceFields("f05_schemes", {
-    screenId: "f05_schemes",
-    priority: 10,
-    fields: [
-      {
-        name: "annual_turnover_inr",
-        label: t.flows.f05.turnoverLabel,
-        type: "number",
-      },
-    ],
-    getFieldRevisions: () => ({ annual_turnover_inr: turnoverRevRef.current }),
-    applyVoiceUpdates: (updates, baseRevs) => {
-      const raw = updates.annual_turnover_inr;
-      if (raw === undefined || raw === null) return { applied: [], skipped: [] };
-      if (turnoverRevRef.current > (baseRevs.annual_turnover_inr ?? 0)) {
-        return { applied: [], skipped: ["annual_turnover_inr"] };
-      }
-      const cleaned = String(raw).replace(/[^\d.]/g, "");
-      if (!cleaned) return { applied: [], skipped: [] };
-      setTurnoverVoicePrev(annualTurnoverInput);
-      setAnnualTurnoverInput(cleaned);
-      return { applied: ["annual_turnover_inr"], skipped: [] };
-    },
-  });
-
-  useEffect(() => {
-    if (authToken && serverReferralConsent !== null) {
-      setSharingConsent(serverReferralConsent);
-    }
-  }, [authToken, serverReferralConsent]);
-
-  const policyAbortRef = useRef<AbortController | null>(null);
-
-  const runPolicyScreening = useCallback(
-    (signal?: AbortSignal) => {
-      const facts: Record<string, unknown> = {
-        business_category: domainPack.business_category,
-        kind_of_business: domainPack.business_category,
-        has_physical_commercial_shop: hasCommercialShop,
-        is_urban_street_vendor: isStreetVendor,
-        state: "Telangana",
-      };
-      if (onboarding?.dailyHours) {
-        facts.daily_hours = String(onboarding.dailyHours);
-      }
-      if (domainPack.business_category === "food") {
-        facts.daily_meal_capacity = domainPack.default_economics.daily_units;
-      }
-      if (annualTurnoverInput.trim()) {
-        facts.annual_turnover_inr = annualTurnoverInput.trim();
-      }
-
-      void apiClient
-        .screenAllSchemes(
-          {
-            business_category: domainPack.business_category,
-            language_code: toBcp47Language(language) as "te-IN",
-            facts,
-          },
-          signal,
-        )
-        .then((res) => {
-          if (!signal?.aborted) setLiveScreened(res);
-        })
-        .catch((err) => {
-          if (signal?.aborted) return;
-          if (err instanceof DOMException && err.name === "AbortError") return;
-          setLiveScreened(null);
-        });
-    },
-    [
-      annualTurnoverInput,
-      domainPack.business_category,
-      domainPack.default_economics.daily_units,
-      hasCommercialShop,
-      isStreetVendor,
-      language,
-      onboarding?.dailyHours,
-    ],
-  );
-
-  // Debounce turnover/toggle changes by 400ms and abort superseded calls
-  useEffect(() => {
-    policyAbortRef.current?.abort();
-    const controller = new AbortController();
-    policyAbortRef.current = controller;
-    const timer = setTimeout(() => {
-      runPolicyScreening(controller.signal);
-    }, 400);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [runPolicyScreening]);
-
-  useEffect(() => {
-    void apiClient
-      .listSupportResources()
-      .then((list) => {
-        setResources(list);
-        if (list.length > 0 && !selectedResourceId) {
-          setSelectedResourceId(list[0]!.id);
-        }
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!authToken) return;
-    void apiClient
-      .listReferrals(authToken)
-      .then((refs) => {
-        if (refs.length > 0 && refs[0]) {
-          const ref = refs[0];
-          setActiveReferral(ref);
-          const idx = REFERRAL_STEPS.indexOf(ref.status);
-          if (idx >= 0) setStepIdx(idx);
-          if (ref.fallback_surfaced && ref.fallback_resource) {
-            setFallbackSurfaced(true);
-            setFallbackResource(ref.fallback_resource);
-          }
-        }
-      })
-      .catch(() => {});
-  }, [authToken]);
-
-  const domainDisplay = domainPack.display_names[language] ?? domainPack.display_names.en ?? "";
-  const pitchText = hideAmounts
-    ? t.home.summaryVoiceMasked
-    : interpolate(t.flows.f05.pitchTemplate, {
-        name: founderName || t.appTitle,
-        domain: domainDisplay,
-        limit: formatInr(businessLimitInr, { showDecimals: false }).replace(/^₹/, ""),
-      });
-
-  async function handleDownloadBusinessPackPdf() {
-    setPdfError(null);
-    setPdfNotice("");
-    if (!authToken) {
-      window.print();
-      return;
-    }
-    try {
-      const blob = await apiClient.downloadBusinessPackPdf(authToken);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `sahayakai_${domainPack.business_category}_summary.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      setPdfNotice(t.flows.f05.pdfSavedNotice);
-    } catch {
-      setPdfError(t.flows.f05.pdfErrorNotice);
-    }
+  const [navigation, setNavigation] = useState<{ tab: "schemes" | "connect" }>(() => ({
+    tab: initialSection === "connect" ? "connect" : "schemes",
+  }));
+  const tabBasis = useRef<typeof navigation | null>(navigation);
+  useLayoutEffect(() => {
+    tabBasis.current = navigation;
+    return () => { if (tabBasis.current === navigation) tabBasis.current = null; };
+  }, [navigation]);
+  const activeTab = navigation.tab;
+  function setActiveTab(tab: typeof activeTab) {
+    if (tabBasis.current !== navigation || tab === activeTab) return;
+    const next = { tab };
+    tabBasis.current = next;
+    setNavigation(next);
   }
+  const currentVisit = useCallback(() => tabBasis.current === navigation && activeTab === "connect", [navigation, activeTab]);
+  const currentDeskVisit = useCallback(() => tabBasis.current === navigation && activeTab === "schemes", [navigation, activeTab]);
+  const ownerToken = session.phase === "authenticated" && !session.hydrating && !session.practiceMode && session.founderId &&
+    session.authToken === authToken ? authToken : null;
+  const guest = session.phase === "guest" && !session.hydrating && !session.authToken && !authToken;
+  const scope = useMemo(() => ({}), [navigation, session.generation, session.founderId, session.phase]);
+  const maskedConnect = hideAmounts || session.hideAmounts;
+  const sheetVisit = useMemo(() => ({}), [scope, ownerToken, guest, language]);
 
-  async function handleSharingConsentChange(checked: boolean) {
-    setSharingConsent(checked);
-    if (checked) setConsentBlockedAlert(false);
-    setReferralError(null);
-    if (authToken) {
-      try {
-        await apiClient.updateConsent(
-          {
-            purpose: "referral_sharing",
-            action: checked ? "grant" : "withdraw",
-            policy_version: "2025-11-13",
-          },
-          authToken,
-        );
-        await session.refreshConsents();
-      } catch {
-        setSharingConsent(!checked);
-      }
-    }
-  }
-
-  async function advanceReferral() {
-    setReferralError(null);
-    const nextIdx = Math.min(REFERRAL_STEPS.length - 1, stepIdx + 1);
-    const nextStep = REFERRAL_STEPS[nextIdx]!;
-    if ((nextStep === "consent_confirmed" || nextStep === "shared") && !sharingConsent) {
-      setConsentBlockedAlert(true);
-      return;
-    }
-    setConsentBlockedAlert(false);
-
-    if (!authToken) {
-      setStepIdx(nextIdx);
-      return;
-    }
-
-    try {
-      let current = activeReferral;
-      if (!current) {
-        const primaryId = selectedResourceId ?? resources[0]?.id;
-        if (!primaryId) {
-          setStepIdx(nextIdx);
-          return;
-        }
-        current = await apiClient.createReferral(
-          {
-            resource_id: primaryId,
-            summary_payload: {
-              business_category: domainPack.business_category,
-              business_limit_inr: businessLimitInr,
-            },
-          },
-          authToken,
-        );
-        setActiveReferral(current);
-      }
-      const updated = await apiClient.transitionReferral(
-        current.id,
-        { target_status: nextStep },
-        authToken,
-      );
-      setActiveReferral(updated);
-      const updatedIdx = REFERRAL_STEPS.indexOf(updated.status);
-      setStepIdx(updatedIdx >= 0 ? updatedIdx : nextIdx);
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 403 || err.code === "SHARING_CONSENT_REQUIRED")) {
-        setConsentBlockedAlert(true);
-      } else {
-        setReferralError(t.flows.f05.referralError);
-      }
-    }
-  }
-
-  async function handleUnresolvedReferral() {
-    setReferralError(null);
-    if (!authToken) {
-      setStepIdx(5);
-      setFallbackSurfaced(true);
-      return;
-    }
-
-    try {
-      let current = activeReferral;
-      if (!current && sharingConsent) {
-        const primaryId = selectedResourceId ?? resources[0]?.id;
-        if (primaryId) {
-          current = await apiClient.createReferral(
-            {
-              resource_id: primaryId,
-              summary_payload: {
-                business_category: domainPack.business_category,
-                business_limit_inr: businessLimitInr,
-              },
-            },
-            authToken,
-          );
-          setActiveReferral(current);
-        }
-      }
-      if (current) {
-        const updated = await apiClient.transitionReferral(
-          current.id,
-          { target_status: "outcome_logged", resolved: false, outcome_notes: "unresolved" },
-          authToken,
-        );
-        setActiveReferral(updated);
-        setStepIdx(5);
-        setFallbackSurfaced(true);
-        if (updated.fallback_resource) {
-          setFallbackResource(updated.fallback_resource);
-        }
-      } else {
-        setStepIdx(5);
-        setFallbackSurfaced(true);
-      }
-    } catch {
-      setReferralError(t.flows.f05.referralError);
-    }
-  }
-
-  const schemeCards = liveScreened
-    ? liveScreened.items.map((item) => ({
-        code: item.evaluation.rule_code,
-        name: humanizeRuleName(item.evaluation.rule_code, item.evaluation.scheme_name, language),
-        outcomeLabel: humanizePolicyOutcome(item.evaluation.outcome, language),
-        isPaused: item.evaluation.outcome === "stale_or_paused",
-        desc: pickLocalized(language, {
-          te: item.cited_explanation_te,
-          hi: item.cited_explanation_hi,
-          en: item.cited_explanation_en,
-        }),
-        meta: `${item.evaluation.source_url} · ${item.evaluation.effective_from}`,
-      }))
-    : FALLBACK_SCHEMES_BY_CATEGORY.filter((s) =>
-        (s.categories as readonly string[]).includes(domainPack.business_category),
-      ).map((s) => ({
-        code: s.code,
-        name: humanizeRuleName(s.code, s.name, language),
-        outcomeLabel: humanizePolicyOutcome(s.outcome, language),
-        isPaused: s.status === "paused",
-        desc: t.flows.f05.schemeFallback[s.code],
-        meta: `${s.source} · ${s.effective}`,
-      }));
+  const schemeHeading = localSchemeHeading(language);
 
   return (
     <div className="space-y-4" data-testid="f05-flow">
@@ -496,19 +324,10 @@ export function F05SupportShell({
           <h1 className="text-lg font-extrabold text-ink">
             {activeTab === "connect" ? t.cards.connect.title : t.flows.f05.tabSchemes}
           </h1>
-          <p className="text-sm text-inkMuted">
-            {activeTab === "connect" ? t.cards.connect.desc : t.flows.f05.schemesHeading}
+          <p className="text-sm text-inkMuted" lang={activeTab === "schemes" ? schemeHeading.locale : undefined}>
+            {activeTab === "connect" ? pickLocalized(language, connectCopy.intro) : schemeHeading.text}
           </p>
         </div>
-        <ListenPill
-          variant="icon"
-          text={activeTab === "connect" ? t.cards.connect.desc : t.flows.f05.schemesHeading}
-          ariaLabel={`${t.repeatAudio}: ${activeTab === "connect" ? t.cards.connect.title : t.flows.f05.tabSchemes}`}
-          language={language}
-          silentMode={silentMode}
-          hideAmounts={hideAmounts}
-          onSpoken={onCaptionUpdate}
-        />
       </div>
 
       {/* Clean 2-Tab Split: Schemes vs Local Contacts & Summary */}
@@ -543,129 +362,15 @@ export function F05SupportShell({
         </button>
       </div>
 
-      {/* Tab 1: Government Schemes */}
       {activeTab === "schemes" && (
-        <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
-              <FileCheck2 className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
-            </span>
-            <h2 className="text-base font-bold text-ink">
-              {domainDisplay} — {t.flows.f05.schemesHeading}
-            </h2>
-          </div>
+        <SchemePreparation key={`${language}:${hideAmounts}`} language={language} hideAmounts={hideAmounts}
+          financeVisit={ownerToken && !maskedConnect && session.effectiveLanguage === language &&
+            (language === "en" || language === "te" || language === "hi") ? sheetVisit : undefined}
+          financeCurrent={currentDeskVisit} />
+      )}
 
-          <div className="space-y-3 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <label htmlFor="f05-turnover-field" className="text-sm font-bold text-ink">
-                  {t.flows.f05.turnoverLabel}
-                </label>
-                {turnoverVoicePrev !== null && (
-                  <VoiceFieldBadge
-                    fieldName="annual_turnover_inr"
-                    label={t.voice.voiceFilledBadge}
-                    undoLabel={t.voice.undoFieldBtn}
-                    onUndo={() => {
-                      turnoverRevRef.current += 1;
-                      setAnnualTurnoverInput(turnoverVoicePrev);
-                      setTurnoverVoicePrev(null);
-                    }}
-                  />
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  id="f05-turnover-field"
-                  type="number"
-                  min="0"
-                  data-testid="policy-turnover-input"
-                  value={annualTurnoverInput}
-                  onChange={(e) => {
-                    turnoverRevRef.current += 1;
-                    setTurnoverVoicePrev(null);
-                    setAnnualTurnoverInput(e.target.value);
-                  }}
-                  placeholder="0"
-                  className={`min-h-[48px] min-w-[140px] flex-1 rounded-xl border px-3.5 py-2 text-base tabular-nums text-ink ${
-                    turnoverVoicePrev !== null
-                      ? "border-2 border-primary bg-primarySoft"
-                      : "border-borderStrong bg-surfaceRaised"
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() => runPolicyScreening()}
-                  className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
-                >
-                  {t.flows.f05.screenSchemesBtn}
-                </button>
-              </div>
-            </div>
-
-            {/* >=48px accessible toggle cards replacing 13x13px bare checkboxes */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={hasCommercialShop}
-                onClick={() => setHasCommercialShop((v) => !v)}
-                className={`flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-bold ${
-                  hasCommercialShop
-                    ? "border-primary bg-primarySoft text-primary"
-                    : "border-borderStrong bg-surfaceRaised text-ink"
-                }`}
-              >
-                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>{t.flows.f05.commercialShopLabel}</span>
-              </button>
-
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={isStreetVendor}
-                onClick={() => setIsStreetVendor((v) => !v)}
-                className={`flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-bold ${
-                  isStreetVendor
-                    ? "border-primary bg-primarySoft text-primary"
-                    : "border-borderStrong bg-surfaceRaised text-ink"
-                }`}
-              >
-                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>{t.flows.f05.streetVendorLabel}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            {schemeCards.map((s) => (
-              <div
-                key={s.code}
-                data-testid={`scheme-${s.code}`}
-                className={`rounded-xl border-2 p-3.5 text-sm ${
-                  s.isPaused
-                    ? "border-danger bg-dangerSoft"
-                    : "border-borderSubtle bg-surfaceSubtle"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-base font-bold text-ink">{s.name}</span>
-                  <span
-                    className={`rounded-full px-3 py-1 text-sm font-bold ${
-                      s.isPaused
-                        ? "bg-danger text-dangerSolidInk"
-                        : "bg-primarySoft text-primary"
-                    }`}
-                  >
-                    {s.outcomeLabel}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-inkMuted">{s.desc}</p>
-                <div className="mt-2 text-sm font-semibold text-primary">{s.meta}</div>
-              </div>
-            ))}
-          </div>
-        </section>
+      {activeTab === "schemes" && ownerToken && !maskedConnect && (language === "en" || language === "te" || language === "hi") && (
+        <WorkAreaDeskPreview language={language} token={ownerToken} visit={sheetVisit} currentVisit={currentDeskVisit} />
       )}
 
       {/* Tab 2: Local Contacts & Business Summary */}
@@ -675,168 +380,23 @@ export function F05SupportShell({
             data-testid="business-pack-card"
             className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-ink">{t.flows.f05.businessPackHeading}</h2>
-                <span className="mt-1 inline-block rounded-full border border-accent bg-practiceBg px-3 py-0.5 text-sm font-bold text-practiceInk">
-                  {t.flows.f05.draftCopyBadge}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <ListenPill
-                  text={pitchText}
-                  label={t.repeatAudio}
-                  ariaLabel={`${t.repeatAudio}: ${t.flows.f05.businessPackHeading}`}
-                  language={language}
-                  silentMode={silentMode}
-                  hideAmounts={hideAmounts}
-                  onSpoken={onCaptionUpdate}
-                />
-                <button
-                  type="button"
-                  data-testid="download-business-pack-pdf"
-                  onClick={() => void handleDownloadBusinessPackPdf()}
-                  className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  <span>{t.flows.f05.downloadPdfBtn}</span>
-                </button>
-              </div>
-            </div>
-            {pdfNotice && <p className="text-sm font-bold text-primary">{pdfNotice}</p>}
-            {pdfError && (
-              <p role="alert" className="text-sm font-bold text-danger">
-                {pdfError}
-              </p>
-            )}
-            <p className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-base text-ink">
-              {pitchText}
-            </p>
-            <p data-testid="shared-phone-pdf-warning" className="text-sm font-semibold text-practiceInk">
-              {t.flows.f05.sharedPhoneWarning}
-            </p>
+            {!maskedConnect && (ownerToken || guest)
+              ? <PrivateHelpSheet language={language} visit={sheetVisit} currentVisit={currentVisit} />
+              : <PrivateHelpSheetClosed language={language} />}
           </section>
 
-          <section
-            data-testid="connect-referral-card"
-            className="space-y-3 rounded-2xl border-2 border-primary bg-surfaceRaised p-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
-                  <Handshake className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
-                </span>
-                <span>{t.flows.f05.connectHeading}</span>
-              </h2>
-              <span
-                data-testid="referral-current-step"
-                className="rounded-full bg-primarySoft px-3.5 py-1 text-sm font-bold tabular-nums text-primary"
-              >
-                {humanizeReferralStep(REFERRAL_STEPS[stepIdx], language)} ({stepIdx + 1}/7)
+          <section data-testid="connect-referral-card" className="space-y-3 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
+            <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
+                <Handshake className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
               </span>
-            </div>
-
-            <div data-testid="connect-resources-list" className="space-y-2 text-sm">
-              <p className="font-bold text-inkMuted">{t.flows.f05.directoryHeading}</p>
-              {resources.length === 0 ? (
-                <p className="text-sm text-inkMuted">{t.flows.f05.noDirectoryItems}</p>
-              ) : (
-                <div className="space-y-2">
-                  {resources.slice(0, 4).map((res) => (
-                    <button
-                      key={res.id}
-                      type="button"
-                      onClick={() => setSelectedResourceId(res.id)}
-                      aria-pressed={selectedResourceId === res.id}
-                      className={`min-h-[48px] w-full rounded-xl border p-3 text-left ${
-                        selectedResourceId === res.id
-                          ? "border-primary bg-primarySoft text-primary"
-                          : "border-borderStrong bg-surfaceSubtle text-ink"
-                      }`}
-                    >
-                      <div className="text-base font-bold">{res.name}</div>
-                      <div className="text-sm text-inkMuted">
-                        {humanizeSupportCategory(res.category, language)} · {res.district} ·{" "}
-                        {humanizeSupportChannel(res.contact_channel, language)}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* >=48px accessible sharing consent toggle */}
-            <button
-              type="button"
-              role="switch"
-              data-testid="connect-consent-switch"
-              aria-checked={sharingConsent}
-              onClick={() => void handleSharingConsentChange(!sharingConsent)}
-              className={`flex min-h-[52px] w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-sm font-bold ${
-                sharingConsent
-                  ? "border-primary bg-primarySoft text-ink"
-                  : "border-borderStrong bg-surfaceSubtle text-inkMuted"
-              }`}
-            >
-              <span>{t.flows.f05.consentSharingLabel}</span>
-              <span className={sharingConsent ? "text-primary" : "text-inkMuted"}>
-                {sharingConsent ? t.preferences.consentGranted : t.preferences.consentWithdrawn}
-              </span>
-            </button>
-
-            {referralError && (
-              <p role="alert" className="text-sm font-bold text-danger">
-                {referralError}
-              </p>
-            )}
-
-            <div className="flex flex-col gap-2.5">
-              <button
-                type="button"
-                data-testid="advance-referral-btn"
-                onClick={() => void advanceReferral()}
-                className="inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk hover:bg-primaryHover"
-              >
-                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>{t.flows.f05.nextStepBtn}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="mark-referral-unresolved-btn"
-                onClick={() => void handleUnresolvedReferral()}
-                className="min-h-[48px] w-full rounded-2xl border border-accent bg-practiceBg px-4 py-3 text-sm font-bold text-practiceInk"
-              >
-                {t.flows.f05.needBackupBtn}
-              </button>
-            </div>
-
-            {consentBlockedAlert && (
-              <div
-                role="alert"
-                data-testid="a11-consent-blocked-banner"
-                className="flex items-start gap-2.5 rounded-xl border-2 border-danger bg-dangerSoft p-3.5 text-sm font-bold text-dangerInk"
-              >
-                <AlertOctagon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>{t.flows.f05.consentBlockedAlert}</span>
-              </div>
-            )}
-
-            {fallbackSurfaced && (
-              <div
-                role="status"
-                data-testid="a12-fallback-contact-card"
-                className="rounded-xl border-2 border-primary bg-primarySoft p-3.5 text-sm"
-              >
-                <div className="font-bold text-primary">{t.flows.f05.fallbackHeading}</div>
-                <p className="mt-1 font-semibold text-ink">
-                  {fallbackResource
-                    ? `${fallbackResource.name} — ${fallbackResource.district} · ${humanizeSupportChannel(fallbackResource.contact_channel, language)} · ${fallbackResource.address_or_portal}`
-                    : t.flows.f05.fallbackDefaultInfo}
-                </p>
-                <p className="mt-1 text-inkMuted">{t.flows.f05.fallbackAddedNote}</p>
-              </div>
-            )}
+              {pickLocalized(language, connectCopy.heading)}
+            </h2>
+            {maskedConnect
+              ? <p data-testid="f05-connect-masked" role="status">{pickLocalized(language, connectCopy.masked)}</p>
+              : ownerToken || guest
+                ? <ConnectPreparation language={language} token={ownerToken} scope={scope} currentVisit={currentVisit} />
+                : <p role="status">{pickLocalized(language, connectCopy.intro)}</p>}
           </section>
         </div>
       )}

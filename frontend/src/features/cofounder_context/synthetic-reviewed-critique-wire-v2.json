@@ -1,0 +1,141 @@
+{
+  "format": "actual-registered-synthetic-v2-wire",
+  "receiptSha256": "ab5e848d48a0c907ad501691f5ee9a23cc193ccfc0f9389cd497829f5a9d06c9",
+  "serverCaseSourceSha256": "c951dee43ab3d15c0889a0f5a825458e0ea6a1ba95d3af6a4a49074b190925ef",
+  "pythonLockedDistributions": 49,
+  "captureGuardHits": [],
+  "cases": [
+    {
+      "name": "en-two",
+      "request": {
+        "reviewed_intent": {
+          "version": 2,
+          "intent": "critique",
+          "friction": "founder_reported_current",
+          "buyer_conversation": "yes",
+          "observe_current_process": "yes",
+          "mode": "no_spend_only"
+        },
+        "language_code": "en",
+        "hide_amounts": false
+      },
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "cacheControl": "no-store",
+      "expectedStatus": "compare_two",
+      "question": "which_uncertainty_matters_alternative_or_process",
+      "sha256": "b2fb292d0143be6211c523a0b5712cdc1be654af114991055f2c7c88ac5880d0",
+      "sseBase64": "aWQ6IHR1cm5fMTJiODk1Y2RkMDk5NGE3NWE1ZWI3YzhlNzE3YjRkNTA6MQpldmVudDogZmluYWxfdHVybgpkYXRhOiB7InZlcnNpb24iOjEsInR1cm5faWQiOiJ0dXJuXzEyYjg5NWNkZDA5OTRhNzVhNWViN2M4ZTcxN2I0ZDUwIiwic2VxIjoxLCJ0eXBlIjoiZmluYWxfdHVybiIsInBheWxvYWQiOnsicmV2aWV3ZWRfaW50ZW50X3Jlc3VsdCI6eyJ2ZXJzaW9uIjoyLCJpbnRlbnQiOiJjcml0aXF1ZSIsImV2aWRlbmNlIjoibm9uZUFkbWl0dGVkIiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJzdGF0dXMiOiJjb21wYXJlX3R3byIsIm9wdGlvbnMiOlt7InJvdXRlIjoiYXNrX2J1eWVyX2N1cnJlbnRfYWx0ZXJuYXRpdmUiLCJzdXBwb3J0IjoiY29udmVyc2F0aW9uX3JlcG9ydGVkX2ZlYXNpYmxlIiwibGVhcm5zIjoid2hhdF9idXllcl9zYXlzX3RoZXlfZG9fbm93IiwibGltaXRhdGlvbiI6ImFuc3dlcl9pc19ub3Rfb2JzZXJ2ZWRfYmVoYXZpb3IifSx7InJvdXRlIjoib2JzZXJ2ZV9jdXJyZW50X3Byb2Nlc3Nfd2l0aG91dF9jb250YWN0Iiwic3VwcG9ydCI6Im9ic2VydmF0aW9uX3JlcG9ydGVkX2ZlYXNpYmxlIiwibGVhcm5zIjoid2hlcmVfdGhlX2N1cnJlbnRfcHJvY2Vzc19oYXNfZnJpY3Rpb24iLCJsaW1pdGF0aW9uIjoib2JzZXJ2YXRpb25fZG9lc19ub3RfZXhwbGFpbl9idXllcl9wcmVmZXJlbmNlIn1dLCJxdWVzdGlvbiI6IndoaWNoX3VuY2VydGFpbnR5X21hdHRlcnNfYWx0ZXJuYXRpdmVfb3JfcHJvY2VzcyJ9fX0KCg=="
+    },
+    {
+      "name": "te-talk",
+      "request": {
+        "reviewed_intent": {
+          "version": 2,
+          "intent": "critique",
+          "friction": "founder_reported_current",
+          "buyer_conversation": "yes",
+          "observe_current_process": "unknown",
+          "mode": "no_spend_only"
+        },
+        "language_code": "te",
+        "hide_amounts": false
+      },
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "cacheControl": "no-store",
+      "expectedStatus": "conversation_only",
+      "question": "what_does_buyer_do_instead",
+      "sha256": "8cedcc334e6afd9787c550b51b673e0e4cbc6c5f5015c274b0c52be1c82c3058",
+      "sseBase64": "aWQ6IHR1cm5fNzBhNDNhNmM1OGMwNDZmZTkwNmIxNmU0NTI5NmQ3N2E6MQpldmVudDogZmluYWxfdHVybgpkYXRhOiB7InZlcnNpb24iOjEsInR1cm5faWQiOiJ0dXJuXzcwYTQzYTZjNThjMDQ2ZmU5MDZiMTZlNDUyOTZkNzdhIiwic2VxIjoxLCJ0eXBlIjoiZmluYWxfdHVybiIsInBheWxvYWQiOnsicmV2aWV3ZWRfaW50ZW50X3Jlc3VsdCI6eyJ2ZXJzaW9uIjoyLCJpbnRlbnQiOiJjcml0aXF1ZSIsImV2aWRlbmNlIjoibm9uZUFkbWl0dGVkIiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJzdGF0dXMiOiJjb252ZXJzYXRpb25fb25seSIsIm9wdGlvbiI6eyJyb3V0ZSI6ImFza19idXllcl9jdXJyZW50X2FsdGVybmF0aXZlIiwic3VwcG9ydCI6ImNvbnZlcnNhdGlvbl9yZXBvcnRlZF9mZWFzaWJsZSIsImxlYXJucyI6IndoYXRfYnV5ZXJfc2F5c190aGV5X2RvX25vdyIsImxpbWl0YXRpb24iOiJhbnN3ZXJfaXNfbm90X29ic2VydmVkX2JlaGF2aW9yIn0sImhlbGRfcHJlcmVxdWlzaXRlIjoib2JzZXJ2YXRpb25fZmVhc2liaWxpdHlfdW5rbm93biIsInF1ZXN0aW9uIjoid2hhdF9kb2VzX2J1eWVyX2RvX2luc3RlYWQifX19Cgo="
+    },
+    {
+      "name": "hi-watch",
+      "request": {
+        "reviewed_intent": {
+          "version": 2,
+          "intent": "critique",
+          "friction": "founder_reported_current",
+          "buyer_conversation": "no",
+          "observe_current_process": "yes",
+          "mode": "no_spend_only"
+        },
+        "language_code": "hi",
+        "hide_amounts": false
+      },
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "cacheControl": "no-store",
+      "expectedStatus": "observation_only",
+      "question": "where_does_current_process_become_difficult",
+      "sha256": "56992519a322cd7ae80e3cdc20f683550b8b70f5fd0a7f4462798b1e019f04fc",
+      "sseBase64": "aWQ6IHR1cm5fZTYzMzA2MDI0NzU5NDc0Y2ExYWViMzc2NjBkNDEwZTM6MQpldmVudDogZmluYWxfdHVybgpkYXRhOiB7InZlcnNpb24iOjEsInR1cm5faWQiOiJ0dXJuX2U2MzMwNjAyNDc1OTQ3NGNhMWFlYjM3NjYwZDQxMGUzIiwic2VxIjoxLCJ0eXBlIjoiZmluYWxfdHVybiIsInBheWxvYWQiOnsicmV2aWV3ZWRfaW50ZW50X3Jlc3VsdCI6eyJ2ZXJzaW9uIjoyLCJpbnRlbnQiOiJjcml0aXF1ZSIsImV2aWRlbmNlIjoibm9uZUFkbWl0dGVkIiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJzdGF0dXMiOiJvYnNlcnZhdGlvbl9vbmx5Iiwib3B0aW9uIjp7InJvdXRlIjoib2JzZXJ2ZV9jdXJyZW50X3Byb2Nlc3Nfd2l0aG91dF9jb250YWN0Iiwic3VwcG9ydCI6Im9ic2VydmF0aW9uX3JlcG9ydGVkX2ZlYXNpYmxlIiwibGVhcm5zIjoid2hlcmVfdGhlX2N1cnJlbnRfcHJvY2Vzc19oYXNfZnJpY3Rpb24iLCJsaW1pdGF0aW9uIjoib2JzZXJ2YXRpb25fZG9lc19ub3RfZXhwbGFpbl9idXllcl9wcmVmZXJlbmNlIn0sImhlbGRfcHJlcmVxdWlzaXRlIjoiY29udmVyc2F0aW9uX3JlcG9ydGVkX3VuYXZhaWxhYmxlIiwicXVlc3Rpb24iOiJ3aGVyZV9kb2VzX2N1cnJlbnRfcHJvY2Vzc19iZWNvbWVfZGlmZmljdWx0In19fQoK"
+    },
+    {
+      "name": "en-hypothesis",
+      "request": {
+        "reviewed_intent": {
+          "version": 2,
+          "intent": "critique",
+          "friction": "hypothesis",
+          "buyer_conversation": "yes",
+          "observe_current_process": "yes",
+          "mode": "no_spend_only"
+        },
+        "language_code": "en",
+        "hide_amounts": false
+      },
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "cacheControl": "no-store",
+      "expectedStatus": "needs_clarification",
+      "question": "has_friction_been_observed",
+      "sha256": "d291ea67ac965b1fe2a411110454c9d327b234a709d2a292be2e9bc4788cfef7",
+      "sseBase64": "aWQ6IHR1cm5fODhmMGRmNzQyZTBkNDljOTg4MTdhNTE1ZDQ5MTNkMTY6MQpldmVudDogZmluYWxfdHVybgpkYXRhOiB7InZlcnNpb24iOjEsInR1cm5faWQiOiJ0dXJuXzg4ZjBkZjc0MmUwZDQ5Yzk4ODE3YTUxNWQ0OTEzZDE2Iiwic2VxIjoxLCJ0eXBlIjoiZmluYWxfdHVybiIsInBheWxvYWQiOnsicmV2aWV3ZWRfaW50ZW50X3Jlc3VsdCI6eyJ2ZXJzaW9uIjoyLCJpbnRlbnQiOiJjcml0aXF1ZSIsImV2aWRlbmNlIjoibm9uZUFkbWl0dGVkIiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJzdGF0dXMiOiJuZWVkc19jbGFyaWZpY2F0aW9uIiwicXVlc3Rpb24iOiJoYXNfZnJpY3Rpb25fYmVlbl9vYnNlcnZlZCJ9fX0KCg=="
+    },
+    {
+      "name": "te-unknown",
+      "request": {
+        "reviewed_intent": {
+          "version": 2,
+          "intent": "critique",
+          "friction": "unknown",
+          "buyer_conversation": "yes",
+          "observe_current_process": "yes",
+          "mode": "no_spend_only"
+        },
+        "language_code": "te",
+        "hide_amounts": false
+      },
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "cacheControl": "no-store",
+      "expectedStatus": "needs_clarification",
+      "question": "is_friction_reported_or_assumed",
+      "sha256": "d1155dff53aeb7035288283c6258cac04b6cfc7da43851d0b70c742c3fd328fe",
+      "sseBase64": "aWQ6IHR1cm5fZjU3ZmUwYzFiZTE4NDdiZmE1MmViYmY0MzcwZDZjMjI6MQpldmVudDogZmluYWxfdHVybgpkYXRhOiB7InZlcnNpb24iOjEsInR1cm5faWQiOiJ0dXJuX2Y1N2ZlMGMxYmUxODQ3YmZhNTJlYmJmNDM3MGQ2YzIyIiwic2VxIjoxLCJ0eXBlIjoiZmluYWxfdHVybiIsInBheWxvYWQiOnsicmV2aWV3ZWRfaW50ZW50X3Jlc3VsdCI6eyJ2ZXJzaW9uIjoyLCJpbnRlbnQiOiJjcml0aXF1ZSIsImV2aWRlbmNlIjoibm9uZUFkbWl0dGVkIiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJzdGF0dXMiOiJuZWVkc19jbGFyaWZpY2F0aW9uIiwicXVlc3Rpb24iOiJpc19mcmljdGlvbl9yZXBvcnRlZF9vcl9hc3N1bWVkIn19fQoK"
+    },
+    {
+      "name": "hi-neither",
+      "request": {
+        "reviewed_intent": {
+          "version": 2,
+          "intent": "critique",
+          "friction": "founder_reported_current",
+          "buyer_conversation": "no",
+          "observe_current_process": "no",
+          "mode": "no_spend_only"
+        },
+        "language_code": "hi",
+        "hide_amounts": false
+      },
+      "status": 200,
+      "contentType": "text/event-stream; charset=utf-8",
+      "cacheControl": "no-store",
+      "expectedStatus": "needs_clarification",
+      "question": "is_either_no_spend_check_possible_later",
+      "sha256": "5fd6a053513831c8d34aebfc2fae0e4a9b20547ec1f932e5e4d1b92e48d5baae",
+      "sseBase64": "aWQ6IHR1cm5fNjVmY2YyNzRmMzI0NGM0Yzg4ZjdiYmM0YjUxMWNiODk6MQpldmVudDogZmluYWxfdHVybgpkYXRhOiB7InZlcnNpb24iOjEsInR1cm5faWQiOiJ0dXJuXzY1ZmNmMjc0ZjMyNDRjNGM4OGY3YmJjNGI1MTFjYjg5Iiwic2VxIjoxLCJ0eXBlIjoiZmluYWxfdHVybiIsInBheWxvYWQiOnsicmV2aWV3ZWRfaW50ZW50X3Jlc3VsdCI6eyJ2ZXJzaW9uIjoyLCJpbnRlbnQiOiJjcml0aXF1ZSIsImV2aWRlbmNlIjoibm9uZUFkbWl0dGVkIiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJzdGF0dXMiOiJuZWVkc19jbGFyaWZpY2F0aW9uIiwicXVlc3Rpb24iOiJpc19laXRoZXJfbm9fc3BlbmRfY2hlY2tfcG9zc2libGVfbGF0ZXIifX19Cgo="
+    }
+  ]
+}

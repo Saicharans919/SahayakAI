@@ -150,22 +150,21 @@ def build_single_source_business_pack(
     reserve = str(fw.get("household_reserve_inr", "Not confirmed yet"))
     biz_limit = str(fw.get("business_limit_inr", "Not confirmed yet"))
 
-    compliance = confirmed_facts.get("pre_activity_compliance_checked") or {}
+    # Historical acknowledgement/tier data is retained in the founder's
+    # records, but it cannot establish current compliance or permission to
+    # take paid orders. Do not read it into the current-facing pack.
     if pack.requires_fssai:
-        primary_tier = str(compliance.get("fssai_tier", "Pending FSSAI pre-activity check"))
-        compliance_summary_en = f"FSSAI: {primary_tier}"
-        compliance_summary_te = f"FSSAI నిబంధనలు ({primary_tier})"
-        compliance_summary_hi = f"FSSAI नियम ({primary_tier})"
+        compliance_summary_en = "FSSAI registration or licence and current activity requirements need verification; paid sales are not cleared"
+        compliance_summary_te = "FSSAI నమోదు లేదా లైసెన్స్, ప్రస్తుత వ్యాపార నిబంధనలు (ఇంకా నిర్ధారణ కాలేదు; అమ్మకాలకు అనుమతి నిర్ధారించలేదు)"
+        compliance_summary_hi = "FSSAI पंजीकरण या लाइसेंस और काम की मौजूदा शर्तें (पुष्टि बाकी है; बिक्री की अनुमति की पुष्टि नहीं हुई)"
     else:
-        primary_tier = str(
-            compliance.get("primary_rule_tier")
-            or f"Domain rules checked ({', '.join(pack.compliance_rule_ids[:2])})"
-        )
-        compliance_summary_en = f"Compliance Triage: {primary_tier}"
-        compliance_summary_te = f"వ్యాపార నిబంధనలు ({primary_tier})"
-        compliance_summary_hi = f"व्यापार नियम ({primary_tier})"
+        compliance_summary_en = "Current activity requirements need verification; paid sales are not cleared"
+        compliance_summary_te = "ప్రస్తుత వ్యాపార నిబంధనలు (ఇంకా నిర్ధారణ కాలేదు; అమ్మకాలకు అనుమతి నిర్ధారించలేదు)"
+        compliance_summary_hi = "काम की मौजूदा शर्तें (पुष्टि बाकी है; बिक्री की अनुमति की पुष्टि नहीं हुई)"
 
-    gst_tier = str(compliance.get("gst_tier", "Pending GST triage"))
+    gst_tier_en = "Current applicability and requirements need verification"
+    gst_tier_te = "ప్రస్తుతం వర్తించే నిబంధనలు ఇంకా నిర్ధారణ కాలేదు"
+    gst_tier_hi = "मौजूदा लागू शर्तों की पुष्टि बाकी है"
 
     profit_str = (
         str(latest_scenario_outputs.get("actual_profit_inr", "Not simulated yet"))
@@ -217,19 +216,19 @@ def build_single_source_business_pack(
         "business_pack",
         "compliance_section_en",
         compliance_summary_en=compliance_summary_en,
-        gst_tier=gst_tier,
+        gst_tier=gst_tier_en,
     )
     _, comp_sec_te = render_prompt(
         "business_pack",
         "compliance_section_te",
         compliance_summary_te=compliance_summary_te,
-        gst_tier=gst_tier,
+        gst_tier=gst_tier_te,
     )
     _, comp_sec_hi = render_prompt(
         "business_pack",
         "compliance_section_hi",
         compliance_summary_hi=compliance_summary_hi,
-        gst_tier=gst_tier,
+        gst_tier=gst_tier_hi,
     )
 
     sections = [

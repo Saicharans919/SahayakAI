@@ -3,6 +3,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   type ReactNode,
@@ -21,7 +23,7 @@ import {
   getAudioFilenameForMime,
   type VoiceCaptureController,
 } from "./capture";
-import { interpretUtterance, validateServerDraftAgainstUtterance } from "./interpret";
+import { interpretUtterance, isExplicitVoiceStopCommand, validateServerDraftAgainstUtterance, type VoiceIntent } from "./interpret";
 import {
   INITIAL_VOICE_TURN_STATE,
   voiceTurnReducer,
@@ -38,6 +40,7 @@ interface VoiceContextValue {
   allowMicAndStart: () => Promise<void>;
   stopAndTranscribe: () => Promise<void>;
   stopAudioPlayback: () => void;
+  requestClipSelection: () => boolean;
   uploadAudioClip: (file: File | Blob) => Promise<void>;
   processTranscript: (transcript: string) => Promise<void>;
   resolveClarification: (choice: VoiceClarificationChoice) => Promise<void>;
@@ -49,6 +52,7 @@ const VoiceContext = createContext<VoiceContextValue | null>(null);
 interface VoiceProviderProps {
   children: ReactNode;
   activeBusinessCategory?: DomainPackConfig["business_category"];
+  entrySheetOpen?: boolean;
   onOpenEntryModal?: () => void;
   onStartPractice?: () => void;
 }
@@ -80,6 +84,7 @@ function normalizeServerDrafts(
 export function VoiceProvider({
   children,
   activeBusinessCategory = "food",
+  entrySheetOpen = true,
   onOpenEntryModal,
   onStartPractice,
 }: VoiceProviderProps) {
@@ -97,6 +102,7 @@ export function VoiceProvider({
   const consentGivenRef = useRef(false);
   const lastReplyRef = useRef("");
   const asrAbortRef = useRef<AbortController | null>(null);
+  const draftAbortRef = useRef<AbortController | null>(null);
   const stopAndTranscribeRef = useRef<() => Promise<void>>(async () => {});
 
   if (!captureRef.current) {
@@ -104,9 +110,9 @@ export function VoiceProvider({
   }
 
   // Sync voice consent from authenticated server consent records when present
-  const voiceConsentWithdrawn = session.consents.some(
-    (c) => c.purpose === "voice_transcription" && c.status !== "granted",
-  );
+  const voiceConsentRows = session.consents.filter((c) => c.purpose === "voice_transcription");
+  const voiceConsentWithdrawn = voiceConsentRows.some((c) => c.status !== "granted") ||
+    (Boolean(session.authToken) && !voiceConsentRows.some((c) => c.status === "granted"));
 
   const stopAudioPlayback = useCallback(() => {
     audioController.stop(false);
@@ -116,27 +122,123 @@ export function VoiceProvider({
   const stopAllMedia = useCallback(() => {
     asrAbortRef.current?.abort();
     asrAbortRef.current = null;
+    draftAbortRef.current?.abort();
+    draftAbortRef.current = null;
     captureRef.current?.cancel();
     audioController.stop(false);
   }, []);
 
-  // Release mic & TTS on privacy lock
-  useEffect(() => {
-    if (locked) {
+  // Prevent a pending permission dialog, upload, or replay from crossing a sheet/owner boundary.
+  const enabled = !locked && entrySheetOpen;
+  const generation = useRef(0);
+  const chosenClipGeneration = useRef<number | null>(null);
+  // A speech command has no write authority. Its local review notice is also
+  // scoped to the exact current draft and review rather than a later edit.
+  const reviewGeneration = useRef(0);
+  const heldReviewGeneration = useRef<number | null>(null);
+  const reviewedEntryNow = Boolean(
+    task.state.draft && task.state.review &&
+    task.state.review.draftId === task.state.draft.draftId &&
+    task.state.review.revision === task.state.draft.revision,
+  );
+  const reviewedEntryRef = useRef(reviewedEntryNow);
+  reviewedEntryRef.current = reviewedEntryNow;
+  const ownerLocale = useMemo(() => ({}), [
+    session.authToken, session.founderId, session.generation, session.practiceMode, language,
+  ]);
+  const previousOwnerLocale = useRef(ownerLocale);
+  const hasReceipt = Boolean(task.state.receipt);
+  const voiceScope = useMemo(() => ({ live: false }), [
+    ownerLocale, enabled, hideAmounts, voiceConsentWithdrawn, hasReceipt,
+  ]);
+  const clearReviewReadout = useCallback(() => {
+    heldReviewGeneration.current = null;
+    dispatch({ type: "SET_TRANSCRIPT", transcript: "" });
+    dispatch({ type: "CLEAR_CLARIFICATION" });
+    dispatch({ type: "SET_REPLY", replyText: "" });
+  }, []);
+  useLayoutEffect(() => {
+    reviewGeneration.current++;
+    if (heldReviewGeneration.current !== null) clearReviewReadout();
+  }, [task.state.draft?.draftId, task.state.draft?.revision, task.state.review, task.state.receipt, clearReviewReadout]);
+  const beginDraftRequest = useCallback(() => {
+    draftAbortRef.current?.abort();
+    const controller = new AbortController();
+    const started = generation.current;
+    draftAbortRef.current = controller;
+    return {
+      signal: controller.signal,
+      isCurrent: () => !controller.signal.aborted && started === generation.current,
+      finish: () => {
+        if (draftAbortRef.current === controller) draftAbortRef.current = null;
+      },
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const changedOwnerLocale = previousOwnerLocale.current !== ownerLocale;
+    previousOwnerLocale.current = ownerLocale;
+    voiceScope.live = enabled && !hideAmounts && !voiceConsentWithdrawn && !hasReceipt;
+    if (!voiceScope.live || changedOwnerLocale) {
       stopAllMedia();
       lastReplyRef.current = "";
+      heldReviewGeneration.current = null;
+      chosenClipGeneration.current = null;
+      if (changedOwnerLocale || hideAmounts || voiceConsentWithdrawn) consentGivenRef.current = false;
+      audioController.stop(true);
       dispatch({ type: "PRIVACY_LOCK_RESET" });
     }
-  }, [locked, stopAllMedia]);
+    return () => { voiceScope.live = false; generation.current++; stopAllMedia(); };
+  }, [voiceScope, ownerLocale, enabled, hideAmounts, voiceConsentWithdrawn, hasReceipt, stopAllMedia]);
 
-  // On phone call / backgrounding: pause TTS cleanly and finalize any active recording instead of dropping it
+  const showManualReview = useCallback((transcript: string, expectedReview: number) => {
+    if (!voiceScope.live) return;
+    if (expectedReview !== reviewGeneration.current) {
+      clearReviewReadout();
+      return;
+    }
+    // This is a local aria-live notice only. Do not send the transcript or
+    // notice to TTS, open a replacement editor, or invoke a confirm handler.
+    stopAllMedia();
+    lastReplyRef.current = "";
+    heldReviewGeneration.current = expectedReview;
+    dispatch({ type: "SET_TRANSCRIPT", transcript });
+    dispatch({ type: "CLEAR_CLARIFICATION" });
+    dispatch({ type: "SET_REPLY", replyText: t.voice.confirmingNotice });
+  }, [voiceScope, clearReviewReadout, stopAllMedia, t.voice.confirmingNotice]);
+
+  const showControlReview = useCallback((transcript: string, expectedReview: number, intent: VoiceIntent) => {
+    // A contextual negation or quoted/ambiguous control does not discard or
+    // invalidate an existing entry. Only the exact standalone local Stop or
+    // Cancel command may invalidate this same current ephemeral review.
+    if (intent.type !== "stop_cancel" || !isExplicitVoiceStopCommand(transcript)) {
+      showManualReview(transcript, expectedReview);
+      return;
+    }
+    if (!voiceScope.live) return;
+    if (expectedReview !== reviewGeneration.current) {
+      clearReviewReadout();
+      return;
+    }
+    stopAllMedia();
+    lastReplyRef.current = "";
+    heldReviewGeneration.current = null;
+    dispatch({ type: "SET_TRANSCRIPT", transcript: "" });
+    dispatch({ type: "CLEAR_CLARIFICATION" });
+    task.dispatch({ type: "INVALIDATE_PREVIEW" });
+    dispatch({ type: "SET_REPLY", replyText: t.voice.cancelledNotice });
+  }, [voiceScope, clearReviewReadout, stopAllMedia, showManualReview, task, t.voice.cancelledNotice]);
+
+  // Backgrounding is not consent to upload. Discard any interrupted clip.
   useEffect(() => {
     const handleVisibility = () => {
       if (document.hidden) {
-        audioController.stop(false);
-        if (captureRef.current?.isCapturing()) {
-          void stopAndTranscribeRef.current();
-        }
+        const last = generation.current++;
+        // A native picker may briefly background mobile browsers. Only carry the
+        // one explicit selection permission across that interruption, not media.
+        if (chosenClipGeneration.current === last) chosenClipGeneration.current = generation.current;
+        stopAllMedia();
+        if (heldReviewGeneration.current !== null) clearReviewReadout();
+        dispatch({ type: "RESET_IDLE" });
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
@@ -144,7 +246,7 @@ export function VoiceProvider({
       document.removeEventListener("visibilitychange", handleVisibility);
       stopAllMedia();
     };
-  }, [stopAllMedia]);
+  }, [stopAllMedia, clearReviewReadout]);
 
   const buildClarificationChoices = useCallback(
     (lang: Language): VoiceClarificationChoice[] => {
@@ -174,15 +276,16 @@ export function VoiceProvider({
   );
 
   const speakReply = useCallback(
-    async (text: string, maskSensitive = false, langOverride?: Language) => {
+    async (text: string, _maskSensitive = false, langOverride?: Language) => {
+      const was = generation.current;
       // Stop capture before playback so mic never hears TTS
       captureRef.current?.cancel();
       const activeLang = langOverride ?? language;
       const activeT = langOverride ? getTranslations(langOverride) : t;
-      const safeText = hideAmounts && maskSensitive ? activeT.voice.maskedVoiceNotice : text;
+      const safeText = hideAmounts ? activeT.voice.maskedVoiceNotice : text;
       lastReplyRef.current = safeText;
       task.setCaption(safeText);
-      if (session.silentMode || locked) {
+      if (session.silentMode || locked || hideAmounts) {
         dispatch({ type: "SET_REPLY", replyText: safeText });
         return;
       }
@@ -194,19 +297,22 @@ export function VoiceProvider({
         locked,
         slowMode: session.slowVoice,
       });
-      dispatch({ type: "FINISH_SPEAKING" });
+      if (was === generation.current) dispatch({ type: "FINISH_SPEAKING" });
     },
     [hideAmounts, language, locked, session.silentMode, session.slowVoice, t, task],
   );
 
   const processTranscript = useCallback(
     async (rawTranscript: string) => {
+      if (!voiceScope.live) return;
+      const expectedReview = reviewGeneration.current;
       const cleaned = rawTranscript.trim();
       if (!cleaned) {
         dispatch({ type: "SET_ERROR", message: t.voice.statusError });
         return;
       }
 
+      if (heldReviewGeneration.current !== null) clearReviewReadout();
       dispatch({ type: "SET_TRANSCRIPT", transcript: cleaned });
       dispatch({ type: "START_THINKING" });
 
@@ -245,10 +351,7 @@ export function VoiceProvider({
         }
 
         case "stop_cancel": {
-          stopAllMedia();
-          dispatch({ type: "CLEAR_CLARIFICATION" });
-          task.dispatch({ type: "INVALIDATE_PREVIEW" });
-          await speakReply(t.voice.cancelledNotice, false);
+          showControlReview(cleaned, expectedReview, intent);
           return;
         }
 
@@ -288,17 +391,9 @@ export function VoiceProvider({
           return;
         }
 
-        case "confirm": {
-          if (!task.state.draft) {
-            await speakReply(t.voice.helpPrompt, false);
-            return;
-          }
-          onOpenEntryModal?.();
-          await speakReply(t.voice.confirmingNotice, false);
-          const invoked = await task.invokeConfirmHandler();
-          if (!invoked) {
-            dispatch({ type: "SET_REPLY", replyText: t.voice.previewNotReady });
-          }
+        case "confirm":
+        case "review_required": {
+          showManualReview(cleaned, expectedReview);
           return;
         }
 
@@ -317,10 +412,17 @@ export function VoiceProvider({
         }
 
         case "complex_draft": {
+          // A complex/uncertain transcript cannot replace a checked existing
+          // entry through a second provider proposal.
+          if (reviewedEntryRef.current) {
+            showManualReview(cleaned, expectedReview);
+            return;
+          }
           if (!session.authToken || session.practiceMode) {
             dispatch({ type: "SET_ERROR", message: t.voice.fallbackRejectedNotice });
             return;
           }
+          const request = beginDraftRequest();
           try {
             const res = await apiClient.draftAction(
               {
@@ -330,7 +432,9 @@ export function VoiceProvider({
                 practice_mode: false,
               },
               session.authToken,
+              request.signal,
             );
+            if (!request.isCurrent()) return;
             if (res.status === "needs_clarification") {
               const prompt =
                 (language === "te"
@@ -370,8 +474,10 @@ export function VoiceProvider({
             await speakReply(msg, true);
             return;
           } catch {
-            dispatch({ type: "SET_ERROR", message: t.voice.fallbackRejectedNotice });
+            if (request.isCurrent()) dispatch({ type: "SET_ERROR", message: t.voice.fallbackRejectedNotice });
             return;
+          } finally {
+            request.finish();
           }
         }
 
@@ -382,7 +488,9 @@ export function VoiceProvider({
     },
     [
       activeBusinessCategory,
+      beginDraftRequest,
       buildClarificationChoices,
+      enabled,
       hideAmounts,
       language,
       onOpenEntryModal,
@@ -392,17 +500,24 @@ export function VoiceProvider({
       stopAllMedia,
       t,
       task,
+      voiceConsentWithdrawn,
+      voiceScope,
+      showManualReview,
+      showControlReview,
+      clearReviewReadout,
     ],
   );
 
   const resolveClarification = useCallback(
     async (choice: VoiceClarificationChoice) => {
+      if (!voiceScope.live) return;
       const clar = state.clarification;
       if (!clar) return;
       dispatch({ type: "CLEAR_CLARIFICATION" });
       dispatch({ type: "START_THINKING" });
 
       if (session.authToken && !session.practiceMode) {
+        const request = beginDraftRequest();
         try {
           const res = await apiClient.draftAction(
             {
@@ -413,7 +528,9 @@ export function VoiceProvider({
               clarification_answers: choice.answers,
             },
             session.authToken,
+            request.signal,
           );
+          if (!request.isCurrent()) return;
           const rawDrafts = res.drafts ?? [];
           const normalized = normalizeServerDrafts(rawDrafts, clar.transcript);
           if (normalized.length > 0) {
@@ -426,7 +543,10 @@ export function VoiceProvider({
             return;
           }
         } catch {
-          // Fall through to local draft start with user's chosen kind
+          if (!request.isCurrent()) return;
+          // Fall through to a local draft only if the unchanged sheet is still active.
+        } finally {
+          request.finish();
         }
       }
 
@@ -442,6 +562,9 @@ export function VoiceProvider({
     },
     [
       activeBusinessCategory,
+      beginDraftRequest,
+      enabled,
+      hideAmounts,
       language,
       onOpenEntryModal,
       session.authToken,
@@ -450,17 +573,28 @@ export function VoiceProvider({
       state.clarification,
       t.voice.draftStarted,
       task,
+      voiceConsentWithdrawn,
+      voiceScope,
     ],
   );
 
-  const uploadAudioClip = useCallback(
+  const transcribeAudio = useCallback(
     async (file: File | Blob) => {
-      if (locked) return;
+      if (!voiceScope.live) return;
+      const expectedReview = reviewGeneration.current;
+      const hadReviewedEntry = reviewedEntryRef.current;
+      const protectsReviewedEntry = () => hadReviewedEntry || reviewedEntryRef.current;
+      if (heldReviewGeneration.current !== null) clearReviewReadout();
       captureRef.current?.cancel();
       audioController.stop(false);
       asrAbortRef.current?.abort();
       const controller = new AbortController();
       asrAbortRef.current = controller;
+      const isCurrent = () => voiceScope.live && !controller.signal.aborted;
+      const localIntent = (text: string) => interpretUtterance(text, { language, hasActiveDraft: Boolean(task.state.draft) });
+      const isControl = (intent: VoiceIntent) =>
+        intent.type === "confirm" || intent.type === "review_required" || intent.type === "stop_cancel";
+      const isLocalEdit = (intent: VoiceIntent) => intent.type === "correction" || intent.type === "create_entry";
 
       // Snapshot active target & field revisions BEFORE network call so manual edits win!
       const targetSnapshot = voiceFields?.getActiveTarget() ?? null;
@@ -497,15 +631,13 @@ export function VoiceProvider({
           session.authToken ?? undefined,
           controller.signal,
         );
-        if (controller.signal.aborted) return;
-
-        if (vtRes.transcript) {
-          dispatch({ type: "SET_TRANSCRIPT", transcript: vtRes.transcript });
-        }
-
-        if (vtRes.status === "cancel") {
-          task.dispatch({ type: "INVALIDATE_PREVIEW" });
-          await speakReply(vtRes.spoken_confirmation || t.voice.cancelledNotice, false);
+        if (!isCurrent()) return;
+        // Local control meaning always wins before any provider field/draft
+        // projection, status-specific behaviour, or spoken response.
+        const spoken = typeof vtRes.transcript === "string" ? vtRes.transcript : "";
+        const intent = localIntent(spoken);
+        if (isControl(intent) || vtRes.status === "cancel") {
+          showControlReview(spoken, expectedReview, intent);
           return;
         }
 
@@ -513,6 +645,28 @@ export function VoiceProvider({
           vtRes.field_updates && typeof vtRes.field_updates === "object"
             ? (vtRes.field_updates as Record<string, unknown>)
             : {};
+        const hasProjection = Object.keys(fieldUpdates).length > 0 ||
+          (Array.isArray(vtRes.drafts) && vtRes.drafts.length > 0);
+        if (protectsReviewedEntry() &&
+            (hasProjection || (vtRes.status === "ready" && (isLocalEdit(intent) || intent.type === "complex_draft")))) {
+          if (expectedReview !== reviewGeneration.current) {
+            clearReviewReadout();
+            return;
+          }
+          // On an already-reviewed entry only a current, local, explicit
+          // correction/new draft intent can change the draft. Use the existing
+          // deterministic draft-only path, never the provider's conflicting
+          // amount, kind, fields, or spoken confirmation.
+          if (vtRes.status === "ready" && isLocalEdit(intent)) {
+            await processTranscript(spoken);
+          } else {
+            showManualReview(spoken, expectedReview);
+          }
+          return;
+        }
+        if (vtRes.transcript) {
+          dispatch({ type: "SET_TRANSCRIPT", transcript: vtRes.transcript });
+        }
 
         if (targetSnapshot && Object.keys(fieldUpdates).length > 0) {
           const { applied, skipped } = targetSnapshot.applyVoiceUpdates(
@@ -581,7 +735,7 @@ export function VoiceProvider({
         }
         dispatch({ type: "SET_ERROR", message: t.voice.statusError });
       } catch {
-        if (controller.signal.aborted) return;
+        if (!isCurrent()) return;
         // Fallback cleanly to legacy transcribeAudioFile + processTranscript
         try {
           const res = await apiClient.transcribeAudioFile(
@@ -590,14 +744,35 @@ export function VoiceProvider({
             controller.signal,
             session.authToken ?? undefined,
           );
-          if (controller.signal.aborted) return;
+          if (!isCurrent()) return;
           if (res.fallback_required || !res.transcript) {
             dispatch({ type: "SET_ERROR", message: t.voice.micUnavailable });
             return;
           }
+          // This legacy field is an explicit provider readback requirement:
+          // missing, malformed, or true is not permission to edit a draft.
+          if (res.requires_readback_confirmation !== false) {
+            showManualReview(res.transcript, expectedReview);
+            return;
+          }
+          const intent = localIntent(res.transcript);
+          if (isControl(intent)) {
+            showControlReview(res.transcript, expectedReview, intent);
+            return;
+          }
+          if (protectsReviewedEntry()) {
+            if (expectedReview !== reviewGeneration.current) {
+              clearReviewReadout();
+              return;
+            }
+            if (intent.type === "complex_draft") {
+              showManualReview(res.transcript, expectedReview);
+              return;
+            }
+          }
           await processTranscript(res.transcript);
         } catch {
-          if (!controller.signal.aborted) {
+          if (isCurrent()) {
             dispatch({ type: "SET_ERROR", message: t.voice.statusError });
           }
         }
@@ -611,7 +786,9 @@ export function VoiceProvider({
       activeBusinessCategory,
       buildClarificationChoices,
       language,
-      locked,
+      enabled,
+      hideAmounts,
+      voiceConsentWithdrawn,
       onOpenEntryModal,
       processTranscript,
       session.authToken,
@@ -619,22 +796,47 @@ export function VoiceProvider({
       t,
       task,
       voiceFields,
+      voiceScope,
+      showManualReview,
+      showControlReview,
+      clearReviewReadout,
     ],
   );
 
   const stopAndTranscribe = useCallback(async () => {
+    if (!voiceScope.live) return;
+    const was = generation.current;
     const blob = await captureRef.current?.stop();
+    if (was !== generation.current) return;
     if (!blob) {
       dispatch({ type: "RESET_IDLE" });
       return;
     }
-    await uploadAudioClip(blob);
-  }, [uploadAudioClip]);
+    await transcribeAudio(blob);
+  }, [voiceScope, transcribeAudio]);
 
   stopAndTranscribeRef.current = stopAndTranscribe;
 
+  const requestClipSelection = useCallback(() => {
+    if (!voiceScope.live || !state.open) return false;
+    if (voiceConsentWithdrawn) {
+      dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice });
+      return false;
+    }
+    // This user action permits one selected file, not microphone use or a lasting account grant.
+    chosenClipGeneration.current = generation.current;
+    return true;
+  }, [voiceScope, state.open, t.voice.consentWithdrawnNotice, voiceConsentWithdrawn]);
+
+  const uploadAudioClip = useCallback(async (file: File | Blob) => {
+    if (!voiceScope.live || chosenClipGeneration.current !== generation.current) return;
+    chosenClipGeneration.current = null;
+    await transcribeAudio(file);
+  }, [voiceScope, transcribeAudio]);
+
   const allowMicAndStart = useCallback(async () => {
-    if (locked) return;
+    if (!voiceScope.live) return;
+    const was = generation.current;
     if (voiceConsentWithdrawn) {
       dispatch({ type: "SET_ERROR", message: t.voice.consentWithdrawnNotice });
       return;
@@ -642,15 +844,7 @@ export function VoiceProvider({
     consentGivenRef.current = true;
     audioController.stop(false);
 
-    if (session.authToken && session.phase === "authenticated") {
-      void apiClient
-        .updateConsent(
-          { purpose: "voice_transcription", action: "grant", policy_version: "2025-11-13" },
-          session.authToken,
-        )
-        .catch(() => {});
-    }
-
+    // Browser microphone permission does not grant permission to send audio to a provider.
     if (!captureRef.current?.isSupported()) {
       dispatch({ type: "SET_ERROR", message: t.voice.micUnavailable });
       return;
@@ -659,18 +853,21 @@ export function VoiceProvider({
     try {
       await captureRef.current.start({
         maxDurationMs: DEFAULT_MAX_RECORDING_MS,
+        onInterrupted: () => { generation.current++; dispatch({ type: "RESET_IDLE" }); },
         onLevel: (level) => dispatch({ type: "SET_AUDIO_LEVEL", level }),
         onElapsedMs: (elapsedMs) => dispatch({ type: "SET_ELAPSED_MS", elapsedMs }),
         onAutoStop: () => {
           void stopAndTranscribeRef.current();
         },
       });
-      dispatch({ type: "START_LISTENING" });
-    } catch {
+      if (was === generation.current) dispatch({ type: "START_LISTENING" });
+    } catch (error) {
+      if (was !== generation.current || (error instanceof Error && error.name === "AbortError")) return;
+      if (error instanceof Error && error.message === "MIC_BUSY") return;
       dispatch({ type: "SET_ERROR", message: t.voice.micDenied, micDenied: true });
     }
   }, [
-    locked,
+    voiceScope,
     session.authToken,
     session.phase,
     t.voice.consentWithdrawnNotice,
@@ -680,7 +877,7 @@ export function VoiceProvider({
   ]);
 
   const requestMicPermissionAndStart = useCallback(() => {
-    if (locked) return;
+    if (!voiceScope.live) return;
     // Barge-in: tapping Speak immediately stops ongoing AI speech!
     audioController.stop(false);
     if (!consentGivenRef.current) {
@@ -688,26 +885,32 @@ export function VoiceProvider({
       return;
     }
     void allowMicAndStart();
-  }, [locked, allowMicAndStart]);
+  }, [voiceScope, allowMicAndStart]);
 
   const openDock = useCallback(() => {
-    if (locked) return;
+    if (!voiceScope.live) return;
     audioController.stop(false);
     dispatch({ type: "OPEN_DOCK" });
     if (!consentGivenRef.current) {
       dispatch({ type: "REQUEST_CONSENT" });
     }
-  }, [locked]);
+  }, [voiceScope]);
 
   const closeDock = useCallback(() => {
+    generation.current++;
+    heldReviewGeneration.current = null;
+    chosenClipGeneration.current = null;
     stopAllMedia();
     dispatch({ type: "CLOSE_DOCK" });
   }, [stopAllMedia]);
 
   const cancelActiveTurn = useCallback(() => {
+    generation.current++;
+    if (heldReviewGeneration.current !== null) clearReviewReadout();
+    chosenClipGeneration.current = null;
     stopAllMedia();
     dispatch({ type: "RESET_IDLE" });
-  }, [stopAllMedia]);
+  }, [stopAllMedia, clearReviewReadout]);
 
   return (
     <VoiceContext.Provider
@@ -719,6 +922,7 @@ export function VoiceProvider({
         allowMicAndStart,
         stopAndTranscribe,
         stopAudioPlayback,
+        requestClipSelection,
         uploadAudioClip,
         processTranscript,
         resolveClarification,

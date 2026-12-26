@@ -151,7 +151,7 @@ async def test_cofounder_api_endpoints_guest_and_schemes(api_client: AsyncClient
     # 2. Guest voice turn with text stub
     voice_resp = await api_client.post(
         "/v1/cofounder/voice-turn",
-        files={"file": ("note.txt", "spent ₹120 on milk".encode("utf-8"), "text/plain")},
+        files={"file": ("note.txt", "spent ₹120 on milk".encode(), "text/plain")},
         data={"language_code": "en"},
     )
     assert voice_resp.status_code == 200
@@ -198,7 +198,7 @@ async def test_gemini_tts_fallback_multipart_audio_and_preflight_badge(
         body = json.loads(request.content.decode("utf-8"))
         assert "speech_metadata" not in body
         assert "languageCode" not in body.get("generationConfig", {}).get("speechConfig", {})
-        if "gemini-3.8-flash-lite-tts:generateContent" in str(request.url):
+        if "gemini-2.5-flash-preview-tts:generateContent" in str(request.url):
             return httpx.Response(400, json={"error": {"message": "unsupported"}})
         # Return audio in parts[1] (multi-part candidate) using snake_case inline_data
         pcm = b"\x00\x00" * 80
@@ -226,20 +226,20 @@ async def test_gemini_tts_fallback_multipart_audio_and_preflight_badge(
     cfg = Settings(
         app_env="test",
         gemini_api_key="fake-tts-key",
-        tts_model="gemini:gemini-3.8-flash-lite-tts",
+        tts_model="gemini:gemini-2.5-flash-preview-tts",
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        adapter = get_tts_adapter(cfg, model_override="gemini:gemini-3.8-flash-lite-tts", http_client=client)
+        adapter = get_tts_adapter(cfg, model_override="gemini:gemini-2.5-flash-preview-tts", http_client=client)
         res = await adapter.synthesize("నమస్కారం ₹100", language_code="te-IN", slow_mode=True)
     assert res.fallback_to_browser is False
     assert res.mime_type == "audio/wav"
-    assert res.provider == "gemini_tts:gemini-3.8-flash-tts"
-    assert any("gemini-3.8-flash-tts:generateContent" in u for u in seen_urls)
+    assert res.provider == "gemini_tts:gemini-2.5-pro-preview-tts"
+    assert any("gemini-2.5-pro-preview-tts:generateContent" in u for u in seen_urls)
     assert base64.b64decode(res.audio_base64)[:4] == b"RIFF"
 
     # /v1/qa/preflight surfaces live_gemini vs mock tts_mode metadata
     monkeypatch.setenv("APP_ENV", "test")
-    monkeypatch.setenv("TTS_MODEL", "gemini:gemini-3.8-flash-lite-tts")
+    monkeypatch.setenv("TTS_MODEL", "gemini:gemini-2.5-flash-preview-tts")
     monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-preflight")
     get_settings.cache_clear()
     try:

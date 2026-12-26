@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, status
-from sqlalchemy import select, text
+from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.database import (

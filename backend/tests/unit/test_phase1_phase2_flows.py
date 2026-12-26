@@ -1,6 +1,5 @@
 """End-to-end live DB tests for Phase 1 (PIN lockout, consents, ₹100 practice) & Phase 2 (F02)."""
 
-from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -128,7 +127,7 @@ async def test_phase2_competitors_bounded_options_and_validated_demand(
         json={"total_savings_inr": "10000", "household_reserve_inr": "6000"},
     )
 
-    # Record 2 founder-observed competitors
+    # Legacy submissions lack reviewed comparable units, dates and sources.
     for label, price, cap in [("Raju Mess", "90.00", 20), ("Annapurna Tiffins", "110.00", 15)]:
         obs = await api_client.post(
             "/v1/pilot/competitors",
@@ -142,24 +141,16 @@ async def test_phase2_competitors_bounded_options_and_validated_demand(
                 "daily_capacity_bound": cap,
             },
         )
-        assert obs.status_code == 201
+        assert obs.status_code == 428
+        assert obs.json()["error"]["code"] == "COMPETITOR_OBSERVATION_REVIEW_REQUIRED"
 
+    # Neither rejected submission became a stored market observation.
     demand = (await api_client.get("/v1/pilot/demand-range", headers=headers)).json()
-    assert demand["observation_count"] == 2
-    assert demand["min_observed_price_inr"] == "90.00"
-    assert demand["median_observed_price_inr"] == "100.00"
-    assert demand["max_observed_price_inr"] == "110.00"
-    assert demand["daily_capacity_cap"] == 15
-
-    # 3 home-food options strictly bounded by 3.5 daily hours & ₹4,000 business limit
-    opts = (
-        await api_client.post(
-            "/v1/pilot/options",
-            headers=headers,
-            json={"daily_hours_available": "3.5"},
-        )
-    ).json()
-    assert len(opts["options"]) == 3
-    for opt in opts["options"]:
-        assert Decimal(opt["estimated_startup_inr"]) <= Decimal("4000.00")
-        assert Decimal(opt["daily_hours_required"]) <= Decimal("3.50")
+    assert demand["observation_count"] == 0
+    opts = await api_client.post(
+        "/v1/pilot/options",
+        headers=headers,
+        json={"daily_hours_available": "3.5"},
+    )
+    assert opts.status_code == 428
+    assert opts.json()["error"]["code"] == "PILOT_OPTIONS_EVIDENCE_REQUIRED"

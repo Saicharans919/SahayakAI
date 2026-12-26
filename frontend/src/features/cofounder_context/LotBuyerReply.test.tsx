@@ -1,0 +1,34 @@
+import "@testing-library/jest-dom/vitest";
+import {afterEach,expect,test} from "vitest";
+import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {LotBuyerReply} from "./LotBuyerReplyView";
+import {blankBuyer,indiaReviewDay,reviewLotBuyer,type BuyerDraft} from "./lotBuyerReply";
+import type {SelectedPackOption} from "./supplierPackChoice";
+import {formatPaise} from "../../i18n/localNumbers";
+afterEach(cleanup);
+const choice:SelectedPackOption=Object.freeze({kind:"reviewed_supplier_pack_choice",option:"second",item:"Cloth",unit:"piece",wantedUnits:7,quotedUnits:8,packs:2,surplusUnits:1,buyOn:"2032-02-29",validFrom:"2032-02-01",validUntil:"2032-02-29",outlayPaise:36500,dueOnBuyDayPaise:null,timing:"split_or_later",evidence:"founder_report_only",actionAuthorized:false});
+const d:BuyerDraft={...blankBuyer(),response:"stated_terms",item:"Cloth",unit:"piece",observedOn:"2025-02-24",appliesOn:choice.buyOn,price:"21.45",units:"4",affirmed:true};
+const check=(p:Partial<BuyerDraft>)=>reviewLotBuyer(choice,{...d,...p},"en","2026-12-25");
+test("quoted terms distinguish one buyer, a declined offer, silence and no conversation",()=>{
+ const yes=check({});expect(yes).toEqual({status:"ready",result:{kind:"reviewed_one_buyer_reply",choice,response:"stated_terms",observedOn:d.observedOn,appliesOn:choice.buyOn,requestedUnits:4,unitPricePaise:2145,evidence:"founder_report_only",actionAuthorized:false}});
+ for(const response of ["no_reply","not_asked","declined"] as const)expect(check({response})).toMatchObject({status:"ready",result:{response,requestedUnits:null,unitPricePaise:null}});
+ expect(check({units:""})).toMatchObject({status:"ready",result:{requestedUnits:null,unitPricePaise:2145}});
+ expect(check({units:"0",price:""})).toMatchObject({status:"ready",result:{requestedUnits:0,unitPricePaise:null}});
+ expect(check({units:"20",price:"0"})).toMatchObject({status:"ready",result:{requestedUnits:20,unitPricePaise:0}});
+});
+test.each([{item:"Clothes"},{unit:"duo"},{observedOn:"2027-02-01"},{observedOn:"2025-02-29"},{appliesOn:"2032-03-01"},{affirmed:false},{price:"" ,units:""},{price:"10.999"},{units:"1.2"},{units:"501"}])("inapplicable or ambiguous %o cannot be passed forward",p=>expect(check(p)).toMatchObject({status:"check"}));
+test("India calendar day can differ from UTC before midnight",()=>{expect(indiaReviewDay(new Date("2026-12-25T18:29:59Z"))).toBe("2026-12-25");expect(indiaReviewDay(new Date("2026-12-25T18:30:01Z"))).toBe("2026-12-26")});
+const g=(s:string)=>screen.getByTestId("lot-buyer-"+s),clk=(k:string)=>fireEvent.click(g(k)),edit=(k:string,x:string)=>fireEvent.change(g(k),{target:{value:x}});
+test.each(["en","te","hi"] as const)("%s buyer price and quantity only after explicit one-response review, replace does not reuse values",l=>{
+ let granted=true;
+ const renderStage=(c:SelectedPackOption)=><LotBuyerReply choice={c} locale={l} current={()=>granted}>{(e,current)=><output data-testid="downstream">{e&&current() ? [e.response,e.unitPricePaise,e.requestedUnits].join(":"):"none"}</output>}</LotBuyerReply>;
+ const ui=render(renderStage(choice));expect(screen.getByTestId("downstream")).toHaveTextContent("none");clk("open");edit("response","stated_terms");
+ for(const [k,x] of Object.entries({item:d.item,unit:d.unit,observedOn:d.observedOn,appliesOn:d.appliesOn,price:l==="hi"?"२१.४५":l==="te"?"౨౧.౪౫":"21.45",units:l==="hi"?"४":l==="te"?"౪":"4"}))edit(k,x);
+ clk("review");expect(g("issue")).toHaveAttribute("data-reason","scope");clk("affirmed");clk("review");
+ expect(g("reported-price")).toHaveTextContent(formatPaise(2145,l));expect(screen.getByTestId("downstream")).toHaveTextContent("stated_terms:2145:4");
+ const elt=g("review") as any,retained=elt[Object.keys(elt).find(x=>x.startsWith("__reactProps$"))!].onClick;
+ clk("replace");expect(screen.getByTestId("downstream")).toHaveTextContent("none");edit("response","stated_terms");expect(g("price")).toHaveValue("");expect(g("units")).toHaveValue("");
+ act(()=>retained());expect(screen.getByTestId("downstream")).toHaveTextContent("none");
+ edit("response","no_reply");clk("review");expect(g("readback")).toHaveAttribute("data-response","no_reply");
+ ui.rerender(renderStage({...choice}));act(()=>retained());expect(screen.getByTestId("downstream")).toHaveTextContent("none");expect(g("open")).toBeVisible();
+});

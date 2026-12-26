@@ -1,3 +1,4 @@
+import { uploadFixtureClip } from "./entry_audio";
 import { expect, test } from "@playwright/test";
 
 test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy Masking)", () => {
@@ -68,7 +69,7 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
         });
       }
       if (path === "/v1/consents") {
-        return route.fulfill({ status: 200, json: { consents: [] } });
+        return route.fulfill({ status: 200, json: { consents: [{purpose:"voice_transcription",status:"granted",policy_version:"test"}] } });
       }
       if (path === "/v1/compiler/voice-turn") {
         return route.fulfill({ status: 501, json: { error: { code: "NOT_MOCKED" } } });
@@ -82,7 +83,7 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
             confidence: 0.96,
             language_code: "te-IN",
             detected_numbers: [],
-            requires_readback_confirmation: true,
+            requires_readback_confirmation: false,
             fallback_required: false,
             fallback_mode: "none",
             provider: "gemini-mock-e2e",
@@ -194,7 +195,9 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
 
     // Open My Business -> Voice Dock -> MUST show permission explainer BEFORE calling getUserMedia!
     await page.getByTestId("nav-business").click();
-    await page.getByTestId("nav-speak").click();
+    await page.getByTestId("biz-tab-ledger").click();
+    await page.getByTestId("open-money-safety").click();
+    await page.getByTestId("entry-voice-open").click();
     await expect(page.getByTestId("voice-permission-explainer")).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as Record<string, number>).__micCalls)).toBe(0);
 
@@ -210,45 +213,54 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
     await expect(page.getByTestId("money-safety-amount")).toContainText("₹120");
     await expect(page.getByTestId("entry-confirm-btn")).toBeEnabled();
 
-    // Turn 3: "అవును, రాయి" -> single commit -> verified ₹120 receipt
+    // Turn 3: "అవును, రాయి" -> manual review -> separate Confirm -> verified ₹120 receipt
     await page.getByTestId("voice-listen-btn").click();
     await page.getByTestId("voice-stop-btn").click();
+    await expect.poll(()=>asrQueue.length).toBe(3);
+    await expect(page.getByTestId("voice-reply-box")).toContainText("ఈ మాటతో ఏమీ సేవ్ కాలేదు.");
+    await expect(page.getByTestId("entry-receipt")).toHaveCount(0);
+    expect(commitCount).toBe(0);
+    await page.getByTestId("entry-confirm-btn").click();
     await expect(page.getByTestId("entry-receipt")).toBeVisible();
     await expect(page.getByTestId("entry-receipt-amount")).toContainText("₹120");
     expect(commitCount).toBe(1);
 
-    // Switch to Hindi + enable Hide Money -> verify masked amounts are NOT sent to TTS
+    // Switch to Hindi. Explicit voice entry remains in the sheet; hidden mode is checked below.
     await page.getByTestId("entry-receipt-close-btn").click();
     await page.getByTestId("lang-pill").click();
     await page.getByTestId("lang-option-hi").click();
-    await page.getByTestId("header-privacy-toggle").click();
-    const ttsCountBeforeMasked = ttsTexts.length;
+    await page.getByTestId("biz-tab-ledger").click();
+    await page.getByTestId("open-money-safety").click();
+    await page.getByTestId("entry-voice-open").click();
 
     // Upload Hindi audio turns ("दूध डेढ़ सौ" -> "नहीं, एक सौ बीस" -> "हाँ, लिखो")
-    await page.getByTestId("voice-dock-upload").setInputFiles({
-      name: "hi1.wav",
-      mimeType: "audio/wav",
-      buffer: Buffer.from("RIFF0000WAVE"),
-    });
+    await uploadFixtureClip(page,"hi1.wav");
+    await expect.poll(()=>asrQueue.length).toBe(2);
     await expect(page.getByTestId("voice-transcript-box")).toContainText("दूध डेढ़ सौ");
 
-    await page.getByTestId("voice-dock-upload").setInputFiles({
-      name: "hi2.wav",
-      mimeType: "audio/wav",
-      buffer: Buffer.from("RIFF0000WAVE"),
-    });
+    await uploadFixtureClip(page,"hi2.wav");
+    await expect.poll(()=>asrQueue.length).toBe(1);
     await expect(page.getByTestId("voice-transcript-box")).toContainText("नहीं, एक सौ बीस");
     await expect(page.getByTestId("entry-confirm-btn")).toBeEnabled();
 
-    await page.getByTestId("voice-dock-upload").setInputFiles({
-      name: "hi3.wav",
-      mimeType: "audio/wav",
-      buffer: Buffer.from("RIFF0000WAVE"),
-    });
+    await uploadFixtureClip(page,"hi3.wav");
+    await expect.poll(()=>asrQueue.length).toBe(0);
+    await expect(page.getByTestId("voice-reply-box")).toContainText("इस आवाज़ के आदेश से कुछ भी सेव नहीं हुआ।");
+    await expect(page.getByTestId("entry-receipt")).toHaveCount(0);
+    expect(commitCount).toBe(1);
+    await page.getByTestId("entry-confirm-btn").click();
     await expect(page.getByTestId("entry-receipt")).toBeVisible();
     expect(commitCount).toBe(2);
 
-    // Verify zero masked rupees leaked into TTS requests
+    // Masking disables new entry dictation, hides private transcripts and does not trigger spoken amounts.
+    await page.getByTestId("entry-receipt-close-btn").click();
+    const ttsCountBeforeMasked = ttsTexts.length;
+    await page.getByTestId("header-privacy-toggle").click();
+    await page.getByTestId("biz-tab-ledger").click();
+    await page.getByTestId("open-money-safety").click();
+    await expect(page.getByTestId("entry-voice-open")).toHaveCount(0);
+    await expect(page.getByTestId("voice-transcript-box")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("एक सौ बीस");
     const leaked = ttsTexts.slice(ttsCountBeforeMasked).some((txt) => /150|120|₹/.test(txt));
     expect(leaked).toBe(false);
   });

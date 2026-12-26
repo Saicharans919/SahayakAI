@@ -4,7 +4,6 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request, status
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -13,8 +12,12 @@ from app.core.config import get_settings
 from app.core.exceptions import logger as exceptions_logger
 from app.core.exceptions import register_exception_handlers
 from app.core.features import get_feature_flags
+from app.core.reviewed_transport import install_reviewed_transport
 from app.prompts.loader import load_prompt_file
 from app.schemas.common import AdapterStatus, HealthResponse
+from app.services.blueprint.venture_creation_repository import SQLAlchemyVentureCreationRepository
+from app.services.blueprint.venture_expense_repository import SQLAlchemyVentureExpenseService
+from app.services.blueprint.venture_selection_repository import SQLAlchemyVentureRepository
 from app.services.domain_registry import get_domain_registry
 from app.services.gateways.factory import (
     get_llm_gateway,
@@ -35,7 +38,15 @@ _PROMPT_BUNDLES = (
 )
 
 
-def create_app() -> FastAPI:
+def create_app(*, venture_repository: SQLAlchemyVentureRepository | None = None,
+               venture_creation_repository: SQLAlchemyVentureCreationRepository | None = None,
+               venture_expense_service: SQLAlchemyVentureExpenseService | None = None) -> FastAPI:
+    if venture_repository is not None and type(venture_repository) is not SQLAlchemyVentureRepository:
+        raise TypeError("checked concrete venture repository required")
+    if venture_creation_repository is not None and type(venture_creation_repository) is not SQLAlchemyVentureCreationRepository:
+        raise TypeError("checked concrete venture creation repository required")
+    if venture_expense_service is not None and type(venture_expense_service) is not SQLAlchemyVentureExpenseService:
+        raise TypeError("checked concrete selected expense service required")
     settings = get_settings()
 
     # Startup validation of Ring 2 declarative packs, flags & prompts
@@ -84,14 +95,13 @@ def create_app() -> FastAPI:
 
     # Added BEFORE CORSMiddleware so CORSMiddleware wraps it and adds CORS headers to JSON 500s.
     app.add_middleware(_CorsSafeErrorMiddleware)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins_list,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    install_reviewed_transport(app, settings.cors_origins_list)
 
+    # Independently provisioned and checked factories must be explicitly
+    # composed by the server. No app settings or legacy DB fallback.
+    app.state.venture_repository = venture_repository
+    app.state.venture_creation_repository = venture_creation_repository
+    app.state.venture_expense_service = venture_expense_service
     register_exception_handlers(app)
     app.include_router(v1_router)
 

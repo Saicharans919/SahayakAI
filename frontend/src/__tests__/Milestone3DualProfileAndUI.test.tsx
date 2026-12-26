@@ -156,8 +156,12 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
     fireEvent.click(screen.getByTestId("header-privacy-toggle"));
     fireEvent.click(screen.getByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-tab-ledger"));
-    expect(screen.getByTestId("f04-flow")).toBeInTheDocument();
-    expect(screen.getByTestId("udhaar-total-due")).toHaveTextContent("₹ ••••");
+    // Private mode removes the finance panel (including its amount-bearing accessible tree).
+    expect(screen.queryByTestId("f04-flow")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("udhaar-total-due")).not.toBeInTheDocument();
+    expect(screen.getByRole("tabpanel")).not.toHaveTextContent(/₹[\s\d,.]*\d/);
+    fireEvent.click(screen.getByTestId("header-privacy-toggle"));
+    expect(await screen.findByTestId("f04-flow")).toBeInTheDocument();
   });
 
   it("restores saved draft from IndexedDB on mount and persists active route in URL hash", async () => {

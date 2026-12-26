@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <title>தமிழ் உரை மதிப்பாய்வு | SahayakAI</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="../../drafts/ta-written-quote.js"></script>
+  <script defer src="../../drafts/ta-first-order-close.js"></script>
+  <script defer src="../../drafts/ta-late-preview.js"></script>
+  <script defer src="../../local-numbers.js"></script>
+  <script defer src="../../../first-customer-practice/local-handover-numbers.js"></script>
+  <script defer src="review.js"></script>
+</head>
+<body>
+  <header class="wrap">
+    <p class="tag" lang="en">Private local review · Waves 10–14</p>
+    <h1>தமிழ் உரையைச் சூழலுடன் பாருங்கள்</h1>
+    <p class="boundary" lang="en">Not part of the app or a released language option. Review draft text using invented examples only. No personal input, real prices, orders, payments, or evidence. Native-language, physical device, and speech review are separate.</p>
+    <p id="load-error" role="alert" lang="en" hidden>The expected draft data could not be loaded. The review is unavailable.</p>
+  </header>
+
+  <main id="fixture" class="wrap" hidden>
+    <nav aria-label="பயிற்சிப் பகுதிகள்">
+      <a href="#written">விலை விவரம்</a><a href="#order">ஆர்டர்</a><a href="#numbers">இலக்கங்கள்</a>
+      <a href="#clear-section">வைத்திரு / நீக்கு</a><a href="#delivery">பொருட்கள் சேரும் பகுதி</a><a href="#inventory">முழு உரைப் பட்டியல்</a>
+    </nav>
+
+    <section id="written" aria-labelledby="written-title">
+      <h2 id="written-title" data-copy="written-view.title"></h2>
+      <p data-copy="written-view.boundary"></p>
+      <button id="quote-open" type="button" aria-expanded="false" aria-controls="quote-panel" data-copy="written-host.writtenQuoteOpen"></button>
+      <div id="quote-panel" hidden>
+        <div class="fields">
+          <label><span data-copy="written-view.fixture"></span>
+            <select id="quote-case">
+              <option value="zero" data-copy="written-view.written_sample_a"></option>
+              <option value="unknown" data-copy="written-view.written_sample_b"></option>
+            </select>
+          </label>
+          <label><span data-copy="written-view.role"></span>
+            <select id="quote-role">
+              <option value="delivery" data-copy="written-view.delivery"></option>
+              <option value="operating" data-copy="written-view.operating"></option>
+              <option value="selling" data-copy="written-view.selling"></option>
+              <option value="unknown" data-copy="written-view.unknown"></option>
+            </select>
+          </label>
+          <label><span data-copy="written-view.day"></span>
+            <select id="quote-date">
+              <option value="fits" data-copy="written-view.2026-01-15"></option>
+              <option value="early" data-copy="written-view.2026-01-09"></option>
+              <option value="expired" data-copy="written-view.2026-02-01"></option>
+              <option value="unknown" data-copy="written-view.unknown"></option>
+            </select>
+          </label>
+        </div>
+        <div class="actions">
+          <button id="quote-review" type="button" data-copy="written-view.review"></button>
+          <button id="quote-close" type="button" data-copy="written-host.writtenQuoteClose"></button>
+        </div>
+        <p id="quote-status" role="status" class="notice"></p>
+        <article id="quote-result" class="result" hidden>
+          <h3 id="quote-result-title" tabindex="-1" data-copy="written-view.result"></h3>
+          <p class="evidence-label" data-copy="written-view.unchecked"></p>
+          <p data-copy="written-view.sampleTerms"></p>
+          <p id="quote-role-result"></p>
+          <p id="quote-date-result"></p>
+          <dl class="readback">
+            <div><dt data-copy="written-view.tax"></dt><dd id="quote-tax"></dd></div>
+            <div><dt data-copy="written-view.transport"></dt><dd id="quote-fee"></dd></div>
+          </dl>
+          <h4 data-copy="written-view.next"></h4>
+          <p id="quote-next"></p>
+        </article>
+      </div>
+    </section>
+
+    <section id="order" aria-labelledby="order-title">
+      <h2 id="order-title" data-copy="order-view.title"></h2>
+      <p data-copy="order-view.boundary"></p>
+      <p data-copy="order-view.terms"></p>
+      <div class="fields">
+        <label><span data-copy="order-view.handover"></span>
+          <select id="order-state">
+            <option value="pending" data-copy="order-view.pending"></option>
+            <option value="cancelled" data-copy="order-view.cancelled"></option>
+            <option value="fulfilled" selected data-copy="order-view.fulfilled"></option>
+          </select>
+        </label>
+        <label id="order-split-row"><span data-copy="order-view.split"></span>
+          <select id="order-split">
+            <option value="valid" data-copy="order-view.split_valid"></option>
+            <option value="wrong" data-copy="order-view.split_mismatch"></option>
+          </select>
+        </label>
+        <label id="order-count-row"><span data-copy="order-view.count"></span>
+          <select id="order-count">
+            <option value="blank" data-copy="order-view.count_blank"></option>
+            <option value="zero" data-copy="order-view.count_zero"></option>
+            <option value="short" data-copy="order-view.count_short"></option>
+            <option value="match" data-copy="order-view.count_matches"></option>
+          </select>
+        </label>
+      </div>
+      <p id="order-terms-split" data-copy="order-view.splitTerms"></p>
+      <div class="actions">
+        <button id="order-review" type="button" data-copy="order-view.review"></button>
+        <button id="order-clear" type="button" data-copy="order-view.clear"></button>
+      </div>
+      <p id="order-status" role="status" class="notice"></p>
+      <article id="order-result" class="result" hidden>
+        <h3 id="order-result-title" tabindex="-1" data-copy="order-view.result"></h3>
+        <p id="order-note"></p>
+        <dl id="order-amounts" class="readback"></dl>
+        <h4 data-copy="order-view.nextHeading"></h4>
+        <p id="order-next"></p>
+      </article>
+    </section>
+
+    <section id="numbers" aria-labelledby="numbers-title">
+      <h2 id="numbers-title">நேரமும் அளவும்: இலக்கத்தைத் திருத்துவது</h2>
+      <p lang="en">Preset numbers run on the pure Wave 12 parser. Parser modes here do not enable Tamil in SahayakAI. Correcting uses another preset, not typed input.</p>
+      <label for="number-case">ஒரு மாதிரி எண்ணைத் தேர்ந்தெடுங்கள்</label>
+      <select id="number-case">
+        <option value="time-ascii">நேரம்: 17:00</option>
+        <option value="time-tamil">நேரம்: ௧௭:௦௦</option>
+        <option value="time-mixed">கலந்த இலக்கங்கள்: 1௭:௦௦</option>
+        <option value="time-outside">வரம்பை மீறிய நேரம்: 24:00</option>
+        <option value="quantity-ascii">அளவு: 3</option>
+        <option value="quantity-tamil">அளவு: ௩</option>
+        <option value="quantity-mixed">கலந்த இலக்கங்கள்: 3௩</option>
+        <option value="quantity-zero">வரம்பை மீறிய அளவு: 0</option>
+      </select>
+      <label for="number-raw">பார்க்கும் மாதிரி எண்</label>
+      <input id="number-raw" type="text" readonly autocomplete="off" aria-describedby="number-format number-error">
+      <p id="number-format"></p>
+      <p id="number-error" class="error" role="status" hidden></p>
+      <p>இலக்க முறை: <strong id="number-mode"></strong></p>
+      <div class="actions">
+        <button id="number-check" type="button">எண்ணைப் பாருங்கள்</button>
+        <button id="number-flip" type="button">இலக்க முறையை மாற்றுங்கள்</button>
+        <button id="number-reapply" type="button">இந்த மாதிரி எண்ணைப் புதிதாக இடுங்கள்</button>
+      </div>
+      <p id="number-result" role="status" class="notice"></p>
+    </section>
+
+    <section id="clear-section" aria-labelledby="clear-title">
+      <h2 id="clear-title">இந்தப் பக்கத்தில் வைத்திருப்பதா, நீக்குவதா?</h2>
+      <p lang="en">The review button opens a mock confirmation. It is not speech or Tamil typed-command detection, and can clear only the marker below.</p>
+      <div id="clear-marker" class="result" data-state="kept">
+        <p>கற்பனைப் பதிவு: ஒரு சிறிய கடை</p>
+        <p>கற்பனைப் பதில்: அடுத்து ஒரு விஷயத்தைப் பாருங்கள்.</p>
+      </div>
+      <p id="clear-status" role="status" class="notice"></p>
+      <div class="actions">
+        <button id="clear-open" type="button" aria-haspopup="dialog" data-copy="clear-host.typedClearTitle"></button>
+        <button id="clear-restore" type="button">மாதிரிப் பதிவை மீண்டும் காட்டுங்கள்</button>
+      </div>
+    </section>
+
+    <section id="delivery" aria-labelledby="delivery-title">
+      <h2 id="delivery-title">பொருட்கள் வந்து சேரும் பகுதி</h2>
+      <p lang="en">These choices illustrate copy states. There is no address entry, lookup, validation of a real place, or transfer to a quote.</p>
+      <div id="delivery-panel">
+        <p id="delivery-state" role="status"></p>
+        <div id="delivery-controls">
+          <p id="delivery-help" data-copy="delivery-view.deliveryHelp"></p>
+          <label for="delivery-case" data-copy="delivery-view.deliveryLabel"></label>
+          <select id="delivery-case" aria-describedby="delivery-help delivery-error">
+            <option value="blank">பகுதி இன்னும் தெரியவில்லை</option>
+            <option value="broad">ஒரு கற்பனைச் சந்தைப் பகுதி</option>
+            <option value="invalid">தவறான வடிவத்தின் மாதிரி</option>
+          </select>
+          <p id="delivery-error" class="error" role="status" data-copy="delivery-view.deliveryInvalid" hidden></p>
+          <div class="actions">
+            <button id="delivery-apply" type="button" data-copy="delivery-view.useDelivery"></button>
+            <button id="delivery-unknown" type="button">தெரியாவிட்டால் அப்படியே விடுங்கள்</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="delivery-add" type="button" data-copy="delivery-view.addDelivery" hidden></button>
+          <button id="delivery-edit" type="button" data-copy="delivery-view.editDelivery" hidden></button>
+          <button id="delivery-role" type="button" data-copy="delivery-view.changeRole"></button>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="inventory-title">
+      <h2 id="inventory-title">சரியான உரையைப் படிக்க</h2>
+      <details id="inventory">
+        <summary>143 உரைகளின் முழுப் பட்டியல்</summary>
+        <div id="all-copy"></div>
+      </details>
+    </section>
+  </main>
+
+  <dialog id="clear-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-help">
+    <h2 id="dialog-title" data-copy="clear-host.typedClearTitle"></h2>
+    <p id="dialog-help" data-copy="clear-host.typedClearHelp"></p>
+    <div class="actions">
+      <button id="clear-keep" type="button" autofocus data-copy="clear-host.typedClearKeep"></button>
+      <button id="clear-confirm" type="button" class="destructive" data-copy="clear-host.typedClearConfirm"></button>
+    </div>
+  </dialog>
+  <noscript><p class="wrap" lang="en">JavaScript is needed to review the draft copy or the preset interactions.</p></noscript>
+</body>
+</html>

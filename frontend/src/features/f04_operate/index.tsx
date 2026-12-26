@@ -1,49 +1,50 @@
+import { MaterialLineCheck } from "./MaterialLineCheck";
+import {nextFounderActionDay} from "../../api/client";
+import {RecordedDailyActions} from "./RecordedDailyActions";
+import {debtCopy,PrivateReceiptCheck} from "./private-receipt-check";
+import {recordedSchedule} from "./recorded-operation-date";
 import {
-  ClipboardCopy,
   ListChecks,
   Mic,
-  ShoppingBasket,
+  Boxes,
   Store,
-  Upload,
   Wallet,
-  WifiOff,
-  XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   apiClient,
   type DailyActionItem,
   type DomainPackConfig,
   type OrderResponse,
-  type ShoppingListResponse,
-  type UdhaarEntryItem,
 } from "../../api/client";
 import { formatApiError } from "../../api/requestPolicy";
 import { useSession } from "../../app/SessionProvider";
-import { useTask } from "../../app/TaskProvider";
-import type { EntryKind, QueuedEntryDraft } from "../../app/taskReducer";
 import { ListenPill } from "../../components/ListenPill";
-import { toBcp47Language, type Language, type TranslationBundle } from "../../i18n";
+import type { Language, TranslationBundle } from "../../i18n";
 import { formatInr, humanizeOrderStatus } from "../../i18n/humanize";
 import { interpolate, pickLocalized } from "../../i18n/localize";
-import {
-  enqueueOfflineOperation,
-  flushPendingOperations,
-  getPendingOperationCount,
-} from "../../offline/syncWorker";
-import { useVoice } from "../../voice/VoiceProvider";
-import { parseSpokenAmount } from "../../voice/amounts";
-import { validateServerDraftAgainstUtterance } from "../../voice/interpret";
-import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
-import { parsePositiveAmountInr } from "../entries/draft";
+import { exactNumber, formatPaise } from "../../i18n/localNumbers";
+import { flushPendingOperations } from "../../offline/syncWorker";
 import { PublicStorefrontShell } from "../storefront";
+import { RecordedDayPrep } from "./recorded-day-prep";
+
+// Only the internal build switch can construct the lazy preview.
+const CustomerOfferPreview = import.meta.env.VITE_ENABLE_CUSTOMER_OFFER_PREVIEW === "true"
+  ? lazy(() => import("./customer-offer"))
+  : null;
+
+const RepeatCustomerReviewPreview = import.meta.env.VITE_ENABLE_REPEAT_CUSTOMER_REVIEW_PREVIEW === "true"
+  ? lazy(() => import("../repeat_customer_review"))
+  : null;
 
 interface F04OperateProps {
   t: TranslationBundle;
   language: Language;
   silentMode?: boolean;
   hideAmounts?: boolean;
+  privateCustomerOfferSlot?: boolean;
+  privateRepeatCustomerReviewSlot?: boolean;
   authToken: string | null;
   founderName?: string;
   domainPack: DomainPackConfig;
@@ -53,53 +54,487 @@ interface F04OperateProps {
   onCaptionUpdate?: (caption: string) => void;
 }
 
-interface StockRow {
-  name: string;
-  unit: string;
-  perUnit: number;
-  stockOnHand: number;
-  unitCost: number;
-}
+const moneyIntentCopy = {
+  title: { en: "Check what happened with the money", te: "డబ్బు విషయంలో ఏం జరిగిందో చూసుకోండి", hi: "पैसे के बारे में क्या हुआ, जाँचें" },
+  private: { en: "This is a private check. Nothing here is sent, saved or added to the ledger.", te: "ఇది మీ కోసం మాత్రమే. ఇక్కడ రాసింది పంపించము, దాచము, లెక్కల్లో చేర్చము.", hi: "यह जाँच सिर्फ आपके लिए है। यहाँ की बात न भेजी जाएगी, न सहेजी जाएगी, न खाते में जुड़ेगी।" },
+  note: { en: "Your own words (optional)", te: "మీ మాటల్లో (రాయాలనుకుంటే)", hi: "अपने शब्दों में (चाहें तो)" },
+  noteHint: { en: "Your words stay as typed. Enter the amount separately. Please leave out names or contact details.", te: "మీ మాటలు రాసినట్టే ఉంటాయి. మొత్తాన్ని విడిగా రాయండి. పేర్లు, ఫోన్ నంబర్లు రాయకండి.", hi: "आपके शब्द वैसे ही रहेंगे। रकम अलग से लिखें। नाम या संपर्क की जानकारी न लिखें।" },
+  noteLong: { en: "Shorten your note to 180 characters or less, or leave it blank.", te: "మీ మాటలను 180 అక్షరాలకు తగ్గించండి లేదా ఖాళీగా వదలండి.", hi: "अपनी बात 180 अक्षरों तक रखें या खाली छोड़ दें।" },
+  choose: { en: "Choose what happened", te: "ఏం జరిగిందో ఎంచుకోండి", hi: "क्या हुआ, चुनें" },
+  paid: { en: "I paid", te: "నేను చెల్లించాను", hi: "मैंने पैसे दिए" },
+  received: { en: "I received money", te: "నాకు డబ్బు అందింది", hi: "मुझे पैसे मिले" },
+  owed: { en: "I delivered, but the customer still owes me", te: "నేను ఇచ్చేశాను, కానీ కస్టమర్ ఇంకా డబ్బు ఇవ్వాలి", hi: "मैंने सामान या काम दे दिया, लेकिन ग्राहक से पैसे बाकी हैं" },
+  planned: { en: "Only planned; nothing to record", te: "అనుకున్నాను మాత్రమే; లెక్కల్లో రాయాల్సింది ఏమీ లేదు", hi: "सिर्फ सोचा है; दर्ज करने को कुछ नहीं है" },
+  unknown: { en: "I'm not sure what happened", te: "ఏం జరిగిందో నాకు ఖచ్చితంగా తెలియదు", hi: "पक्का नहीं कि क्या हुआ" },
+  paidAmount: { en: "Amount you paid (₹)", te: "మీరు చెల్లించిన మొత్తం (₹)", hi: "आपने कितने पैसे दिए (₹)" },
+  receivedAmount: { en: "Amount you actually received (₹)", te: "మీకు నిజంగా అందిన మొత్తం (₹)", hi: "आपको कितने पैसे सच में मिले (₹)" },
+  owedAmount: { en: "Amount still unpaid for what you delivered (₹)", te: "ఇచ్చిన దానికి ఇంకా అందాల్సిన మొత్తం (₹)", hi: "जो दे चुके हैं, उसके कितने पैसे बाकी हैं (₹)" },
+  review: { en: "Review what I entered", te: "నేను రాసిన వివరాలు చూసుకోండి", hi: "मैंने जो लिखा, उसकी जाँच करें" },
+  clear: { en: "Clear this check", te: "ఈ వివరాలు తొలగించండి", hi: "यह जाँच साफ़ करें" },
+  reviewed: { en: "Your private readback", te: "మీరు చెప్పిన వివరాలు", hi: "आपने जो बताया" },
+  missingIntent: { en: "Choose what happened first. Your words do not select an answer.", te: "ముందు ఏం జరిగిందో ఎంచుకోండి. మీ మాటలను బట్టి సమాధానం ఎంచుకోము.", hi: "पहले चुनें कि क्या हुआ। आपके लिखे शब्दों से जवाब नहीं चुना जाएगा।" },
+  missingAmount: { en: "Enter the exact amount for the option you chose.", te: "మీరు ఎంచుకున్న దానికి సరైన మొత్తాన్ని రాయండి.", hi: "जो चुना है, उसकी सही रकम लिखें।" },
+  invalidAmount: { en: "Enter an amount greater than zero, with up to two decimal places.", te: "సున్నా కంటే ఎక్కువ మొత్తం రాయండి. చుక్క తర్వాత రెండు అంకెల వరకు రాయొచ్చు.", hi: "शून्य से बड़ी रकम लिखें। दशमलव के बाद दो अंक तक लिख सकते हैं।" },
+  notReceived: { en: "This amount is still owed. It is not money received.", te: "ఇది ఇంకా అందాల్సిన మొత్తం. మీకు అందిన డబ్బు కాదు.", hi: "यह रकम बाकी है। यह आपको मिली हुई रकम नहीं है।" },
+  plannedNext: { en: "Keep this as a plan. Do not record it as money paid, received or owed.", te: "దీన్ని ప్రణాళికగానే ఉంచండి. చెల్లించినట్లు, అందినట్లు లేదా బాకీగా రాయకండి.", hi: "इसे योजना ही रहने दें। इसे दिए, मिले या बाकी पैसे के रूप में दर्ज न करें।" },
+  unknownNext: { en: "Check what happened before recording anything.", te: "లెక్కల్లో రాసే ముందు ఏం జరిగిందో చూసుకోండి.", hi: "कुछ दर्ज करने से पहले देख लें कि क्या हुआ।" },
+  ledger: { en: "To record it separately, open {business} → {ledger}. This check does not move any details there or change an existing draft.", te: "విడిగా నమోదు చేయాలంటే {business} → {ledger} తెరవండి. ఈ వివరాలు అక్కడికి వెళ్లవు. ఇప్పటికే రాసుకున్న వివరాలు మారవు.", hi: "अलग से दर्ज करने के लिए {business} → {ledger} खोलें। इस जाँच की जानकारी वहाँ नहीं जाएगी और पुराना ड्राफ़्ट नहीं बदलेगा।" },
+} as const;
+const moneyIntents = ["paid", "received", "owed", "planned", "unknown"] as const;
+type MoneyIntent = typeof moneyIntents[number];
+const amountLabels = { paid: "paidAmount", received: "receivedAmount", owed: "owedAmount" } as const;
+type MoneyIntentCheck = {
+  note: string; intent: MoneyIntent | ""; amount: string;
+  result: null | { issue: "missingIntent" | "missingAmount" | "invalidAmount" | "noteLong" } | { paise: number | null };
+};
+const blankMoneyIntent = (): MoneyIntentCheck => ({ note: "", intent: "", amount: "", result: null });
+const isMoneyDirection = (choice: MoneyIntent | ""): choice is keyof typeof amountLabels =>
+  choice === "paid" || choice === "received" || choice === "owed";
 
-type F04VoiceField = "order_customer" | "order_total" | "udhaar_customer" | "udhaar_amount" | "stock_name";
+function RecordedMoneyIntent({ t, language, canRecord }: { t: TranslationBundle; language: Language; canRecord: boolean }) {
+  const label = (key: keyof typeof moneyIntentCopy) => pickLocalized(language, moneyIntentCopy[key]);
+  const [draft, setDraft] = useState(blankMoneyIntent);
+  const active = useRef(false);
+  const current = useRef(draft);
+  useLayoutEffect(() => {
+    active.current = true;
+    const forget = () => {
+      if (!active.current) return;
+      const next = blankMoneyIntent();
+      current.current = next;
+      setDraft(next);
+    };
+    // Browser history restoration is not a fresh confirmation of the private check.
+    window.addEventListener("pagehide", forget);
+    return () => {
+      active.current = false;
+      window.removeEventListener("pagehide", forget);
+    };
+  }, []);
 
-function pluralizeUnit(unit: string, count: number, lang: Language): string {
-  if (lang === "te") return count === 1 ? unit : `${unit}లు`;
-  if (lang === "hi") return unit;
-  return count === 1 ? unit : unit.endsWith("s") ? unit : `${unit}s`;
-}
-
-function normalizeDraftList(
-  drafts: Array<Record<string, unknown>>,
-  fallbackNote: string,
-): QueuedEntryDraft[] {
-  const allowed: EntryKind[] = ["expense", "sale", "advance", "owner_draw", "udhaar_sale"];
-  const out: QueuedEntryDraft[] = [];
-  for (const d of drafts) {
-    const kind: EntryKind = allowed.includes(String(d.action_type) as EntryKind)
-      ? (String(d.action_type) as EntryKind)
-      : "expense";
-    const items = Array.isArray(d.items) ? d.items : [];
-    const item =
-      typeof (items[0] as Record<string, unknown> | undefined)?.item === "string"
-        ? String((items[0] as Record<string, unknown>).item)
-        : "";
-    out.push({
-      kind,
-      item,
-      amountInr: String(d.amount_inr ?? "").replace(/\.00$/, ""),
-      note: String(d.note ?? fallbackNote),
-      counterpartyLabel: typeof d.counterparty_label === "string" ? d.counterparty_label : "",
-    });
+  function change(parts: Partial<MoneyIntentCheck>) {
+    if (!active.current || current.current !== draft) return;
+    const next = { ...draft, result: null, ...parts };
+    current.current = next;
+    setDraft(next);
   }
-  return out;
+  function review() {
+    if (draft.note.length > 180) return change({ result: { issue: "noteLong" } });
+    if (!draft.intent) return change({ result: { issue: "missingIntent" } });
+    if (!isMoneyDirection(draft.intent)) return change({ result: { paise: null } });
+    const parsed = exactNumber({ text: draft.amount, locale: language }, "rupees");
+    if (parsed.status === "missing") return change({ result: { issue: "missingAmount" } });
+    if (parsed.status !== "ok" || parsed.value <= 0) return change({ result: { issue: "invalidAmount" } });
+    change({ result: { paise: parsed.value } });
+  }
+  const field = "min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base text-ink";
+  const result = draft.result;
+  return <div data-testid="f04-money-intent" className="space-y-3">
+    <p>{label("private")}</p>
+    <label className="block">{label("note")}
+      <input data-testid="f04-money-note" className={field} type="text" value={draft.note} autoComplete="off"
+        spellCheck={false} aria-describedby="f04-money-note-hint" onChange={event => change({ note: event.currentTarget.value })} />
+    </label>
+    <p className="text-sm text-inkMuted" id="f04-money-note-hint">{label("noteHint")}</p>
+    <label className="block">{label("choose")}
+      <select data-testid="f04-money-direction" className={field} value={draft.intent} onChange={event => {
+        const value = event.currentTarget.value;
+        const intent = moneyIntents.find(option => option === value) ?? "";
+        if (intent !== draft.intent) change({ intent, amount: "" });
+      }}>
+        <option value="">{label("choose")}</option>
+        {moneyIntents.map(intent => <option key={intent} value={intent}>{label(intent)}</option>)}
+      </select>
+    </label>
+    {isMoneyDirection(draft.intent) && <label className="block">{label(amountLabels[draft.intent])}
+      <input data-testid="f04-money-amount" className={field} type="text" inputMode="decimal" autoComplete="off"
+        value={draft.amount} onChange={event => change({ amount: event.currentTarget.value })} />
+    </label>}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" data-testid="f04-money-review" onClick={review}
+        className="min-h-[48px] rounded-xl bg-primary px-4 py-2 font-bold text-primaryInk">{label("review")}</button>
+      <button type="button" data-testid="f04-money-clear" onClick={() => change(blankMoneyIntent())}
+        className="min-h-[48px] rounded-xl border border-borderStrong px-4 py-2 font-bold text-ink">{label("clear")}</button>
+    </div>
+    {result && "issue" in result && <p role="status" data-testid="f04-money-clarify" data-reason={result.issue}>
+      {label(result.issue)}
+    </p>}
+    {result && "paise" in result && draft.intent && <div role="status" data-testid="f04-money-readback"
+      className="space-y-1 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
+      <h3 className="font-bold">{label("reviewed")}</h3>
+      <p data-testid="f04-money-reviewed-direction">{label(draft.intent)}</p>
+      {draft.note && <p data-testid="f04-money-reviewed-note" className="whitespace-pre-wrap break-words text-inkMuted">{draft.note}</p>}
+      {result.paise !== null && <p data-testid="f04-money-reviewed-amount" data-amount="true">{formatPaise(result.paise, language)}</p>}
+      {draft.intent === "owed" && <p>{label("notReceived")}</p>}
+      {draft.intent === "planned" && <p>{label("plannedNext")}</p>}
+      {draft.intent === "unknown" && <p>{label("unknownNext")}</p>}
+      {result.paise !== null && canRecord && <p data-testid="f04-money-ledger-direction">
+        {interpolate(label("ledger"), { business: t.navMyBusiness, ledger: t.myBusiness.tabLedger })}
+      </p>}
+    </div>}
+  </div>;
 }
 
-export function F04OperateShell({
+type ReadResult<T> = { status: "loading" | "unavailable" } | { status: "ready"; data: T };
+
+const operatingCopy = {
+  actions: { en: "Your dated actions", te: "తేదీల వారీగా మీ పనులు", hi: "तारीख के हिसाब से आपके काम" },
+  loading: { en: "Loading…", te: "తెస్తున్నాం…", hi: "जानकारी आ रही है…" },
+  unavailable: { en: "Couldn’t load this information.", te: "ఈ వివరాలు రాలేదు.", hi: "यह जानकारी नहीं मिल सकी।" },
+  practice: { en: "Practice only. This changes the example, not business records.", te: "ఇది సాధన మాత్రమే. ఉదాహరణ మాత్రమే మారుతుంది, మీ వ్యాపార లెక్కలు మారవు.", hi: "यह सिर्फ़ अभ्यास है। सिर्फ़ उदाहरण बदलेगा, कारोबार का रिकॉर्ड नहीं।" },
+} as const;
+
+const stockCopy = {
+  heading: { en: "Check one material", te: "ఒక సామగ్రిని లెక్క చూడండి", hi: "एक सामग्री की गिनती जाँचें" },
+  recorded: { en: "Last recorded on hand", te: "రికార్డులో ఉన్న నిల్వ", hi: "पिछली दर्ज मात्रा" },
+  countedNote: { en: "The record is not a count of what you can use now.", te: "రికార్డులో ఉన్నది ఇప్పుడు వాడగలిగే నిల్వ లెక్క కాదు.", hi: "दर्ज मात्रा आज इस्तेमाल के लिए उपलब्ध गिनती नहीं है।" },
+  loading: { en: "Loading recorded materials.", te: "నమోదైన సామగ్రిని చూస్తున్నాం.", hi: "दर्ज सामग्री लोड हो रही है।" },
+  unavailable: { en: "Recorded materials are unavailable.", te: "నమోదైన సామగ్రి వివరాలు అందుబాటులో లేవు.", hi: "दर्ज सामग्री अभी उपलब्ध नहीं है।" },
+  noRows: { en: "No materials with a clear name and unit were found.", te: "పేరు, కొలత స్పష్టంగా ఉన్న సామగ్రి దొరకలేదు.", hi: "साफ नाम और इकाई वाली कोई सामग्री नहीं मिली।" },
+  skipped: { en: "Some records need a name, unit or record check before use.", te: "కొన్ని రికార్డుల పేరు, కొలత లేదా వివరాలు మొదట చూడాలి.", hi: "कुछ रिकॉर्ड का नाम, इकाई या रिकॉर्ड विवरण पहले जाँचें।" },
+  unknown: { en: "Not recorded clearly", te: "రికార్డులో స్పష్టంగా లేదు", hi: "साफ तौर पर दर्ज नहीं है" },
+  practice: { en: "Fictional practice only. These are not your materials.", te: "ఇది ఊహా ఉదాహరణ మాత్రమే. ఇది మీ సామగ్రి కాదు.", hi: "यह काल्पनिक अभ्यास है। यह आपकी सामग्री नहीं है।" },
+  example: { en: "Thread", te: "దారం", hi: "धागा" },
+  exampleUnit: { en: "spools", te: "కండెలు", hi: "रील" },
+  masked: { en: "Material details are hidden.", te: "సామగ్రి వివరాలు దాచబడ్డాయి.", hi: "सामग्री का विवरण छिपा है।" },
+  choose: { en: "Choose a material and its unit", te: "సామగ్రి, దాని కొలతను ఎంచుకోండి", hi: "सामग्री और उसकी इकाई चुनें" },
+  none: { en: "Choose one", te: "ఒకటి ఎంచుకోండి", hi: "एक चुनें" },
+  needed: { en: "Amount needed", te: "కావాల్సిన పరిమాణం", hi: "ज़रूरी मात्रा" },
+  usable: { en: "Amount you counted as usable now", te: "ఇప్పుడు వాడగలవని మీరు లెక్కించిన పరిమాణం", hi: "अभी इस्तेमाल के लिए आपने जो मात्रा गिनी" },
+  attest: { en: "Both amounts use the selected unit. I left out stock already set aside, damaged, or not counted.", te: "రెండు లెక్కలకూ ఎంచుకున్న కొలతే వాడాను. పక్కన పెట్టినవి, పాడైనవి, లెక్కించనివి చేర్చలేదు.", hi: "दोनों मात्राएँ चुनी हुई इकाई में हैं। पहले से अलग रखी, खराब या न गिनी गई सामग्री शामिल नहीं है।" },
+  review: { en: "Review the difference", te: "తేడా చూడండి", hi: "अंतर जाँचें" },
+  missing: { en: "Enter both amounts. If you counted none, enter 0.", te: "రెండు లెక్కలూ ఇవ్వండి. లెక్కలో ఏమీ లేకపోతే 0 ఇవ్వండి.", hi: "दोनों मात्राएँ भरें। अगर गिनती शून्य है, तो 0 भरें।" },
+  invalid: { en: "Enter numbers in the selected unit, without a sign or unit text, with up to 3 decimal places.", te: "ఎంచుకున్న కొలతలో అంకెలు మాత్రమే ఇవ్వండి. గుర్తు, కొలత పేరు వద్దు. దశాంశం తర్వాత 3 అంకెల వరకు ఇవ్వండి.", hi: "चुनी इकाई में सिर्फ संख्या भरें, चिह्न या इकाई का नाम नहीं। दशमलव के बाद अधिकतम 3 अंक।" },
+  check: { en: "Confirm the unit and what you counted first.", te: "ముందుగా కొలతను, లెక్కలో ఏవి చేర్చారో నిర్ధారించండి.", hi: "पहले इकाई और गिनी हुई सामग्री की पुष्टि करें।" },
+  gap: { en: "Short by", te: "లోటు", hi: "इतनी कमी" },
+  enough: { en: "No shortfall for what you entered.", te: "మీరు ఇచ్చిన లెక్కల ప్రకారం లోటు లేదు.", hi: "आपकी भरी मात्राओं के हिसाब से कोई कमी नहीं है।" },
+  local: { en: "This compares only this material. It saves nothing and does not tell you to buy.", te: "ఈ పోలిక ఈ సామగ్రికే. ఏదీ సేవ్ కాదు, కొనమని చెప్పదు.", hi: "यह तुलना सिर्फ इसी सामग्री की है। कुछ सहेजा नहीं जाता और यह खरीदने की सलाह नहीं है।" },
+} as const;
+
+type RecordedMaterial = { id: string; name: string; unit: string; recorded: number | null; version:number };
+const noMaterials: RecordedMaterial[] = [];
+// Nonnegative integer thousandths, matching the inventory quantity precision, never money.
+function stockQuantity(text: unknown, language: Language): number | null {
+  if (typeof text !== "string" || text.length > 20) return null;
+  const zero = language === "te" ? 0x0c66 : language === "hi" ? 0x0966 : 0x30;
+  if (zero !== 0x30 && /[0-9]/u.test(text) &&
+      [...text].some(c => c.charCodeAt(0) >= zero && c.charCodeAt(0) <= zero + 9)) return null;
+  const ascii = [...text].map(c => {
+    const digit = c.charCodeAt(0) - zero;
+    return digit >= 0 && digit <= 9 ? String(digit) : c;
+  }).join("");
+  const match = /^(\d{1,9})(?:\.(\d{1,3}))?$/u.exec(ascii);
+  if (!match || match[0] !== ascii) return null;
+  return Number(match[1]) * 1000 + Number((match[2] ?? "").padEnd(3, "0"));
+}
+
+function stockDisplay(value: number, language: Language): string {
+  // Format integer thousandths without reinterpreting the decimal input.
+  const fraction = String(value % 1000).padStart(3, "0").replace(/0+$/u, "");
+  const ascii = String(Math.floor(value / 1000)) + (fraction ? "." + fraction : "");
+  const zero = language === "te" ? 0x0c66 : language === "hi" ? 0x0966 : 0x30;
+  return ascii.replace(/[0-9]/gu, digit => String.fromCharCode(zero + Number(digit)));
+}
+
+function recordedMaterials(input: unknown): { rows: RecordedMaterial[]; skipped: boolean } | null {
+  if (!Array.isArray(input)) return null;
+  const ids = new Map<string, number>();
+  for (const row of input) {
+    if (row && typeof row === "object" && typeof row.id === "string") {
+      ids.set(row.id, (ids.get(row.id) ?? 0) + 1);
+    }
+  }
+  const named = new Map<string, number>();
+  const result: RecordedMaterial[] = [];
+  for (const row of input) {
+    if (!row || typeof row !== "object" || typeof row.id !== "string" ||
+        !/^[a-zA-Z0-9_-]{1,80}$/u.test(row.id) || ids.get(row.id) !== 1 ||
+        !Number.isSafeInteger(row.record_version) || row.record_version < 1 ||
+        typeof row.ingredient_name !== "string" || !row.ingredient_name.trim() ||
+        row.ingredient_name.length > 120 || /[\p{Cc}\p{Cf}]/u.test(row.ingredient_name) ||
+        typeof row.unit !== "string" || !/^[\p{L}][\p{L}\p{M}\p{N}]*(?:[ -][\p{L}\p{M}\p{N}]+)*$/u.test(row.unit) ||
+        row.unit.length > 30) continue;
+    const name = row.ingredient_name.trim();
+    const key = JSON.stringify([name, row.unit]);
+    named.set(key, (named.get(key) ?? 0) + 1);
+    result.push({ id: row.id, name, version:row.record_version, unit: row.unit, recorded: stockQuantity(row.stock_on_hand, "en") });
+  }
+  // Indistinguishable or repeated records cannot be chosen or pooled.
+  const rows = result.filter(row => named.get(JSON.stringify([row.name, row.unit])) === 1);
+  return { rows, skipped: rows.length !== input.length };
+}
+
+type StockDraft = {
+  scope: object;
+  selected: string;
+  needed: string;
+  usable: string;
+  attested: boolean;
+  result: { gap: number } | { issue: "missing" | "invalid" | "check" } | null;
+};
+
+function StockCheck({ token, practice, language, orders, currentOrders }: { token: string | null; practice: boolean; language: Language; orders:readonly OrderResponse[]|null;currentOrders:()=>boolean }) {
+  const text = (key: keyof typeof stockCopy) => pickLocalized(language, stockCopy[key]);
+  const lease = useMemo(() => ({}), [token, practice, language]);
+  const live = useRef<object | null>(null);
+  const [read, setRead] = useState<{ lease: object; data: ReturnType<typeof recordedMaterials> }>();
+  const sample = useMemo<RecordedMaterial[]>(() => [{
+    id: "practice-thread", version:1, name: pickLocalized(language, stockCopy.example), unit: pickLocalized(language, stockCopy.exampleUnit), recorded: 2000,
+  }], [language]);
+  const currentRead = read?.lease === lease ? read : null;
+  const materialRows = practice ? sample : currentRead?.data?.rows ?? noMaterials;
+  const blank = useMemo<StockDraft>(() => ({
+    scope: {}, selected: "", needed: "", usable: "", attested: false, result: null,
+  }), [lease, materialRows]);
+  const [issued, setIssued] = useState<StockDraft | null>(null);
+  const draft = issued?.scope === blank.scope ? issued : blank;
+  const current = useRef<StockDraft | null>(null);
+  useLayoutEffect(() => {
+    live.current = lease;
+    return () => { if (live.current === lease) live.current = null; };
+  }, [lease]);
+  useLayoutEffect(() => {
+    current.current = blank;
+    return () => { current.current = null; };
+  }, [blank]);
+  useEffect(() => {
+    if (!token || practice || live.current !== lease) return;
+    let accepted = true;
+    void (async () => {
+      try {
+        const response = await apiClient.listInventory(token);
+        if (accepted && live.current === lease) setRead({ lease, data: recordedMaterials(response) });
+      } catch {
+        if (accepted && live.current === lease) setRead({ lease, data: null });
+      }
+    })();
+    return () => { accepted = false; };
+  }, [token, lease, practice]);
+
+  const selected = materialRows.find(row => row.id === draft.selected);
+  function change(changes: Partial<Omit<StockDraft, "scope">>) {
+    if (live.current !== lease || current.current !== draft) return;
+    const next = { ...draft, result: null, ...changes };
+    current.current = next;
+    setIssued(next);
+  }
+  function review() {
+    if (!selected || live.current !== lease || current.current !== draft) return;
+    const needed = stockQuantity(draft.needed, language);
+    const usable = stockQuantity(draft.usable, language);
+    if (!draft.needed || !draft.usable) return change({ result: { issue: "missing" } });
+    if (needed === null || usable === null) return change({ result: { issue: "invalid" } });
+    if (!draft.attested) return change({ result: { issue: "check" } });
+    change({ result: { gap: Math.max(needed - usable, 0) } });
+  }
+
+  const fieldStyle = "min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base text-ink";
+  return <div className="space-y-3 text-sm">
+    <p>{text(practice ? "practice" : "countedNote")}</p>
+    {currentRead?.data?.skipped && <p role="status">{text("skipped")}</p>}
+    {!materialRows.length ? <p role="status">{text(!currentRead ? "loading" : currentRead.data ? "noRows" : "unavailable")}</p> : <>
+      <ul data-testid="f04-stock-records" className="space-y-1">
+        {materialRows.map(row => <li key={row.id} className="rounded-xl bg-surfaceSubtle px-3 py-2">
+          <strong>{row.name} ({row.unit})</strong><br />
+          {text("recorded")}: {row.recorded === null ? text("unknown") : stockDisplay(row.recorded, language) + " " + row.unit}
+        </li>)}
+      </ul>
+      <label className="block">
+        {text("choose")}
+        <select className={fieldStyle} data-testid="f04-stock-material" value={draft.selected}
+          onChange={event => {
+            const id = event.currentTarget.value;
+            if (!id || materialRows.some(row => row.id === id)) change({ selected: id, needed: "", usable: "", attested: false });
+          }}>
+          <option value="">{text("none")}</option>
+          {materialRows.map(row => <option key={row.id} value={row.id}>{row.name} ({row.unit})</option>)}
+        </select>
+      </label>
+    </>}
+    {selected && <>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label>{text("needed")} ({selected.unit})
+          <input data-testid="f04-stock-needed" className={fieldStyle} type="text" inputMode="decimal"
+            autoComplete="off" value={draft.needed}
+            onChange={event => change({ needed: event.currentTarget.value, attested: false })} />
+        </label>
+        <label>{text("usable")} ({selected.unit})
+          <input data-testid="f04-stock-usable" className={fieldStyle} type="text" inputMode="decimal"
+            autoComplete="off" value={draft.usable}
+            onChange={event => change({ usable: event.currentTarget.value, attested: false })} />
+        </label>
+      </div>
+      <label className="flex min-h-[48px] items-center gap-2">
+        <input type="checkbox" data-testid="f04-stock-attest" checked={draft.attested}
+          onChange={event => change({ attested: event.currentTarget.checked })} />
+        <span>{text("attest")}</span>
+      </label>
+      <button type="button" data-testid="f04-stock-review" onClick={review}
+        className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 font-bold text-primaryInk">{text("review")}</button>
+      {draft.result && ("issue" in draft.result
+        ? <p data-testid="f04-stock-clarify" data-reason={draft.result.issue} role="status">{text(draft.result.issue)}</p>
+        : <div data-testid="f04-stock-result" role="status" className="rounded-xl bg-surfaceSubtle p-3">
+            <p>{draft.result.gap > 0 ? text("gap") + ": " : text("enough") + " "}
+              <strong data-testid="f04-stock-gap">{stockDisplay(draft.result.gap, language)} {selected.unit}</strong>
+            </p>
+            <p>{text("local")}</p>
+          </div>)}
+    </>}
+    {!practice && token && orders && currentRead?.data && <MaterialLineCheck token={token} language={language==="te"||language==="hi"?language:"en"} materials={materialRows} orders={orders} current={()=>live.current===lease&&currentOrders()}/>}
+  </div>;
+}
+
+const cancelReviewCopy = {
+  review: { en: "Review cancellation", te: "రద్దు చేసే ముందు చూడండి", hi: "रद्द करने से पहले देखें" },
+  close: { en: "Close review", te: "మూసేయండి", hi: "समीक्षा बंद करें" },
+  refresh: { en: "Refresh orders", te: "ఆర్డర్లు మళ్లీ చూడండి", hi: "ऑर्डर फिर से देखें" },
+  recordedStatus: { en: "Recorded status", te: "నమోదైన స్థితి", hi: "दर्ज स्थिति" },
+  date: { en: "Scheduled for (as recorded)", te: "ఆర్డర్‌కు నమోదు చేసిన తేదీ", hi: "ऑर्डर की दर्ज तारीख" },
+  advance: { en: "Recorded advance", te: "నమోదైన అడ్వాన్స్", hi: "दर्ज अग्रिम" },
+  paid: { en: "Recorded amount paid", te: "చెల్లించినట్లు నమోదైన మొత్తం", hi: "दर्ज भुगतान" },
+  due: { en: "Recorded amount owed", te: "బాకీగా నమోదైన మొత్తం", hi: "दर्ज बकाया" },
+  missing: { en: "Not recorded clearly", te: "వివరం స్పష్టంగా లేదు", hi: "साफ़ तौर पर दर्ज नहीं है" },
+  questions: { en: "Which payment belongs to this order? Is any refund due? What stock was used or can still be used?", te: "ఏ చెల్లింపు ఈ ఆర్డర్‌ది? డబ్బు ఏమైనా తిరిగి ఇవ్వాలా? ఏ సరుకు వాడారు, ఏది ఇంకా వాడవచ్చు?", hi: "कौन-सा भुगतान इस ऑर्डर का है? क्या कुछ वापस देना है? कितना सामान इस्तेमाल हुआ और कितना अभी काम आ सकता है?" },
+  unchanged: { en: "Read only. Nothing is cancelled, refunded or returned to stock here. Do not add the advance to the paid amount.", te: "ఇక్కడ వివరాలు చూడటం మాత్రమే. ఆర్డర్ రద్దు కాదు, డబ్బు తిరిగి వెళ్లదు, స్టాక్ మారదు. చెల్లించిన మొత్తానికి అడ్వాన్స్ మళ్లీ కలపొద్దు.", hi: "यहाँ सिर्फ़ जानकारी देखें। ऑर्डर रद्द नहीं होगा, पैसा वापस नहीं जाएगा और स्टॉक नहीं बदलेगा। भुगतान में अग्रिम दोबारा न जोड़ें।" },
+} as const;
+
+function eligibleCancellation(order: OrderResponse) {
+  return (order.status === "draft" || order.status === "confirmed") && typeof order.id === "string" &&
+    !!order.id.trim() && Number.isSafeInteger(order.record_version) && order.record_version > 0;
+}
+
+function CancellationReview({ order, language }: { order: OrderResponse; language: Language }) {
+  const [opened, setOpened] = useState(false);
+  const visit = useMemo(() => ({}), [opened, order, language]);
+  const current = useRef<object | null>(null);
+  useLayoutEffect(() => { current.current = visit; return () => { current.current = null; }; }, [visit]);
+  const toggle = () => { if (current.current === visit) { current.current = null; setOpened(!opened); } };
+  const copy = (key: keyof typeof cancelReviewCopy) => pickLocalized(language, cancelReviewCopy[key]);
+  // Use only the recorded decimal string, without summing fields or treating missing as zero.
+  const amount = (v: unknown) => typeof v === "string" && /^(?:0|[1-9]\d{0,14})(?:\.\d{1,2})?$/.test(v) ? "₹" + v : copy("missing");
+  return <div className="w-full space-y-2">
+    {!opened ? <button type="button" className="min-h-[48px] rounded-xl border px-3.5 py-2 text-sm font-bold"
+      onClick={toggle}>{copy("review")}</button> :
+      <section aria-label={copy("review")} className="space-y-2 rounded-xl border border-borderSubtle p-3">
+        <dl>{([["recordedStatus", humanizeOrderStatus(order.status, language)], ["date", recordedSchedule(order.scheduled_for) ?? copy("missing")],
+          ["advance", amount(order.advance_paid_inr)], ["paid", amount(order.amount_paid_inr)], ["due", amount(order.udhaar_due_inr)]] as const)
+          .map(([term, value]) => <div key={term}><dt className="font-bold">{copy(term)}</dt><dd>{value}</dd></div>)}</dl>
+        <p>{copy("questions")}</p><p>{copy("unchanged")}</p>
+        <button type="button" className="min-h-[48px] px-3.5 py-2" onClick={toggle}>{copy("close")}</button>
+      </section>}
+  </div>;
+}
+
+const orderDraftCopy = {
+  title: { en: "Draft an order on paper", te: "ఆర్డర్ వివరాలు రాసి చూసుకోండి", hi: "ऑर्डर का मसौदा बनाएँ" },
+  note: { en: "Only for this private review. Nothing is booked, saved or collected.", te: "ఇది మీరు చూసుకోవడానికి మాత్రమే. ఆర్డర్ బుక్ కాదు, సేవ్ కాదు, డబ్బు వసూలు కాదు.", hi: "सिर्फ़ आपके देखने के लिए। न बुकिंग होगी, न कुछ सहेजा जाएगा, न पैसे लिए जाएँगे।" },
+  customer: { en: "Customer label (optional)", te: "కస్టమర్ పేరు (ఇష్టమైతే)", hi: "ग्राहक का नाम (वैकल्पिक)" },
+  item: { en: "Which item or service?", te: "ఏ వస్తువు లేదా సేవ?", hi: "कौन सा सामान या सेवा?" },
+  unit: { en: "What unit are you counting?", te: "దేన్ని ఒక్క యూనిట్‌గా లెక్కిస్తారు?", hi: "किस इकाई में गिन रहे हैं?" },
+  qty: { en: "How many whole units?", te: "మొత్తం ఎన్ని యూనిట్లు?", hi: "कितनी पूरी इकाइयाँ?" },
+  total: { en: "Total you are quoting (₹)", te: "మీరు చెప్పే మొత్తం ధర (₹)", hi: "आपकी बताई कुल कीमत (₹)" },
+  advance: { en: "What do you know about an advance?", te: "అడ్వాన్స్ గురించి మీకు ఏం తెలుసు?", hi: "अग्रिम रकम के बारे में क्या पता है?" },
+  choose: { en: "Choose one", te: "ఒకటి ఎంచుకోండి", hi: "एक चुनें" },
+  unknown: { en: "I don’t know yet", te: "ఇంకా తెలియదు", hi: "अभी पता नहीं" },
+  none: { en: "No advance received", te: "అడ్వాన్స్ రాలేదు", hi: "कोई अग्रिम रकम नहीं मिली" },
+  received: { en: "I received an advance", te: "నాకు అడ్వాన్స్ వచ్చింది", hi: "मुझे अग्रिम रकम मिली" },
+  value: { en: "Advance you say you received (₹)", te: "మీరు తీసుకున్నట్టు చెబుతున్న అడ్వాన్స్ (₹)", hi: "आपके अनुसार मिली अग्रिम रकम (₹)" },
+  review: { en: "Review my draft", te: "నా వివరాలు చూసుకోండి", hi: "मेरा मसौदा देखें" },
+  readback: { en: "Your order draft, not an order", te: "ఇవి మీరు రాసిన వివరాలే, బుక్ చేసిన ఆర్డర్ కాదు", hi: "आपका मसौदा, पक्का ऑर्डर नहीं" },
+  summary: { en: "Your figures, not a payment receipt.", te: "ఇవి మీరు చెప్పిన లెక్కలు. చెల్లింపు రసీదు కాదు.", hi: "ये आपके बताए आँकड़े हैं, भुगतान की रसीद नहीं।" },
+  reset: { en: "Clear draft", te: "వివరాలు తీసేయండి", hi: "मसौदा साफ़ करें" },
+  missing: { en: "Enter an item, its unit, a positive whole count and a total. For the advance, “I don’t know yet” is fine.", te: "వస్తువు, యూనిట్, కనీసం ఒక్కటి, మొత్తం ధర రాయండి. అడ్వాన్స్ తెలియకపోతే “ఇంకా తెలియదు” అనొచ్చు.", hi: "सामान, इकाई, कम से कम एक पूरी इकाई और कुल कीमत लिखें। अग्रिम के लिए “अभी पता नहीं” भी ठीक है।" },
+  invalid: { en: "Use whole rupees or up to two paise digits; use a whole quantity. No commas or exponents.", te: "ధరలో రూపాయలు, పైసలకు గరిష్ఠంగా రెండు అంకెలు రాయండి. సంఖ్య పూర్ణాంకంగా రాయండి. కామాలు వద్దు.", hi: "रुपये और अधिकतम दो पैसे के अंक लिखें। मात्रा पूरी संख्या हो। कॉमा न लगाएँ।" },
+} as const;
+
+type OrderAdvanceDraft = "" | "unknown" | "none" | "received";
+type OrderPaperState = { owner: object; customer: string; item: string; unit: string; qty: string;
+  total: string; advance: OrderAdvanceDraft; amount: string; reviewed: boolean };
+function blankOrderPaper(owner: object): OrderPaperState {
+  return { owner, customer: "", item: "", unit: "", qty: "", total: "", advance: "", amount: "", reviewed: false };
+}
+// Parse text exactly. Even at the largest supported amount, no binary float or rounding is involved.
+function paperAmountInr(raw: string): string | null {
+  const parts = /^(0|[1-9]\d{0,11})(?:\.(\d{1,2}))?$/.exec(raw.trim());
+  return parts ? parts[1] + "." + (parts[2] ?? "").padEnd(2, "0") : null;
+}
+
+function PrivateOrderDraft({ owner, language }: { owner: object; language: Language }) {
+  const [draft, setDraft] = useState(() => blankOrderPaper(owner));
+  const current = useRef<OrderPaperState | null>(null);
+  useLayoutEffect(() => {
+    current.current = draft.owner === owner ? draft : null;
+    return () => { current.current = null; };
+  }, [draft, owner]);
+  if (draft.owner !== owner) { setDraft(blankOrderPaper(owner)); return null; }
+  const change = (next: OrderPaperState) => {
+    if (current.current !== draft) return;
+    current.current = null;
+    setDraft(next);
+  };
+  const edit = (edits: Partial<Omit<OrderPaperState, "owner" | "reviewed">>) =>
+    change({ ...draft, ...edits, reviewed: false });
+  const text = (key: keyof typeof orderDraftCopy) => pickLocalized(language, orderDraftCopy[key]);
+  const qtyValid = /^[1-9]\d{0,11}$/.test(draft.qty.trim());
+  const total = paperAmountInr(draft.total), advanceAmount = paperAmountInr(draft.amount);
+  const complete = !!draft.item.trim() && !!draft.unit.trim() && qtyValid && total !== null && (
+    draft.advance === "unknown" || draft.advance === "none" ||
+    (draft.advance === "received" && advanceAmount !== null && advanceAmount !== "0.00")
+  );
+  const field = (key: "customer"|"item"|"unit"|"qty"|"total"|"amount", maxLength: number,
+    mode?: "numeric"|"decimal") => (
+    <label className="grid gap-1 text-sm font-semibold text-ink">{text(key === "amount" ? "value" : key)}
+      <input type="text" inputMode={mode} autoComplete="off" maxLength={maxLength} value={draft[key]}
+        data-testid={"f04-order-" + key + "-input"} onChange={e => edit({ [key]: e.currentTarget.value })}
+        className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3 text-base text-ink" />
+    </label>
+  );
+  const advanceLabel = draft.advance ? text(draft.advance) : "";
+  return <section data-testid="f04-order-paper" className="space-y-3 rounded-xl border border-borderSubtle p-3">
+    <h3 className="text-base font-bold">{text("title")}</h3><p>{text("note")}</p>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {field("customer", 100)}{field("item", 120)}{field("unit", 40)}
+      {field("qty", 13, "numeric")}{field("total", 16, "decimal")}
+      <label className="grid gap-1 text-sm font-semibold text-ink">{text("advance")}
+        <select className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3 text-base text-ink" value={draft.advance} data-testid="f04-order-advance-kind"
+          onChange={e => {
+            const v = e.currentTarget.value;
+            if (v === "" || v === "unknown" || v === "none" || v === "received") edit({ advance: v, amount: "" });
+          }}>
+          {(["", "unknown", "none", "received"] as const).map(v => <option key={v} value={v}>{text(v || "choose")}</option>)}
+        </select>
+      </label>
+      {draft.advance === "received" && field("amount", 16, "decimal")}
+    </div>
+    {!complete && <p>{text("missing")} {text("invalid")}</p>}
+    <button type="button" data-testid="f04-order-review" disabled={!complete || draft.reviewed}
+      onClick={() => { if (complete && !draft.reviewed) change({ ...draft, reviewed: true }); }}
+      className="min-h-[48px] rounded-xl bg-primary px-4 font-bold text-primaryInk">{text("review")}</button>
+    <button type="button" onClick={() => change(blankOrderPaper(owner))} className="min-h-[48px] px-3 font-bold">
+      {text("reset")}</button>
+    {draft.reviewed && complete && <div role="status" data-testid="f04-order-readback" className="space-y-1 rounded-xl border p-3">
+      <h4 className="font-bold">{text("readback")}</h4>
+      {draft.customer.trim() && <p>{text("customer")}: {draft.customer.trim()}</p>}
+      <p>{draft.item.trim()}: {draft.qty.trim()} {draft.unit.trim()}</p><p>{text("total")}: ₹{total}</p>
+      <p>{advanceLabel}{draft.advance === "received" ? ": ₹" + advanceAmount : ""}</p><p>{text("summary")}</p>
+    </div>}
+  </section>;
+}
+
+export function F04OperateShell(props: F04OperateProps) {
+  const session = useSession();
+  // A new owner, session or sign-in starts a new screen, not the previous ledger's drafts.
+  const key = JSON.stringify([session.generation, session.founderId, session.phase, session.hydrating, !!props.authToken, props.authToken === session.authToken]);
+  return <OperatingSession key={key} {...props} />;
+}
+
+function OperatingSession({
   t,
   language,
   silentMode = false,
   hideAmounts = false,
+  privateCustomerOfferSlot = false,
+  privateRepeatCustomerReviewSlot = false,
   authToken,
   founderName = "",
   domainPack,
@@ -109,250 +544,90 @@ export function F04OperateShell({
   onCaptionUpdate,
 }: F04OperateProps) {
   const session = useSession();
-  const task = useTask();
-  const voice = useVoice();
-  const isFood = domainPack.business_category === "food";
   const unitLabel = domainPack.unit_labels[language] ?? domainPack.unit_label;
 
   const udhaarEnabled = sliceFlags.ENABLE_UDHAAR !== false;
   const storefrontEnabled = sliceFlags.ENABLE_STOREFRONT !== false;
   const offlineSyncEnabled = sliceFlags.ENABLE_OFFLINE_SYNC !== false;
 
-  const [compilerStage, setCompilerStage] = useState<"idle" | "clarify" | "rejected">("idle");
-  const [voiceInput, setVoiceInput] = useState("");
-  const confirmedUnitsRef = useRef(domainPack.default_economics.daily_units || 10);
-  const [clarificationText, setClarificationText] = useState("");
-  const [audioUploadStatus, setAudioUploadStatus] = useState("");
+  const [guest] = useState(() => !authToken && session.phase === "guest");
+  const practice = guest && !session.hydrating && !session.authToken;
+  const ownerToken = session.phase === "authenticated" && session.founderId && !session.hydrating &&
+    session.authToken === authToken ? authToken : null;
+  const mounted = useRef(false);
+  const actionRequest = useRef(0);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; ++actionRequest.current; };
+  }, []);
 
   const [confirmedUnits, setConfirmedUnits] = useState(domainPack.default_economics.daily_units || 10);
   const [cancelledPostShop, setCancelledPostShop] = useState(false);
   const [showStorefront, setShowStorefront] = useState(false);
-  const [offlineSavedId, setOfflineSavedId] = useState<string | null>(null);
   const [syncFlushStatus, setSyncFlushStatus] = useState("");
-  const [opsError, setOpsError] = useState<string | null>(null);
-
-  // Udhaar state
-  const [udhaarEntries, setUdhaarEntries] = useState<UdhaarEntryItem[]>([]);
-  const [udhaarTotal, setUdhaarTotal] = useState("0.00");
-  const [udhaarCustomer, setUdhaarCustomer] = useState("");
-  const [udhaarAmount, setUdhaarAmount] = useState("300");
-  const [settleInputs, setSettleInputs] = useState<Record<string, string>>({});
-  const [udhaarError, setUdhaarError] = useState<string | null>(null);
-  const [copiedReminderId, setCopiedReminderId] = useState<string | null>(null);
 
   // Live Orders state
-  const [orders, setOrders] = useState<OrderResponse[]>([]);
-  const [orderCustomer, setOrderCustomer] = useState("");
-  const [orderQty, setOrderQty] = useState("1");
-  const [orderTotal, setOrderTotal] = useState(
-    String(Number(domainPack.default_economics.selling_price_per_unit_inr || 100)),
-  );
-  const [orderAdvance, setOrderAdvance] = useState("0");
-
-  // Live Inventory & Shopping List state
-  const [stock, setStock] = useState<StockRow[]>(() =>
-    authToken
-      ? []
-      : isFood
-        ? [
-            { name: t.flows.f04.foodStockRice, unit: "kg", perUnit: 0.25, stockOnHand: 1.0, unitCost: 60 },
-            { name: t.flows.f04.foodStockVeg, unit: "kg", perUnit: 0.2, stockOnHand: 0.5, unitCost: 80 },
-            { name: t.flows.f04.foodStockDal, unit: "kg", perUnit: 0.1, stockOnHand: 0.4, unitCost: 140 },
-          ]
-        : [
-            {
-              name:
-                domainPack.input_cost_labels[language] ??
-                domainPack.input_cost_labels.en ??
-                t.flows.f04.stockHeading,
-              unit: "unit",
-              perUnit: 1.0,
-              stockOnHand: 2.0,
-              unitCost: Number(domainPack.default_economics.direct_cost_per_unit_inr || 50),
-            },
-          ],
-  );
-  const [serverShoppingList, setServerShoppingList] = useState<ShoppingListResponse | null>(null);
-  const [stockNameInput, setStockNameInput] = useState("");
-  const [stockQtyInput, setStockQtyInput] = useState("");
-  const [stockPerUnitInput, setStockPerUnitInput] = useState("");
-  const [stockCostInput, setStockCostInput] = useState("");
-
-  // Revision guard for voice-to-field updates on F04
-  const fieldRevsRef = useRef<Record<F04VoiceField, number>>({
-    order_customer: 0,
-    order_total: 0,
-    udhaar_customer: 0,
-    udhaar_amount: 0,
-    stock_name: 0,
-  });
-  const [voiceFilled, setVoiceFilled] = useState<
-    Partial<Record<F04VoiceField, { previousValue: string }>>
-  >({});
+  const orderRequest = useRef(0);
+  const orderAuthority = useMemo(() => ({}), [ownerToken, session.founderId, session.generation]);
+  const currentOrderAuthority = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    currentOrderAuthority.current = orderAuthority;
+    return () => { if (currentOrderAuthority.current === orderAuthority) currentOrderAuthority.current = null; };
+  }, [orderAuthority]);
+  const [orderRead, setOrderRead] = useState<ReadResult<{ rows: OrderResponse[]; revision: number; authority: object }>>({ status: "loading" });
+  const orders = ownerToken && orderRead.status === "ready" ? orderRead.data.rows : [];
+  const duplicateOrderIds = useMemo(() => {
+    const seen = new Set<string>(), duplicate = new Set<string>();
+    if (orderRead.status === "ready") for (const row of orderRead.data.rows) {
+      if (seen.has(row.id)) duplicate.add(row.id); else seen.add(row.id);
+    }
+    return duplicate;
+  }, [orderRead]);
+  const reviewVisible = !!ownerToken && !session.practiceMode && !session.hideAmounts && !hideAmounts;
+  const orderDraftOwner = useMemo(() => ({}), [ownerToken, session.generation, session.founderId, domainPack.business_category, language]);
 
   // Live Daily Actions state
-  const [dailyActions, setDailyActions] = useState<DailyActionItem[]>([]);
-
-  useEffect(() => {
-    setVoiceInput("");
-  }, [domainPack]);
-
-  useEffect(() => {
-    confirmedUnitsRef.current = confirmedUnits;
-  }, [confirmedUnits]);
-
-  useRegisterVoiceFields("f04_operate", {
-    screenId: "f04_operate",
-    priority: 10,
-    fields: [
-      { name: "order_customer", label: t.flows.f04.orderCustomerPlaceholder, type: "text" },
-      { name: "order_total", label: t.flows.f04.orderTotalPlaceholder, type: "number" },
-      { name: "udhaar_customer", label: t.flows.f04.customerNamePlaceholder, type: "text" },
-      { name: "udhaar_amount", label: t.entries.amountLabel, type: "number" },
-      { name: "stock_name", label: t.flows.f04.stockNamePlaceholder, type: "text" },
-    ],
-    getFieldRevisions: () => ({ ...fieldRevsRef.current }),
-    applyVoiceUpdates: (updates, baseRevs) => {
-      const applied: string[] = [];
-      const skipped: string[] = [];
-      const applyStr = (
-        field: F04VoiceField,
-        raw: unknown,
-        currentVal: string,
-        setter: (v: string) => void,
-      ) => {
-        if (raw === undefined || raw === null) return;
-        if (fieldRevsRef.current[field] > (baseRevs[field] ?? 0)) {
-          skipped.push(field);
-          return;
-        }
-        setter(String(raw));
-        setVoiceFilled((prev) => ({ ...prev, [field]: { previousValue: currentVal } }));
-        applied.push(field);
-      };
-      applyStr("order_customer", updates.order_customer, orderCustomer, setOrderCustomer);
-      applyStr("order_total", updates.order_total, orderTotal, setOrderTotal);
-      applyStr("udhaar_customer", updates.udhaar_customer, udhaarCustomer, setUdhaarCustomer);
-      applyStr("udhaar_amount", updates.udhaar_amount, udhaarAmount, setUdhaarAmount);
-      applyStr("stock_name", updates.stock_name, stockNameInput, setStockNameInput);
-      return { applied, skipped };
-    },
-  });
-
-  function manualSet(field: F04VoiceField, value: string, setter: (v: string) => void) {
-    fieldRevsRef.current[field] += 1;
-    setVoiceFilled((prev) => {
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-    setter(value);
-  }
-
-  function undoField(field: F04VoiceField, setter: (v: string) => void) {
-    const prevVal = voiceFilled[field]?.previousValue;
-    if (prevVal === undefined) return;
-    fieldRevsRef.current[field] += 1;
-    setter(prevVal);
-    setVoiceFilled((prev) => {
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  }
-
-  const refreshUdhaar = useCallback(async () => {
-    if (!authToken || !udhaarEnabled) return;
-    try {
-      const res = await apiClient.getUdhaarSummary(authToken);
-      if (res && typeof res === "object") {
-        setUdhaarEntries(Array.isArray(res.entries) ? res.entries : []);
-        const rawTotal = (res as { total_owed_to_me_inr?: string }).total_owed_to_me_inr;
-        setUdhaarTotal(typeof rawTotal === "string" || typeof rawTotal === "number" ? String(rawTotal) : "0.00");
-      }
-    } catch {
-      // Leave current state untouched if offline
-    }
-  }, [authToken, udhaarEnabled]);
+  const [actions, setActions] = useState<ReadResult<{rows:DailyActionItem[];day:string}>>({ status: "loading" });
+  const dailyActions = ownerToken && actions.status === "ready" ? actions.data.rows : [];
 
   const refreshOrders = useCallback(async () => {
-    if (!authToken) return;
+    if (!ownerToken || !mounted.current || currentOrderAuthority.current !== orderAuthority) return;
+    const id = ++orderRequest.current;
+    setOrderRead({ status: "loading" });
     try {
-      const rows = await apiClient.listOrders(authToken);
-      setOrders(Array.isArray(rows) ? rows : []);
+      const rows = await apiClient.listOrders(ownerToken);
+      if (!mounted.current || id !== orderRequest.current || currentOrderAuthority.current !== orderAuthority) return;
+      setOrderRead(Array.isArray(rows) && rows.every(row => row && typeof row === "object")
+        ? { status: "ready", data: { rows, revision: id, authority: orderAuthority } } : { status: "unavailable" });
     } catch {
-      // Non-blocking
+      if (mounted.current && id === orderRequest.current && currentOrderAuthority.current === orderAuthority) setOrderRead({ status: "unavailable" });
     }
-  }, [authToken]);
-
-  const refreshInventoryAndShopping = useCallback(
-    async (overrideMeals?: number) => {
-      if (!authToken) return;
-      try {
-        const [invRows, shopRes] = await Promise.all([
-          apiClient.listInventory(authToken),
-          apiClient.getShoppingList(authToken, overrideMeals ?? confirmedUnitsRef.current),
-        ]);
-        setStock(
-          Array.isArray(invRows)
-            ? invRows.map((r) => ({
-                name: r.ingredient_name,
-                unit: r.unit,
-                perUnit: Number(r.per_meal_qty),
-                stockOnHand: Number(r.stock_on_hand),
-                unitCost: Number(r.unit_cost_inr),
-              }))
-            : [],
-        );
-        if (shopRes && Array.isArray(shopRes.items)) {
-          setServerShoppingList(shopRes);
-        } else {
-          setServerShoppingList(null);
-        }
-      } catch {
-        // Non-blocking
-      }
-    },
-    [authToken],
-  );
+  }, [ownerToken, orderAuthority]);
 
   const refreshDailyActions = useCallback(async () => {
-    if (!authToken) return;
+    if (!ownerToken || !mounted.current) return;
+    const id = ++actionRequest.current;
+    setActions({ status: "loading" });
     try {
-      const items = await apiClient.getDailyActions(authToken);
-      setDailyActions(items);
+      const day=nextFounderActionDay();
+      const data = await apiClient.getDailyActions(ownerToken,day);
+      if (mounted.current && id === actionRequest.current) {
+        setActions(Array.isArray(data) ? { status: "ready", data:{day,rows:data} } : { status: "unavailable" });
+      }
     } catch {
-      // Non-blocking
+      if (mounted.current && id === actionRequest.current) setActions({ status: "unavailable" });
     }
-  }, [authToken]);
+  }, [ownerToken]);
 
   useEffect(() => {
     if (!authToken) return;
-    void refreshInventoryAndShopping();
     void refreshOrders();
     void refreshDailyActions();
-    if (udhaarEnabled) {
-      void refreshUdhaar();
-    }
   }, [
     authToken,
-    udhaarEnabled,
-    refreshInventoryAndShopping,
     refreshOrders,
     refreshDailyActions,
-    refreshUdhaar,
   ]);
-
-  const guestShoppingList = useMemo(
-    () =>
-      stock.map((row) => {
-        const required = Number((confirmedUnits * row.perUnit).toFixed(2));
-        const toBuy = Number(Math.max(0, required - row.stockOnHand).toFixed(2));
-        const cost = Math.round(toBuy * row.unitCost);
-        return { ...row, required, toBuy, cost };
-      }),
-    [confirmedUnits, stock],
-  );
 
   const guestTomorrowActions = cancelledPostShop
     ? [
@@ -365,157 +640,6 @@ export function F04OperateShell({
         t.flows.f04.repairNormalStep2,
         t.flows.f04.repairNormalStep3,
       ];
-
-  function openSingleEntrySheet(drafts: QueuedEntryDraft[]) {
-    if (drafts.length > 0) {
-      task.startDraftQueue(drafts, true);
-    }
-    setCompilerStage("idle");
-    onOpenEntryModal?.();
-  }
-
-  async function handleParseVoice() {
-    setAudioUploadStatus("");
-    if (!authToken) {
-      setClarificationText("");
-      setCompilerStage("clarify");
-      return;
-    }
-    try {
-      const draftRes = await apiClient.draftAction(
-        {
-          transcript: voiceInput,
-          language_code: toBcp47Language(language),
-          business_category: domainPack.business_category,
-          practice_mode: false,
-        },
-        authToken,
-      );
-      if (draftRes.status === "needs_clarification") {
-        setClarificationText(
-          pickLocalized(language, {
-            te: draftRes.clarification_question_te,
-            hi: draftRes.clarification_question_hi,
-            en: draftRes.clarification_question_en ?? "",
-          }),
-        );
-        setCompilerStage("clarify");
-      } else {
-        const rawDrafts = draftRes.drafts ?? [];
-        const check = validateServerDraftAgainstUtterance(rawDrafts, voiceInput, language);
-        if (!check.valid || rawDrafts.length === 0) {
-          setAudioUploadStatus(t.voice.fallbackRejectedNotice);
-          openSingleEntrySheet([
-            {
-              kind: "expense",
-              item: "",
-              amountInr: "",
-              note: voiceInput,
-              counterpartyLabel: "",
-            },
-          ]);
-          return;
-        }
-        openSingleEntrySheet(normalizeDraftList(rawDrafts, voiceInput));
-      }
-    } catch {
-      setClarificationText("");
-      setCompilerStage("clarify");
-    }
-  }
-
-  async function handleClarifyChoice(
-    choice: "paid_cash" | "udhaar" | "planned",
-  ) {
-    const answers =
-      choice === "paid_cash"
-        ? { payment_status: "paid", purchase_status: "bought" }
-        : choice === "udhaar"
-          ? { payment_status: "credit", purchase_status: "delivered" }
-          : { payment_status: "unpaid", purchase_status: "planned" };
-    const fallbackKind: EntryKind =
-      choice === "paid_cash" ? "expense" : choice === "udhaar" ? "udhaar_sale" : "advance";
-
-    if (!authToken) {
-      const parsed = parseSpokenAmount(voiceInput, language);
-      openSingleEntrySheet([
-        {
-          kind: fallbackKind,
-          item: "",
-          amountInr: parsed !== null ? String(parsed) : "",
-          note: voiceInput,
-          counterpartyLabel: "",
-        },
-      ]);
-      return;
-    }
-
-    try {
-      const draftRes = await apiClient.draftAction(
-        {
-          transcript: voiceInput,
-          language_code: toBcp47Language(language),
-          business_category: domainPack.business_category,
-          practice_mode: false,
-          clarification_answers: answers,
-        },
-        authToken,
-      );
-      const rawDrafts = draftRes.drafts ?? [];
-      const check = validateServerDraftAgainstUtterance(rawDrafts, voiceInput, language);
-      if (check.valid && rawDrafts.length > 0) {
-        openSingleEntrySheet(normalizeDraftList(rawDrafts, voiceInput));
-        return;
-      }
-    } catch {
-      // Fall through to local draft with user's selected clarification choice
-    }
-    const parsed = parseSpokenAmount(voiceInput, language);
-    openSingleEntrySheet([
-      {
-        kind: fallbackKind,
-        item: "",
-        amountInr: parsed !== null ? String(parsed) : "",
-        note: voiceInput,
-        counterpartyLabel: "",
-      },
-    ]);
-  }
-
-  async function handleAudioFileChange(file: File | Blob | undefined) {
-    if (!file) return;
-    await voice.uploadAudioClip(file);
-  }
-
-  async function handleSaveOfflineDraft() {
-    const activeDraft = task.state.draft;
-    const rawAmount = activeDraft?.amountInr || parseSpokenAmount(voiceInput, language) || "";
-    const normalizedAmount = parsePositiveAmountInr(rawAmount);
-    if (!normalizedAmount) {
-      setAudioUploadStatus(t.entries.emptyAmountError);
-      return;
-    }
-    const rec = await enqueueOfflineOperation({
-      owner_id: session.founderId ?? undefined,
-      action_id:
-        task.state.review?.preview.action_id ??
-        (activeDraft ? `act_${activeDraft.draftId}_r${activeDraft.revision}` : undefined),
-      action_type: activeDraft?.kind ?? "expense",
-      expected_record_version:
-        task.state.review?.preview.expected_record_version ?? activeDraft?.revision ?? 1,
-      preview_hash: task.state.review?.preview.preview_hash ?? "0".repeat(64),
-      expires_at: task.state.review?.preview.expires_at ?? null,
-      payload: {
-        amount_inr: normalizedAmount,
-        item: activeDraft?.item ?? "",
-        note: activeDraft?.note || voiceInput,
-        expires_at: task.state.review?.preview.expires_at ?? undefined,
-      },
-    });
-    setOfflineSavedId(rec.operation_id);
-    const count = await getPendingOperationCount(session.founderId ?? undefined);
-    onPendingSyncChange(count);
-  }
 
   async function handleFlushOfflineSync() {
     if (!authToken || !session.founderId) {
@@ -539,173 +663,17 @@ export function F04OperateShell({
     }
   }
 
-  async function handleAddUdhaar() {
-    if (!authToken || !udhaarCustomer.trim()) return;
-    setUdhaarError(null);
-    try {
-      await apiClient.recordUdhaar(
-        {
-          operation_id: `op_udh_ui_${Date.now()}`,
-          customer_label: udhaarCustomer.trim(),
-          amount_inr: udhaarAmount || "100",
-        },
-        authToken,
-      );
-      setUdhaarCustomer("");
-      await refreshUdhaar();
-    } catch {
-      setUdhaarError(t.flows.f04.actionError);
-    }
-  }
-
-  async function handleSettleUdhaar(entry: UdhaarEntryItem) {
-    if (!authToken) return;
-    setUdhaarError(null);
-    const maxAmt = Number(entry.outstanding_inr);
-    const raw = settleInputs[entry.txn_id] ?? entry.outstanding_inr;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > maxAmt) {
-      setUdhaarError(interpolate(t.flows.f04.invalidSettleAmount, { max: entry.outstanding_inr }));
-      return;
-    }
-    try {
-      await apiClient.settleUdhaar(
-        entry.txn_id,
-        {
-          operation_id: `op_settle_${Date.now()}`,
-          amount_inr: parsed.toFixed(2),
-        },
-        authToken,
-      );
-      setSettleInputs((prev) => {
-        const next = { ...prev };
-        delete next[entry.txn_id];
-        return next;
-      });
-      await refreshUdhaar();
-    } catch {
-      setUdhaarError(t.flows.f04.actionError);
-    }
-  }
-
-  async function handleCreateOrder() {
-    if (!authToken || !orderCustomer.trim()) return;
-    setOpsError(null);
-    try {
-      const qtyNum = Math.max(1, Number(orderQty) || 1);
-      await apiClient.createOrder(
-        {
-          customer_label: orderCustomer.trim(),
-          items: [
-            {
-              name: domainPack.default_offering_name[language] ?? domainPack.unit_label,
-              qty: qtyNum,
-            },
-          ],
-          total_amount_inr: String(Math.max(0, Number(orderTotal) || 0)),
-          advance_paid_inr: String(Math.max(0, Number(orderAdvance) || 0)),
-          amount_paid_inr: String(Math.max(0, Number(orderAdvance) || 0)),
-          udhaar_due_inr: "0",
-          business_category: domainPack.business_category,
-          unit_label: domainPack.unit_label,
-          status: "confirmed",
-        },
-        authToken,
-      );
-      setOrderCustomer("");
-      await Promise.all([refreshOrders(), refreshInventoryAndShopping(), refreshUdhaar()]);
-    } catch {
-      setOpsError(t.flows.f04.actionError);
-    }
-  }
-
-  async function handleCancelOrder(order: OrderResponse) {
-    if (!authToken) return;
-    setOpsError(null);
-    try {
-      const res = await apiClient.cancelOrder(
-        order.id,
-        {
-          expected_record_version: order.record_version,
-          total_planned_meals: Math.max(1, confirmedUnits),
-          cancelled_meals: 1,
-          selling_price_per_meal_inr: domainPack.default_economics.selling_price_per_unit_inr,
-          ingredient_cost_per_meal_inr: domainPack.default_economics.direct_cost_per_unit_inr,
-          ingredients_already_purchased: true,
-          refund_advance: false,
-        },
-        authToken,
-      );
-      setDailyActions(res.plan_repair_actions);
-      await Promise.all([refreshOrders(), refreshInventoryAndShopping()]);
-    } catch {
-      setOpsError(t.flows.f04.actionError);
-    }
-  }
-
-  async function handleSaveStock() {
-    if (!authToken || !stockNameInput.trim()) return;
-    setOpsError(null);
-    try {
-      await apiClient.upsertInventory(
-        {
-          ingredient_name: stockNameInput.trim(),
-          unit: "kg",
-          stock_on_hand: String(Math.max(0, Number(stockQtyInput) || 0)),
-          per_meal_qty: String(Math.max(0, Number(stockPerUnitInput) || 0.25)),
-          unit_cost_inr: String(Math.max(0, Number(stockCostInput) || 50)),
-        },
-        authToken,
-      );
-      setStockNameInput("");
-      setStockQtyInput("");
-      setStockPerUnitInput("");
-      setStockCostInput("");
-      await refreshInventoryAndShopping();
-    } catch {
-      setOpsError(t.flows.f04.actionError);
-    }
-  }
-
-  async function handleTriggerPlanRepair() {
+  function rehearseCancellation() {
+    if (!practice || !mounted.current) return;
     const next = !cancelledPostShop;
-    const nextUnits = next ? 6 : 10;
     setCancelledPostShop(next);
-    setConfirmedUnits(nextUnits);
-
-    if (!authToken) {
-      setStock((prev) =>
-        prev.map((row) => ({
-          ...row,
-          stockOnHand: Number((row.stockOnHand + (next ? 0.5 : -0.5)).toFixed(2)),
-        })),
-      );
-      return;
-    }
-
-    setOpsError(null);
-    try {
-      const updated = await apiClient.triggerPlanRepair(
-        {
-          trigger_event: next ? "order_cancellation_post_shop" : "order_cancellation_pre_shop",
-          context: {
-            cancelled_orders: 4,
-            loss_inr: "100.00",
-            business_category: domainPack.business_category,
-          },
-        },
-        authToken,
-      );
-      setDailyActions(updated);
-      await refreshInventoryAndShopping(nextUnits);
-    } catch {
-      setOpsError(t.flows.f04.actionError);
-    }
+    setConfirmedUnits(next ? 6 : 10);
   }
 
   const displayName = founderName || t.appTitle;
-  const activeCount =
-    authToken && serverShoppingList ? serverShoppingList.confirmed_meals : confirmedUnits;
+  const stockMasked = session.hideAmounts || hideAmounts;
+  const readMessage = (status: "loading" | "unavailable") =>
+    pickLocalized(language, operatingCopy[ownerToken ? status : "unavailable"]);
 
   return (
     <div className="space-y-4" data-testid="f04-flow">
@@ -729,15 +697,6 @@ export function F04OperateShell({
         )}
       </div>
 
-      {opsError && (
-        <div
-          role="alert"
-          className="rounded-xl border-2 border-danger bg-dangerSoft px-3.5 py-2.5 text-sm font-bold text-dangerInk"
-        >
-          {opsError}
-        </div>
-      )}
-
       {storefrontEnabled && showStorefront && (
         <PublicStorefrontShell
           t={t}
@@ -748,7 +707,7 @@ export function F04OperateShell({
         />
       )}
 
-      {/* 1. Record Sale or Expense (single shared EntryEditor modal — zero duplicate mount) */}
+      {/* 1. Private money check and separate ordinary EntryEditor action. */}
       <section className="space-y-3 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -756,13 +715,13 @@ export function F04OperateShell({
               <Mic className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
             </span>
             <h2 className="text-base font-bold text-ink" data-testid="f04-compiler-heading">
-              {t.flows.f04.compilerHeading}
+              {pickLocalized(language, moneyIntentCopy.title)}
             </h2>
           </div>
           <ListenPill
             variant="icon"
-            text={t.flows.f04.compilerHeading}
-            ariaLabel={`${t.repeatAudio}: ${t.flows.f04.compilerHeading}`}
+            text={pickLocalized(language, moneyIntentCopy.title)}
+            ariaLabel={[t.repeatAudio, pickLocalized(language, moneyIntentCopy.title)].join(": ")}
             language={language}
             silentMode={silentMode}
             hideAmounts={hideAmounts}
@@ -774,150 +733,33 @@ export function F04OperateShell({
           <button
             type="button"
             data-testid="f04-mic-record-btn"
-            onClick={() => voice.openDock()}
+            onClick={() => onOpenEntryModal?.()}
             className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-voiceAccent px-3.5 py-2.5 text-sm font-bold text-voiceAccentInk hover:bg-voiceAccentHover"
           >
             <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.flows.f04.recordMicBtn}</span>
+            <span>{t.flows.f04.recordMicBtn} / {t.voice.uploadClipBtn}</span>
           </button>
-          <label className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink">
-            <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t.flows.f04.uploadAudioBtn}</span>
-            <input
-              type="file"
-              accept="audio/*,.txt"
-              data-testid="compiler-audio-upload"
-              className="hidden"
-              onChange={(e) => void handleAudioFileChange(e.target.files?.[0])}
-            />
-          </label>
+
         </div>
 
-        <label className="block space-y-1 text-sm font-bold text-ink">
-          <span>{t.flows.f04.compilerHeading}</span>
-          <input
-            type="text"
-            data-testid="f04-voice-input"
-            value={voiceInput}
-            onChange={(e) => setVoiceInput(e.target.value)}
-            placeholder={pickLocalized(language, {
-              te: "ఉదా: పాలు ₹120 / 5 టిఫిన్లు",
-              hi: "उदा: दूध ₹120 / 5 टिफिन",
-              en: "e.g. Milk ₹120 / 5 meals",
-            })}
-            className="min-h-[52px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-4 py-3 text-base font-medium text-ink"
-          />
-        </label>
-
-        {audioUploadStatus && (
-          <div className="text-sm font-semibold text-primary">{audioUploadStatus}</div>
+        {!stockMasked && !session.hydrating && (ownerToken || practice) && !session.practiceMode && (
+          <RecordedMoneyIntent key={JSON.stringify([language, domainPack.business_category])}
+            t={t} language={language} canRecord={!!ownerToken} />
         )}
 
-        <div className="flex flex-wrap gap-2">
+        {offlineSyncEnabled && (
           <button
             type="button"
-            data-testid="compiler-parse-voice"
-            onClick={() => void handleParseVoice()}
-            className="min-h-[52px] flex-1 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk hover:bg-primaryHover"
+            data-testid="compiler-flush-sync"
+            onClick={() => void handleFlushOfflineSync()}
+            className="min-h-[52px] rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-bold text-primary"
           >
-            {t.flows.f04.parseBtn}
+            {t.flushSyncBtn}
           </button>
-          {offlineSyncEnabled && (
-            <>
-              <button
-                type="button"
-                data-testid="compiler-save-offline"
-                onClick={() => void handleSaveOfflineDraft()}
-                className="inline-flex min-h-[52px] items-center gap-1.5 rounded-2xl border border-borderStrong bg-surfaceSubtle px-4 py-3 text-sm font-bold text-ink"
-              >
-                <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t.entries.saveOfflineBtn}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="compiler-flush-sync"
-                onClick={() => void handleFlushOfflineSync()}
-                className="min-h-[52px] rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-bold text-primary"
-              >
-                {t.flushSyncBtn}
-              </button>
-            </>
-          )}
-        </div>
-
+        )}
         {syncFlushStatus && (
           <div role="status" className="text-sm font-semibold text-primary">
             {syncFlushStatus}
-          </div>
-        )}
-
-        {offlineSavedId && (
-          <div
-            role="status"
-            data-testid="offline-draft-saved-banner"
-            className="rounded-xl border border-accent bg-practiceBg p-3.5 text-sm font-bold text-practiceInk"
-          >
-            {t.entries.queuedOfflineNotice}
-          </div>
-        )}
-
-        {compilerStage === "clarify" && (
-          <div
-            data-testid="compiler-ambiguity-box"
-            className="space-y-3 rounded-xl border-2 border-accent bg-practiceBg p-4 text-sm font-semibold text-practiceInk"
-          >
-            <p>
-              {clarificationText ||
-                interpolate(t.flows.f04.clarifyQuestion, { unit: unitLabel })}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                data-testid="compiler-clarify-confirm"
-                onClick={() => void handleClarifyChoice("paid_cash")}
-                className="min-h-[48px] flex-1 rounded-xl bg-primary px-3.5 py-2 text-sm font-bold text-primaryInk"
-              >
-                {t.voice.clarifyPaidCash}
-              </button>
-              <button
-                type="button"
-                data-testid="compiler-clarify-udhaar"
-                onClick={() => void handleClarifyChoice("udhaar")}
-                className="min-h-[48px] flex-1 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
-              >
-                {t.voice.clarifyCredit}
-              </button>
-              <button
-                type="button"
-                data-testid="compiler-clarify-planned"
-                onClick={() => void handleClarifyChoice("planned")}
-                className="min-h-[48px] flex-1 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
-              >
-                {t.voice.clarifyPlanned}
-              </button>
-              <button
-                type="button"
-                data-testid="compiler-reject-draft"
-                onClick={() => {
-                  task.dispatch({ type: "INVALIDATE_PREVIEW" });
-                  setCompilerStage("rejected");
-                }}
-                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-danger bg-surfaceRaised px-4 py-2 text-sm font-bold text-dangerInk"
-              >
-                <XCircle className="h-4 w-4" aria-hidden="true" />
-                <span>{t.entries.discardBtn}</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {compilerStage === "rejected" && (
-          <div
-            role="status"
-            data-testid="compiler-rejected-notice"
-            className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm font-bold text-inkMuted"
-          >
-            {t.voice.cancelledNotice}
           </div>
         )}
       </section>
@@ -929,131 +771,60 @@ export function F04OperateShell({
           className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
         >
           <h2 className="text-base font-bold text-ink">{t.flows.f04.ordersHeading}</h2>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <label htmlFor="f04-order-customer" className="text-sm font-bold text-ink">
-                  {t.flows.f04.orderCustomerPlaceholder}
-                </label>
-                {voiceFilled.order_customer && (
-                  <VoiceFieldBadge
-                    fieldName="order_customer"
-                    label={t.voice.voiceFilledBadge}
-                    undoLabel={t.voice.undoFieldBtn}
-                    onUndo={() => undoField("order_customer", setOrderCustomer)}
-                  />
-                )}
-              </div>
-              <input
-                id="f04-order-customer"
-                type="text"
-                data-testid="f04-order-customer-input"
-                value={orderCustomer}
-                onChange={(e) => manualSet("order_customer", e.target.value, setOrderCustomer)}
-                className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base text-ink ${
-                  voiceFilled.order_customer
-                    ? "border-2 border-primary bg-primarySoft"
-                    : "border-borderStrong bg-surfaceSubtle"
-                }`}
-              />
-            </div>
+          {ownerToken && <button type="button" className="min-h-[48px] px-3 text-sm font-semibold"
+            onClick={() => void refreshOrders()}>{pickLocalized(language, cancelReviewCopy.refresh)}</button>}
+          {CustomerOfferPreview !== null && privateCustomerOfferSlot &&
+            session.phase === "authenticated" && session.founderId && authToken === session.authToken &&
+            !session.practiceMode && !session.hydrating && !session.hideAmounts && !hideAmounts &&
+            (language === "te" || language === "hi" || language === "en") && (
+            <Suspense fallback={null}>
+              <CustomerOfferPreview key={session.generation} locale={language} hideAmounts={hideAmounts} />
+            </Suspense>
+          )}
+          {RepeatCustomerReviewPreview !== null && privateRepeatCustomerReviewSlot &&
+            session.phase === "authenticated" && session.founderId && authToken === session.authToken &&
+            !session.practiceMode && !session.hydrating && !session.hideAmounts && !hideAmounts &&
+            session.effectiveLanguage === language && (language === "te" || language === "hi" || language === "en") && (
+            <Suspense fallback={null}>
+              <RepeatCustomerReviewPreview key={session.generation} locale={language} hideAmounts={hideAmounts} />
+            </Suspense>
+          )}
+          {reviewVisible && <PrivateOrderDraft owner={orderDraftOwner} language={language} />}
 
-            <label className="space-y-1 text-sm font-bold text-ink">
-              <span>{t.flows.f04.orderQtyPlaceholder}</span>
-              <input
-                type="number"
-                min="1"
-                value={orderQty}
-                onChange={(e) => setOrderQty(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
-              />
-            </label>
-
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <label htmlFor="f04-order-total" className="text-sm font-bold text-ink">
-                  {t.flows.f04.orderTotalPlaceholder}
-                </label>
-                {voiceFilled.order_total && (
-                  <VoiceFieldBadge
-                    fieldName="order_total"
-                    label={t.voice.voiceFilledBadge}
-                    undoLabel={t.voice.undoFieldBtn}
-                    onUndo={() => undoField("order_total", setOrderTotal)}
-                  />
-                )}
-              </div>
-              <input
-                id="f04-order-total"
-                type="number"
-                min="0"
-                value={orderTotal}
-                onChange={(e) => manualSet("order_total", e.target.value, setOrderTotal)}
-                className={`min-h-[48px] w-full rounded-xl border px-3 py-2 text-base tabular-nums text-ink ${
-                  voiceFilled.order_total
-                    ? "border-2 border-primary bg-primarySoft"
-                    : "border-borderStrong bg-surfaceSubtle"
-                }`}
-              />
-            </div>
-
-            <label className="space-y-1 text-sm font-bold text-ink">
-              <span>{t.flows.f04.orderAdvancePlaceholder}</span>
-              <input
-                type="number"
-                min="0"
-                value={orderAdvance}
-                onChange={(e) => setOrderAdvance(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
-              />
-            </label>
-
-            <div className="flex items-end">
-              <button
-                type="button"
-                data-testid="f04-create-order-btn"
-                onClick={() => void handleCreateOrder()}
-                className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
-              >
-                {t.flows.f04.addOrderBtn}
-              </button>
-            </div>
-          </div>
-
-          {orders.length === 0 ? (
+          {reviewVisible && orderRead.status === "ready" && orderRead.data.authority === orderAuthority &&
+            <RecordedDayPrep key={orderRead.data.revision} rows={orderRead.data.rows} duplicateIds={duplicateOrderIds} language={language}
+              isCurrentRead={() => mounted.current && currentOrderAuthority.current === orderAuthority &&
+                orderRequest.current === orderRead.data.revision} />}
+          {!ownerToken || orderRead.status !== "ready" ? (
+            <p role="status" className="text-sm text-inkMuted">{readMessage(orderRead.status === "loading" ? "loading" : "unavailable")}</p>
+          ) : orders.length === 0 ? (
             <p className="text-sm text-inkMuted">{t.flows.f04.noOrdersYet}</p>
           ) : (
             <div className="space-y-2">
-              {orders.map((order) => (
+              {orders.map((order, position) => (
                 <div
-                  key={order.id}
+                  key={duplicateOrderIds.has(order.id) ? JSON.stringify([order.id, position]) : order.id}
                   data-testid="f04-order-row"
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3 text-sm"
                 >
                   <div className="min-w-0">
                     <div className="font-bold tabular-nums text-ink">
-                      {order.customer_label} — {formatInr(order.total_amount_inr, { hideAmounts })}
+                      {order.customer_label} — {formatInr(order.total_amount_inr, { hideAmounts: hideAmounts || session.hideAmounts })}
                     </div>
                     <div className="text-sm text-inkMuted">
                       {interpolate(t.flows.f04.orderStatusLabel, {
                         status: humanizeOrderStatus(order.status, language),
                       })}
-                      {!hideAmounts && Number(order.advance_paid_inr) > 0
+                      {!hideAmounts && !session.hideAmounts && Number(order.advance_paid_inr) > 0
                         ? ` · ${interpolate(t.flows.f04.orderAdvanceLabel, {
                             amount: order.advance_paid_inr,
                           })}`
                         : ""}
                     </div>
                   </div>
-                  {(order.status === "confirmed" || order.status === "draft") && (
-                    <button
-                      type="button"
-                      data-testid={`f04-cancel-order-${order.id}`}
-                      onClick={() => void handleCancelOrder(order)}
-                      className="min-h-[48px] rounded-xl border border-danger bg-dangerSoft px-3.5 py-2 text-sm font-bold text-dangerInk"
-                    >
-                      {t.flows.f04.cancelOrderBtn}
-                    </button>
+                  {reviewVisible && eligibleCancellation(order) && !duplicateOrderIds.has(order.id) && (
+                    <CancellationReview key={JSON.stringify([order.id, order.status, order.record_version, orderRead.data.revision])}
+                      order={order} language={language} />
                   )}
                 </div>
               ))}
@@ -1062,337 +833,34 @@ export function F04OperateShell({
         </section>
       )}
 
-      {/* 3. Who Owes Me (Udhaar) — full hideAmounts masking & visible <label>s */}
       {udhaarEnabled && (
-        <section
-          data-testid="udhaar-tracker-card"
-          className="space-y-3 rounded-2xl border border-accent bg-surfaceRaised p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
-              <span
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                style={{ backgroundColor: "var(--tint-marigold-bg)", color: "var(--tint-marigold-fg)" }}
-              >
-                <Wallet className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
-              </span>
-              <span>{t.flows.f04.udhaarHeading}</span>
-            </h2>
-            <span
-              data-testid="udhaar-total-due"
-              data-amount="true"
-              className="rounded-full border border-accent bg-practiceBg px-3.5 py-1 text-sm font-extrabold tabular-nums text-practiceInk"
-            >
-              {formatInr(udhaarTotal, { hideAmounts })} {t.flows.f04.dueBadge}
+        <section data-testid="udhaar-tracker-card" className="space-y-3 rounded-2xl border border-accent bg-surfaceRaised p-4">
+          <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-practiceBg text-practiceInk">
+              <Wallet className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
             </span>
-          </div>
-
-          {udhaarError && (
-            <p role="alert" className="text-sm font-bold text-danger">
-              {udhaarError}
-            </p>
-          )}
-
-          {authToken && (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <label htmlFor="udhaar-cust-field" className="text-sm font-bold text-ink">
-                    {t.flows.f04.customerNamePlaceholder}
-                  </label>
-                  {voiceFilled.udhaar_customer && (
-                    <VoiceFieldBadge
-                      fieldName="udhaar_customer"
-                      label={t.voice.voiceFilledBadge}
-                      undoLabel={t.voice.undoFieldBtn}
-                      onUndo={() => undoField("udhaar_customer", setUdhaarCustomer)}
-                    />
-                  )}
-                </div>
-                <input
-                  id="udhaar-cust-field"
-                  type="text"
-                  data-testid="udhaar-customer-input"
-                  value={udhaarCustomer}
-                  onChange={(e) => manualSet("udhaar_customer", e.target.value, setUdhaarCustomer)}
-                  className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base text-ink ${
-                    voiceFilled.udhaar_customer
-                      ? "border-2 border-primary bg-primarySoft"
-                      : "border-borderStrong bg-surfaceSubtle"
-                  }`}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <label htmlFor="udhaar-amt-field" className="text-sm font-bold text-ink">
-                    {t.entries.amountLabel}
-                  </label>
-                  {voiceFilled.udhaar_amount && (
-                    <VoiceFieldBadge
-                      fieldName="udhaar_amount"
-                      label={t.voice.voiceFilledBadge}
-                      undoLabel={t.voice.undoFieldBtn}
-                      onUndo={() => undoField("udhaar_amount", setUdhaarAmount)}
-                    />
-                  )}
-                </div>
-                <input
-                  id="udhaar-amt-field"
-                  type="number"
-                  data-testid="udhaar-amount-input"
-                  value={udhaarAmount}
-                  onChange={(e) => manualSet("udhaar_amount", e.target.value, setUdhaarAmount)}
-                  className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base tabular-nums text-ink ${
-                    voiceFilled.udhaar_amount
-                      ? "border-2 border-primary bg-primarySoft"
-                      : "border-borderStrong bg-surfaceSubtle"
-                  }`}
-                />
-              </div>
-
-              <button
-                type="button"
-                data-testid="udhaar-record-btn"
-                onClick={() => void handleAddUdhaar()}
-                className="min-h-[48px] rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk sm:col-span-2"
-              >
-                {t.flows.f04.addDueBtn}
-              </button>
-            </div>
-          )}
-
-          {udhaarEntries.length > 0 ? (
-            <div className="space-y-2.5">
-              {udhaarEntries.map((entry) => (
-                <div
-                  key={entry.txn_id}
-                  data-testid="udhaar-entry-row"
-                  className="space-y-2.5 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3.5 text-sm"
-                >
-                  <div className="min-w-0">
-                    <div className="font-bold tabular-nums text-ink">
-                      {entry.customer_label} — {formatInr(entry.outstanding_inr, { hideAmounts })}
-                    </div>
-                    <div className="text-sm tabular-nums text-inkMuted">
-                      {t.flows.f04.udhaarTotalLabel} {formatInr(entry.original_amount_inr, { hideAmounts })} ·{" "}
-                      {t.flows.f04.udhaarPaidLabel} {formatInr(entry.settled_amount_inr, { hideAmounts })}
-                    </div>
-                  </div>
-
-                  {!hideAmounts && (
-                    <div
-                      data-testid={`udhaar-reminder-preview-${entry.txn_id}`}
-                      className="rounded-xl border border-borderSubtle bg-surfaceRaised p-3 text-sm text-inkMuted"
-                    >
-                      <p className="font-bold text-ink">{t.flows.f04.copyOnlyReminderNote}</p>
-                      <p className="mt-1">{entry.whatsapp_reminder_text}</p>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (navigator.clipboard) {
-                          void navigator.clipboard.writeText(entry.whatsapp_reminder_text);
-                        }
-                        setCopiedReminderId(entry.txn_id);
-                      }}
-                      className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-borderStrong bg-surfaceRaised px-3.5 py-2 text-sm font-bold text-ink"
-                    >
-                      <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        {copiedReminderId === entry.txn_id
-                          ? t.flows.f04.copiedBtn
-                          : t.flows.f04.whatsappReminderBtn}
-                      </span>
-                    </button>
-
-                    {Number(entry.outstanding_inr) > 0 && (
-                      <>
-                        <label className="space-y-1 text-sm font-bold text-ink">
-                          <span>{t.flows.f04.settleAmountLabel}</span>
-                          <input
-                            type="number"
-                            min="1"
-                            max={entry.outstanding_inr}
-                            data-testid={`udhaar-settle-amount-${entry.txn_id}`}
-                            value={settleInputs[entry.txn_id] ?? entry.outstanding_inr}
-                            onChange={(e) =>
-                              setSettleInputs((prev) => ({
-                                ...prev,
-                                [entry.txn_id]: e.target.value,
-                              }))
-                            }
-                            className="min-h-[48px] w-28 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          data-testid={`udhaar-settle-${entry.txn_id}`}
-                          onClick={() => void handleSettleUdhaar(entry)}
-                          className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
-                        >
-                          {t.flows.f04.markPaidBtn}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-inkMuted">{t.flows.f04.noUdhaarPending}</p>
-          )}
+            {t.flows.f04.udhaarHeading}
+          </h2>
+          {hideAmounts || session.hideAmounts
+            ? <p data-testid="f04-due-masked" role="status">{pickLocalized(language, debtCopy.masked)}</p>
+            : reviewVisible && ownerToken
+              ? <PrivateReceiptCheck token={ownerToken} language={language} allowWrite={true} />
+              : <p role="status">{pickLocalized(language, debtCopy[practice ? "practice" : "unavailable"])}</p>}
         </section>
       )}
 
-      {/* 4. What to Buy Today (clean 2-column grid — fixes "Have qty" clipping at 360px!) */}
-      <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
-        <div className="flex items-center gap-2.5">
+      <section data-testid="f04-stock-check" className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
+        <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
-            <ShoppingBasket className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+            <Boxes className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
           </span>
-          <h2 className="text-base font-bold text-ink">
-            {t.flows.f04.shoppingHeading} ({activeCount}{" "}
-            {pluralizeUnit(unitLabel, activeCount, language)})
-          </h2>
-        </div>
-
-        {authToken && (
-          <div data-testid="f04-inventory-form" className="grid grid-cols-2 gap-2.5 text-sm">
-            <div className="col-span-2 space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <label htmlFor="stock-name-field" className="text-sm font-bold text-ink">
-                  {t.flows.f04.stockNamePlaceholder}
-                </label>
-                {voiceFilled.stock_name && (
-                  <VoiceFieldBadge
-                    fieldName="stock_name"
-                    label={t.voice.voiceFilledBadge}
-                    undoLabel={t.voice.undoFieldBtn}
-                    onUndo={() => undoField("stock_name", setStockNameInput)}
-                  />
-                )}
-              </div>
-              <input
-                id="stock-name-field"
-                type="text"
-                value={stockNameInput}
-                onChange={(e) => manualSet("stock_name", e.target.value, setStockNameInput)}
-                className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2 text-base text-ink ${
-                  voiceFilled.stock_name
-                    ? "border-2 border-primary bg-primarySoft"
-                    : "border-borderStrong bg-surfaceSubtle"
-                }`}
-              />
-            </div>
-
-            <label className="space-y-1 text-sm font-bold text-ink">
-              <span>{t.flows.f04.stockQtyPlaceholder}</span>
-              <input
-                type="number"
-                min="0"
-                value={stockQtyInput}
-                onChange={(e) => setStockQtyInput(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
-              />
-            </label>
-
-            <label className="space-y-1 text-sm font-bold text-ink">
-              <span>{t.flows.f04.stockPerUnitPlaceholder}</span>
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                value={stockPerUnitInput}
-                onChange={(e) => setStockPerUnitInput(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
-              />
-            </label>
-
-            <label className="space-y-1 text-sm font-bold text-ink">
-              <span>{t.flows.f04.stockCostPlaceholder}</span>
-              <input
-                type="number"
-                min="0"
-                value={stockCostInput}
-                onChange={(e) => setStockCostInput(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-base tabular-nums text-ink"
-              />
-            </label>
-
-            <div className="flex items-end">
-              <button
-                type="button"
-                data-testid="f04-save-stock-btn"
-                onClick={() => void handleSaveStock()}
-                className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk"
-              >
-                {t.flows.f04.saveStockBtn}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {authToken ? (
-          serverShoppingList && Array.isArray(serverShoppingList.items) && serverShoppingList.items.length > 0 ? (
-            <div className="space-y-2.5">
-              {serverShoppingList.items.map((item) => (
-                <div
-                  key={item.ingredient_name}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 text-sm"
-                >
-                  <div className="min-w-0">
-                    <div className="font-bold text-ink">{item.ingredient_name}</div>
-                    <div className="tabular-nums text-inkMuted">
-                      {t.flows.f04.needLabel} {item.required_qty} {item.unit} −{" "}
-                      {t.flows.f04.haveLabel} {item.stock_on_hand} {item.unit}
-                    </div>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <div className="font-extrabold text-primary">
-                      {t.flows.f04.buyLabel} {item.to_buy_qty} {item.unit}
-                    </div>
-                    <div className="text-inkMuted">
-                      ~{formatInr(item.estimated_cost_inr, { hideAmounts })}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              <div className="text-right text-sm font-bold tabular-nums text-primary">
-                {t.flows.f04.shoppingTotalLabel}:{" "}
-                {formatInr(serverShoppingList.total_estimated_cost_inr, { hideAmounts })}
-              </div>
-            </div>
-          ) : (
-            <p className="text-sm text-inkMuted">{t.flows.f04.shoppingEmpty}</p>
-          )
-        ) : (
-          <div className="space-y-2.5">
-            {guestShoppingList.map((item) => (
-              <div
-                key={item.name}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <div className="font-bold text-ink">{item.name}</div>
-                  <div className="tabular-nums text-inkMuted">
-                    {t.flows.f04.needLabel} {item.required} {item.unit} −{" "}
-                    {t.flows.f04.haveLabel} {item.stockOnHand} {item.unit}
-                  </div>
-                </div>
-                <div className="text-right tabular-nums">
-                  <div className="font-extrabold text-primary">
-                    {t.flows.f04.buyLabel} {item.toBuy} {item.unit}
-                  </div>
-                  <div className="text-inkMuted">~{formatInr(item.cost, { hideAmounts })}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+          {pickLocalized(language, stockCopy.heading)}
+        </h2>
+        {stockMasked
+          ? <p data-testid="f04-stock-masked" role="status">{pickLocalized(language, stockCopy.masked)}</p>
+          : practice || ownerToken && !session.practiceMode
+            ? <StockCheck token={ownerToken} practice={practice} language={language} orders={orderRead.status==="ready"&&orderRead.data.authority===orderAuthority?orderRead.data.rows:null} currentOrders={()=>mounted.current && orderRead.status==="ready" && currentOrderAuthority.current===orderAuthority && orderRequest.current===orderRead.data.revision} />
+            : <p role="status">{pickLocalized(language, stockCopy.unavailable)}</p>}
       </section>
 
       {/* 5. Tomorrow's 3 Steps (Plan Repair) */}
@@ -1408,41 +876,25 @@ export function F04OperateShell({
             >
               <ListChecks className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
             </span>
-            <span>{t.flows.f04.planRepairHeading}</span>
+            <span>{practice ? t.flows.f04.planRepairHeading : pickLocalized(language, operatingCopy.actions)}</span>
           </h2>
 
-          <button
+          {practice && <button
             type="button"
             data-testid="trigger-cancel-plan-repair"
-            onClick={() => void handleTriggerPlanRepair()}
+            onClick={rehearseCancellation}
             className="min-h-[48px] rounded-xl border border-accent bg-practiceBg px-4 py-2.5 text-sm font-bold text-practiceInk"
           >
             {cancelledPostShop ? t.flows.f04.normalPlanBtn : t.flows.f04.cancelPlanBtn}
-          </button>
+          </button>}
         </div>
 
-        {authToken ? (
+        {practice && <p className="text-sm text-inkMuted">{pickLocalized(language, operatingCopy.practice)}</p>}
+        {!practice ? (
           dailyActions.length > 0 ? (
-            <ul className="space-y-2.5 text-sm">
-              {dailyActions.map((item) => (
-                <li
-                  key={item.id}
-                  className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-3 font-semibold text-ink"
-                >
-                  <div className="text-sm font-bold text-inkMuted">{item.action_date}</div>
-                  <div>
-                    {item.rank}.{" "}
-                    {pickLocalized(language, {
-                      te: item.title_te,
-                      hi: item.title_hi,
-                      en: item.title_en,
-                    })}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <RecordedDailyActions rows={dailyActions} day={actions.status==="ready"?actions.data.day:""} language={language==="te"||language==="hi"?language:"en"}/>
           ) : (
-            <p className="text-sm text-inkMuted">{t.flows.f04.noDailyActions}</p>
+            <p className="text-sm text-inkMuted" role="status">{ownerToken && actions.status === "ready" ? t.flows.f04.noDailyActions : readMessage(actions.status === "loading" ? "loading" : "unavailable")}</p>
           )
         ) : (
           <ul className="space-y-2.5 text-sm">

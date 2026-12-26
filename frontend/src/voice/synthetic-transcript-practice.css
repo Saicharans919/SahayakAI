@@ -1,0 +1,24 @@
+/* Isolated sample-text panel; no assets, remote fonts or active route dependency. */
+.synthetic-transcript-practice {
+  box-sizing: border-box; max-inline-size: 40rem; padding: clamp(.8rem, 3vw, 1.25rem);
+  border: 1px solid #a9bcb0; border-radius: .9rem; background: #fffdf5; color: #193a2b;
+  overflow-wrap: anywhere; line-height: 1.6;
+}
+.synthetic-transcript-practice h2,
+.synthetic-transcript-practice h3,
+.synthetic-transcript-practice p { margin: .35rem 0 .68rem; }
+.synthetic-transcript-practice__badge { font-weight: 750; }
+.synthetic-transcript-practice__group { display: grid; gap: .45rem; margin: .8rem 0; }
+.synthetic-transcript-practice__actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .65rem 0; }
+.synthetic-transcript-practice button, .synthetic-transcript-practice select, .synthetic-transcript-practice textarea {
+  font: inherit; color: inherit; background: #fff; box-sizing: border-box; border: 1px solid #789084;
+  border-radius: .5rem; min-block-size: 48px; max-inline-size: 100%; min-inline-size: 0; padding: .45rem .65rem;
+}
+.synthetic-transcript-practice button { font-weight: 700; cursor: pointer; }
+.synthetic-transcript-practice button:hover { background: #ecf2ea; }
+.synthetic-transcript-practice select, .synthetic-transcript-practice textarea { inline-size: 100%; }
+.synthetic-transcript-practice :focus-visible { outline: 3px solid #9a421e; outline-offset: 3px; }
+.synthetic-transcript-practice blockquote {
+  margin: 0; padding: .5rem .75rem; border-inline-start: 3px solid #315b46;
+  background: #edf1e8; white-space: pre-wrap; overflow-wrap: anywhere;
+}

@@ -1,0 +1,78 @@
+{
+  "basis": "recorded-trigger-rank-only-v1",
+  "sourceTemplateSha256": "4f9d5284a3dcc2675a4a9aa54dfe2437d3da2ad47d51ac632815f2f69c7144c3",
+  "triggers": {
+    "order_cancellation_pre_shop": [
+      "historic_orders",
+      "historic_loss",
+      "pre_next"
+    ],
+    "order_cancellation_post_shop": [
+      "historic_orders",
+      "historic_loss",
+      "post_next"
+    ],
+    "cost_shock_20": [
+      "price_one",
+      "price_two",
+      "price_three"
+    ],
+    "referral_unresolved": [
+      "referral_one",
+      "referral_two",
+      "referral_three"
+    ]
+  },
+  "text": {
+    "historic_loss": {
+      "en": "Check the original cost and any later return separately. This reminder does not establish a loss or a recovery.",
+      "te": "అసలు ఖర్చు, తర్వాత ఏదైనా తిరిగి వచ్చిందా వేరుగా చూసుకోండి. ఈ గుర్తింపుతో నష్టం లేదా రికవరీ నిర్ధారణ కాదు.",
+      "hi": "मूल खर्च और बाद में लौटी किसी रकम को अलग-अलग जाँचें। यह याददिहानी नुकसान या वसूली की पुष्टि नहीं करती।"
+    },
+    "historic_orders": {
+      "en": "Check the original cancellation record for the order count. This saved reminder does not verify a count or an item quantity.",
+      "te": "రద్దు చేసిన ఆర్డర్ల సంఖ్యను అసలు రికార్డులో చూసుకోండి. ఈ పాత గుర్తింపు ఆ సంఖ్యను లేదా వస్తువుల పరిమాణాన్ని నిర్ధారించదు.",
+      "hi": "रद्द ऑर्डरों की संख्या मूल रिकॉर्ड में जाँचें। यह पुरानी याददिहानी न ऑर्डरों की संख्या की पुष्टि करती है, न सामान की मात्रा की।"
+    },
+    "post_next": {
+      "en": "Count any usable materials and confirm the remaining orders before changing the next purchase.",
+      "te": "వాడగల సామగ్రిని లెక్కించి, మిగిలిన ఆర్డర్లు సరిచూసుకున్న తర్వాతే కొనుగోలు ప్రణాళిక మార్చండి.",
+      "hi": "अगली खरीद बदलने से पहले काम आने वाला सामान गिनें और बाकी ऑर्डर जाँचें।"
+    },
+    "pre_next": {
+      "en": "Check what was ordered and what, if anything, was already bought before changing a supplier request.",
+      "te": "సరఫరాదారుని అడిగే ముందు ఆర్డర్‌లో ఏముందో, ఇప్పటికే ఏమైనా కొన్నారో చూసుకోండి.",
+      "hi": "सप्लायर से कुछ बदलवाने से पहले ऑर्डर में क्या था और क्या पहले ही खरीदा गया है, जाँचें।"
+    },
+    "price_one": {
+      "en": "Check the old price and the new quote for the same item and unit before comparing costs.",
+      "te": "ఖర్చు పోల్చే ముందు ఒకే వస్తువు, ఒకే యూనిట్‌కు పాత ధర, కొత్త ధర చూసుకోండి.",
+      "hi": "खर्च की तुलना से पहले उसी सामान और इकाई का पुराना दाम और नया भाव जाँचें।"
+    },
+    "price_three": {
+      "en": "Review the quantity and supplier terms before changing the plan.",
+      "te": "ప్రణాళిక మార్చే ముందు పరిమాణం, సరఫరాదారుడి షరతులు చూసుకోండి.",
+      "hi": "योजना बदलने से पहले मात्रा और सप्लायर की शर्तें जाँचें।"
+    },
+    "price_two": {
+      "en": "Check which direct costs would change. A price change is not a recorded loss.",
+      "te": "ఏ ప్రత్యక్ష ఖర్చులు మారతాయో చూసుకోండి. ధర మారడమే నమోదైన నష్టం కాదు.",
+      "hi": "जाँचें कि कौन से सीधे खर्च बदलेंगे। दाम बदलना दर्ज नुकसान नहीं है।"
+    },
+    "referral_one": {
+      "en": "Check whether the earlier referral was resolved. No backup contact is verified here.",
+      "te": "ముందు సూచించిన చోట మీ పని అయ్యిందో చూసుకోండి. ఇక్కడ మరో సంప్రదింపు నిర్ధారించలేదు.",
+      "hi": "जाँचें कि पिछला रेफ़रल पूरा हुआ या नहीं। यहाँ किसी दूसरे संपर्क की पुष्टि नहीं हुई है।"
+    },
+    "referral_three": {
+      "en": "Verify the responsible desk before deciding whether to contact anyone.",
+      "te": "ఎవరినైనా సంప్రదించాలా నిర్ణయించే ముందు సంబంధిత కార్యాలయాన్ని నిర్ధారించుకోండి.",
+      "hi": "किसी से संपर्क करने का फैसला लेने से पहले सही कार्यालय की पुष्टि करें।"
+    },
+    "referral_two": {
+      "en": "Write down the one question you still need answered.",
+      "te": "ఇంకా సమాధానం కావాల్సిన ప్రశ్నను రాసుకోండి.",
+      "hi": "जिस सवाल का जवाब अभी चाहिए, उसे लिख लें।"
+    }
+  }
+}

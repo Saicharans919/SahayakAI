@@ -67,6 +67,7 @@ async def test_a08_untrusted_document_sandbox_isolates_prompt_injection(
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
 async def test_a11_withdrawn_sharing_consent_blocks_referral_transmission(
     api_client: AsyncClient,
@@ -185,6 +186,7 @@ async def test_a15_cross_account_postgres_rls_isolation_enforced(
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
 async def test_a20_inference_cannot_overwrite_confirmed_fact(
     api_client: AsyncClient,

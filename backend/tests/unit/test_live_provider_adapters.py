@@ -148,12 +148,12 @@ async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
         cfg = _settings()
         # Arena slot IDs use `gemini:` prefix with `-audio` suffix & webm MIME normalization
         asr = get_speech_adapter(
-            cfg, model_override="gemini:gemini-3.8-flash-audio", http_client=client
+            cfg, model_override="gemini:gemini-2.5-flash-audio", http_client=client
         )
         asr_res = await asr.transcribe(b"bytes", mime_type="audio/webm;codecs=opus")
         assert "qty" in asr_res.transcript
 
-        llm = get_llm_gateway(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)
+        llm = get_llm_gateway(cfg, model_override="gemini:gemini-2.5-flash", http_client=client)
         llm_res = await llm.generate_structured(
             schema_name="Test", system_prompt="sys", user_input="hi"
         )
@@ -161,7 +161,7 @@ async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
 
         # Arena slot ID uses `gemini:` prefix; raw L16 PCM wrapped into RIFF/WAVE
         tts = get_tts_adapter(
-            cfg, model_override="gemini:gemini-3.8-flash-lite-tts", http_client=client
+            cfg, model_override="gemini:gemini-2.5-flash-preview-tts", http_client=client
         )
         tts_res = await tts.synthesize("hello", language_code="kn-IN", slow_mode=True)
         assert tts_res.provider.startswith("gemini_tts")
@@ -170,7 +170,7 @@ async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
         assert decoded_wav[:4] == b"RIFF" and decoded_wav[8:12] == b"WAVE"
 
         # Vision sends binary image inlineData with zero tools (A08)
-        vlm = get_vision_adapter(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)
+        vlm = get_vision_adapter(cfg, model_override="gemini:gemini-2.5-flash", http_client=client)
         vlm_res = await vlm.extract_untrusted_document(
             doc_type="supplier_bill",
             redacted_text_or_caption="Bill image",
@@ -186,10 +186,61 @@ async def test_gemini_asr_llm_tts_vision_and_768d_embeddings() -> None:
         assert vec.dimensions == 768
         assert len(vec.vector) == 768
 
-    assert any("gemini-3.8-flash:generateContent" in u for u in seen_urls)
+    assert any("gemini-2.5-flash:generateContent" in u for u in seen_urls)
     assert any(":embedContent" in u for u in seen_urls)
     assert seen_bodies[0]["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "audio/webm"
     assert seen_bodies[3]["contents"][0]["parts"][1]["inlineData"]["mimeType"] == "image/jpeg"
+
+
+@pytest.mark.asyncio
+async def test_sarvam_and_openai_vlm_attach_image_bytes_with_zero_tools() -> None:
+    captured: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "is_legible": True,
+                                    "detected_amounts_inr": ["250.00"],
+                                    "plain_summary": "Bill ₹250",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    cfg = Settings(
+        app_env="test",
+        sarvam_api_key="fake-sarvam",
+        openai_api_key="fake-openai",
+    )
+    img = b"\xff\xd8\xff\xe0fakejpeg"
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        for slot in ("sarvam:sarvam-vision-2.1", "openai:gpt-4o-mini"):
+            vlm = get_vision_adapter(cfg, model_override=slot, http_client=client)
+            res = await vlm.extract_untrusted_document(
+                doc_type="supplier_bill",
+                redacted_text_or_caption="Bill image",
+                image_bytes=img,
+                mime_type="image/jpeg",
+            )
+            assert res.tool_calls_attempted == 0
+
+    assert len(captured) == 2
+    for body in captured:
+        assert "tools" not in body
+        msg_content = body["messages"][0]["content"]  # type: ignore[index]
+        assert isinstance(msg_content, list)
+        assert msg_content[1]["type"] == "image_url"
+        assert msg_content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
 
 
 def test_build_drafts_from_llm_or_fallback() -> None:
@@ -210,7 +261,7 @@ def test_build_drafts_from_llm_or_fallback() -> None:
                 }
             ],
         },
-        llm_model_version="gemini:gemini-3.8-flash",
+        llm_model_version="gemini:gemini-2.5-flash",
         transcript="ten meals 1250.50 paid",
         founder_id=fid,
         business_category="food",
@@ -222,7 +273,7 @@ def test_build_drafts_from_llm_or_fallback() -> None:
     # Malformed live output safely falls back to deterministic extractor
     fb = build_drafts_from_llm_or_fallback(
         llm_payload={"unexpected": True},
-        llm_model_version="gemini:gemini-3.8-flash",
+        llm_model_version="gemini:gemini-2.5-flash",
         transcript="10 tiffins ₹100 each paid",
         founder_id=fid,
         business_category="food",

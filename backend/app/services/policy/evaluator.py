@@ -39,19 +39,6 @@ class PolicyEvaluationResult(BaseModel):
     fallback_rule_codes: list[str] = Field(default_factory=list)
 
 
-_SPECIAL_CATEGORY_STATES = frozenset({"manipur", "mizoram", "nagaland", "tripura"})
-_GST_20L_OPT_OUT_STATES = frozenset(
-    {
-        "telangana",
-        "arunachal pradesh",
-        "meghalaya",
-        "puducherry",
-        "sikkim",
-        "uttarakhand",
-    }
-)
-
-
 # Display labels are separate from the machine-readable field keys.
 _MISSING_FACT_LABELS: dict[str, tuple[str, str, str]] = {
     "annual_turnover_inr": ('total sales in a year', 'ఏడాదిలో మొత్తం అమ్మకాలు', 'साल भर की कुल बिक्री'),
@@ -85,6 +72,18 @@ _GENERIC_MISSING_FACT = (
 )
 
 
+FSSAI_UNVERIFIED_GUARDRAILS = {
+    "guardrail": "The registration or licence type and current fee have not been verified for this food activity. Check the official FoSCoS portal before paying. This is not permission to sell.",
+    "guardrail_te": "మీ ఆహార వ్యాపారానికి ఏ నమోదు లేదా లైసెన్స్ అవసరమో, ప్రస్తుత ఫీజు ఎంతో నిర్ధారించలేదు. డబ్బు చెల్లించే ముందు అధికారిక FoSCoS పోర్టల్‌లో తెలుసుకోండి. ఇది అమ్మకాలకు అనుమతి కాదు.",
+    "guardrail_hi": "आपके खाद्य कारोबार के लिए सही पंजीकरण या लाइसेंस और मौजूदा शुल्क की पुष्टि नहीं हुई है। पैसे देने से पहले आधिकारिक FoSCoS पोर्टल पर जाँच करें। यह बिक्री की अनुमति नहीं है।",
+}
+
+GST_UNVERIFIED_GUARDRAILS = {
+    "guardrail": "Current GST treatment for this business has not been verified. Confirm the actual work state, what goods or services are supplied and where and how sales are made with a tax adviser before deciding.",
+    "guardrail_te": "ఈ వ్యాపారానికి ప్రస్తుతం GST ఎలా వర్తిస్తుందో నిర్ధారించలేదు. పని చేసే రాష్ట్రం, ఏ వస్తువులు లేదా సేవలు అందిస్తున్నారో, ఎక్కడ ఎలా అమ్ముతున్నారో పన్ను నిపుణుడితో నిర్ధారించుకోండి.",
+    "guardrail_hi": "इस कारोबार पर अभी GST कैसे लागू होता है, इसकी पुष्टि नहीं हुई है। काम करने का राज्य, असल सामान या सेवा और बिक्री कहाँ व कैसे होती है, यह पहले कर सलाहकार से जाँच लें।",
+}
+
 def _missing_fact_reasons(keys: list[str]) -> dict[str, str]:
     # Unknown keys share one fallback label; never echo field names or values.
     labels = [_MISSING_FACT_LABELS.get(key, _GENERIC_MISSING_FACT) for key in keys]
@@ -97,6 +96,50 @@ def _missing_fact_reasons(keys: list[str]) -> dict[str, str]:
         "reason_te": f"ఈ తనిఖీ పూర్తి చేయడానికి ఈ వివరాలు చెప్పండి: {te}.",
         "reason_hi": f"यह जाँच पूरी करने के लिए ये जानकारी दें: {hi}।",
     }
+
+
+def _has_verified_fssai_conditions(rule: AuditableRuleSeed) -> bool:
+    cond = rule.conditions or {}
+    if cond.get("synthetic_unverified_conditions"):
+        return False
+    tiers = cond.get("tiers")
+    return isinstance(tiers, list) and len(tiers) > 0
+
+
+def _has_verified_gst_conditions(rule: AuditableRuleSeed) -> bool:
+    cond = rule.conditions or {}
+    if cond.get("synthetic_unverified_conditions"):
+        return False
+    return (
+        "general_state_goods_threshold_inr" in cond
+        and "general_state_service_threshold_inr" in cond
+    )
+
+
+def _safe_nonneg_decimal(value: Any) -> Decimal | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (dict, list, tuple, set)):
+        return None
+    try:
+        dec = Decimal(str(value).strip())
+    except Exception:
+        return None
+    if not dec.is_finite() or dec < Decimal("0"):
+        return None
+    return dec
+
+
+def _strict_bool(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def rule_uses_unverified_guardrails(rule: AuditableRuleSeed) -> bool:
+    if rule.rule_code == "FSSAI_REG_2026":
+        return not _has_verified_fssai_conditions(rule)
+    if rule.rule_code == "GST_TRIAGE_CGST":
+        return not _has_verified_gst_conditions(rule)
+    return False
 
 
 def get_rules_for_category(
@@ -139,6 +182,15 @@ def evaluate_policy_rule(
         "retrieved_at": rule.retrieved_at.isoformat(),
         "fallback_rule_codes": list(rule.fallback_rule_codes),
     }
+
+    if rule.rule_code == "FSSAI_REG_2026" and not _has_verified_fssai_conditions(rule):
+        # The seed is an auditable source pointer, not an admitted current
+        # classification of the reviewed activity or a verified fee.
+        base_meta.update(FSSAI_UNVERIFIED_GUARDRAILS, fallback_rule_codes=[])
+    elif rule.rule_code == "GST_TRIAGE_CGST" and not _has_verified_gst_conditions(rule):
+        # Legacy reported facts do not bind the current actual supply, work
+        # jurisdiction or channel to reviewed GST authority.
+        base_meta.update(GST_UNVERIFIED_GUARDRAILS, fallback_rule_codes=[])
 
     # 0. Strict domain category routing (A21: never apply food-only FSSAI to non-food trades)
     if (
@@ -260,35 +312,72 @@ def evaluate_policy_rule(
 
     # 3. Rule-specific deterministic threshold triage (exact Decimal math)
     if rule.rule_code == "FSSAI_REG_2026":
-        turnover = Decimal(str(facts["annual_turnover_inr"]))
+        if not _has_verified_fssai_conditions(rule):
+            return PolicyEvaluationResult(
+                **base_meta,
+                outcome="stale_or_paused",
+                reason_en="The reported details alone do not establish the current registration or licence category. The official conditions for this activity need verification.",
+                reason_te="మీరు చెప్పిన వివరాలతో మాత్రమే ప్రస్తుతం ఏ నమోదు లేదా లైసెన్స్ అవసరమో చెప్పలేము. ఈ వ్యాపారానికి వర్తించే అధికారిక నిబంధనలు తెలుసుకోవాలి.",
+                reason_hi="आपकी बताई जानकारी से ही यह तय नहीं हो सकता कि अभी कौन सा पंजीकरण या लाइसेंस चाहिए। इस काम की सरकारी शर्तें जाँचना बाकी है।",
+            )
+        turnover = _safe_nonneg_decimal(facts.get("annual_turnover_inr"))
+        if turnover is None:
+            return PolicyEvaluationResult(
+                **{**base_meta, **FSSAI_UNVERIFIED_GUARDRAILS, "fallback_rule_codes": []},
+                outcome="stale_or_paused",
+                reason_en="The reported turnover value could not be verified. Check the official FoSCoS portal before paying.",
+                reason_te="మీరు చెప్పిన వార్షిక టర్నోవర్‌ను నిర్ధారించలేకపోయాము. చెల్లించే ముందు అధికారిక FoSCoS పోర్టల్‌లో తనిఖీ చేయండి.",
+                reason_hi="बताई गई वार्षिक कमाई की पुष्टि नहीं हो सकी। भुगतान से पहले आधिकारिक FoSCoS पोर्टल जाँचें।",
+            )
         if turnover <= Decimal("15000000"):
-            tier = "Basic Registration (₹100/yr)"
-            tier_te = "ప్రాథమిక నమోదు (₹100/సం)"
-            tier_hi = "बुनियादी पंजीकरण (₹100/वर्ष)"
+            matched_tier = "Basic Registration (₹100/yr)"
+            reason_en = (
+                "Based on reported annual turnover up to ₹1.5 crore, FSSAI Basic Registration "
+                "(₹100/yr) applies for food businesses. Verify current KoB conditions on FoSCoS before paying."
+            )
+            reason_te = (
+                "సంవత్సరానికి ₹1.5 కోట్ల లోపు ఆహార వ్యాపారానికి FSSAI బేసిక్ రిజిస్ట్రేషన్ (₹100/సంవత్సరం) వర్తిస్తుంది. "
+                "చెల్లించే ముందు FoSCoS పోర్టల్‌లో తాజా నిబంధనలను నిర్ధారించుకోండి."
+            )
+            reason_hi = (
+                "₹1.5 करोड़ तक की वार्षिक कमाई वाले खाद्य काम पर FSSAI बेसिक पंजीकरण (₹100/वर्ष) लागू होता है। "
+                "भुगतान से पहले FoSCoS पोर्टल पर मौजूदा शर्तें जाँच लें।"
+            )
         elif turnover <= Decimal("500000000"):
-            tier = "State Licence"
-            tier_te = "రాష్ట్ర లైసెన్స్"
-            tier_hi = "राज्य लाइसेंस"
+            matched_tier = "State Licence"
+            reason_en = (
+                "Based on reported annual turnover between ₹1.5 crore and ₹50 crore, an FSSAI State Licence "
+                "applies. Verify current conditions and fees on FoSCoS before applying."
+            )
+            reason_te = (
+                "₹1.5 కోట్ల నుండి ₹50 కోట్ల మధ్య ఆహార వ్యాపారానికి FSSAI రాష్ట్ర లైసెన్స్ వర్తిస్తుంది. "
+                "దరఖాస్తు చేసే ముందు FoSCoS పోర్టల్‌లో తాజా నిబంధనలను నిర్ధారించుకోండి."
+            )
+            reason_hi = (
+                "₹1.5 करोड़ से ₹50 करोड़ तक की कमाई वाले खाद्य काम पर FSSAI राज्य लाइसेंस लागू होता है। "
+                "आवेदन से पहले FoSCoS पोर्टल पर मौजूदा शर्तें और शुल्क जाँचें।"
+            )
         else:
-            tier = "Central Licence"
-            tier_te = "కేంద్ర లైసెన్స్"
-            tier_hi = "केंद्रीय लाइसेंस"
+            matched_tier = "State/Central Licence"
+            reason_en = (
+                "Based on reported annual turnover above ₹50 crore, an FSSAI State/Central Licence "
+                "applies. Verify exact KoB conditions on FoSCoS before applying."
+            )
+            reason_te = (
+                "₹50 కోట్లకు పైగా ఆహార వ్యాపారానికి FSSAI రాష్ట్ర/కేంద్ర లైసెన్స్ వర్తిస్తుంది. "
+                "దరఖాస్తు చేసే ముందు FoSCoS పోర్టల్‌లో తాజా నిబంధనలను నిర్ధారించుకోండి."
+            )
+            reason_hi = (
+                "₹50 करोड़ से अधिक कमाई वाले खाद्य काम पर FSSAI राज्य/केंद्रीय लाइसेंस लागू होता है। "
+                "आवेदन से पहले FoSCoS पोर्टल पर सही शर्तें जाँचें।"
+            )
         return PolicyEvaluationResult(
             **base_meta,
             outcome="applicable",
-            matched_tier=tier,
-            reason_en=(
-                f"Mandatory pre-selling FSSAI requirement applies: {tier}. "
-                "Complete registration before starting paid food sales."
-            ),
-            reason_te=(
-                f"ఆహార అమ్మకాలు ప్రారంభించే ముందు FSSAI తప్పనిసరి: {tier_te}. "
-                "డబ్బు తీసుకుని అమ్మకాలు మొదలుపెట్టే ముందు నమోదు చేసుకోండి."
-            ),
-            reason_hi=(
-                f"खाने की बिक्री शुरू करने से पहले FSSAI ज़रूरी है: {tier_hi}। "
-                "पैसे लेकर बिक्री शुरू करने से पहले पंजीकरण पूरा करें।"
-            ),
+            matched_tier=matched_tier,
+            reason_en=reason_en,
+            reason_te=reason_te,
+            reason_hi=reason_hi,
         )
 
     if rule.rule_code == "PM_VISHWAKARMA_2023":
@@ -468,129 +557,133 @@ def evaluate_policy_rule(
         )
 
     if rule.rule_code == "GST_TRIAGE_CGST":
-        turnover = Decimal(str(facts["annual_turnover_inr"]))
-        uses_aggregator = bool(facts.get("uses_delivery_aggregator"))
-        interstate = bool(facts.get("interstate_supply"))
-        raw_state = str(facts.get("state") or "Telangana").strip()
-        state_key = raw_state.lower()
-        is_exclusive_goods = category in ("retail_vending", "crafts")
-
-        if state_key in _SPECIAL_CATEGORY_STATES:
+        if not _has_verified_gst_conditions(rule):
+            return PolicyEvaluationResult(
+                **base_meta,
+                outcome="stale_or_paused",
+                reason_en="These reported details alone do not establish current GST treatment. Which state do you actually work in, what goods or services do you supply, and where and how do you sell, including to other states? Verify the current rules with a tax adviser.",
+                reason_te="మీరు చెప్పిన వివరాలతో మాత్రమే ప్రస్తుతం GST ఎలా వర్తిస్తుందో నిర్ణయించలేం. మీరు నిజంగా ఏ రాష్ట్రంలో పని చేస్తున్నారు? ఏ వస్తువులు అమ్ముతున్నారు లేదా ఏ సేవలు ఇస్తున్నారు? ఇతర రాష్ట్రాలకు కూడా అమ్ముతున్నారా, ఎక్కడ ఎలా అమ్ముతున్నారు? తాజా నియమాలను పన్ను నిపుణుడితో నిర్ధారించుకోండి.",
+                reason_hi="सिर्फ इन बताई गई बातों से मौजूदा GST स्थिति तय नहीं होती। आप असल में किस राज्य में काम करते हैं, क्या सामान या सेवाएँ देते हैं, और कहाँ व कैसे बेचते हैं, दूसरे राज्यों में भी? मौजूदा नियम कर सलाहकार से जाँचें।",
+            )
+        turnover = _safe_nonneg_decimal(facts.get("annual_turnover_inr"))
+        uses_agg = _strict_bool(facts.get("uses_delivery_aggregator"))
+        interstate = _strict_bool(facts.get("interstate_supply"))
+        if turnover is None or uses_agg is None or interstate is None:
+            return PolicyEvaluationResult(
+                **{**base_meta, **GST_UNVERIFIED_GUARDRAILS, "fallback_rule_codes": []},
+                outcome="stale_or_paused",
+                reason_en="These reported details could not be verified safely. Confirm current GST rules with a local CA or CSC.",
+                reason_te="ఈ వివరాలతో GST తనిఖీ నిర్ధారించలేకపోయాము. స్థానిక CA లేదా CSC వద్ద నిర్ధారించుకోండి.",
+                reason_hi="इन विवरणों से GST की जाँच सुरक्षित रूप से नहीं हो सकी। स्थानीय CA या CSC से पुष्टि करें।",
+            )
+        state_raw = str(facts.get("state") or rule.conditions.get("default_state") or "Telangana").strip()
+        state_norm = state_raw.lower()
+        special_10l = {str(s).strip().lower() for s in rule.conditions.get("special_category_10l_states", [])}
+        opt_out_20l = {str(s).strip().lower() for s in rule.conditions.get("opt_out_20l_states", [])}
+        service_cats = {"tuition", "care_repair", "tailoring", "custom"}
+        if state_norm in special_10l:
             threshold = Decimal("1000000")
-            threshold_label = "₹10 lakh"
-            threshold_label_te = "₹10 లక్షలు"
-            threshold_label_hi = "₹10 लाख"
-            state_note_en = f"special-category state ({raw_state})"
-            state_note_te = f"ప్రత్యేక వర్గ రాష్ట్రం ({raw_state})"
-            state_note_hi = f"विशेष श्रेणी राज्य ({raw_state})"
-        elif state_key in _GST_20L_OPT_OUT_STATES:
+            threshold_lakh = 10
+        elif state_norm in opt_out_20l or category in service_cats:
             threshold = Decimal("2000000")
-            threshold_label = "₹20 lakh"
-            threshold_label_te = "₹20 లక్షలు"
-            threshold_label_hi = "₹20 लाख"
-            state_note_en = (
-                f"{raw_state} threshold (₹20 lakh for both goods and services under "
-                "CBIC Notification 10/2019-CT)"
-            )
-            state_note_te = (
-                f"{raw_state} పరిమితి (CBIC నోటిఫికేషన్ 10/2019 ప్రకారం సరుకులు & సేవలకు ₹20 లక్షలు)"
-            )
-            state_note_hi = (
-                f"{raw_state} सीमा (CBIC अधिसूचना 10/2019 के तहत वस्तु व सेवा दोनों के लिए ₹20 लाख)"
-            )
-        elif is_exclusive_goods:
-            threshold = Decimal("4000000")
-            threshold_label = "₹40 lakh"
-            threshold_label_te = "₹40 లక్షలు"
-            threshold_label_hi = "₹40 लाख"
-            state_note_en = f"{raw_state} opted-in goods threshold"
-            state_note_te = f"{raw_state} సరుకుల పరిమితి"
-            state_note_hi = f"{raw_state} वस्तु सीमा"
+            threshold_lakh = 20
         else:
-            threshold = Decimal("2000000")
-            threshold_label = "₹20 lakh"
-            threshold_label_te = "₹20 లక్షలు"
-            threshold_label_hi = "₹20 लाख"
-            state_note_en = f"{raw_state} services/mixed threshold"
-            state_note_te = f"{raw_state} సేవల పరిమితి"
-            state_note_hi = f"{raw_state} सेवा सीमा"
+            threshold = Decimal(str(rule.conditions.get("general_state_goods_threshold_inr", 4000000)))
+            threshold_lakh = int(threshold // Decimal("100000"))
 
-        if turnover > threshold or interstate:
-            return PolicyEvaluationResult(
-                **base_meta,
-                outcome="applicable",
-                matched_tier="Mandatory GST Registration Triage (Refer to CA/CSC)",
-                reason_en=(
-                    f"Aggregate turnover exceeds {threshold_label} ({state_note_en}) "
-                    "or interstate supply applies. Consult a local CA/CSC for GST registration."
-                ),
-                reason_te=(
-                    f"వార్షిక టర్నోవర్ {threshold_label_te} దాటింది ({state_note_te}) "
-                    "లేదా అంతర్-రాష్ట్ర సరఫరా ఉంది. GST నమోదు కోసం స్థానిక CA లేదా CSC ను సంప్రదించండి."
-                ),
-                reason_hi=(
-                    f"सालाना टर्नओवर {threshold_label_hi} से अधिक है ({state_note_hi}) "
-                    "या दूसरे राज्य में बिक्री है। GST पंजीकरण के लिए स्थानीय CA या CSC से मिलें।"
-                ),
+        if interstate:
+            matched_tier = "Mandatory GST Registration (Sec 24 Inter-State Supply)"
+            reason_en = (
+                "Inter-state supply may trigger mandatory GST registration regardless of threshold "
+                f"(state triage threshold: ₹{threshold_lakh} lakh). Confirm with a local CA/CSC."
             )
-        if uses_aggregator and category == "food":
-            return PolicyEvaluationResult(
-                **base_meta,
-                outcome="applicable",
-                matched_tier=(
-                    f"Sec 9(5) Food Aggregator 5% GST Triage (Counts Toward {threshold_label} Limit)"
-                ),
-                reason_en=(
-                    "Food delivery aggregators handle 5% GST under Sec 9(5) for restaurant/food "
-                    f"services, yet app sales still count toward the {threshold_label} "
-                    f"{state_note_en}."
-                ),
-                reason_te=(
-                    "ఆహార డెలివరీ యాప్స్ సెక్షన్ 9(5) కింద 5% GST చెల్లిస్తాయి, కానీ యాప్ అమ్మకాలు కూడా "
-                    f"మీ {threshold_label_te} పరిమితిలో లెక్కించబడతాయి."
-                ),
-                reason_hi=(
-                    "फ़ूड डिलीवरी ऐप धारा 9(5) के तहत 5% GST जमा करते हैं, लेकिन ऐप की बिक्री भी "
-                    f"आपकी {threshold_label_hi} सीमा में गिनी जाती है।"
-                ),
+            reason_te = (
+                f"ఇతర రాష్ట్రాలకు అమ్మకాల వల్ల పరిమితితో సంబంధం లేకుండా GST అవసరం కావచ్చు (రాష్ట్ర పరిమితి ₹{threshold_lakh} లక్షలు). "
+                "స్థానిక CA/CSC తో నిర్ధారించుకోండి."
             )
-        if uses_aggregator and is_exclusive_goods:
+            reason_hi = (
+                f"दूसरे राज्य में बिक्री पर सीमा देखे बिना GST पंजीकरण ज़रूरी हो सकता है (राज्य सीमा ₹{threshold_lakh} लाख)। "
+                "स्थानीय CA/CSC से जाँच लें।"
+            )
+        elif uses_agg and category == "food":
+            matched_tier = "Food Aggregator Sec 9(5) 5% GST Triage"
+            reason_en = (
+                "Selling food via delivery aggregators triggers Sec 9(5) 5% GST collection triage "
+                f"and counts toward the ₹{threshold_lakh} lakh threshold in {state_raw}. Confirm with a local CA/CSC."
+            )
+            reason_te = (
+                f"డెలివరీ యాప్‌ల ద్వారా ఆహార అమ్మకాలకు Sec 9(5) 5% GST వర్తిస్తుంది మరియు ₹{threshold_lakh} లక్షల పరిమితిలో లెక్కిస్తారు. "
+                "స్థానిక CA/CSC తో నిర్ధారించుకోండి."
+            )
+            reason_hi = (
+                f"डिलीवरी ऐप से खाने की बिक्री पर Sec 9(5) के तहत 5% GST लागू होता है और यह ₹{threshold_lakh} लाख की सीमा में जुड़ती है। "
+                "स्थानीय CA/CSC से जाँच लें।"
+            )
+        elif uses_agg and category != "food":
+            matched_tier = "Goods E-Commerce Marketplace Triage (Sec 24)"
+            reason_en = (
+                f"Goods marketplaces are NOT covered by Sec 9(5) 5% food-aggregator GST "
+                f"(state threshold: ₹{threshold_lakh} lakh for {state_raw}). Confirm Sec 24 e-commerce rules with a local CA/CSC."
+            )
+            reason_te = (
+                f"సరుకుల ఆన్‌లైన్ మార్కెట్‌ప్లేస్‌లకు Sec 9(5) 5% ఫుడ్ GST వర్తించదు "
+                f"(రాష్ట్ర పరిమితి ₹{threshold_lakh} లక్షలు). Sec 24 నియమాలను స్థానిక CA/CSC తో నిర్ధారించుకోండి."
+            )
+            reason_hi = (
+                f"सामान वाले ऑनलाइन मार्केटप्लेस पर Sec 9(5) 5% फ़ूड GST लागू नहीं होता "
+                f"(राज्य सीमा ₹{threshold_lakh} लाख)। Sec 24 नियम स्थानीय CA/CSC से जाँचें।"
+            )
             return PolicyEvaluationResult(
                 **base_meta,
                 outcome="applicable",
-                matched_tier=(
-                    f"Online Marketplace Goods GST Triage (CA/CSC Check · {threshold_label} Limit)"
-                ),
-                reason_en=(
-                    "Retail goods sold through e-commerce marketplaces are NOT covered by "
-                    "Sec 9(5) 5% restaurant GST. Check intra-state ECO / Sec 24 obligations "
-                    f"with a local CA/CSC ({state_note_en})."
-                ),
-                reason_te=(
-                    "ఆన్‌లైన్ మార్కెట్‌ప్లేస్ ద్వారా సరుకుల అమ్మకాలకు 5% సెక్షన్ 9(5) నిబంధన వర్తించదు. "
-                    f"స్థానిక CA లేదా CSC వద్ద GST నమోదు నియమాలను తనిఖీ చేసుకోండి ({state_note_te})."
-                ),
-                reason_hi=(
-                    "ऑनलाइन मार्केटप्लेस पर सामान की बिक्री पर धारा 9(5) का 5% नियम लागू नहीं होता। "
-                    f"स्थानीय CA या CSC से ई-कॉमर्स GST नियम जाँचें ({state_note_hi})।"
-                ),
+                matched_tier=matched_tier,
+                reason_en=reason_en,
+                reason_te=reason_te,
+                reason_hi=reason_hi,
+            )
+        elif turnover > threshold:
+            matched_tier = f"Mandatory GST Registration (Above ₹{threshold_lakh} lakh threshold)"
+            reason_en = (
+                f"Reported turnover exceeds the ₹{threshold_lakh} lakh threshold for {state_raw}; "
+                "GST registration triage indicates mandatory registration. Confirm current rules with a local CA/CSC."
+            )
+            reason_te = (
+                f"{state_raw} కోసం ₹{threshold_lakh} లక్షల పరిమితిని దాటినందున GST నమోదు అవసరం కావచ్చు. "
+                "తాజా నియమాలను స్థానిక CA/CSC తో నిర్ధారించుకోండి."
+            )
+            reason_hi = (
+                f"{state_raw} की ₹{threshold_lakh} लाख की सीमा से अधिक कमाई होने पर GST पंजीकरण ज़रूरी हो सकता है। "
+                "मौजूदा नियम स्थानीय CA/CSC से जाँचें।"
+            )
+        else:
+            matched_tier = f"Below ₹{threshold_lakh} lakh GST Threshold (Optional)"
+            reason_en = (
+                f"Reported turnover is within the ₹{threshold_lakh} lakh threshold for {state_raw} "
+                "with no inter-state or food-aggregator trigger reported. Confirm current rules with a local CA/CSC."
+            )
+            reason_te = (
+                f"{state_raw} కోసం మీ టర్నోవర్ ₹{threshold_lakh} లక్షల పరిమితి లోపు ఉంది; ప్రస్తుతానికి ఐచ్ఛికం. "
+                "స్థానిక CA/CSC తో నిర్ధారించుకోండి."
+            )
+            reason_hi = (
+                f"{state_raw} की ₹{threshold_lakh} लाख की सीमा के अंदर कमाई होने से अभी GST वैकल्पिक है। "
+                "स्थानीय CA/CSC से पुष्टि करें।"
+            )
+            return PolicyEvaluationResult(
+                **base_meta,
+                outcome="not_applicable",
+                matched_tier=matched_tier,
+                reason_en=reason_en,
+                reason_te=reason_te,
+                reason_hi=reason_hi,
             )
         return PolicyEvaluationResult(
             **base_meta,
-            outcome="not_applicable",
-            matched_tier=f"Below {threshold_label} Threshold ({raw_state} Local Operations)",
-            reason_en=(
-                f"Below {threshold_label} ({state_note_en}) for direct local sales. "
-                "Track aggregate turnover and review with CA/CSC if sales grow."
-            ),
-            reason_te=(
-                f"స్థానిక నేరుగా అమ్మకాలకు {threshold_label_te} లోపు ({state_note_te}) GST తప్పనిసరి కాదు. "
-                "అమ్మకాలు పెరిగితే CA/CSC తో తనిఖీ చేసుకోండి."
-            ),
-            reason_hi=(
-                f"सीधी स्थानीय बिक्री के लिए {threshold_label_hi} के भीतर ({state_note_hi}) GST ज़रूरी नहीं है। "
-                "बिक्री बढ़ने पर CA/CSC से सलाह लें।"
-            ),
+            outcome="applicable",
+            matched_tier=matched_tier,
+            reason_en=reason_en,
+            reason_te=reason_te,
+            reason_hi=reason_hi,
         )
 
     if rule.rule_code == "PMMY_MUDRA":

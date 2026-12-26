@@ -1,0 +1,19 @@
+SahayakAI • Offline jury edition
+
+The bundled interface uses plain HTML, CSS, JavaScript and inline artwork.
+The archive does not bundle a browser, library runtime, web font, remote art
+or a Google Android SDK. Browser and system fonts are supplied by the device.
+No distribution rights for government documents or third-party SDKs are
+granted by this package; neither the documents nor those SDKs are bundled.
+
+Synthetic items and dates are the home_idli.v1 project fixture. The program
+shows references to India Post, FoSCoS / Food Safety and Standards Authority
+of India, and Department of Financial Services. Their names identify source
+publishers, not partners or endorsers. The India Post document reference
+points to a 12 November 2020 postal list, not current office jurisdiction.
+No fees, exact desk addresses, branch availability or eligibility are
+confirmed by the offline practice. No government site is polled on launch.
+
+BUILD.json identifies the exact Git revision and fixture digest; TESTED.json
+records desktop-browser checks bound to the runtime asset hashes. The source
+workspace and developer tools are intentionally outside this archive.

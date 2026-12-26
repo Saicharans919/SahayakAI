@@ -1,0 +1,31 @@
+SahayakAI • One small batch
+OFFLINE JURY EDITION | Home-idli practice | No account required
+
+1. Extract this entire ZIP first. Do not open the HTML inside the ZIP viewer.
+2. In the extracted “web” folder, double-click “index.html” and open it in
+   desktop Chrome. Leave the adjacent files where they are. Internet, a server,
+   installation and sign-in are not required. JavaScript must be enabled.
+3. Start in తెలుగు (Telugu), हिन्दी (Hindi), or English. Choose the adult
+   practice for the fictional business, or the notebook game for the separate
+   local-only learning exercise. Use the on-screen buttons; there is no live
+   microphone or camera in this edition.
+4. Follow WALKTHROUGH.txt for a three-minute guided run. TESTED.json records
+   the exact browser and viewport sizes checked. Phone-sized windows are not
+   evidence of a physical phone test.
+
+Privacy and reset
+Use only the supplied example, not personal, customer, receipt or identity
+details. Open “Options and privacy” to hide amounts. “End and clear practice”
+returns the adult practice to its welcome page. A previously downloaded or
+printed plan is not erased by a reset: remove it yourself if no longer needed.
+The child game has its own replay and exit controls.
+
+What is real here
+Arithmetic runs locally. The example receipt and desk advice are rehearsals,
+not live OCR, bank records, fees or eligibility. No payment, filing, message
+or application is sent. A PIN suggests a place; it does not establish which
+office has authority. The plan is a local text download or browser printout.
+
+This archive has no hosted URL, tracking, APK, installation keys or video.
+The walkthrough is a text alternative, not a recording. No Android clean
+install, physical phone, real founder field study or live provider is claimed.

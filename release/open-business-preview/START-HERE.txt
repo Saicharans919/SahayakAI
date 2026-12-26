@@ -1,0 +1,28 @@
+SahayakAI | Open business practice
+OFFLINE BROWSER EDITION
+
+1. Extract the entire ZIP, keeping the folders together. Don’t open the
+   HTML inside the ZIP viewer.
+2. Open web/open-business-intake/index.html in desktop Chrome. No server,
+   installation, sign-in, microphone or internet is needed.
+3. Describe an example business idea in plain words. Use made-up information
+   only: no real names, addresses, contact information or financial details.
+   The page helps you sketch a reversible customer test. It uses local rules,
+   not an AI model, and it does not establish demand or eligibility.
+4. When a result offers the optional quote practice, choose the link to
+   open it in a separate tab. It starts blank and does not receive the words
+   you entered. Close that tab to return to the original intake page. You
+   can also open web/local-quote-preview/index.html directly.
+5. In the quote practice, load the fictional examples and compare them.
+   Try changing one delivery destination, unit or valid-through date. The
+   old comparison clears until you compare again, and incompatible offers
+   are not ranked. Changes stay in the current tab, and refreshing clears
+   the practice.
+
+There are no live prices, real quotes, financial recommendations, transactions,
+applications, provider calls, voice input, hosted services or Android apps in
+this ZIP. No personal data is required. These are browser practice surfaces,
+not field, phone-device or assistive-technology certification.
+
+START-HERE.txt is a text guide, not a recording. BUILD.json identifies the
+revision and entry pages. SHA256SUMS.txt lists the archive member checksums.

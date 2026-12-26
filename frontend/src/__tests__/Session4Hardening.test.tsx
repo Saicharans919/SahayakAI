@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiClient, type BootstrapConfigResponse } from "../api/client";
 import { App } from "../App";
 import { scrubTracePayload } from "../features/qa_inspector";
+import { SessionProvider } from "../app/SessionProvider";
 import { PublicStorefrontShell } from "../features/storefront";
 import { getTranslations } from "../i18n";
 import { FALLBACK_DOMAIN_PACKS } from "../i18n/domainPacksFallback";
@@ -84,59 +85,56 @@ afterEach(() => {
 });
 
 describe("Session 4 Hardening (M7-M11)", () => {
-  it("M7 F01: handles partial save failure recovery and A20 409 CONFIRMED_FACT_PROTECTED", async () => {
+  it("M7 F01: handles checked-save preview/recovery and A20 409 CONFIRMED_FACT_PROTECTED", async () => {
     mockAuthHydration("te-IN");
-    vi.spyOn(apiClient, "previewCapitalFirewall").mockResolvedValue({
-      total_savings_inr: "10000.00",
-      household_reserve_inr: "6000.00",
-      business_limit_inr: "4000.00",
-      reserve_protected: true,
-    });
-    const saveProfileSpy = vi.spyOn(apiClient, "saveBusinessProfile").mockResolvedValue({
-      business_category: "food",
-      economic_archetype: "make_to_order",
+    const reviewedBody = {
+      business_category: "food" as const,
+      entry_mode: "start_new" as const,
       unit_label: "meal",
       offering_name: "Tiffin",
-      entry_mode: "start_new",
-      offer_card_type: "menu",
-      requires_fssai: true,
-      daily_hours: "4",
-      skills: ["tiffins"],
-      equipment: ["gas_stove"],
-      status: "confirmed",
-      version: 2,
+      daily_hours: "4.00",
+      skills: [],
+      equipment: [],
+    };
+    vi.spyOn(apiClient, "previewBusinessProfile").mockResolvedValue({
+      saved: false,
+      review_key: "rev_key_m7",
+      expires_at_epoch_s: Math.floor(Date.now() / 1000) + 300,
+      reviewed: reviewedBody,
     });
-    const saveReserveSpy = vi
-      .spyOn(apiClient, "saveCapitalFirewall")
-      .mockRejectedValueOnce(new Error("Network down"));
+    const saveProfileSpy = vi
+      .spyOn(apiClient, "saveReviewedBusinessProfile")
+      .mockRejectedValueOnce(new Error("Network down"))
+      .mockRejectedValueOnce(new ApiError("Protected", 409, "CONFIRMED_FACT_PROTECTED"));
 
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
-    expect(await screen.findByTestId("f01-preview-verified")).toBeInTheDocument();
+    expect(await screen.findByTestId("f01-profile-review-card")).toBeInTheDocument();
 
-    // First confirm: profile succeeds, reserve fails -> partial error with retry reserve button
-    fireEvent.click(screen.getByTestId("confirm-onboarding-btn"));
-    expect(await screen.findByTestId("f01-partial-error")).toBeInTheDocument();
-    expect(screen.getByTestId("f01-retry-reserve-btn")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("f01-profile-stage"), { target: { value: "start_new" } });
+    fireEvent.change(screen.getByTestId("f01-profile-category"), { target: { value: "food" } });
+    fireEvent.change(screen.getByTestId("f01-profile-offer"), { target: { value: "Tiffin" } });
+    fireEvent.change(screen.getByTestId("f01-profile-unit"), { target: { value: "meal" } });
+    fireEvent.change(screen.getByTestId("f01-profile-hours"), { target: { value: "4" } });
+    fireEvent.click(screen.getByTestId("f01-profile-review"));
+    expect(await screen.findByTestId("f01-profile-readback")).toBeInTheDocument();
+
+    // First save fails -> unconfirmed notice, draft cleared cleanly
+    fireEvent.click(screen.getByTestId("f01-profile-save"));
+    expect(await screen.findByTestId("f01-profile-clarify")).toHaveAttribute("data-reason", "unconfirmed");
     expect(saveProfileSpy).toHaveBeenCalledTimes(1);
-    expect(saveReserveSpy).toHaveBeenCalledTimes(1);
 
-    // A20 409 protected alert
-    saveProfileSpy.mockRejectedValueOnce(
-      new ApiError("Protected", 409, "CONFIRMED_FACT_PROTECTED"),
-    );
-    saveReserveSpy.mockResolvedValueOnce({
-      total_savings_inr: "10000.00",
-      household_reserve_inr: "6000.00",
-      business_limit_inr: "4000.00",
-      reserve_protected: true,
-    });
-    fireEvent.click(screen.getByTestId("confirm-onboarding-btn"));
+    // Second preview + save returns 409 CONFIRMED_FACT_PROTECTED -> A20 protected alert
+    fireEvent.click(screen.getByTestId("f01-profile-review"));
+    expect(await screen.findByTestId("f01-profile-readback")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("f01-profile-save"));
     expect(await screen.findByTestId("f01-a20-protected-alert")).toBeInTheDocument();
   });
 
-  it("M8 F02: gates paid pilot strictly on server compliance response & shows zero fabricated competitors", async () => {
+  it("M8 F02: does not start paid orders even with a permissive fixture & shows zero fabricated competitors", async () => {
     mockAuthHydration("hi-IN");
     vi.spyOn(apiClient, "listCompetitors").mockResolvedValue([]);
     vi.spyOn(apiClient, "getDemandRange").mockResolvedValue({
@@ -156,52 +154,53 @@ describe("Session 4 Hardening (M7-M11)", () => {
       options: [],
     });
     vi.spyOn(apiClient, "listPilotExperiments").mockResolvedValue([]);
-    vi.spyOn(apiClient, "runComplianceCheck").mockResolvedValue({
+    const screenPolicy = vi.spyOn(apiClient, "runComplianceCheck").mockResolvedValue({
       business_category: "food",
       requires_fssai: true,
-      gst: {
-        rule_code: "GST_TRIAGE_CGST",
-        scheme_name: "GST",
-        outcome: "missing_facts",
-        rationale_en: "Missing",
-        rationale_te: "Missing",
-        source_url: "cbic.gov.in",
-        effective_from: "2024-01-01",
-      } as never,
+      gst: { outcome: "applicable" } as never,
       domain_evaluations: [],
-      can_proceed_to_paid_sales: false,
-      acknowledged: false,
-      alert_en: "Incomplete facts",
-      alert_te: "అసంపూర్ణం",
-      alert_hi: "जानकारी अधूरी है",
+      can_proceed_to_paid_sales: true,
+      acknowledged: true,
+      alert_en: "Synthetic", alert_te: "Synthetic", alert_hi: "Synthetic",
     });
+    const pilot = vi.spyOn(apiClient, "createPilotExperiment").mockRejectedValue(new Error("No pilot writes"));
+    const evidence = vi.spyOn(apiClient, "recordPilotEvidence").mockRejectedValue(new Error("No pilot writes"));
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
-    expect(await screen.findByTestId("comp-empty-state")).toBeInTheDocument();
+    expect(await screen.findByTestId("f02-flow")).toBeInTheDocument();
+    expect(screen.getByTestId("f02-paper-not-checked")).toBeInTheDocument();
+    expect(screen.queryByTestId("comp-empty-state")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("acknowledge-compliance-btn"));
-    expect(await screen.findByTestId("f02-compliance-error")).toBeInTheDocument();
-
-    // Launch must remain blocked
-    fireEvent.click(screen.getByTestId("launch-pilot-btn"));
-    expect(await screen.findByTestId("a05-compliance-block-alert")).toBeInTheDocument();
+    expect(screen.queryByTestId("acknowledge-compliance-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("launch-pilot-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("add-paid-neighbour-order")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("f02-paper-choose"));
+    expect(screen.getByTestId("f02-paper-question")).toBeInTheDocument();
+    expect(screenPolicy).not.toHaveBeenCalled();
+    expect(pilot).not.toHaveBeenCalled();
+    expect(evidence).not.toHaveBeenCalled();
   });
 
   it("M9 F03: renders Hindi server Decimal math & shows error (zero JS float fallback) on failure", async () => {
     mockAuthHydration("hi-IN");
     vi.spyOn(apiClient, "listFinancialScenarios").mockResolvedValue([]);
-    vi.spyOn(apiClient, "runWhatIf").mockRejectedValueOnce(new Error("Server down"));
+    vi.spyOn(apiClient, "previewWhatIf").mockRejectedValueOnce(new Error("Server down"));
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-tab-profit"));
     expect(await screen.findByTestId("f03-error")).toBeInTheDocument();
     expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
 
-    vi.spyOn(apiClient, "runWhatIf").mockResolvedValueOnce({
-      scenario_id: "scen-1",
+    vi.spyOn(apiClient, "previewWhatIf").mockResolvedValueOnce({
+      saved: false,
+      review_key: null,
       business_category: "food",
       economic_archetype: "make_to_order",
       unit_label: "meal",
@@ -268,7 +267,9 @@ describe("Session 4 Hardening (M7-M11)", () => {
     vi.spyOn(apiClient, "listReferrals").mockResolvedValue([]);
 
     render(<App initialLanguage="hi" />);
-    fireEvent.click(screen.getByTestId("nav-bill"));
+    // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
+    await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByTestId("nav-bill"));
     expect(await screen.findByTestId("read-bill-view")).toBeInTheDocument();
     const consentBox = screen.getByTestId("grant-doc-consent-btn");
     expect(consentBox).toHaveAttribute("aria-checked", "false");
@@ -293,9 +294,9 @@ describe("Session 4 Hardening (M7-M11)", () => {
       ],
     });
     fireEvent.click(consentBox);
-    await waitFor(() => expect(screen.getByTestId("scan-bill-btn")).toBeEnabled());
+    await waitFor(() => expect(screen.getByTestId("doc-file-upload")).toBeEnabled());
 
-    vi.spyOn(apiClient, "scanDocument").mockResolvedValue({
+    vi.spyOn(apiClient, "uploadDocumentFile").mockResolvedValue({
       document_id: "doc-123",
       doc_type: "supplier_bill",
       redacted_text_preview: "Bill ₹600",
@@ -318,7 +319,9 @@ describe("Session 4 Hardening (M7-M11)", () => {
       created_at: "2026-01-02T00:00:00Z",
     });
 
-    fireEvent.click(screen.getByTestId("scan-bill-btn"));
+    fireEvent.change(screen.getByTestId("doc-file-upload"), {
+      target: { files: [new File(["Bill ₹600"], "bill.txt", { type: "text/plain" })] },
+    });
     expect(await screen.findByTestId("doc-sandbox-result")).toHaveTextContent(
       "सप्लायर बिल ₹600 पढ़ा गया।",
     );
@@ -329,52 +332,31 @@ describe("Session 4 Hardening (M7-M11)", () => {
     );
   });
 
-  it("M11 Storefront: requires owner confirmation and verifies GET /v1/ops/storefront/{slug}", async () => {
-    const pubSpy = vi.spyOn(apiClient, "publishStorefront").mockResolvedValue({
-      slug: "lakshmi-food",
-      founder_display_name: "Lakshmi",
-      kitchen_title_te: "Lakshmi Tiffins",
-      business_category: "food",
-      offer_card_type: "menu",
-      unit_label: "meal",
-      items: [{ name_te: "టిఫిన్", name_en: "Tiffin", price_inr: "100.00" }],
-      preorder_cutoff_te: "8 PM",
-      hygiene_note_te: "Fresh",
-    });
-    const getSpy = vi.spyOn(apiClient, "getPublicStorefront").mockResolvedValue({
-      slug: "lakshmi-food",
-      founder_display_name: "Lakshmi",
-      kitchen_title_te: "Lakshmi Tiffins",
-      business_category: "food",
-      offer_card_type: "menu",
-      unit_label: "meal",
-      items: [{ name_te: "టిఫిన్", name_en: "Tiffin", price_inr: "100.00" }],
-      preorder_cutoff_te: "8 PM",
-      hygiene_note_te: "Fresh",
-    });
+  it("M11 Storefront: renders private draft card inside SessionProvider without auto-publishing", async () => {
+    const pubSpy = vi.spyOn(apiClient, "publishStorefront");
+    const getSpy = vi.spyOn(apiClient, "getPublicStorefront");
 
     render(
-      <PublicStorefrontShell
-        t={getTranslations("en")}
-        language="en"
-        authToken="tok_123"
-        domainPack={FALLBACK_DOMAIN_PACKS[0]!}
-        founderName="Lakshmi"
-      />,
+      <SessionProvider initialLanguage="en">
+        <PublicStorefrontShell
+          t={getTranslations("en")}
+          language="en"
+          authToken={null}
+          domainPack={FALLBACK_DOMAIN_PACKS[0]!}
+          founderName="Lakshmi"
+        />
+      </SessionProvider>,
     );
 
-    const publishBtn = screen.getByTestId("publish-storefront-btn");
-    expect(publishBtn).toBeDisabled();
-
-    fireEvent.click(screen.getByTestId("storefront-owner-confirm"));
-    expect(publishBtn).toBeEnabled();
-
-    fireEvent.click(publishBtn);
-    expect(await screen.findByTestId("storefront-verified-link")).toHaveTextContent(
-      "/v1/ops/storefront/lakshmi-food",
-    );
-    expect(pubSpy).toHaveBeenCalledTimes(1);
-    expect(getSpy).toHaveBeenCalledWith("lakshmi-food");
+    expect(screen.getByTestId("public-storefront-card")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("storefront-draft-offer"), { target: { value: "Tiffin" } });
+    fireEvent.change(screen.getByTestId("storefront-draft-unit"), { target: { value: "meal" } });
+    fireEvent.change(screen.getByTestId("storefront-draft-price"), { target: { value: "100" } });
+    fireEvent.click(screen.getByTestId("storefront-draft-review"));
+    expect(screen.getByTestId("storefront-draft-result")).toHaveTextContent("Tiffin");
+    expect(screen.getByTestId("storefront-draft-price-readback")).toHaveTextContent("₹100");
+    expect(pubSpy).not.toHaveBeenCalled();
+    expect(getSpy).not.toHaveBeenCalled();
   });
 
   it("M11 /qa trace scrubber redacts private fields recursively", () => {

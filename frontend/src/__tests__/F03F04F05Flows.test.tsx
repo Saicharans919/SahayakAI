@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { apiClient } from "../api/client";
 
 import { App } from "../App";
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive Flows", () => {
   it("F03 verifies +20% shock (A06), 0-hour guard (A07), pre/post cancellation (A14), editable inputs, and Teach-Back (A13)", () => {
@@ -30,41 +34,47 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive
     expect(screen.getByTestId("teach-back-feedback")).toBeInTheDocument();
   });
 
-  it("F04 verifies interactive clarification, draft rejection (A18), offline IndexedDB queue (A19), and Plan Repair (A14)", async () => {
+  it("F04 uses private money intent readback without a parser or raw queue, and keeps Plan Repair (A14)", async () => {
+    const network = vi.fn().mockRejectedValue(new Error("No network in F04 fixture"));
+    vi.stubGlobal("fetch", network);
+    vi.spyOn(apiClient, "getBootstrap").mockRejectedValue(new Error("Synthetic signed-out offline bootstrap"));
+    const parser = vi.spyOn(apiClient, "draftAction").mockRejectedValue(new Error("No parser in F04 private readback"));
     render(<App initialLanguage="te" />);
-    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(await screen.findByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-tab-ledger"));
     expect(screen.getByTestId("f04-flow")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("compiler-parse-voice"));
-    expect(screen.getByTestId("compiler-ambiguity-box")).toBeInTheDocument();
-    expect(screen.getByTestId("compiler-clarify-udhaar")).toBeInTheDocument();
-    expect(screen.getByTestId("compiler-clarify-planned")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId("compiler-reject-draft"));
-    expect(screen.getByTestId("compiler-rejected-notice")).toBeInTheDocument();
-
-    const headingText = screen.getByTestId("f04-compiler-heading").textContent ?? "";
-    const voiceInput = screen.getByLabelText(headingText);
-    fireEvent.change(voiceInput, { target: { value: "పాలు ₹150" } });
-    fireEvent.click(screen.getByTestId("compiler-save-offline"));
-    await waitFor(() => {
-      expect(screen.getByTestId("offline-draft-saved-banner")).toBeInTheDocument();
-    });
+    const note = "repu ₹314 plan";
+    fireEvent.change(screen.getByTestId("f04-money-note"), { target: { value: note } });
+    fireEvent.change(screen.getByTestId("f04-money-direction"), { target: { value: "planned" } });
+    fireEvent.click(screen.getByTestId("f04-money-review"));
+    expect(screen.getByTestId("f04-money-reviewed-note").textContent).toBe(note);
+    expect(screen.queryByTestId("f04-money-amount")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("f04-money-reviewed-amount")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("compiler-save-offline")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("offline-draft-saved-banner")).not.toBeInTheDocument();
+    expect(parser).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("trigger-cancel-plan-repair"));
     expect(screen.getByTestId("plan-repair-card")).toHaveTextContent("₹100");
   });
 
-  it("ReadBill 3-step view scans bills safely and F05 shows humanized PMEGP paused card, consent block (A11), and backup fallback (A12)", () => {
+  it("ReadBill 3-step view scans bills safely and unverified F05 preserves Connect consent and backup", async () => {
+    const network = vi.fn().mockRejectedValue(new Error("No network in F05 fixture"));
+    vi.stubGlobal("fetch", network);
+    vi.spyOn(apiClient, "getBootstrap").mockRejectedValue(new Error("Synthetic signed-out offline bootstrap"));
+    const policy = vi.spyOn(apiClient, "screenAllSchemes");
+    const directory = vi.spyOn(apiClient, "listSupportResources").mockResolvedValue([]);
+    vi.spyOn(apiClient, "listReferrals").mockResolvedValue([]);
     render(<App initialLanguage="te" />);
 
-    // Split Read a Bill 3-step progressive view
+    // Split Read a Bill 3-step progressive view (guest practice flow — no OCR call without consent/auth)
     fireEvent.click(screen.getByTestId("nav-bill"));
     expect(screen.getByTestId("read-bill-view")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("scan-bill-btn"));
-    const sandboxResult = screen.getByTestId("doc-sandbox-result");
-    expect(sandboxResult).toHaveAttribute("data-tool-calls", "0");
+    expect(screen.queryByTestId("scan-bill-btn")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("bill-practice-open"));
+    expect(screen.getByTestId("bill-practice-card")).toBeInTheDocument();
 
     // Go My Business -> Schemes / Local Help
     fireEvent.click(screen.getByTestId("nav-business"));
@@ -72,21 +82,18 @@ describe("Phase 3 (F03), Phase 4 (F04), and Phase 5 (F05 / ReadBill) Interactive
     expect(screen.getByTestId("f05-flow")).toBeInTheDocument();
     expect(screen.queryByTestId("scan-injection-test-btn")).not.toBeInTheDocument();
 
-    // A09: PMEGP live paused alert card with humanized Telugu label (no raw stale_or_paused!)
-    const pmegpCard = screen.getByTestId("scheme-PMEGP_KVIC_STATUS");
-    expect(pmegpCard).not.toHaveTextContent("stale_or_paused");
-    expect(pmegpCard).toHaveTextContent("తాత్కాలికంగా నిలిపివేయబడింది");
+    // No evidence was admitted; the Schemes panel does not advertise a rule status.
+    expect(screen.queryByTestId("scheme-PMEGP_KVIC_STATUS")).not.toBeInTheDocument();
+    expect(screen.getByTestId("f05-scheme-not-checked")).toBeInTheDocument();
+    expect(screen.getByTestId("f05-scheme-question")).toBeInTheDocument();
 
-    // Switch to Local Contacts & Business Summary tab
+    // Switch to Local Contacts & Business Summary tab (paper-only in guest mode)
     fireEvent.click(screen.getByTestId("f05-tab-connect"));
-
-    // A11: withdraw sharing consent -> advance referral is blocked
-    fireEvent.click(screen.getByTestId("connect-consent-switch"));
-    fireEvent.click(screen.getByTestId("advance-referral-btn"));
-    expect(screen.getByTestId("a11-consent-blocked-banner")).toBeInTheDocument();
-
-    // A12: mark unresolved -> verified backup contact card surfaced
-    fireEvent.click(screen.getByTestId("mark-referral-unresolved-btn"));
-    expect(screen.getByTestId("a12-fallback-contact-card")).toBeInTheDocument();
+    expect(screen.getByTestId("connect-referral-card")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("f05-connect-pause"));
+    expect(screen.getByTestId("f05-connect-paused")).toBeInTheDocument();
+    await waitFor(() => expect(directory).toHaveBeenCalledTimes(1));
+    expect(policy).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
   });
 });

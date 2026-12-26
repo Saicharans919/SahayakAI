@@ -5,6 +5,7 @@ test.describe("Shared-Phone Privacy & ₹100 Practice Mode", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(plan=>localStorage.setItem("sahayak_cofounder_state",JSON.stringify(plan)), {"approvedPlan":{"businessCategory":"food","offeringName":"QA tiffin plan","unitLabel":"meal","startupCostInr":2000,"totalSavingsInr":10500,"householdReserveInr":6500,"businessLimitInr":4000,"expectedDailyProfitMinInr":15,"expectedDailyProfitMaxInr":25,"firstThreeSteps":[],"schemes":[],"approvedAt":"2026-12-01T00:00:00Z"}});
     await page.goto("/");
     await page.getByTestId("start-select-en").click();
 
@@ -12,7 +13,7 @@ test.describe("Shared-Phone Privacy & ₹100 Practice Mode", () => {
     await page.getByTestId("nav-business").click();
     await expect(page.getByTestId("home-business-budget")).toContainText("₹4,000");
     await page.getByTestId("header-privacy-toggle").click();
-    await expect(page.getByTestId("home-business-budget")).toContainText("₹ ••••");
+    await expect(page.getByTestId("home-business-budget")).toContainText("••••");
 
     await page.getByTestId("header-settings-btn").click();
     // ₹100 Practice Banner activates cleanly inside Settings

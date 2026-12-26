@@ -64,10 +64,10 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     fireEvent.click(screen.getByTestId("lang-option-kn"));
     fireEvent.click(screen.getByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-tab-ledger"));
-    expect(screen.getByTestId("f04-compiler-heading")).toHaveTextContent("ಮಾರಾಟ / ಖರ್ಚು ಬರೆಯಿರಿ");
+    expect(screen.getByTestId("f04-flow")).toHaveTextContent("ದೈನಂದಿನ ಕೆಲಸ");
   });
 
-  it("A21: Tailoring domain hides FSSAI & tiffin terminology across F02 and F05 with humanized rule names", () => {
+  it("A21: Tailoring domain hides FSSAI & tiffin terminology across F02 and F05 and keeps checks paper-only", () => {
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("nav-business"));
     fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
@@ -75,13 +75,21 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     fireEvent.click(screen.getByTestId("entry-mode-already-running"));
 
     expect(screen.getByTestId("f02-compliance-card")).not.toHaveTextContent(/FSSAI/i);
-    // Humanized rule name (zero raw PM_VISHWAKARMA_2023 enum leaked in text!)
+    // A domain choice never authorizes a permission, paid trial, or named scheme.
     expect(screen.getByTestId("f02-compliance-card")).not.toHaveTextContent("PM_VISHWAKARMA_2023");
-    expect(screen.getByTestId("f02-compliance-card")).toHaveTextContent("విశ్వకర్మ");
+    expect(screen.getByTestId("f02-compliance-card")).not.toHaveTextContent(/విశ్వకర్మ|Vishwakarma/i);
+    expect(screen.getByTestId("f02-paper-not-checked")).toHaveTextContent("అనుమతులు ఇక్కడ పరిశీలించలేదు");
+    expect(screen.getByTestId("f02-paper-not-checked")).toHaveTextContent("చెల్లింపు ఆర్డర్లు మొదలు కావు");
+    expect(screen.getByTestId("f02-paper-choose")).toBeVisible();
 
     fireEvent.click(screen.getByTestId("biz-tab-schemes"));
     expect(screen.queryByTestId("scheme-FSSAI_REG_2026")).not.toBeInTheDocument();
-    expect(screen.getByTestId("scheme-PM_VISHWAKARMA_2023")).toBeInTheDocument();
+    expect(screen.queryByTestId("scheme-PM_VISHWAKARMA_2023")).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId(/^scheme-/)).toHaveLength(0);
+    expect(screen.getByTestId("f05-scheme-preparation")).not.toHaveTextContent(/విశ్వకర్మ|Vishwakarma/i);
+    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("నియమాలు ఏవో పరిశీలించలేదు");
+    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("మీకు అర్హత ఉందో చెప్పలేం");
+    expect(screen.getByTestId("f05-scheme-question")).toBeVisible();
   });
 
   it("A22: Feature Flag isolation hides Udhaar, Storefront, Teach-Back & Offline Sync cleanly", () => {
@@ -109,7 +117,7 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(screen.queryByTestId("compiler-save-offline")).not.toBeInTheDocument();
   });
 
-  it("strictly gates /qa Inspector on bootstrap.qa_enabled === true", async () => {
+  it("ordinary build keeps /qa Inspector hidden even when bootstrap.qa_enabled is true", async () => {
     const spy = vi.spyOn(apiClient, "getBootstrap").mockResolvedValueOnce({
       app_env: "production",
       qa_enabled: false,
@@ -127,7 +135,11 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(screen.queryByTestId("qa-inspector-view")).not.toBeInTheDocument();
     unmount();
 
-    vi.spyOn(apiClient, "getBootstrap").mockResolvedValueOnce({
+    // Bootstrap is cached by module. The server-true arm must use a fresh
+    // module graph rather than treating an old server-false read as current.
+    vi.resetModules();
+    const { apiClient: freshClient } = await import("../api/client");
+    const freshBootstrap = vi.spyOn(freshClient, "getBootstrap").mockResolvedValueOnce({
       app_env: "development",
       qa_enabled: true,
       slices: {
@@ -144,13 +156,11 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
       active_models: {},
     } as unknown as BootstrapConfigResponse);
 
-    render(<App initialPath="/qa" />);
-    expect(await screen.findByTestId("qa-inspector-view")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-reset-lakshmi")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-reset-anitha")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-reset-ramesh")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-select-asrModel")).toBeInTheDocument();
-    expect(screen.getByTestId("qa-copy-bug-report")).toBeInTheDocument();
+    const { App: FreshApp } = await import("../App");
+    render(<FreshApp initialPath="/qa" />);
+    await waitFor(() => expect(freshBootstrap).toHaveBeenCalled());
+    expect(screen.queryByTestId("qa-inspector-view")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("qa-reset-lakshmi")).not.toBeInTheDocument();
     vi.restoreAllMocks();
   });
 });

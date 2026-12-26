@@ -1,0 +1,62 @@
+{
+  "browser": "Chrome 159.0.8154.112",
+  "covered": [
+    "fresh offline file entry",
+    "sample reserve correction and explicit reset",
+    "quote mismatch, correction and cancellation",
+    "postcode candidate and dated cached evidence",
+    "private bilingual text export",
+    "unrelated example and guest reset",
+    "neutral entry without adult resources",
+    "opt-in reload and masked resume",
+    "adult-to-lesson memory clearance and locale-preserving exit",
+    "alternate balance calculation in browser memory",
+    "unavailable local speech fallback with stub",
+    "separate child entry and replay",
+    "no observed external request or page error"
+  ],
+  "not_verified": [
+    "physical phone",
+    "APK",
+    "live providers",
+    "official policy determinations",
+    "field usability"
+  ],
+  "os": "Windows 11",
+  "result": "passed",
+  "runs": [
+    {
+      "height": 768,
+      "language": "te",
+      "width": 1366
+    },
+    {
+      "height": 800,
+      "language": "te",
+      "width": 360
+    },
+    {
+      "height": 844,
+      "language": "hi",
+      "width": 390
+    },
+    {
+      "height": 800,
+      "language": "en",
+      "width": 1280
+    }
+  ],
+  "scope": "File URL in clean offline desktop browser contexts; phone viewports are emulation.",
+  "web_sha256": {
+    "adult-data.js": "d579de566ee659bf6442a0e59972c441fc9108c73a95711f9fbd95234c140391",
+    "adult.js": "9c7f43f465939861358a0033b68a9c3210d7a762f5b6e8ef37229c57b3ad725c",
+    "common.js": "cafe9c62c98d7fb5cfb7b8cc42364b0fc283e24519ac5cabec968c590095b043",
+    "index.html": "cbd40a7d2e675b5b55a33d047532452d5252e21841760efa6aaa87216f488914",
+    "lesson-data.js": "3e13be39f77f07344b932210b0d2de3c00b8b06b93e733a04de049ce2dfa7fd9",
+    "lesson.html": "fcf3cab2b46bcea6355d88b503f3c3f57c5f4a8d8646de77c0a432da85e2c24e",
+    "lesson.js": "da5c898b252177ca389681064f5b674588ce7644260ca5343054b28c4bf2fc0d",
+    "paper.css": "72c3f87f5c7309a77f6e19681a512da86aacfcc39b7fa8f645f11efcea534a0c",
+    "welcome.js": "19e028fa970a51c8d46cdbf4f41fc2d0f45f6609ec7ba1f528369fe14fb50162",
+    "words.js": "fc8c8b03f05bae87bfc9cfcaf9fbe1670306548757c7a22d87d4b6efe2d8fcea"
+  }
+}

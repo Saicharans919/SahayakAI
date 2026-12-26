@@ -155,7 +155,7 @@ export function PreferencesScreen({
   }
 
   return (
-    <div data-testid="preferences-screen" className="space-y-4">
+    <div data-testid="preferences-screen" className="daybook-settings">
       <ScreenHeader
         title={t.preferences.title}
         subtitle={t.preferences.subtitle}
@@ -169,6 +169,8 @@ export function PreferencesScreen({
         </StatusNotice>
       )}
 
+      <div className="daybook-settings-grid">
+      <div className="daybook-settings-column">
       {/* Display Theme & Voice Controls (consolidated here, removed from page bottoms) */}
       <section
         aria-label={t.displaySettingsTitle}
@@ -262,19 +264,6 @@ export function PreferencesScreen({
         </button>
       </section>
 
-      {/* Shared-Phone Lock / Hide / Clear & Exit */}
-      <PrivacyLock
-        t={t}
-        language={language}
-        hideAmounts={hideAmounts}
-        locked={locked}
-        authToken={authToken}
-        hasPin={hasPin}
-        onToggleHideAmounts={onToggleHideAmounts}
-        onToggleLock={onToggleLock}
-        onLogoutPurged={onLogoutPurged}
-      />
-
       {/* ₹100 Practice Mode (Zero Writes) */}
       <section className="space-y-2.5 rounded-2xl border border-accent bg-practiceBg p-4 text-practiceInk">
         <div className="flex items-center gap-2">
@@ -291,6 +280,20 @@ export function PreferencesScreen({
           {practiceMode ? t.practiceBannerExit : t.practiceMode}
         </ActionButton>
       </section>
+
+      </div><div className="daybook-settings-column">
+      {/* Shared-Phone Lock / Hide / Clear & Exit */}
+      <PrivacyLock
+        t={t}
+        language={language}
+        hideAmounts={hideAmounts}
+        locked={locked}
+        authToken={authToken}
+        hasPin={hasPin}
+        onToggleHideAmounts={onToggleHideAmounts}
+        onToggleLock={onToggleLock}
+        onLogoutPurged={onLogoutPurged}
+      />
 
       {!authToken && (
         <div className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
@@ -447,6 +450,7 @@ export function PreferencesScreen({
           </section>
         </>
       )}
+      </div></div>
     </div>
   );
 }

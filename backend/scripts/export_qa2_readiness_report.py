@@ -36,7 +36,11 @@ async def generate_report(output_path: Path) -> str:
         ).scalars().all()
         chunk_count = (await session.execute(select(func.count(PolicyChunk.id)))).scalar_one()
         resources = (
-            await session.execute(select(SupportResource).order_by(SupportResource.category))
+            await session.execute(
+                select(SupportResource)
+                .where(SupportResource.is_active.is_(True))
+                .order_by(SupportResource.category)
+            )
         ).scalars().all()
         telemetry_rows = (
             await session.execute(select(TelemetryEvent).order_by(TelemetryEvent.latency_ms))

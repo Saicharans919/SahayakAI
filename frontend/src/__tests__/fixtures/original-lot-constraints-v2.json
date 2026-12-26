@@ -1,0 +1,115 @@
+{
+  "format": "QA-synthetic-ASGI-body-v1",
+  "origin": "two independent original-only packets for exact signed UI acceptance; no real database/model/trade/finance facts",
+  "cases": [
+    {
+      "name": "b16_short_partial_original",
+      "request": {
+        "version": "lot_decision_v2",
+        "purpose": "compare_reviewed_batch",
+        "confirmed": true,
+        "expected_profile_basis": {
+          "profile_id": "00000000-0000-0000-0000-0000000002bf",
+          "version": 8
+        },
+        "goal": "compare",
+        "original": {
+          "mode": "actual",
+          "source": "quote_not_paid",
+          "paise": 1600000,
+          "due": "2032-02-29"
+        },
+        "alternative": {
+          "units": 3,
+          "original_units": 9,
+          "paise": 800000,
+          "due": "2032-02-29",
+          "same_scope": true,
+          "fresh_quote": true
+        },
+        "set_aside": {
+          "paise": 900000,
+          "on": "2032-02-29",
+          "for_original": true,
+          "for_smaller": true,
+          "affirmed": true,
+          "mutually_exclusive": true
+        },
+        "cash_basis": "matched",
+        "constraints": {
+          "original": {
+            "capacity": {
+              "required_minutes": 81,
+              "available_minutes": 78
+            },
+            "margin": null
+          },
+          "alternative": null
+        }
+      },
+      "httpStatus": 200,
+      "headers": {
+        "content-type": "application/json",
+        "cache-control": "no-store"
+      },
+      "bodyBase64": "eyJ2ZXJzaW9uIjoibG90X2RlY2lzaW9uX3YyIiwicHJvZmlsZV9iYXNpcyI6eyJwcm9maWxlX2lkIjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMmJmIiwidmVyc2lvbiI6OH0sImNlaWxpbmdfYmFzaXMiOnsicmV2aWV3X3JlZiI6ImNlaWxpbmdfMTY0YjdiZWY2OGI2NDEzZmFlMjVlMGY1YzJhNDE0NTQiLCJ2ZXJzaW9uIjozfSwiZ29hbCI6ImNvbXBhcmUiLCJjb21wYXJpc29uX2Jhc2lzIjoib3duZXJfYnVzaW5lc3Nfc3BlbmRpbmdfY2VpbGluZ19iZWZvcmVfZXhwZW5zZXNfb3JfYWxsb2NhdGlvbiIsInZlbnR1cmVfaGVhZHJvb20iOiJ1bmtub3duX25vX3ZlbnR1cmVfYXR0cmlidXRpb24iLCJ2ZXJpZmllZF9tYXJrZXRfZXZpZGVuY2UiOiJub25lX2FkbWl0dGVkIiwiZXZpZGVuY2UiOiJmb3VuZGVyX3JlcG9ydF9vbmx5IiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJvcmlnaW5hbCI6eyJwYWlzZSI6MTYwMDAwMCwiZHVlIjoiMjAzMi0wMi0yOSIsImNlaWxpbmdfcmVsYXRpb24iOiJhYm92ZV9vd25lcl9jZWlsaW5nIiwiZXhjZXNzX2Fib3ZlX2NlaWxpbmdfcGFpc2UiOjEwMDAwMCwiY2FzaF9yZWxhdGlvbiI6InNob3J0X2J5X3JlcG9ydGVkX3NldF9hc2lkZSIsImNhc2hfZ2FwX3BhaXNlIjo3MDAwMDAsInRpbWVfcmVsYXRpb24iOiJzaG9ydF9yZXBvcnRlZF9lc3RpbWF0ZSIsIm1hcmdpbl9yZWxhdGlvbiI6InVua25vd24iLCJzb3VyY2UiOiJxdW90ZV9ub3RfcGFpZCJ9LCJhbHRlcm5hdGl2ZSI6eyJwYWlzZSI6ODAwMDAwLCJkdWUiOiIyMDMyLTAyLTI5IiwiY2VpbGluZ19yZWxhdGlvbiI6Im5vdF9hYm92ZV9vd25lcl9jZWlsaW5nX29ubHkiLCJleGNlc3NfYWJvdmVfY2VpbGluZ19wYWlzZSI6bnVsbCwiY2FzaF9yZWxhdGlvbiI6ImNvdmVyZWRfYnlfcmVwb3J0ZWRfc2V0X2FzaWRlX29ubHkiLCJjYXNoX2dhcF9wYWlzZSI6MCwidGltZV9yZWxhdGlvbiI6InVua25vd24iLCJtYXJnaW5fcmVsYXRpb24iOiJ1bmtub3duIiwic291cmNlIjoibmV3X3NtYWxsZXJfcXVvdGUiLCJ1bml0cyI6Mywib3JpZ2luYWxfdW5pdHMiOjl9LCJyZWNvbW1lbmRhdGlvbiI6eyJuZXh0X2NoZWNrIjoicmV2aWV3X3NtYWxsZXJfcXVvdGUiLCJjb3VudGVyYXJndW1lbnQiOiJsb3dlcl9jb3N0X25vdF9hZmZvcmRhYmlsaXR5IiwicXVlc3Rpb24iOiJzbWFsbGVyX2NhcGFjaXR5In0sImFsdGVybmF0aXZlcyI6W3sibmV4dF9jaGVjayI6ImNoZWNrX2NhcGFjaXR5X29yX21hcmdpbiIsImNvdW50ZXJhcmd1bWVudCI6ImNhc2hfbm90X3ZpYWJpbGl0eSIsInF1ZXN0aW9uIjoicmV3b3JrX2NvbnN0cmFpbnRzIn0seyJuZXh0X2NoZWNrIjoic2Vla190ZXJtc19vcl9wYXVzZSIsImNvdW50ZXJhcmd1bWVudCI6ImV4Y2Vzc19vcl9nYXBfbm90X2xvYW5fcmVxdWVzdCIsInF1ZXN0aW9uIjoibmV4dF9yZWR1Y2VkX3Rlcm1zIn0seyJuZXh0X2NoZWNrIjoicGF1c2Vfbm9fc3BlbmQiLCJjb3VudGVyYXJndW1lbnQiOiJub192ZXJpZmllZF9kZW1hbmQiLCJxdWVzdGlvbiI6Im1hcmtldF9ldmlkZW5jZSJ9XSwidW5rbm93bnMiOlsib3JpZ2luYWxfbWFyZ2luIiwic21hbGxlcl9jYXBhY2l0eSIsInNtYWxsZXJfbWFyZ2luIiwibmV4dF9yZWR1Y2VkX3Rlcm1zIiwicmV3b3JrX2NvbnN0cmFpbnRzIiwibWFya2V0X2V2aWRlbmNlIl0sInJlYXNvbmluZyI6InNhZmVfZGV0ZXJtaW5pc3RpYyJ9",
+      "bodySha256": "d02f56266a4584eecbe5e537779ba041fac23840b77c304f0c09b5438327e093"
+    },
+    {
+      "name": "b16_fits_full_original",
+      "request": {
+        "version": "lot_decision_v2",
+        "purpose": "compare_reviewed_batch",
+        "confirmed": true,
+        "expected_profile_basis": {
+          "profile_id": "00000000-0000-0000-0000-0000000002bf",
+          "version": 8
+        },
+        "goal": "compare",
+        "original": {
+          "mode": "actual",
+          "source": "quote_not_paid",
+          "paise": 1600000,
+          "due": "2032-02-29"
+        },
+        "alternative": {
+          "units": 3,
+          "original_units": 9,
+          "paise": 800000,
+          "due": "2032-02-29",
+          "same_scope": true,
+          "fresh_quote": true
+        },
+        "set_aside": {
+          "paise": 900000,
+          "on": "2032-02-29",
+          "for_original": true,
+          "for_smaller": true,
+          "affirmed": true,
+          "mutually_exclusive": true
+        },
+        "cash_basis": "matched",
+        "constraints": {
+          "original": {
+            "capacity": {
+              "required_minutes": 81,
+              "available_minutes": 81
+            },
+            "margin": {
+              "projected_gross_paise": 2700000,
+              "stated_direct_cost_paise": 900000
+            }
+          },
+          "alternative": null
+        }
+      },
+      "httpStatus": 200,
+      "headers": {
+        "content-type": "application/json",
+        "cache-control": "no-store"
+      },
+      "bodyBase64": "eyJ2ZXJzaW9uIjoibG90X2RlY2lzaW9uX3YyIiwicHJvZmlsZV9iYXNpcyI6eyJwcm9maWxlX2lkIjoiMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMmJmIiwidmVyc2lvbiI6OH0sImNlaWxpbmdfYmFzaXMiOnsicmV2aWV3X3JlZiI6ImNlaWxpbmdfOGZhYzJkY2I5ODdhNGNmNTk3Mjg4Y2Y0MDVmMzM1MzUiLCJ2ZXJzaW9uIjozfSwiZ29hbCI6ImNvbXBhcmUiLCJjb21wYXJpc29uX2Jhc2lzIjoib3duZXJfYnVzaW5lc3Nfc3BlbmRpbmdfY2VpbGluZ19iZWZvcmVfZXhwZW5zZXNfb3JfYWxsb2NhdGlvbiIsInZlbnR1cmVfaGVhZHJvb20iOiJ1bmtub3duX25vX3ZlbnR1cmVfYXR0cmlidXRpb24iLCJ2ZXJpZmllZF9tYXJrZXRfZXZpZGVuY2UiOiJub25lX2FkbWl0dGVkIiwiZXZpZGVuY2UiOiJmb3VuZGVyX3JlcG9ydF9vbmx5IiwiYWN0aW9uX2F1dGhvcml6ZWQiOmZhbHNlLCJvcmlnaW5hbCI6eyJwYWlzZSI6MTYwMDAwMCwiZHVlIjoiMjAzMi0wMi0yOSIsImNlaWxpbmdfcmVsYXRpb24iOiJhYm92ZV9vd25lcl9jZWlsaW5nIiwiZXhjZXNzX2Fib3ZlX2NlaWxpbmdfcGFpc2UiOjEwMDAwMCwiY2FzaF9yZWxhdGlvbiI6InNob3J0X2J5X3JlcG9ydGVkX3NldF9hc2lkZSIsImNhc2hfZ2FwX3BhaXNlIjo3MDAwMDAsInRpbWVfcmVsYXRpb24iOiJmaXRzX3JlcG9ydGVkX2VzdGltYXRlIiwibWFyZ2luX3JlbGF0aW9uIjoibm9ubmVnYXRpdmVfcmVwb3J0ZWRfZXN0aW1hdGUiLCJzb3VyY2UiOiJxdW90ZV9ub3RfcGFpZCJ9LCJhbHRlcm5hdGl2ZSI6eyJwYWlzZSI6ODAwMDAwLCJkdWUiOiIyMDMyLTAyLTI5IiwiY2VpbGluZ19yZWxhdGlvbiI6Im5vdF9hYm92ZV9vd25lcl9jZWlsaW5nX29ubHkiLCJleGNlc3NfYWJvdmVfY2VpbGluZ19wYWlzZSI6bnVsbCwiY2FzaF9yZWxhdGlvbiI6ImNvdmVyZWRfYnlfcmVwb3J0ZWRfc2V0X2FzaWRlX29ubHkiLCJjYXNoX2dhcF9wYWlzZSI6MCwidGltZV9yZWxhdGlvbiI6InVua25vd24iLCJtYXJnaW5fcmVsYXRpb24iOiJ1bmtub3duIiwic291cmNlIjoibmV3X3NtYWxsZXJfcXVvdGUiLCJ1bml0cyI6Mywib3JpZ2luYWxfdW5pdHMiOjl9LCJyZWNvbW1lbmRhdGlvbiI6eyJuZXh0X2NoZWNrIjoicmV2aWV3X3NtYWxsZXJfcXVvdGUiLCJjb3VudGVyYXJndW1lbnQiOiJsb3dlcl9jb3N0X25vdF9hZmZvcmRhYmlsaXR5IiwicXVlc3Rpb24iOiJzbWFsbGVyX2NhcGFjaXR5In0sImFsdGVybmF0aXZlcyI6W3sibmV4dF9jaGVjayI6InNlZWtfdGVybXNfb3JfcGF1c2UiLCJjb3VudGVyYXJndW1lbnQiOiJleGNlc3Nfb3JfZ2FwX25vdF9sb2FuX3JlcXVlc3QiLCJxdWVzdGlvbiI6Im5leHRfcmVkdWNlZF90ZXJtcyJ9LHsibmV4dF9jaGVjayI6InBhdXNlX25vX3NwZW5kIiwiY291bnRlcmFyZ3VtZW50Ijoibm9fdmVyaWZpZWRfZGVtYW5kIiwicXVlc3Rpb24iOiJtYXJrZXRfZXZpZGVuY2UifV0sInVua25vd25zIjpbInNtYWxsZXJfY2FwYWNpdHkiLCJzbWFsbGVyX21hcmdpbiIsIm5leHRfcmVkdWNlZF90ZXJtcyIsIm1hcmtldF9ldmlkZW5jZSJdLCJyZWFzb25pbmciOiJzYWZlX2RldGVybWluaXN0aWMifQ==",
+      "bodySha256": "57ae3ed9797b8414457be2be4f7634f4ab659d6b579d22d9f435484ddc9f5f7d"
+    }
+  ]
+}
