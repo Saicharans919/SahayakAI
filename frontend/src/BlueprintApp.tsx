@@ -10,6 +10,20 @@ import type { Language } from "./i18n";
 // Only the explicitly chosen owner branch imports and mounts legacy services.
 const AdultOwnerEntry = lazy(() => import("./App").then(module => ({ default: module.AdultOwnerEntry })));
 type Theme = "light" | "dark" | "high-contrast";
+function DisplayChoice({c,theme,choose}:{c:typeof audienceCopy[CanvasLocale];theme:Theme;choose:(v:Theme)=>void}){
+ const [open,setOpen]=useState(false),toggle=useRef<HTMLButtonElement>(null);
+ const close=()=>{setOpen(false);toggle.current?.focus();};
+ return <div className="trial-appearance" onKeyDown={e=>{if(e.key==="Escape"&&open){e.preventDefault();close();}}}>
+   <button ref={toggle} type="button" aria-expanded={open} aria-controls="appearance-options" data-testid="blueprint-display-toggle"
+     onClick={()=>setOpen(v=>!v)}>{c.appearance}</button>
+   {open&&<div id="appearance-options" role="group" aria-label={c.appearance} className="trial-display-panel">
+     {([["light",c.light],["dark",c.dark],["high-contrast",c.contrast]] as const).map(([value,label])=>
+       <button key={value} type="button" data-testid={"blueprint-theme-"+value} aria-pressed={theme===value}
+         className="min-h-[48px] min-w-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-ink"
+         onClick={()=>{choose(value);close();}}>{label}</button>)}
+   </div>}
+ </div>;
+}
 type Step = "language" | "audience" | "learning" | "journey" | "owner";
 type Frame = Readonly<{ step: Step; locale: CanvasLocale; visit: number }>;
 
@@ -55,19 +69,16 @@ export function BlueprintApp() {
   }
 
   return <div className="min-h-dvh w-full min-w-0 bg-canvas text-ink" data-testid="blueprint-entry">
-    {frame.step !== "language" && <div role="group" aria-label={c.appearance} className="mx-auto flex max-w-3xl flex-wrap gap-2 px-4 pt-3">
-      {([["light", c.light], ["dark", c.dark], ["high-contrast", c.contrast]] as const).map(([value, label]) =>
-        <button key={value} type="button" data-testid={"blueprint-theme-" + value} aria-pressed={theme === value}
-          className="min-h-[48px] min-w-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-ink"
-          onClick={() => { if (active.current === frame) setTheme(value); }}>{label}</button>)}
-    </div>}
+    {frame.step !== "language" && <header className="trial-utility"><strong>SahayakAI</strong>
+      <DisplayChoice key={frame.step} c={c} theme={theme} choose={value=>{if(active.current===frame)setTheme(value);}}/>
+    </header>}
     {frame.step === "language" && <LanguageStart key={frame.visit} showBetaLanguages={false} onSelectLanguage={language => {
       if (isPilot(language)) move(frame, "audience", language);
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
       onAdult={() => move(frame, "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
-    {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} adultConfirmed
+    {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation="guided" adultConfirmed
       onExit={back} onOpenOwner={() => move(frame, "owner")}
       onOpenRecords={() => move(frame, "owner", frame.locale, true)} />}
   </div>;

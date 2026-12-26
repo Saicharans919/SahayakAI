@@ -239,10 +239,12 @@ async function enterTypedService(page: Page, locale: Locale) {
   await expect(local(page, "opening-reuse-literal")).toHaveText(literal);
   await clickLocal(page, "opening-reuse-confirm");
   await expect(local(page, "offer")).toHaveValue(literal);
+  await clickLocal(page, "step-next");
   await fillLocal(page, "unit", "repair");
   await fillLocal(page, "quantity", "3");
   await fillLocal(page, "availableMinutes", "70");
   await fillLocal(page, "minutesPerUnit", "20");
+  await clickLocal(page, "step-next");
   await local(page, "scope").locator("summary").click();
   await fillLocal(page, "work", work);
   await fillLocal(page, "sell", sell);
@@ -264,6 +266,7 @@ for (const locale of locales) {
     await grade(page, "cost", "unknown");
     await expect(local(page, "begin-practice")).toHaveCount(0);
     await clickLocal(page, "edit");
+    await clickLocal(page, "jump-2");
     await clickLocal(page, "cash-estimate");
     await fillLocal(page, "unitCost", "37.21");
     await clickLocal(page, "terms-noOther");
@@ -293,6 +296,7 @@ for (const locale of locales) {
     await expect(local(page, "offer")).toHaveValue(authoredOffer[locale]);
     // Edit/undo still requires a fresh reviewed case: the former receipt must
     // never become current just because the founder restores the same words.
+    await clickLocal(page,"jump-2");
     const scope = local(page, "scope");
     if (!(await scope.evaluate(el => (el as HTMLDetailsElement).open))) await scope.locator("summary").click();
     await fillLocal(page, "sell", "Vijayawada");
@@ -302,6 +306,7 @@ for (const locale of locales) {
     await grade(page, "cost", "unknown");
     await expect(local(page, "begin-practice")).toHaveCount(0);
     await clickLocal(page, "edit");
+    await clickLocal(page, "jump-2");
     await clickLocal(page, "terms-noOther");
     await clickLocal(page, "review-offer");
     await grade(page, "cost", "assumption");
@@ -346,10 +351,12 @@ for (const locale of locales) {
     await expect(local(page, "skill")).toHaveCount(0);
     await expect(local(page, "offer")).toHaveValue("");
     await fillLocal(page, "offer", "Fictional returning repair service");
+    await clickLocal(page,"step-next");
     await fillLocal(page, "unit", "repair");
     await fillLocal(page, "quantity", "2");
     await fillLocal(page, "minutesPerUnit", "20");
     await fillLocal(page, "availableMinutes", "60");
+    await clickLocal(page,"step-next");
     await clickLocal(page, "cash-noSpend");
     await clickLocal(page, "review-offer");
     await grade(page, "cost", "noSpend");
@@ -403,6 +410,7 @@ for (const locale of locales) {
       await page.evaluate(() => document.fonts.ready);
       await verifyGeometry(page, "language-start-screen");
       await selectLanguage(page, locale);
+      await page.getByTestId("blueprint-display-toggle").click();
       await page.getByTestId("blueprint-theme-" + theme).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       await verifyGeometry(page, "blueprint-entry");
@@ -412,6 +420,7 @@ for (const locale of locales) {
       await page.getByTestId("audience-adult").click();
       await verifyGeometry(page, "blueprint-entry");
       await clickLocal(page, "mode-critique");
+      await clickLocal(page,"jump-2");
       await local(page, "scope").locator("summary").click();
       await clickLocal(page, "cash-estimate");
       await verifyGeometry(page, "blueprint-entry");
@@ -425,12 +434,15 @@ for (const locale of locales) {
       await verifyGeometry(page, "blueprint-entry");
       // A real keyboard action from the preceding heading must eventually reach
       // the offer field and the explicit Review button without pointer clicks.
+      await local(page,"jump-0").focus();
+      await page.keyboard.press("Enter");
       await local(page, "route").locator("h1").focus();
       const focusHistory: string[] = [];
-      for (let n = 0; n < 50; n++) {
+      for (let n = 0; n < 90; n++) {
         await page.keyboard.press("Tab");
         const current = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? "");
         focusHistory.push(current);
+        if(current==="local-founder-step-next")await page.keyboard.press("Enter");
         if (current === "local-founder-review-offer") break;
       }
       expect(focusHistory).toContain("local-founder-offer");

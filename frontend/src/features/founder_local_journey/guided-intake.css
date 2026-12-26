@@ -1,0 +1,14 @@
+.trial-page{max-width:65rem;margin-inline:auto;padding:1rem;min-width:0}
+.trial-shell{max-width:63rem;margin-inline:auto;overflow-wrap:anywhere}
+.trial-utility{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:65rem;margin-inline:auto;padding:.4rem 1rem;border-bottom:1px solid var(--border);min-height:3.75rem}
+.trial-utility{column-gap:.5rem;flex-wrap:wrap;overflow-wrap:anywhere}.trial-utility>*,.trial-appearance>button{min-width:0;max-width:100%}.trial-appearance{position:relative;margin-inline-start:auto}.trial-appearance>button,.trial-shell>details>summary{cursor:pointer;min-height:48px;padding:.6rem .75rem;font-weight:600}
+.trial-display-panel{position:absolute;inset-inline-end:0;z-index:5;padding:.5rem;width:min(13rem,calc(100vw - 3rem));background:var(--surface);border:1px solid var(--border-strong);border-radius:.75rem}
+.trial-display-panel button{width:100%;text-align:start}
+.trial-intake{display:grid;gap:1rem}
+.trial-progress ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,5.2rem),1fr));padding:0;list-style:none;gap:.25rem}
+.trial-progress button{display:flex;align-items:center;gap:.4rem;border-bottom:2px solid var(--border);color:var(--ink-muted);min-height:48px;min-width:48px;width:100%;padding:.25rem;text-align:start;line-height:1.3;overflow-wrap:anywhere}
+.trial-progress button[aria-current=step]{border-color:var(--primary);color:var(--ink);font-weight:700}
+.trial-progress button>span{min-width:0}.trial-step-number{font-variant-numeric:tabular-nums}.trial-progress button[aria-current=step] .trial-step-number{color:var(--primary)}
+.trial-step{min-width:0}.trial-step h2{font-size:clamp(1.3rem,3vw,1.75rem);font-weight:750;line-height:1.35}
+.trial-intent-grid{display:grid;gap:.5rem}.trial-intent-grid button{width:100%;text-align:start;min-height:52px}
+@media(min-width:850px){.trial-intake{grid-template-columns:minmax(12rem,16rem) minmax(0,1fr);gap:2.5rem}.trial-progress ol{grid-template-columns:1fr}.trial-progress button{border-bottom:0;border-inline-start:2px solid var(--border);padding:.45rem .8rem}.trial-intent-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.trial-intent-grid button{min-height:70px}.trial-page{padding:1.5rem 2rem}.trial-utility{padding-inline:2rem}}

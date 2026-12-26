@@ -86,9 +86,12 @@ for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto("/");
       await chooseLanguage(page, "te");
+      await page.getByTestId("blueprint-display-toggle").click();
       await page.getByTestId("blueprint-theme-" + theme).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.getByTestId("blueprint-display-toggle").click();
       await expect(page.getByTestId("blueprint-theme-" + theme)).toHaveAttribute("aria-pressed", "true");
+      await page.getByTestId("blueprint-display-toggle").click();
       await geometry(page, "audience");
 
       await enterAdult(page, "te");
@@ -98,6 +101,7 @@ for (const vp of VIEWPORTS) {
       const offer = local(page, "offer");
       await expect(offer).toBeVisible();
       await offer.fill("Fictional private tailoring trial");
+      await local(page,"step-next").click();
       await local(page, "quantity").fill("7");
       // Real typed offer controls replace the old default ledger modal.
       await geometry(page, "offer");
@@ -174,6 +178,7 @@ for (const lang of ["te", "hi", "en"] as const) {
     await chooseLanguage(page, lang);
     await enterAdult(page, lang);
     await page.evaluate(() => document.fonts.ready);
+    await local(page,"language-menu").locator("summary").click();
     const controls = local(page, "route").locator("button[data-testid^=local-founder-language-], button[data-testid^=local-founder-mode-]");
     const labels = await controls.evaluateAll(buttons => buttons.map(button => {
       const style = getComputedStyle(button);
