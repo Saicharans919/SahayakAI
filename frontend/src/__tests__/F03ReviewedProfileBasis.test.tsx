@@ -208,9 +208,8 @@ describe("F03: explicitly use this exact reviewed business profile", () => {
   test("standard scenario does not acquire a profile ref or start a basis read", async () => {
     fx.preview.mockResolvedValue({...projection(),unit_label:"meal",fulfilled_meals:10,fulfilled_units:10});
     await app(session(),false,false);
-    await screen.findByTestId(id("actual-profit"));
-    expect(fx.profile).not.toHaveBeenCalled();
-    for (const [body] of fx.preview.mock.calls) expect(body).not.toHaveProperty("expected_profile_basis");
+    await screen.findByTestId(id("open-example"));click("open-example");expect(get("example")).toBeVisible();
+    expect(fx.profile).not.toHaveBeenCalled();expect(fx.preview).not.toHaveBeenCalled();expect(fx.save).not.toHaveBeenCalled();absent("actual-profit");absent("save-scenario-btn");
   });
 
   test("guest trial cannot query or save a reviewed owner profile", async () => {

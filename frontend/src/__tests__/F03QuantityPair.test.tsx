@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import {openAuthoredProfit,fixtureProfile} from "./fixtures/openAuthoredProfit";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -19,7 +20,7 @@ vi.mock("../api/client", async load => {
   const guarded = Object.fromEntries(Object.keys(real.apiClient).map(name => [name, async () => {
     fx.other(name); throw Error("Unpermitted API call: " + name);
   }]));
-  return { ...real, apiClient: { ...guarded, compareWhatIfQuantities: fx.pair, previewWhatIf: fx.preview, runWhatIf: fx.persist, listFinancialScenarios: fx.history,
+  return { ...real, apiClient: { ...guarded, compareWhatIfQuantities: fx.pair, getReviewedProfileBasis: async()=>fixtureProfile(), previewWhatIf: fx.preview, runWhatIf: fx.persist, listFinancialScenarios: fx.history,
   } };
 });
 vi.mock("../offline/syncWorker", () => ({
@@ -116,7 +117,7 @@ function oldClick(el:HTMLElement) { const k=Object.keys(el).find(x=>x.startsWith
 async function setup() {
   fx.session=session();
   window.history.replaceState(null,"","/#/f03");const ui=render(<App initialLanguage="en"/>);
-  await screen.findByTestId("f03-open-pair");
+  expect(fx.preview).not.toHaveBeenCalled();await openAuthoredProfit();await screen.findByTestId("f03-open-pair");
   return (next:SessionContextValue)=>act(async()=>{fx.session=next;ui.rerender(<App initialLanguage="en"/>);});
 }
 async function compare() {
@@ -125,7 +126,7 @@ async function compare() {
   await act(async()=>{fireEvent.click(field("f03-pair-run"));});
 }
 beforeEach(()=>{vi.clearAllMocks();fx.preview.mockReset().mockImplementation(async body=>issued(body.daily_meals,body.daily_meals===5?keyB:keyA));
-  fx.pair.mockReset().mockResolvedValue(answer());fx.history.mockResolvedValue([]);fx.persist.mockResolvedValue({scenario_id:"test-only"});
+  fx.pair.mockReset().mockResolvedValue(answer());fx.history.mockResolvedValue([]);fx.persist.mockResolvedValue({scenario_id:"test-only",unit_label:"meal",business_category:"food",economic_archetype:"make_to_order"});
   vi.stubGlobal("fetch",fx.fetch);vi.spyOn(window,"scrollTo").mockImplementation(()=>{});});
 afterEach(()=>{try{expect(fx.fetch).not.toHaveBeenCalled();expect(fx.other).not.toHaveBeenCalled();}
   finally {cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();fx.session=null;window.history.replaceState(null,"","/");}});
@@ -136,7 +137,7 @@ test("two quantities, one checked basis, exact tradeoff and no save without sepa
   expect(field("f03-pair-result")).toHaveTextContent("₹700.00");expect(field("f03-pair-result")).toHaveTextContent("₹350.00");
   expect(field("f03-pair-result")).toHaveTextContent("Within the business limit");expect(field("f03-pair-result")).toHaveTextContent("₹-150.00");
   expect(fx.pair.mock.calls[0][0]).toEqual({base:fx.preview.mock.calls[0][0],base_review_key:keyA,alternative_quantity:5});
-  fireEvent.click(field("f03-pair-choose-1"));act(firstSave);
+  fireEvent.click(field("f03-pair-choose-1"));act(firstSave);expect(fx.preview).toHaveBeenCalledTimes(1);fireEvent.click(field("f03-unit-assumptions"));fireEvent.click(field("f03-preview-current"));
   await waitFor(()=>expect(fx.preview.mock.calls.at(-1)![0].daily_meals).toBe(5));
   await screen.findByTestId("f03-open-pair");expect(fx.persist).not.toHaveBeenCalled();
   await act(async()=>{fireEvent.click(field("f03-save-scenario-btn"));});expect(fx.persist.mock.calls[0][3]).toBe(keyB);
@@ -150,6 +151,6 @@ test("late pair cannot cross an edit or Hide; changed-cap error can only recheck
   await act(async()=>{fireEvent.click(field("f03-pair-run"));});await screen.findByText(/no comparison available/i);
   expect(field("f03-save-scenario-btn")).toBeDisabled();expect(fx.pair).toHaveBeenCalledTimes(2);
   await change(session({hideAmounts:true}));expect(screen.queryByTestId("f03-quantity-pair")).toBeNull();
-  await change(session({generation:2,founderId:"other",authToken:"other"}));await screen.findByTestId("f03-open-pair");
+  await change(session({generation:2,founderId:"other",authToken:"other"}));expect(screen.queryByTestId("f03-open-pair")).toBeNull();await openAuthoredProfit();await screen.findByTestId("f03-open-pair");
   expect(fx.persist).not.toHaveBeenCalled();expect(screen.queryByTestId("f03-pair-result")).toBeNull();
 });

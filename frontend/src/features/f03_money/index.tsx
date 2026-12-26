@@ -14,11 +14,11 @@ import {
   apiClient,
   type ReviewedBusinessProfileBasis,
   type DomainPackConfig,
-  type FinancialScenarioSummary,
   type WhatIfPreviewResponse,
   type WhatIfRequest,
   type WhatIfQuantityPairResponse,
 } from "../../api/client";
+import {ProfitExample,checkedRows,partialCopy} from "./ProfitExample";
 import { FirstLotCeilingCheck } from "./first-lot-ceiling-check";
 import { useSession } from "../../app/SessionProvider";
 import { ListenPill } from "../../components/ListenPill";
@@ -299,7 +299,7 @@ function SignedMoneyLanes(props: F03MoneyProps & {
     current.current = null;
     setLane({ kind, revision: lane.revision + 1 });
   };
-  if (lane.kind === "recorded" && (props.hideAmounts || !props.reviewAllowed)) {
+  if (props.hideAmounts || !props.reviewAllowed || !props.authToken) {
     return <p role="status">{pickLocalized(props.language, props.hideAmounts ? previewCopy.hidden : previewCopy.review)}</p>;
   }
   return <>
@@ -313,7 +313,7 @@ function SignedMoneyLanes(props: F03MoneyProps & {
           {pickLocalized(props.language, unitCopy.standard)}
         </button>)}
     {lane.kind === "standard"
-      ? <MoneyView key={lane.revision} {...props} startsExplicit={props.needsExplicit()} isVisitCurrent={isLaneCurrent} />
+      ? <ProfitExample key={props.language+":"+lane.revision} language={props.language} t={props.t} token={props.authToken} isCurrent={isLaneCurrent}/>
       : <RecordedMoneyVisit key={lane.revision} {...props} isVisitCurrent={isLaneCurrent} />}
   </>;
 }
@@ -422,7 +422,8 @@ function MoneyView({
   const active = useRef<object | null>(null);
   const [loadingWhatIf, setLoadingWhatIf] = useState(false);
   const [whatIfError, setWhatIfError] = useState<string | null>(null);
-  const [scenarios, setScenarios] = useState<FinancialScenarioSummary[]>([]);
+  const [historyState,setHistoryState]=useState<ReturnType<typeof checkedRows>|null>(null);
+  const scenarios=historyState?.rows??[];
   const [savedNotice, setSavedNotice] = useState("");
   const [teachBackState, setTeachBackState] = useState<
     "idle" | "correct" | "wrong" | "skipped" | "simpler"
@@ -443,45 +444,19 @@ function MoneyView({
   const loadScenarios = useCallback(async () => {
     if (!isVisitCurrent()) return;
     if (!authToken || !reviewAllowed || hideAmounts) {
-      setScenarios([]);
+      setHistoryState(null);
       return;
     }
+    const current=active.current;
     try {
-      const current = active.current;
-      const list = await apiClient.listFinancialScenarios(authToken);
-      if (isVisitCurrent() && current === active.current && current !== null) setScenarios(list);
+      const result=checkedRows(await apiClient.listFinancialScenarios(authToken));
+      if (isVisitCurrent() && current === active.current && current !== null) setHistoryState(result);
     } catch {
-      // Non-blocking history list
+      if(isVisitCurrent()&&current===active.current&&current!==null)setHistoryState({rows:[],partial:true});
     }
   }, [authToken, reviewAllowed, hideAmounts, isVisitCurrent]);
 
-  const body = useMemo<WhatIfRequest | null>(() => recorded ? authoredBody(unitDraft, recorded, language) : ({
-      scenario_name: `${domainPack.business_category} Check`,
-      scenario_type: "what_if",
-      business_category: domainPack.business_category,
-      economic_archetype: domainPack.economic_archetype,
-      unit_label: domainPack.unit_label,
-      selling_price_per_meal_inr: String(priceInr),
-      ingredient_cost_per_meal_inr: String(unitCostInr),
-      daily_meals: dailyUnits,
-      founder_hours_per_day: String(hours),
-      hours_per_unit: domainPack.economic_archetype === "service_time" ? "1.00" : "0.50",
-      wastage_percent: String(domainPack.default_economics.wastage_percent ?? "5"),
-      fixed_daily_overhead_inr: String(
-        domainPack.default_economics.fixed_daily_overhead_inr ?? "0",
-      ),
-      ingredient_cost_shock_percent: shock20 ? "20" : "0",
-      cancelled_orders: cancelledUnits,
-      ingredients_already_purchased: postShopCommitted,
-      customer_advances_inr: String(customerAdvanceInr),
-      credit_sales_unpaid_inr: "0",
-      supplier_credit_payable_inr: String(supplierCreditInr),
-      owner_draw_inr: String(ownerDrawInr),
-      proposed_monthly_emi_inr: "0",
-      recoverable_ingredient_value_inr: "0",
-      language_code: toBcp47Language(language) as "te-IN",
-  }), [domainPack, priceInr, unitCostInr, dailyUnits, hours, shock20, cancelledUnits, postShopCommitted,
-    customerAdvanceInr, supplierCreditInr, ownerDrawInr, language, recorded, unitDraft]);
+  const body = useMemo<WhatIfRequest|null>(()=>recorded?authoredBody(unitDraft,recorded,language):null,[unitDraft,recorded,language]);
   const scope = useMemo(() => ({}), [body, authToken, reviewAllowed, hideAmounts, businessLimitInr, dailyHours, recorded, unitDraft]);
   const allowed = !!authToken && reviewAllowed && !hideAmounts;
   const liveResult = allowed && contextMode !== "held" && review?.scope === scope ? review.result : null;
@@ -515,7 +490,7 @@ function MoneyView({
     setUnitDraft({ ...unitDraft, ...change });
   }
   const runPreview = useCallback(async (explicit = false) => {
-    if (!isVisitCurrent() || !body || !authToken || !allowed || active.current !== scope || contextAuthority.current === "held" ||
+    if (!recorded || !isVisitCurrent() || !body?.expected_profile_basis || !authToken || !allowed || active.current !== scope || contextAuthority.current === "held" ||
         (contextAuthority.current === "explicit" && !explicit)) return;
     if (previewPending.current && !previewPending.current.signal.aborted) return;
     whatIfAbortRef.current?.abort();
@@ -548,7 +523,7 @@ function MoneyView({
 
   async function saveReviewed() {
     const key = liveResult?.review_key;
-    if (!isVisitCurrent() || !body || !authToken || !key || contextAuthority.current === "held" || pairHeld.current === liveResult ||
+    if (!recorded || !isVisitCurrent() || !body?.expected_profile_basis || !authToken || !key || contextAuthority.current === "held" || pairHeld.current === liveResult ||
       issued.current !== liveResult || active.current !== scope || review?.scope !== scope ||
       whatIfAbortRef.current?.signal.aborted || saveLock.current || used.current.has(key)) return;
     saveLock.current = true; used.current.add(key); setSaving(true);
@@ -1310,6 +1285,7 @@ function MoneyView({
       )}
 
       {/* Saved Scenarios History */}
+      {historyState?.partial&&<p role="status">{partialCopy[language]}</p>}
       {authToken && scenarios.length > 0 && (
         <section className="space-y-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
           <h2 className="text-sm font-bold text-inkMuted">{t.flows.f03.savedScenariosHeading}</h2>
@@ -1319,16 +1295,8 @@ function MoneyView({
                 key={s.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm"
               >
-                <span className="font-bold text-ink">{s.scenario_name}</span>
-                <span className="font-extrabold tabular-nums text-primary">
-                  {formatInr(
-                    String(
-                      (s.outputs_json as Record<string, unknown> | undefined)?.actual_profit_inr ??
-                        "",
-                    ),
-                    { hideAmounts },
-                  )}
-                </span>
+                <span className="font-bold text-ink">{s.name}</span>
+                {s.amount!==null&&<span className="font-extrabold tabular-nums text-primary">{formatInr(s.amount,{hideAmounts})}</span>}
               </li>
             ))}
           </ul>

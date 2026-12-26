@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import {openAuthoredProfit,fixtureProfile,updateAuthoredProfit} from "./fixtures/openAuthoredProfit";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -21,7 +22,7 @@ vi.mock("../api/client", async load => {
     throw Error("No external service in this fixture");
   }]));
   return { ...original, apiClient: {
-    ...blocked, previewWhatIf: fx.preview, compareWhatIfQuantities: fx.pair, runWhatIf: fx.save,
+    ...blocked, getReviewedProfileBasis: async()=>fixtureProfile(), previewWhatIf: fx.preview, compareWhatIfQuantities: fx.pair, runWhatIf: fx.save,
     listFinancialScenarios: fx.history, listPilotExperiments: fx.pilots, listConsents: async () => ({ consents: [] }),
   } };
 });
@@ -80,7 +81,7 @@ async function app(s: SessionContextValue, myBusiness = false) {
   history.replaceState(null, "", myBusiness ? "/#/business" : "/#/f03");
   const ui = render(<App initialLanguage={s.effectiveLanguage} />);
   if (myBusiness) fireEvent.click(await screen.findByTestId("biz-tab-profit"));
-  await screen.findByTestId("f03-flow");
+  await screen.findByTestId("f03-flow");expect(fx.preview).not.toHaveBeenCalled();await openAuthoredProfit();
   return (next: SessionContextValue) => act(async () => {
     fx.session = next;
     ui.rerender(<App initialLanguage={next.effectiveLanguage} />);
@@ -144,6 +145,7 @@ test("My Business review action opens the existing manual Plan and requires expl
   expect(fx.pilots.mock.calls).toEqual([["synthetic-review-token"]]);
   expect(fx.save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByTestId("biz-tab-profit"));
+  expect(await screen.findByTestId(id("open-example"))).toBeVisible(); await openAuthoredProfit(false);
   expect(await screen.findByTestId(id("fresh-preview"))).toBeVisible();
   act(() => oldPlan());
   expect(screen.getByTestId("biz-tab-profit")).toHaveAttribute("aria-selected", "true");
@@ -204,7 +206,7 @@ test("delayed typed failures from edited/hidden owners do not create a hold on a
     .mockResolvedValue(projection(newKey, "654.32"));
   const update = await app(session());
   await waitFor(() => expect(fx.preview).toHaveBeenCalledTimes(1));
-  edit("price-input", "142");
+  updateAuthoredProfit("price", "142");
   expect(await screen.findByTestId(id("actual-profit"))).toHaveTextContent("654.32");
   await act(async () => rejectOld(hold()));
   absent("context-review");
@@ -215,7 +217,7 @@ test("delayed typed failures from edited/hidden owners do not create a hold on a
   await update(session({ hideAmounts: true }));
   absent("context-review");
   noCurrentProjection();
-  await update(session({ generation: 3, founderId: "new-synthetic-owner", authToken: "new-read-token" }));
+  await update(session({ generation: 3, founderId: "new-synthetic-owner", authToken: "new-read-token" }));noCurrentProjection();await openAuthoredProfit();
   expect(await screen.findByTestId(id("actual-profit"))).toHaveTextContent("654.32");
   absent("context-review");
   expect(fx.save).toHaveBeenCalledTimes(1);
@@ -228,6 +230,7 @@ test("direct hold followed by real My Business navigation still needs a delibera
   fireEvent.click(screen.getByTestId("back-home-btn"));
   fireEvent.click(screen.getByTestId("nav-business"));
   fireEvent.click(screen.getByTestId("biz-tab-profit"));
+  expect(await screen.findByTestId(id("open-example"))).toBeVisible(); await openAuthoredProfit(false);
   expect(await screen.findByTestId(id("fresh-preview"))).toBeVisible();
   await waitPastAuto();
   expect(fx.preview).toHaveBeenCalledTimes(1);
