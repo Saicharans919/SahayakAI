@@ -31,6 +31,7 @@ import "./guided-intake.css";
 import { ChosenFamily, FamilyComparison, familyText } from "./cross-family-view";
 import { DiscoveryTrialPanel, discoveryTrialCopy } from "./discovery-trial-view";
 import { openingLineCopy } from "./opening-line-copy";
+import { OpeningPhraseReview } from "../../voice/OpeningPhraseReview";
 import { nextBatchCopy } from "./next-batch-copy";
 import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
 import { languageSwitchCopy } from "./language-switch-copy";
@@ -97,6 +98,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const commandRender = {};
   const committedCommandRender = useRef<object | null>(null);
   const openingCommandRender = useRef<object | null>(null);
+  const voiceGeneration=useRef(0),voiceBasis=voiceGeneration.current;
   const queuedJourney = useRef<JourneyState | null>(null);
   const queuedLanguageDecision = useRef(false);
   const stayInLanguage = useRef<HTMLButtonElement>(null);
@@ -168,6 +170,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     const basis = queuedJourney.current ?? state;
     const nextJourney = advanceJourney(basis, stamped);
     if (nextJourney !== basis) {
+      voiceGeneration.current++;
       queuedJourney.current = nextJourney;
       if (next.type === "nextBatch" && nextJourney.stage === "offer") committedCommandRender.current = null;
     }
@@ -195,6 +198,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   function selectLanguage(language: CanvasLocale) {
     if (committedCommandRender.current !== commandRender || queuedJourney.current || queuedLanguageDecision.current ||
         language === locale || language === requestedLocale) return;
+    voiceGeneration.current++;
     queuedLanguageDecision.current = true;
     if (!mustConfirmLanguageSwitch(state)) committedCommandRender.current = null;
     dispatch({ type: "selectLanguage", basis: frame, locale: language });
@@ -525,6 +529,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           aria-describedby={name("opening-line-help")} aria-invalid={state.openingLine.issue || undefined}
           value={state.openingLine.text} onChange={event => send(current({ type: "editOpeningLine", value: event.currentTarget.value }))} />
         {state.openingLine.issue && <p role="alert" data-testid={name("opening-line-issue")}>{entry.issue}</p>}
+        {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true" && guided && adultConfirmed && state.audience==="adultPractice" &&
+          requestedLocale===null && !state.openingLine.text && !state.openingLine.issue && <OpeningPhraseReview
+            locale={locale} audience="adult" allowed basis={frame} isCurrent={()=>voiceGeneration.current===voiceBasis}
+            onUse={words=>{if(voiceGeneration.current!==voiceBasis || queuedJourney.current || queuedLanguageDecision.current ||
+              committedCommandRender.current!==commandRender || openingCommandRender.current!==commandRender || state.openingLine.text)return;
+              send(current({type:"editOpeningLine",value:words}));
+            }}/>}
+
       </div>
       {!guided && group(entry.choose, entryModes.map(mode => action("mode-" + mode, c.modes[mode], current({ type: "mode", mode }),
         state.openingLine.text ? state.openingLine.selected === mode : undefined)))}
