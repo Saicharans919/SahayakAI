@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectServiceUnitEstimate as project } from "./serviceUnitEstimate.ts";
+import { projectServiceUnitEstimate } from "./serviceUnitEstimate.ts";
+// Fixed observation clock; specifying a future date in the form does not move today.
+const project=(d)=>projectServiceUnitEstimate(d,"2028-02-29");
 
 function base() {
   return { route:"deliver_task",locale:"en",gross:"300",
     costs:{materials:{amount:"40",timing:"before_work"},transport:{amount:"10",timing:"before_work"},
       fee:{amount:"20",timing:"withheld"},other:{amount:"0",timing:"unknown"}},completeDistinctCosts:true,
     setupMinutes:"15",unitMinutes:"30",availableMinutes:"75",
-    needOn:"2028-02-29",cashOn:"2028-02-29",heldCash:"45",confirmedHeld:true };
+    needOn:"2028-02-29",cashOn:"2028-02-29",heldObservedOn:"2028-02-29",heldCash:"45",confirmedHeld:true };
 }
 const go=(patch={})=>project({...base(),...patch});
 const row=(kind,patch)=>{const d=base(); Object.assign(d.costs[kind],patch); return project(d);};
@@ -48,11 +50,11 @@ test("unknown mandatory upfront cost blocks totals; explicit zero isn't unknown"
 test("future/previous/blank/impossible day, promised cash or blank held amount cannot cover spend",()=>{
   for (const p of [{needOn:""},{cashOn:""},{needOn:"2028-02-28"},{cashOn:"2028-03-01"},
       {cashOn:"2027-02-29",needOn:"2027-02-29"},{cashOn:"2028-02-30",needOn:"2028-02-30"},
-      {needOn:"0000-01-01",cashOn:"0000-01-01"},{needOn:"1-1-1",cashOn:"1-1-1"},{confirmedHeld:false},{heldCash:""}]){
+      {needOn:"2028-03-01",cashOn:"2028-03-01"},{heldObservedOn:""},{needOn:"0000-01-01",cashOn:"0000-01-01"},{needOn:"1-1-1",cashOn:"1-1-1"},{confirmedHeld:false},{heldCash:""}]){
     const r=go(p);assert.equal(r.cashGapPaise,null);assert.equal(r.upfrontPaise,5000);assert.equal(r.marginPaise,23000);
   }
   assert.equal(go({heldCash:"50"}).cashGapPaise,0);assert.deepEqual(go({cashOn:"1900-02-29"}).invalidFields,["cashOn"]);
-  assert.equal(go({needOn:"2000-02-29",cashOn:"2000-02-29",heldCash:"49.99"}).cashGapPaise,1);
+  assert.equal(go({needOn:"2000-02-29",cashOn:"2000-02-29",heldCash:"49.99"}).cashGapPaise,null);
 });
 test("time capacity floors whole units; zero free time is real; setup once independent of quantity, cash",()=>{
   for (const [availableMinutes,expected] of [["0",0],["14",0],["15",0],["44",0],["45",1],["74",1],["75",2],["1440",47]]){

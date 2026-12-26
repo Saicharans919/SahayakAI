@@ -1,5 +1,5 @@
 import {exactNumber} from "../../i18n/localNumbers.ts";
-import {projectServiceUnitEstimate,serviceUnitCostKinds,type ServiceUnitCostKind,type ServiceUnitTiming,
+import {calendarDay,projectServiceUnitEstimate,serviceUnitCostKinds,type ServiceUnitCostKind,type ServiceUnitTiming,
   type ServiceUnitEstimate,type ServiceUnitEstimateDraft} from "./serviceUnitEstimate.ts";
 
 export type UnitFundingDraft=Readonly<{
@@ -13,7 +13,7 @@ export type FundingScenario=Readonly<{
 export type FundingComparison=Readonly<{
   original:FundingScenario;
   revised:Readonly<{status:"unknown"|"reduced"|"not_reduced";scenario:FundingScenario|null}>;
-  wait:Readonly<{status:"unknown"|"resolved"|"remaining";scenario:FundingScenario|null}>;
+  wait:Readonly<{status:"unknown"|"conditional";scenario:FundingScenario|null}>;
 }>;
 export const blankFundingDraft=():UnitFundingDraft=>({
   terms:{kind:"",amount:"",timing:"unknown",confirmedNewTerms:false,confirmedDistinct:false},
@@ -48,15 +48,16 @@ export function reviewUnitFundingOptions(base:ServiceUnitEstimateDraft,reviewed:
     const p=projectServiceUnitEstimate(revised);
     revisedScenario=scenario(revised,p);
   }
-  if(w.day>base.needOn&&w.confirmedReschedule===true&&w.confirmedHeld===true){
-    // The new work/payment day, terms and presently held cash are newly attested; a forecast is not held cash.
-    const later={...base,needOn:w.day,cashOn:w.cashOn,heldCash:w.heldCash,confirmedHeld:true};
-    const p=projectServiceUnitEstimate(later);
-    laterScenario=scenario(later,p);
+  if(calendarDay(w.day)&&w.day>base.needOn&&w.cashOn===base.heldObservedOn&&w.confirmedReschedule===true&&w.confirmedHeld===true){
+    // Money held and earmarked today might not still exist on the later date.
+    // Project conditionally; never call a future gap resolved or authorize a funding enquiry.
+    const held=exactNumber({text:w.heldCash,locale:base.locale},"rupees");
+    if(held.status==="ok")laterScenario=Object.freeze({...original,day:w.day,
+      gapPaise:Math.max(0,original.upfrontPaise-held.value),canPrepareFinance:false});
   }
   return Object.freeze({original,
     revised:Object.freeze({status:!revisedScenario?"unknown":revisedScenario.gapPaise<original.gapPaise?"reduced":"not_reduced",scenario:revisedScenario}),
-    wait:Object.freeze({status:!laterScenario?"unknown":laterScenario.gapPaise===0?"resolved":"remaining",scenario:laterScenario})});
+    wait:Object.freeze({status:!laterScenario?"unknown":"conditional",scenario:laterScenario})});
 }
 
 export type UnitFundingInquiry=Readonly<{basis:FundingBasis;day:string;gapPaise:number;provenance:"founder_report_only";action_authorized:false}>;

@@ -1,3 +1,4 @@
+import { cashReviewDay } from "./cash-review-day.ts";
 import { exactNumber } from "../../i18n/localNumbers.ts";
 import { maxRehearsalMinutes } from "../fulfilment_readiness/model.ts";
 
@@ -20,6 +21,8 @@ export type ServiceUnitEstimateDraft = Readonly<{
   cashOn: string;
   heldCash: string;
   confirmedHeld: boolean;
+  /** India civil date when this exact current-trial cash attestation was made. */
+  heldObservedOn?: string;
 }>;
 export type ServiceUnitEstimate = Readonly<{
   unit: "job" | "session";
@@ -37,7 +40,7 @@ export type ServiceUnitEstimate = Readonly<{
 }>;
 
 /** Dates are explicit plan dates (not timestamps). No assumed "today" or implied continued possession. */
-function calendarDay(value: string): boolean {
+export function calendarDay(value: string): boolean {
   if (typeof value !== "string" || value.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const year = Number(value.slice(0, 4)), month = Number(value.slice(5, 7)), day = Number(value.slice(8));
   if (year === 0 || month < 1 || month > 12 || day < 1) return false;
@@ -46,7 +49,7 @@ function calendarDay(value: string): boolean {
 }
 
 /** One hypothetical unit from a deliberately selected earning option. No profile, clock, IO, payment or ledger. */
-export function projectServiceUnitEstimate(d: ServiceUnitEstimateDraft): ServiceUnitEstimate {
+export function projectServiceUnitEstimate(d: ServiceUnitEstimateDraft, asOfDay = cashReviewDay()): ServiceUnitEstimate {
   if (d.route !== "deliver_task" && d.route !== "guide_one_step") throw new RangeError("Select one supported earning option.");
   const locale = d.locale;
   if (locale !== "en" && locale !== "te" && locale !== "hi") throw new RangeError("Unsupported estimate language.");
@@ -107,7 +110,7 @@ export function projectServiceUnitEstimate(d: ServiceUnitEstimateDraft): Service
   if (d.needOn !== "" && !needValid) bad("needOn");
   if (d.cashOn !== "" && !cashValid) bad("cashOn");
   const cashGapPaise = upfrontPaise !== null && d.confirmedHeld === true && heldCash !== null
-    && needValid && cashValid && d.needOn === d.cashOn ? Math.max(0, upfrontPaise - heldCash) : null;
+    && needValid && cashValid && d.needOn === d.cashOn && d.cashOn === asOfDay && d.heldObservedOn === asOfDay ? Math.max(0, upfrontPaise - heldCash) : null;
   return Object.freeze({ unit: d.route === "deliver_task" ? "job" : "session", grossPaise, directCostPaise,
     marginPaise, beforeWorkSubtotalPaise, withholding, upfrontPaise, maxUnits, minutesForOne, cashGapPaise, invalidFields: Object.freeze(invalidFields) });
 }
