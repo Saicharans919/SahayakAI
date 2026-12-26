@@ -39,12 +39,12 @@ import type {
 import type { CapitalFirewallViewState } from "../app/SessionProvider";
 import {
   CoFounderProposalCard,
-  profitInputsChanged,
   type VerifiedProfitView,
   type EditedBusinessApproval,
   type EditedMoneyApproval,
   type EditedProfitApproval,
 } from "../components/CoFounderProposalCard";
+import {sameProfitInputs} from "../features/cofounder_context/profit-inputs";
 import { ListenPill } from "../components/ListenPill";
 import type { Language, TranslationBundle } from "../i18n";
 import { formatInr, humanizeActionType } from "../i18n/humanize";
@@ -139,10 +139,11 @@ function uiProposal(wire:NonNullable<CoFounderFinalTurnPayload["proposals"]>[num
     office_locator:o?{...o,offices:o.offices??[],official_portals:o.official_portals??[],documents_to_carry:o.documents_to_carry??[]}:null,
     document_packet:p?{...p,checklist_items:p.checklist_items??[]}:null};
 }
+function hasProfitProposal(turn:CoFounderTurnResponse,extra?:CoFounderProposal[]){return turn.intent==="plan_profit"||turn.proposal?.intent==="plan_profit"||!!extra?.some(p=>p.intent==="plan_profit");}
 export function coFounderHistory(turns: CoFounderTurnEntry[]): CoFounderHistoryTurn[] {
-  return turns.filter(t => !t.example).slice(-3).flatMap(({turn, userText, savedMessage, verifiedProfit}): CoFounderHistoryTurn[] => [
+  return turns.filter(t => !t.example).slice(-3).flatMap(({turn, userText, savedMessage, extraProposals}): CoFounderHistoryTurn[] => [
     { role: "user", text: redactFounderText(userText).slice(0, 1000) },
-    { role: "assistant", text: redactFounderText(verifiedProfit?.originalDetailsMatch === false && savedMessage ? savedMessage : turn.assistant_reply).slice(0, 1000), intent: turn.intent, stage: turn.workflow_stage },
+    ...(hasProfitProposal(turn,extraProposals)&&!savedMessage?[]:[{role:"assistant" as const,text:redactFounderText(hasProfitProposal(turn,extraProposals)?savedMessage!:turn.assistant_reply).slice(0,1000),intent:turn.intent,stage:turn.workflow_stage}]),
   ]).slice(-6);
 }
 export function CoFounderWorkspace({
@@ -397,7 +398,7 @@ export function CoFounderWorkspace({
       onSchemesChecked(res.proposal.schemes ?? []);
     }
     if (!hideAmounts) {
-      onCaptionUpdate(res.spoken_reply || res.assistant_reply);
+      onCaptionUpdate(hasProfitProposal(res,proposals)?t.cards.f03.title:(res.spoken_reply || res.assistant_reply));
     } else {
       onCaptionUpdate(t.home.summaryVoiceMasked);
     }
@@ -591,7 +592,7 @@ export function CoFounderWorkspace({
   async function handleApproveProfit(turnId: string, data: EditedProfitApproval, venture: string | null) {
     if(isHidden.current||applyLock.current.has(turnId))return;
     const call=startApply(turnId);
-    const revision=JSON.stringify([data.sellingPriceInr,data.unitCostInr,data.unitsPerDay,data.plan.scenario_name]);
+    const revision=JSON.stringify([data.sellingPriceInr,data.unitCostInr,data.unitsPerDay,data.founderHoursPerDay,data.fixedDailyOverheadInr,data.wastagePercent,data.plan.scenario_name,venture]);
     let op=profitOps.current.get(turnId);
     if(!op||op.revision!==revision){op={revision,key:makeOpId()};profitOps.current.set(turnId,op);}
     applyLock.current.add(turnId);const id=generation.current;
@@ -612,9 +613,9 @@ export function CoFounderWorkspace({
             selling_price_per_unit_inr: data.sellingPriceInr,
             unit_cost_inr: data.unitCostInr,
             units_per_day: data.unitsPerDay,
-            founder_hours_per_day: String(data.plan.founder_hours_per_day ?? dailyHours ?? 4),
-            fixed_daily_overhead_inr: String(data.plan.fixed_daily_overhead_inr ?? 0),
-            wastage_percent: String(data.plan.wastage_percent ?? 0),
+            founder_hours_per_day: data.founderHoursPerDay,
+            fixed_daily_overhead_inr: data.fixedDailyOverheadInr,
+            wastage_percent: data.wastagePercent,
           },
         },
         practiceMode ? undefined : authToken ?? undefined, call.signal,
@@ -626,7 +627,7 @@ export function CoFounderWorkspace({
       if (!res.applied || res.apply_type !== "profit_plan" || !Number.isFinite(actualProfitInr) || !applyMatchesScope(res.persisted_remotely, !!authToken && !practiceMode) || (res.persisted_remotely && !res.scenario_id)) {
         throw new Error("Verified daily profit was not returned");
       }
-      const originalDetailsMatch = !profitInputsChanged(data.plan, data.sellingPriceInr, data.unitCostInr, data.unitsPerDay)
+      const originalDetailsMatch = sameProfitInputs(data.plan, data)
         && data.plan.actual_profit_inr != null && String(data.plan.actual_profit_inr).trim() !== ""
         && Number(data.plan.actual_profit_inr) === actualProfitInr;
       onProfitApproved({
@@ -638,9 +639,8 @@ export function CoFounderWorkspace({
         unitsPerDay: data.unitsPerDay,
         actualProfitInr,
         ...(originalDetailsMatch ? {
-          cashOnHandInr: Number(data.plan.cash_on_hand_inr),
           hourlyEarningsInr: data.plan.hourly_earnings_inr == null ? null : Number(data.plan.hourly_earnings_inr),
-          shockedPlus20ProfitInr: Number(data.plan.shocked_plus_20_profit_inr),
+          ...(data.plan.shocked_plus_20_profit_inr==null?{}:{shockedPlus20ProfitInr:Number(data.plan.shocked_plus_20_profit_inr)}),
           explanation: redactFounderText(data.plan.explanation),
         } : {}),
         approvedAt: new Date().toISOString(),
@@ -846,16 +846,16 @@ export function CoFounderWorkspace({
     });
   }
   function turnView(item:CoFounderTurnEntry){
-    const superseded=item.verifiedProfit?.originalDetailsMatch===false;
-    const reply=hideAmounts?t.home.summaryVoiceMasked:redactFounderText(superseded?(item.savedMessage||cf.savedToBusiness):item.turn.assistant_reply);
-    const spoken=hideAmounts?reply:superseded?reply:redactFounderText(item.turn.spoken_reply||reply);
+    const isProfit=hasProfitProposal(item.turn,item.extraProposals);
+    const reply=hideAmounts?t.home.summaryVoiceMasked:isProfit?(item.status==="unknown"?getDaybookCopy(language).unknownSave:item.savedMessage||t.cards.f03.title):redactFounderText(item.turn.assistant_reply);
+    const spoken=hideAmounts||isProfit?reply:redactFounderText(item.turn.spoken_reply||reply);
     return <article key={item.turn.turn_id} className="cf-turn">
       <small className="cf-kicker">{item.example?copy.sample:copy.guide}</small>
       {!hideAmounts&&<p className="cf-utterance">{redactFounderText(item.userText)}</p>}
       <div className="cf-response"><p data-testid="cofounder-assistant-reply">{reply}</p><ListenPill variant="icon" text={spoken} ariaLabel={t.repeatAudio} stopLabel={t.stopAudioBtn}
         language={language} silentMode={silentMode} hideAmounts={hideAmounts} slowMode={slowVoice} onSpoken={onCaptionUpdate}/></div>
       {item.turn.proposal&&renderCard(item,item.turn.proposal,true)}
-      {(item.extraProposals??[]).map(p=><details key={p.proposal_id} className="cf-fold"><summary>{hideAmounts?copy.more:redactFounderText(p.title||copy.more)}</summary>{renderCard(item,p,false)}</details>)}
+      {(item.extraProposals??[]).map(p=><details key={p.proposal_id} className="cf-fold"><summary>{hideAmounts?copy.more:p.intent==="plan_profit"?t.cards.f03.title:redactFounderText(p.title||copy.more)}</summary>{renderCard(item,p,false)}</details>)}
       {!hideAmounts&&!!item.officialResources?.length&&<details className="cf-fold"><summary>{copy.resources}</summary>{item.officialResources.slice(0,3).map(s=>{
         let link:URL;try{link=new URL(s.source_url);}catch{return null;}
         if(link.protocol!=="https:"||link.username||link.password||link.port||!/(^|\.)(gov\.in|nic\.in|rbi\.org\.in|npci\.org\.in|jansamarth\.in)$/.test(link.hostname))return null;
@@ -863,7 +863,7 @@ export function CoFounderWorkspace({
       })}</details>}
     </article>;
   }
-  const chipList=(latest?.turn.next_suggestions??[]).filter(s=>!hideAmounts||(!/[\p{Nd}₹]/u.test(s)&&!/(?:rupees?|INR|रुपये|రూపాయ)/iu.test(s)));
+  const chipList=(latest&&!hasProfitProposal(latest.turn,latest.extraProposals)?latest.turn.next_suggestions??[]:[]).filter(s=>!hideAmounts||(!/[\p{Nd}₹]/u.test(s)&&!/(?:rupees?|INR|रुपये|రూపాయ)/iu.test(s)));
   return <div data-testid="cofounder-workspace" lang={language} className="cf-workspace">
     <section aria-label={copy.book} className="cf-main">
       <header className="cf-hero" data-testid="cofounder-context-strip">

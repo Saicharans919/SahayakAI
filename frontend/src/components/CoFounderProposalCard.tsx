@@ -10,6 +10,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { apiClient } from "../api/client";
+import {ProfitInputReview} from "../features/cofounder_context/ProfitInputReview";
+import type {ConfirmedProfitInputs} from "../features/cofounder_context/profit-inputs";
 
 import type {
   CoFounderActiveBusinessInput,
@@ -32,11 +34,8 @@ export interface EditedBusinessApproval {
   householdReserveInr: string;
 }
 
-export interface EditedProfitApproval {
+export interface EditedProfitApproval extends ConfirmedProfitInputs {
   plan: CoFounderProfitProposal;
-  sellingPriceInr: string;
-  unitCostInr: string;
-  unitsPerDay: number;
 }
 
 export interface EditedMoneyApproval {
@@ -102,13 +101,6 @@ function approvedLink(raw: string | null | undefined, kind: "portal" | "map"): s
 function decimalSignificantDigits(value: string): string {
   const [left, right = ""] = value.trim().split(".");
   return (left.replace(/^0+/, "") || "0") + "." + right.replace(/0+$/, "");
-}
-export function profitInputsChanged(
-  plan: CoFounderProfitProposal, price: string, cost: string, units: number | null,
-): boolean {
-  return decimalSignificantDigits(price) !== decimalSignificantDigits(String(plan.selling_price_per_unit_inr))
-    || decimalSignificantDigits(cost) !== decimalSignificantDigits(String(plan.unit_cost_inr))
-    || units !== plan.units_per_day;
 }
 function parseApprovalNumber(value: string): number | null {
   // Empty or invalid is not zero. Allow valid decimal rupee values, not
@@ -230,16 +222,6 @@ export function CoFounderProposalCard({
     String(activeOpt?.recommended_home_reserve_inr ?? ""),
   );
 
-  const [editPrice, setEditPrice] = useState(
-    String(proposal.profit_plan?.selling_price_per_unit_inr ?? ""),
-  );
-  const [editCost, setEditCost] = useState(
-    String(proposal.profit_plan?.unit_cost_inr ?? ""),
-  );
-  const [editUnits, setEditUnits] = useState(
-    String(proposal.profit_plan?.units_per_day ?? ""),
-  );
-
   const [editItem, setEditItem] = useState(firstDraft?.item ?? "");
   const [editAmount, setEditAmount] = useState(
     String(firstDraft?.amount_inr ?? ""),
@@ -268,18 +250,13 @@ export function CoFounderProposalCard({
 
   const savings = parseApprovalNumber(editSavings);
   const reserve = parseApprovalNumber(editReserve);
-  const price = parseApprovalNumber(editPrice);
-  const cost = parseApprovalNumber(editCost);
-  const units = parseApprovalNumber(editUnits);
   const amount = parseApprovalNumber(editAmount);
   const validBusiness = savings !== null && reserve !== null && reserve <= savings;
-  const validProfit = price !== null && price > 0 && cost !== null && units !== null && units >= 1 && Number.isSafeInteger(units);
   const validEntry = amount !== null && amount > 0;
-  const needsProfitRecheck = Boolean(proposal.intent === "plan_profit" && proposal.profit_plan && !verifiedProfit &&
-    (!validProfit || profitInputsChanged(proposal.profit_plan, editPrice, editCost, units)));
+  // A calculated projection from suggested inputs is not the founder's reviewed profit.
+  const needsProfitRecheck = Boolean(proposal.intent === "plan_profit" && !verifiedProfit);
   const showOriginalProfitDetails = !needsProfitRecheck && (verifiedProfit?.originalDetailsMatch ?? true);
   const invalidApproval = proposal.intent === "explore_business" ? !validBusiness
-    : proposal.intent === "plan_profit" ? !validProfit
     : proposal.intent === "record_money" ? !validEntry
     : false;
 
@@ -295,15 +272,6 @@ export function CoFounderProposalCard({
         offeringName: editBizName.trim() || activeOpt.title,
         totalSavingsInr: editSavings.trim(),
         householdReserveInr: editReserve.trim(),
-      });
-      return;
-    }
-    if (proposal.intent === "plan_profit" && proposal.profit_plan && validProfit) {
-      await onApproveProfit({
-        plan: proposal.profit_plan,
-        sellingPriceInr: editPrice.trim(),
-        unitCostInr: editCost.trim(),
-        unitsPerDay: units,
       });
       return;
     }
@@ -387,9 +355,9 @@ export function CoFounderProposalCard({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-sm font-bold text-primary">
             <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{detail(proposal.title)}</span>
+            <span>{proposal.intent==="plan_profit"?t.cards.f03.title:detail(proposal.title)}</span>
           </div>
-          <p className="mt-0.5 text-sm text-inkMuted">{needsProfitRecheck ? copy.profitRecheck : showOriginalProfitDetails ? detail(proposal.summary) : ""}</p>
+          <p className="mt-0.5 text-sm text-inkMuted">{proposal.intent==="plan_profit"?"":showOriginalProfitDetails?detail(proposal.summary):""}</p>
         </div>
       </div>
 
@@ -553,16 +521,10 @@ export function CoFounderProposalCard({
               {fmt(verifiedProfit?.dailyProfitInr ?? proposal.profit_plan.actual_profit_inr)}
             </p>
           </div>
-          {onPreviewQuantity && <div className="cf-stepper"><span>{getDaybookCopy(language).priceTest}</span><div>
+          {onPreviewQuantity && showOriginalProfitDetails && <div className="cf-stepper"><span>{getDaybookCopy(language).priceTest}</span><div>
             <button type="button" className="cf-icon" disabled={proposal.profit_plan.units_per_day<=1} aria-label={getDaybookCopy(language).quantity+" −"} onClick={()=>onPreviewQuantity(proposal.profit_plan!.units_per_day-1)}>−</button>
             <strong>{proposal.profit_plan.units_per_day}</strong><button type="button" className="cf-icon" disabled={proposal.profit_plan.units_per_day>=100000} aria-label={getDaybookCopy(language).quantity+" +"} onClick={()=>onPreviewQuantity(proposal.profit_plan!.units_per_day+1)}>+</button></div></div>}
           {showOriginalProfitDetails && <>
-          <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
-            <p className="text-xs font-semibold text-inkMuted">{cf.cashInHandLabel}</p>
-            <p data-amount="true" className="mt-0.5 text-2xl font-extrabold tabular-nums text-ink">
-              {fmt(proposal.profit_plan.cash_on_hand_inr)}
-            </p>
-          </div>
           {proposal.profit_plan.hourly_earnings_inr != null && <div className="rounded-xl border border-borderSubtle bg-canvas p-3">
             <p className="text-xs font-semibold text-inkMuted">{cf.hourlyPayLabel}</p>
             <p data-amount="true" className="mt-0.5 text-lg font-extrabold tabular-nums text-ink">
@@ -688,50 +650,6 @@ export function CoFounderProposalCard({
             </div>
           )}
 
-          {proposal.intent === "plan_profit" && (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <label className="space-y-1 text-sm font-bold text-ink">
-                <span>{cf.editPrice}</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
-                  data-testid="proposal-edit-price"
-                  value={editPrice}
-                  onChange={(e) => setEditPrice(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold tabular-nums text-ink"
-                />
-              </label>
-              <label className="space-y-1 text-sm font-bold text-ink">
-                <span>{cf.editCost}</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
-                  data-testid="proposal-edit-cost"
-                  value={editCost}
-                  onChange={(e) => setEditCost(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold tabular-nums text-ink"
-                />
-              </label>
-              <label className="space-y-1 text-sm font-bold text-ink">
-                <span>{cf.editUnits}</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  step="1"
-                  data-testid="proposal-edit-units"
-                  value={editUnits}
-                  onChange={(e) => setEditUnits(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold tabular-nums text-ink"
-                />
-              </label>
-            </div>
-          )}
-
           {proposal.intent === "record_money" && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <label className="space-y-1 text-sm font-bold text-ink">
@@ -786,7 +704,10 @@ export function CoFounderProposalCard({
       )}
 
       {/* APPROVAL ACTION BAR */}
-      {proposal.can_approve && status !== "approved" && (
+      {proposal.intent==="plan_profit" && proposal.profit_plan && proposal.can_approve && status==="pending" && <ProfitInputReview
+        key={JSON.stringify([proposal.proposal_id,proposal.profit_plan,authToken,language,requestBusiness?.title])} plan={proposal.profit_plan} language={language} t={t}
+        approve={values=>onApproveProfit({plan:proposal.profit_plan!,...values})} cancel={onCancel}/>}
+      {proposal.can_approve && proposal.intent!=="plan_profit" && status !== "approved" && (
         <div className="flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
