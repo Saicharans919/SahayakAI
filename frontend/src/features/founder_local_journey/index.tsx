@@ -32,6 +32,7 @@ import { ChosenFamily, FamilyComparison, familyText } from "./cross-family-view"
 import { DiscoveryTrialPanel, discoveryTrialCopy } from "./discovery-trial-view";
 import { openingLineCopy } from "./opening-line-copy";
 import { OpeningPhraseReview } from "../../voice/OpeningPhraseReview";
+import { DecisionReadAloud } from "../../voice/DecisionReadAloud";
 import { nextBatchCopy } from "./next-batch-copy";
 import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
 import { languageSwitchCopy } from "./language-switch-copy";
@@ -682,10 +683,13 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&
         <BuyerBasisCheck locale={locale} reviewed={state.buyerCheck} />}
       {!handoverHold && trialReview && rationale && <details className="space-y-2 rounded-xl border border-borderSubtle p-3"
-        key={trialReview.scope.caseRevision + ":" + trialReview.scope.displayRevision} data-testid={name("private-trial-rationale")}>
+        key={"rationale:" + trialReview.scope.caseRevision + ":" + trialReview.scope.displayRevision} data-testid={name("private-trial-rationale")}>
         <summary className="flex min-h-[48px] cursor-pointer items-center font-semibold">{why.open}</summary>
         <p data-testid={name("private-trial-reason")}>{why.reasons[rationale.reason]}</p>
         <p data-testid={name("private-trial-next")}>{why.steps[rationale.next]}</p>
+        {import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true" && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
+          <DecisionReadAloud locale={locale} reason={rationale.reason} next={rationale.next} basis={voiceBasis}
+            current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>}
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
       {customerStep}
