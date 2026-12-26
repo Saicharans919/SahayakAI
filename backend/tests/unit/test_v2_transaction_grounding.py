@@ -1,12 +1,12 @@
 """Money facts must remain bound to the founder's own clause across all three entry points."""
-from decimal import Decimal
 import json
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
 
-from app.services.compiler.pipeline import build_drafts_from_llm_or_fallback, extract_spoken_drafts
 from app.services.cofounder.orchestrator import run_cofounder_turn
+from app.services.compiler.pipeline import build_drafts_from_llm_or_fallback, extract_spoken_drafts
 
 FOUNDER = UUID("12345678-1234-4321-8123-123456789012")
 EXAMPLES = [

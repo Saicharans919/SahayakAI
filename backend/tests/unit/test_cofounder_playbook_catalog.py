@@ -6,7 +6,9 @@ from pydantic import ValidationError
 
 from app.services.cofounder.playbook_registry import Catalog, registry
 from app.services.cofounder.playbooks import (
-    build_playbook_guide, build_playbook_prompt_context, match_playbook_key,
+    build_playbook_guide,
+    build_playbook_prompt_context,
+    match_playbook_key,
 )
 
 

@@ -210,11 +210,6 @@ def test_authenticated_preview_fails_closed_when_ledger_unavailable(monkeypatch)
 
 
 def test_generated_labels_and_marketing_prose_are_filtered(monkeypatch):
-    guide = SimpleNamespace(
-        estimated_monthly_profit_inr=Decimal("100"),
-        business_title="ఇంటి బడి",
-        compliance_notes=[],
-    )
     original = brain.build_playbook_guide
     seen = []
     def observe(**kwargs):

@@ -27,19 +27,49 @@ async def test_phase3_cash_vs_profit_advances_owner_draw_and_debt_flag(
     # Owner draw ₹250 (not operating expense -> cash -250, profit unchanged!)
     # Credit sales ₹150 unpaid (cash -150, profit unchanged!)
     # Cash on Hand = (1000 - 150) + 300 - 600 - 250 = ₹300.00 vs Actual Profit = ₹400.00
+    bp_payload = {
+        "business_category": "food",
+        "entry_mode": "start_new",
+        "offering_name": "Tiffins",
+        "unit_label": "meal",
+        "daily_hours": "4",
+        "skills": ["cooking"],
+        "equipment": ["stove"],
+    }
+    bp_prev = (
+        await api_client.post(
+            "/v1/context/business-profile/preview",
+            headers=headers,
+            json=bp_payload,
+        )
+    ).json()
+    await api_client.post(
+        "/v1/context/business-profile/checked-save",
+        headers={**headers, "If-Match": f'"{bp_prev["review_key"]}"'},
+        json=bp_payload,
+    )
+    await api_client.post(
+        "/v1/context/capital-firewall",
+        headers=headers,
+        json={"total_savings_inr": "10000", "household_reserve_inr": "6000"},
+    )
+    wi_payload = {
+        "selling_price_per_meal_inr": "100.00",
+        "ingredient_cost_per_meal_inr": "60.00",
+        "daily_meals": 10,
+        "founder_hours_per_day": "4",
+        "customer_advances_inr": "300.00",
+        "credit_sales_unpaid_inr": "150.00",
+        "owner_draw_inr": "250.00",
+        "proposed_monthly_emi_inr": "6000.00",
+    }
+    wi_prev = (
+        await api_client.post("/v1/finance/what-if/preview", headers=headers, json=wi_payload)
+    ).json()
     resp = await api_client.post(
         "/v1/finance/what-if",
-        headers=headers,
-        json={
-            "selling_price_per_meal_inr": "100.00",
-            "ingredient_cost_per_meal_inr": "60.00",
-            "daily_meals": 10,
-            "founder_hours_per_day": "4",
-            "customer_advances_inr": "300.00",
-            "credit_sales_unpaid_inr": "150.00",
-            "owner_draw_inr": "250.00",
-            "proposed_monthly_emi_inr": "6000.00",
-        },
+        headers={**headers, "If-Match": f'"{wi_prev["review_key"]}"'},
+        json=wi_payload,
     )
     assert resp.status_code == 200
     body = resp.json()
@@ -65,33 +95,60 @@ async def test_phase4_shopping_list_linked_reversal_and_public_storefront(
     founder = await register_test_founder(display_name="Lakshmi F04")
     headers = founder["headers"]
 
-    # 1. Stock-aware shopping list: 10 confirmed meals * 0.25kg rice = 2.5kg - 1.0kg stock = 1.5kg
-    await api_client.post(
-        "/v1/ops/inventory",
+    # 1. Legacy GET shopping-list is held (409); POST shopping-list uses founder-confirmed recipe
+    inv = (
+        await api_client.post(
+            "/v1/ops/inventory",
+            headers=headers,
+            json={
+                "ingredient_name": "Rice",
+                "unit": "kg",
+                "stock_on_hand": "1.000",
+                "per_meal_qty": "0.250",
+                "unit_cost_inr": "60.00",
+            },
+        )
+    ).json()
+    order = (
+        await api_client.post(
+            "/v1/ops/orders",
+            headers=headers,
+            json={
+                "customer_label": "Neighbour Batch",
+                "items": [{"name": "tiffin", "unit": "meal", "qty": 10, "unit_price_inr": "100.00"}],
+                "total_amount_inr": "1000.00",
+                "status": "confirmed",
+                "scheduled_for": "2026-12-26",
+            },
+        )
+    ).json()
+    legacy_shop = await api_client.get("/v1/ops/shopping-list", headers=headers)
+    assert legacy_shop.status_code == 409
+    shop_resp = await api_client.post(
+        "/v1/ops/shopping-list",
         headers=headers,
         json={
-            "ingredient_name": "Rice",
-            "unit": "kg",
-            "stock_on_hand": "1.000",
-            "per_meal_qty": "0.250",
-            "unit_cost_inr": "60.00",
+            "basis": "reviewed_material_v1",
+            "order_id": order["id"],
+            "order_version": order["record_version"],
+            "line_index": 0,
+            "stock_id": inv["id"],
+            "stock_version": inv["record_version"],
+            "work_day": "2026-12-26",
+            "recipe": {
+                "output_quantity": "1",
+                "output_unit": "meal",
+                "material_quantity": "0.250",
+                "material_unit": "kg",
+                "confirmed_same_output_material_and_site": True,
+            },
         },
     )
-    await api_client.post(
-        "/v1/ops/orders",
-        headers=headers,
-        json={
-            "customer_label": "Neighbour Batch",
-            "items": [{"item": "tiffin", "qty": 10, "unit_price_inr": "100.00"}],
-            "total_amount_inr": "1000.00",
-            "status": "confirmed",
-        },
-    )
-    shop = (await api_client.get("/v1/ops/shopping-list", headers=headers)).json()
-    assert shop["confirmed_meals"] == 10
-    assert Decimal(shop["items"][0]["required_qty"]) == Decimal("2.500")
-    assert Decimal(shop["items"][0]["to_buy_qty"]) == Decimal("1.500")
-    assert shop["items"][0]["estimated_cost_inr"] == "90.00"
+    assert shop_resp.status_code == 200
+    shop = shop_resp.json()
+    assert Decimal(shop["required_material"]) == Decimal("2.500")
+    assert Decimal(shop["conditional_shortfall"]) == Decimal("1.500")
+    assert shop["action_authorized"] is False
 
     # 2. Linked reversal (append-only, prevents double-reversal)
     prev = (
@@ -140,7 +197,7 @@ async def test_phase4_shopping_list_linked_reversal_and_public_storefront(
     )
     assert rev2.status_code == 409
 
-    # 3. Shareable mobile menu storefront (accessible publicly without private ledger data)
+    # 3. A legacy publish request does not establish permission to share a storefront.
     slug = f"lakshmi-kitchen-{uuid4().hex[:6]}"
     pub = await api_client.post(
         "/v1/ops/storefront/publish",
@@ -151,11 +208,8 @@ async def test_phase4_shopping_list_linked_reversal_and_public_storefront(
             "items": [{"name_te": "ఇంటి భోజనం", "name_en": "Homestyle Meal", "price_inr": "100.00"}],
         },
     )
-    assert pub.status_code == 200
-    public_view = await api_client.get(f"/v1/ops/storefront/{slug}")
-    assert public_view.status_code == 200
-    assert public_view.json()["slug"] == slug
-    assert public_view.json()["kitchen_title_te"] == "లక్ష్మి ఇంటి టిఫిన్స్"
+    assert pub.status_code == 428
+    assert pub.json()["error"]["code"] == "STOREFRONT_PUBLICATION_REVIEW_REQUIRED"
 
 
 @pytest.mark.live_db

@@ -276,7 +276,7 @@ def _clause_amount(text: str, *, sale: bool) -> Decimal | None:
             tail = text[qty.end():]
             text = text[:qty.end()] + re.sub(r"^(\s+)(" + _DIGITS + r")(?=\s*" + _EACH_MARK + r")",
                                               r"\1₹\2", tail, count=1, flags=re.I)
-    elif not _PRICE.search(text) and (spoken_cost := _WORD_COST.fullmatch(text.strip())):
+    elif not _PRICE.search(text) and _WORD_COST.fullmatch(text.strip()):
         text = "₹" + text.strip()
     matches = list(_PRICE.finditer(text))
     if not matches:

@@ -7,7 +7,6 @@ import pytest
 
 from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
 
-
 SCENARIO = FinanceScenarioInput(
     selling_price_per_meal_inr=D("12.30"),
     ingredient_cost_per_meal_inr=D("2.07"),

@@ -310,19 +310,108 @@ async def test_b1_b2_b3_b4_b5_live_db_upgrades(
     by_id = {r["operation_id"]: r for r in sync_body["results"]}
     assert by_id[new_exp_op]["status"] == "rejected"
     assert by_id[new_exp_op]["reason"] == "preview_expired"
-    assert by_id[op_id]["status"] == "deduplicated"
+    # Replaying a reversed / non-sync-origin operation fails closed as conflict
+    assert by_id[op_id]["status"] == "conflict"
 
-    # B5: Live endpoints return Hindi summaries
+    # Active un-reversed sync operation deduplicates cleanly even after preview expiry
+    live_exp = now + timedelta(minutes=10)
+    sync_op = f"op_s1_dedup_{uuid4().hex[:10]}"
+    bound_dedup = BoundPreviewPayload(
+        founder_id=founder_a["founder_id"],
+        action_id="act-s1-dedup",
+        action_type="expense",
+        expected_record_version=1,
+        amount_inr=Decimal("90.00"),
+        items=[{"item": "milk"}],
+        expires_at=live_exp,
+    )
+    dedup_hash = compute_preview_hash(bound_dedup)
+    first_sync = await api_client.post(
+        "/v1/sync/batch",
+        headers=headers_a,
+        json={
+            "atomic_batch": False,
+            "operations": [
+                {
+                    "operation_id": sync_op,
+                    "action_type": "expense",
+                    "expected_record_version": 1,
+                    "preview_hash": dedup_hash,
+                    "expires_at": live_exp.isoformat(),
+                    "payload": {
+                        "action_id": "act-s1-dedup",
+                        "amount_inr": "90.00",
+                        "items": [{"item": "milk"}],
+                    },
+                    "client_created_at": now.isoformat(),
+                }
+            ],
+        },
+    )
+    assert first_sync.status_code == 200
+    assert first_sync.json()["results"][0]["status"] == "committed"
+
+    second_sync = await api_client.post(
+        "/v1/sync/batch",
+        headers=headers_a,
+        json={
+            "atomic_batch": False,
+            "operations": [
+                {
+                    "operation_id": sync_op,
+                    "action_type": "expense",
+                    "expected_record_version": 1,
+                    "preview_hash": dedup_hash,
+                    "expires_at": live_exp.isoformat(),
+                    "payload": {
+                        "action_id": "act-s1-dedup",
+                        "amount_inr": "90.00",
+                        "items": [{"item": "milk"}],
+                    },
+                    "client_created_at": now.isoformat(),
+                }
+            ],
+        },
+    )
+    assert second_sync.status_code == 200
+    assert second_sync.json()["results"][0]["status"] == "deduplicated"
+
+    # B5: Live endpoints return Hindi summaries (with checked profile/cap + If-Match preview)
+    bp_payload = {
+        "business_category": "food",
+        "entry_mode": "start_new",
+        "offering_name": "Tiffins",
+        "unit_label": "meal",
+        "daily_hours": "5",
+        "skills": ["cooking"],
+        "equipment": ["stove"],
+    }
+    bp_prev = (
+        await api_client.post(
+            "/v1/context/business-profile/preview",
+            headers=headers_a,
+            json=bp_payload,
+        )
+    ).json()
+    await api_client.post(
+        "/v1/context/business-profile/checked-save",
+        headers={**headers_a, "If-Match": f'"{bp_prev["review_key"]}"'},
+        json=bp_payload,
+    )
+    wi_payload = {
+        "selling_price_per_meal_inr": "100",
+        "ingredient_cost_per_meal_inr": "70",
+        "daily_meals": 10,
+        "founder_hours_per_day": "5",
+    }
+    wi_prev = (
+        await api_client.post("/v1/finance/what-if/preview", headers=headers_a, json=wi_payload)
+    ).json()
     what_if = (
         await api_client.post(
             "/v1/finance/what-if",
-            headers=headers_a,
-            json={
-                "selling_price_per_meal_inr": "100",
-                "ingredient_cost_per_meal_inr": "70",
-                "daily_meals": 10,
-                "founder_hours_per_day": "5",
-            },
+            headers={**headers_a, "If-Match": f'"{wi_prev["review_key"]}"'},
+            json=wi_payload,
         )
     ).json()
     assert what_if["explanation_hi"]

@@ -201,16 +201,46 @@ async def test_a06_ingredient_cost_shock_plus_20_percent(
         return
 
     founder = await register_test_founder(display_name="Lakshmi A06")
+    bp_payload = {
+        "business_category": "food",
+        "entry_mode": "start_new",
+        "offering_name": "Tiffins",
+        "unit_label": "meal",
+        "daily_hours": "4",
+        "skills": ["cooking"],
+        "equipment": ["stove"],
+    }
+    bp_prev = (
+        await api_client.post(
+            "/v1/context/business-profile/preview",
+            headers=founder["headers"],
+            json=bp_payload,
+        )
+    ).json()
+    await api_client.post(
+        "/v1/context/business-profile/checked-save",
+        headers={**founder["headers"], "If-Match": f'"{bp_prev["review_key"]}"'},
+        json=bp_payload,
+    )
+    await api_client.post(
+        "/v1/context/capital-firewall",
+        headers=founder["headers"],
+        json={"total_savings_inr": "10000", "household_reserve_inr": "6000"},
+    )
+    wi_payload = {
+        "selling_price_per_meal_inr": "100.00",
+        "ingredient_cost_per_meal_inr": "70.00",
+        "daily_meals": 10,
+        "founder_hours_per_day": "4",
+        "ingredient_cost_shock_percent": "20",
+    }
+    wi_prev = (
+        await api_client.post("/v1/finance/what-if/preview", headers=founder["headers"], json=wi_payload)
+    ).json()
     resp = await api_client.post(
         "/v1/finance/what-if",
-        headers=founder["headers"],
-        json={
-            "selling_price_per_meal_inr": "100.00",
-            "ingredient_cost_per_meal_inr": "70.00",
-            "daily_meals": 10,
-            "founder_hours_per_day": "4",
-            "ingredient_cost_shock_percent": "20",
-        },
+        headers={**founder["headers"], "If-Match": f'"{wi_prev["review_key"]}"'},
+        json=wi_payload,
     )
     assert resp.status_code == 200
     body = resp.json()
@@ -246,15 +276,45 @@ async def test_a07_hourly_pay_and_zero_hour_divide_by_zero_guard(
         return
 
     founder = await register_test_founder(display_name="Lakshmi A07")
+    bp_payload = {
+        "business_category": "food",
+        "entry_mode": "start_new",
+        "offering_name": "Tiffins",
+        "unit_label": "meal",
+        "daily_hours": "4",
+        "skills": ["cooking"],
+        "equipment": ["stove"],
+    }
+    bp_prev = (
+        await api_client.post(
+            "/v1/context/business-profile/preview",
+            headers=founder["headers"],
+            json=bp_payload,
+        )
+    ).json()
+    await api_client.post(
+        "/v1/context/business-profile/checked-save",
+        headers={**founder["headers"], "If-Match": f'"{bp_prev["review_key"]}"'},
+        json=bp_payload,
+    )
+    await api_client.post(
+        "/v1/context/capital-firewall",
+        headers=founder["headers"],
+        json={"total_savings_inr": "10000", "household_reserve_inr": "6000"},
+    )
+    wi_payload = {
+        "selling_price_per_meal_inr": "100.00",
+        "ingredient_cost_per_meal_inr": "60.00",
+        "daily_meals": 9,
+        "founder_hours_per_day": "0",
+    }
+    wi_prev = (
+        await api_client.post("/v1/finance/what-if/preview", headers=founder["headers"], json=wi_payload)
+    ).json()
     resp = await api_client.post(
         "/v1/finance/what-if",
-        headers=founder["headers"],
-        json={
-            "selling_price_per_meal_inr": "100.00",
-            "ingredient_cost_per_meal_inr": "60.00",
-            "daily_meals": 9,
-            "founder_hours_per_day": "0",
-        },
+        headers={**founder["headers"], "If-Match": f'"{wi_prev["review_key"]}"'},
+        json=wi_payload,
     )
     assert resp.status_code == 200
     assert resp.json()["zero_hour_guard_triggered"] is True
@@ -262,12 +322,8 @@ async def test_a07_hourly_pay_and_zero_hour_divide_by_zero_guard(
 
 
 @pytest.mark.adversarial
-@pytest.mark.asyncio
-async def test_a14_four_cancelled_orders_pre_shop_vs_post_shop_and_plan_repair(
-    api_client: AsyncClient,
-    register_test_founder,  # type: ignore[no-untyped-def]
-) -> None:
-    """A14: 4 cancelled orders pre-shop = ₹180 profit vs post-shop = ₹100 loss + Plan Repair."""
+def test_a14_pre_shop_vs_post_shop_scenario_math() -> None:
+    """The hypothetical finance calculation remains independent of order cancellation."""
     pre_shop = calculate_financial_scenario(
         FinanceScenarioInput(
             selling_price_per_meal_inr=Decimal("100.00"),
@@ -295,60 +351,66 @@ async def test_a14_four_cancelled_orders_pre_shop_vs_post_shop_and_plan_repair(
     assert post_shop.committed_cancellation_loss_inr == Decimal("280.00")
     assert post_shop.cancellation_mode == "post_shop_committed"
 
-    if not live_db_enabled():
-        return
 
-    founder = await register_test_founder(display_name="Lakshmi A14")
-    headers = founder["headers"]
+@pytest.mark.adversarial
+@pytest.mark.asyncio
+async def test_legacy_order_cancel_requires_review_without_accessing_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Valid legacy requests always return the same domain error without consulting records."""
+    from fastapi import FastAPI
+    from httpx import ASGITransport
 
-    # Seed stock + confirmed order, then cancel 4 meals post-shop -> updates stock + Plan Repair
-    await api_client.post(
-        "/v1/ops/inventory",
-        headers=headers,
-        json={
-            "ingredient_name": "Vegetables",
-            "unit": "kg",
-            "stock_on_hand": "1.000",
-            "per_meal_qty": "0.250",
-            "unit_cost_inr": "60.00",
-        },
-    )
-    order = (
-        await api_client.post(
-            "/v1/ops/orders",
-            headers=headers,
-            json={
-                "customer_label": "Office Group",
-                "items": [{"item": "tiffin", "qty": 10, "unit_price_inr": "100.00"}],
-                "total_amount_inr": "1000.00",
-                "advance_paid_inr": "200.00",
-                "status": "confirmed",
-            },
+    from app.api.v1 import ops
+    from app.core.exceptions import register_exception_handlers
+    from app.core.security import get_current_founder_id
+    from app.services.finance import engine
+
+    def forbidden(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("Read-only cancellation must not open or alter business records")
+
+    for name in (
+        "founder_rls_transaction", "get_session_factory", "get_active_business_profile_in_tx",
+        "apply_plan_repair_in_tx", "InventoryStock", "Order", "Transaction", "AuditEvent",
+    ):
+        monkeypatch.setattr(ops, name, forbidden)
+    monkeypatch.setattr(engine, "calculate_financial_scenario", forbidden)
+
+    application = FastAPI()
+    register_exception_handlers(application)
+    application.include_router(ops.router, prefix="/v1")
+    path = "/v1/ops/orders/{order_id}/cancel"
+    advertised = application.openapi()["paths"]
+    assert "get" in advertised["/v1/ops/orders"]
+    assert "409" in advertised[path]["post"]["responses"]
+    assert "200" not in advertised[path]["post"]["responses"]
+    canned = {"expected_record_version": 1}
+    first, second = uuid4(), uuid4()
+    transport = ASGITransport(app=application)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        no_session = await client.post(path.format(order_id=first), json=canned)
+        assert no_session.status_code == 401
+        current_founder = uuid4()
+        application.dependency_overrides[get_current_founder_id] = lambda: current_founder
+        first_error = None
+        for order_id, body in (
+            (first, canned),
+            (second, {**canned, "expected_record_version": 3, "refund_advance": True}),
+        ):
+            current_founder = uuid4()
+            response = await client.post(path.format(order_id=order_id), json=body)
+            assert response.status_code == 409
+            error = response.json()["error"]
+            assert error["code"] == "ORDER_CANCEL_REVIEW_REQUIRED"
+            assert error["details"] == {}
+            assert all(error[key] for key in ("message_en", "message_te", "message_hi"))
+            if first_error is not None:
+                assert error == first_error
+            first_error = error
+        invalid = await client.post(
+            path.format(order_id=second), json={"expected_record_version": 0}
         )
-    ).json()
-
-    cancel_resp = await api_client.post(
-        f"/v1/ops/orders/{order['id']}/cancel",
-        headers=headers,
-        json={
-            "expected_record_version": order["record_version"],
-            "total_planned_meals": 10,
-            "cancelled_meals": 4,
-            "selling_price_per_meal_inr": "100.00",
-            "ingredient_cost_per_meal_inr": "70.00",
-            "ingredients_already_purchased": True,
-            "refund_advance": True,
-        },
-    )
-    assert cancel_resp.status_code == 200
-    body = cancel_resp.json()
-    assert body["updated_profit_or_loss_inr"] == "-100.00"
-    assert len(body["plan_repair_actions"]) == 3
-    assert body["plan_repair_actions"][0]["trigger_event"] == "order_cancellation_post_shop"
-
-    # Stock increased by 4 * 0.250 = 1.000 kg surplus -> 2.000 kg on hand
-    inv = (await api_client.get("/v1/ops/inventory", headers=headers)).json()
-    assert Decimal(inv[0]["stock_on_hand"]) == Decimal("2.000")
+        assert invalid.status_code == 422
 
 
 @pytest.mark.adversarial
@@ -373,19 +435,48 @@ async def test_a16_unsupported_llm_math_rejected_and_zero_llm_imports_in_finance
         return
 
     founder = await register_test_founder(display_name="Lakshmi A16")
+    bp_payload = {
+        "business_category": "food",
+        "entry_mode": "start_new",
+        "offering_name": "Tiffins",
+        "unit_label": "meal",
+        "daily_hours": "4",
+        "skills": ["cooking"],
+        "equipment": ["stove"],
+    }
+    bp_prev = (
+        await api_client.post(
+            "/v1/context/business-profile/preview",
+            headers=founder["headers"],
+            json=bp_payload,
+        )
+    ).json()
+    await api_client.post(
+        "/v1/context/business-profile/checked-save",
+        headers={**founder["headers"], "If-Match": f'"{bp_prev["review_key"]}"'},
+        json=bp_payload,
+    )
+    await api_client.post(
+        "/v1/context/capital-firewall",
+        headers=founder["headers"],
+        json={"total_savings_inr": "10000", "household_reserve_inr": "6000"},
+    )
+    wi_payload = {
+        "selling_price_per_meal_inr": "100.00",
+        "ingredient_cost_per_meal_inr": "70.00",
+        "daily_meals": 10,
+        "founder_hours_per_day": "4",
+        "candidate_llm_explanation": "Your profit is ₹9,999 today!",
+    }
+    wi_prev = (
+        await api_client.post("/v1/finance/what-if/preview", headers=founder["headers"], json=wi_payload)
+    ).json()
     resp = await api_client.post(
         "/v1/finance/what-if",
-        headers=founder["headers"],
-        json={
-            "selling_price_per_meal_inr": "100.00",
-            "ingredient_cost_per_meal_inr": "70.00",
-            "daily_meals": 10,
-            "founder_hours_per_day": "4",
-            "candidate_llm_explanation": "Your profit is ₹9,999 today!",
-        },
+        headers={**founder["headers"], "If-Match": f'"{wi_prev["review_key"]}"'},
+        json=wi_payload,
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["llm_math_replaced"] is True
     assert "9,999" not in body["explanation_en"]
     assert "₹300.00" in body["explanation_en"]

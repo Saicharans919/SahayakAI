@@ -17,7 +17,6 @@ import os
 import re
 import wave
 from collections import OrderedDict
-from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -176,14 +175,12 @@ def _parse_retry_after(resp: httpx.Response, attempt: int) -> float:
 
 def _gemini_fallback_model(model: str) -> str | None:
     clean = (model or "").strip()
-    if clean == "gemini-3.8-flash":
-        return "gemini-3.5-flash-lite"
-    if clean == "gemini-3.8-flash-tts":
-        return "gemini-3.8-flash-lite-tts"
-    if clean == "gemini-3.8-flash-lite-tts":
-        return "gemini-3.8-flash-tts"
-    if clean == "gemini-transcribe-1":
-        return "gemini-3.5-flash-lite"
+    if clean == "gemini-2.5-flash":
+        return "gemini-2.5-flash-lite"
+    if clean == "gemini-2.5-pro-preview-tts":
+        return "gemini-2.5-flash-preview-tts"
+    if clean == "gemini-2.5-flash-preview-tts":
+        return "gemini-2.5-pro-preview-tts"
     return None
 
 
@@ -460,11 +457,18 @@ class ConfiguredSpeechAdapter:
             )
 
         if self.provider_name in ("gemini", "gemini_audio"):
-            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
-            effective_hint = normalize_bcp47_lang(
-                None if language_hint == "unknown" else language_hint, default="te-IN"
-            )
-            script_rule = native_script_lock_instruction(effective_hint)
+            model = _normalize_gemini_model(self.model_name, "gemini-2.5-flash")
+            if language_hint == "unknown":
+                lang_clause = (
+                    "Auto-detect spoken Indian language(s) (code-mixed Telugu, Hindi, English, etc.). "
+                    "Preserve native script for Indic words."
+                )
+                return_lang = "unknown"
+            else:
+                effective_hint = normalize_bcp47_lang(language_hint, default="te-IN")
+                script_rule = native_script_lock_instruction(effective_hint)
+                lang_clause = f"Locked language: {effective_hint}. {script_rule}"
+                return_lang = effective_hint
             b64 = base64.b64encode(audio_bytes).decode("ascii")
             clean_audio_mime = _clean_mime(mime_type, "audio/wav")
             body = {
@@ -474,7 +478,7 @@ class ConfiguredSpeechAdapter:
                             {
                                 "text": (
                                     "Transcribe this Indian micro-business voice note verbatim. "
-                                    f"Locked language: {effective_hint}. {script_rule} "
+                                    f"{lang_clause} "
                                     "Preserve spoken amounts as standard digits (0-9) and ₹. "
                                     "Output only the transcript text."
                                 )
@@ -487,7 +491,7 @@ class ConfiguredSpeechAdapter:
             payload, _used_model = await _post_gemini_with_fallback(
                 self._http_client, model, api_key, body
             )
-            return _safe_gemini_text(payload).strip(), effective_hint
+            return _safe_gemini_text(payload).strip(), return_lang
 
         if self.provider_name == "whisper":
             model = "whisper-1" if "whisper" in self.model_name else self.model_name
@@ -588,7 +592,7 @@ class ConfiguredTTSAdapter:
             )
 
         if self.provider_name in ("gemini", "gemini_tts"):
-            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash-lite-tts")
+            model = _normalize_gemini_model(self.model_name, "gemini-2.5-flash-preview-tts")
             norm_lang = normalize_bcp47_lang(language_code, default="te-IN")
             pure_text = sanitize_tts_text(text, norm_lang)
             speech_body: dict[str, Any] = {
@@ -741,7 +745,7 @@ class ConfiguredModelGateway:
         _require_credential(self.provider_name, key_val, key_env)
 
         if self.provider_name == "gemini":
-            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
+            model = _normalize_gemini_model(self.model_name, "gemini-2.5-flash")
             gen_config: dict[str, Any] = {"responseMimeType": "application/json"}
             if response_schema:
                 gen_config["responseSchema"] = response_schema
@@ -1041,7 +1045,7 @@ class ConfiguredVisionAdapter:
         used_provider = f"{self.provider_name}:{self.model_name}"
         # A08 invariant: never send `tools` or `function_declarations` to VLM endpoints.
         if self.provider_name == "gemini":
-            model = _normalize_gemini_model(self.model_name, "gemini-3.8-flash")
+            model = _normalize_gemini_model(self.model_name, "gemini-2.5-flash")
             parts: list[dict[str, Any]] = [{"text": sandbox_prompt}]
             if image_bytes:
                 parts.append(
@@ -1066,7 +1070,15 @@ class ConfiguredVisionAdapter:
             )
             used_provider = f"gemini:{used_model}"
             parsed = _parse_json_dict(_safe_gemini_text(payload), "gemini_vlm")
-        elif self.provider_name == "sarvam_vision":
+        elif self.provider_name in ("sarvam_vision", "sarvam"):
+            sarvam_content: str | list[dict[str, Any]] = sandbox_prompt
+            if image_bytes:
+                img_mime = _clean_mime(mime_type, "image/jpeg")
+                img_b64 = base64.b64encode(image_bytes).decode("ascii")
+                sarvam_content = [
+                    {"type": "text", "text": sandbox_prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:{img_mime};base64,{img_b64}"}},
+                ]
             payload = await _post_json(
                 self._http_client,
                 "https://api.sarvam.ai/v1/chat/completions",
@@ -1074,12 +1086,20 @@ class ConfiguredVisionAdapter:
                 json_body={
                     "model": "sarvam-vision-2.1",
                     "response_format": {"type": "json_object"},
-                    "messages": [{"role": "user", "content": sandbox_prompt}],
+                    "messages": [{"role": "user", "content": sarvam_content}],
                 },
             )
             parsed = _parse_json_dict(_safe_choice_content(payload), "sarvam_vlm")
         elif self.provider_name == "openai":
             model = "gpt-4o-mini" if self.model_name == "openai" else self.model_name
+            openai_content: str | list[dict[str, Any]] = sandbox_prompt
+            if image_bytes:
+                img_mime = _clean_mime(mime_type, "image/jpeg")
+                img_b64 = base64.b64encode(image_bytes).decode("ascii")
+                openai_content = [
+                    {"type": "text", "text": sandbox_prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:{img_mime};base64,{img_b64}"}},
+                ]
             payload = await _post_json(
                 self._http_client,
                 "https://api.openai.com/v1/chat/completions",
@@ -1087,7 +1107,7 @@ class ConfiguredVisionAdapter:
                 json_body={
                     "model": model,
                     "response_format": {"type": "json_object"},
-                    "messages": [{"role": "user", "content": sandbox_prompt}],
+                    "messages": [{"role": "user", "content": openai_content}],
                 },
             )
             parsed = _parse_json_dict(_safe_choice_content(payload), "openai_vlm")

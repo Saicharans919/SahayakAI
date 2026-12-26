@@ -50,10 +50,10 @@ def _gemini_settings() -> Settings:
     return Settings(
         app_env="development",
         gemini_api_key="fake-gemini-key",
-        asr_model="gemini:gemini-3.8-flash-audio",
-        llm_model="gemini:gemini-3.8-flash",
-        tts_model="gemini:gemini-3.8-flash-lite-tts",
-        vlm_model="gemini:gemini-3.8-flash",
+        asr_model="gemini:gemini-2.5-flash-audio",
+        llm_model="gemini:gemini-2.5-flash",
+        tts_model="gemini:gemini-2.5-flash-preview-tts",
+        vlm_model="gemini:gemini-2.5-flash",
         embedding_model="gemini:gemini-embedding-001",
     )
 
@@ -116,7 +116,7 @@ def test_compiler_no_100_fabrication_owner_draw_and_localized_clarification() ->
             "status": "drafted",
             "drafts": [{"action_type": "owner_draw", "amount_inr": "500.00", "note": "home"}],
         },
-        llm_model_version="gemini:gemini-3.8-flash",
+        llm_model_version="gemini:gemini-2.5-flash",
         transcript="took 500 home",
         founder_id=fid,
         business_category="food",
@@ -128,7 +128,7 @@ def test_compiler_no_100_fabrication_owner_draw_and_localized_clarification() ->
     # parse_error flag falls back cleanly (no ₹100 fabrication)
     bad_json = build_drafts_from_llm_or_fallback(
         llm_payload={"parse_error": True, "raw_text": "not json"},
-        llm_model_version="gemini:gemini-3.8-flash",
+        llm_model_version="gemini:gemini-2.5-flash",
         transcript="hmm unclear",
         founder_id=fid,
         business_category="food",
@@ -324,15 +324,15 @@ async def test_mock_tts_valid_wav_and_gemini_429_fallback_and_empty_candidates()
         seen_urls.append(str(request.url))
         body = json.loads(request.content.decode("utf-8"))
         seen_bodies.append(body)
-        # Primary gemini-3.8-flash always returns 429 -> should retry & fallback to 3.5-flash-lite
-        if "gemini-3.8-flash:generateContent" in str(request.url):
+        # Primary gemini-2.5-flash always returns 429 -> should retry & fallback to 2.5-flash-lite
+        if "gemini-2.5-flash:generateContent" in str(request.url):
             return httpx.Response(429, headers={"Retry-After": "0.01"}, json={"error": "quota"})
-        if "gemini-3.5-flash-lite:generateContent" in str(request.url):
+        if "gemini-2.5-flash-lite:generateContent" in str(request.url):
             return httpx.Response(
                 200,
                 json={"candidates": []},  # Empty candidates must NEVER raise IndexError
             )
-        if "gemini-3.8-flash-lite-tts:generateContent" in str(request.url):
+        if "gemini-2.5-flash-preview-tts:generateContent" in str(request.url):
             return httpx.Response(
                 200,
                 json={
@@ -357,14 +357,14 @@ async def test_mock_tts_valid_wav_and_gemini_429_fallback_and_empty_candidates()
     clear_embedding_cache()
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         cfg = _gemini_settings()
-        llm = get_llm_gateway(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)
+        llm = get_llm_gateway(cfg, model_override="gemini:gemini-2.5-flash", http_client=client)
         res = await llm.generate_structured(
             schema_name="Test", system_prompt="sys", user_input="hi"
         )
         assert res.structured_payload.get("parse_error") is True
-        assert any("gemini-3.5-flash-lite:generateContent" in u for u in seen_urls)
+        assert any("gemini-2.5-flash-lite:generateContent" in u for u in seen_urls)
 
-        tts = get_tts_adapter(cfg, model_override="gemini:gemini-3.8-flash-lite-tts", http_client=client)
+        tts = get_tts_adapter(cfg, model_override="gemini:gemini-2.5-flash-preview-tts", http_client=client)
         tts_res = await tts.synthesize("₹100 udhaar_sale", language_code="hi-IN", slow_mode=True)
         assert tts_res.fallback_to_browser is False
         assert tts_res.slow_mode is True
@@ -382,7 +382,7 @@ async def test_mock_tts_valid_wav_and_gemini_429_fallback_and_empty_candidates()
         )
 
         # OCR requests ONLY active language summary & enforces responseSchema
-        vlm = get_vision_adapter(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)
+        vlm = get_vision_adapter(cfg, model_override="gemini:gemini-2.5-flash", http_client=client)
         vlm_res = await vlm.extract_untrusted_document(
             doc_type="supplier_bill",
             redacted_text_or_caption="Bill ₹500",
@@ -430,7 +430,7 @@ async def test_screen_all_fast_no_embeddings_and_voice_turn_and_tts_cache(
     # Voice turn cancel intent (Hindi negation)
     cancel_resp = await api_client.post(
         "/v1/compiler/voice-turn",
-        files={"file": ("note.txt", "मत लिखो".encode("utf-8"), "text/plain")},
+        files={"file": ("note.txt", "मत लिखो".encode(), "text/plain")},
         data={"language_code": "hi"},
     )
     assert cancel_resp.status_code == 200
@@ -440,7 +440,7 @@ async def test_screen_all_fast_no_embeddings_and_voice_turn_and_tts_cache(
     # Voice turn unparseable text -> needs_clarification (NO ₹100.00 fabrication)
     clar_resp = await api_client.post(
         "/v1/compiler/voice-turn",
-        files={"file": ("note.txt", "hello world".encode("utf-8"), "text/plain")},
+        files={"file": ("note.txt", b"hello world", "text/plain")},
         data={"language_code": "en"},
     )
     assert clar_resp.status_code == 200

@@ -14,7 +14,11 @@ from urllib.parse import quote_plus
 import httpx
 
 from app.core.language import normalize_short_lang
-from app.schemas.domain import CoFounderLocalOffice, CoFounderOfficeLocatorProposal, CoFounderPortalLink
+from app.schemas.domain import (
+    CoFounderLocalOffice,
+    CoFounderOfficeLocatorProposal,
+    CoFounderPortalLink,
+)
 
 AreaType = Literal["metro", "rural_aspirational"]
 OfficeType = Literal["dic", "lead_bank", "csc_meeseva", "municipal", "rseti", "bank_mitra", "block_office"]

@@ -8,7 +8,11 @@ from decimal import Decimal
 from app.schemas.domain import CoFounderDocumentPdfRequest
 from app.services.finance.decimal_utils import ZERO, quantize_inr
 from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
-from app.services.location.pincode_router import CURATED_PINCODES, get_confirmed_pincode_state, resolve_pincode_offices
+from app.services.location.pincode_router import (
+    CURATED_PINCODES,
+    get_confirmed_pincode_state,
+    resolve_pincode_offices,
+)
 
 PMMY_INFO_URL = "https://www.financialservices.gov.in/node/3467"
 PLACEHOLDER = "[Carry ORIGINAL in person to Bank / CSC]"
@@ -90,7 +94,9 @@ async def generate_action_packet_pdf(payload: CoFounderDocumentPdfRequest) -> by
     if getattr(payload, "hide_amounts", False):
         raise ValueError("PDF export is disabled while amounts are hidden.")
     from fpdf import FPDF
+
     from app.services.cofounder.playbooks import english_title_for_playbook, match_playbook_key
+
     from .packet_layout import LABELS, Sheet
 
     pin = safe_pincode(payload.pincode)

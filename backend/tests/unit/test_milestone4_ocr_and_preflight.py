@@ -92,9 +92,9 @@ async def test_configured_vision_adapter_sends_real_png_bytes_and_handles_blur()
             json={"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]},
         )
 
-    cfg = Settings(app_env="test", gemini_api_key="fake-test-key", vlm_model="gemini:gemini-3.8-flash")
+    cfg = Settings(app_env="test", gemini_api_key="fake-test-key", vlm_model="gemini:gemini-2.5-flash")
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        vlm = get_vision_adapter(cfg, model_override="gemini:gemini-3.8-flash", http_client=client)
+        vlm = get_vision_adapter(cfg, model_override="gemini:gemini-2.5-flash", http_client=client)
         res_ok = await vlm.extract_untrusted_document(
             doc_type="supplier_bill",
             redacted_text_or_caption="Synthetic PNG bill upload",
@@ -167,7 +167,7 @@ async def test_process_untrusted_document_redacts_all_pii_before_db_storage(
         async def extract_untrusted_document(self, **_kwargs: Any) -> UntrustedDocumentExtraction:
             return UntrustedDocumentExtraction(
                 doc_type="supplier_bill",
-                provider="gemini:gemini-3.8-flash",
+                provider="gemini:gemini-2.5-flash",
                 tool_calls_attempted=0,
                 is_legible=True,
                 retry_hint="Call +91-98765-43210 if unclear",
@@ -199,7 +199,7 @@ async def test_process_untrusted_document_redacts_all_pii_before_db_storage(
         asr_model="mock",
         llm_model="mock",
         tts_model="mock",
-        vlm_model="gemini:gemini-3.8-flash",
+        vlm_model="gemini:gemini-2.5-flash",
     )
     resp = await docs_api._process_untrusted_document(
         doc_type="supplier_bill",

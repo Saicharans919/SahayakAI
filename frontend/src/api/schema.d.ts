@@ -191,6 +191,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/founder-turn/interpretation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Founder Turn Readiness */
+        get: operations["founder_turn_readiness_v1_cofounder_founder_turn_interpretation_get"];
+        put?: never;
+        /** Founder Turn Interpretation */
+        post: operations["founder_turn_interpretation_v1_cofounder_founder_turn_interpretation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/rehearse": {
         parameters: {
             query?: never;
@@ -202,6 +220,23 @@ export interface paths {
         put?: never;
         /** Practice a counter conversation locally without contacting an office */
         post: operations["handle_cofounder_rehearsal_v1_cofounder_rehearse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/reviewed-discovery/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare no-spend trials or bounded service and goods earning hypotheses using confirmed answers */
+        post: operations["reviewed_discovery_compare_v1_cofounder_reviewed_discovery_compare_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -304,6 +339,23 @@ export interface paths {
         put?: never;
         /** Extract domain-aware typed drafts & check ambiguity (zero DB writes) */
         post: operations["create_action_draft_v1_compiler_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/compiler/operations/status-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look up one exact previously recorded expense, without recording anything */
+        post: operations["check_expense_recovery_status_v1_compiler_operations_status_proof_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -551,6 +603,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/context/business-profile/checked-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Reviewed Business Profile */
+        post: operations["save_reviewed_business_profile_v1_context_business_profile_checked_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/context/business-profile/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Business Profile */
+        post: operations["preview_business_profile_v1_context_business_profile_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/context/business-profile/reviewed-basis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reviewed Profile Basis */
+        get: operations["get_reviewed_profile_basis_v1_context_business_profile_reviewed_basis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/context/capital-firewall": {
         parameters: {
             query?: never;
@@ -672,6 +775,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documents/status-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read up to 20 recent document labels and review statuses without opening details */
+        get: operations["list_document_status_history_v1_documents_status_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documents/upload": {
         parameters: {
             query?: never;
@@ -700,6 +820,23 @@ export interface paths {
         put?: never;
         /** Explicitly confirm or reject extracted document data (F05) */
         post: operations["confirm_document_v1_documents__doc_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/finance/decision-context/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check a proposed first-lot amount or compare explicitly reviewed batch alternatives, not venture funds */
+        post: operations["preview_decision_context_v1_finance_decision_context_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -751,6 +888,40 @@ export interface paths {
         put?: never;
         /** Run pure-Python 3-archetype Decimal What-If (A06, A07, A14, A16, A21) */
         post: operations["run_what_if_v1_finance_what_if_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/finance/what-if/compare-quantities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare two trial quantities under one unsaved Decimal scenario context */
+        post: operations["compare_what_if_quantities_v1_finance_what_if_compare_quantities_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/finance/what-if/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Calculate an unsaved Decimal scenario from the current reviewed context */
+        post: operations["preview_what_if_v1_finance_what_if_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -887,7 +1058,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel order with committed-cost math, stock update & Plan Repair refresh (A14) */
+        /** Legacy cancellation: review required; no order or stock changes */
         post: operations["cancel_order_v1_ops_orders__order_id__cancel_post"];
         delete?: never;
         options?: never;
@@ -919,10 +1090,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Deterministic stock-aware shopping list (orders * recipe - stock_on_hand) */
+        /**
+         * Legacy shopping list: review required; no aggregate or estimate is returned
+         * @deprecated
+         */
         get: operations["get_shopping_list_v1_ops_shopping_list_get"];
         put?: never;
-        post?: never;
+        /** Read-only material check for an explicitly selected order line and stated recipe */
+        post: operations["preview_material_need_v1_ops_shopping_list_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1186,6 +1361,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/policy/work-area/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List reviewed public vocabulary for the selected date and language */
+        get: operations["work_catalogue_options_v1_policy_work_area_catalogue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/policy/work-area/catalogue/desk-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check one reviewed desk field for an explicitly selected current catalogue revision */
+        post: operations["catalogue_work_area_desk_v1_policy_work_area_catalogue_desk_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/policy/work-area/desk-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare reviewed evidence for the desk associated with a founder-selected work area */
+        post: operations["work_area_desk_preview_v1_policy_work_area_desk_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/qa/arena": {
         parameters: {
             query?: never;
@@ -1308,6 +1534,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sync/operations/status-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check one purpose-bound recorded offline expense without recording anything */
+        post: operations["check_offline_expense_status_v1_sync_operations_status_proof_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/telemetry/events": {
         parameters: {
             query?: never;
@@ -1336,6 +1579,214 @@ export interface paths {
         get: operations["get_telemetry_summary_v1_telemetry_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Venture Catalogue
+         * @description Existing owner venture references only. No name guesses or current selection.
+         */
+        get: operations["venture_catalogue_v1_ventures_catalogue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/catalogue/v2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Venture Named Catalogue */
+        get: operations["venture_named_catalogue_v1_ventures_catalogue_v2_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/creation/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Venture Creation Confirm */
+        post: operations["venture_creation_confirm_v1_ventures_creation_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/creation/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Venture Creation Preview */
+        post: operations["venture_creation_preview_v1_ventures_creation_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/creation/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Venture Creation Status */
+        post: operations["venture_creation_status_v1_ventures_creation_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/expenses/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Venture Expense Commit
+         * @description Deliberate confirmation of the exact original signed review, once sent.
+         */
+        post: operations["venture_expense_commit_v1_ventures_expenses_commit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/expenses/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Venture Expense Preview
+         * @description Review the exact manually authored expense in the original live visit.
+         */
+        post: operations["venture_expense_preview_v1_ventures_expenses_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/expenses/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Venture Expense Status
+         * @description Read the exact original reviewed scope/operation, with no new action.
+         */
+        post: operations["venture_expense_status_v1_ventures_expenses_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Venture Issue
+         * @description Deliberate independent visit, NOT an idempotent retry/recovery command.
+         */
+        post: operations["venture_issue_v1_ventures_selection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/selection/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Venture Read
+         * @description Read exact current active visit in one trusted snapshot; no mutation authority.
+         */
+        post: operations["venture_read_v1_ventures_selection_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ventures/selection/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Venture Revoke
+         * @description Append a terminal revision to the explicitly named visit; never rebind.
+         */
+        post: operations["venture_revoke_v1_ventures_selection_revoke_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1384,6 +1835,11 @@ export interface components {
             practice_mode: boolean;
             /** Preview Hash */
             preview_hash: string;
+            /**
+             * Recovery Nonce
+             * @description Optional fresh pre-send nonce for recovery of a recorded online expense.
+             */
+            recovery_nonce?: string | null;
         };
         /** ActionCommitResponse */
         ActionCommitResponse: {
@@ -1394,6 +1850,8 @@ export interface components {
              * @default false
              */
             blocks_recording: boolean;
+            /** Budget Review Needed */
+            budget_review_needed?: boolean | null;
             /**
              * Capital Reserve Warning
              * @default false
@@ -1412,7 +1870,7 @@ export interface components {
              * Over Limit By Inr
              * @default 0.00
              */
-            over_limit_by_inr: string;
+            over_limit_by_inr: string | null;
             /**
              * Practice Mode
              * @default false
@@ -1812,6 +2270,8 @@ export interface components {
              * @default false
              */
             blocks_recording: boolean;
+            /** Budget Review Needed */
+            budget_review_needed?: boolean | null;
             /**
              * Capital Reserve Warning
              * @default false
@@ -1832,7 +2292,7 @@ export interface components {
              * Over Limit By Inr
              * @default 0.00
              */
-            over_limit_by_inr: string;
+            over_limit_by_inr: string | null;
             /**
              * Practice Mode
              * @default false
@@ -1935,6 +2395,45 @@ export interface components {
              */
             version: number;
         };
+        /** BusinessProfileReviewPreview */
+        BusinessProfileReviewPreview: {
+            /** Expires At Epoch S */
+            expires_at_epoch_s: number;
+            /** Review Key */
+            review_key: string;
+            reviewed: components["schemas"]["BusinessProfileReviewRequest"];
+            /**
+             * Saved
+             * @constant
+             */
+            saved: false;
+        };
+        /**
+         * BusinessProfileReviewRequest
+         * @description A founder's seven explicit choices. Omission never selects an onboarding default.
+         */
+        BusinessProfileReviewRequest: {
+            /**
+             * Business Category
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /** Daily Hours */
+            daily_hours: string;
+            /**
+             * Entry Mode
+             * @enum {string}
+             */
+            entry_mode: "start_new" | "already_running";
+            /** Equipment */
+            equipment: string[];
+            /** Offering Name */
+            offering_name: string;
+            /** Skills */
+            skills: string[];
+            /** Unit Label */
+            unit_label: string;
+        };
         /** BusinessProfileUpsertRequest */
         BusinessProfileUpsertRequest: {
             /**
@@ -1973,6 +2472,29 @@ export interface components {
             status: "confirmed" | "proposed" | "inferred" | "expired" | "disputed";
             /** Unit Label */
             unit_label?: string | null;
+        };
+        /** BuyerConversationOption */
+        BuyerConversationOption: {
+            /**
+             * Learns
+             * @constant
+             */
+            learns: "what_buyer_says_they_do_now";
+            /**
+             * Limitation
+             * @constant
+             */
+            limitation: "answer_is_not_observed_behavior";
+            /**
+             * Route
+             * @constant
+             */
+            route: "ask_buyer_current_alternative";
+            /**
+             * Support
+             * @constant
+             */
+            support: "conversation_reported_feasible";
         };
         /** CapitalFirewallRequest */
         CapitalFirewallRequest: {
@@ -2099,6 +2621,58 @@ export interface components {
             status: "not_configured" | "draft" | "prepared" | "completed" | "unavailable";
             /** Warnings */
             warnings?: string[];
+        };
+        /** CatalogueActivityName */
+        CatalogueActivityName: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** CatalogueAreaName */
+        CatalogueAreaName: {
+            /** Civil Area Key */
+            civil_area_key: string;
+            /** Civil Area Label */
+            civil_area_label: string;
+            /** State Key */
+            state_key: string;
+            /** State Label */
+            state_label: string;
+        };
+        /** CatalogueDeskRequest */
+        CatalogueDeskRequest: {
+            catalogue: components["schemas"]["CatalogueReference"];
+            request: components["schemas"]["ReviewedDeskRequest"];
+        };
+        /** CatalogueDeskResponse */
+        CatalogueDeskResponse: {
+            activity: components["schemas"]["CatalogueActivityName"];
+            catalogue: components["schemas"]["CatalogueReference"];
+            desk: components["schemas"]["ReviewedDeskResponse"];
+            work_area: components["schemas"]["CatalogueAreaName"];
+        };
+        /** CatalogueReference */
+        CatalogueReference: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /** Release Revision */
+            release_revision: string;
+        };
+        /** CivilWorkArea */
+        CivilWorkArea: {
+            /** Civil Area Key */
+            civil_area_key: string;
+            /** State Key */
+            state_key: string;
         };
         /** CoFounderActiveBusinessInput */
         CoFounderActiveBusinessInput: {
@@ -2301,6 +2875,105 @@ export interface components {
              */
             unit_label: string;
         };
+        /** CoFounderClarifyCritique */
+        CoFounderClarifyCritique: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "critique";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            next_check: "clarify_buyer_signal";
+            /**
+             * Status
+             * @constant
+             */
+            status: "needs_clarification";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderClarifyDiscovery */
+        CoFounderClarifyDiscovery: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "discover";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            next_check: "clarify_available_tools_time";
+            /**
+             * Status
+             * @constant
+             */
+            status: "needs_clarification";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderClarifyOperating */
+        CoFounderClarifyOperating: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "operate";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            next_check: "clarify_operating_question";
+            /**
+             * Status
+             * @constant
+             */
+            status: "needs_clarification";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
         /** CoFounderClarifyOption */
         CoFounderClarifyOption: {
             /** Label */
@@ -2339,6 +3012,72 @@ export interface components {
             state: string;
             /** Total Savings Inr */
             total_savings_inr?: number | string | null;
+        };
+        /** CoFounderCritiqueCheck */
+        CoFounderCritiqueCheck: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "critique";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            next_check: "ask_buyer_alternative";
+            /**
+             * Status
+             * @constant
+             */
+            status: "one_check";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderDiscoveryCheck */
+        CoFounderDiscoveryCheck: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "discover";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            next_check: "compare_no_spend_tasks";
+            /**
+             * Status
+             * @constant
+             */
+            status: "one_check";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
         };
         /** CoFounderDocumentPacketProposal */
         CoFounderDocumentPacketProposal: {
@@ -2723,6 +3462,39 @@ export interface components {
             /** State */
             state: string;
         };
+        /** CoFounderOperatingCheck */
+        CoFounderOperatingCheck: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "operate";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            next_check: "check_payment_record" | "rehearse_handover";
+            /**
+             * Status
+             * @constant
+             */
+            status: "one_check";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
         /** CoFounderPlaybookGuide */
         CoFounderPlaybookGuide: {
             /** Business Key */
@@ -3005,6 +3777,102 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** CoFounderReviewedCritique */
+        CoFounderReviewedCritique: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "buyer_signal_reported" | "unknown";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            intent: "critique";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderReviewedDiscovery */
+        CoFounderReviewedDiscovery: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "available_tools_time_reported" | "unknown";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            intent: "discover";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderReviewedFinalEvent */
+        CoFounderReviewedFinalEvent: {
+            payload: components["schemas"]["CoFounderReviewedFinalPayload"];
+            /** Seq */
+            seq: number;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "final_turn";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** CoFounderReviewedFinalPayload */
+        CoFounderReviewedFinalPayload: {
+            /** Reviewed Intent Result */
+            reviewed_intent_result: components["schemas"]["CoFounderCritiqueCheck"] | components["schemas"]["CoFounderDiscoveryCheck"] | components["schemas"]["CoFounderOperatingCheck"] | components["schemas"]["CoFounderClarifyCritique"] | components["schemas"]["CoFounderClarifyDiscovery"] | components["schemas"]["CoFounderClarifyOperating"];
+        };
+        /**
+         * CoFounderReviewedIntentRequest
+         * @description Closed self-report for one check. No transcript or legacy context is accepted.
+         */
+        CoFounderReviewedIntentRequest: {
+            /**
+             * Hide Amounts
+             * @constant
+             */
+            hide_amounts: false;
+            /**
+             * Language Code
+             * @enum {string}
+             */
+            language_code: "en" | "te" | "hi";
+            /** Reviewed Intent */
+            reviewed_intent: components["schemas"]["CoFounderReviewedCritique"] | components["schemas"]["CoFounderReviewedDiscovery"] | components["schemas"]["CoFounderReviewedOperating"];
+        };
+        /** CoFounderReviewedOperating */
+        CoFounderReviewedOperating: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "handover_question" | "payment_status_question" | "unknown";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            intent: "operate";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
         /** CoFounderSchemeMatch */
         CoFounderSchemeMatch: {
             /** Matched Tier */
@@ -3087,6 +3955,16 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * CoFounderTextStreamEvent
+         * @description One SSE data field for text only. A reviewed terminal is not a legacy turn.
+         */
+        CoFounderTextStreamEvent: components["schemas"]["CoFounderStreamEvent"] | components["schemas"]["CoFounderReviewedFinalEvent"];
+        /**
+         * CoFounderTextStreamWithCritiqueV2
+         * @description Text stream only. Existing v1/legacy and voice event models are not broadened.
+         */
+        CoFounderTextStreamWithCritiqueV2: components["schemas"]["CoFounderTextStreamEvent"] | components["schemas"]["ReviewedCritiqueFinalEventV2"];
         /** CoFounderToolResultEvent */
         CoFounderToolResultEvent: {
             payload: components["schemas"]["CoFounderToolResultPayload"];
@@ -3367,6 +4245,155 @@ export interface components {
              */
             purpose: "voice_transcription" | "business_analytics" | "referral_sharing" | "document_processing";
         };
+        /** CritiqueClarificationV2 */
+        CritiqueClarificationV2: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "critique";
+            /**
+             * Question
+             * @enum {string}
+             */
+            question: "is_friction_reported_or_assumed" | "has_friction_been_observed" | "is_buyer_conversation_feasible" | "is_process_observation_feasible" | "is_either_no_spend_check_possible_later" | "recheck_reviewed_basis";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "needs_clarification";
+            /**
+             * Version
+             * @constant
+             */
+            version: 2;
+        };
+        /** CritiqueCompareV2 */
+        CritiqueCompareV2: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "critique";
+            /** Options */
+            options: [
+                components["schemas"]["BuyerConversationOption"] | components["schemas"]["ProcessObservationOption"],
+                components["schemas"]["BuyerConversationOption"] | components["schemas"]["ProcessObservationOption"]
+            ];
+            /**
+             * Question
+             * @constant
+             */
+            question: "which_uncertainty_matters_alternative_or_process";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "compare_two";
+            /**
+             * Version
+             * @constant
+             */
+            version: 2;
+        };
+        /** CritiqueConversationV2 */
+        CritiqueConversationV2: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Held Prerequisite
+             * @enum {string}
+             */
+            held_prerequisite: "observation_reported_unavailable" | "observation_feasibility_unknown";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "critique";
+            option: components["schemas"]["BuyerConversationOption"];
+            /**
+             * Question
+             * @constant
+             */
+            question: "what_does_buyer_do_instead";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "conversation_only";
+            /**
+             * Version
+             * @constant
+             */
+            version: 2;
+        };
+        /** CritiqueObservationV2 */
+        CritiqueObservationV2: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "noneAdmitted";
+            /**
+             * Held Prerequisite
+             * @enum {string}
+             */
+            held_prerequisite: "conversation_reported_unavailable" | "conversation_feasibility_unknown";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "critique";
+            option: components["schemas"]["ProcessObservationOption"];
+            /**
+             * Question
+             * @constant
+             */
+            question: "where_does_current_process_become_difficult";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "observation_only";
+            /**
+             * Version
+             * @constant
+             */
+            version: 2;
+        };
         /** CustomerMessageRequest */
         CustomerMessageRequest: {
             /** Amount Inr */
@@ -3434,6 +4461,467 @@ export interface components {
             /** Trigger Event */
             trigger_event?: string | null;
         };
+        /** DecisionContextPreview */
+        DecisionContextPreview: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Available Cash
+             * @constant
+             */
+            available_cash: "unknown";
+            /**
+             * Ceiling Relation
+             * @enum {string}
+             */
+            ceiling_relation: "above_owner_ceiling" | "not_above_owner_ceiling_only";
+            /**
+             * Comparison Basis
+             * @constant
+             */
+            comparison_basis: "owner_business_spending_ceiling_before_expenses_or_allocation";
+            /** Excess Above Ceiling Paise */
+            excess_above_ceiling_paise: number | null;
+            /**
+             * Next Check
+             * @enum {string}
+             */
+            next_check: "check_a_smaller_or_no_spend_first_lot" | "check_funds_set_aside_for_this_venture";
+            profile_basis: components["schemas"]["ProfileBasisReference"];
+            /** Proposed First Lot Upfront Paise */
+            proposed_first_lot_upfront_paise: number;
+            /**
+             * Venture Headroom
+             * @constant
+             */
+            venture_headroom: "unknown_no_venture_attribution";
+            /**
+             * Verified Market Evidence
+             * @constant
+             */
+            verified_market_evidence: "none_admitted";
+        };
+        /** DecisionContextRequest */
+        DecisionContextRequest: {
+            expected_profile_basis: components["schemas"]["ProfileBasisReference"];
+            /** Proposed First Lot Upfront Paise */
+            proposed_first_lot_upfront_paise: number;
+        };
+        /** DeskCatalogueOptions */
+        DeskCatalogueOptions: {
+            /** Activities */
+            activities: components["schemas"]["CatalogueActivityName"][];
+            /** Areas */
+            areas: components["schemas"]["CatalogueAreaName"][];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /** Release Revision */
+            release_revision: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "empty" | "invalid" | "expired" | "not_effective" | "incomplete";
+        };
+        /** DeskSource */
+        DeskSource: {
+            /** Authority */
+            authority: string;
+            /**
+             * Checked
+             * Format: date
+             */
+            checked: string;
+            /** Claim Revision */
+            claim_revision: string;
+            /**
+             * Effective
+             * Format: date
+             */
+            effective: string;
+            /** Expires */
+            expires: string | null;
+            /** Language */
+            language: string;
+            /** Locator */
+            locator: string;
+            /** Original Document */
+            original_document: string;
+            /** Original Url */
+            original_url: string;
+            /** Permitted Reuse */
+            permitted_reuse: string;
+            /**
+             * Published
+             * Format: date
+             */
+            published: string;
+            /**
+             * Retrieved
+             * Format: date
+             */
+            retrieved: string;
+            /**
+             * Review By
+             * Format: date
+             */
+            review_by: string;
+        };
+        /** DiscoveryCompareOption */
+        DiscoveryCompareOption: {
+            /** Blocked By */
+            blocked_by: ("time" | "tools" | "person")[];
+            /** Requirements */
+            requirements: [
+                "time" | "tools" | "person",
+                "time" | "tools" | "person"
+            ];
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "sample" | "conversation";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "blocked" | "unknown";
+            /** Unknowns */
+            unknowns: ("time" | "tools" | "person")[];
+        };
+        /** DiscoveryCompareRequest */
+        DiscoveryCompareRequest: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /**
+             * Person
+             * @enum {string}
+             */
+            person: "yes" | "no" | "unknown";
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "compare_no_spend_trials";
+            /**
+             * Time
+             * @enum {string}
+             */
+            time: "yes" | "no" | "unknown";
+            /**
+             * Tools
+             * @enum {string}
+             */
+            tools: "yes" | "no" | "unknown";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            version: "discovery_compare_v1";
+        };
+        /** DiscoveryCompareResponse */
+        DiscoveryCompareResponse: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "founder_report_only";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /**
+             * Next
+             * @enum {string}
+             */
+            next: "compare_both" | "plan_sample" | "plan_conversation" | "clarify" | "wait_no_spend";
+            /** Options */
+            options: [
+                components["schemas"]["DiscoveryCompareOption"],
+                components["schemas"]["DiscoveryCompareOption"]
+            ];
+            /** Question */
+            question: ("ask_time" | "ask_tools" | "ask_person") | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            version: "discovery_compare_v1";
+        };
+        /** DiscoveryGoodsOption */
+        DiscoveryGoodsOption: {
+            /** Blocked By */
+            blocked_by: ("can_make" | "make_materials" | "make_time" | "make_handover" | "make_buyer_reach" | "resale_basis" | "resale_time" | "resale_handover" | "resale_buyer_reach")[];
+            /** Next Test */
+            next_test: ("scope_one_made_item" | "ask_if_made_item_wanted" | "review_one_stock_item" | "ask_if_stock_item_wanted" | "check_supplier_item_terms" | "ask_supplier_about_item") | null;
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "make_to_order" | "resell_item";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "scope_item" | "ask_interest" | "verify_supplier" | "ask_supplier" | "blocked" | "unknown";
+            /** Unknowns */
+            unknowns: ("can_make" | "make_materials" | "make_time" | "make_handover" | "make_buyer_reach" | "resale_basis" | "resale_time" | "resale_handover" | "resale_buyer_reach")[];
+        };
+        /** DiscoveryGoodsRequest */
+        DiscoveryGoodsRequest: {
+            /**
+             * Can Make
+             * @enum {string}
+             */
+            can_make: "yes" | "no" | "unknown";
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /**
+             * Item Shape
+             * @enum {string}
+             */
+            item_shape: "tangible_item" | "outside" | "unknown";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /**
+             * Make Buyer Reach
+             * @enum {string}
+             */
+            make_buyer_reach: "requested_help" | "reachable_not_asked" | "no_one_reachable" | "unknown";
+            /**
+             * Make Handover
+             * @enum {string}
+             */
+            make_handover: "yes" | "no" | "unknown";
+            /**
+             * Make Materials
+             * @enum {string}
+             */
+            make_materials: "yes" | "no" | "unknown";
+            /**
+             * Make Time
+             * @enum {string}
+             */
+            make_time: "yes" | "no" | "unknown";
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "compare_goods_offer_hypotheses";
+            /**
+             * Resale Basis
+             * @enum {string}
+             */
+            resale_basis: "counted_matching_stock" | "matched_supplier_offer" | "supplier_lead" | "none" | "unknown";
+            /**
+             * Resale Buyer Reach
+             * @enum {string}
+             */
+            resale_buyer_reach: "requested_help" | "reachable_not_asked" | "no_one_reachable" | "unknown";
+            /**
+             * Resale Handover
+             * @enum {string}
+             */
+            resale_handover: "yes" | "no" | "unknown";
+            /**
+             * Resale Time
+             * @enum {string}
+             */
+            resale_time: "yes" | "no" | "unknown";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            version: "discovery_goods_v3";
+        };
+        /** DiscoveryGoodsResponse */
+        DiscoveryGoodsResponse: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "founder_report_only";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /**
+             * Next
+             * @enum {string}
+             */
+            next: "outside_scope" | "clarify_shape" | "compare_goods" | "test_make" | "test_resale" | "clarify_constraints" | "neither_now";
+            /** Options */
+            options: [
+                components["schemas"]["DiscoveryGoodsOption"],
+                components["schemas"]["DiscoveryGoodsOption"]
+            ] | unknown[];
+            /** Question */
+            question: ("item_shape" | "can_make" | "make_materials" | "make_time" | "make_handover" | "make_buyer_reach" | "resale_basis" | "resale_time" | "resale_handover" | "resale_buyer_reach") | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            version: "discovery_goods_v3";
+        };
+        /** DiscoveryOfferOption */
+        DiscoveryOfferOption: {
+            /** Blocked By */
+            blocked_by: ("can_deliver" | "delivery_time" | "delivery_assets" | "buyer_reach" | "can_guide" | "guidance_time" | "guidance_assets" | "learner_reach")[];
+            /** Next Test */
+            next_test: ("scope_one_deliverable" | "ask_if_task_help_wanted" | "scope_one_guided_step" | "ask_if_guidance_wanted") | null;
+            /**
+             * Route
+             * @enum {string}
+             */
+            route: "deliver_task" | "guide_one_step";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "scope_offer" | "ask_interest" | "blocked" | "unknown";
+            /** Unknowns */
+            unknowns: ("can_deliver" | "delivery_time" | "delivery_assets" | "buyer_reach" | "can_guide" | "guidance_time" | "guidance_assets" | "learner_reach")[];
+        };
+        /** DiscoveryOfferRequest */
+        DiscoveryOfferRequest: {
+            /**
+             * Buyer Reach
+             * @enum {string}
+             */
+            buyer_reach: "requested_help" | "reachable_not_asked" | "no_one_reachable" | "unknown";
+            /**
+             * Can Deliver
+             * @enum {string}
+             */
+            can_deliver: "yes" | "no" | "unknown";
+            /**
+             * Can Guide
+             * @enum {string}
+             */
+            can_guide: "yes" | "no" | "unknown";
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /**
+             * Delivery Assets
+             * @enum {string}
+             */
+            delivery_assets: "yes" | "no" | "unknown";
+            /**
+             * Delivery Time
+             * @enum {string}
+             */
+            delivery_time: "yes" | "no" | "unknown";
+            /**
+             * Guidance Assets
+             * @enum {string}
+             */
+            guidance_assets: "yes" | "no" | "unknown";
+            /**
+             * Guidance Time
+             * @enum {string}
+             */
+            guidance_time: "yes" | "no" | "unknown";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /**
+             * Learner Reach
+             * @enum {string}
+             */
+            learner_reach: "requested_help" | "reachable_not_asked" | "no_one_reachable" | "unknown";
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "compare_service_offer_hypotheses";
+            /**
+             * Task Shape
+             * @enum {string}
+             */
+            task_shape: "service_task" | "outside" | "unknown";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            version: "discovery_offer_v2";
+        };
+        /** DiscoveryOfferResponse */
+        DiscoveryOfferResponse: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "founder_report_only";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /**
+             * Next
+             * @enum {string}
+             */
+            next: "outside_scope" | "clarify_shape" | "compare_offers" | "test_delivery" | "test_guidance" | "clarify_constraints" | "neither_now";
+            /** Options */
+            options: [
+                components["schemas"]["DiscoveryOfferOption"],
+                components["schemas"]["DiscoveryOfferOption"]
+            ] | unknown[];
+            /** Question */
+            question: ("task_shape" | "can_deliver" | "delivery_time" | "delivery_assets" | "buyer_reach" | "can_guide" | "guidance_time" | "guidance_assets" | "learner_reach") | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            version: "discovery_offer_v2";
+        };
         /** DocumentConfirmRequest */
         DocumentConfirmRequest: {
             /**
@@ -3471,6 +4959,27 @@ export interface components {
             redaction_summary: {
                 [key: string]: number;
             };
+        };
+        /**
+         * DocumentRejectAcknowledgement
+         * @description Owner-scoped review acknowledgement; no document content or locator is returned.
+         */
+        DocumentRejectAcknowledgement: {
+            /**
+             * Confirmation Status
+             * @constant
+             */
+            confirmation_status: "rejected";
+            /**
+             * Contents Withheld
+             * @constant
+             */
+            contents_withheld: true;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** DocumentScanRequest */
         DocumentScanRequest: {
@@ -3530,6 +5039,177 @@ export interface components {
              * @default 0
              */
             tool_calls_attempted: number;
+        };
+        /**
+         * DocumentStatusEntry
+         * @description Owner's recorded type and review status only. Unknown legacy labels are not echoed.
+         */
+        DocumentStatusEntry: {
+            /**
+             * Confirmation Status
+             * @enum {string}
+             */
+            confirmation_status: "unconfirmed" | "confirmed" | "rejected" | "unknown";
+            /**
+             * Doc Type
+             * @enum {string}
+             */
+            doc_type: "supplier_bill" | "application_form" | "bank_rejection_letter" | "unknown";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** ExpenseRecoveryStatusRequest */
+        ExpenseRecoveryStatusRequest: {
+            /** Expected Proof */
+            expected_proof: string;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Scheme
+             * @constant
+             */
+            scheme: "compiler-expense-v1";
+        };
+        /** ExpenseRecoveryStatusResponse */
+        ExpenseRecoveryStatusResponse: {
+            /** Operation Id */
+            operation_id: string;
+            /** Reversal Txn Id */
+            reversal_txn_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "committed" | "reversed";
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+        };
+        /** FTCandidate */
+        FTCandidate: {
+            /** Claims */
+            claims: components["schemas"]["FTClaim"][];
+            /** Clarification */
+            clarification: ("oneDetail" | "businessLink" | "markWords" | "role" | "ownMeaning" | "place" | "rupees" | "replacement" | "skill" | "time" | "assets" | "customer" | "intent") | null;
+            /**
+             * Intent
+             * @enum {string}
+             */
+            intent: "critique" | "discover" | "operate" | "clarify";
+            /**
+             * Resolution
+             * @enum {string}
+             */
+            resolution: "propose_review" | "clarify";
+            /**
+             * Script
+             * @enum {string}
+             */
+            script: "en" | "native_te" | "native_hi" | "roman_te" | "roman_hi" | "mixed" | "unknown";
+        };
+        /** FTClaim */
+        FTClaim: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "money" | "place" | "skill" | "time" | "asset" | "customer" | "idea";
+            replaces: components["schemas"]["FTSpan"] | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "budget_cap" | "available_cash" | "cost_quote" | "receivable" | "expected_revenue" | "work" | "source" | "sell" | "delivery" | "skill" | "education" | "experience" | "available_time" | "required_time" | "deadline" | "tool" | "material" | "help" | "current_customer" | "potential_customer" | "buyer_observation" | "business_idea" | "unknown";
+            span: components["schemas"]["FTSpan"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "current" | "negated" | "quoted" | "hypothetical" | "superseded" | "unknown";
+            /** Value */
+            value: components["schemas"]["FTPaise"] | components["schemas"]["FTMinutes"] | null;
+        };
+        /** FTDescriptor */
+        FTDescriptor: {
+            /** Model */
+            model: string;
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "gemini";
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "founder_turn_interpretation_v1";
+            /**
+             * Revision
+             * @constant
+             */
+            revision: 1;
+        };
+        /** FTInput */
+        FTInput: {
+            /** Clause */
+            clause: string;
+            /**
+             * Consent
+             * @constant
+             */
+            consent: true;
+            expected: components["schemas"]["FTDescriptor"];
+        };
+        /** FTManual */
+        FTManual: {
+            /**
+             * Status
+             * @default manual
+             * @constant
+             */
+            status: "manual";
+        };
+        /** FTMinutes */
+        FTMinutes: {
+            /** Minutes */
+            minutes: string;
+        };
+        /** FTPaise */
+        FTPaise: {
+            /** Paise */
+            paise: string;
+        };
+        /** FTProposal */
+        FTProposal: {
+            candidate: components["schemas"]["FTCandidate"];
+            /**
+             * Status
+             * @default candidate
+             * @constant
+             */
+            status: "candidate";
+        };
+        /** FTReady */
+        FTReady: {
+            descriptor: components["schemas"]["FTDescriptor"];
+            /**
+             * Status
+             * @default ready
+             * @constant
+             */
+            status: "ready";
+        };
+        /** FTSpan */
+        FTSpan: {
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
         };
         /** FinancialScenarioSummary */
         FinancialScenarioSummary: {
@@ -3839,6 +5519,316 @@ export interface components {
              */
             purge_local_cache_required: boolean;
         };
+        /** LotCapacityReport */
+        LotCapacityReport: {
+            /** Available Minutes */
+            available_minutes: number;
+            /** Required Minutes */
+            required_minutes: number;
+        };
+        /** LotCeilingBasis */
+        LotCeilingBasis: {
+            /** Review Ref */
+            review_ref: string;
+            /** Version */
+            version: number;
+        };
+        /** LotDecisionOption */
+        LotDecisionOption: {
+            /**
+             * Counterargument
+             * @enum {string}
+             */
+            counterargument: "paid_report_not_receipt" | "estimate_not_due_quote" | "lower_cost_not_affordability" | "ceiling_not_cash" | "reported_cash_not_approval" | "excess_or_gap_not_loan_request" | "cash_not_viability" | "no_verified_demand";
+            /**
+             * Next Check
+             * @enum {string}
+             */
+            next_check: "review_paid_record" | "seek_current_terms" | "check_smaller_quote" | "verify_original_cash" | "verify_smaller_cash" | "review_original_quote" | "review_smaller_quote" | "seek_terms_or_pause" | "check_capacity_or_margin" | "pause_no_spend";
+            /**
+             * Question
+             * @enum {string}
+             */
+            question: "paid_record_review" | "original_quote_due" | "original_due_date" | "original_set_aside" | "smaller_quote" | "smaller_due_date" | "smaller_set_aside" | "original_capacity" | "original_margin" | "smaller_capacity" | "smaller_margin" | "next_reduced_terms" | "rework_constraints" | "market_evidence";
+        };
+        /** LotDecisionPreviewV2 */
+        LotDecisionPreviewV2: {
+            /**
+             * Action Authorized
+             * @constant
+             */
+            action_authorized: false;
+            alternative: components["schemas"]["LotSmallerProjection"] | null;
+            /** Alternatives */
+            alternatives: components["schemas"]["LotDecisionOption"][];
+            ceiling_basis: components["schemas"]["LotCeilingBasis"];
+            /**
+             * Comparison Basis
+             * @constant
+             */
+            comparison_basis: "owner_business_spending_ceiling_before_expenses_or_allocation";
+            /**
+             * Evidence
+             * @constant
+             */
+            evidence: "founder_report_only";
+            /**
+             * Goal
+             * @enum {string}
+             */
+            goal: "compare" | "reduce_upfront" | "keep_original_if_possible" | "avoid_spend";
+            original: components["schemas"]["LotOriginalProjection"];
+            profile_basis: components["schemas"]["ProfileBasisReference"];
+            /**
+             * Reasoning
+             * @enum {string}
+             */
+            reasoning: "safe_deterministic" | "injected_candidate";
+            recommendation: components["schemas"]["LotDecisionOption"];
+            /** Unknowns */
+            unknowns: ("paid_record_review" | "original_quote_due" | "original_due_date" | "original_set_aside" | "smaller_quote" | "smaller_due_date" | "smaller_set_aside" | "original_capacity" | "original_margin" | "smaller_capacity" | "smaller_margin" | "next_reduced_terms" | "rework_constraints" | "market_evidence")[];
+            /**
+             * Venture Headroom
+             * @constant
+             */
+            venture_headroom: "unknown_no_venture_attribution";
+            /**
+             * Verified Market Evidence
+             * @constant
+             */
+            verified_market_evidence: "none_admitted";
+            /**
+             * Version
+             * @constant
+             */
+            version: "lot_decision_v2";
+        };
+        /** LotDecisionRequestV2 */
+        LotDecisionRequestV2: {
+            alternative: components["schemas"]["LotSmallerReport"] | null;
+            /**
+             * Cash Basis
+             * @enum {string}
+             */
+            cash_basis: "not_confirmed" | "different_or_unknown_day" | "matched";
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            constraints: components["schemas"]["LotPairConstraints"];
+            expected_profile_basis: components["schemas"]["ProfileBasisReference"];
+            /**
+             * Goal
+             * @enum {string}
+             */
+            goal: "compare" | "reduce_upfront" | "keep_original_if_possible" | "avoid_spend";
+            original: components["schemas"]["LotOriginalReport"];
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "compare_reviewed_batch";
+            set_aside: components["schemas"]["LotSetAsideReport"] | null;
+            /**
+             * Version
+             * @constant
+             */
+            version: "lot_decision_v2";
+        };
+        /** LotEstimateConstraints */
+        LotEstimateConstraints: {
+            capacity: components["schemas"]["LotCapacityReport"] | null;
+            margin: components["schemas"]["LotMarginReport"] | null;
+        };
+        /** LotMarginReport */
+        LotMarginReport: {
+            /** Projected Gross Paise */
+            projected_gross_paise: number;
+            /** Stated Direct Cost Paise */
+            stated_direct_cost_paise: number;
+        };
+        /** LotOriginalProjection */
+        LotOriginalProjection: {
+            /** Cash Gap Paise */
+            cash_gap_paise: number | null;
+            /**
+             * Cash Relation
+             * @enum {string}
+             */
+            cash_relation: "covered_by_reported_set_aside_only" | "short_by_reported_set_aside" | "unknown" | "not_due_reported_paid" | "not_a_due_quote";
+            /**
+             * Ceiling Relation
+             * @enum {string}
+             */
+            ceiling_relation: "above_owner_ceiling" | "not_above_owner_ceiling_only" | "not_applicable_paid";
+            /** Due */
+            due: string | null;
+            /** Excess Above Ceiling Paise */
+            excess_above_ceiling_paise: number | null;
+            /**
+             * Margin Relation
+             * @enum {string}
+             */
+            margin_relation: "nonnegative_reported_estimate" | "negative_reported_estimate" | "unknown";
+            /** Paise */
+            paise: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "quote_not_paid" | "already_paid" | "estimate_only" | "unsure";
+            /**
+             * Time Relation
+             * @enum {string}
+             */
+            time_relation: "fits_reported_estimate" | "short_reported_estimate" | "unknown";
+        };
+        /** LotOriginalReport */
+        LotOriginalReport: {
+            /** Due */
+            due: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "actual" | "hypothetical";
+            /** Paise */
+            paise: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "quote_not_paid" | "already_paid" | "estimate_only" | "unsure";
+        };
+        /** LotPairConstraints */
+        LotPairConstraints: {
+            alternative: components["schemas"]["LotEstimateConstraints"] | null;
+            original: components["schemas"]["LotEstimateConstraints"];
+        };
+        /** LotSetAsideReport */
+        LotSetAsideReport: {
+            /**
+             * Affirmed
+             * @constant
+             */
+            affirmed: true;
+            /** For Original */
+            for_original: boolean;
+            /** For Smaller */
+            for_smaller: boolean;
+            /**
+             * Mutually Exclusive
+             * @constant
+             */
+            mutually_exclusive: true;
+            /** On */
+            on: string;
+            /** Paise */
+            paise: number;
+        };
+        /** LotSmallerProjection */
+        LotSmallerProjection: {
+            /** Cash Gap Paise */
+            cash_gap_paise: number | null;
+            /**
+             * Cash Relation
+             * @enum {string}
+             */
+            cash_relation: "covered_by_reported_set_aside_only" | "short_by_reported_set_aside" | "unknown" | "not_due_reported_paid" | "not_a_due_quote";
+            /**
+             * Ceiling Relation
+             * @enum {string}
+             */
+            ceiling_relation: "above_owner_ceiling" | "not_above_owner_ceiling_only" | "not_applicable_paid";
+            /** Due */
+            due: string | null;
+            /** Excess Above Ceiling Paise */
+            excess_above_ceiling_paise: number | null;
+            /**
+             * Margin Relation
+             * @enum {string}
+             */
+            margin_relation: "nonnegative_reported_estimate" | "negative_reported_estimate" | "unknown";
+            /** Original Units */
+            original_units: number;
+            /** Paise */
+            paise: number;
+            /**
+             * Source
+             * @constant
+             */
+            source: "new_smaller_quote";
+            /**
+             * Time Relation
+             * @enum {string}
+             */
+            time_relation: "fits_reported_estimate" | "short_reported_estimate" | "unknown";
+            /** Units */
+            units: number;
+        };
+        /** LotSmallerReport */
+        LotSmallerReport: {
+            /** Due */
+            due: string | null;
+            /**
+             * Fresh Quote
+             * @constant
+             */
+            fresh_quote: true;
+            /** Original Units */
+            original_units: number;
+            /** Paise */
+            paise: number;
+            /**
+             * Same Scope
+             * @constant
+             */
+            same_scope: true;
+            /** Units */
+            units: number;
+        };
+        /** OfflineExpenseRecoveryMetadata */
+        OfflineExpenseRecoveryMetadata: {
+            /** Expected Proof */
+            expected_proof: string;
+            /** Nonce */
+            nonce: string;
+            /**
+             * Scheme
+             * @constant
+             */
+            scheme: "offline-expense-v1";
+        };
+        /** OfflineExpenseRecoveryStatusRequest */
+        OfflineExpenseRecoveryStatusRequest: {
+            /** Expected Proof */
+            expected_proof: string;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Scheme
+             * @constant
+             */
+            scheme: "offline-expense-v1";
+        };
+        /** OfflineExpenseRecoveryStatusResponse */
+        OfflineExpenseRecoveryStatusResponse: {
+            /** Operation Id */
+            operation_id: string;
+            /** Reversal Txn Id */
+            reversal_txn_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "committed" | "reversed";
+            /**
+             * Transaction Id
+             * Format: uuid
+             */
+            transaction_id: string;
+        };
         /** OfflineOperationItem */
         OfflineOperationItem: {
             /**
@@ -3867,6 +5857,47 @@ export interface components {
             /** Preview Hash */
             preview_hash: string;
         };
+        /** OfflineProofExpenseItem */
+        OfflineProofExpenseItem: {
+            /** Item */
+            item: string;
+        };
+        /** OfflineProofExpensePayload */
+        OfflineProofExpensePayload: {
+            /** Action Id */
+            action_id: string;
+            /** Amount Inr */
+            amount_inr: string | number;
+            /** Counterparty Label */
+            counterparty_label?: string | null;
+            /** Item */
+            item?: string | null;
+            /** Items */
+            items?: components["schemas"]["OfflineProofExpenseItem"][];
+        };
+        /** OfflineProofOperationItem */
+        OfflineProofOperationItem: {
+            /**
+             * Action Type
+             * @constant
+             */
+            action_type: "expense";
+            /** Client Created At */
+            client_created_at: string;
+            /** Expected Record Version */
+            expected_record_version: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Operation Id */
+            operation_id: string;
+            payload: components["schemas"]["OfflineProofExpensePayload"];
+            /** Preview Hash */
+            preview_hash: string;
+            recovery: components["schemas"]["OfflineExpenseRecoveryMetadata"];
+        };
         /** OfflineSyncBatchRequest */
         OfflineSyncBatchRequest: {
             /**
@@ -3875,7 +5906,7 @@ export interface components {
              */
             atomic_batch: boolean;
             /** Operations */
-            operations: components["schemas"]["OfflineOperationItem"][];
+            operations: (components["schemas"]["OfflineProofOperationItem"] | components["schemas"]["OfflineOperationItem"])[];
         };
         /** OfflineSyncBatchResponse */
         OfflineSyncBatchResponse: {
@@ -3985,26 +6016,6 @@ export interface components {
              * @default 10
              */
             total_planned_meals: number;
-        };
-        /** OrderCancelResponse */
-        OrderCancelResponse: {
-            /** Cancellation Mode */
-            cancellation_mode: string;
-            /** Committed Cancellation Loss Inr */
-            committed_cancellation_loss_inr: string;
-            /** New Status */
-            new_status: string;
-            /**
-             * Order Id
-             * Format: uuid
-             */
-            order_id: string;
-            /** Plan Repair Actions */
-            plan_repair_actions: components["schemas"]["DailyActionItem"][];
-            /** Record Version */
-            record_version: number;
-            /** Updated Profit Or Loss Inr */
-            updated_profit_or_loss_inr: string;
         };
         /** OrderCreateRequest */
         OrderCreateRequest: {
@@ -4505,6 +6516,42 @@ export interface components {
             /** Warnings */
             warnings?: string[];
         };
+        /** ProcessObservationOption */
+        ProcessObservationOption: {
+            /**
+             * Learns
+             * @constant
+             */
+            learns: "where_the_current_process_has_friction";
+            /**
+             * Limitation
+             * @constant
+             */
+            limitation: "observation_does_not_explain_buyer_preference";
+            /**
+             * Route
+             * @constant
+             */
+            route: "observe_current_process_without_contact";
+            /**
+             * Support
+             * @constant
+             */
+            support: "observation_reported_feasible";
+        };
+        /**
+         * ProfileBasisReference
+         * @description Optimistic current-context selector, not a credential.
+         */
+        ProfileBasisReference: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Version */
+            version: number;
+        };
         /** ProviderHealth */
         ProviderHealth: {
             /** Blocked */
@@ -4723,6 +6770,278 @@ export interface components {
              * @enum {string}
              */
             target_status: "prepared" | "consent_confirmed" | "shared" | "scheduled" | "visited" | "outcome_logged" | "closed";
+        };
+        /** ReviewedBusinessProfileBasis */
+        ReviewedBusinessProfileBasis: {
+            /**
+             * Business Category
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /**
+             * Economic Archetype
+             * @enum {string}
+             */
+            economic_archetype: "make_to_order" | "buy_resell" | "service_time";
+            profile_basis: components["schemas"]["ProfileBasisReference"];
+            /** Unit Label */
+            unit_label: string;
+        };
+        /** ReviewedCritiqueBasisV2 */
+        ReviewedCritiqueBasisV2: {
+            /**
+             * Buyer Conversation
+             * @enum {string}
+             */
+            buyer_conversation: "yes" | "no" | "unknown";
+            /**
+             * Friction
+             * @enum {string}
+             */
+            friction: "founder_reported_current" | "hypothesis" | "unknown";
+            /**
+             * Intent
+             * @constant
+             */
+            intent: "critique";
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "no_spend_only";
+            /**
+             * Observe Current Process
+             * @enum {string}
+             */
+            observe_current_process: "yes" | "no" | "unknown";
+            /**
+             * Version
+             * @constant
+             */
+            version: 2;
+        };
+        /** ReviewedCritiqueFinalEventV2 */
+        ReviewedCritiqueFinalEventV2: {
+            payload: components["schemas"]["ReviewedCritiquePayloadV2"];
+            /** Seq */
+            seq: number;
+            /** Turn Id */
+            turn_id: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "final_turn";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** ReviewedCritiquePayloadV2 */
+        ReviewedCritiquePayloadV2: {
+            /** Reviewed Intent Result */
+            reviewed_intent_result: components["schemas"]["CritiqueCompareV2"] | components["schemas"]["CritiqueConversationV2"] | components["schemas"]["CritiqueObservationV2"] | components["schemas"]["CritiqueClarificationV2"];
+        };
+        /** ReviewedCritiqueRequestV2 */
+        ReviewedCritiqueRequestV2: {
+            /**
+             * Hide Amounts
+             * @constant
+             */
+            hide_amounts: false;
+            /**
+             * Language Code
+             * @enum {string}
+             */
+            language_code: "en" | "te" | "hi";
+            reviewed_intent: components["schemas"]["ReviewedCritiqueBasisV2"];
+        };
+        /** ReviewedDeskRequest */
+        ReviewedDeskRequest: {
+            /** Activity Key */
+            activity_key: string | null;
+            /** As Of */
+            as_of: string | null;
+            expected_profile: components["schemas"]["ProfileBasisReference"];
+            /** Founder Confirmed Scope */
+            founder_confirmed_scope: boolean;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "te" | "hi";
+            /**
+             * Place Role
+             * @constant
+             */
+            place_role: "work";
+            work_area: components["schemas"]["CivilWorkArea"] | null;
+        };
+        /** ReviewedDeskResponse */
+        ReviewedDeskResponse: {
+            /**
+             * Action Authorized
+             * @default false
+             * @constant
+             */
+            action_authorized: false;
+            /** Activity Key */
+            activity_key: string | null;
+            /** As Of */
+            as_of: string | null;
+            /** Desk Label */
+            desk_label?: string | null;
+            /**
+             * Field
+             * @default responsible_desk
+             * @constant
+             */
+            field: "responsible_desk";
+            /** Paper Question */
+            paper_question: string;
+            profile_basis: components["schemas"]["ProfileBasisReference"];
+            /** Scope Confirmed By Founder */
+            scope_confirmed_by_founder: boolean;
+            /**
+             * Scope Origin
+             * @default founder_declared_not_verified
+             * @constant
+             */
+            scope_origin: "founder_declared_not_verified";
+            /** Snapshot Revision */
+            snapshot_revision: string;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: components["schemas"]["DeskSource"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "needs_check" | "evidence_compatible";
+            work_area: components["schemas"]["CivilWorkArea"] | null;
+        };
+        /** ReviewedMaterialRequest */
+        ReviewedMaterialRequest: {
+            /**
+             * Basis
+             * @constant
+             */
+            basis: "reviewed_material_v1";
+            /** Line Index */
+            line_index: number;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Version */
+            order_version: number;
+            recipe: components["schemas"]["SelectedMaterialRecipe"];
+            /**
+             * Stock Id
+             * Format: uuid
+             */
+            stock_id: string;
+            /** Stock Version */
+            stock_version: number;
+            /**
+             * Work Day
+             * Format: date
+             */
+            work_day: string;
+        };
+        /** ReviewedMaterialResponse */
+        ReviewedMaterialResponse: {
+            /**
+             * Action Authorized
+             * @default false
+             * @constant
+             */
+            action_authorized: false;
+            /**
+             * Basis
+             * @default reviewed_material_v1
+             * @constant
+             */
+            basis: "reviewed_material_v1";
+            /** Conditional Shortfall */
+            conditional_shortfall: string | null;
+            /** Last Recorded On Hand */
+            last_recorded_on_hand: string | null;
+            /** Line Index */
+            line_index: number;
+            /** Material */
+            material: string;
+            /** Material Unit */
+            material_unit: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Version */
+            order_version: number;
+            /** Output Item */
+            output_item: string;
+            /** Output Quantity */
+            output_quantity: string;
+            /** Output Unit */
+            output_unit: string;
+            /** Recipe Material Quantity */
+            recipe_material_quantity: string;
+            /** Recipe Output Quantity */
+            recipe_output_quantity: string;
+            /** Required Material */
+            required_material: string;
+            /**
+             * Scope Origin
+             * @default selected_owner_records_not_venture_verified
+             * @constant
+             */
+            scope_origin: "selected_owner_records_not_venture_verified";
+            /**
+             * Source
+             * @default founder_confirmed_recipe_for_selected_line
+             * @constant
+             */
+            source: "founder_confirmed_recipe_for_selected_line";
+            /**
+             * Stock Basis
+             * @enum {string}
+             */
+            stock_basis: "last_recorded_not_a_physical_count" | "unknown";
+            /**
+             * Stock Id
+             * Format: uuid
+             */
+            stock_id: string;
+            /** Stock Version */
+            stock_version: number;
+            /**
+             * Work Day
+             * Format: date
+             */
+            work_day: string;
+        };
+        /** SelectedMaterialRecipe */
+        SelectedMaterialRecipe: {
+            /**
+             * Confirmed Same Output Material And Site
+             * @constant
+             */
+            confirmed_same_output_material_and_site: true;
+            /** Material Quantity */
+            material_quantity: string;
+            /** Material Unit */
+            material_unit: string;
+            /** Output Quantity */
+            output_quantity: string;
+            /** Output Unit */
+            output_unit: string;
         };
         /** ShoppingListItem */
         ShoppingListItem: {
@@ -5118,6 +7437,330 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VentureCatalogueNamedEntry */
+        VentureCatalogueNamedEntry: {
+            /** Created At */
+            created_at: string | null;
+            /** Label */
+            label: string | null;
+            /** Venture Id */
+            venture_id: string;
+        };
+        /** VentureCatalogueNamedReady */
+        VentureCatalogueNamedReady: {
+            /**
+             * Status
+             * @default ready
+             * @constant
+             */
+            status: "ready";
+            /** Ventures */
+            ventures: components["schemas"]["VentureCatalogueNamedEntry"][];
+        };
+        /** VentureCatalogueReady */
+        VentureCatalogueReady: {
+            /**
+             * Status
+             * @default ready
+             * @constant
+             */
+            status: "ready";
+            /** Venture Ids */
+            venture_ids: string[];
+        };
+        /** VentureCreationAlreadyRecorded */
+        VentureCreationAlreadyRecorded: {
+            receipt: components["schemas"]["VentureCreationReceipt"];
+            /**
+             * Status
+             * @default already_recorded
+             * @constant
+             */
+            status: "already_recorded";
+        };
+        /** VentureCreationConfirmRequest */
+        VentureCreationConfirmRequest: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            preview: components["schemas"]["VentureCreationPreview"];
+        };
+        /** VentureCreationObserved */
+        VentureCreationObserved: {
+            receipt: components["schemas"]["VentureCreationReceipt"];
+            /**
+             * Status
+             * @default observed
+             * @constant
+             */
+            status: "observed";
+        };
+        /** VentureCreationPreview */
+        VentureCreationPreview: {
+            /** Creation Id */
+            creation_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Label */
+            label: string;
+            /** Review Key */
+            review_key: string;
+            /** Venture Id */
+            venture_id: string;
+        };
+        /** VentureCreationPreviewReady */
+        VentureCreationPreviewReady: {
+            preview: components["schemas"]["VentureCreationPreview"];
+            /**
+             * Status
+             * @default preview
+             * @constant
+             */
+            status: "preview";
+        };
+        /** VentureCreationPreviewRequest */
+        VentureCreationPreviewRequest: {
+            /** Label */
+            label: string;
+        };
+        /** VentureCreationReceipt */
+        VentureCreationReceipt: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Creation Id */
+            creation_id: string;
+            /** Label */
+            label: string;
+            /** Venture Id */
+            venture_id: string;
+        };
+        /** VentureCreationRecorded */
+        VentureCreationRecorded: {
+            receipt: components["schemas"]["VentureCreationReceipt"];
+            /**
+             * Status
+             * @default recorded
+             * @constant
+             */
+            status: "recorded";
+        };
+        /** VentureCreationStatusRequest */
+        VentureCreationStatusRequest: {
+            /** Creation Id */
+            creation_id: string;
+            /** Review Key */
+            review_key: string;
+            /** Venture Id */
+            venture_id: string;
+        };
+        /** VentureExpenseCommitRequest */
+        VentureExpenseCommitRequest: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            preview: components["schemas"]["VentureExpensePreview"];
+        };
+        /** VentureExpenseDraft */
+        VentureExpenseDraft: {
+            /** Amount */
+            amount: string;
+            /** Counterparty */
+            counterparty: string | null;
+            /** Item */
+            item: string;
+            /** Note */
+            note: string | null;
+            /** Revision */
+            revision: number;
+            scope: components["schemas"]["VentureExpenseScope"];
+        };
+        /** VentureExpenseObserved */
+        VentureExpenseObserved: {
+            receipt: components["schemas"]["VentureExpenseReceipt"];
+            /**
+             * Status
+             * @default observed
+             * @constant
+             */
+            status: "observed";
+        };
+        /** VentureExpenseOwnerBudget */
+        VentureExpenseOwnerBudget: {
+            /** Over Limit By */
+            over_limit_by: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "review_needed" | "within_reviewed_cap" | "over_reviewed_cap" | "not_recomputed";
+        };
+        /** VentureExpensePreview */
+        VentureExpensePreview: {
+            /** Action Id */
+            action_id: string;
+            draft: components["schemas"]["VentureExpenseDraft"];
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Operation Id */
+            operation_id: string;
+            /** Tag */
+            tag: string;
+        };
+        /** VentureExpensePreviewReady */
+        VentureExpensePreviewReady: {
+            owner_budget: components["schemas"]["VentureExpenseOwnerBudget"];
+            preview: components["schemas"]["VentureExpensePreview"];
+            /**
+             * Status
+             * @default ready
+             * @constant
+             */
+            status: "ready";
+        };
+        /** VentureExpenseReceipt */
+        VentureExpenseReceipt: {
+            /** Amount */
+            amount: string;
+            /** Deduplicated */
+            deduplicated: boolean;
+            /** Operation Id */
+            operation_id: string;
+            owner_budget: components["schemas"]["VentureExpenseOwnerBudget"];
+            scope: components["schemas"]["VentureExpenseScope"];
+            /** Transaction Id */
+            transaction_id: string;
+        };
+        /** VentureExpenseRecorded */
+        VentureExpenseRecorded: {
+            receipt: components["schemas"]["VentureExpenseReceipt"];
+            /**
+             * Status
+             * @default recorded
+             * @constant
+             */
+            status: "recorded";
+        };
+        /** VentureExpenseScope */
+        VentureExpenseScope: {
+            /** Selection Id */
+            selection_id: string;
+            /** Venture Id */
+            venture_id: string;
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /** VentureExpenseStatusRequest */
+        VentureExpenseStatusRequest: {
+            preview: components["schemas"]["VentureExpensePreview"];
+        };
+        /** VentureHeld */
+        VentureHeld: {
+            /**
+             * Status
+             * @default held
+             * @constant
+             */
+            status: "held";
+        };
+        /** VentureIssueRequest */
+        VentureIssueRequest: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /** Venture Id */
+            venture_id: string;
+        };
+        /** VentureObserved */
+        VentureObserved: {
+            receipt: components["schemas"]["VentureReceipt"];
+            /**
+             * Status
+             * @default observed
+             * @constant
+             */
+            status: "observed";
+        };
+        /** VentureReadRequest */
+        VentureReadRequest: {
+            scope: components["schemas"]["VentureScope"];
+        };
+        /** VentureReceipt */
+        VentureReceipt: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            scope: components["schemas"]["VentureScope"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "revoked";
+        };
+        /** VentureRecorded */
+        VentureRecorded: {
+            receipt: components["schemas"]["VentureReceipt"];
+            /**
+             * Status
+             * @default recorded
+             * @constant
+             */
+            status: "recorded";
+        };
+        /** VentureRevokeRequest */
+        VentureRevokeRequest: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            scope: components["schemas"]["VentureScope"];
+        };
+        /** VentureScope */
+        VentureScope: {
+            /** Selection Id */
+            selection_id: string;
+            /** Venture Id */
+            venture_id: string;
+            /**
+             * Version
+             * @enum {integer}
+             */
+            version: 1 | 2;
+        };
+        /** VentureUnknown */
+        VentureUnknown: {
+            /**
+             * Status
+             * @default unknown_completion
+             * @constant
+             */
+            status: "unknown_completion";
+        };
         /** VoiceTurnResponse */
         VoiceTurnResponse: {
             /** Clarification Text */
@@ -5162,6 +7805,170 @@ export interface components {
              */
             transcript: string;
         };
+        /** WhatIfPreviewResponse */
+        WhatIfPreviewResponse: {
+            /** Actual Profit Inr */
+            actual_profit_inr: string;
+            /** Break Even Achievable */
+            break_even_achievable: boolean;
+            /** Break Even Meals */
+            break_even_meals?: number | null;
+            /** Break Even Units */
+            break_even_units?: number | null;
+            /**
+             * Business Category
+             * @default food
+             * @enum {string}
+             */
+            business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
+            /** Cancellation Mode */
+            cancellation_mode: string;
+            /**
+             * Capacity Cap Exceeded
+             * @default false
+             */
+            capacity_cap_exceeded: boolean;
+            /** Cash On Hand Inr */
+            cash_on_hand_inr: string;
+            /** Committed Cancellation Loss Inr */
+            committed_cancellation_loss_inr: string;
+            /** Credit Receivables Inr */
+            credit_receivables_inr: string;
+            /** Customer Advances Liability Inr */
+            customer_advances_liability_inr: string;
+            /**
+             * Economic Archetype
+             * @default make_to_order
+             * @enum {string}
+             */
+            economic_archetype: "make_to_order" | "buy_resell" | "service_time";
+            /** Effective Unit Ingredient Cost Inr */
+            effective_unit_ingredient_cost_inr: string;
+            /** Estimated Monthly Profit Inr */
+            estimated_monthly_profit_inr: string;
+            /** Exceeds Business Limit */
+            exceeds_business_limit: boolean;
+            /** Explanation En */
+            explanation_en: string;
+            /** Explanation Hi */
+            explanation_hi?: string | null;
+            /** Explanation Te */
+            explanation_te: string;
+            /** Fulfilled Meals */
+            fulfilled_meals: number;
+            /**
+             * Fulfilled Units
+             * @default 0
+             */
+            fulfilled_units: number;
+            /** Gross Margin Percent */
+            gross_margin_percent?: string | null;
+            /** High Debt Risk */
+            high_debt_risk: boolean;
+            /** Hourly Earnings Inr */
+            hourly_earnings_inr?: string | null;
+            /** Imputed Founder Labour Cost Inr */
+            imputed_founder_labour_cost_inr: string;
+            /** Ingredient Cost Inr */
+            ingredient_cost_inr: string;
+            /**
+             * Llm Math Replaced
+             * @default false
+             */
+            llm_math_replaced: boolean;
+            /** Max Daily Units By Hours */
+            max_daily_units_by_hours?: number | null;
+            /** Owner Draw Inr */
+            owner_draw_inr: string;
+            /** Profit After Founder Labour Inr */
+            profit_after_founder_labour_inr: string;
+            /** Proposed Monthly Emi Inr */
+            proposed_monthly_emi_inr: string;
+            /** Revenue Inr */
+            revenue_inr: string;
+            /** Review Key */
+            review_key: string | null;
+            /**
+             * Saved
+             * @constant
+             */
+            saved: false;
+            /** Shocked Plus 20 Profit Inr */
+            shocked_plus_20_profit_inr: string;
+            /** Shocked Plus 20 Unit Cost Inr */
+            shocked_plus_20_unit_cost_inr: string;
+            /**
+             * Supplier Credit Payable Inr
+             * @default 0.00
+             */
+            supplier_credit_payable_inr: string;
+            /** Teach Back Prompt En */
+            teach_back_prompt_en?: string | null;
+            /** Teach Back Prompt Hi */
+            teach_back_prompt_hi?: string | null;
+            /** Teach Back Prompt Te */
+            teach_back_prompt_te?: string | null;
+            /** Total Operating Cost Inr */
+            total_operating_cost_inr: string;
+            /** Unit Contribution Margin Inr */
+            unit_contribution_margin_inr: string;
+            /**
+             * Unit Label
+             * @default meal
+             */
+            unit_label: string;
+            /** Wastage Cost Inr */
+            wastage_cost_inr: string;
+            /** Working Capital Needed Inr */
+            working_capital_needed_inr: string;
+            /** Working Capital Turnover */
+            working_capital_turnover?: string | null;
+            /** Zero Hour Guard Triggered */
+            zero_hour_guard_triggered: boolean;
+        };
+        /** WhatIfQuantityLeg */
+        WhatIfQuantityLeg: {
+            /** Exceeds Business Limit */
+            exceeds_business_limit: boolean;
+            /** Planned Units */
+            planned_units: number;
+            /** Projected Fulfilled Units */
+            projected_fulfilled_units: number;
+            /** Projected Profit Inr */
+            projected_profit_inr: string;
+            /** Time Capacity Limited */
+            time_capacity_limited: boolean;
+            /** Unit Contribution Margin Inr */
+            unit_contribution_margin_inr: string;
+            /** Working Capital Needed Inr */
+            working_capital_needed_inr: string;
+        };
+        /** WhatIfQuantityPairRequest */
+        WhatIfQuantityPairRequest: {
+            /** Alternative Quantity */
+            alternative_quantity: number;
+            base: components["schemas"]["WhatIfRequest"];
+            /** Base Review Key */
+            base_review_key: string;
+        };
+        /** WhatIfQuantityPairResponse */
+        WhatIfQuantityPairResponse: {
+            alternate: components["schemas"]["WhatIfQuantityLeg"];
+            base: components["schemas"]["WhatIfQuantityLeg"];
+            /** Projected Profit Delta Inr */
+            projected_profit_delta_inr: string;
+            /** Reviewed Business Limit Inr */
+            reviewed_business_limit_inr: string;
+            /**
+             * Saved
+             * @constant
+             */
+            saved: false;
+            /** Unit Label */
+            unit_label: string;
+            /** Working Capital Delta Inr */
+            working_capital_delta_inr: string;
+        };
         /** WhatIfRequest */
         WhatIfRequest: {
             /** Business Category */
@@ -5189,6 +7996,7 @@ export interface components {
             economic_archetype?: ("make_to_order" | "buy_resell" | "service_time") | null;
             /** Entry Mode */
             entry_mode?: ("start_new" | "already_running") | null;
+            expected_profile_basis?: components["schemas"]["ProfileBasisReference"] | null;
             /**
              * Fixed Daily Overhead Inr
              * @default 0
@@ -5713,6 +8521,59 @@ export interface operations {
             };
         };
     };
+    founder_turn_readiness_v1_cofounder_founder_turn_interpretation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FTReady"] | components["schemas"]["FTManual"];
+                };
+            };
+        };
+    };
+    founder_turn_interpretation_v1_cofounder_founder_turn_interpretation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FTInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FTProposal"] | components["schemas"]["FTManual"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     handle_cofounder_rehearsal_v1_cofounder_rehearse_post: {
         parameters: {
             query?: never;
@@ -5748,6 +8609,39 @@ export interface operations {
             };
         };
     };
+    reviewed_discovery_compare_v1_cofounder_reviewed_discovery_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoveryCompareRequest"] | components["schemas"]["DiscoveryOfferRequest"] | components["schemas"]["DiscoveryGoodsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryCompareResponse"] | components["schemas"]["DiscoveryOfferResponse"] | components["schemas"]["DiscoveryGoodsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     handle_cofounder_stream_v1_cofounder_stream_post: {
         parameters: {
             query?: never;
@@ -5763,11 +8657,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CoFounderStreamRequest"];
+                "application/json": components["schemas"]["CoFounderReviewedIntentRequest"] | components["schemas"]["ReviewedCritiqueRequestV2"] | components["schemas"]["CoFounderStreamRequest"];
             };
         };
         responses: {
-            /** @description UTF-8 SSE; each data field contains one CoFounderStreamEvent. */
+            /** @description UTF-8 SSE; each data field contains one CoFounderTextStreamWithCritiqueV2. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5963,6 +8857,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_expense_recovery_status_v1_compiler_operations_status_proof_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpenseRecoveryStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRecoveryStatusResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6510,6 +9437,94 @@ export interface operations {
             };
         };
     };
+    save_reviewed_business_profile_v1_context_business_profile_checked_save_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessProfileReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_business_profile_v1_context_business_profile_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessProfileReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessProfileReviewPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reviewed_profile_basis_v1_context_business_profile_reviewed_basis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewedBusinessProfileBasis"];
+                };
+            };
+        };
+    };
     get_capital_firewall_status_v1_context_capital_firewall_get: {
         parameters: {
             query?: never;
@@ -6678,6 +9693,24 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentRecordResponse"][];
                 };
             };
+            /** @description DOCUMENT_CONSENT_REQUIRED: full document details withheld. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /** @constant */
+                            code: "DOCUMENT_CONSENT_REQUIRED";
+                            details: Record<string, never>;
+                            message_en: string;
+                            message_hi: string;
+                            message_te: string;
+                        };
+                    };
+                };
+            };
         };
     };
     generate_business_pack_v1_documents_business_pack_post: {
@@ -6759,6 +9792,26 @@ export interface operations {
             };
         };
     };
+    list_document_status_history_v1_documents_status_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStatusEntry"][];
+                };
+            };
+        };
+    };
     upload_untrusted_document_v1_documents_upload_post: {
         parameters: {
             query?: never;
@@ -6819,7 +9872,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DocumentRecordResponse"];
+                    "application/json": components["schemas"]["DocumentRecordResponse"] | components["schemas"]["DocumentRejectAcknowledgement"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_decision_context_v1_finance_decision_context_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionContextRequest"] | components["schemas"]["LotDecisionRequestV2"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionContextPreview"] | components["schemas"]["LotDecisionPreviewV2"];
                 };
             };
             /** @description Validation Error */
@@ -6890,6 +9976,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                "If-Match"?: string | null;
                 "X-ASR-Model"?: string | null;
                 "X-LLM-Model"?: string | null;
                 "X-TTS-Model"?: string | null;
@@ -6911,6 +9998,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WhatIfResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_what_if_quantities_v1_finance_what_if_compare_quantities_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfQuantityPairRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatIfQuantityPairResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_what_if_v1_finance_what_if_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatIfPreviewResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7208,13 +10361,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
-            200: {
+            /** @description ORDER_CANCEL_REVIEW_REQUIRED; no records are inspected or changed. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderCancelResponse"];
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -7280,6 +10433,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ShoppingListResponse"];
                 };
+            };
+            /** @description Use a deliberately scoped material preview. No total or items are returned. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_material_need_v1_ops_shopping_list_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewedMaterialRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewedMaterialResponse"];
+                };
+            };
+            /** @description The selected records, units, or exact recipe cannot support this comparison. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -7803,6 +11003,104 @@ export interface operations {
             };
         };
     };
+    work_catalogue_options_v1_policy_work_area_catalogue_get: {
+        parameters: {
+            query: {
+                as_of: string;
+                language: "en" | "te" | "hi";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeskCatalogueOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    catalogue_work_area_desk_v1_policy_work_area_catalogue_desk_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueDeskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueDeskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    work_area_desk_preview_v1_policy_work_area_desk_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewedDeskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewedDeskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_arena_diagnostics_v1_qa_arena_get: {
         parameters: {
             query?: never;
@@ -7986,6 +11284,39 @@ export interface operations {
             };
         };
     };
+    check_offline_expense_status_v1_sync_operations_status_proof_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineExpenseRecoveryStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineExpenseRecoveryStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     record_telemetry_event_v1_telemetry_events_post: {
         parameters: {
             query?: never;
@@ -8037,6 +11368,343 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TelemetrySummaryResponse"];
+                };
+            };
+        };
+    };
+    venture_catalogue_v1_ventures_catalogue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCatalogueReady"] | components["schemas"]["VentureHeld"];
+                };
+            };
+        };
+    };
+    venture_named_catalogue_v1_ventures_catalogue_v2_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCatalogueNamedReady"] | components["schemas"]["VentureHeld"];
+                };
+            };
+        };
+    };
+    venture_creation_confirm_v1_ventures_creation_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureCreationConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCreationRecorded"] | components["schemas"]["VentureCreationAlreadyRecorded"] | components["schemas"]["VentureHeld"] | components["schemas"]["VentureUnknown"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_creation_preview_v1_ventures_creation_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureCreationPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCreationPreviewReady"] | components["schemas"]["VentureHeld"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_creation_status_v1_ventures_creation_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureCreationStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCreationObserved"] | components["schemas"]["VentureHeld"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_expense_commit_v1_ventures_expenses_commit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureExpenseCommitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureExpenseRecorded"] | components["schemas"]["VentureHeld"] | components["schemas"]["VentureUnknown"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_expense_preview_v1_ventures_expenses_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureExpenseDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureExpensePreviewReady"] | components["schemas"]["VentureHeld"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_expense_status_v1_ventures_expenses_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureExpenseStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureExpenseObserved"] | components["schemas"]["VentureHeld"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_issue_v1_ventures_selection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureRecorded"] | components["schemas"]["VentureHeld"] | components["schemas"]["VentureUnknown"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_read_v1_ventures_selection_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureObserved"] | components["schemas"]["VentureHeld"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    venture_revoke_v1_ventures_selection_revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureRecorded"] | components["schemas"]["VentureHeld"] | components["schemas"]["VentureUnknown"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

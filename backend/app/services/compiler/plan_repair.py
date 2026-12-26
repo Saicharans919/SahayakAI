@@ -1,5 +1,6 @@
 """Deterministic stock-aware shopping list & Event-Driven Plan Repair (Flow F04, A14)."""
 
+import re
 from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal
@@ -13,7 +14,6 @@ from app.models.audit import AuditEvent
 from app.models.ops import DailyAction, InventoryStock
 from app.prompts.loader import render_prompt
 from app.schemas.domain import ShoppingListItem
-from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import quantize_inr
 
 
@@ -42,161 +42,61 @@ def compute_stock_aware_shopping_list(
     return items
 
 
-def build_plan_repair_tasks(
-    trigger_event: str,
-    context: dict[str, Any] | None = None,
-) -> list[tuple[str, str]]:
-    """Return tomorrow's top 3 bilingual (Telugu, English) domain-aware Plan Repair tasks."""
-    ctx = context or {}
-    cancelled = int(ctx.get("cancelled_orders", 4))
-    loss_inr = str(ctx.get("loss_inr", "100.00"))
-    category = str(ctx.get("business_category", "food"))
-    pack = get_domain_pack(category)
-    unit_label = pack.unit_label
-    unit_plural = f"{unit_label}s"
-    unit_plural_te = pack.localized_unit("te")
-
-    if trigger_event == "order_cancellation_post_shop":
-        return [
-            (
-                render_prompt(
-                    "plan_repair",
-                    "post_shop_1_te",
-                    cancelled=cancelled,
-                    unit_plural_te=unit_plural_te,
-                    loss_inr=loss_inr,
-                )[1],
-                render_prompt(
-                    "plan_repair",
-                    "post_shop_1_en",
-                    cancelled=cancelled,
-                    unit_plural=unit_plural,
-                    loss_inr=loss_inr,
-                )[1],
-            ),
-            (
-                render_prompt("plan_repair", "post_shop_2_te", unit_plural_te=unit_plural_te)[1],
-                render_prompt("plan_repair", "post_shop_2_en", unit_plural=unit_plural)[1],
-            ),
-            (
-                render_prompt("plan_repair", "post_shop_3_te")[1],
-                render_prompt("plan_repair", "post_shop_3_en")[1],
-            ),
-        ]
-
-    if trigger_event == "order_cancellation_pre_shop":
-        return [
-            (
-                render_prompt("plan_repair", "pre_shop_1_te", cancelled=cancelled)[1],
-                render_prompt("plan_repair", "pre_shop_1_en", cancelled=cancelled)[1],
-            ),
-            (
-                render_prompt("plan_repair", "pre_shop_2_te")[1],
-                render_prompt("plan_repair", "pre_shop_2_en", unit_label=unit_label)[1],
-            ),
-            (
-                render_prompt("plan_repair", "pre_shop_3_te")[1],
-                render_prompt("plan_repair", "pre_shop_3_en")[1],
-            ),
-        ]
-
-    if trigger_event == "cost_shock_20":
-        return [
-            (
-                render_prompt("plan_repair", "cost_shock_1_te")[1],
-                render_prompt("plan_repair", "cost_shock_1_en")[1],
-            ),
-            (
-                render_prompt("plan_repair", "cost_shock_2_te")[1],
-                render_prompt("plan_repair", "cost_shock_2_en")[1],
-            ),
-            (
-                render_prompt("plan_repair", "cost_shock_3_te")[1],
-                render_prompt("plan_repair", "cost_shock_3_en")[1],
-            ),
-        ]
-
-    if trigger_event == "referral_unresolved":
-        fallback_name = str(ctx.get("fallback_name", "verified backup local contact"))
-        return [
-            (
-                render_prompt("plan_repair", "referral_1_te", fallback_name=fallback_name)[1],
-                render_prompt("plan_repair", "referral_1_en", fallback_name=fallback_name)[1],
-            ),
-            (
-                render_prompt("plan_repair", "referral_2_te")[1],
-                render_prompt("plan_repair", "referral_2_en")[1],
-            ),
-            (
-                render_prompt("plan_repair", "referral_3_te")[1],
-                render_prompt("plan_repair", "referral_3_en")[1],
-            ),
-        ]
-
-    return [
-        (
-            render_prompt("plan_repair", "default_1_te", unit_plural_te=unit_plural_te)[1],
-            render_prompt("plan_repair", "default_1_en", unit_label=unit_label)[1],
-        ),
-        (
-            render_prompt("plan_repair", "default_2_te")[1],
-            render_prompt("plan_repair", "default_2_en")[1],
-        ),
-        (
-            render_prompt("plan_repair", "default_3_te")[1],
-            render_prompt("plan_repair", "default_3_en")[1],
-        ),
-    ]
+_CANCEL = {"order_cancellation_post_shop": "post_next", "order_cancellation_pre_shop": "pre_next"}
+_OTHER = {
+    "cost_shock_20": ("price_one", "price_two", "price_three"),
+    "referral_unresolved": ("referral_one", "referral_two", "referral_three"),
+}
+_GENERIC = ("generic_one", "generic_two", "generic_three")
 
 
-def build_plan_repair_tasks_hi(
-    trigger_event: str,
-    context: dict[str, Any] | None = None,
-) -> list[str]:
-    """Return tomorrow's top 3 Hindi (Devanagari) domain-aware Plan Repair tasks."""
-    ctx = context or {}
-    cancelled = int(ctx.get("cancelled_orders", 4))
-    loss_inr = str(ctx.get("loss_inr", "100.00"))
-    category = str(ctx.get("business_category", "food"))
-    pack = get_domain_pack(category)
-    unit_plural_hi = pack.localized_unit("hi")
+def _money_literal(value: Any) -> str | None:
+    # Exact nonnegative rupees only; never round a report, interpolate free text,
+    # treat an absent amount as zero, or turn it into an actual ledger loss.
+    if type(value) not in (str, int, Decimal):
+        return None
+    if type(value) is int and not 0 <= value <= 999_999_999:
+        return None
+    raw = str(value)
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?", raw, re.ASCII):
+        return None
+    return f"{Decimal(raw):.2f}"
 
-    if trigger_event == "order_cancellation_post_shop":
-        return [
-            render_prompt(
-                "plan_repair",
-                "post_shop_1_hi",
-                cancelled=cancelled,
-                unit_plural_hi=unit_plural_hi,
-                loss_inr=loss_inr,
-            )[1],
-            render_prompt("plan_repair", "post_shop_2_hi", unit_plural_hi=unit_plural_hi)[1],
-            render_prompt("plan_repair", "post_shop_3_hi")[1],
-        ]
-    if trigger_event == "order_cancellation_pre_shop":
-        return [
-            render_prompt("plan_repair", "pre_shop_1_hi", cancelled=cancelled)[1],
-            render_prompt("plan_repair", "pre_shop_2_hi")[1],
-            render_prompt("plan_repair", "pre_shop_3_hi")[1],
-        ]
-    if trigger_event == "cost_shock_20":
-        return [
-            render_prompt("plan_repair", "cost_shock_1_hi")[1],
-            render_prompt("plan_repair", "cost_shock_2_hi")[1],
-            render_prompt("plan_repair", "cost_shock_3_hi")[1],
-        ]
-    if trigger_event == "referral_unresolved":
-        fallback_name = str(ctx.get("fallback_name", "स्थानीय सहायता केंद्र"))
-        return [
-            render_prompt("plan_repair", "referral_1_hi", fallback_name=fallback_name)[1],
-            render_prompt("plan_repair", "referral_2_hi")[1],
-            render_prompt("plan_repair", "referral_3_hi")[1],
-        ]
-    return [
-        render_prompt("plan_repair", "default_1_hi", unit_plural_hi=unit_plural_hi)[1],
-        render_prompt("plan_repair", "default_2_hi")[1],
-        render_prompt("plan_repair", "default_3_hi")[1],
-    ]
+
+def _repair_lines(trigger_event: str, context: dict[str, Any] | None,
+                  lang: str, *, historical: bool = False) -> tuple[str, str, str]:
+    def local(key, **values):
+        return render_prompt("plan_repair", key + "_" + lang, **values)[1]
+    if trigger_event in _CANCEL:
+        if historical:
+            # Old rows contain two prose strings and no immutable source inputs.
+            # They cannot support a cancellation count, loss, or a Hindi replay.
+            return local("historic_orders"), local("historic_loss"), local(_CANCEL[trigger_event])
+        ctx = context if type(context) is dict else {}
+        count = ctx.get("cancelled_orders")
+        if type(count) is str and re.fullmatch(r"(?:0|[1-9][0-9]{0,5})", count, re.ASCII):
+            count = int(count)
+        amount = _money_literal(ctx.get("loss_inr"))
+        return (local("orders_reported", count=count) if type(count) is int and 0 <= count <= 999_999 else local("orders_missing"),
+                local("loss_reported", amount=amount) if amount is not None else local("loss_missing"),
+                local(_CANCEL[trigger_event]))
+    keys = _OTHER.get(trigger_event, _GENERIC)
+    return local(keys[0]), local(keys[1]), local(keys[2])
+
+
+def build_plan_repair_tasks(trigger_event: str, context: dict[str, Any] | None = None) -> list[tuple[str, str]]:
+    return list(zip(_repair_lines(trigger_event, context, "te"), _repair_lines(trigger_event, context, "en"), strict=True))
+
+
+def build_plan_repair_tasks_hi(trigger_event: str, context: dict[str, Any] | None = None) -> list[str]:
+    return list(_repair_lines(trigger_event, context, "hi"))
+
+
+def historical_repair_titles(trigger_event: str | None, rank: int) -> tuple[str, str, str]:
+    """Return fresh *verification questions*, not a translation of stored historical claims."""
+    idx = rank - 1 if type(rank) is int and 1 <= rank <= 3 else 0
+    event = trigger_event or "default"
+    return tuple(_repair_lines(event, None, lang, historical=True)[idx] for lang in ("te", "en", "hi"))
 
 
 async def apply_plan_repair_in_tx(

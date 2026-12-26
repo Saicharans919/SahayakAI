@@ -1,10 +1,10 @@
 """Process-local, bounded provider health. Never retain URLs, headers or request content."""
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from threading import Lock
-import time
 from typing import Literal, TypeVar
 from urllib.parse import urlsplit
 

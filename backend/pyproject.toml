@@ -43,4 +43,21 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
-ignore = ["B008"]
+ignore = ["B008", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# SHA-256 source-pinned files — NEVER reformat or reorder imports.
+"app/services/knowledge/reviewed_market_observation.py" = ["I001", "B905", "E701", "E702"]
+"app/services/blueprint/venture_expense_authority_stage.py" = ["I001", "F541", "E701", "E702"]
+"app/services/blueprint/venture_definer_boundary_stage.py" = ["I001", "E701"]
+# Compact blueprint-v3 modules and tests (style-only rules; all F/I/UP/B bugs stay enforced).
+"app/api/v1/finance.py" = ["E701"]
+"app/api/v1/ops.py" = ["E701"]
+"app/api/v1/venture_expenses.py" = ["E701"]
+"app/schemas/lot_decision.py" = ["E701"]
+"app/schemas/reviewed_material.py" = ["E701"]
+"app/services/blueprint/*.py" = ["E701", "E702", "E731", "E741", "B905"]
+"app/services/cofounder/*.py" = ["E701", "E702"]
+"app/services/compiler/reviewed_material.py" = ["E701", "E702"]
+"app/services/knowledge/*.py" = ["E701", "E702"]
+"tests/**/*.py" = ["E701", "E702", "E731", "E741", "B905"]

@@ -7,7 +7,6 @@ from pydantic import ValidationError
 from app.services.knowledge import EvidenceQuery, retrieve_evidence
 from app.services.knowledge import retrieval as kb
 
-
 DAY = date(2026, 12, 19)
 
 

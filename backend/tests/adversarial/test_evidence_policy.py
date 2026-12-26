@@ -2,16 +2,37 @@
 
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
 
-from app.models.pilot import PilotEvidence
+from app.core.database import founder_rls_transaction
+from app.models.pilot import PilotEvidence, PilotExperiment
 from app.services.pilot.scoring import score_pilot_evidence
 from app.services.policy.evaluator import evaluate_policy_rule
 from app.services.policy.loader import load_policy_corpus
 from tests.conftest import live_db_enabled
+
+
+async def _existing_historical_pilot(founder_id: UUID) -> str:
+    """Seed a legacy row ONLY for the opt-in test DB; not a supported launch path."""
+    assert live_db_enabled()
+    async with founder_rls_transaction(founder_id) as session:
+        row = PilotExperiment(
+            founder_id=founder_id,
+            option_title="Historical fixture",
+            duration_days=7,
+            spend_cap=Decimal("800.00"),
+            stop_rule_json={},
+            menu_card_payload={},
+            outreach_script_te="",
+            survey_payload={},
+            status="draft",
+        )
+        session.add(row)
+        await session.flush()
+        return str(row.id)
 
 
 @pytest.mark.adversarial
@@ -49,31 +70,7 @@ async def test_a03_thirty_casual_replies_and_zero_paid_orders_flagged_weak(
         return
 
     founder = await register_test_founder(display_name="Lakshmi A03")
-    await api_client.post(
-        "/v1/pilot/compliance-check",
-        headers=founder["headers"],
-        json={
-            "annual_turnover_inr": "360000",
-            "kind_of_business": "home_tiffin_kitchen",
-            "daily_meal_capacity": 15,
-            "sales_channel": "direct_neighbourhood",
-            "acknowledge_compliance": True,
-        },
-    )
-    pilot_resp = await api_client.post(
-        "/v1/pilot/experiments",
-        headers=founder["headers"],
-        json={
-            "option_title": "Morning Tiffins Pilot",
-            "duration_days": 7,
-            "spend_cap_inr": "800.00",
-            "item_price_inr": "100.00",
-            "accepts_paid_orders": True,
-            "menu_items_te": ["ఇడ్లీ", "దోశ"],
-        },
-    )
-    assert pilot_resp.status_code == 201
-    pid = pilot_resp.json()["id"]
+    pid = await _existing_historical_pilot(founder["founder_id"])
 
     for i in range(30):
         ev_resp = await api_client.post(
@@ -161,36 +158,13 @@ async def test_a04_duplicate_responses_and_refunds_excluded_from_demand(
         return
 
     founder = await register_test_founder(display_name="Lakshmi A04")
-    await api_client.post(
-        "/v1/pilot/compliance-check",
-        headers=founder["headers"],
-        json={
-            "annual_turnover_inr": "300000",
-            "kind_of_business": "home_tiffin_kitchen",
-            "daily_meal_capacity": 12,
-            "sales_channel": "direct_neighbourhood",
-            "acknowledge_compliance": True,
-        },
-    )
-    pilot = (
-        await api_client.post(
-            "/v1/pilot/experiments",
-            headers=founder["headers"],
-            json={
-                "option_title": "Lunch Box Test",
-                "spend_cap_inr": "900.00",
-                "item_price_inr": "100.00",
-                "accepts_paid_orders": True,
-                "menu_items_te": ["భోజనం"],
-            },
-        )
-    ).json()
+    pid = await _existing_historical_pilot(founder["founder_id"])
 
     first = await api_client.post(
         "/v1/pilot/evidence",
         headers=founder["headers"],
         json={
-            "pilot_id": pilot["id"],
+            "pilot_id": pid,
             "response_uid": "dup-uid-1",
             "relationship_tag": "neighbour",
             "offered_price_inr": "100.00",
@@ -207,7 +181,7 @@ async def test_a04_duplicate_responses_and_refunds_excluded_from_demand(
         "/v1/pilot/evidence",
         headers=founder["headers"],
         json={
-            "pilot_id": pilot["id"],
+            "pilot_id": pid,
             "response_uid": "dup-uid-1",
             "relationship_tag": "neighbour",
             "offered_price_inr": "100.00",
@@ -224,7 +198,7 @@ async def test_a04_duplicate_responses_and_refunds_excluded_from_demand(
         "/v1/pilot/evidence",
         headers=founder["headers"],
         json={
-            "pilot_id": pilot["id"],
+            "pilot_id": pid,
             "response_uid": "refund-uid-2",
             "relationship_tag": "stranger",
             "offered_price_inr": "100.00",
@@ -239,7 +213,7 @@ async def test_a04_duplicate_responses_and_refunds_excluded_from_demand(
 
     score_body = (
         await api_client.get(
-            f"/v1/pilot/experiments/{pilot['id']}/score",
+            f"/v1/pilot/experiments/{pid}/score",
             headers=founder["headers"],
         )
     ).json()
@@ -250,12 +224,13 @@ async def test_a04_duplicate_responses_and_refunds_excluded_from_demand(
 
 
 @pytest.mark.adversarial
+@pytest.mark.live_db
 @pytest.mark.asyncio
-async def test_a05_paid_food_sales_trigger_fssai_compliance_check_first(
+async def test_a05_compliance_check_does_not_authorize_launch(
     api_client: AsyncClient,
     register_test_founder,  # type: ignore[no-untyped-def]
 ) -> None:
-    """A05: Paid home-food sales MUST be blocked until FSSAI & GST compliance check completes."""
+    """A05: A legacy compliance acknowledgement is not permission to launch a pilot."""
     if not live_db_enabled():
         pytest.skip("Set RUN_LIVE_DB_TESTS=1 with Postgres 16 running for A05 end-to-end check.")
 
@@ -274,7 +249,7 @@ async def test_a05_paid_food_sales_trigger_fssai_compliance_check_first(
         },
     )
     assert blocked.status_code == 428
-    assert blocked.json()["error"]["code"] == "COMPLIANCE_CHECK_REQUIRED"
+    assert blocked.json()["error"]["code"] == "PILOT_LAUNCH_REVIEW_REQUIRED"
 
     # Complete mandatory pre-activity compliance check (FSSAI + GST triage)
     comp = await api_client.post(
@@ -293,10 +268,10 @@ async def test_a05_paid_food_sales_trigger_fssai_compliance_check_first(
     assert comp_data["fssai"]["outcome"] == "applicable"
     assert comp_data["gst"]["outcome"] == "applicable"
     assert "Sec 9(5)" in comp_data["gst"]["matched_tier"]
-    assert comp_data["can_proceed_to_paid_sales"] is True
+    assert comp_data["can_proceed_to_paid_sales"] is False
 
-    # Now creating paid pilot succeeds cleanly
-    allowed = await api_client.post(
+    # A recorded acknowledgement still cannot launch a pilot.
+    after_check = await api_client.post(
         "/v1/pilot/experiments",
         headers=founder["headers"],
         json={
@@ -307,8 +282,8 @@ async def test_a05_paid_food_sales_trigger_fssai_compliance_check_first(
             "menu_items_te": ["ఇడ్లీ", "సాంబార్"],
         },
     )
-    assert allowed.status_code == 201
-    assert "whatsapp_share_text_te" in allowed.json()["menu_card_payload"]
+    assert after_check.status_code == 428
+    assert after_check.json()["error"]["code"] == "PILOT_LAUNCH_REVIEW_REQUIRED"
 
 
 @pytest.mark.adversarial

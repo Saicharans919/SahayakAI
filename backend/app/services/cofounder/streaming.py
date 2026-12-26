@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from app.core.language import normalize_bcp47_lang, normalize_short_lang
 from app.schemas.domain import (
     CoFounderContextInput,
+    CoFounderResearchResource,
     CoFounderStreamEvent,
     CoFounderStreamRequest,
     CoFounderTurnResponse,
@@ -19,13 +20,13 @@ from app.schemas.domain import (
 from app.services.cofounder.orchestrator import (
     _COST_PRICE_RE,
     _DOC_CUE_RE,
-    _office_request,
     _PLAYBOOK_CUE_RE,
     _REG_FEE_RE,
     _SCHEME_CUE_RE,
     _SELLING_PRICE_RE,
     _UNITS_RE,
     _new_venture,
+    _office_request,
     run_cofounder_turn,
     spoken_category,
 )
@@ -33,7 +34,8 @@ from app.services.cofounder.playbook_registry import registry
 from app.services.cofounder.playbooks import match_playbook_key
 from app.services.compiler.pipeline import is_cancel_utterance
 from app.services.docs.action_packet_pdf import contains_private_id, safe_pincode
-from app.services.knowledge import EvidenceQuery, retrieve_evidence
+from app.services.knowledge import EvidenceQuery, EvidenceResult, retrieve_evidence
+from app.services.knowledge.retrieval import EvidenceItem
 from app.services.location.pincode_router import (
     CURATED_PINCODES,
     extract_pincode,
@@ -170,45 +172,65 @@ def _case(payload, ctx, results) -> FounderCaseV1:
     )
 
 
-def _research_resources(turns, ctx, case, lang, *, hidden):
-    """Attach public references, not eligibility verdicts. Never send user text to search."""
+def _research_resources(turns, lang, *, hidden):
+    """National general guidance only, not verified locality or eligibility.
+
+    The legacy message/case/context carries no founder-confirmed WORK role,
+    current reviewed activity or catalogue/profile lease. A PIN lookup, client
+    hint, remembered category or keyword cannot supply that missing authority.
+    The separate reviewed catalogue desk endpoint owns scoped evidence.
+    """
     if hidden or any(t.intent == "cancel" or t.provider == "privacy_guard" for t in turns):
         return []
     intents = {t.intent for t in turns}
     topics = []
     if "check_schemes" in intents or "generate_document" in intents:
         topics.extend(["registration", "finance_preparation"])
-        if ctx.business_category == "food":
-            topics.append("food_safety")
     elif "business_playbook_guide" in intents or "explore_business" in intents:
         topics.append("business_support")
-    sector = (
-        "food"
-        if ctx.business_category == "food"
-        else "nonfood"
-        if ctx.business_category and ctx.business_category != "custom"
-        else "unknown"
-    )
-    geo = CURATED_PINCODES.get(case.pincode, {})
+
     items = {}
     for topic in topics:
+        # "unknown" admits only sector-all records in the existing selector.
+        # In particular no inherited/inferred food-specific topic or district.
         query = EvidenceQuery(
             topic=topic,
-            sector=sector,
+            sector="unknown",
             language=lang,
-            state=geo.get("state"),
-            district=geo.get("district"),
+            state=None,
+            district=None,
             allow_english_fallback=False,
             limit=2,
         )
-        result = retrieve_evidence(query)
-        if result.status == "found":
-            for item in result.items:
-                items.setdefault(item.record_id, item.model_dump(mode="json"))
+        try:
+            result = retrieve_evidence(query)
+            if type(result) is not EvidenceResult:
+                return []
+            if result.status == "found":
+                # Even a surprising result must not cross the public SSE
+                # boundary with a local jurisdiction or untranslated fallback.
+                if not result.items or len(result.items) > query.limit or any(
+                    type(item) is not EvidenceItem
+                    or item.jurisdiction != "IN"
+                    or item.locale != lang
+                    or item.locale_fallback is not False
+                    for item in result.items
+                ):
+                    return []
+                for item in result.items:
+                    # Validate the exact public wire shape before admission.
+                    # Rejected resources cannot invalidate the unrelated turn.
+                    resource = CoFounderResearchResource.model_validate(item.model_dump(mode="json"))
+                    items.setdefault(resource.record_id, resource.model_dump(mode="json"))
+            elif result.status not in {"no_match", "needs_review", "language_unavailable", "unavailable"} or result.items:
+                return []
+        except Exception:
+            # Evidence unavailability is a hold, not a fabricated reference
+            # or a reason to lose the unrelated safe turn.
+            return []
         if len(items) >= 3:
             break
     return list(items.values())[:3]
-
 
 def _guard(turn_id: str, lang: str, intent: str):
     if intent == "cancel":
@@ -458,7 +480,8 @@ async def stream_frames(
                     "spoken_reply": f"{primary.spoken_reply} {next_action}",
                 }
             )
-        resources = _research_resources(results, ctx, case, lang, hidden=payload.hide_amounts)
+        # The case remains an unverified UI/navigation hint, not a research scope.
+        resources = _research_resources(results, lang, hidden=payload.hide_amounts)
         yield frame("stage_update", {"stage": "ready"})
         if primary.assistant_reply:
             yield frame("assistant_delta", {"text": primary.assistant_reply})

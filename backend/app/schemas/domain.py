@@ -3,11 +3,21 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
+from unicodedata import normalize
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    field_validator,
+    model_validator,
+)
 
+from app.services.compiler import offline_recovery_proof as offline_proof
 from app.services.domain_registry.models import BusinessCategory, EconomicArchetype, OfferCardType
 from app.services.policy.evaluator import PolicyEvaluationResult
 
@@ -184,6 +194,20 @@ class BusinessProfileUpsertRequest(BaseModel):
     provenance: str = Field(default="founder_onboarding", min_length=2, max_length=60)
 
 
+class ProfileBasisReference(BaseModel):
+    """Optimistic current-context selector, not a credential."""
+    model_config = ConfigDict(extra="forbid")
+    profile_id: UUID
+    version: int = Field(strict=True, ge=1)
+
+
+class ReviewedBusinessProfileBasis(BaseModel):
+    business_category: BusinessCategory
+    economic_archetype: EconomicArchetype
+    unit_label: str
+    profile_basis: ProfileBasisReference
+
+
 class BusinessProfileResponse(BaseModel):
     business_category: BusinessCategory
     economic_archetype: EconomicArchetype
@@ -197,6 +221,44 @@ class BusinessProfileResponse(BaseModel):
     equipment: list[str] = Field(default_factory=list)
     status: ContextFactStatus = "confirmed"
     version: int = 1
+
+
+class BusinessProfileReviewRequest(BaseModel):
+    """A founder's seven explicit choices. Omission never selects an onboarding default."""
+    model_config = ConfigDict(extra="forbid")
+    business_category: BusinessCategory
+    entry_mode: EntryMode
+    offering_name: str = Field(strict=True, min_length=1, max_length=160)
+    unit_label: str = Field(strict=True, min_length=1, max_length=40)
+    daily_hours: str = Field(strict=True, pattern=r"^(?:0|[1-9][0-9]?)(?:\.[0-9]{1,2})?$", max_length=5)
+    skills: list[Annotated[str, Field(strict=True, min_length=1, max_length=160)]] = Field(max_length=30)
+    equipment: list[Annotated[str, Field(strict=True, min_length=1, max_length=160)]] = Field(max_length=30)
+
+    @field_validator("daily_hours")
+    @classmethod
+    def explicit_hours(cls, raw: str) -> str:
+        hours = Decimal(raw)
+        if not Decimal("0") < hours <= Decimal("16"):
+            raise ValueError("Choose more than zero and at most sixteen hours.")
+        return format(hours, ".2f")
+
+    @model_validator(mode="after")
+    def validate_labels(self):
+        for text in (self.offering_name, self.unit_label, *self.skills, *self.equipment):
+            if (text.strip() != text or not any(c.isalpha() or c.isdecimal() for c in text)
+                    or any(ord(c) < 32 or 127 <= ord(c) <= 159 or c in "<>@"
+                           or 0x202A <= ord(c) <= 0x202E or 0x2066 <= ord(c) <= 0x2069 for c in text)
+                    or any(s in text.casefold() for s in ("http:", "https:", "www."))
+                    or sum(c.isdecimal() for c in normalize("NFKC", text)) >= 6):
+                raise ValueError("Use a short authored label without contact details.")
+        return self
+
+
+class BusinessProfileReviewPreview(BaseModel):
+    saved: Literal[False]
+    reviewed: BusinessProfileReviewRequest
+    review_key: str
+    expires_at_epoch_s: int
 
 
 class CapitalFirewallRequest(BaseModel):
@@ -386,6 +448,7 @@ class PilotEvidenceScoreResponse(BaseModel):
 
 
 class WhatIfRequest(BaseModel):
+    expected_profile_basis: ProfileBasisReference | None = None
     scenario_name: str = Field(default="Daily Unit Economics What-If", max_length=160)
     scenario_type: str = Field(default="what_if", max_length=40)
     business_category: BusinessCategory | None = None
@@ -413,8 +476,7 @@ class WhatIfRequest(BaseModel):
     language_code: SupportedLanguageCode | None = None
 
 
-class WhatIfResponse(BaseModel):
-    scenario_id: UUID
+class WhatIfProjection(BaseModel):
     business_category: BusinessCategory = "food"
     economic_archetype: EconomicArchetype = "make_to_order"
     unit_label: str = "meal"
@@ -459,6 +521,42 @@ class WhatIfResponse(BaseModel):
     teach_back_prompt_te: str | None = None
     teach_back_prompt_en: str | None = None
     teach_back_prompt_hi: str | None = None
+
+
+class WhatIfResponse(WhatIfProjection):
+    scenario_id: UUID
+
+
+class WhatIfPreviewResponse(WhatIfProjection):
+    saved: Literal[False]
+    review_key: str | None
+
+
+class WhatIfQuantityPairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base: WhatIfRequest
+    base_review_key: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    alternative_quantity: int = Field(strict=True, ge=1, le=1_000_000)
+
+
+class WhatIfQuantityLeg(BaseModel):
+    planned_units: int
+    projected_fulfilled_units: int
+    working_capital_needed_inr: Decimal
+    unit_contribution_margin_inr: Decimal
+    projected_profit_inr: Decimal
+    exceeds_business_limit: bool
+    time_capacity_limited: bool
+
+
+class WhatIfQuantityPairResponse(BaseModel):
+    saved: Literal[False]
+    unit_label: str
+    reviewed_business_limit_inr: Decimal
+    base: WhatIfQuantityLeg
+    alternate: WhatIfQuantityLeg
+    working_capital_delta_inr: Decimal
+    projected_profit_delta_inr: Decimal
 
 
 class TeachBackRequest(BaseModel):
@@ -605,7 +703,8 @@ class BoundPreviewResponse(BaseModel):
     expires_at: datetime
     practice_mode: bool = False
     capital_reserve_warning: bool = False
-    over_limit_by_inr: Decimal = Decimal("0.00")
+    budget_review_needed: bool | None = None
+    over_limit_by_inr: Decimal | None = Decimal("0.00")
     blocks_recording: bool = False
     warning_te: str | None = None
     warning_en: str | None = None
@@ -628,6 +727,21 @@ class ActionCommitRequest(BaseModel):
     counterparty_label: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=240)
 
+    recovery_nonce: UUID4 | None = Field(
+        default=None, description="Optional fresh pre-send nonce for recovery of a recorded online expense."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_concrete_recovery_revision(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("recovery_nonce") is not None and (
+            type(data.get("expected_record_version")) is not int
+            or not 0 <= data["expected_record_version"] <= 9_007_199_254_740_991
+        ):
+            raise ValueError("Recovery requires an explicitly authored integer record revision.")
+        return data
+
+
 
 class ActionCommitResponse(BaseModel):
     committed: bool
@@ -637,7 +751,8 @@ class ActionCommitResponse(BaseModel):
     operation_id: str
     amount_inr: Decimal
     capital_reserve_warning: bool = False
-    over_limit_by_inr: Decimal = Decimal("0.00")
+    budget_review_needed: bool | None = None
+    over_limit_by_inr: Decimal | None = Decimal("0.00")
     blocks_recording: bool = False
     warning_te: str | None = None
     warning_en: str | None = None
@@ -660,6 +775,20 @@ class ActionReverseResponse(BaseModel):
     receipt_te: str
     receipt_en: str
     receipt_hi: str | None = None
+
+
+class ExpenseRecoveryStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation_id: str = Field(min_length=8, max_length=120)
+    scheme: Literal["compiler-expense-v1"]
+    expected_proof: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+
+
+class ExpenseRecoveryStatusResponse(BaseModel):
+    operation_id: str
+    transaction_id: UUID
+    status: Literal["committed", "reversed"]
+    reversal_txn_id: UUID | None = None
 
 
 class OperationStatusResponse(BaseModel):
@@ -883,6 +1012,22 @@ class DocumentConfirmRequest(BaseModel):
     confirmation_status: Literal["confirmed", "rejected"]
 
 
+class DocumentRejectAcknowledgement(BaseModel):
+    """Owner-scoped review acknowledgement; no document content or locator is returned."""
+
+    id: UUID
+    confirmation_status: Literal["rejected"]
+    contents_withheld: Literal[True]
+
+
+class DocumentStatusEntry(BaseModel):
+    """Owner's recorded type and review status only. Unknown legacy labels are not echoed."""
+
+    id: UUID
+    doc_type: Literal["supplier_bill", "application_form", "bank_rejection_letter", "unknown"]
+    confirmation_status: Literal["unconfirmed", "confirmed", "rejected", "unknown"]
+
+
 class DocumentRecordResponse(BaseModel):
     id: UUID
     doc_type: str
@@ -1025,8 +1170,95 @@ class OfflineOperationItem(BaseModel):
     client_created_at: datetime
 
 
+    @model_validator(mode="before")
+    @classmethod
+    def no_proof_downgrade(cls, value: Any) -> Any:
+        if isinstance(value, dict) and ("recovery" in value or offline_proof.is_reserved(value.get("operation_id"))):
+            raise ValueError("A purpose-bound operation needs its own exact contract.")
+        return value
+
+
+class _OfflineProofWire(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class OfflineExpenseRecoveryMetadata(_OfflineProofWire):
+    scheme: Literal["offline-expense-v1"]
+    nonce: str = Field(pattern="^" + offline_proof.UUID4_PATTERN + "$")
+    expected_proof: str = Field(pattern="^" + offline_proof.DIGEST_PATTERN + "$")
+
+
+class OfflineProofExpenseItem(_OfflineProofWire):
+    item: str = Field(min_length=1, max_length=100)
+
+    @field_validator("item")
+    @classmethod
+    def exact_safe_item(cls, value: str) -> str:
+        return offline_proof.safe_label(value)
+
+
+class OfflineProofExpensePayload(_OfflineProofWire):
+    amount_inr: str | int
+    action_id: str = Field(min_length=1, max_length=120)
+    items: list[OfflineProofExpenseItem] = Field(default_factory=list, max_length=20)
+    item: str | None = None
+    counterparty_label: str | None = None
+
+    @field_validator("amount_inr")
+    @classmethod
+    def exact_paise(cls, value: str | int) -> str | int:
+        offline_proof.exact_paise(value)
+        return value
+
+    @field_validator("item", "counterparty_label")
+    @classmethod
+    def exact_safe_label(cls, value: str | None) -> str | None:
+        return offline_proof.safe_label(value) if value is not None else None
+
+
+class OfflineProofOperationItem(_OfflineProofWire):
+    operation_id: str = Field(pattern="^" + offline_proof.OP_PATTERN + "$")
+    action_type: Literal["expense"]
+    expected_record_version: int = Field(ge=0, le=9_007_199_254_740_991)
+    preview_hash: str = Field(min_length=32, max_length=128)
+    expires_at: datetime = Field(strict=False)
+    payload: OfflineProofExpensePayload
+    client_created_at: str = Field(pattern="^" + offline_proof.DATE_PATTERN + "$")
+    recovery: OfflineExpenseRecoveryMetadata
+
+    @field_validator("expires_at", mode="before")
+    @classmethod
+    def explicit_expiry(cls, value: Any) -> Any:
+        return offline_proof.explicit_expiry(value)
+
+    @field_validator("expires_at")
+    @classmethod
+    def aware_expiry(cls, value: datetime) -> datetime:
+        if value.utcoffset() is None:
+            raise ValueError("Expected the explicit review expiry.")
+        return value
+
+    @field_validator("client_created_at")
+    @classmethod
+    def exact_creation_claim(cls, value: str) -> str:
+        return offline_proof.canonical_date(value)
+
+
+class OfflineExpenseRecoveryStatusRequest(_OfflineProofWire):
+    operation_id: str = Field(min_length=8, max_length=120)
+    scheme: Literal["offline-expense-v1"]
+    expected_proof: str = Field(pattern="^" + offline_proof.DIGEST_PATTERN + "$")
+
+
+class OfflineExpenseRecoveryStatusResponse(_OfflineProofWire):
+    operation_id: str
+    transaction_id: UUID
+    status: Literal["committed","reversed"]
+    reversal_txn_id: UUID | None = None
+
+
 class OfflineSyncBatchRequest(BaseModel):
-    operations: list[OfflineOperationItem] = Field(min_length=1, max_length=100)
+    operations: list[OfflineProofOperationItem | OfflineOperationItem] = Field(min_length=1, max_length=100)
     atomic_batch: bool = False
 
 
@@ -1621,6 +1853,221 @@ class CoFounderStreamEvent(RootModel[Annotated[
     | CoFounderAssistantDeltaEvent | CoFounderFinalTurnEvent, Field(discriminator="type"),
 ]]):
     """The JSON value of one SSE data field, not an unframed JSON response."""
+
+
+class _ReviewedIntentWire(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+
+class _ReviewedIntentVersion(_ReviewedIntentWire):
+    version: Literal[1]
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def integer_version(cls, value: object) -> object:
+        if type(value) is not int:
+            raise ValueError("Expected integer version.")
+        return value
+
+
+class CoFounderReviewedCritique(_ReviewedIntentVersion):
+    intent: Literal["critique"]
+    basis: Literal["buyer_signal_reported", "unknown"]
+
+
+class CoFounderReviewedDiscovery(_ReviewedIntentVersion):
+    intent: Literal["discover"]
+    basis: Literal["available_tools_time_reported", "unknown"]
+
+
+class CoFounderReviewedOperating(_ReviewedIntentVersion):
+    intent: Literal["operate"]
+    basis: Literal["handover_question", "payment_status_question", "unknown"]
+
+
+class CoFounderReviewedIntentRequest(_ReviewedIntentWire):
+    """Closed self-report for one check. No transcript or legacy context is accepted."""
+    reviewed_intent: Annotated[
+        CoFounderReviewedCritique | CoFounderReviewedDiscovery | CoFounderReviewedOperating,
+        Field(discriminator="intent"),
+    ]
+    language_code: Literal["en", "te", "hi"]
+    hide_amounts: Literal[False]
+
+    @field_validator("hide_amounts", mode="before")
+    @classmethod
+    def explicitly_visible(cls, value: object) -> object:
+        if value is not False:
+            raise ValueError("This review requires explicit visibility.")
+        return value
+
+
+class _ReviewedCheck(_ReviewedIntentVersion):
+    evidence: Literal["noneAdmitted"]
+    action_authorized: Literal[False]
+
+    @field_validator("action_authorized", mode="before")
+    @classmethod
+    def no_actions(cls, value: object) -> object:
+        if value is not False:
+            raise ValueError("This check never authorizes an action.")
+        return value
+
+
+class CoFounderCritiqueCheck(_ReviewedCheck):
+    intent: Literal["critique"]
+    status: Literal["one_check"]
+    next_check: Literal["ask_buyer_alternative"]
+
+
+class CoFounderDiscoveryCheck(_ReviewedCheck):
+    intent: Literal["discover"]
+    status: Literal["one_check"]
+    next_check: Literal["compare_no_spend_tasks"]
+
+
+class CoFounderOperatingCheck(_ReviewedCheck):
+    intent: Literal["operate"]
+    status: Literal["one_check"]
+    next_check: Literal["rehearse_handover", "check_payment_record"]
+
+
+class CoFounderClarifyCritique(_ReviewedCheck):
+    intent: Literal["critique"]
+    status: Literal["needs_clarification"]
+    next_check: Literal["clarify_buyer_signal"]
+
+
+class CoFounderClarifyDiscovery(_ReviewedCheck):
+    intent: Literal["discover"]
+    status: Literal["needs_clarification"]
+    next_check: Literal["clarify_available_tools_time"]
+
+
+class CoFounderClarifyOperating(_ReviewedCheck):
+    intent: Literal["operate"]
+    status: Literal["needs_clarification"]
+    next_check: Literal["clarify_operating_question"]
+
+
+class CoFounderReviewedFinalPayload(_ReviewedIntentWire):
+    reviewed_intent_result: Annotated[
+        CoFounderCritiqueCheck | CoFounderDiscoveryCheck | CoFounderOperatingCheck |
+        CoFounderClarifyCritique | CoFounderClarifyDiscovery | CoFounderClarifyOperating,
+        Field(discriminator="next_check"),
+    ]
+
+
+class CoFounderReviewedFinalEvent(_CoFounderFrame):
+    type: Literal["final_turn"]
+    payload: CoFounderReviewedFinalPayload
+
+
+class CoFounderTextStreamEvent(RootModel[CoFounderStreamEvent | CoFounderReviewedFinalEvent]):
+    """One SSE data field for text only. A reviewed terminal is not a legacy turn."""
+
+
+class _CritiqueV2Wire(_ReviewedIntentWire):
+    version: Literal[2]
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def integer_version(cls, value: object) -> object:
+        if type(value) is not int:
+            raise ValueError("Expected integer version.")
+        return value
+
+
+class ReviewedCritiqueBasisV2(_CritiqueV2Wire):
+    intent: Literal["critique"]
+    friction: Literal["founder_reported_current", "hypothesis", "unknown"]
+    buyer_conversation: Literal["yes", "no", "unknown"]
+    observe_current_process: Literal["yes", "no", "unknown"]
+    mode: Literal["no_spend_only"]
+
+
+class ReviewedCritiqueRequestV2(_ReviewedIntentWire):
+    reviewed_intent: ReviewedCritiqueBasisV2
+    language_code: Literal["en", "te", "hi"]
+    hide_amounts: Literal[False]
+
+    @field_validator("hide_amounts", mode="before")
+    @classmethod
+    def explicit_visible_visit(cls, value: object) -> object:
+        if value is not False:
+            raise ValueError("Explicit visibility required.")
+        return value
+
+
+class BuyerConversationOption(_ReviewedIntentWire):
+    route: Literal["ask_buyer_current_alternative"]
+    support: Literal["conversation_reported_feasible"]
+    learns: Literal["what_buyer_says_they_do_now"]
+    limitation: Literal["answer_is_not_observed_behavior"]
+
+
+class ProcessObservationOption(_ReviewedIntentWire):
+    route: Literal["observe_current_process_without_contact"]
+    support: Literal["observation_reported_feasible"]
+    learns: Literal["where_the_current_process_has_friction"]
+    limitation: Literal["observation_does_not_explain_buyer_preference"]
+
+
+class _CritiqueV2Result(_CritiqueV2Wire):
+    intent: Literal["critique"]
+    evidence: Literal["noneAdmitted"]
+    action_authorized: Literal[False]
+
+
+class CritiqueCompareV2(_CritiqueV2Result):
+    status: Literal["compare_two"]
+    options: tuple[BuyerConversationOption | ProcessObservationOption, BuyerConversationOption | ProcessObservationOption]
+    question: Literal["which_uncertainty_matters_alternative_or_process"]
+
+    @model_validator(mode="after")
+    def distinct_routes(self):
+        if self.options[0].route == self.options[1].route:
+            raise ValueError("Two different checks required.")
+        return self
+
+
+class CritiqueConversationV2(_CritiqueV2Result):
+    status: Literal["conversation_only"]
+    option: BuyerConversationOption
+    held_prerequisite: Literal["observation_reported_unavailable", "observation_feasibility_unknown"]
+    question: Literal["what_does_buyer_do_instead"]
+
+
+class CritiqueObservationV2(_CritiqueV2Result):
+    status: Literal["observation_only"]
+    option: ProcessObservationOption
+    held_prerequisite: Literal["conversation_reported_unavailable", "conversation_feasibility_unknown"]
+    question: Literal["where_does_current_process_become_difficult"]
+
+
+class CritiqueClarificationV2(_CritiqueV2Result):
+    status: Literal["needs_clarification"]
+    question: Literal[
+        "is_friction_reported_or_assumed", "has_friction_been_observed",
+        "is_buyer_conversation_feasible", "is_process_observation_feasible",
+        "is_either_no_spend_check_possible_later", "recheck_reviewed_basis",
+    ]
+
+
+class ReviewedCritiquePayloadV2(_ReviewedIntentWire):
+    reviewed_intent_result: Annotated[
+        CritiqueCompareV2 | CritiqueConversationV2 | CritiqueObservationV2 | CritiqueClarificationV2,
+        Field(discriminator="status"),
+    ]
+
+
+class ReviewedCritiqueFinalEventV2(_CoFounderFrame):
+    type: Literal["final_turn"]
+    payload: ReviewedCritiquePayloadV2
+
+
+class CoFounderTextStreamWithCritiqueV2(RootModel[CoFounderTextStreamEvent | ReviewedCritiqueFinalEventV2]):
+    """Text stream only. Existing v1/legacy and voice event models are not broadened."""
 
 
 class CoFounderRehearsalRequest(_CoFounderWireModel):

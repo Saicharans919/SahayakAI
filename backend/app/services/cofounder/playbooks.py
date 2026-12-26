@@ -16,7 +16,10 @@ from app.services.domain_registry import get_domain_pack
 from app.services.domain_registry.loader import REQUIRED_CATEGORIES
 from app.services.finance.decimal_utils import ZERO, quantize_inr
 from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
-from app.services.finance.guard import build_bilingual_finance_explanation, build_hindi_finance_explanation
+from app.services.finance.guard import (
+    build_bilingual_finance_explanation,
+    build_hindi_finance_explanation,
+)
 
 
 def _pick(lang: str, te: str, hi: str, en: str) -> str:

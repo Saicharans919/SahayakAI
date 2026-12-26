@@ -240,6 +240,17 @@ async def seed_policy_and_resources_in_session(
         rules_count += 1
 
     now = datetime.now(UTC)
+    legacy_mentors = (
+        await session.execute(
+            select(SupportResource).where(
+                SupportResource.category == "mentor",
+                SupportResource.name == "WE-Hub / Local Food Micro-Enterprise Mentor Desk",
+            )
+        )
+    ).scalars().all()
+    for legacy in legacy_mentors:
+        legacy.is_active = False
+
     contacts_template = load_district_contacts()
     resources_count = 0
     for item in contacts_template.contacts:
@@ -334,46 +345,63 @@ async def seed_or_reset_persona_in_session(
             )
         )
 
-    # Confirmed Business Profile + Capital Firewall + Storefront
+    # Confirmed Business Profile + Capital Firewall + Storefront (with review audit witnesses)
+    bp_fact = FounderContext(
+        founder_id=founder_id,
+        fact_key="business_profile",
+        fact_value={
+            "business_category": cfg["business_category"],
+            "economic_archetype": pack.economic_archetype,
+            "unit_label": pack.unit_label,
+            "offering_name": cfg["offering_name"],
+            "entry_mode": cfg["entry_mode"],
+            "daily_hours": str(cfg["daily_hours"]),
+            "skills": cfg["skills"],
+            "equipment": cfg["equipment"],
+        },
+        status="confirmed",
+        provenance="demo_seed",
+        business_category=cfg["business_category"],
+        economic_archetype=pack.economic_archetype,
+        unit_label=pack.unit_label,
+        offering_name=cfg["offering_name"],
+        entry_mode=cfg["entry_mode"],
+    )
+    fw_fact = FounderContext(
+        founder_id=founder_id,
+        fact_key="capital_firewall",
+        fact_value={
+            "total_savings_inr": str(cfg["total_savings"]),
+            "household_reserve_inr": str(cfg["household_reserve"]),
+            "business_limit_inr": str(cfg["business_limit"]),
+        },
+        status="confirmed",
+        provenance="demo_seed",
+        business_category=cfg["business_category"],
+        economic_archetype=pack.economic_archetype,
+        unit_label=pack.unit_label,
+        offering_name=cfg["offering_name"],
+        entry_mode=cfg["entry_mode"],
+    )
+    session.add(bp_fact)
+    session.add(fw_fact)
+    await session.flush()
     session.add(
-        FounderContext(
+        AuditEvent(
             founder_id=founder_id,
-            fact_key="business_profile",
-            fact_value={
-                "business_category": cfg["business_category"],
-                "economic_archetype": pack.economic_archetype,
-                "unit_label": pack.unit_label,
-                "offering_name": cfg["offering_name"],
-                "entry_mode": cfg["entry_mode"],
-                "daily_hours": str(cfg["daily_hours"]),
-                "skills": cfg["skills"],
-                "equipment": cfg["equipment"],
-            },
-            status="confirmed",
-            provenance="demo_seed",
-            business_category=cfg["business_category"],
-            economic_archetype=pack.economic_archetype,
-            unit_label=pack.unit_label,
-            offering_name=cfg["offering_name"],
-            entry_mode=cfg["entry_mode"],
+            event_type="business_profile_review_saved_v1",
+            entity_type="founder_context",
+            entity_id=str(bp_fact.id),
+            payload_json={"fact_key": "business_profile", "version": bp_fact.version},
         )
     )
     session.add(
-        FounderContext(
+        AuditEvent(
             founder_id=founder_id,
-            fact_key="capital_firewall",
-            fact_value={
-                "total_savings_inr": str(cfg["total_savings"]),
-                "household_reserve_inr": str(cfg["household_reserve"]),
-                "business_limit_inr": str(cfg["business_limit"]),
-            },
-            status="confirmed",
-            provenance="demo_seed",
-            business_category=cfg["business_category"],
-            economic_archetype=pack.economic_archetype,
-            unit_label=pack.unit_label,
-            offering_name=cfg["offering_name"],
-            entry_mode=cfg["entry_mode"],
+            event_type="capital_firewall_review_saved_v1",
+            entity_type="founder_context",
+            entity_id=str(fw_fact.id),
+            payload_json={"fact_key": "capital_firewall", "version": fw_fact.version},
         )
     )
     session.add(

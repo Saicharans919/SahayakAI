@@ -3,14 +3,19 @@ import asyncio
 import base64
 import json
 
-from fastapi import FastAPI
 import httpx
 import pytest
+from fastapi import FastAPI
 
-from app.api.v1.integrations import router
 from app.api.v1 import qa
+from app.api.v1.integrations import router
 from app.services.gateways.bhashini_pipeline import (
-    BhashiniConfig, BhashiniPipeline, BhashiniUnavailable, COMPUTE_URL, CONFIG_URL)
+    COMPUTE_URL,
+    CONFIG_URL,
+    BhashiniConfig,
+    BhashiniPipeline,
+    BhashiniUnavailable,
+)
 from app.services.gateways.diagnostics import ProviderCircuitOpen, ProviderHealthBook
 
 

@@ -407,7 +407,12 @@ def calculate_buy_resell(inp: FinanceScenarioInput) -> FinanceScenarioOutput:
     wc_turnover = turnover_res.value if not turnover_res.divided_by_zero else None
 
     shock_20_unit = quantize_inr(base_wholesale_cost * Decimal("1.20"))
-    shock_20_outlay = quantize_inr(shock_20_unit * Decimal(stocked_units))
+    shock_20_outlay_raw = quantize_inr(shock_20_unit * Decimal(stocked_units))
+    shock_20_outlay = (
+        quantize_inr(max(ZERO, shock_20_outlay_raw - recoverable))
+        if inp.cancelled_orders > 0 and inp.ingredients_already_purchased
+        else shock_20_outlay_raw
+    )
     shock_20_waste = quantize_inr(shock_20_outlay * (wastage_pct / ONE_HUNDRED))
     shock_20_profit = quantize_inr(revenue - (shock_20_outlay + shock_20_waste + fixed_overhead))
 

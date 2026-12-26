@@ -1,6 +1,7 @@
 """Provider-agnostic interfaces for ASR, TTS, structured-output LLM, and untrusted VLM."""
 
-from typing import Any, Protocol
+import json
+from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
@@ -93,6 +94,37 @@ class ModelGateway(Protocol):
         prompt_version: str = "v1",
         response_schema: dict[str, Any] | None = None,
     ) -> LLMExtractionResponse: ...
+
+
+@runtime_checkable
+class StrictFounderTurnGateway(Protocol):
+    """Separate capability. Generic structured/dry-run gateways cannot supply it."""
+    provider_name: str
+    model_name: str
+
+    async def generate_founder_turn_raw(self, *, clause: str) -> bytes: ...
+
+
+def strict_founder_json(raw: bytes, limit: int) -> dict:
+    """Parse one size-bounded UTF-8 JSON object without normalization or extraction."""
+    if type(raw) is not bytes or not 0 < len(raw) <= limit:
+        raise ValueError("invalid size")
+
+    def collect(pairs):
+        result = {}
+        for k, v in pairs:
+            if k in result:
+                raise ValueError("duplicate field")
+            result[k] = v
+        return result
+
+    def reject(_):
+        raise ValueError("non-finite number")
+
+    value = json.loads(raw.decode("utf-8"), object_pairs_hook=collect, parse_constant=reject, parse_float=reject)
+    if type(value) is not dict:
+        raise ValueError("object required")
+    return value
 
 
 class VisionAdapter(Protocol):

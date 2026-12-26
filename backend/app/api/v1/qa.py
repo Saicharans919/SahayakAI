@@ -157,13 +157,20 @@ async def get_qa_preflight() -> QaPreflightResponse:
                 ).scalar_one()
             )
             resource_count = int(
-                (await session.execute(select(func.count(SupportResource.id)))).scalar_one()
+                (
+                    await session.execute(
+                        select(func.count(SupportResource.id)).where(
+                            SupportResource.is_active.is_(True)
+                        )
+                    )
+                ).scalar_one()
             )
             mentor_count = int(
                 (
                     await session.execute(
                         select(func.count(SupportResource.id)).where(
-                            SupportResource.category == "mentor"
+                            SupportResource.category == "mentor",
+                            SupportResource.is_active.is_(True),
                         )
                     )
                 ).scalar_one()

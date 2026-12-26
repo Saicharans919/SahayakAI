@@ -11,20 +11,31 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, Header, Path, UploadFile, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from sqlalchemy import desc, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import load_only
 
-from app.api.v1.context import get_active_business_profile_in_tx
+from app.api.v1.context import (
+    checked_cap_basis,
+    current_cap_context_rows,
+    get_active_business_profile_in_tx,
+)
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.language import (
     localize_action_type,
     native_script_lock_instruction,
     normalize_bcp47_lang,
-    normalize_short_lang,
     resolve_request_language,
     sanitize_tts_text,
 )
-from app.core.ledger import compute_net_expense_spent_inr
+from app.core.ledger import (
+    compute_net_expense_spent_inr,
+    is_owner_operation_conflict,
+    lock_owner_ledger,
+)
 from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_current_founder_id, get_optional_founder_id
 from app.core.trace_store import record_pipeline_trace
@@ -43,6 +54,8 @@ from app.schemas.domain import (
     ActionReverseRequest,
     ActionReverseResponse,
     BoundPreviewResponse,
+    ExpenseRecoveryStatusRequest,
+    ExpenseRecoveryStatusResponse,
     OperationStatusResponse,
     TranscribeRequest,
     TranscribeResponse,
@@ -60,6 +73,8 @@ from app.services.compiler.pipeline import (
     extract_spoken_drafts,
     is_cancel_utterance,
 )
+from app.services.compiler.recovery_proof import SCHEME as RECOVERY_SCHEME
+from app.services.compiler.recovery_proof import expense_recovery_digest
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import (
     ZERO,
@@ -125,32 +140,26 @@ async def _require_voice_consent_if_authenticated(founder_id: UUID | None) -> No
             )
 
 
-async def _evaluate_reserve_warning(
+async def _expense_budget_review(
     session,  # type: ignore[no-untyped-def]
     *,
     founder_id: UUID,
     action_type: str,
     amount_inr: Decimal,
-) -> tuple[bool, Decimal, str | None, str | None, str | None]:
+) -> tuple[bool, Decimal, str | None, str | None, str | None, bool | None]:
     if action_type != "expense":
-        return False, ZERO, None, None, None
+        return False, ZERO, None, None, None, None
 
-    fact = (
-        await session.execute(
-            select(FounderContext)
-            .where(
-                FounderContext.founder_id == founder_id,
-                FounderContext.fact_key == "capital_firewall",
-                FounderContext.superseded_by.is_(None),
-            )
-            .order_by(desc(FounderContext.version))
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if fact is None:
-        return False, ZERO, None, None, None
-
-    business_limit = quantize_inr(fact.fact_value["business_limit_inr"])
+    query = current_cap_context_rows(founder_id, keys=("capital_firewall",)).options(load_only(
+        FounderContext.id, FounderContext.fact_key, FounderContext.version,
+        FounderContext.status, FounderContext.fact_value,
+    )).limit(2)
+    rows = (await session.execute(query)).all()
+    basis = checked_cap_basis(*rows[0]) if len(rows) == 1 else None
+    if basis is None:
+        # This is not a measured zero or an over-budget finding.
+        return False, ZERO, None, None, None, True
+    _, _, business_limit = basis
     spent_so_far = await compute_net_expense_spent_inr(session, founder_id=founder_id)
     impact = check_capital_reserve_impact(
         business_limit=business_limit,
@@ -158,7 +167,7 @@ async def _evaluate_reserve_warning(
         proposed_expense=amount_inr,
     )
     if not impact.exceeds_business_limit:
-        return False, ZERO, None, None, None
+        return False, ZERO, None, None, None, False
 
     warn_en = (
         f"Capital Reserve Warning: This expense exceeds your ₹{business_limit} business limit "
@@ -172,7 +181,21 @@ async def _evaluate_reserve_warning(
         f"चेतावनी: यह खर्च आपकी ₹{business_limit} व्यापार सीमा से "
         f"₹{impact.over_limit_by_inr} अधिक है। फिर भी आप यह असली खर्च दर्ज कर सकते हैं।"
     )
-    return True, impact.over_limit_by_inr, warn_te, warn_en, warn_hi
+    return True, impact.over_limit_by_inr, warn_te, warn_en, warn_hi, False
+
+
+async def _evaluate_reserve_warning(
+    session,
+    *,
+    founder_id: UUID,
+    action_type: str,
+    amount_inr: Decimal,
+) -> tuple[bool, Decimal, str | None, str | None, str | None]:
+    """Compatibility surface: only a witnessed numeric overage is a legacy warning."""
+    result = await _expense_budget_review(
+        session, founder_id=founder_id, action_type=action_type, amount_inr=amount_inr
+    )
+    return result[:5]
 
 
 @router.post(
@@ -188,9 +211,13 @@ async def transcribe_speech(
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TranscribeResponse:
     await _require_voice_consent_if_authenticated(founder_id)
-    effective_hint = normalize_bcp47_lang(
-        None if payload.language_hint == "unknown" else payload.language_hint,
-        default=normalize_bcp47_lang(accept_language, default="te-IN"),
+    effective_hint = (
+        "unknown"
+        if payload.language_hint == "unknown"
+        else normalize_bcp47_lang(
+            payload.language_hint,
+            default=normalize_bcp47_lang(accept_language, default="te-IN"),
+        )
     )
     t0 = time.perf_counter()
     adapter = (
@@ -264,9 +291,13 @@ async def transcribe_uploaded_audio(
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TranscribeResponse:
     await _require_voice_consent_if_authenticated(founder_id)
-    effective_hint = normalize_bcp47_lang(
-        None if language_hint == "unknown" else language_hint,
-        default=normalize_bcp47_lang(accept_language, default="te-IN"),
+    effective_hint = (
+        "unknown"
+        if language_hint == "unknown"
+        else normalize_bcp47_lang(
+            language_hint,
+            default=normalize_bcp47_lang(accept_language, default="te-IN"),
+        )
     )
     t0 = time.perf_counter()
     raw_bytes = await file.read()
@@ -796,10 +827,10 @@ async def create_bound_preview(
     preview_hash = compute_preview_hash(bound)
 
     if payload.practice_mode:
-        warn, over_by, warn_te, warn_en, warn_hi = False, ZERO, None, None, None
+        warn, over_by, warn_te, warn_en, warn_hi, review_needed = False, ZERO, None, None, None, None
     else:
         async with founder_rls_transaction(founder_id) as session:
-            warn, over_by, warn_te, warn_en, warn_hi = await _evaluate_reserve_warning(
+            warn, over_by, warn_te, warn_en, warn_hi, review_needed = await _expense_budget_review(
                 session,
                 founder_id=founder_id,
                 action_type=payload.action_type,
@@ -835,7 +866,8 @@ async def create_bound_preview(
         expires_at=expires_at,
         practice_mode=payload.practice_mode,
         capital_reserve_warning=warn,
-        over_limit_by_inr=over_by,
+        budget_review_needed=review_needed,
+        over_limit_by_inr=None if review_needed else over_by,
         blocks_recording=False,
         warning_te=warn_te,
         warning_en=warn_en,
@@ -844,6 +876,51 @@ async def create_bound_preview(
         readback_en=readback_en,
         readback_hi=readback_hi,
     )
+
+
+def _commit_identity(
+    owner: UUID, txn: Transaction, payload: ActionCommitRequest, amount: Decimal,
+) -> dict[str, str]:
+    # Server-generated equality label, not a credential or proof of an external payment.
+    body = [str(owner), str(txn.id), payload.operation_id, payload.action_id, payload.action_type,
+            payload.expected_record_version, format(amount, ".2f"), payload.items,
+            payload.counterparty_label, payload.note]
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                         allow_nan=False).encode("ascii")
+    return {"compiler_replay_version": "1", "request_digest": hashlib.sha256(encoded).hexdigest()}
+
+
+def _commit_content_conflict() -> SahayakError:
+    return SahayakError(
+        code="OPERATION_CONTENT_CONFLICT",
+        message_en="This entry could not be matched to the reviewed details. Check its status before recording anything else.",
+        message_te="ఈ నమోదు మీరు చూసిన వివరాలతో సరిపోలలేదు. ఇంకో నమోదు చేసే ముందు దీని స్థితి చూడండి.",
+        message_hi="इस एंट्री का जाँचे गए विवरण से मिलान नहीं हुआ। कुछ और दर्ज करने से पहले इसकी स्थिति देखें।",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+async def _same_compiler_commit(session, owner: UUID, txn: Transaction,
+                                payload: ActionCommitRequest, amount: Decimal) -> bool:
+    kind = "reversal" if payload.action_type == "order_cancel" else payload.action_type
+    if (txn.id is None or txn.founder_id != owner or txn.operation_id != payload.operation_id
+        or txn.currency != "INR" or txn.committed_status != "committed" or txn.txn_type != kind
+        or txn.amount != amount or txn.is_udhaar is not (payload.action_type == "udhaar_sale")
+        or txn.note != payload.note or txn.counterparty_label != payload.counterparty_label
+        or txn.order_id is not None or txn.reverses_txn_id is not None
+        or txn.udhaar_settled_for_txn_id is not None):
+        return False
+    reversal = (await session.execute(select(Transaction.id).where(
+        Transaction.founder_id == owner, Transaction.reverses_txn_id == txn.id,
+    ).limit(1))).scalar_one_or_none()
+    if reversal is not None:
+        return False
+    markers = list((await session.execute(select(AuditEvent.payload_json).where(
+        AuditEvent.founder_id == owner, AuditEvent.operation_id == payload.operation_id,
+        AuditEvent.entity_type == "transactions", AuditEvent.entity_id == str(txn.id),
+        AuditEvent.event_type == "compiler_action_committed",
+    ).limit(2))).scalars())
+    return len(markers) == 1 and markers[0] == _commit_identity(owner, txn, payload, amount)
 
 
 @router.post(
@@ -858,6 +935,10 @@ async def commit_bound_action(
     payload: ActionCommitRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> ActionCommitResponse:
+    # Reserved selected-venture operations require their exact scoped signer
+    # and live visit. The ordinary wrapper must not even enter its replay rail.
+    if payload.operation_id.startswith("vexp1_"):
+        raise _commit_content_conflict()
     amount = quantize_inr(payload.amount_inr)
     now = datetime.now(UTC)
 
@@ -904,93 +985,140 @@ async def commit_bound_action(
             receipt_hi=p_hi,
         )
 
+    if amount != payload.amount_inr:
+        raise _commit_content_conflict()
+    try:
+        json.dumps(payload.items, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        raise _commit_content_conflict() from None
+
+    recovery_digest = None
+    if payload.recovery_nonce is not None:
+        try:
+            recovery_digest = expense_recovery_digest(
+                owner=founder_id, nonce=payload.recovery_nonce, operation_id=payload.operation_id,
+                action_id=payload.action_id, action_type=payload.action_type,
+                revision=payload.expected_record_version, amount=amount, items=payload.items,
+                counterparty=payload.counterparty_label, note=payload.note,
+            )
+        except (ValueError, UnicodeError):
+            raise _recovery_not_matched() from None
+
     async with founder_rls_transaction(founder_id) as session:
-        existing = (
-            await session.execute(
-                select(Transaction).where(
-                    Transaction.founder_id == founder_id,
-                    Transaction.operation_id == payload.operation_id,
-                )
-            )
-        ).scalar_one_or_none()
+        await lock_owner_ledger(session, founder_id)
+        return await _commit_bound_in_locked_tx(session, founder_id=founder_id,
+            payload=payload, amount=amount, recovery_digest=recovery_digest)
 
-        if existing is not None:
-            existing_amt = quantize_inr(existing.amount)
-            return ActionCommitResponse(
-                committed=True,
-                deduplicated=True,
-                practice_mode=False,
-                transaction_id=existing.id,
-                operation_id=payload.operation_id,
-                amount_inr=existing_amt,
-                capital_reserve_warning=False,
-                over_limit_by_inr=ZERO,
-                blocks_recording=False,
-                receipt_te=f"ఈ ఎంట్రీ ఇప్పటికే సేవ్ చేయబడింది: ₹{existing_amt}.",
-                receipt_en=f"Entry already recorded (deduplicated): ₹{existing_amt}.",
-                receipt_hi=f"यह एंट्री पहले ही दर्ज है: ₹{existing_amt}।",
-            )
 
-        warn, over_by, warn_te, warn_en, warn_hi = await _evaluate_reserve_warning(
-            session,
-            founder_id=founder_id,
-            action_type=payload.action_type,
-            amount_inr=amount,
-        )
+async def _commit_bound_in_locked_tx(
+    session, *, founder_id: UUID, payload: ActionCommitRequest, amount: Decimal,
+    recovery_digest: str | None = None, on_append=None,
+) -> ActionCommitResponse:
+    """Existing semantic rail, in caller's authenticated READ COMMITTED owner-locked unit.
 
-        txn_type = "reversal" if payload.action_type == "order_cancel" else payload.action_type
-        is_udhaar = payload.action_type == "udhaar_sale"
-        txn = Transaction(
-            founder_id=founder_id,
-            operation_id=payload.operation_id,
-            txn_type=txn_type,
-            amount=amount,
-            currency="INR",
-            committed_status="committed",
-            is_udhaar=is_udhaar,
-            counterparty_label=payload.counterparty_label,
-            note=payload.note,
-        )
-        session.add(txn)
-        await session.flush()
-
-        session.add(
-            AuditEvent(
-                founder_id=founder_id,
-                event_type="compiler_action_committed",
-                entity_type="transactions",
-                entity_id=str(txn.id),
-                operation_id=payload.operation_id,
-                payload_json={
-                    "action_id": payload.action_id,
-                    "action_type": payload.action_type,
-                    "amount_inr": str(amount),
-                    "is_udhaar": is_udhaar,
-                    "capital_reserve_warning": warn,
-                },
+    The outer caller owns preview/consent validation, ledger lock, transaction
+    and commit acknowledgement. on_append is internal notification immediately
+    before the first actual flush; it cannot create or change entry content.
+    """
+    existing = (
+        await session.execute(
+            select(Transaction).where(
+                Transaction.founder_id == founder_id,
+                Transaction.operation_id == payload.operation_id,
             )
         )
+    ).scalar_one_or_none()
 
-        _, c_te = render_prompt("action_compiler", "commit_receipt_te", amount=amount)
-        _, c_en = render_prompt("action_compiler", "commit_receipt_en", amount=amount)
-        _, c_hi = render_prompt("action_compiler", "commit_receipt_hi", amount=amount)
+    if existing is not None:
+        if not await _same_compiler_commit(session, founder_id, existing, payload, amount):
+            raise _commit_content_conflict()
+        existing_amt = quantize_inr(existing.amount)
         return ActionCommitResponse(
             committed=True,
-            deduplicated=False,
+            deduplicated=True,
             practice_mode=False,
-            transaction_id=txn.id,
+            transaction_id=existing.id,
             operation_id=payload.operation_id,
-            amount_inr=amount,
-            capital_reserve_warning=warn,
-            over_limit_by_inr=over_by,
+            amount_inr=existing_amt,
+            capital_reserve_warning=False,
+            # An existing receipt proves the record, not its past or current budget comparison.
+            budget_review_needed=None,
+            over_limit_by_inr=None if existing.txn_type == "expense" else ZERO,
             blocks_recording=False,
-            warning_te=warn_te,
-            warning_en=warn_en,
-            warning_hi=warn_hi,
-            receipt_te=c_te,
-            receipt_en=c_en,
-            receipt_hi=c_hi,
+            receipt_te=f"ఈ ఎంట్రీ ఇప్పటికే సేవ్ చేయబడింది: ₹{existing_amt}.",
+            receipt_en=f"Entry already recorded (deduplicated): ₹{existing_amt}.",
+            receipt_hi=f"यह एंट्री पहले ही दर्ज है: ₹{existing_amt}।",
         )
+
+    warn, over_by, warn_te, warn_en, warn_hi, review_needed = await _expense_budget_review(
+        session,
+        founder_id=founder_id,
+        action_type=payload.action_type,
+        amount_inr=amount,
+    )
+
+    txn_type = "reversal" if payload.action_type == "order_cancel" else payload.action_type
+    is_udhaar = payload.action_type == "udhaar_sale"
+    txn = Transaction(
+        founder_id=founder_id,
+        operation_id=payload.operation_id,
+        txn_type=txn_type,
+        amount=amount,
+        currency="INR",
+        committed_status="committed",
+        is_udhaar=is_udhaar,
+        counterparty_label=payload.counterparty_label,
+        note=payload.note,
+    )
+    session.add(txn)
+    if on_append is not None:
+        on_append()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        if not is_owner_operation_conflict(exc):
+            raise
+        raise _commit_content_conflict() from exc
+
+    session.add(
+        AuditEvent(
+            founder_id=founder_id,
+            event_type="compiler_action_committed",
+            entity_type="transactions",
+            entity_id=str(txn.id),
+            operation_id=payload.operation_id,
+            payload_json=_commit_identity(founder_id, txn, payload, amount),
+        )
+    )
+
+    if recovery_digest is not None:
+        session.add(AuditEvent(
+            founder_id=founder_id, event_type="compiler_recovery_proof_v1",
+            entity_type="transactions", entity_id=str(txn.id), operation_id=payload.operation_id,
+            payload_json={"scheme": RECOVERY_SCHEME, "digest": recovery_digest},
+        ))
+
+    _, c_te = render_prompt("action_compiler", "commit_receipt_te", amount=amount)
+    _, c_en = render_prompt("action_compiler", "commit_receipt_en", amount=amount)
+    _, c_hi = render_prompt("action_compiler", "commit_receipt_hi", amount=amount)
+    return ActionCommitResponse(
+        committed=True,
+        deduplicated=False,
+        practice_mode=False,
+        transaction_id=txn.id,
+        operation_id=payload.operation_id,
+        amount_inr=amount,
+        capital_reserve_warning=warn,
+        budget_review_needed=review_needed,
+        over_limit_by_inr=None if review_needed else over_by,
+        blocks_recording=False,
+        warning_te=warn_te,
+        warning_en=warn_en,
+        warning_hi=warn_hi,
+        receipt_te=c_te,
+        receipt_en=c_en,
+        receipt_hi=c_hi,
+    )
 
 
 @router.post(
@@ -1003,6 +1131,7 @@ async def reverse_committed_transaction(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> ActionReverseResponse:
     async with founder_rls_transaction(founder_id) as session:
+        await lock_owner_ledger(session, founder_id)
         original = (
             await session.execute(
                 select(Transaction).where(
@@ -1020,15 +1149,25 @@ async def reverse_committed_transaction(
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
-        already_reversed = (
+        if (
+            original.committed_status != "committed"
+            or original.txn_type == "reversal"
+            or original.reverses_txn_id is not None
+        ):
+            raise _commit_content_conflict()
+
+        edges = (
             await session.execute(
-                select(Transaction).where(
+                select(Transaction.txn_type, Transaction.committed_status).where(
                     Transaction.reverses_txn_id == original.id,
                     Transaction.founder_id == founder_id,
-                )
+                ).limit(2)
             )
-        ).scalar_one_or_none()
-        if already_reversed is not None:
+        ).all()
+        if edges and (len(edges) != 1 or tuple(edges[0]) != ("reversal", "reversed")):
+            # Duplicate or malformed historical links require review, not another append.
+            raise _commit_content_conflict()
+        if edges:
             raise SahayakError(
                 code="ALREADY_REVERSED",
                 message_en="This transaction already has a linked reversal entry.",
@@ -1036,6 +1175,17 @@ async def reverse_committed_transaction(
                 message_hi="यह एंट्री पहले ही रिवर्स की जा चुकी है।",
                 status_code=status.HTTP_409_CONFLICT,
             )
+
+        existing_op = (
+            await session.execute(
+                select(Transaction.id).where(
+                    Transaction.operation_id == payload.operation_id,
+                    Transaction.founder_id == founder_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing_op is not None:
+            raise _commit_content_conflict()
 
         rev = Transaction(
             founder_id=founder_id,
@@ -1049,7 +1199,12 @@ async def reverse_committed_transaction(
             note=f"Reversal: {payload.reason}",
         )
         session.add(rev)
-        await session.flush()
+        try:
+            await session.flush()
+        except IntegrityError as exc:
+            if not is_owner_operation_conflict(exc):
+                raise
+            raise _commit_content_conflict() from exc
 
         session.add(
             AuditEvent(
@@ -1077,6 +1232,88 @@ async def reverse_committed_transaction(
         )
 
 
+def _recovery_not_matched() -> SahayakError:
+    return SahayakError(
+        code="OPERATION_RECOVERY_UNPROVEN", status_code=status.HTTP_409_CONFLICT,
+        message_en=(
+            "This saved status does not establish your original expense. Keep the entry for review."
+        ),
+        message_te="మీ అసలు ఖర్చుతో ఈ వివరాలు సరిపోలలేదు. నమోదును మళ్లీ చూసుకోండి.",
+        message_hi="इस स्थिति से आपके मूल खर्च की पुष्टि नहीं होती। प्रविष्टि जाँचने के लिए रखें।",
+    )
+
+
+class _MinimalRecoveryStatusRoute(APIRoute):
+    """Do not reflect an invalid submitted status payload in FastAPI's validation response."""
+
+    def get_route_handler(self):
+        original = super().get_route_handler()
+
+        async def status_handler(request):
+            try:
+                return await original(request)
+            except RequestValidationError:
+                raise SahayakError(
+                    code="INVALID_RECOVERY_STATUS_REQUEST",
+                    status_code=422,
+                    message_en="Check the expense status request.",
+                    message_te="ఖర్చు స్థితి అభ్యర్థనను తనిఖీ చేయండి.",
+                    message_hi="खर्च की स्थिति का अनुरोध जाँचें।",
+                ) from None
+
+        return status_handler
+
+
+async def check_expense_recovery_status(
+    payload: ExpenseRecoveryStatusRequest,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> ExpenseRecoveryStatusResponse:
+    async with founder_rls_transaction(founder_id) as session:
+        rows = (await session.execute(select(
+            Transaction.id, Transaction.txn_type, Transaction.currency, Transaction.committed_status,
+            Transaction.is_udhaar, Transaction.order_id, Transaction.udhaar_settled_for_txn_id,
+            Transaction.reverses_txn_id,
+        ).where(Transaction.founder_id == founder_id,
+                Transaction.operation_id == payload.operation_id).limit(2))).all()
+        if len(rows) != 1:
+            raise _recovery_not_matched()
+        txn_id, kind, currency, state, udhaar, order, settlement, reverse = rows[0]
+        if (txn_id is None or (kind, currency, state, udhaar, order, settlement, reverse)
+                != ("expense", "INR", "committed", False, None, None, None)):
+            raise _recovery_not_matched()
+        markers = (await session.execute(select(
+            AuditEvent.entity_type, AuditEvent.entity_id, AuditEvent.payload_json,
+        ).where(AuditEvent.founder_id == founder_id,
+                AuditEvent.operation_id == payload.operation_id,
+                AuditEvent.event_type == "compiler_recovery_proof_v1").limit(2))).all()
+        expected = {"scheme": RECOVERY_SCHEME, "digest": payload.expected_proof}
+        if len(markers) != 1 or tuple(markers[0]) != ("transactions", str(txn_id), expected):
+            raise _recovery_not_matched()
+        links = (await session.execute(select(
+            Transaction.id, Transaction.txn_type, Transaction.committed_status,
+        ).where(Transaction.founder_id == founder_id,
+                Transaction.reverses_txn_id == txn_id).limit(2))).all()
+        if (len(links) > 1 or (links and (
+            links[0][0] in (None, txn_id) or tuple(links[0][1:]) != ("reversal", "reversed")
+        ))):
+            raise _recovery_not_matched()
+        return ExpenseRecoveryStatusResponse(
+            operation_id=payload.operation_id, transaction_id=txn_id,
+            status="reversed" if links else "committed",
+            reversal_txn_id=links[0][0] if links else None,
+        )
+
+
+router.add_api_route(
+    "/operations/status-proof",
+    check_expense_recovery_status,
+    methods=["POST"],
+    response_model=ExpenseRecoveryStatusResponse,
+    route_class_override=_MinimalRecoveryStatusRoute,
+    summary="Look up one exact previously recorded expense, without recording anything",
+)
+
+
 @router.get(
     "/operations/{operation_id}",
     response_model=OperationStatusResponse,
@@ -1087,6 +1324,8 @@ async def get_operation_status(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> OperationStatusResponse:
     cleaned_op_id = operation_id.strip()
+    if cleaned_op_id.startswith("vexp1_"):
+        raise _commit_content_conflict()
     if not cleaned_op_id:
         raise SahayakError(
             code="INVALID_OPERATION_ID",
@@ -1128,7 +1367,11 @@ async def get_operation_status(
         return OperationStatusResponse(
             operation_id=txn.operation_id,
             transaction_id=txn.id,
-            action_type="udhaar_sale" if txn.is_udhaar else txn.txn_type,
+            action_type=(
+                txn.txn_type
+                if txn.txn_type in ("udhaar_sale", "udhaar_settlement")
+                else ("udhaar_sale" if txn.is_udhaar else txn.txn_type)
+            ),
             amount_inr=quantize_inr(txn.amount),
             note=txn.note,
             status="reversed" if rev_id is not None else "committed",

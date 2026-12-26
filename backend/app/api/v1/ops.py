@@ -4,12 +4,13 @@ import re
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import desc, select, text
+from sqlalchemy.exc import IntegrityError
 
-from app.api.v1.context import _upsert_context_fact_in_tx, get_active_business_profile_in_tx
+from app.api.v1.context import get_active_business_profile_in_tx
 from app.core.database import (
     ensure_founder_exists_in_tx,
     founder_rls_transaction,
@@ -17,10 +18,11 @@ from app.core.database import (
 )
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
+from app.core.ledger import lock_owner_ledger
+from app.core.reviewed_transport import DAILY_ACTION_BASIS, DAILY_ACTION_BASIS_HEADER
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
 from app.models.finance import Transaction
-from app.models.founder import Founder
 from app.models.ops import DailyAction, InventoryStock, Order
 from app.schemas.domain import (
     CustomerMessageRequest,
@@ -29,7 +31,6 @@ from app.schemas.domain import (
     InventoryStockResponse,
     InventoryUpsertRequest,
     OrderCancelRequest,
-    OrderCancelResponse,
     OrderCreateRequest,
     OrderResponse,
     PlanRepairRequest,
@@ -41,14 +42,20 @@ from app.schemas.domain import (
     UdhaarSettleRequest,
     UdhaarSummaryResponse,
 )
+from app.schemas.reviewed_material import ReviewedMaterialRequest, ReviewedMaterialResponse
 from app.services.compiler.plan_repair import (
     apply_plan_repair_in_tx,
     build_plan_repair_tasks_hi,
-    compute_stock_aware_shopping_list,
+    historical_repair_titles,
+)
+from app.services.compiler.reviewed_material import (
+    MaterialHold,
+    MaterialRow,
+    OutputLine,
+    reviewed_material,
 )
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import ZERO, quantize_inr
-from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
 
 router = APIRouter(prefix="/ops", tags=["ops"])
 
@@ -181,6 +188,8 @@ async def create_order(
     udhaar_due = quantize_inr(payload.udhaar_due_inr)
 
     async with founder_rls_transaction(founder_id) as session:
+        if advance > ZERO or udhaar_due > ZERO:
+            await lock_owner_ledger(session, founder_id)
         order = Order(
             founder_id=founder_id,
             customer_label=payload.customer_label.strip(),
@@ -300,121 +309,27 @@ async def list_orders(
 
 @router.post(
     "/orders/{order_id}/cancel",
-    response_model=OrderCancelResponse,
-    summary="Cancel order with committed-cost math, stock update & Plan Repair refresh (A14)",
+    response_model=None,
+    status_code=status.HTTP_409_CONFLICT,
+    summary="Legacy cancellation: review required; no order or stock changes",
+    responses={
+        409: {"description": "ORDER_CANCEL_REVIEW_REQUIRED; no records are inspected or changed."}
+    },
 )
 async def cancel_order(
     order_id: UUID,
     payload: OrderCancelRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
-) -> OrderCancelResponse:
-    async with founder_rls_transaction(founder_id) as session:
-        stored_cat, _, stored_unit, _, _ = await get_active_business_profile_in_tx(
-            session, founder_id
-        )
-        order = (
-            await session.execute(
-                select(Order).where(Order.id == order_id, Order.founder_id == founder_id)
-            )
-        ).scalar_one_or_none()
-        if order is None:
-            raise SahayakError(
-                code="ORDER_NOT_FOUND",
-                message_en="Order not found.",
-                message_te="ఆర్డర్ కనుగొనబడలేదు.",
-                status_code=status.HTTP_404_NOT_FOUND,
-            )
-        if order.record_version != payload.expected_record_version:
-            raise SahayakError(
-                code="VERSION_CONFLICT",
-                message_en="Stale order record_version; refresh before cancelling.",
-                message_te="ఆర్డర్ వివరాలు మారిపోయాయి. దయచేసి మళ్లీ రిఫ్రెష్ చేసి ప్రయత్నించండి.",
-                status_code=status.HTTP_409_CONFLICT,
-            )
-
-        order.status = (
-            "refunded" if payload.refund_advance and order.advance_paid > ZERO else "cancelled"
-        )
-        order.record_version += 1
-
-        fin = calculate_financial_scenario(
-            FinanceScenarioInput(
-                selling_price_per_meal_inr=payload.selling_price_per_meal_inr,
-                ingredient_cost_per_meal_inr=payload.ingredient_cost_per_meal_inr,
-                daily_meals=payload.total_planned_meals,
-                founder_hours_per_day=Decimal("4"),
-                cancelled_orders=payload.cancelled_meals,
-                ingredients_already_purchased=payload.ingredients_already_purchased,
-                business_category=order.business_category or stored_cat,
-                unit_label=order.unit_label or stored_unit,
-            )
-        )
-
-        inv_rows = (
-            await session.execute(
-                select(InventoryStock).where(InventoryStock.founder_id == founder_id)
-            )
-        ).scalars().all()
-        if payload.ingredients_already_purchased and inv_rows:
-            for inv in inv_rows:
-                added_surplus = (
-                    Decimal(payload.cancelled_meals) * Decimal(str(inv.per_meal_qty))
-                ).quantize(Decimal("0.001"))
-                inv.stock_on_hand = (Decimal(str(inv.stock_on_hand)) + added_surplus).quantize(
-                    Decimal("0.001")
-                )
-                inv.record_version += 1
-
-        if payload.refund_advance and quantize_inr(order.advance_paid) > ZERO:
-            session.add(
-                Transaction(
-                    founder_id=founder_id,
-                    operation_id=f"op_ref_{order.id.hex[:10]}_{uuid4().hex[:6]}",
-                    txn_type="reversal",
-                    amount=quantize_inr(order.advance_paid),
-                    currency="INR",
-                    committed_status="reversed",
-                    order_id=order.id,
-                    note="Refunded advance upon order cancellation",
-                )
-            )
-
-        trigger = (
-            "order_cancellation_post_shop"
-            if payload.ingredients_already_purchased
-            else "order_cancellation_pre_shop"
-        )
-        repaired = await apply_plan_repair_in_tx(
-            session,
-            founder_id=founder_id,
-            trigger_event=trigger,
-            context={
-                "cancelled_orders": payload.cancelled_meals,
-                "loss_inr": str(abs(fin.actual_profit_inr)),
-                "business_category": order.business_category or stored_cat,
-            },
-        )
-
-        return OrderCancelResponse(
-            order_id=order.id,
-            new_status=order.status,
-            record_version=order.record_version,
-            cancellation_mode=fin.cancellation_mode,
-            updated_profit_or_loss_inr=fin.actual_profit_inr,
-            committed_cancellation_loss_inr=fin.committed_cancellation_loss_inr,
-            plan_repair_actions=[
-                DailyActionItem(
-                    id=a.id,
-                    action_date=a.action_date,
-                    rank=a.rank,
-                    title_te=a.title_te,
-                    title_en=a.title_en,
-                    trigger_event=a.trigger_event,
-                    status=a.status,  # type: ignore[arg-type]
-                )
-                for a in repaired
-            ],
-        )
+) -> None:
+    # Clients may still send the former shape. It is not evidence of a payment allocation,
+    # a refund decision or a stock disposition. Do not inspect the order or mutate anything.
+    raise SahayakError(
+        code="ORDER_CANCEL_REVIEW_REQUIRED",
+        message_en="Cancellation is unavailable. Review the order; nothing was changed.",
+        message_te="ఇక్కడ ఆర్డర్ రద్దు చేయలేరు. వివరాలు చూసుకోండి. ఏమీ మారలేదు.",
+        message_hi="यहाँ ऑर्डर रद्द नहीं किया जा सकता। ऑर्डर की जानकारी देखें। कुछ भी नहीं बदला।",
+        status_code=status.HTTP_409_CONFLICT,
+    )
 
 
 # --- Append-Only Udhaar (Money Owed to Me) Ledger (Gated by ENABLE_UDHAAR) ---
@@ -444,16 +359,34 @@ async def get_udhaar_summary(
             )
         ).scalars().all()
 
+        reversed_ids: set[UUID] = set()
+        if udhaar_txns:
+            udhaar_ids = [t.id for t in udhaar_txns]
+            rev_targets = (
+                await session.execute(
+                    select(Transaction.reverses_txn_id).where(
+                        Transaction.founder_id == founder_id,
+                        Transaction.txn_type == "reversal",
+                        Transaction.reverses_txn_id.in_(udhaar_ids),
+                    )
+                )
+            ).scalars().all()
+            reversed_ids = {rid for rid in rev_targets if rid is not None}
+
     settlements_by_orig: dict[UUID, Decimal] = {}
-    reversed_ids: set[UUID] = set()
     for txn in udhaar_txns:
-        if txn.txn_type == "udhaar_settlement" and txn.udhaar_settled_for_txn_id is not None:
+        if txn.txn_type == "reversal" and txn.reverses_txn_id is not None:
+            reversed_ids.add(txn.reverses_txn_id)
+    for txn in udhaar_txns:
+        if (
+            txn.txn_type == "udhaar_settlement"
+            and txn.udhaar_settled_for_txn_id is not None
+            and txn.id not in reversed_ids
+        ):
             key = txn.udhaar_settled_for_txn_id
             settlements_by_orig[key] = quantize_inr(
                 settlements_by_orig.get(key, ZERO) + quantize_inr(txn.amount)
             )
-        elif txn.txn_type == "reversal" and txn.reverses_txn_id is not None:
-            reversed_ids.add(txn.reverses_txn_id)
 
     entries: list[UdhaarEntryItem] = []
     total_owed = ZERO
@@ -496,69 +429,176 @@ async def record_udhaar_credit(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> UdhaarEntryItem:
     require_feature("ENABLE_UDHAAR")
-    amt = quantize_inr(payload.amount_inr)
+    def exact_paise(value: Decimal) -> bool:
+        return (
+            isinstance(value, Decimal)
+            and value.is_finite()
+            and ZERO < value <= Decimal("9999999999.99")
+            and value == value.quantize(Decimal("0.01"))
+        )
+
+    def conflict() -> SahayakError:
+        return SahayakError(
+            code="UDHAAR_OPERATION_CONFLICT",
+            message_en="This reference belongs to a different entry. Nothing was changed.",
+            message_te="ఈ గుర్తింపు ఇంకో నమోదుకు ఉంది. ఏ మార్పూ చేయలేదు.",
+            message_hi="यह संदर्भ किसी दूसरी प्रविष्टि का है। कुछ नहीं बदला।",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    def balance_hold() -> SahayakError:
+        return SahayakError(
+            code="UDHAAR_BALANCE_REVIEW_REQUIRED",
+            message_en="The linked records need checking before showing a balance.",
+            message_te="బాకీ మొత్తం చెప్పే ముందు చెల్లింపు వివరాలు చూసుకోవాలి.",
+            message_hi="बकाया बताने से पहले भुगतान की प्रविष्टियाँ जाँचनी होंगी।",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
     customer = payload.customer_label.strip()
+    if not customer or not exact_paise(payload.amount_inr):
+        raise SahayakError(
+            code="UDHAAR_RECORD_INPUT_REQUIRED",
+            message_en="Enter a customer label and an exact positive amount in rupees and paise.",
+            message_te="కస్టమర్ పేరు, ఇవ్వాల్సిన మొత్తం రూపాయలు, పైసల్లో నమోదు చేయండి.",
+            message_hi="ग्राहक का नाम और सही रकम रुपये और पैसे में लिखें।",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    amt = quantize_inr(payload.amount_inr)
+    note = (payload.note or "").strip() or f"Udhaar due from {customer}"
+
     async with founder_rls_transaction(founder_id) as session:
+        await lock_owner_ledger(session, founder_id)
         founder = await ensure_founder_exists_in_tx(session, founder_id)
         existing = (
             await session.execute(
-                select(Transaction).where(
+                select(Transaction)
+                .where(
                     Transaction.founder_id == founder_id,
                     Transaction.operation_id == payload.operation_id,
                 )
             )
         ).scalar_one_or_none()
         if existing is not None:
-            return UdhaarEntryItem(
-                txn_id=existing.id,
-                customer_label=existing.counterparty_label or customer,
-                original_amount_inr=quantize_inr(existing.amount),
-                settled_amount_inr=ZERO,
-                outstanding_inr=quantize_inr(existing.amount),
-                created_at=existing.created_at,
-                whatsapp_reminder_text=_build_udhaar_whatsapp_reminder(
-                    existing.counterparty_label or customer,
-                    quantize_inr(existing.amount),
-                    founder.preferred_language,
-                ),
-            )
+            if not (
+                existing.founder_id == founder_id
+                and existing.txn_type == "udhaar_sale"
+                and existing.order_id == payload.order_id
+                and existing.amount == amt
+                and existing.counterparty_label == customer
+                and existing.note is not None
+                and existing.note.strip() == note
+            ):
+                raise conflict()
+            if not (
+                existing.is_udhaar is True
+                and existing.currency == "INR"
+                and existing.committed_status == "committed"
+                and existing.reverses_txn_id is None
+                and existing.udhaar_settled_for_txn_id is None
+            ):
+                raise balance_hold()
 
-        txn = Transaction(
-            founder_id=founder_id,
-            operation_id=payload.operation_id,
-            txn_type="udhaar_sale",
-            amount=amt,
-            currency="INR",
-            committed_status="committed",
-            order_id=payload.order_id,
-            is_udhaar=True,
-            counterparty_label=customer,
-            note=payload.note or f"Udhaar due from {customer}",
-        )
-        session.add(txn)
-        await session.flush()
-
-        session.add(
-            AuditEvent(
+            # A retry is a read of this sale now, not a replay of its original face value.
+            # An owner-local old settlement with no target cannot be allocated by customer name.
+            linked = (
+                await session.execute(
+                    select(Transaction)
+                    .where(
+                        Transaction.founder_id == founder_id,
+                        (Transaction.udhaar_settled_for_txn_id == existing.id)
+                        | (
+                            (Transaction.txn_type == "udhaar_settlement")
+                            & Transaction.udhaar_settled_for_txn_id.is_(None)
+                        ),
+                    )
+                )
+            ).scalars().all()
+            if any(
+                row.founder_id != founder_id
+                or row.txn_type != "udhaar_settlement"
+                or row.udhaar_settled_for_txn_id != existing.id
+                or row.order_id != existing.order_id
+                or row.is_udhaar is not True
+                or row.currency != "INR"
+                or row.committed_status != "committed"
+                or row.reverses_txn_id is not None
+                or not exact_paise(row.amount)
+                for row in linked
+            ):
+                raise balance_hold()
+            reversal = (
+                await session.execute(
+                    select(Transaction.id).where(
+                        Transaction.founder_id == founder_id,
+                        Transaction.reverses_txn_id.in_([existing.id, *(row.id for row in linked)]),
+                    ).limit(1)
+                )
+            ).scalar_one_or_none()
+            settled = sum((row.amount for row in linked), ZERO)
+            if reversal is not None or settled > amt:
+                raise balance_hold()
+            txn = existing
+        else:
+            if payload.order_id is not None:
+                # This contract has no line allocation or reviewed order version. Do not
+                # look up the submitted order, guess it is owed, or expose its existence.
+                raise SahayakError(
+                    code="UDHAAR_ORDER_ALLOCATION_REVIEW_REQUIRED",
+                    message_en="Review the order and its credit allocation first. No entry was made.",
+                    message_te="ముందుగా ఆర్డర్‌లో ఎంత బాకీ ఉందో చూసుకోండి. కొత్త నమోదు చేయలేదు.",
+                    message_hi="पहले ऑर्डर में दर्ज उधार का हिस्सा जाँचें। कोई प्रविष्टि नहीं हुई।",
+                    status_code=status.HTTP_428_PRECONDITION_REQUIRED,
+                )
+            txn = Transaction(
                 founder_id=founder_id,
-                event_type="udhaar_recorded",
-                entity_type="transactions",
-                entity_id=str(txn.id),
                 operation_id=payload.operation_id,
-                payload_json={"customer_label": customer, "amount_inr": str(amt)},
+                txn_type="udhaar_sale",
+                amount=amt,
+                currency="INR",
+                committed_status="committed",
+                order_id=None,
+                is_udhaar=True,
+                counterparty_label=customer,
+                note=note,
             )
+            session.add(txn)
+            try:
+                await session.flush()
+            except IntegrityError as exc:
+                diagnostics = (exc.orig, getattr(exc.orig, "__cause__", None))
+                if not any(
+                    getattr(err, "constraint_name", None) == "uq_transactions_founder_operation"
+                    or getattr(getattr(err, "diag", None), "constraint_name", None)
+                    == "uq_transactions_founder_operation"
+                    for err in diagnostics
+                ):
+                    raise
+                raise conflict() from exc
+            session.add(
+                AuditEvent(
+                    founder_id=founder_id,
+                    event_type="udhaar_recorded",
+                    entity_type="transactions",
+                    entity_id=str(txn.id),
+                    operation_id=payload.operation_id,
+                    payload_json={"customer_label": customer, "amount_inr": str(amt)},
+                )
+            )
+            settled = ZERO
+        # Build this review in the transaction from the selected owner's current row.
+        outstanding = amt - settled
+        return UdhaarEntryItem(
+            txn_id=txn.id,
+            customer_label=customer,
+            original_amount_inr=amt,
+            settled_amount_inr=settled,
+            outstanding_inr=outstanding,
+            created_at=txn.created_at,
+            whatsapp_reminder_text=_build_udhaar_whatsapp_reminder(
+                customer, outstanding, founder.preferred_language
+            ),
         )
-        lang = founder.preferred_language
-
-    return UdhaarEntryItem(
-        txn_id=txn.id,
-        customer_label=customer,
-        original_amount_inr=amt,
-        settled_amount_inr=ZERO,
-        outstanding_inr=amt,
-        created_at=txn.created_at,
-        whatsapp_reminder_text=_build_udhaar_whatsapp_reminder(customer, amt, lang),
-    )
 
 
 @router.post(
@@ -573,13 +613,42 @@ async def settle_udhaar_credit(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> UdhaarEntryItem:
     require_feature("ENABLE_UDHAAR")
+
+    def exact_paise(value: Decimal) -> bool:
+        # Same envelope as Numeric(12, 2); do not round an unreviewed amount.
+        return (
+            isinstance(value, Decimal)
+            and value.is_finite()
+            and ZERO < value <= Decimal("9999999999.99")
+            and value == value.quantize(Decimal("0.01"))
+        )
+
+    def review_hold() -> SahayakError:
+        return SahayakError(
+            code="UDHAAR_BALANCE_REVIEW_REQUIRED",
+            message_en="Check the linked credit and payment records. No new settlement was recorded.",
+            message_te="బాకీ, చెల్లింపు వివరాలు చూసుకోండి. కొత్త చెల్లింపు నమోదు కాలేదు.",
+            message_hi="उधार और भुगतान का हिसाब जाँचें। नया भुगतान दर्ज नहीं हुआ।",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    if not exact_paise(payload.amount_inr):
+        raise SahayakError(
+            code="UDHAAR_INVALID_AMOUNT",
+            message_en="Enter a positive amount in rupees and paise without rounding.",
+            message_te="చెల్లింపు మొత్తాన్ని రూపాయలు, పైసల్లో సరిగ్గా నమోదు చేయండి.",
+            message_hi="रकम सही रुपये और पैसे में दर्ज करें।",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
     settle_amt = quantize_inr(payload.amount_inr)
 
     async with founder_rls_transaction(founder_id) as session:
+        await lock_owner_ledger(session, founder_id)
         founder = await ensure_founder_exists_in_tx(session, founder_id)
         orig = (
             await session.execute(
-                select(Transaction).where(
+                select(Transaction)
+                .where(
                     Transaction.id == txn_id,
                     Transaction.founder_id == founder_id,
                     Transaction.txn_type == "udhaar_sale",
@@ -590,11 +659,23 @@ async def settle_udhaar_credit(
             raise SahayakError(
                 code="UDHAAR_NOT_FOUND",
                 message_en="Udhaar credit entry not found.",
-                message_te="ఉధార్ ఖాతా కనుగొనబడలేదు.",
+                message_te="బాకీ వివరాలు కనిపించలేదు.",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
-        existing_settle = (
+        def valid_money_row(row: Transaction) -> bool:
+            return (
+                row.founder_id == founder_id
+                and row.is_udhaar is True
+                and row.currency == "INR"
+                and row.committed_status == "committed"
+                and row.reverses_txn_id is None
+                and exact_paise(row.amount)
+            )
+
+        if not valid_money_row(orig) or orig.udhaar_settled_for_txn_id is not None:
+            raise review_hold()
+        existing = (
             await session.execute(
                 select(Transaction).where(
                     Transaction.founder_id == founder_id,
@@ -602,7 +683,75 @@ async def settle_udhaar_credit(
                 )
             )
         ).scalar_one_or_none()
-        if existing_settle is None:
+        if existing is not None and not (
+            valid_money_row(existing)
+            and existing.txn_type == "udhaar_settlement"
+            and existing.udhaar_settled_for_txn_id == orig.id
+            and existing.order_id == orig.order_id
+            and existing.amount == settle_amt
+        ):
+            raise SahayakError(
+                code="UDHAAR_OPERATION_CONFLICT",
+                message_en="This reference already belongs to a different entry. Nothing was changed.",
+                message_te="ఈ గుర్తింపు ఇంకో నమోదుకు ఉంది. ఏ మార్పూ చేయలేదు.",
+                message_hi="यह संदर्भ किसी दूसरी प्रविष्टि का है। कुछ नहीं बदला।",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        # Null-linked historical settlements cannot safely be assigned by label or order.
+        # Deliberately hold this owner's new append rather than guessing which sale they reduced.
+        linked = (
+            await session.execute(
+                select(Transaction)
+                .where(
+                    Transaction.founder_id == founder_id,
+                    (
+                        (Transaction.udhaar_settled_for_txn_id == orig.id)
+                        | (
+                            (Transaction.txn_type == "udhaar_settlement")
+                            & Transaction.udhaar_settled_for_txn_id.is_(None)
+                        )
+                    ),
+                )
+            )
+        ).scalars().all()
+        if any(
+            not valid_money_row(row)
+            or row.txn_type != "udhaar_settlement"
+            or row.udhaar_settled_for_txn_id != orig.id
+            or row.order_id != orig.order_id
+            for row in linked
+        ):
+            raise review_hold()
+        # Reversal writers need not mark a reversal is_udhaar=True. Look up actual links.
+        reversed_row = (
+            await session.execute(
+                select(Transaction.id)
+                .where(
+                    Transaction.founder_id == founder_id,
+                    Transaction.reverses_txn_id.in_([orig.id, *(row.id for row in linked)]),
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        orig_amt = quantize_inr(orig.amount)
+        total_settled = sum((row.amount for row in linked), ZERO)
+        if (
+            reversed_row is not None
+            or total_settled > orig_amt
+            or (existing is not None and not any(row.id == existing.id for row in linked))
+        ):
+            raise review_hold()
+        outstanding = orig_amt - total_settled
+        if existing is None:
+            if settle_amt > outstanding:
+                raise SahayakError(
+                    code="UDHAAR_EXCEEDS_OUTSTANDING",
+                    message_en="This amount exceeds the remaining recorded balance. Nothing was changed.",
+                    message_te="ఈ మొత్తం మిగిలిన బాకీ కంటే ఎక్కువ. ఏ మార్పూ చేయలేదు.",
+                    message_hi="यह रकम दर्ज बाकी से ज़्यादा है। कुछ नहीं बदला।",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
             session.add(
                 Transaction(
                     founder_id=founder_id,
@@ -618,7 +767,26 @@ async def settle_udhaar_credit(
                     note=payload.note or f"Udhaar payment received from {orig.counterparty_label}",
                 )
             )
-            await session.flush()
+            try:
+                await session.flush()
+            except IntegrityError as exc:
+                # A writer outside this locked path might have taken the same unique reference.
+                # Let the transaction roll back; never turn an unverified race into a success.
+                diagnostics = (exc.orig, getattr(exc.orig, "__cause__", None))
+                if not any(
+                    getattr(err, "constraint_name", None) == "uq_transactions_founder_operation"
+                    or getattr(getattr(err, "diag", None), "constraint_name", None)
+                    == "uq_transactions_founder_operation"
+                    for err in diagnostics
+                ):
+                    raise
+                raise SahayakError(
+                    code="UDHAAR_OPERATION_CONFLICT",
+                    message_en="This payment reference has changed. Review the recorded entry.",
+                    message_te="ఈ చెల్లింపు గుర్తింపును మళ్లీ చూసుకోండి.",
+                    message_hi="इस भुगतान के संदर्भ को दोबारा जाँचें।",
+                    status_code=status.HTTP_409_CONFLICT,
+                ) from exc
             session.add(
                 AuditEvent(
                     founder_id=founder_id,
@@ -629,19 +797,8 @@ async def settle_udhaar_credit(
                     payload_json={"settled_amount_inr": str(settle_amt)},
                 )
             )
-
-        prior_settlements = (
-            await session.execute(
-                select(Transaction).where(
-                    Transaction.founder_id == founder_id,
-                    Transaction.udhaar_settled_for_txn_id == orig.id,
-                    Transaction.txn_type == "udhaar_settlement",
-                )
-            )
-        ).scalars().all()
-        total_settled = quantize_inr(sum((quantize_inr(s.amount) for s in prior_settlements), ZERO))
-        orig_amt = quantize_inr(orig.amount)
-        outstanding = quantize_inr(max(ZERO, orig_amt - total_settled))
+            total_settled += settle_amt
+            outstanding -= settle_amt
         customer = orig.counterparty_label or "Customer"
         lang = founder.preferred_language
 
@@ -659,43 +816,52 @@ async def settle_udhaar_credit(
 @router.get(
     "/shopping-list",
     response_model=ShoppingListResponse,
-    summary="Deterministic stock-aware shopping list (orders * recipe - stock_on_hand)",
+    summary="Legacy shopping list: review required; no aggregate or estimate is returned",
+    deprecated=True,
+    responses={409: {"description": "Use a deliberately scoped material preview. No total or items are returned."}},
 )
 async def get_shopping_list(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     override_meals: int | None = None,
 ) -> ShoppingListResponse:
+    # The legacy response cannot distinguish no need from unverified scope.
+    # Neither override_meals nor unrelated confirmed orders witness a recipe.
+    raise _shopping_review("SHOPPING_TARGET_AND_RECIPE_REQUIRED")
+
+
+def _shopping_review(reason: str) -> SahayakError:
+    return SahayakError(code=reason, status_code=409,
+        message_en="Review the dated order line, material and recipe together before calculating a need.",
+        message_te="అవసరాన్ని లెక్కించే ముందు తేదీ, ఆర్డర్‌లోని వస్తువు, సామగ్రి, ఒక్కో వస్తువుకు కావాల్సిన పరిమాణం చూసుకోండి.",
+        message_hi="ज़रूरत की गणना से पहले तारीख, ऑर्डर की चीज़, सामग्री और उसके लिए सही अनुपात जाँचें।")
+
+
+@router.post("/shopping-list", response_model=ReviewedMaterialResponse,
+             responses={409: {"description": "The selected records, units, or exact recipe cannot support this comparison."}},
+             summary="Read-only material check for an explicitly selected order line and stated recipe")
+async def preview_material_need(body: ReviewedMaterialRequest,
+        founder_id: Annotated[UUID, Depends(get_current_founder_id)], response: Response) -> ReviewedMaterialResponse:
+    # One owner and two exact current revision witnesses. This does NOT establish
+    # a venture relationship; the material/recipe/site alignment is founder-reported.
     async with founder_rls_transaction(founder_id) as session:
-        if override_meals is not None:
-            confirmed_meals = max(0, override_meals)
-        else:
-            orders = (
-                await session.execute(
-                    select(Order).where(
-                        Order.founder_id == founder_id,
-                        Order.status == "confirmed",
-                    )
-                )
-            ).scalars().all()
-            confirmed_meals = sum(
-                int(item.get("qty", 1)) for ord_row in orders for item in ord_row.items_json
-            )
-
-        inv_rows = (
-            await session.execute(
-                select(InventoryStock)
-                .where(InventoryStock.founder_id == founder_id)
-                .order_by(InventoryStock.ingredient_name)
-            )
-        ).scalars().all()
-
-    items = compute_stock_aware_shopping_list(confirmed_meals, inv_rows)
-    total_cost = quantize_inr(sum((i.estimated_cost_inr for i in items), ZERO))
-    return ShoppingListResponse(
-        confirmed_meals=confirmed_meals,
-        total_estimated_cost_inr=total_cost,
-        items=items,
-    )
+        line = Order.items_json[body.line_index]
+        # Read both witnesses in one statement: no half-new, half-old projection.
+        found = (await session.execute(select(line["name"].astext.label("item"),line["unit"].astext.label("output_unit"),
+            line["qty"].astext.label("qty"),InventoryStock.ingredient_name.label("material_name"),
+            InventoryStock.unit.label("material_unit"),InventoryStock.stock_on_hand)
+            .select_from(Order).join(InventoryStock, InventoryStock.founder_id==Order.founder_id)
+            .where(Order.founder_id==founder_id,Order.id==body.order_id,
+                   Order.record_version==body.order_version,Order.status=="confirmed",Order.scheduled_for==body.work_day,
+                   InventoryStock.founder_id==founder_id,InventoryStock.id==body.stock_id,
+                   InventoryStock.record_version==body.stock_version))).one_or_none()
+        if found is None:raise _shopping_review("SHOPPING_RECORDS_REVIEW_REQUIRED")
+    try:
+        result=reviewed_material(body,OutputLine(found.item,found.output_unit,found.qty),
+                                MaterialRow(found.material_name,found.material_unit,found.stock_on_hand))
+    except MaterialHold as exc:
+        raise _shopping_review(str(exc)) from exc
+    response.headers["Cache-Control"]="private, no-store"
+    return result
 
 
 @router.post(
@@ -751,30 +917,21 @@ async def generate_customer_message(
     return CustomerMessageResponse(message_te=te, message_en=en, message_hi=hi)
 
 
-def _daily_action_hi_title(trigger_event: str | None, rank: int, category: str) -> str:
-    tasks = build_plan_repair_tasks_hi(
-        trigger_event or "default",
-        {"business_category": category},
-    )
-    idx = max(0, min(len(tasks) - 1, rank - 1))
-    return tasks[idx]
-
-
 @router.get(
     "/daily-actions",
     response_model=list[DailyActionItem],
     summary="Return tomorrow's top 3 Plan Repair daily actions under RLS (F04)",
 )
 async def get_daily_actions(
+    response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     action_date: date | None = None,
 ) -> list[DailyActionItem]:
     target = action_date or (date.today() + timedelta(days=1))
     async with founder_rls_transaction(founder_id) as session:
-        stored_cat, _, _, _, _ = await get_active_business_profile_in_tx(session, founder_id)
         rows = (
             await session.execute(
-                select(DailyAction)
+                select(DailyAction.id, DailyAction.action_date, DailyAction.rank, DailyAction.trigger_event, DailyAction.status)
                 .where(
                     DailyAction.founder_id == founder_id,
                     DailyAction.action_date == target,
@@ -782,20 +939,23 @@ async def get_daily_actions(
                 )
                 .order_by(DailyAction.rank)
             )
-        ).scalars().all()
-        return [
-            DailyActionItem(
+        ).all()
+        result = []
+        for r in rows:
+            te_title, en_title, hi_title = historical_repair_titles(r.trigger_event, r.rank)
+            result.append(DailyActionItem(
                 id=r.id,
                 action_date=r.action_date,
                 rank=r.rank,
-                title_te=r.title_te,
-                title_en=r.title_en,
-                title_hi=_daily_action_hi_title(r.trigger_event, r.rank, stored_cat),
+                title_te=te_title,
+                title_en=en_title,
+                title_hi=hi_title,
                 trigger_event=r.trigger_event,
                 status=r.status,  # type: ignore[arg-type]
-            )
-            for r in rows
-        ]
+            ))
+        response.headers[DAILY_ACTION_BASIS_HEADER] = DAILY_ACTION_BASIS
+        response.headers["Cache-Control"] = "private, no-store"
+        return result
 
 
 @router.post(
@@ -854,43 +1014,13 @@ async def publish_storefront(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    pack = get_domain_pack(payload.business_category)
-    menu_payload = {
-        "kitchen_title_te": payload.kitchen_title_te,
-        "business_category": pack.business_category,
-        "offer_card_type": payload.offer_card_type or pack.offer_card_type,
-        "unit_label": payload.unit_label or pack.unit_label,
-        "items": [item.model_dump(mode="json") for item in payload.items],
-        "preorder_cutoff_te": payload.preorder_cutoff_te,
-        "hygiene_note_te": payload.hygiene_note_te,
-    }
-
-    async with founder_rls_transaction(founder_id) as session:
-        founder = await ensure_founder_exists_in_tx(session, founder_id)
-        founder.storefront_slug = slug
-        await _upsert_context_fact_in_tx(
-            session,
-            founder_id=founder_id,
-            fact_key="public_storefront_menu",
-            fact_value=menu_payload,
-            fact_status="confirmed",
-            provenance="founder_storefront_publish",
-            business_category=pack.business_category,
-            economic_archetype=pack.economic_archetype,
-            unit_label=pack.unit_label,
-        )
-        display_name = founder.display_name
-
-    return StorefrontPublicResponse(
-        slug=slug,
-        founder_display_name=display_name,
-        kitchen_title_te=payload.kitchen_title_te,
-        business_category=pack.business_category,
-        offer_card_type=str(menu_payload["offer_card_type"]),
-        unit_label=str(menu_payload["unit_label"]),
-        items=payload.items,
-        preorder_cutoff_te=payload.preorder_cutoff_te,
-        hygiene_note_te=payload.hygiene_note_te,
+    # An authenticated draft is not consent to publish its exact public contents.
+    raise SahayakError(
+        code="STOREFRONT_PUBLICATION_REVIEW_REQUIRED",
+        message_en="Nothing was published. Review exactly what would be public first.",
+        message_te="ఏదీ ప్రచురించలేదు. బయట కనిపించే వివరాలను ముందుగా చూసి నిర్ధారించాలి.",
+        message_hi="कुछ भी प्रकाशित नहीं हुआ। पहले उन विवरणों की समीक्षा करें जो सार्वजनिक होंगे।",
+        status_code=status.HTTP_428_PRECONDITION_REQUIRED,
     )
 
 

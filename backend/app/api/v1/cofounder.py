@@ -5,12 +5,23 @@ import json
 import re
 import time
 from datetime import UTC, datetime
-from hmac import compare_digest
 from decimal import Decimal
+from hmac import compare_digest
 from typing import Annotated
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
@@ -23,9 +34,11 @@ from app.api.v1.compiler import (
     _require_voice_consent_if_authenticated,
 )
 from app.api.v1.context import (
+    TYPED_PROFILE_REVIEW_EVENT,
     _upsert_context_fact_in_tx,
     get_active_business_profile_in_tx,
 )
+from app.core.config import get_settings
 from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.language import (
@@ -47,29 +60,47 @@ from app.schemas.domain import (
     CoFounderContextInput,
     CoFounderDocumentPdfRequest,
     CoFounderHistoryTurn,
-    CoFounderRehearsalRequest, CoFounderRehearsalResponse, CoFounderStreamRequest, CoFounderStreamEvent,
+    CoFounderRehearsalRequest,
+    CoFounderRehearsalResponse,
+    CoFounderReviewedIntentRequest,
+    CoFounderStreamEvent,
+    CoFounderStreamRequest,
+    CoFounderTextStreamWithCritiqueV2,
     CoFounderTurnRequest,
     CoFounderTurnResponse,
+    ReviewedCritiqueRequestV2,
 )
 from app.services.cofounder.orchestrator import VerifiedCapitalContext, run_cofounder_turn
 from app.services.cofounder.rehearsal import rehearse
-from app.services.cofounder.streaming import _has_private_input, cancelled, interruptible_frames, stream_frames
-from app.services.docs.action_packet_pdf import contains_private_id, generate_action_packet_pdf, safe_pincode
+from app.services.cofounder.reviewed_intent_gateway import get_reviewed_intent_gateway
+from app.services.cofounder.reviewed_intent_preview import reviewed_intent_frames
+from app.services.cofounder.streaming import (
+    _has_private_input,
+    cancelled,
+    interruptible_frames,
+    stream_frames,
+)
 from app.services.compiler.binding import (
     BoundPreviewPayload,
     compute_preview_hash,
     verify_preview_binding,
 )
+from app.services.docs.action_packet_pdf import (
+    contains_private_id,
+    generate_action_packet_pdf,
+    safe_pincode,
+)
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import (
     ZERO,
-    check_capital_reserve_impact,
     compute_business_limit,
     quantize_inr,
 )
 from app.services.finance.engine import FinanceScenarioInput, calculate_financial_scenario
 from app.services.gateways.arena import ModelSelection, resolve_model_selection
 from app.services.gateways.factory import get_speech_adapter
+from app.services.gateways.interfaces import ModelGateway
+
 
 class _PrivateCoFounderRoute(APIRoute):
     """Do not reflect malformed personal data into FastAPI's validation response."""
@@ -320,22 +351,37 @@ async def handle_cofounder_voice_turn(
     "/stream",
     dependencies=[Depends(rate_limit_dependency("cofounder.stream", max_requests=40))],
     response_class=StreamingResponse,
-    response_model=CoFounderStreamEvent,
-    responses={200: {"description": "UTF-8 SSE; each data field contains one CoFounderStreamEvent.",
+    response_model=CoFounderTextStreamWithCritiqueV2,
+    responses={200: {"description": "UTF-8 SSE; each data field contains one CoFounderTextStreamWithCritiqueV2.",
         "content": {"text/event-stream": {"schema": {"type":"string"},
-            "x-sse-data-schema": {"$ref":"#/components/schemas/CoFounderStreamEvent"}}}}},
+            "x-sse-data-schema": {"$ref":"#/components/schemas/CoFounderTextStreamWithCritiqueV2"}}}}},
     summary="Stream verified, read-only Co-Founder proposals",
 )
 async def handle_cofounder_stream(
-    payload: CoFounderStreamRequest,
-    models: Annotated[ModelSelection, Depends(resolve_model_selection)],
+    payload: CoFounderReviewedIntentRequest | ReviewedCritiqueRequestV2 | CoFounderStreamRequest,
     request: Request,
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
+    x_asr_model: Annotated[str | None, Header(alias="X-ASR-Model")] = None,
+    x_llm_model: Annotated[str | None, Header(alias="X-LLM-Model")] = None,
+    x_tts_model: Annotated[str | None, Header(alias="X-TTS-Model")] = None,
+    x_vlm_model: Annotated[str | None, Header(alias="X-VLM-Model")] = None,
+    reviewed_gateway: Annotated[ModelGateway | None, Depends(get_reviewed_intent_gateway)] = None,
 ) -> StreamingResponse:
-    lang = resolve_request_language(payload.language_code, accept_language, default="te")
-    events = stream_frames(payload, lang=lang, llm_model=models.llm_model, founder_id=founder_id,
-                           hydrate=_hydrate_context_for_founder)
+    if isinstance(payload, (CoFounderReviewedIntentRequest, ReviewedCritiqueRequestV2)):
+        if founder_id is None:
+            raise HTTPException(status_code=401, detail="Authentication required.")
+        if not get_settings().cofounder_reviewed_intent_stream_enabled:
+            raise HTTPException(status_code=404, detail="This check is unavailable.")
+        if isinstance(payload, ReviewedCritiqueRequestV2) and get_settings().cofounder_reviewed_intent_gateway_enabled:
+            events = reviewed_intent_frames(payload,use_gateway=True,gateway=reviewed_gateway)
+        else:
+            events = reviewed_intent_frames(payload)
+    else:
+        models = resolve_model_selection(x_asr_model, x_llm_model, x_tts_model, x_vlm_model)
+        lang = resolve_request_language(payload.language_code, accept_language, default="te")
+        events = stream_frames(payload, lang=lang, llm_model=models.llm_model, founder_id=founder_id,
+                               hydrate=_hydrate_context_for_founder)
     spec_version = tuple(map(int, request.scope.get("asgi", {}).get("spec_version", "2.0").split(".")))
     # Modern ASGI relies on a failed send to reveal disconnects. An idle/slow
     # upstream might not send for some time, so watch the receive side too.
@@ -386,7 +432,16 @@ async def handle_cofounder_voice_stream(
         raise HTTPException(status_code=422, detail=_msg(lang,"వ్యాపార వివరాలు సరిచూడండి.","कारोबार का विवरण जाँचें।","Check the business context and try again.")) from None
     if _has_private_input(context):
         # The same guard returns a localized message without invoking ASR or the LLM.
-        return await handle_cofounder_stream(context, models, request, founder_id, accept_language)
+        return await handle_cofounder_stream(
+            context,
+            request=request,
+            founder_id=founder_id,
+            accept_language=accept_language,
+            x_asr_model=models.asr_model,
+            x_llm_model=models.llm_model,
+            x_tts_model=models.tts_model,
+            x_vlm_model=models.vlm_model,
+        )
     cap = 8 * 1024 * 1024
     if file.size is not None and file.size > cap:
         raise HTTPException(status_code=413, detail="Audio exceeds the upload limit.")
@@ -422,8 +477,16 @@ async def handle_cofounder_voice_stream(
         raise HTTPException(status_code=503, detail=unavailable) from None
     if not 0 < len(transcript) <= 1000:
         raise HTTPException(status_code=422, detail=_msg(lang,"చిన్న వాక్యంగా మళ్లీ చెప్పండి.","एक छोटे वाक्य में फिर बोलिए।","Please try a short, clear utterance."))
-    return await handle_cofounder_stream(context.model_copy(update={"message":transcript}),
-                                         models, request, founder_id, accept_language)
+    return await handle_cofounder_stream(
+        context.model_copy(update={"message": transcript}),
+        request=request,
+        founder_id=founder_id,
+        accept_language=accept_language,
+        x_asr_model=models.asr_model,
+        x_llm_model=models.llm_model,
+        x_tts_model=models.tts_model,
+        x_vlm_model=models.vlm_model,
+    )
 
 
 @router.post(
@@ -627,7 +690,7 @@ async def apply_cofounder_proposal(
                             "This setup differs from your confirmed household protection. Review your capital settings first."))
                     limit = min(limit, saved_limit)
                 await ensure_founder_exists_in_tx(session, founder_id)
-                await _upsert_context_fact_in_tx(
+                bp_fact = await _upsert_context_fact_in_tx(
                     session,
                     founder_id=founder_id,
                     fact_key="business_profile",
@@ -649,6 +712,15 @@ async def apply_cofounder_proposal(
                     offering_name=setup.offering_name,
                     entry_mode=setup.entry_mode,
                 )
+                session.add(
+                    AuditEvent(
+                        founder_id=founder_id,
+                        event_type=TYPED_PROFILE_REVIEW_EVENT,
+                        entity_type="founder_context",
+                        entity_id=str(bp_fact.id),
+                        payload_json={"fact_key": "business_profile", "version": bp_fact.version},
+                    )
+                )
                 await _upsert_context_fact_in_tx(
                     session,
                     founder_id=founder_id,
@@ -665,6 +737,7 @@ async def apply_cofounder_proposal(
                     unit_label=setup.unit_label or pack.unit_label,
                     offering_name=setup.offering_name,
                     entry_mode=setup.entry_mode,
+                    typed_cap_review=True,
                 )
 
         return CoFounderApplyResponse(
@@ -858,3 +931,86 @@ async def apply_cofounder_proposal(
         ))
         warning = _msg(lang, warn_te or "", warn_hi or "", warn_en or "") or None
         return _money_receipt(txn, lang, warn=warn, over_by=over_by, warning=warning)
+
+# Registered only on the interpretation endpoint: bounded raw JSON before the
+# normal FastAPI DTO parser. Duplicate keys and malformed inputs must not be
+# normalized into a valid consent or reflected to the caller.
+from app.core.config import Settings  # noqa: E402
+from app.core.security import get_current_founder_id  # noqa: E402
+from app.schemas.founder_turn_interpretation import FTInput, FTManual, FTProposal, FTReady  # noqa: E402
+from app.services.cofounder import founder_turn_interpretation as _ft  # noqa: E402
+from app.services.gateways.interfaces import StrictFounderTurnGateway, strict_founder_json  # noqa: E402
+
+
+class _FounderInterpretationRoute(_PrivateCoFounderRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def private(request: Request):
+            try:
+                raw = bytearray()
+                async for part in request.stream():
+                    if len(raw) + len(part) > 2048:
+                        raise ValueError("size")
+                    raw.extend(part)
+                if request.method == "POST":
+                    if request.headers.get("content-type", "").split(";", 1)[0].lower() != "application/json":
+                        raise ValueError("format")
+                    strict_founder_json(bytes(raw), 2048)
+                elif raw:
+                    raise ValueError("unexpected body")
+                request._body = bytes(raw)  # cache bounded original for FastAPI's typed validation
+            except (ValueError, RecursionError):
+                return JSONResponse(status_code=422, content={"detail":"Invalid interpretation request."},
+                                    headers={"Cache-Control":"no-store"})
+            response = await handle(request)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        return private
+
+
+_ft_router = APIRouter(route_class=_FounderInterpretationRoute)
+
+
+def _ft_extra(request):
+    # Model overrides and query parameters do not belong to this route.
+    return bool(request.url.query) or any(k.startswith("x-") and
+        ("model" in k or "provider" in k or "purpose" in k) for k in request.headers)
+
+
+@_ft_router.get("/founder-turn/interpretation", response_model=FTReady | FTManual)
+async def founder_turn_readiness(request: Request, _owner: Annotated[UUID, Depends(get_current_founder_id)],
+        cfg: Annotated[Settings, Depends(get_settings)],
+        supplier: Annotated[StrictFounderTurnGateway | None, Depends(_ft.get_founder_turn_supplier)]):
+    return FTManual() if _ft_extra(request) else _ft.readiness(cfg, supplier)
+
+
+@_ft_router.post("/founder-turn/interpretation", response_model=FTProposal | FTManual)
+async def founder_turn_interpretation(body: FTInput, request: Request,
+        _owner: Annotated[UUID, Depends(get_current_founder_id)], cfg: Annotated[Settings, Depends(get_settings)],
+        supplier: Annotated[StrictFounderTurnGateway | None, Depends(_ft.get_founder_turn_supplier)]):
+    if _ft_extra(request):
+        return FTManual()
+    # Body already consumed. Monitor the ASGI disconnect alongside the single
+    # cooperative call, and always join/cancel both tasks before returning.
+    async def disconnected():
+        while True:
+            if (await request.receive())["type"] == "http.disconnect":
+                return
+
+    if await request.is_disconnected():
+        return FTManual()
+    watch = asyncio.create_task(disconnected())
+    work = asyncio.create_task(_ft.interpret(cfg, body, supplier))
+    try:
+        done, _ = await asyncio.wait((watch, work), return_when=asyncio.FIRST_COMPLETED)
+        return FTManual() if watch in done else work.result()
+    finally:
+        for child in (work, watch):
+            if not child.done():
+                child.cancel()
+        await asyncio.gather(work, watch, return_exceptions=True)
+
+
+router.include_router(_ft_router)
+

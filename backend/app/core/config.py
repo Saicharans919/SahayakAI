@@ -25,6 +25,17 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "staging", "production"] = "development"
     log_level: str = "INFO"
     staging_demo_enabled: bool = False
+    cofounder_reviewed_intent_stream_enabled: bool = False
+    cofounder_reviewed_discovery_compare_enabled: bool = False
+    cofounder_reviewed_discovery_offers_enabled: bool = False
+    cofounder_reviewed_discovery_goods_enabled: bool = False
+    finance_reviewed_lot_decision_enabled: bool = False
+    cofounder_reviewed_intent_gateway_enabled: bool = False
+    cofounder_founder_turn_interpretation_enabled: bool = False
+    venture_selection_enabled: bool = False
+    venture_creation_enabled: bool = False
+    venture_expense_enabled: bool = False
+    offline_expense_recovery_enabled: bool = False
 
     # Database URLs (runtime app uses non-superuser sahayak_app for true Postgres RLS)
     database_url: str = "postgresql+asyncpg://sahayak_app:sahayak_app_dev@localhost:5432/sahayakai"

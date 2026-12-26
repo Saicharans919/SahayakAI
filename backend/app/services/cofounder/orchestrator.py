@@ -10,7 +10,6 @@ Guarantees:
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -48,8 +47,17 @@ from app.services.cofounder.playbooks import (
     match_playbook_key,
 )
 from app.services.compiler.binding import BoundPreviewPayload, compute_preview_hash
-from app.services.compiler.pipeline import extract_spoken_drafts, is_cancel_utterance, reported_transactions
-from app.services.docs.action_packet_pdf import PMMY_INFO_URL, contains_private_id, note_figures, safe_pincode
+from app.services.compiler.pipeline import (
+    extract_spoken_drafts,
+    is_cancel_utterance,
+    reported_transactions,
+)
+from app.services.docs.action_packet_pdf import (
+    PMMY_INFO_URL,
+    contains_private_id,
+    note_figures,
+    safe_pincode,
+)
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import (
     ZERO,
@@ -66,9 +74,9 @@ from app.services.finance.guard import (
 from app.services.gateways.factory import get_llm_gateway
 from app.services.location.pincode_router import (
     CURATED_PINCODES,
+    extract_pincode,
     get_confirmed_pincode_state,
     get_pincode_metadata,
-    extract_pincode,
     resolve_pincode_offices,
 )
 from app.services.policy.evaluator import evaluate_policy_rule, get_rules_for_category
@@ -447,6 +455,22 @@ def _default_scheme_facts(
 
 
 def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
+    if rule_code == "FSSAI_REG_2026" and outcome != "not_applicable":
+        # A held licensing check is not a reason to suggest a loan.
+        return _pick(
+            lang,
+            "ఏ నమోదు లేదా లైసెన్స్, ఎంత ఫీజో ఇంకా నిర్ధారించలేదు. డబ్బు చెల్లించే ముందు అధికారిక FoSCoS పోర్టల్‌లో తెలుసుకోండి.",
+            "सही पंजीकरण या लाइसेंस और शुल्क की पुष्टि बाकी है। पैसे देने से पहले आधिकारिक FoSCoS पोर्टल पर जाँच करें।",
+            "The registration or licence type and fee are unverified. Check the official FoSCoS portal before paying.",
+        )
+    if rule_code == "GST_TRIAGE_CGST" and outcome != "not_applicable":
+        # Unverified scope calls for verification, not an unrelated loan.
+        return _pick(
+            lang,
+            "మీరు పని చేసే రాష్ట్రం, అమ్మే వస్తువులు లేదా సేవలు, ఎక్కడ ఎలా అమ్ముతున్నారో పన్ను నిపుణుడితో నిర్ధారించుకోండి.",
+            "काम करने का राज्य, असल सामान या सेवाएँ और बिक्री कहाँ व कैसे होती है, कर सलाहकार से जाँच लें।",
+            "Confirm your actual work state, goods or services and selling channels with a tax adviser before deciding on GST.",
+        )
     if outcome == "stale_or_paused":
         return _pick(
             lang,
@@ -460,13 +484,6 @@ def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
         return _pick(lang, "స్వయం సహాయక సంఘం లేదా మండల కార్యాలయంలో నిబంధనలు అడగండి.", "स्वयं सहायता समूह या ब्लॉक कार्यालय में शर्तें पूछें।", "Ask the local self-help group or block office about the terms; location alone does not establish eligibility.")
     if rule_code == "RSETI_FREE_TRAINING":
         return _pick(lang, "శిక్షణ కేంద్రంలో అర్హత, కోర్సు తేదీలు అడగండి.", "प्रशिक्षण केंद्र से पात्रता और तारीखें पूछें।", "Ask the district training institute about admission, current courses and dates.")
-    if rule_code == "FSSAI_REG_2026":
-        return _pick(
-            lang,
-            "మీ ఆహార వ్యాపారానికి ఏ నమోదు, ఎంత ఫీజో ఫోస్కోస్ అధికారిక పోర్టల్‌లో చూసుకోండి.",
-            "अपने खाद्य कारोबार के लिए सही पंजीकरण और शुल्क फ़ॉस्कॉस के सरकारी पोर्टल पर देखें।",
-            "Check the correct registration or licence and its current fee at foscos.fssai.gov.in.",
-        )
     if rule_code == "UDYAM_MICRO_2025":
         return _pick(
             lang,
@@ -487,13 +504,6 @@ def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
             "సమీప CSC ద్వారా ఆధార్‌తో నమోదు చేసుకోండి.",
             "नज़दीकी CSC पर आधार के साथ आवेदन करें।",
             "Register via your nearest Common Service Centre (CSC).",
-        )
-    if rule_code == "GST_TRIAGE_CGST":
-        return _pick(
-            lang,
-            "మీ రాష్ట్రం, వ్యాపారం, అమ్మకాల వివరాలతో పన్ను నిపుణుడిని సంప్రదించండి.",
-            "अपने राज्य, कारोबार और बिक्री का विवरण लेकर कर सलाहकार से पूछें।",
-            "Confirm the threshold and any exceptions for your state, activity and sales with a tax adviser.",
         )
     return _pick(
         lang,

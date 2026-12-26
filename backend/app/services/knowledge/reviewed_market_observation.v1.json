@@ -1,0 +1,11 @@
+{
+  "format": "reviewed_market_observation_v1",
+  "revision": "reviewed-market-empty-v1",
+  "state": "empty",
+  "as_of": null,
+  "published_on": null,
+  "reviewed_on": null,
+  "review_by": null,
+  "expires_on": null,
+  "observations": []
+}

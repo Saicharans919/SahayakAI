@@ -1,9 +1,9 @@
 """Bounded one-page paper layout. Only controlled labels use the optional Indic face."""
 from __future__ import annotations
 
+import sys
 from functools import lru_cache
 from pathlib import Path
-import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

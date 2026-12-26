@@ -1,12 +1,11 @@
 """Founder-reviewed local preparation only; no network, storage, or model access."""
 
-from decimal import Decimal
 import re
-from typing import Generic, Literal, TypeVar
+from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-T = TypeVar("T")
 Lang = Literal["en", "te", "hi"]
 Operation = Literal["voice_recognize", "voice_synthesize", "ondc_catalog_draft",
                     "upi_receipt_parse", "jansamarth_prep", "udyam_prep"]
@@ -17,7 +16,7 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
-class IntegrationAdapterResult(StrictModel, Generic[T]):
+class IntegrationAdapterResult[T](StrictModel):
     mode: Literal["sandbox", "live"] = "sandbox"
     operation: Operation
     status: Literal["not_configured", "draft", "prepared", "completed", "unavailable"]

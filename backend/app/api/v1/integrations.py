@@ -8,8 +8,15 @@ from fastapi.routing import APIRoute
 from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_optional_founder_id
 from app.services.integrations.drafts import (
-    CatalogDraftRequest, CatalogDraftResult, PortalPrepRequest, PortalPrepResult,
-    ReceiptPreviewRequest, ReceiptPreviewResult, parse_receipt, prepare_catalog, prepare_portal,
+    CatalogDraftRequest,
+    CatalogDraftResult,
+    PortalPrepRequest,
+    PortalPrepResult,
+    ReceiptPreviewRequest,
+    ReceiptPreviewResult,
+    parse_receipt,
+    prepare_catalog,
+    prepare_portal,
 )
 
 

@@ -27,8 +27,10 @@ from app.schemas.domain import (
     BusinessPackResponse,
     DocumentConfirmRequest,
     DocumentRecordResponse,
+    DocumentRejectAcknowledgement,
     DocumentScanRequest,
     DocumentScanResponse,
+    DocumentStatusEntry,
 )
 from app.services.docs.business_pack import (
     build_single_source_business_pack,
@@ -385,18 +387,59 @@ async def upload_untrusted_document(
     "",
     response_model=list[DocumentRecordResponse],
     summary="List scanned documents for the authenticated founder under RLS (F05)",
+    responses={
+        403: {
+            "description": "DOCUMENT_CONSENT_REQUIRED: full document details withheld.",
+            "content": {"application/json": {"schema": {
+                "type": "object", "required": ["error"],
+                "properties": {"error": {
+                    "type": "object",
+                    "required": ["code", "message_en", "message_te", "message_hi", "details"],
+                    "properties": {
+                        "code": {"type": "string", "const": "DOCUMENT_CONSENT_REQUIRED"},
+                        "message_en": {"type": "string"}, "message_te": {"type": "string"},
+                        "message_hi": {"type": "string"}, "details": {"type": "object"},
+                    },
+                }},
+            }}},
+        }
+    },
 )
 async def list_documents(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    response: Response,
 ) -> list[DocumentRecordResponse]:
+    response.headers["Cache-Control"] = "private, no-store"
+    scope = (Consent.founder_id == founder_id, Consent.purpose == "document_processing")
+    last_event = select(func.max(Consent.created_at)).where(*scope).correlate(None).scalar_subquery()
+    # For a full history read require one unambiguous latest grant, not arbitrary tie order.
+    lease = select(
+        (func.count(Consent.id) == 1)
+        & (func.count(Consent.id).filter(Consent.status == "granted") == 1)
+    ).where(*scope, Consent.created_at == last_event).correlate(None)
+
+    async def require_current(session) -> None:
+        if await session.scalar(lease) is not True:
+            raise SahayakError(
+                code="DOCUMENT_CONSENT_REQUIRED",
+                message_en="Current consent is required to read document details.",
+                message_te="పత్రంలోని వివరాలు చూడడానికి ప్రస్తుత అనుమతి కావాలి.",
+                message_hi="दस्तावेज़ का विवरण देखने के लिए अभी की सहमति चाहिए।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
     async with founder_rls_transaction(founder_id) as session:
+        await require_current(session)
         rows = (
             await session.execute(
                 select(Document)
-                .where(Document.founder_id == founder_id)
+                .where(Document.founder_id == founder_id, lease.scalar_subquery().is_(True))
                 .order_by(desc(Document.created_at))
             )
         ).scalars().all()
+        # The SELECT also checks its own snapshot, closing the check/read gap. A
+        # withdrawal during listing must not look like legitimate empty history.
+        await require_current(session)
         return [
             DocumentRecordResponse(
                 id=r.id,
@@ -411,20 +454,51 @@ async def list_documents(
         ]
 
 
+@router.get(
+    "/status-history",
+    response_model=list[DocumentStatusEntry],
+    summary="Read up to 20 recent document labels and review statuses without opening details",
+)
+async def list_document_status_history(
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    response: Response,
+) -> list[DocumentStatusEntry]:
+    response.headers["Cache-Control"] = "private, no-store"
+    async with founder_rls_transaction(founder_id) as session:
+        rows = (
+            await session.execute(
+                select(Document.id, Document.doc_type, Document.confirmation_status)
+                .where(Document.founder_id == founder_id)
+                .order_by(desc(Document.created_at), desc(Document.id))
+                .limit(20)
+            )
+        ).all()
+        return [
+            DocumentStatusEntry(
+                id=id_,
+                doc_type=kind if kind in {"supplier_bill", "application_form", "bank_rejection_letter"} else "unknown",
+                confirmation_status=state if state in {"unconfirmed", "confirmed", "rejected"} else "unknown",
+            )
+            for id_, kind, state in rows
+        ]
+
+
 @router.post(
     "/{doc_id}/confirm",
-    response_model=DocumentRecordResponse,
+    response_model=DocumentRecordResponse | DocumentRejectAcknowledgement,
     summary="Explicitly confirm or reject extracted document data (F05)",
 )
 async def confirm_document(
     doc_id: UUID,
     payload: DocumentConfirmRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
-) -> DocumentRecordResponse:
+) -> DocumentRecordResponse | DocumentRejectAcknowledgement:
     async with founder_rls_transaction(founder_id) as session:
         doc = (
             await session.execute(
-                select(Document).where(Document.id == doc_id, Document.founder_id == founder_id)
+                select(Document)
+                .where(Document.id == doc_id, Document.founder_id == founder_id)
+                .with_for_update()
             )
         ).scalar_one_or_none()
         if doc is None:
@@ -435,16 +509,67 @@ async def confirm_document(
                 message_hi="दस्तावेज़ नहीं मिला।",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
-        doc.confirmation_status = payload.confirmation_status
-        session.add(
-            AuditEvent(
-                founder_id=founder_id,
-                event_type=f"document_{payload.confirmation_status}",
-                entity_type="documents",
-                entity_id=str(doc.id),
-                payload_json={"confirmation_status": payload.confirmation_status},
+        requested = payload.confirmation_status
+        current = doc.confirmation_status
+        if current != "unconfirmed" and current != requested:
+            raise SahayakError(
+                code="DOCUMENT_REVIEW_STATE_CONFLICT",
+                message_en="This review cannot replace the recorded decision.",
+                message_te="ఇప్పటికే నమోదైన నిర్ణయాన్ని ఈ సమీక్షతో మార్చలేరు.",
+                message_hi="इस समीक्षा से पहले दर्ज निर्णय को बदला नहीं जा सकता।",
+                status_code=status.HTTP_409_CONFLICT,
             )
+        # Equal-time events have no reliable ordering. A tie cannot hide a withdrawal.
+        consent_scope = (
+            Consent.founder_id == founder_id,
+            Consent.purpose == "document_processing",
         )
+        last_event = (
+            select(func.max(Consent.created_at)).where(*consent_scope).correlate(None)
+        ).scalar_subquery()
+        latest_states = (
+            await session.execute(
+                select(Consent.status).where(*consent_scope, Consent.created_at == last_event)
+            )
+        ).scalars().all()
+        consent_current = bool(latest_states) and all(state == "granted" for state in latest_states)
+        if requested == "confirmed":
+            if not consent_current:
+                raise SahayakError(
+                    code="DOCUMENT_CONSENT_REQUIRED",
+                    message_en="Current document processing consent is required to confirm.",
+                    message_te="నిర్ధారించడానికి పత్రం పరిశీలనకు మీ ప్రస్తుత అనుమతి అవసరం.",
+                    message_hi="पुष्टि करने के लिए दस्तावेज़ पढ़ने की आपकी मौजूदा सहमति चाहिए।",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+            if current == "unconfirmed" and (
+                not isinstance(doc.extracted_json, dict)
+                or doc.extracted_json.get("is_legible") is not True
+            ):
+                raise SahayakError(
+                    code="DOCUMENT_LEGIBILITY_REQUIRED",
+                    message_en="Readability was not established. No confirmation was recorded.",
+                    message_te="పత్రం చదవగలిగినట్లు తేలలేదు. నిర్ధారణ నమోదు చేయలేదు.",
+                    message_hi="दस्तावेज़ साफ़ पढ़ा जा सकता है, यह तय नहीं है। पुष्टि दर्ज नहीं हुई।",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+        if current == "unconfirmed":
+            # Reject is a review decision, not deletion; an exact replay has no new effect.
+            doc.confirmation_status = requested
+            session.add(
+                AuditEvent(
+                    founder_id=founder_id,
+                    event_type=f"document_{requested}",
+                    entity_type="documents",
+                    entity_id=str(doc.id),
+                    payload_json={"confirmation_status": requested},
+                )
+            )
+        if not consent_current:
+            # Rejecting is not deletion or permission to disclose the stored extraction.
+            return DocumentRejectAcknowledgement(
+                id=doc.id, confirmation_status="rejected", contents_withheld=True
+            )
         return DocumentRecordResponse(
             id=doc.id,
             doc_type=doc.doc_type,
