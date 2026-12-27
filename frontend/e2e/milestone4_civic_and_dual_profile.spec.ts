@@ -196,6 +196,7 @@ async function setupMockApi(page: Page, opts: MockApiOptions = {}) {
       });
     }
 
+    if(path==="/v1/context/business-profile/reviewed-basis")return route.fulfill({status:200,json:{profile_basis:{profile_id:"00000000-0000-0000-0000-000000000091",version:3},unit_label:"meal",business_category:"food",economic_archetype:"make_to_order"}});
     if (path === "/v1/finance/what-if") {
       return route.fulfill({
         status: 200,
@@ -650,9 +651,17 @@ test("Dual-profile voice-to-field, 1-tap Undo, negation safety, and non-overlapp
   await page.getByTestId("nav-business").click();
   await page.getByTestId("biz-tab-profit").click();
   await expect(page.getByTestId("f03-flow")).toBeVisible();
-  await page.getByTestId("f03-price-input").fill("120");
-  await page.getByTestId("f03-units-input").fill("12");
-  await expect(page.getByTestId("f03-price-input")).toHaveValue("120");
+  await expect(page.getByTestId("f03-open-example")).toBeVisible();
+  await page.getByTestId("f03-use-recorded-unit").click();
+  await page.getByTestId("f03-unit-price").fill("120");
+  await page.getByTestId("f03-unit-units").fill("12");
+  await expect(page.getByTestId("f03-unit-price")).toHaveValue("120");
+  await expect(page.getByTestId("f03-actual-profit")).toHaveCount(0);
+  await expect(page.getByTestId("f03-save-scenario-btn")).toHaveCount(0);
+  await page.getByTestId("personal-context-open").click();
+  await page.getByTestId("personal-context-state").selectOption("Andhra Pradesh");
+  await page.getByTestId("personal-context-hours").fill("3");
+  await page.getByTestId("personal-context-confirm").click();
   await page.getByTestId("nav-speak").click();
   await expect(page.getByTestId("voice-dock")).toHaveCount(0);
   // That explicit Co-Founder Speak gesture legitimately reaches the OS. Establish its

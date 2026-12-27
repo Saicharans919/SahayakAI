@@ -15,6 +15,7 @@ async function mockCoFounderApi(
     language?: "te" | "hi" | "en";
     voiceConsent?: boolean;
     hasPin?: boolean;
+    qaEnabled?: boolean;
   } = {},
 ) {
   const lang = opts.language ?? "en";
@@ -33,7 +34,7 @@ async function mockCoFounderApi(
         status: 200,
         json: {
           app_env: "development",
-          qa_enabled: true,
+          qa_enabled: opts.qaEnabled === true,
           slices: {
             ENABLE_OFFLINE_SYNC: true,
             ENABLE_UDHAAR: true,
@@ -389,6 +390,7 @@ async function mockCoFounderApi(
           household_reserve_inr: reserve.toFixed(2),
           business_limit_inr: Math.max(0, savings - reserve).toFixed(2),
           actual_profit_inr: "600.00",
+          ...(body.apply_type==="profit_plan"?{scenario_id:"fixture-reviewed-profit"}:{}),
           capital_reserve_warning: false,
           over_limit_by_inr: "0.00",
         },
@@ -421,6 +423,12 @@ async function signInOwner(page: Page, lang: "te" | "hi" | "en" = "en", keyboard
   await expect(page.getByTestId("auth-screen")).toHaveCount(0);
 }
 
+async function confirmFounderContext(page: Page) {
+  await page.getByTestId("personal-context-open").click();
+  await page.getByTestId("personal-context-state").selectOption("Andhra Pradesh");
+  await page.getByTestId("personal-context-hours").fill("3");
+  await page.getByTestId("personal-context-confirm").click();
+}
 async function assertGate(page: Page, label: string) {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(
@@ -473,6 +481,7 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   await page.goto("/");
   await signInOwner(page, "en");
 
+  await confirmFounderContext(page);
   // 1. Tap mushroom starter prompt -> Proposal Card appears with collapsed Edit Details
   await page.getByTestId("starter-prompt-1").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
@@ -486,6 +495,7 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   expect(await page.locator("body").innerText()).not.toMatch(/₹\s*(?:3,?500|6,?000|4,?000|10,?000)/);
   await page.getByTestId("header-privacy-toggle").click();
 
+  await confirmFounderContext(page);
   // Expand Edit Details -> customize name -> Approve & Save
   await page.getByTestId("proposal-edit-toggle").click();
   await page.getByTestId("proposal-edit-biz-name").fill("My Oyster Mushroom Unit");
@@ -499,11 +509,20 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   );
   expect(applies.length).toBe(1);
 
-  // Return to Co-Founder -> verify profit check + negation safety (0 extra commits)
+  // Returned suggested economics do not count as a saved estimate.
   await page.getByTestId("nav-cofounder").click();
+  await confirmFounderContext(page);
   await page.getByTestId("cofounder-text-input").fill("15 packs at ₹100, cost ₹60");
   await page.getByTestId("cofounder-send-btn").click();
+  await expect(page.getByTestId("proposal-profit-input-review")).toBeVisible();
+  await expect(page.getByTestId("proposal-profit-value")).toHaveCount(0);
+  expect(applies).toHaveLength(1);
+  for(const [field,value] of Object.entries({price:"100",cost:"60",units:"15",hours:"3",overhead:"0",waste:"0"}))await page.getByTestId("proposal-edit-"+field).fill(value);
+  await page.getByTestId("proposal-review-profit").click();
+  expect(applies).toHaveLength(1);
+  await page.getByTestId("proposal-approve-btn").click();
   await expect(page.getByTestId("proposal-profit-value")).toContainText("₹600");
+  expect(applies).toHaveLength(2);
 
   for (const neg of ["मत लिखो", "రాయి వద్దు", "don't save"]) {
     await page.getByTestId("cofounder-text-input").fill(neg);
@@ -512,7 +531,7 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
       /cancelled|nothing was saved/i,
     );
   }
-  expect(applies.length).toBe(1);
+  expect(applies.length).toBe(2); // The three cancellation turns did not write anything.
 });
 
 test("Telugu Read-Screen NEVER invokes English Windows browser voice; live server WAV plays cleanly", async ({
@@ -537,6 +556,7 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
   await signInOwner(page, "te");
+  await confirmFounderContext(page);
   await page.getByTestId("starter-prompt-1").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await assertGate(page, "360x800/te/proposal-mushroom");
@@ -565,6 +585,7 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
   });
   await page.goto("/");
   await signInOwner(page, "te");
+  await confirmFounderContext(page);
   await page.getByTestId("starter-prompt-1").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await page.locator("article button[aria-pressed]").first().click();
@@ -592,6 +613,7 @@ for (const lang of ["te","hi","en"] as const) {
       await page.setViewportSize(viewport);
       await page.goto("/");
       await signInOwner(page, lang);
+      await confirmFounderContext(page);
       const input=page.getByTestId("cofounder-text-input");
       await expect(page.locator("html")).toHaveAttribute("lang",lang);
       await input.fill(FIELD_SCENARIOS[lang].skill);
@@ -623,6 +645,7 @@ test("v2 microphone denial preserves typed input and an operable upload",async (
   });
   await page.goto("/");
   await signInOwner(page);
+  await confirmFounderContext(page);
   // A signed-in consent grants voice access, but entering the workspace
   // must not open the native microphone.
   expect(await page.evaluate(()=>(window as unknown as {__denialCalls:number}).__denialCalls)).toBe(0);
@@ -712,6 +735,7 @@ test("privacy removes pitch copying and cancels a pending PDF without delivering
   });
   await page.goto("/");
   await signInOwner(page);
+  await confirmFounderContext(page);
   const ask=async(text:string)=>{
     await page.getByTestId("cofounder-text-input").fill(text);
     await page.getByTestId("cofounder-send-btn").click();
@@ -748,6 +772,7 @@ test("v3 owner without voice consent makes no microphone request", async ({page}
   });
   await page.goto("/");
   await signInOwner(page);
+  await confirmFounderContext(page);
   await page.getByTestId("cofounder-speak-btn").click();
   await expect(page.getByTestId("cofounder-text-input")).toBeEnabled();
   await expect(page.getByTestId("cofounder-upload-audio-btn")).toBeDisabled();
