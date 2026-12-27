@@ -1,3 +1,5 @@
+import {pickDisplayText} from "../../i18n/displayText";
+import beta from "../../i18n/beta-money-flow.json";
 import {
   BookOpenCheck,
   Calculator,
@@ -173,8 +175,11 @@ function QuantityPair({ body, base, token, language, choose, close, isCurrent, o
   const live = useRef<PairState | null>(null), pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => { live.current = state; return () => { live.current = null; }; }, [state]);
   useLayoutEffect(() => () => { pending.current?.abort(); }, []);
-  const text = (k: keyof typeof pairCopy) => pickLocalized(language, pairCopy[k]);
-  const b = /^[1-9]\d{0,6}$/.test(state.b) ? Number(state.b) : null;
+  const text = (k: keyof typeof pairCopy) => pickDisplayText(language,k,pairCopy[k],beta.pairCopy);
+  const betaQuantity=language==="kn"||language==="ta"||language==="ml";
+  const parsed=betaQuantity?exactNumber({text:state.b,locale:language},"quantity"):null;
+  const b = betaQuantity ? parsed?.status==="ok"&&!/^[0\u0ce6\u0be6\u0d66]/u.test(state.b)?parsed.value:null :
+    /^[1-9]\d{0,6}$/.test(state.b) ? Number(state.b) : null;
   const compatible=b===null||quantityFits(b);
   const valid = compatible && state.a && b !== null && b <= quantityLimit && body.daily_meals <= quantityLimit &&
     body.daily_meals !== b && (body.cancelled_orders ?? 0) <= Math.min(body.daily_meals, b);
@@ -299,17 +304,17 @@ function SignedMoneyLanes(props: F03MoneyProps & {
     setLane({ kind, revision: lane.revision + 1 });
   };
   if (props.hideAmounts || !props.reviewAllowed || !props.authToken) {
-    return <p role="status">{pickLocalized(props.language, props.hideAmounts ? previewCopy.hidden : previewCopy.review)}</p>;
+    return <p role="status">{pickDisplayText(props.language,props.hideAmounts?"hidden":"review",props.hideAmounts ? previewCopy.hidden : previewCopy.review,beta.previewCopy)}</p>;
   }
   return <>
     {props.reviewAllowed && !props.hideAmounts && (lane.kind === "standard"
       ? <button type="button" data-testid="f03-use-recorded-unit"
           className="min-h-[48px] rounded-xl border px-3 font-semibold" onClick={() => choose("recorded")}>
-          {pickLocalized(props.language, unitCopy.useRecorded)}
+          {pickDisplayText(props.language,"useRecorded",unitCopy.useRecorded,beta.unitCopy)}
         </button>
       : <button type="button" data-testid="f03-return-standard-unit"
           className="min-h-[48px] rounded-xl border px-3 font-semibold" onClick={() => choose("standard")}>
-          {pickLocalized(props.language, unitCopy.standard)}
+          {pickDisplayText(props.language,"standard",unitCopy.standard,beta.unitCopy)}
         </button>)}
     {lane.kind === "standard"
       ? <ProfitExample key={props.language+":"+lane.revision} language={props.language} t={props.t} token={props.authToken} isCurrent={isLaneCurrent}/>
@@ -341,18 +346,18 @@ function RecordedMoneyVisit(props: F03MoneyProps & { rememberContextHold: () => 
   }, [authToken, isVisitCurrent]);
   if (state.phase === "ready") return <MoneyView {...props} key={state.unit.profile_basis.version} reviewAllowed recorded={state.unit} startsExplicit rememberContextHold={undefined} />;
   const lease = currentRead.current;
-  if (state.phase === "checking") return <p role="status" data-testid="f03-unit-checking">{pickLocalized(language, unitCopy.checking)}</p>;
+  if (state.phase === "checking") return <p role="status" data-testid="f03-unit-checking">{pickDisplayText(language,"checking",unitCopy.checking,beta.unitCopy)}</p>;
   return <div data-testid="f03-flow">
     <section data-testid="f03-context-review" role="status" className="space-y-2 rounded-2xl border border-accent bg-surfaceRaised p-4">
-      <h1 className="text-base font-bold">{pickLocalized(language, contextCopy.title)}</h1>
-      <p data-testid="f03-recorded-unit-held">{pickLocalized(language, unitCopy.missing)}</p>
-      <p>{pickLocalized(language, contextCopy.steps)}</p>
+      <h1 className="text-base font-bold">{pickDisplayText(language,"title",contextCopy.title,beta.contextCopy)}</h1>
+      <p data-testid="f03-recorded-unit-held">{pickDisplayText(language,"missing",unitCopy.missing,beta.unitCopy)}</p>
+      <p>{pickDisplayText(language,"steps",contextCopy.steps,beta.contextCopy)}</p>
       {onReviewPlan && <button type="button" data-testid="f03-review-plan" className="min-h-[48px] rounded-xl bg-primary px-4 py-2 font-bold text-primaryInk"
         onClick={() => {
           if (!isVisitCurrent() || !lease || currentRead.current !== lease) return;
           currentRead.current = null;
           onReviewPlan();
-        }}>{pickLocalized(language, contextCopy.plan)}</button>}
+        }}>{pickDisplayText(language,"plan",contextCopy.plan,beta.contextCopy)}</button>}
     </section>
   </div>;
 }
@@ -376,7 +381,7 @@ function MoneyView({
   isVisitCurrent = alwaysCurrent,
 }: F03MoneyProps & { reviewAllowed: boolean; startsExplicit?: boolean; rememberContextHold?: () => void; recorded?: RecordedUnit; isVisitCurrent?: () => boolean }) {
   const unitLabel = recorded?.unit_label ?? domainPack.unit_labels[language] ?? domainPack.unit_label;
-  const unitText = (key: keyof typeof unitCopy) => pickLocalized(language, unitCopy[key]);
+  const unitText = (key: keyof typeof unitCopy) => pickDisplayText(language,key,unitCopy[key],beta.unitCopy);
   const [unitDraft, setUnitDraft] = useState<UnitDraft>(newUnitDraft);
   const teachBackEnabled = sliceFlags.ENABLE_TEACH_BACK !== false;
 
@@ -564,7 +569,7 @@ function MoneyView({
   const showServerLoading = isAuth && !liveResult && !whatIfError && (contextMode === "automatic" || loadingWhatIf);
   const showFreshPreview = isAuth && contextMode === "explicit" && !liveResult && !whatIfError && !loadingWhatIf && !!body;
   const showCalculation = !!liveResult;
-  const contextText = (key: keyof typeof contextCopy) => pickLocalized(language, contextCopy[key]);
+  const contextText = (key: keyof typeof contextCopy) => pickDisplayText(language,key,contextCopy[key],beta.contextCopy);
 
   const profitNumeric = Number(liveResult?.actual_profit_inr ?? 0);
   const profitDisplay = formatInr(liveResult?.actual_profit_inr, { hideAmounts });
@@ -623,7 +628,7 @@ function MoneyView({
   const estimateReference=estimatePaise!==null&&liveResult
     ? {paise:estimatePaise,source:liveResult,isCurrent:estimateIsCurrent,reviewedUnitEstimate:reusableOriginalEstimate}:undefined;
 
-  if (isAuth && !allowed) return <p role="status">{pickLocalized(language, hideAmounts ? previewCopy.hidden : previewCopy.review)}</p>;
+  if (isAuth && !allowed) return <p role="status">{pickDisplayText(language,hideAmounts?"hidden":"review",hideAmounts ? previewCopy.hidden : previewCopy.review,beta.previewCopy)}</p>;
 
   if (isAuth && contextMode === "held") {
     return <div data-testid="f03-flow">
@@ -676,14 +681,14 @@ function MoneyView({
       )}
 
       {liveResult && !(liveResult.review_key && used.current.has(liveResult.review_key)) && <p role="status" data-testid="f03-unsaved">
-        {pickLocalized(language, previewCopy.unsaved)} {!liveResult.review_key && pickLocalized(language, previewCopy.review)}
+        {pickDisplayText(language,"unsaved",previewCopy.unsaved,beta.previewCopy)} {!liveResult.review_key && pickDisplayText(language,"review",previewCopy.review,beta.previewCopy)}
       </p>}
       {liveResult?.review_key && acknowledged.current.has(liveResult.review_key) && ack?.key !== liveResult.review_key && (
-        <button type="button" className="min-h-[48px] min-w-[48px] px-3" onClick={() => void loadScenarios()}>{pickLocalized(language, previewCopy.history)}</button>
+        <button type="button" className="min-h-[48px] min-w-[48px] px-3" onClick={() => void loadScenarios()}>{pickDisplayText(language,"history",previewCopy.history,beta.previewCopy)}</button>
       )}
       {liveResult?.review_key && uncertain.current.has(liveResult.review_key) && <div role="status">
-        {pickLocalized(language, previewCopy.uncertain)}
-        <button type="button" className="min-h-[48px] px-3" onClick={() => void loadScenarios()}>{pickLocalized(language, previewCopy.history)}</button>
+        {pickDisplayText(language,"uncertain",previewCopy.uncertain,beta.previewCopy)}
+        <button type="button" className="min-h-[48px] px-3" onClick={() => void loadScenarios()}>{pickDisplayText(language,"history",previewCopy.history,beta.previewCopy)}</button>
       </div>}
       {!hasFactors(unitDraft.factors) && recorded && authToken && liveResult?.review_key && pairAnchor !== liveResult &&
         <FirstLotCeilingCheck key={language + ":" + liveResult.review_key + ":" + review?.revision} estimate={estimateReference}
@@ -710,7 +715,7 @@ function MoneyView({
             disabled={saving} onClick={() => {
               if (!isVisitCurrent() || active.current !== scope || issued.current !== liveResult || saveLock.current || pairHeld.current === liveResult) return;
               pairHeld.current = liveResult; setPairAnchor(liveResult);
-            }}>{pickLocalized(language, pairCopy.open)}</button>)}
+            }}>{pickDisplayText(language,"open",pairCopy.open,beta.pairCopy)}</button>)}
       {savedNotice && (
         <div role="status" className="text-sm font-bold text-primary">
           {savedNotice}

@@ -1,3 +1,5 @@
+import {pickDisplayText} from "../../i18n/displayText";
+import beta from "../../i18n/beta-profile.json";
 import {
   Briefcase,
   FlaskConical,
@@ -9,7 +11,6 @@ import { ApiError, apiClient, type BusinessProfileResponse, type BusinessProfile
 import { useSession } from "../../app/SessionProvider";
 import { ListenPill } from "../../components/ListenPill";
 import type { Language, TranslationBundle } from "../../i18n";
-import { pickLocalized } from "../../i18n/localize";
 import { exactNumber } from "../../i18n/localNumbers";
 import { useRegisterVoiceFields } from "../../voice/VoiceFieldContext";
 import { BudgetBasis } from "./budget-basis";
@@ -128,7 +129,7 @@ function OwnerProfileReview({ t, language, owner, token, basis, packs, onAccepte
   t: TranslationBundle; language: Language; owner: string; token: string; basis: object;
   packs: DomainPackConfig[]; onAccepted: (profile: ProfileChoice) => void;
 }) {
-  const c = (key: keyof typeof profileCopy) => pickLocalized(language, profileCopy[key]);
+  const c = (key: keyof typeof profileCopy) => pickDisplayText(language,key,profileCopy[key],beta.profileCopy);
   const blank = useMemo<ProfileDraft>(() => ({ basis, input: freshProfileInput(), phase: "draft", review: null, issue: null }), [basis]);
   const [stored, setStored] = useState<ProfileDraft | null>(null);
   const draft = stored?.basis === basis ? stored : blank;
@@ -473,7 +474,7 @@ export function F01UnderstandShell({
 
   return (
     <div className="space-y-4" data-testid="f01-flow">
-      {maskedProfile ? <p role="status" data-testid="f01-profile-masked">{pickLocalized(language, profileCopy.mask)}</p> :
+      {maskedProfile ? <p role="status" data-testid="f01-profile-masked">{pickDisplayText(language,"mask",profileCopy.mask,beta.profileCopy)}</p> :
         ownerToken && session.founderId ? <OwnerProfileReview t={t} language={language} owner={session.founderId}
           token={ownerToken} basis={ownerBasis} packs={visibleDomainPacks} onAccepted={acceptOwnerProfile} /> : null}
       {localPlan && !maskedProfile && <>
@@ -665,9 +666,9 @@ export function F01UnderstandShell({
         <button type="button" data-testid="confirm-onboarding-btn"
           onClick={() => { if (currentPaper.current === paperVisit) setPaperNoted(true); }}
           className="min-h-[48px] w-full rounded-xl border border-borderStrong px-4 py-3 font-bold">
-          {pickLocalized(language, profileCopy.paperAction)}
+          {pickDisplayText(language,"paperAction",profileCopy.paperAction,beta.profileCopy)}
         </button>
-        {paperNoted && <p role="status">{pickLocalized(language, profileCopy.paper)}</p>}
+        {paperNoted && <p role="status">{pickDisplayText(language,"paper",profileCopy.paper,beta.profileCopy)}</p>}
       </section>
       </>}
 
