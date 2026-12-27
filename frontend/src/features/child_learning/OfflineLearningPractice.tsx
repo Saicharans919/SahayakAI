@@ -1,3 +1,4 @@
+import { ArrowLeft, BookOpen, CircleCheck, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { CanvasLocale } from "../founder_canvas/model";
 import { audienceButton } from "../../screens/AudienceGate";
@@ -10,15 +11,22 @@ const copy = {
 export function OfflineLearningPractice({ locale, onExit }: { locale: CanvasLocale; onExit: () => void }) {
   const [answer, setAnswer] = useState<"correct" | "retry" | null>(null);
   const c = copy[locale];
-  return <main data-testid="offline-learning-practice" lang={locale} className="mx-auto max-w-lg min-w-0 space-y-4 p-4 sm:p-8">
-    <h1 className="text-2xl font-extrabold break-words">{c.title}</h1>
-    <p className="text-inkMuted">{c.note}</p>
-    <p>{c.story}</p>
-    <div className="grid gap-3">
-      <button type="button" data-testid="offline-learning-two" className={audienceButton} onClick={() => setAnswer("correct")}>{c.left}</button>
-      <button type="button" data-testid="offline-learning-three" className={audienceButton} onClick={() => setAnswer("retry")}>{c.wrong}</button>
+  return <main data-testid="offline-learning-practice" lang={locale} className="practice-page">
+    <header className="practice-heading"><h1>{c.title}</h1><p>{c.note}</p></header>
+    <div className="practice-lesson">
+      <BookOpen aria-hidden="true" focusable="false" />
+      <p>{c.story}</p>
+      <div className="practice-answers">
+        <button type="button" data-testid="offline-learning-two" className={audienceButton} onClick={() => setAnswer("correct")}>{c.left}</button>
+        <button type="button" data-testid="offline-learning-three" className={audienceButton} onClick={() => setAnswer("retry")}>{c.wrong}</button>
+      </div>
+      {answer && <p role="status" className="practice-feedback">
+        {answer === "correct" ? <CircleCheck aria-hidden="true" focusable="false" /> : <RotateCcw aria-hidden="true" focusable="false" />}
+        <span>{answer === "correct" ? c.answer : c.tryAgain}</span>
+      </p>}
     </div>
-    {answer && <p role="status" className="rounded-xl border border-borderStrong p-3">{answer === "correct" ? c.answer : c.tryAgain}</p>}
-    <button type="button" data-testid="offline-learning-exit" className={audienceButton} onClick={onExit}>{c.exit}</button>
+    <button type="button" data-testid="offline-learning-exit" className="practice-back" onClick={onExit}>
+      <ArrowLeft aria-hidden="true" focusable="false" />{c.exit}
+    </button>
   </main>;
 }

@@ -1,3 +1,4 @@
+import { Compass, Eye, EyeOff, Lightbulb, Store } from "lucide-react";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, activeFirstCycleAuthority, alternativeContext, alternativeStamp, canBeginCurrentPractice, canChooseNoSpendReview, canContinueCurrentPractice, canDeclineReview, canReviewNoNamedSkillObservation, canReviewSkillObservation, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
@@ -49,7 +50,8 @@ import { RevisedTrialComparison } from "./revised-trial-comparison-view";
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
 const input = "w-full min-w-0 rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 min-h-[48px] text-base";
-const primary = btn + " bg-primarySoft border-primary";
+const primary = btn + " trial-primary bg-primarySoft border-primary";
+const intentIcons = { "mode-critique": Lightbulb, "mode-discover": Compass, "mode-operate": Store };
 const locales: readonly CanvasLocale[] = ["te", "hi", "en"];
 const languageNames: Readonly<Record<CanvasLocale, string>> = { te: "తెలుగు", hi: "हिन्दी", en: "English" };
 const allTerms: readonly CostTerms[] = ["partial", "complete", "noOther"];
@@ -326,13 +328,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     chooseHandover: c.handoverError, choosePayment: c.paymentError,
   };
   function action(test: string, label: string, next: Action, pressed?: boolean, main = false) {
-    return <button key={test} type="button" className={main ? primary : btn} data-testid={name(test)}
+    const Icon = guided && Object.hasOwn(intentIcons, test) ? intentIcons[test as keyof typeof intentIcons] : null;
+    return <button key={test} type="button" className={main ? primary : next.type === "clear" ? btn + " trial-clear" : btn} data-testid={name(test)}
       aria-pressed={pressed} onClick={() => {
         if (next.type === "clear") { clearFromCurrentRender(); return; }
         if ((next.type === "handover" || next.type === "payment" || next.type === "reviewResult" || next.type === "choice" || next.type === "editOffer") &&
             committedCommandRender.current !== commandRender) return;
         send(next);
-      }}>{label}</button>;
+      }}>{Icon ? <><Icon aria-hidden="true" focusable="false" /><span>{label}</span></> : label}</button>;
   }
   function spokenFields(fields:readonly SpokenSlot[]){
     if(import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE!=="true"||!guided||!adultConfirmed||state.audience!=="adultPractice"||requestedLocale!==null||state.amountsHidden||state.stage!=="offer")return null;
@@ -508,16 +511,21 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           onClick={() => answerLanguage(true)}>{languageChange.clear}</button>
       </div>
     </section>}
+    <div className={guided ? "trial-heading" : "space-y-2"}>
     <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
     <p className="text-sm text-inkMuted">{c.privatePractice}</p>
+    </div>
+    <div className={guided && state.audience === "adultPractice" ? "trial-privacy" : undefined}>
     {state.audience === "adultPractice" && <button type="button" className={btn} data-testid={name("amounts-visibility")}
       aria-describedby={name("amounts-scope")}
       onClick={toggleAmounts}>
+      {guided && (state.amountsHidden ? <Eye aria-hidden="true" focusable="false" /> : <EyeOff aria-hidden="true" focusable="false" />)}
       {state.amountsHidden ? privacy.reviewShow : privacy.hide}
     </button>}
     {state.audience === "adultPractice" && <p id={name("amounts-scope")} role="status" className="text-sm text-inkMuted">
       {state.amountsHidden ? privacy.paused : privacy.scope}
     </p>}
+    </div>
     {state.amountsHidden ? <>
       {state.receipt?.handover && <p data-testid={name("masked-outcome")}>
         <strong>{privacy.priorPractice}:</strong> {c.handovers[state.receipt.handover]}
@@ -530,7 +538,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("adult", c.adult, { type: "adult" }, undefined, true)}
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
-    {state.stage === "mode" && <section className="space-y-3">
+    {state.stage === "mode" && <section className={guided ? "trial-entry space-y-3" : "space-y-3"}>
       {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
         state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
       {onOpenOwner && state.audience === "adultPractice" && requestedLocale === null && !state.amountsHidden &&
@@ -539,7 +547,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             if (queuedJourney.current || queuedLanguageDecision.current || !clearFromCurrentRender()) return;
             onOpenOwner();
           }}>{({ en: "Sign in to open my business", te: "నా వ్యాపారం తెరవడానికి సైన్ ఇన్ చేయండి", hi: "अपना कारोबार खोलने के लिए साइन इन करें" } as const)[locale]}</button>}
-      <div className="space-y-1">
+      <div className={guided ? "trial-opening space-y-1" : "space-y-1"}>
         <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
         <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
         <textarea id={name("opening-line")} data-testid={name("opening-line")} ref={openingInput}

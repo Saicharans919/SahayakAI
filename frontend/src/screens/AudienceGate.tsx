@@ -1,3 +1,4 @@
+import { ArrowLeft, ArrowUpRight, BookOpen, BriefcaseBusiness } from "lucide-react";
 import type { CanvasLocale } from "../features/founder_canvas/model";
 
 const copy = {
@@ -35,18 +36,26 @@ const copy = {
 } as const;
 
 export const audienceCopy = copy;
-export const audienceButton = "min-h-[48px] min-w-[48px] w-full max-w-full whitespace-normal break-words rounded-2xl border border-borderStrong bg-surfaceRaised px-4 py-3 text-left text-base font-semibold";
+export const audienceButton = "practice-choice";
 export function AudienceGate({ locale, onAdult, onLearning, onLanguage }: {
   locale: CanvasLocale; onAdult: () => void; onLearning: () => void; onLanguage: () => void;
 }) {
   const c = copy[locale];
-  return <main data-testid="audience-gate" lang={locale} className="mx-auto max-w-lg min-w-0 space-y-5 p-4 sm:p-8">
-    <h1 className="text-2xl font-extrabold break-words">{c.title}</h1>
-    <p className="text-inkMuted">{c.note}</p>
-    <div className="grid gap-3">
-      <button type="button" data-testid="audience-adult" className={audienceButton + " border-primary"} onClick={onAdult}>{c.adult}</button>
-      <button type="button" data-testid="audience-learning" className={audienceButton} onClick={onLearning}>{c.learning}</button>
-      <button type="button" data-testid="audience-language" className={audienceButton} onClick={onLanguage}>{c.back}</button>
+  return <main data-testid="audience-gate" lang={locale} className="practice-page">
+    <header className="practice-heading">
+      <h1>{c.title}</h1>
+      <p>{c.note}</p>
+    </header>
+    <div className="practice-choices">
+      <button type="button" data-testid="audience-adult" className={audienceButton} onClick={onAdult}>
+        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{c.adult}</span><ArrowUpRight className="practice-arrow" aria-hidden="true" focusable="false" />
+      </button>
+      <button type="button" data-testid="audience-learning" className={audienceButton} onClick={onLearning}>
+        <BookOpen aria-hidden="true" focusable="false" /><span>{c.learning}</span><ArrowUpRight className="practice-arrow" aria-hidden="true" focusable="false" />
+      </button>
     </div>
+    <button type="button" data-testid="audience-language" className="practice-back" onClick={onLanguage}>
+      <ArrowLeft aria-hidden="true" focusable="false" />{c.back}
+    </button>
   </main>;
 }
