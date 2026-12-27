@@ -15,6 +15,7 @@ import {
   type WhatIfQuantityPairResponse,
 } from "../../api/client";
 import {ProfitExample,checkedRows,partialCopy} from "./ProfitExample";
+import {ScenarioEffectNotice} from "./ScenarioEffectNotice";
 import {ScenarioFactors,factorConfirmation,factorQuantityWarning} from "./ScenarioFactors";
 import {factorValues,hasFactors,type FactorDraft} from "./scenario-factors";
 import { FirstLotCeilingCheck } from "./first-lot-ceiling-check";
@@ -751,6 +752,7 @@ function MoneyView({
       )}
 
       {/* Verified KPIs — NEVER blanked during updates */}
+      {body&&recorded&&liveResult&&!hideAmounts&&<ScenarioEffectNotice language={language} body={body} result={liveResult} archetype={recorded.economic_archetype}/>}
       {showCalculation && !showServerLoading && !showServerError && (
         <section className="space-y-3">
           <div className="rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
