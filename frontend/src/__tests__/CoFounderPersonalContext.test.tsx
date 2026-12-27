@@ -55,3 +55,28 @@ it("editing and removing a location, owner replacement, and hiding retire the pr
  click("personal-context-confirm");rerender(<Host authToken="fake-owner-b"/>);expect(q("personal-context-confirmed")).toBeNull();expect(g("cofounder-text-input")).toHaveValue("");
  act(()=>retained({preventDefault:noop}));expect(g("cofounder-text-input")).toHaveValue("");rerender(<Host hideAmounts/>);expect(q("personal-context")).toBeNull();expect(sender).not.toHaveBeenCalled();
 });
+
+it.each(["en","te","hi","kn","ta","ml"] as const)("%s starter is an editable question, never a founder fact or an automatic request",async(language)=>{
+ const sender=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("synthetic"));render(<Host language={language} t={getTranslations(language)}/>);const own="Can I test my repair offer?";
+ for(let i=0;i<5;i++){click("starter-prompt-"+i);expect(g("cofounder-text-input")).toHaveFocus();expect((g("cofounder-text-input") as HTMLInputElement).value).not.toMatch(/[\p{N}₹]/u);expect(sender).not.toHaveBeenCalled();}
+ expect(g("personal-context-state")).toHaveValue("");field("cofounder-text-input",own);click("starter-prompt-0");expect(g("cofounder-text-input")).toHaveValue(own);
+ confirm("2");expect(sender).not.toHaveBeenCalled();click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(1));expect(sender.mock.calls[0]![0].message).toBe(own);expect(sender.mock.calls[0]![0].founder_context).toMatchObject({daily_hours:"2"});
+});
+it("worked examples stay out of personal context and history, keep an unsent question, and cannot send after owner switch",async()=>{
+ const sender=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("synthetic")),applied=vi.spyOn(apiClient,"coFounderApply").mockRejectedValue(Error("synthetic"));const {rerender}=render(<Host/>);
+ field("cofounder-text-input","My own question");click("cofounder-examples-open");click("cofounder-example-3");const req=g("cofounder-example-run"),key=Object.keys(req).find(k=>k.startsWith("__reactProps$"))!,stale=Reflect.get(req,key).onClick;
+ expect(sender).not.toHaveBeenCalled();expect(g("cofounder-example-review")).toHaveTextContent("example");click("cofounder-example-close");act(()=>stale());expect(sender).not.toHaveBeenCalled();expect(g("cofounder-text-input")).toHaveValue("My own question");
+ click("cofounder-example-3");click("cofounder-example-run");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(1));expect(sender.mock.calls[0]![0]).toMatchObject({history:[],message:expect.stringContaining("example")});expect(sender.mock.calls[0]![0].founder_context).toBeUndefined();expect(sender.mock.calls[0]![0].active_business).toBeUndefined();expect(sender.mock.calls[0]![2]).toBeUndefined();
+ expect(g("cofounder-text-input")).toHaveValue("My own question");expect(applied).not.toHaveBeenCalled();rerender(<Host authToken="fake-owner-b"/>);act(()=>stale());expect(g("cofounder-text-input")).toHaveValue("");expect(sender).toHaveBeenCalledTimes(1);
+});
+
+it("a returned sample is read-only; following it with a personal question sends neither sample history nor sample price",async()=>{
+ const sender=vi.spyOn(apiClient,"coFounderStream").mockResolvedValueOnce({turn:{turn_id:"sample-output",intent:"explore_business",workflow_stage:"S1_IDEA_SETUP",assistant_reply:"A worked example.",spoken_reply:"A worked example.",next_suggestions:["Save the example"],proposal:{proposal_id:"sample-action",intent:"explore_business",title:"Training example",summary:"Sample only",can_approve:true,business_options:[],schemes:[],clarify_options:[],money_drafts:[]}},proposals:[],founder_case:null,error:null} as never).mockRejectedValueOnce(Error("synthetic"));
+ const submit=vi.spyOn(apiClient,"coFounderApply").mockRejectedValue(Error("not expected")),approved=vi.fn(),scanner=vi.fn(),records=vi.fn(),resolved=vi.fn();
+ render(<Host onBusinessApproved={approved} onResolvedContext={resolved} onOpenBillScanner={scanner} onOpenMyBusiness={records}/>);confirm("2");field("cofounder-text-input","Can I test alterations?");
+ click("cofounder-examples-open");click("cofounder-example-0");const oldButton=g("cofounder-example-run"),key=Object.keys(oldButton).find(k=>k.startsWith("__reactProps$"))!,old=Reflect.get(oldButton,key).onClick;
+ click("cofounder-examples-open");click("cofounder-examples-open");act(()=>old());expect(sender).not.toHaveBeenCalled();
+ click("cofounder-example-0");click("cofounder-example-run");expect(await screen.findByTestId("cofounder-example-result")).toBeVisible();
+ expect(g("cofounder-example-result").querySelector("button, input, a")).toBeNull();expect(q("next-suggestion-0")).toBeNull();expect(q("proposal-approve-btn")).toBeNull();
+ expect(g("cofounder-text-input")).toHaveValue("Can I test alterations?");expect(resolved).not.toHaveBeenCalled();click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(2));expect(sender.mock.calls[1]![0]).toMatchObject({message:"Can I test alterations?",history:[]});expect(submit).not.toHaveBeenCalled();expect(approved).not.toHaveBeenCalled();expect(scanner).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();
+});

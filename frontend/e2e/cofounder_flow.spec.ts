@@ -482,8 +482,11 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   await signInOwner(page, "en");
 
   await confirmFounderContext(page);
-  // 1. Tap mushroom starter prompt -> Proposal Card appears with collapsed Edit Details
+  // 1. Select a question, then deliberately send it; the mocked response has a mushroom proposal.
   await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toHaveCount(0);
+  await expect(page.getByTestId("cofounder-text-input")).not.toHaveValue("");
+  await page.getByTestId("cofounder-send-btn").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await expect(page.getByTestId("proposal-edit-panel")).toHaveCount(0);
 
@@ -558,6 +561,9 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
   await signInOwner(page, "te");
   await confirmFounderContext(page);
   await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toHaveCount(0);
+  await expect(page.getByTestId("cofounder-text-input")).not.toHaveValue("");
+  await page.getByTestId("cofounder-send-btn").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await assertGate(page, "360x800/te/proposal-mushroom");
 
@@ -587,6 +593,9 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
   await signInOwner(page, "te");
   await confirmFounderContext(page);
   await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toHaveCount(0);
+  await expect(page.getByTestId("cofounder-text-input")).not.toHaveValue("");
+  await page.getByTestId("cofounder-send-btn").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await page.locator("article button[aria-pressed]").first().click();
   await expect.poll(() =>

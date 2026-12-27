@@ -28,6 +28,7 @@ import {
   type CoFounderSchemeMatch, type CoFounderStreamEvent, type CoFounderFinalTurnPayload, type CoFounderProposal,
   type CoFounderTurnResponse,
 } from "../api/client";
+import {starterQuestions,type ComposerQuestion} from "../features/cofounder_context/starterQuestions";
 import {usePersonalContextReview} from "../features/cofounder_context/PersonalContextReview";
 import type {ReceiptRequest} from "../app/signedReceiptNavigation";
 import { COFOUNDER_STAGES } from "../app/coFounderStore";
@@ -197,12 +198,16 @@ export function CoFounderWorkspace({
   const generation=useRef(0);
   const isHidden=useRef(hideAmounts);
   isHidden.current=hideAmounts;
-  const [composerDraft, setComposerDraft] = useState(()=>({text:""}));
+  const questionScope=useMemo(()=>({}),[authToken,authenticated,practiceMode,hideAmounts,language,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,offeringName,businessCategory]);
+  const emptyQuestion=useMemo<ComposerQuestion>(()=>({text:""}),[questionScope]);
+  const [storedQuestion,setComposerDraft]=useState(()=>({scope:questionScope,data:emptyQuestion}));
+  const composerDraft=storedQuestion.scope===questionScope?storedQuestion.data:emptyQuestion;
   const currentDraft=useRef(composerDraft);
   const inputText=composerDraft.text;
-  function setInputText(update:string|((text:string)=>string)){
-    const next={text:typeof update==="string"?update:update(currentDraft.current.text)};
-    currentDraft.current=next;setComposerDraft(next);return next;
+  useLayoutEffect(()=>{currentDraft.current=composerDraft;return()=>{if(currentDraft.current===composerDraft)currentDraft.current={text:""};};},[composerDraft]);
+  function setInputText(update:string|((text:string)=>string),meta:Omit<ComposerQuestion,"text">={}){
+    const next={...meta,text:typeof update==="string"?update:update(currentDraft.current.text)};
+    currentDraft.current=next;setComposerDraft({scope:questionScope,data:next});return next;
   }
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -389,11 +394,11 @@ export function CoFounderWorkspace({
     if(!example) onResolvedContext?.(res);
     onTurnsChange((prev) => prev.some((entry) => entry.turn.turn_id === res.turn_id) ? prev : [
       ...prev.map((entry): CoFounderTurnEntry =>
-        res.intent === "cancel" ? cancelPendingMoney(entry) : entry),
+        !example && res.intent === "cancel" ? cancelPendingMoney(entry) : entry),
       {
         turn: res, example, extraProposals:proposals, officialResources:isHidden.current ? [] : (payload.research_resources ?? []),
         userText: redactFounderText(userText),
-        requestBusiness: activeBusiness, ventureAtRequest: savedState.approvedPlan?.approvedAt ?? null,
+        requestBusiness: example?undefined:activeBusiness, ventureAtRequest: example?null:savedState.approvedPlan?.approvedAt ?? null,
         status: res.intent === "cancel" ? "cancelled" : "pending",
       },
     ]);
@@ -442,7 +447,7 @@ export function CoFounderWorkspace({
     retireLocalReview();
     if(navigator.onLine===false){setErrorMsg(copy.noNetwork);return;}
     const c=beginRequest();if(!c)return;
-    const sentDraft=setInputText("");
+    const sentDraft=example?setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed}):setInputText("");
     try{
       const result=await apiClient.coFounderStream({message:clean,language_code:language,founder_context:example?undefined:contextPayload,
         active_business:example?undefined:activeBusiness,history:example?[]:history,hide_amounts:isHidden.current},
@@ -758,17 +763,26 @@ export function CoFounderWorkspace({
     }
   }
 
-  const starterPrompts = [
-    cf.starterPrompts.p1,
-    cf.starterPrompts.p2,
-    cf.starterPrompts.p3,
-    cf.starterPrompts.p4,
-  ];
+  const startCopy=starterQuestions(language);
+  const canStage=()=>mounted.current&&!busy&&!submittingRef.current&&!recording&&!requestingMicRef.current&&!isHidden.current&&currentDraft.current===composerDraft&&personal.isCurrent();
+  function stageStarter(i:number){
+    if(!canStage())return;
+    const candidate=startCopy.questions[i];if(!candidate)return;
+    const preserve=composerDraft.text!==""&&!composerDraft.proposed;
+    retireLocalReview();clearVoiceReview();setErrorMsg(null);
+    setInputText(preserve?composerDraft.text:candidate,{starter:i,proposed:!preserve});
+    if(!personal.read()?.state)personal.ask();composerInput.current?.focus();
+  }
+  function stageExample(i:number){
+    if(!canStage()||!copy.demoPrompts[i])return;
+    setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:true,exampleIndex:i});
+  }
+  const selectedExample=composerDraft.exampleIndex;
 
   const latest=turns[turns.length-1];
   const StageIcons=[Sprout,Wallet,Utensils,BookOpen,ReceiptText];
   const StageDemoIcons=[Sprout,Utensils,GraduationCap,ReceiptText];
-  const starterIcons=[Utensils,Sprout,Wallet,BookOpen];
+  const starterIcons=[GraduationCap,Sprout,Wallet,BookOpen,ReceiptText];
   const scopeKey=String(practiceMode)+":"+String(hideAmounts)+":"+language;
   const safeMoney=(n:number)=>formatInr(n,{hideAmounts,showDecimals:n%1!==0});
   function previewQuantity(p:CoFounderProposal,n:number) {
@@ -833,6 +847,8 @@ export function CoFounderWorkspace({
       token={practiceMode?null:authToken} silentMode={silentMode} onPrompt={s=>{if(cockpitOpen)closeNotebook();void submitText(s);}}/></Suspense>
     <button type="button" className="cf-utility" onClick={onOpenMyBusiness}>{cf.viewInBusiness}<ChevronRight size={16} aria-hidden="true"/></button></>;
   function renderCard(item:CoFounderTurnEntry,proposal:CoFounderProposal,isMain:boolean){
+    // An example is not an operating surface. Never mount scanner, quantity, save, share, or business-record callbacks.
+    if(item.example)return <section className="cf-private-card" data-testid="cofounder-example-result"><strong>{copy.sample}</strong>{!hideAmounts&&<p>{redactFounderText(proposal.intent==="plan_profit"?t.cards.f03.title:proposal.title)}</p>}<p>{startCopy.example}</p></section>;
     const money = proposal.intent === "record_money";
     const rows = money ? moneyRows(item,proposal) : [{key:isMain?item.turn.turn_id:proposal.proposal_id,proposal}];
     return rows.map(({key,proposal:each})=>{
@@ -873,7 +889,7 @@ export function CoFounderWorkspace({
       })}</details>}
     </article>;
   }
-  const chipList=(latest&&!hasProfitProposal(latest.turn,latest.extraProposals)?latest.turn.next_suggestions??[]:[]).filter(s=>!hideAmounts||(!/[\p{Nd}₹]/u.test(s)&&!/(?:rupees?|INR|रुपये|రూపాయ)/iu.test(s)));
+  const chipList=(latest&&!latest.example&&!hasProfitProposal(latest.turn,latest.extraProposals)?latest.turn.next_suggestions??[]:[]).filter(s=>!hideAmounts||(!/[\p{Nd}₹]/u.test(s)&&!/(?:rupees?|INR|रुपये|రూపాయ)/iu.test(s)));
   return <div data-testid="cofounder-workspace" lang={language} className="cf-workspace">
     <section aria-label={copy.book} className="cf-main">
       <header className="cf-hero" data-testid="cofounder-context-strip">
@@ -883,10 +899,13 @@ export function CoFounderWorkspace({
         {!desktop&&<button className="cf-summary" type="button" aria-haspopup="dialog" aria-expanded={cockpitOpen} ref={cockpitButton} onClick={()=>setCockpitOpen(true)}>
           <BookOpen size={18} aria-hidden="true"/>{copy.open}<ChevronRight size={16} aria-hidden="true"/></button>}
       </header>
-      {!turns.length&&<section className="cf-start" data-testid="cofounder-empty-state"><div className="cf-starters">{starterPrompts.map((prompt,i)=>{
-        const Icon=starterIcons[i]!;return <button type="button" disabled={busy} data-testid={"starter-prompt-"+i} key={i} onClick={()=>void submitText(hideAmounts?copy.topics[[0,0,1,3][i]!]!:prompt)}>
-          <span><Icon size={21} aria-hidden="true"/></span>{copy.starters[i]}<ChevronRight size={15} aria-hidden="true"/></button>;})}</div>
-        <details className="cf-fold"><summary>{copy.examples}</summary><div className="cf-demos">{copy.demoNames.map((name,i)=>{const Icon=StageDemoIcons[i]!;return <button type="button" key={i} disabled={busy||(hideAmounts&&i===3)} className="cf-utility" onClick={()=>void submitText(copy.demoPrompts[i]!,true)}><Icon size={18} aria-hidden="true"/>{name}</button>;})}</div></details>
+      {!turns.length&&<section className="cf-start" data-testid="cofounder-empty-state"><div className="cf-starters">{startCopy.labels.map((label,i)=>{
+        const Icon=starterIcons[i]!;return <button type="button" disabled={busy||hideAmounts||recording} aria-pressed={composerDraft.starter===i} data-testid={"starter-prompt-"+i} key={i} onClick={()=>stageStarter(i)}>
+          <span><Icon size={21} aria-hidden="true"/></span>{label}<ChevronRight size={15} aria-hidden="true"/></button>;})}</div>
+        {!hideAmounts&&<section className="cf-fold"><button type="button" className="cf-utility" data-testid="cofounder-examples-open" aria-expanded={!!composerDraft.examplesOpen} disabled={busy||recording} onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:!composerDraft.examplesOpen});}}>{copy.examples}</button>{composerDraft.examplesOpen&&<><div className="cf-demos">{copy.demoNames.map((name,i)=>{const Icon=StageDemoIcons[i]!;return <button type="button" key={i} disabled={busy||recording} data-testid={"cofounder-example-"+i} className="cf-utility" onClick={()=>stageExample(i)}><Icon size={18} aria-hidden="true"/>{name}</button>;})}</div>
+        {selectedExample!==undefined&&<div className="space-y-2" data-testid="cofounder-example-review"><p>{startCopy.example}</p><blockquote>{copy.demoPrompts[selectedExample]}</blockquote>
+          <button type="button" className="cf-utility" data-testid="cofounder-example-run" disabled={busy} onClick={()=>{if(canStage())void submitText(copy.demoPrompts[selectedExample]!,true);}}>{startCopy.run}</button>
+          <button type="button" className="cf-utility" data-testid="cofounder-example-close" onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:true});}}>{startCopy.dismiss}</button></div>}</>}</section>}
       </section>}
       {turns.length>1&&<details className="cf-fold" open={historyOpen} onToggle={e=>setHistoryOpen(e.currentTarget.open)}><summary>{copy.earlier}</summary>{historyOpen&&turns.slice(0,-1).map(turnView)}</details>}
       {latest&&turnView(latest)}
@@ -897,7 +916,7 @@ export function CoFounderWorkspace({
       <section className="cf-composer" data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
         <div className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed}
           data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>
-        {uploadInput}{audioNotice}{statusBlock}{personal.view}
+        {uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
         <form onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
           <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
             maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}
