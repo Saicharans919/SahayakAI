@@ -28,12 +28,16 @@ import { BillPracticeExample, billPracticeIntro } from "./bill-practice-example"
 
 type ReviewStatus = "unconfirmed" | "confirmed" | "rejected";
 type BillMode = "file" | "practice" | "manual";
+import betaWithheld from "../../i18n/beta-bill-withheld.json";
+import betaStatus from "../../i18n/beta-bill-status.json";
 const withheldCopy = {
+  ...betaWithheld,
   en: { title: "Document details hidden", note: "Only the review status is shown here. Rejection does not mean the file was deleted.", reject: "Reject without opening the document" },
   te: { title: "పత్రం వివరాలు దాచాం", note: "ఇక్కడ పరిశీలన స్థితి మాత్రమే కనిపిస్తుంది. తిరస్కరించడం అంటే ఫైల్ తొలగించినట్టు కాదు.", reject: "పత్రం తెరవకుండా తిరస్కరించండి" },
   hi: { title: "दस्तावेज़ की जानकारी छिपी है", note: "यहाँ सिर्फ़ जाँच की स्थिति दिखती है। अस्वीकार करने का मतलब फ़ाइल मिटाना नहीं है।", reject: "दस्तावेज़ खोले बिना अस्वीकार करें" },
 } as const;
 const statusListCopy = {
+  ...betaStatus,
   en: { open: "View recent document statuses", close: "Close statuses", loading: "Loading statuses…", empty: "No recorded document statuses.", failed: "Statuses could not be loaded. Close and try again.", help: "Up to 20 records. This shows the document type and recorded review decision only. It does not open or delete a document.", unknown: "Not known", rejected: "Rejected in review" },
   te: { open: "ఇటీవలి పత్రాల స్థితి చూడండి", close: "స్థితుల జాబితా మూయండి", loading: "స్థితులు తెస్తున్నాం…", empty: "నమోదైన పత్రాల స్థితులు లేవు.", failed: "స్థితులు కనిపించలేదు. మూసి మళ్లీ ప్రయత్నించండి.", help: "ఇటీవలి 20 పత్రాల వరకు రకం, సమీక్ష స్థితి మాత్రమే కనిపిస్తాయి. పత్రం తెరవడం లేదా తొలగించడం జరగదు.", unknown: "తెలియదు", rejected: "సమీక్షలో తిరస్కరించారు" },
   hi: { open: "हाल के दस्तावेज़ों की स्थिति देखें", close: "स्थिति सूची बंद करें", loading: "स्थिति लोड हो रही है…", empty: "कोई दर्ज स्थिति नहीं मिली।", failed: "स्थिति नहीं दिख पाई। बंद करके फिर कोशिश करें।", help: "हाल के 20 दस्तावेज़ों तक केवल प्रकार और समीक्षा का दर्ज निर्णय दिखता है। दस्तावेज़ खुलता या मिटता नहीं है।", unknown: "पता नहीं", rejected: "समीक्षा में अस्वीकार" },
@@ -211,7 +215,7 @@ export function ReadBillView({
   const mayViewStatuses = !!ownerToken && canReveal && !hasDocConsent && !localShown;
   const currentStatuses = mayViewStatuses && statusView?.ticket.privacy === privacy &&
     statusView.ticket.lane === lane ? statusView : null;
-  const statusText = statusListCopy[language === "te" || language === "hi" ? language : "en"];
+  const statusText = statusListCopy[language];
 
   function dismissStatusView() {
     statusRequest.current = null;
@@ -469,7 +473,7 @@ export function ReadBillView({
     }
   }, [intent, privacy, ownerToken]);
 
-  const labels = withheldCopy[language === "te" || language === "hi" ? language : "en"];
+  const labels = withheldCopy[language];
 
   return (
     <div className="daybook-bill" data-testid="read-bill-view">

@@ -2,7 +2,8 @@ import type {CurrentOriginalCash} from "./ReviewLotDecisionFacts";
 import { FirstLotStagedSettlement } from "./first-lot-staged-settlement";
 import { useLayoutEffect, useRef, useState } from "react";
 import { exactNumber, formatPaise, numberLimits, type NumberLocale } from "../../i18n/localNumbers";
-import { pickLocalized } from "../../i18n/localize";
+import beta from "../../i18n/beta-first-cash.json";
+import {pickDisplayText} from "../../i18n/displayText";
 import type { Language } from "../../i18n";
 
 export type LotCashDraft = Readonly<{ amount: string; paymentDay: string; reservedFor: string; attested: boolean }>;
@@ -64,7 +65,7 @@ export function FirstLotCashCheck({upfront,language,isCurrent,onReviewed}: {upfr
     if(onReviewed){const value=next.result;
       onReviewed(value?{upfront:value.upfront,reserved:value.reserved,day:value.day,isCurrent:()=>mounted.current&&live.current===next&&isCurrent()}:null);}
   } };
-  const t=(k:keyof typeof copy)=>pickLocalized(language,copy[k]);
+  const t=(k:keyof typeof copy)=>pickDisplayText(language,k,copy[k],beta);
   const btn="min-h-[48px] rounded-xl border px-3 font-semibold";
   if(!v.open) return <button type="button" className={btn} data-testid="f03-lot-cash-open" onClick={()=>move({open:true,draft:blank()})}>{t("open")}</button>;
   const edit=(key:"paymentDay"|"reservedFor"|"amount",text:string)=>move({open:true,draft:{...v.draft,[key]:text,attested:false}});

@@ -2,7 +2,9 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Language } from "../../i18n";
 import { exactNumber, formatPaise } from "../../i18n/localNumbers";
 
+import beta from "../../i18n/beta-bill-manual.json";
 const copy = {
+  ...beta,
   en: {
     open: "Check a paper bill without uploading",
     title: "Private check of a paper bill",
@@ -93,7 +95,7 @@ const copy = {
 } as const;
 
 function locale(language: Language) {
-  return language === "te" || language === "hi" ? language : "en";
+  return language;
 }
 export function billManualOpen(language: Language) {
   return copy[locale(language)].open;

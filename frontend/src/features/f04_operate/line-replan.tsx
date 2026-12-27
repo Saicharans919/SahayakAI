@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Language } from "../../i18n";
-import { pickLocalized } from "../../i18n/localize";
+import beta from "../../i18n/beta-line-replan.json";
+import {pickDisplayText} from "../../i18n/displayText";
 import { exactNumber } from "../../i18n/localNumbers";
 
 const copy = {
@@ -55,7 +56,7 @@ function unitsInWindow(gap:number,available:number,each:number,setup:number){
 export function LineReplan({gap,counted,unit,language,isCurrent,day,validateLaterDay}:{
   gap:number; counted:number; unit:string; language:Language; isCurrent:()=>boolean; day:string; validateLaterDay:(value:string)=>boolean;
 }) {
-  const t=(key:keyof typeof copy)=>pickLocalized(language,copy[key]);
+  const t=(key:keyof typeof copy)=>pickDisplayText(language,key,copy[key],beta);
   const [draft,setDraft]=useState<Draft>(empty);
   const live=useRef<Draft|null>(null);
   useLayoutEffect(()=>{live.current=draft;return ()=>{live.current=null;};},[draft]);
@@ -105,7 +106,7 @@ function LaterDatePlan({day,validateLaterDay,gap,unit,language,original,isCurren
   day:string;validateLaterDay:(v:string)=>boolean;gap:number;unit:string;language:Language;
   original:{remaining:number;each:number;setup:number};isCurrent:()=>boolean;
 }){
-  const t=(k:keyof typeof copy)=>pickLocalized(language,copy[k]);
+  const t=(k:keyof typeof copy)=>pickDisplayText(language,k,copy[k],beta);
   const [state,setState]=useState<LaterDraft>({day:"",free:"",confirmed:false,result:null});
   const live=useRef<LaterDraft|null>(null);
   useLayoutEffect(()=>{live.current=state;return ()=>{live.current=null;};},[state]);
