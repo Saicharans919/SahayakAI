@@ -1,8 +1,10 @@
 import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { AudienceGate, audienceCopy } from "./screens/AudienceGate";
 import { LanguageStart } from "./screens/LanguageStart";
-import { OfflineLearningPractice } from "./features/child_learning/OfflineLearningPractice";
-import FounderLocalJourney from "./features/founder_local_journey";
+// The audience screen uses these header/display styles before either practice module loads.
+import "./features/founder_local_journey/guided-intake.css";
+const OfflineLearningPractice=lazy(()=>import("./features/child_learning/OfflineLearningPractice").then(m=>({default:m.OfflineLearningPractice})));
+const FounderLocalJourney=lazy(()=>import("./features/founder_local_journey"));
 import { ScreenLoading } from "./components/ScreenLoading";
 import type { CanvasLocale } from "./features/founder_canvas/model";
 import type { Language } from "./i18n";
@@ -77,9 +79,10 @@ export function BlueprintApp() {
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
       onAdult={() => move(frame, "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+    {(frame.step === "learning" || frame.step === "journey") && <Suspense key={"practice-" + frame.visit} fallback={<ScreenLoading language={frame.locale} />}>
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation="guided" adultConfirmed
       onExit={back} onOpenOwner={() => move(frame, "owner")}
-      onOpenRecords={() => move(frame, "owner", frame.locale, true)} />}
+      onOpenRecords={() => move(frame, "owner", frame.locale, true)} />}</Suspense>}
   </div>;
 }

@@ -123,11 +123,11 @@ test("identified owner may land on existing ledger, but never receives practice 
  expect(screen.getByTestId("entry-note-input")).toHaveValue("");
 });
 
-test("leaving a pending operations chunk retires the one-use ledger handoff before it can mount", async () => {
+test("leaving a pending My Business chunk retires the one-use ledger handoff before the destination can mount", async () => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const requested = vi.fn();
-  vi.doMock("../features/f04_operate", async importOriginal => {
+  vi.doMock("../screens/MyBusinessView", async importOriginal => {
     requested();
     await gate;
     return importOriginal();
@@ -139,9 +139,10 @@ test("leaving a pending operations chunk retires the one-use ledger handoff befo
     click("open-records");
     const home = await screen.findByTestId("nav-cofounder");
     await waitFor(() => expect(requested).toHaveBeenCalled());
-    // My Business is now eager. Its Ledger tab can be selected while
-    // the actual lazy operations content is still waiting to mount.
-    expect(screen.getByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected","true");
+    // Only the navigation shell exists until the actual My Business module loads.
+    // Leaving now must discard the unseen route seed rather than consume or replay it.
+    absent("biz-tab-ledger");
+    absent("biz-tab-plan");
     absent("f04-flow");
     absent("open-money-safety");
     expect(app.preview).not.toHaveBeenCalled();
@@ -162,7 +163,7 @@ test("leaving a pending operations chunk retires the one-use ledger handoff befo
     expect(app.fetcher.mock.calls.every(([,init]) => !init?.method || init.method === "GET")).toBe(true);
   } finally {
     release();
-    vi.doUnmock("../features/f04_operate");
+    vi.doUnmock("../screens/MyBusinessView");
   }
 });
 

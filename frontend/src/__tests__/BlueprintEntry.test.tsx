@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe("production Blueprint v3 entry", () => {
-  it.each(["en", "te", "hi"] as const)("requires a neutral audience choice and keeps learning isolated in %s", locale => {
+  it.each(["en", "te", "hi"] as const)("requires a neutral audience choice and keeps learning isolated in %s", async locale => {
     window.localStorage.setItem("sahayak_auth_token", "synthetic-old-token");
     window.localStorage.setItem("sahayak_cofounder_state", "PRIVATE CANARY");
     window.history.replaceState(null, "", "/#/business");
@@ -31,7 +31,7 @@ describe("production Blueprint v3 entry", () => {
     expect(screen.getByTestId("audience-gate")).toBeVisible();
     expect(screen.queryByTestId("auth-screen")).not.toBeInTheDocument();
     const oldAdult = handler(screen.getByTestId("audience-adult"));
-    click("audience-learning");
+    click("audience-learning"); await screen.findByTestId("offline-learning-practice",{}, {timeout:8000});
     for (const hash of ["#/f01", "#/f02", "#/f03", "#/f04", "#/f05", "#/business", "#/auth", "#/bill"]) {
       act(() => {
         window.history.replaceState(null, "", "/" + hash);
@@ -52,12 +52,12 @@ describe("production Blueprint v3 entry", () => {
     expect(write).not.toHaveBeenCalled();
     expect(read.mock.calls.some(([key]) => key === "sahayak_auth_token" || key === "sahayak_cofounder_state")).toBe(false);
   });
-  it("defaults to actual typed journey for adults without loading account state", () => {
+  it("defaults to actual typed journey for adults without loading account state", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Unexpected network")));
     const write = vi.spyOn(Storage.prototype, "setItem");
     render(<BlueprintApp />);
     click("start-select-en");
-    click("audience-adult");
+    click("audience-adult"); await screen.findByTestId("local-founder-route",{}, {timeout:8000});
     expect(screen.getByTestId("local-founder-route")).toBeVisible();
     expect(screen.getByTestId("local-founder-mode-critique")).toBeVisible();
     expect(screen.getByTestId("local-founder-mode-discover")).toBeVisible();

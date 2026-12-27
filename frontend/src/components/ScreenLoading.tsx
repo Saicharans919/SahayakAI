@@ -1,11 +1,12 @@
 import type { Language } from "../i18n";
 
 type PilotLanguage = "en" | "hi" | "te";
-function pilot(language: Language | null | undefined): PilotLanguage {
-  return language === "en" || language === "hi" || language === "te" ? language : "te";
+function displayLocale(language:Language|null|undefined):Language{
+  return language==="kn"||language==="ta"||language==="ml"||language==="en"||language==="hi"?language:"te";
 }
 
-const loading: Record<PilotLanguage, string> = {
+const loading: Record<Language, string> = {
+  kn:"ಪುಟ ತೆರೆಯುತ್ತಿದ್ದೇವೆ.",ta:"பக்கத்தைத் திறக்கிறோம்.",ml:"പേജ് തുറക്കുന്നു.",
   en: "Opening this page…",
   hi: "पन्ना खुल रहा है…",
   te: "పేజీ తెరుచుకుంటోంది…",
@@ -14,7 +15,7 @@ const loading: Record<PilotLanguage, string> = {
 // Do not read account or stored preferences here: this fallback is also used
 // before any provider mounts on the private, no-write practice route.
 export function ScreenLoading({ language = "te" }: { language?: Language | null }) {
-  const locale = pilot(language);
+  const locale = displayLocale(language);
   return <p role="status" lang={locale} className="px-4 py-3 text-base font-medium text-ink">
     {loading[locale]}
   </p>;
@@ -30,7 +31,8 @@ export function startupLanguage(): PilotLanguage {
   return "te";
 }
 
-const recovery: Record<PilotLanguage, readonly [string, string]> = {
+const recovery: Record<Language, readonly [string, string]> = {
+  kn:["ಪುಟ ತೆರೆಯಲಾಗಲಿಲ್ಲ.","ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"],ta:["பக்கத்தைத் திறக்க முடியவில்லை.","மீண்டும் முயலுங்கள்"],ml:["പേജ് തുറക്കാനായില്ല.","വീണ്ടും ശ്രമിക്കൂ"],
   en: ["This page couldn’t open.", "Try again"],
   te: ["పేజీ తెరుచుకోలేదు.", "మళ్లీ ప్రయత్నించండి"],
   hi: ["पन्ना नहीं खुल पाया।", "फिर कोशिश करें"],
@@ -38,7 +40,7 @@ const recovery: Record<PilotLanguage, readonly [string, string]> = {
 
 // This recovery action must work even when the app or its catalog cannot load.
 export function StartupRecovery({ language }: { language: Language }) {
-  const locale = pilot(language);
+  const locale = displayLocale(language);
   const [message, retry] = recovery[locale];
   return <main role="alert" lang={locale} className="mx-auto max-w-md p-4 text-ink">
     <p>{message}</p>

@@ -12,17 +12,17 @@ function savedClick(node:HTMLElement){
  const p=Object.keys(node).find(k=>k.startsWith("__reactProps$"));if(!p)throw new Error("missing mounted callback");
  return Reflect.get(node,p).onClick as ()=>void;
 }
-function open(locale:"en"|"te"|"hi"){
- render(<BlueprintApp/>);click("start-select-"+locale);click("audience-adult");click("local-founder-mode-discover");click(id("open"));
+async function open(locale:"en"|"te"|"hi"){
+ render(<BlueprintApp/>);click("start-select-"+locale);click("audience-adult");await screen.findByTestId("local-founder-route",{}, {timeout:8000});click("local-founder-mode-discover");click(id("open"));
 }
 function fill(f:Family, name:string) {
  change(f+"-route",f==="service"?"deliver_task":"make_to_order");change(f+"-name",name);change(f+"-ready","yes");
  change(f+"-assets","yes");change(f+"-time","yes");if(f==="goods")change("goods-handover","yes");
  change(f+"-reach",f==="service"?"requested_help":"reachable_not_asked");
 }
-it.each(["en","te","hi"] as const)("takes an exact choice from the real adult entry through critique and a no-spend check in %s",locale=>{
+it.each(["en","te","hi"] as const)("takes an exact choice from the real adult entry through critique and a no-spend check in %s",async locale=>{
  const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);const save=vi.spyOn(Storage.prototype,"setItem");
- open(locale);expect(screen.queryByTestId(id("option-service"))).toBeNull();expect(screen.queryByTestId(id("option-goods"))).toBeNull();
+ await open(locale);expect(screen.queryByTestId(id("option-service"))).toBeNull();expect(screen.queryByTestId(id("option-goods"))).toBeNull();
  fill("service","Bag repair");expect(get(id("option-service"))).toBeVisible();expect(screen.queryByTestId(id("option-goods"))).toBeNull();
  fill("goods","Bag repair");expect(get(id("option-service"))).toBeVisible();expect(get(id("option-goods"))).toBeVisible();
  const stale=savedClick(get(id("choose-service")));click(id("choose-goods"));
@@ -32,8 +32,8 @@ it.each(["en","te","hi"] as const)("takes an exact choice from the real adult en
  click(id("choose-service"));expect(get(id("chosen"))).toHaveTextContent("Bag repair");expect(screen.queryByTestId("local-founder-customer-panel")).toBeNull();
  expect(get("local-founder-customer-open")).toBeVisible();expect(save).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
 });
-it.each(["supplier_lead","matched_supplier_offer"])("takes a %s to its supplier check, not buyer pricing",basis=>{
- open("en");change("goods-route","resell_item");change("goods-name","Cloth bag");change("goods-basis",basis);
+it.each(["supplier_lead","matched_supplier_offer"])("takes a %s to its supplier check, not buyer pricing",async basis=>{
+ await open("en");change("goods-route","resell_item");change("goods-name","Cloth bag");change("goods-basis",basis);
  change("goods-time","yes");change("goods-handover","yes");change("goods-reach","reachable_not_asked");
  click(id("choose-goods"));expect(get(id("supplier-first"))).toBeVisible();expect(screen.queryByTestId("local-founder-customer-open")).toBeNull();
  click(id("change"));change("goods-basis","counted_matching_stock");click(id("choose-goods"));

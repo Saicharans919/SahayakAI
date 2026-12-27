@@ -60,9 +60,9 @@ test.each(locales)("%s: an explicit Listen speaks only the exact two visible sta
  const u=a.speak.mock.calls[0]![0];expect(u.text).toBe(get("private-trial-reason").textContent+" "+get("private-trial-next").textContent);expect(u.text).not.toMatch(/821|571|73.25|151.57/);expect(u.voice).toBe(a.right);expect(u.lang).toBe(locale+"-IN");
  const late=u.onend!;fireEvent.click(voiceButton("stop"));expect(a.cancel).toHaveBeenCalledOnce();act(()=>late());expect(voiceButton("listen")).toBeInTheDocument();expect(net).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(find("begin-practice")).toBeVisible();
 });
-test("actual guided adult reaches read-aloud after an explicit practice review and never from the starting screen",()=>{
+test("actual guided adult reaches read-aloud after an explicit practice review and never from the starting screen",async()=>{
  vi.stubEnv("VITE_ENABLE_LOCAL_DECISION_READ_ALOUD","true");const a=fakeSpeech("te");render(<BlueprintApp/>);
- expect(screen.queryByTestId("decision-read-listen")).toBeNull();fireEvent.click(screen.getByTestId("start-select-te"));fireEvent.click(screen.getByTestId("audience-adult"));
+ expect(screen.queryByTestId("decision-read-listen")).toBeNull();fireEvent.click(screen.getByTestId("start-select-te"));fireEvent.click(screen.getByTestId("audience-adult"));await screen.findByTestId("local-founder-route",{}, {timeout:8000});
  click("mode-critique");write("offer","Fictional repair");click("jump-2");disclose("resource-section");click("resource-unsure");click("cash-noSpend");click("review-offer");
  disclose("private-trial-rationale");fireEvent.click(voiceButton("listen"));expect(a.speak).toHaveBeenCalledOnce();const job=a.speak.mock.calls[0]![0],priorCancels=a.cancel.mock.calls.length;expect(job.text).not.toContain("Fictional repair");click("exit");expect(a.cancel.mock.calls.length).toBeGreaterThan(priorCancels);expect(job.onend).toBeNull();expect(screen.queryByTestId("decision-read-stop")).toBeNull();
 });

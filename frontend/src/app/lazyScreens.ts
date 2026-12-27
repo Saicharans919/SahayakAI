@@ -16,9 +16,9 @@ export const F04OperateShell = lazy(() =>
 export const F05SupportShell = lazy(() =>
   import("../features/f05_support").then(module => ({ default: module.F05SupportShell })),
 );
-// The primary account screens must not introduce cold-import timing races.
-export { CoFounderWorkspace } from "../screens/CoFounderWorkspace";
-export { MyBusinessView } from "../screens/MyBusinessView";
-export { ReadBillView } from "../features/f05_bill/ReadBillView";
+// These route types stay stable. AppShell owns each visit; MyBusiness consumes navigation only on actual mount.
+export const CoFounderWorkspace = lazy(() => import("../screens/CoFounderWorkspace").then(m=>({default:m.CoFounderWorkspace})));
+export const MyBusinessView = lazy(() => import("../screens/MyBusinessView").then(m=>({default:m.MyBusinessView})));
+export const ReadBillView = lazy(() => import("../features/f05_bill/ReadBillView").then(m=>({default:m.ReadBillView})));
 export { AuthScreen } from "../screens/AuthScreen";
 export { PreferencesScreen } from "../screens/PreferencesScreen";
