@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { demoSamples,parseDemoRequest,reviewDemoNumbers,issueDemoTransfer,acceptDemoTransfer,demoTransfers, evaluateDemoReceipt } from "./joinedDecision";
 import { advanceJourney,emptyJourney, type Action } from "../features/founder_local_journey/model";
 import { makeDemoApi } from "./api";
@@ -44,6 +44,36 @@ describe("joined demo uses actual reviewed reducer and no live evidence",()=>{
    expect((await api.getVentureCase(transfer.id,"demo")).authored_text).toContain("Historical fictional plan");
    const stale=await api.coFounderStream({message:"my plan",language_code:"en"},()=>{});
    expect(stale.turn?.assistant_reply).not.toContain("Quantity: 1");
+ });
+ it("a reviewed refusal carries the actual both-constraint plan without inventing payment",()=>{
+   let state=emptyJourney();
+   const run=(a:Record<string,unknown>)=>{state=advanceJourney(state,{...a,caseRevision:state.revision,outcomeRevision:state.outcomeRevision,displayRevision:state.displayRevision} as Action)};
+   run({type:"adult"});run({type:"mode",mode:"critique"});
+   for(const [field,value] of Object.entries({offer:"Fictional tile repair",unit:"repair",work:"Fictional work",sell:"Fictional sell"}))run({type:"text",field,value});
+   run({type:"cash",value:"estimate"});
+   for(const [field,text] of Object.entries({quantity:"10",availableMinutes:"60",minutesPerUnit:"10",unitCost:"80",fixedCost:"100",businessCash:"500"}))run({type:"number",field,value:{text,locale:"en"}});
+   run({type:"terms",value:"complete"});run({type:"checkOffer"});run({type:"declineReview"});
+   expect(state.receipt?.payment).toBeNull();expect(state.receipt?.handover).toBeNull();
+   const transfer=issueDemoTransfer(state,"en")!;
+   expect(transfer.choice).toBe("decline");expect(transfer.receiptReason).toBe("bothLimited");
+   expect(transfer.plan).toMatchObject({binding:"both",upfront:90000,available:50000,capacity:6,shortfall:40000});
+   expect(evaluateDemoReceipt(transfer.plan,null,"en",false).verdict).toBe("do_not_spend");
+ });
+ it("quote validity follows India civil date, including re-read after the day changes",async()=>{
+   vi.useFakeTimers();try{
+   vi.setSystemTime(new Date("2026-12-27T18:20:00Z"));
+   const api=makeDemoApi<typeof apiClient>(),tok="demo";
+   const c=await api.createVentureCase({label:"Example quote",business_category:"custom",entry_mode:"challenge_idea"},tok);
+   await api.createVentureQuote(c.venture_id,{quote_code:"q1",label:"Fictional quote",amount_paise:10000,issued_on:"2026-12-27",expires_on:"2026-12-27",required:true},tok);
+   expect((await api.listVentureQuotes(c.venture_id,tok)).quotes[0]?.effective_status).toBe("active");
+   vi.setSystemTime(new Date("2026-12-27T18:40:00Z"));
+   expect((await api.listVentureQuotes(c.venture_id,tok)).quotes[0]?.effective_status).toBe("expired");
+   const receipt=await api.buildVentureDecisionReceipt(c.venture_id,{language_code:"en"},tok);
+   expect(receipt.dependency_pin.as_of).toBe("2026-12-28");
+   expect(receipt.dependency_pin.active_quote_ids).toEqual([]);
+   expect(receipt.dependency_pin.withdrawn_or_expired_quote_ids).toEqual(["q1"]);
+   expect(receipt.receipt.calculations).toEqual([]);
+   }finally{vi.useRealTimers()}
  });
  it("one order credit projection follows handover, payment, reversal without a second sale",async()=>{
   const api=makeDemoApi<typeof apiClient>(), id="demo-kirana-001",tok="demo";

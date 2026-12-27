@@ -6,16 +6,21 @@
 import type { components } from "../api/schema";
 import type { OrderLedgerEventReceipt, OrderLedgerEventRequest, OrderLedgerProjectionResponse, VentureCaseResponse, VentureCaseCreateRequest, VentureQuoteResponse, VentureQuoteCreateRequest, CoFounderTurnRequest, CoFounderFinalTurnPayload, WhatIfRequest, WhatIfPreviewResponse } from "../api/client";
 import { ApiError } from "../api/client";
+import { cashReviewDay } from "../features/cofounder_context/cash-review-day";
+import { checkCaseDay } from "../features/founder_local_journey/case-packet";
 import { demoTransfers, demoLatestTransfer, demoWords, demoMode, demoDecisionText, parseDemoRequest, reviewDemoNumbers, evaluateDemoReceipt, transferDecisionText, retiredTransferText, type DemoDecision } from "./joinedDecision";
 import type { CanvasLocale } from "../features/founder_canvas/model";
 type S=components["schemas"];
-const uuid=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), day=()=>now().slice(0,10);
+const uuid=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), day=cashReviewDay;
 const money=(p:number)=>(p/100).toFixed(2);
 const paise=(v:unknown)=>{const s=String(v);if(!/^\d+(\.\d{1,2})?$/.test(s))throw held();const [r,p=""]=s.split(".");const n=Number(r)*100+Number(p.padEnd(2,"0"));if(!Number.isSafeInteger(n))throw held();return n};
 function held(){return new ApiError("This live operation is unavailable in the fictional demo.",503,"EMERGENCY_STOP_ACTIVE","ఈ నమూనాలో నిజమైన సేవ అందుబాటులో లేదు.","इस नमूने में असली सेवा उपलब्ध नहीं है।")}
 const decimalSix=(v:unknown)=>{const s=String(v);if(!/^\d+(\.\d{1,6})?$/.test(s))throw held();const [r,f=""]=s.split(".");return BigInt(r)*1000000n+BigInt(f.padEnd(6,"0"))};
 const decimalText=(v:bigint)=>{const whole=v/1000000n,part=String(v%1000000n).padStart(6,"0").replace(/0+$/,"");return String(whole)+(part?"."+part:"")};
 const clone=<T,>(v:T):T=>structuredClone(v);
+const checkedDay=(value:string)=>checkCaseDay(value)!=="invalid"&&value.length>0;
+const effectiveQuote=(q:VentureQuoteResponse):VentureQuoteResponse=>({...q,effective_status:q.status==="withdrawn"?"withdrawn":q.status==="expired"||!checkedDay(q.issued_on)||q.issued_on>day()||q.expires_on&&(!checkedDay(q.expires_on)||q.expires_on<day())?"expired":"active"});
+
 export function makeDemoApi<T extends object>():T {
  const cases:VentureCaseResponse[]=[],quotes:VentureQuoteResponse[]=[];
  const transferred=new Map<string,DemoDecision>();
@@ -114,7 +119,7 @@ export function makeDemoApi<T extends object>():T {
   events.push(receipt);if(typeof window!=="undefined")window.dispatchEvent(new Event("sahayak:fictional-ledger-changed"));return clone(receipt);
  }
  function receiptFor(id:string,b:S["VentureDecisionReceiptRequest"]):S["DecisionReceiptBuildResponse"] {
-  const c=getCase(id),q=quotes.filter(x=>x.venture_id===id);
+  const c=getCase(id),q=quotes.filter(x=>x.venture_id===id).map(effectiveQuote);
   const active=q.filter(x=>x.effective_status==="active"&&(!x.expires_on||x.expires_on>=day()));
   const l=b.language_code,w=demoWords(l),d=transferred.get(id);
   const scenarioResult=b.scenario?scenario(b.scenario):null;
@@ -175,8 +180,8 @@ export function makeDemoApi<T extends object>():T {
   upsertInventory:(b:S["InventoryUpsertRequest"])=>{const prior=savedInventory.find(x=>x.ingredient_name===b.ingredient_name);const out={...b,id:prior?.id??uuid(),stock_on_hand:String(b.stock_on_hand),per_meal_qty:String(b.per_meal_qty),unit_cost_inr:String(b.unit_cost_inr),record_version:(prior?.record_version??0)+1} as S["InventoryStockResponse"];savedInventory=[out,...savedInventory.filter(x=>x.id!==out.id)];return out},
   listVentureCases:()=>{syncTransfers();return {cases}},getVentureCase:getCase,
   createVentureCase:(b:VentureCaseCreateRequest)=>{const id=uuid();const c:VentureCaseResponse={...b,id,venture_id:id,status:"active",case_revision:1,created_at:now(),updated_at:now(),withdrawn_dependencies:[]};cases.unshift(c);return c},
-  listVentureQuotes:(id:string)=>{getCase(id);return {quotes:quotes.filter(q=>q.venture_id===id)}},
-  createVentureQuote:(id:string,b:VentureQuoteCreateRequest)=>{getCase(id);if(!Number.isSafeInteger(b.amount_paise)||b.amount_paise<0)throw held();const q:VentureQuoteResponse={...b,id:uuid(),venture_id:id,status:"active",effective_status:b.expires_on&&b.expires_on<day()?"expired":"active",issued_on:b.issued_on??day(),created_at:now()};quotes.unshift(q);retireTransferredNote(id);return q},
+  listVentureQuotes:(id:string)=>{getCase(id);return {quotes:quotes.filter(q=>q.venture_id===id).map(effectiveQuote)}},
+  createVentureQuote:(id:string,b:VentureQuoteCreateRequest)=>{getCase(id);if(!Number.isSafeInteger(b.amount_paise)||b.amount_paise<0)throw held();const q:VentureQuoteResponse={...b,id:uuid(),venture_id:id,status:"active",effective_status:b.expires_on&&b.expires_on<day()?"expired":"active",issued_on:b.issued_on??day(),created_at:now()};quotes.unshift(q);retireTransferredNote(id);return effectiveQuote(q)},
   withdrawVentureQuote:(id:string,qid:string)=>{getCase(id);const q=quotes.find(x=>x.venture_id===id&&x.id===qid);if(!q)throw held();q.status="withdrawn";q.effective_status="withdrawn";retireTransferredNote(id);return q},
   revokeVentureCaseScope:(id:string,b:S["VentureCaseRevokeScopeRequest"])=>{const c=getCase(id);if(b.expected_case_revision!==c.case_revision)throw held();c.case_revision++;c.sell_place=null;c.status="revoked";c.updated_at=now();retireTransferredNote(id);return c},
   buildVentureDecisionReceipt:receiptFor,estimateScenario:scenario,coFounderStream:turn,coFounderTurn:(b:CoFounderTurnRequest)=>turn(b).turn,

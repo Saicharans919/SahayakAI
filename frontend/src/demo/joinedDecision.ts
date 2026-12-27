@@ -1,4 +1,4 @@
-import { advanceJourney, emptyJourney, currentDecisionBasis, activeFirstCycleAuthority, type Action, type JourneyState } from "../features/founder_local_journey/model";
+import { advanceJourney, emptyJourney, currentDecisionBasis, activeFirstCycleAuthority, canDeclineReview, usesFirstCycle, receiptVersion, type Action, type JourneyState } from "../features/founder_local_journey/model";
 import { journeyCopy } from "../features/founder_local_journey/copy";
 import type { Choice, Receipt } from "../features/founder_local_journey/model";
 import { firstCycleDecisionCopy,cycleEstimateCopy } from "../features/founder_local_journey/first-cycle-copy";
@@ -26,7 +26,18 @@ export const demoMode=(mode:DemoDecision["intent"])=>modeMap[mode];
 function knownPlace(p:{state:string;label?:string}):string|null{return p.state==="founderStated"?p.label??null:null}
 function snapshot(state:JourneyState):DemoDecision|null {
   const plan=state.plan,basis=currentDecisionBasis(state);
-  if(!plan||!basis||state.amountsHidden||plan.packet.caseRevision!==state.revision)return null;
+  if(!plan||state.amountsHidden||state.audience!=="adultPractice"||plan.packet.caseRevision!==state.revision||plan.packet.intent!==state.mode)return null;
+  const r=state.receipt;
+  // The real reducer issues a refusal receipt without handover/payment. Its
+  // decision readback intentionally excludes it. Check that exact current
+  // refusal, not a manufactured paid/handover result.
+  const reason=plan.binding==="both"?"bothLimited":plan.binding==="time"?"timeLimited":plan.binding==="cash"?"cashLimited":null;
+  const declined=state.stage==="receipt"&&!!r&&r.kind==="practiceOnly"&&r.version===receiptVersion&&r.planned===plan&&r.mode===state.mode&&
+    r.caseRevision===state.revision&&r.outcomeRevision===state.outcomeRevision&&r.handover===null&&r.payment===null&&
+    state.handover===null&&state.payment===null&&r.suggested==="decline"&&r.reason===reason&&
+    !usesFirstCycle(state)&&canDeclineReview(plan);
+  if(!basis&&!declined)return null;
+  const condition=basis?.condition??(plan.binding==="cash"?"upfrontCost":"timeOrQuantity");
   const p=plan.packet, cycle=activeFirstCycleAuthority(state), metrics=cycle?firstCycleComparisonMetrics(cycle):null;
   const complex=state.firstCycle!==null, qty=p.requested.state==="founderStated"?p.requested.count:null;
   const originalCash=plan.cash.state==="assumption"?plan.cash:null;
@@ -40,7 +51,7 @@ function snapshot(state:JourneyState):DemoDecision|null {
   const binding=complex?(qty!==null&&plan.capacity!==null&&upfront!==null&&cash!==null?(qty>plan.capacity?(shortfall?"both":"time"):shortfall?"cash":"neither"):"unknown"):plan.binding;
   return Object.freeze({label:p.offer,intent:p.intent,unit:p.requested.unit,quantity:qty,capacity:plan.capacity,
     upfront,available:cash,cap,shortfall,smaller:complex?null:plan.reducedQuantity,binding,paper:plan.cash.state==="noSpend",
-    condition:basis.condition,resourceHold:plan.resource==="unavailable"||plan.resource==="unsure",cycleGrade:cycle?.grade??null,
+    condition,resourceHold:plan.resource==="unavailable"||plan.resource==="unsure",cycleGrade:cycle?.grade??null,
     missing:qty===null||plan.capacity===null||upfront===null||cash===null||complex&&!metrics,
     work:knownPlace(p.places.work),sell:knownPlace(p.places.sell),channel:p.sellingChannel?.state==="founderStated"?p.sellingChannel.channel:null});
 }
