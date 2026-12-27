@@ -6,6 +6,8 @@ import "./features/founder_local_journey/guided-intake.css";
 const OfflineLearningPractice=lazy(()=>import("./features/child_learning/OfflineLearningPractice").then(m=>({default:m.OfflineLearningPractice})));
 const FounderLocalJourney=lazy(()=>import("./features/founder_local_journey"));
 import { ScreenLoading } from "./components/ScreenLoading";
+import { BrandMark } from "./components/BrandMark";
+import { ArrowLeft, BookOpen, BriefcaseBusiness, ChevronRight } from "lucide-react";
 import type { CanvasLocale } from "./features/founder_canvas/model";
 import type { Language } from "./i18n";
 import { acceptDemoTransfer, demoWords, demoLatestTransfer, type DemoTransfer } from "./demo/joinedDecision";
@@ -20,6 +22,19 @@ const stageNotice = {
   te: "నమూనా మాత్రమే. ఊహాత్మక వివరాలతో యాప్ చూడండి. బయటకు వెళితే లేదా పేజీ తెరిస్తే వివరాలు తొలగుతాయి. నిజమైన ఖాతాలు, చెల్లింపులు, ఫైళ్లు, ప్రస్తుత సలహాలు లేవు.",
   hi: "केवल नमूना। काल्पनिक जानकारी से ऐप देखें। बाहर जाने या पेज दोबारा खोलने पर बदलाव मिट जाएंगे। असली खाते, पैसे, फ़ाइलें या लाइव सलाह उपलब्ध नहीं हैं।",
 } as const;
+const stageCompact={
+ en:{short:"Fictional only. No real accounts, money, uploads or live advice. Exit or reload clears.",details:"Demo details",title:"How would you like to begin?",intro:"Try a business idea or explore a separate fictional workspace. Nothing becomes a real record.",back:"Back"},
+ te:{short:"నమూనా మాత్రమే. నిజమైన ఖాతాలు, డబ్బు, ఫైళ్లు, ప్రస్తుత సలహా లేవు. బయటకు వెళ్తే లేదా మళ్లీ తెరిస్తే వివరాలు పోతాయి.",details:"నమూనా వివరాలు",title:"ఎలా మొదలు పెట్టాలి?",intro:"వ్యాపార ఆలోచనను ప్రయత్నించండి లేదా వేరే నమూనా వ్యాపారం చూడండి. నిజమైన రికార్డు కాదు.",back:"వెనక్కి"},
+ hi:{short:"केवल काल्पनिक अभ्यास। असली खाते, पैसे, फ़ाइलें, लाइव सलाह नहीं। बाहर जाने या फिर खोलने पर मिटेगा।",details:"अभ्यास का विवरण",title:"कैसे शुरू करें?",intro:"कारोबार की सोच जांचें या अलग काल्पनिक कारोबार देखें। असल रिकॉर्ड नहीं बनेगा।",back:"वापस"},
+} as const;
+function StagePreviewNotice({locale,allLanguages=false,owner=false}:{locale:CanvasLocale;allLanguages?:boolean;owner?:boolean}){
+ const languages:CanvasLocale[]=allLanguages?["te","hi","en"]:[locale];
+ return <aside role="note" data-testid={owner?"fictional-demo-owner":"fictional-stage-notice"} className="stage-preview-note" lang={locale}>
+  <div className="stage-preview-content"><div className={allLanguages?"stage-preview-languages":"stage-preview-one"}>{languages.map(l=><p lang={l} key={l}>{stageCompact[l].short}</p>)}</div>
+  <details className="stage-preview-details"><summary>{allLanguages?"వివరాలు / विवरण / Details":stageCompact[locale].details}</summary>{languages.map(l=><p key={l} lang={l}>{stageNotice[l]}</p>)}</details>
+  {owner&&demoLatestTransfer()&&<p data-testid="demo-joined-case" className="stage-preview-joined">{demoWords(locale).copied}</p>}</div>
+  {owner&&<button type="button" className="stage-preview-exit" data-testid="exit-fictional-demo" onClick={()=>window.location.replace("/")}>{({en:"Exit and clear demo",te:"నమూనాను ముగించి తొలగించండి",hi:"नमूना बंद करके साफ़ करें"})[locale]}</button>}
+ </aside>}
 function DisplayChoice({c,theme,choose}:{c:typeof audienceCopy[CanvasLocale];theme:Theme;choose:(v:Theme)=>void}){
  const [open,setOpen]=useState(false),toggle=useRef<HTMLButtonElement>(null);
  const close=()=>{setOpen(false);toggle.current?.focus();};
@@ -74,28 +89,30 @@ export function BlueprintApp() {
   const back = () => move(frame, "audience");
   if (frame.step === "owner") {
     return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
-      {fictionalStage && <aside className="mx-auto max-w-3xl p-3 border-2 border-accent text-sm font-semibold" data-testid="fictional-demo-owner">
-        {stageNotice[frame.locale]} {demoLatestTransfer() && <p data-testid="demo-joined-case">{demoWords(frame.locale).copied}</p>} <button type="button" className="min-h-[48px] underline" data-testid="exit-fictional-demo" onClick={() => window.location.replace("/")}>{({en:"Exit and clear demo",te:"నమూనాను ముగించి తొలగించండి",hi:"नमूना बंद करके साफ़ करें"})[frame.locale]}</button>
-      </aside>}
+      {fictionalStage && <StagePreviewNotice locale={frame.locale} owner />}
       <AdultOwnerEntry key={frame.visit} locale={frame.locale} onExit={fictionalStage ? () => window.location.replace("/") : back} />
     </Suspense>;
   }
 
-  return <div className="min-h-dvh w-full min-w-0 bg-canvas text-ink" data-testid="blueprint-entry">
-    {fictionalStage && <aside data-testid="fictional-stage-notice" role="note" lang={frame.locale} className="mx-auto max-w-3xl px-4 py-3 border-2 border-accent rounded-xl text-sm font-semibold">{frame.step === "language" ? <>{stageNotice.te}<br />{stageNotice.hi}<br />{stageNotice.en}</> : stageNotice[frame.locale]}</aside>}
-    {frame.step !== "language" && <header className="trial-utility"><strong>SahayakAI</strong>
+  return <div className={"min-h-dvh w-full min-w-0 bg-canvas text-ink"+(fictionalStage?" stage-entry":"")} data-testid="blueprint-entry">
+    {fictionalStage && <StagePreviewNotice locale={frame.locale} allLanguages={frame.step==="language"} />}
+    {frame.step !== "language" && <header className="trial-utility"><span className="trial-wordmark"><BrandMark/><strong>SahayakAI</strong></span>
       <DisplayChoice key={frame.step} c={c} theme={theme} choose={value=>{if(active.current===frame)setTheme(value);}}/>
     </header>}
-    {frame.step === "language" && <LanguageStart key={frame.visit} showBetaLanguages={false} onSelectLanguage={language => {
+    {frame.step === "language" && <LanguageStart key={frame.visit} showBetaLanguages={false} silentMode={fictionalStage} onSelectLanguage={language => {
       if (isPilot(language)) move(frame, "audience", language);
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
       onAdult={() => move(frame, fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
-    {fictionalStage && frame.step === "adultChoice" && <main data-testid="demo-adult-choice" className="mx-auto max-w-lg p-4 space-y-4">
-      <button type="button" className="w-full min-h-[64px] rounded-xl p-4 border-2 border-primary bg-primarySoft font-bold text-left" data-testid="demo-start-guided" onClick={()=>move(frame,"journey")}>{demoWords(frame.locale).guided}</button>
-      <button type="button" className="w-full min-h-[64px] rounded-xl p-4 border-2 border-borderStrong bg-surfaceRaised font-bold text-left" data-testid="demo-open-workspace" onClick={()=>move(frame,"owner")}>{demoWords(frame.locale).operating}</button>
-      <button type="button" className="min-h-[48px] underline" data-testid="demo-adult-back" onClick={back}>{({en:"Back",te:"వెనక్కి",hi:"वापस"})[frame.locale]}</button>
-      </main>}
+    {fictionalStage && frame.step === "adultChoice" && <main data-testid="demo-adult-choice" lang={frame.locale} className="practice-page">
+      <header className="practice-heading"><h1>{stageCompact[frame.locale].title}</h1><p>{stageCompact[frame.locale].intro}</p></header>
+      <div className="practice-choices">
+        <button type="button" className="practice-choice" data-testid="demo-start-guided" onClick={()=>move(frame,"journey")}><BookOpen aria-hidden="true" focusable="false"/><span>{demoWords(frame.locale).guided}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false"/></button>
+        <button type="button" className="practice-choice" data-testid="demo-open-workspace" onClick={()=>move(frame,"owner")}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{demoWords(frame.locale).operating}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false"/></button>
+      </div>
+      <button type="button" className="practice-back" data-testid="demo-adult-back" onClick={back}><ArrowLeft aria-hidden="true" focusable="false"/>{stageCompact[frame.locale].back}</button>
+    </main>}
+
     {(frame.step === "learning" || frame.step === "journey") && <Suspense key={"practice-" + frame.visit} fallback={<ScreenLoading language={frame.locale} />}>
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation="guided" adultConfirmed

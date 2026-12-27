@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { opportunityCopy as serviceCopy } from "../cofounder_context/opportunity-copy";
 import { goodsCopy } from "../cofounder_context/goods-copy";
 import { families, familyPick, supplierFirst, routes, reaches, stocks, tri, type Family, type FamilyDraft, type FamilyEdit, type Pick } from "./cross-family";
@@ -35,20 +37,23 @@ export function ChosenFamily({picked,locale,onChange}:{picked:Pick;locale:Discov
 }
 export function FamilyComparison({draft,locale,onEdit,onChoose,onClose}:{draft:FamilyDraft;locale:DiscoveryLocale;
  onEdit:(e:FamilyEdit)=>void;onChoose:(f:Family)=>void;onClose:()=>void}){
+ const [expanded, setExpanded] = useState<Family|null>(()=>draft.goods.route ? "goods" : draft.service.route ? "service" : null);
  const available=families.flatMap(f=>{const o=familyPick(draft,f);return o?[o]:[];});
  function side(f:Family){
    const r=draft[f], service=f==="service", guide=r.route==="guide_one_step", resale=r.route==="resell_item";
    const source=service?serviceCopy:goodsCopy;
    const c=(key:string)=>(source as Readonly<Record<string,readonly string[]>>)[key]?.[n(locale)]??text(key,locale);
-   const set=(field:FamilyEdit["field"],value:string)=>onEdit({type:"familyEdit",family:f,field,value});
+   const set=(field:FamilyEdit["field"],value:string)=>{ if(field==="route")setExpanded(f); onEdit({type:"familyEdit",family:f,field,value}); };
    const select=(field:FamilyEdit["field"],label:string,vals:readonly string[])=><label className="block">
      <span>{c(label)}</span><select className={box} value={r[field]??""} data-testid={id(f+"-"+field)} onChange={e=>set(field,e.currentTarget.value)}>
        {field==="route"&&<option value="" disabled>{c("select")}</option>}
        {vals.map(v=><option key={v} value={v}>{c(v)}</option>)}</select></label>;
-   return <fieldset key={f} className="min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
+   return <fieldset key={f} className="trial-family-side min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
      <legend className="font-semibold">{text(f,locale)}</legend>
      {select("route","method",routes[f])}
      {r.route&&<>
+       <button type="button" data-testid={id(f+"-details")} className="trial-family-toggle" aria-expanded={expanded===f} aria-controls={id(f+"-fields")} onClick={()=>setExpanded(v=>v===f?null:f)}>{text(f,locale)}<ChevronDown aria-hidden="true" /></button>
+       <div id={id(f+"-fields")} className="trial-family-fields space-y-2" hidden={expanded!==f}>
        <label className="block">{text("name",locale)}<input className={box} type="text" autoComplete="off" maxLength={160}
          value={r.name} data-testid={id(f+"-name")} onChange={e=>set("name",e.currentTarget.value)}/></label>
        {resale?select("basis","resale_basis",stocks):<>
@@ -57,14 +62,15 @@ export function FamilyComparison({draft,locale,onEdit,onChoose,onClose}:{draft:F
        {select("time",service?(guide?"guidance_time":"delivery_time"):(resale?"resale_time":"make_time"),tri)}
        {!service&&select("handover",resale?"resale_handover":"make_handover",tri)}
        {select("reach",service?(guide?"learner_reach":"buyer_reach"):(resale?"resale_buyer_reach":"make_buyer_reach"),reaches)}
+       </div>
      </>}
    </fieldset>;
  }
- return <section aria-label={text("open",locale)} data-testid={id("panel")} className="space-y-3">
+ return <section aria-label={text("open",locale)} data-testid={id("panel")} className="trial-family space-y-3">
    <h3 className="font-semibold">{text("open",locale)}</h3><p>{text("hint",locale)}</p>
-   <div className="grid gap-3 sm:grid-cols-2">{families.map(side)}</div>
+   <div className="trial-family-grid">{families.map(side)}</div>
    <h4>{text("compare",locale)}</h4>{available.length===0&&<p role="status">{text("missing",locale)}</p>}
-   <div className="grid gap-3 sm:grid-cols-2">{available.map(o=><article key={o.family} data-testid={id("option-"+o.family)} className="space-y-2">
+   <div className="grid gap-3 sm:grid-cols-2">{available.map(o=><article key={o.family} data-testid={id("option-"+o.family)} className="trial-family-result space-y-2">
      <p>{text(o.route,locale)}: <strong>{o.name}</strong></p><p>{text(o.test,locale)}</p>
      <button className={btn} type="button" data-testid={id("choose-"+o.family)} onClick={()=>onChoose(o.family)}>{text("use",locale)}: {o.name}</button>
    </article>)}</div>

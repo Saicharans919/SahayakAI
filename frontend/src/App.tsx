@@ -615,6 +615,53 @@ function AppShell({
           )}
 
           <Suspense key={activeView === "business" ? activeView : activeView + ":" + language} fallback={<ScreenLoading language={language} />}>
+          {/* MY BUSINESS (READ-FIRST OVERVIEW + OPTIONAL MANUAL EDITING) */}
+          {activeView === "business" && (
+            <MyBusinessView
+              receiptScope={receiptOwner}
+              initialReceipt={signedReceipt.peek}
+              initialTab={() => signedReceipt.arrivesInLedger() ? "ledger" : openRecordsTab && recordNavigation?.current === "ledger" &&
+                localFounderOriginPath() && window.location.hash === recordsHash ? "ledger" : "plan"}
+              onInitialTabMounted={consumeRecordsTab}
+              ventureContextUnknown={ventureContextUnknown}
+              ventureCreationUnknown={ventureCreationUnknown}
+              ventureExpenseUnknown={ventureExpenseUnknown}
+              ventureContextRoute={task.state.backStack}
+              registerVentureContextPrivacy={registerCustomerGoalPrivacy}
+              t={t}
+              language={language}
+              silentMode={session.silentMode}
+              hideAmounts={session.hideAmounts}
+              authToken={session.authToken}
+              practiceMode={session.practiceMode}
+              cashCloseOwnerAllowed={session.phase === "authenticated" &&
+                Boolean(session.authToken && session.founderId) && !session.practiceMode && !session.hydrating}
+              founderName={session.founderName || t.appTitle}
+              domainPacks={session.domainPacks}
+              activePack={activePack}
+              sliceFlags={session.sliceFlags}
+              onboarding={onboarding}
+              capitalFirewall={session.practiceMode ? null : session.capitalFirewall}
+              effectiveBusinessLimit={effectiveBusinessLimit}
+              savedState={coFounderState}
+              onUpdateOnboarding={setOnboarding}
+              onSelectCategory={handleSelectCategory}
+              onStartPractice100={startPracticeExpense}
+              onOpenMoneySafety={() => {
+                task.startDraft({
+                  kind: "expense",
+                  item: "",
+                  amountInr: lastAmount,
+                  note: "",
+                });
+                setMoneyModalOpen(true);
+              }}
+              onPendingSyncChange={setPendingSyncCount}
+              onAskCoFounder={() => task.resetHome()}
+              onCaptionUpdate={(cap) => task.setCaption(cap)}
+            />
+          )}
+
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
           {(activeView === "home" || activeView === "business") && !moneyModalOpen && (
             <CoFounderWorkspace
@@ -622,7 +669,7 @@ function AppShell({
               compactVoiceOnly={activeView === "business"}
               registerLocalContextPrivacy={registerCustomerGoalPrivacy}
               onAnswerReady={() => { if (activeView === "business") task.resetHome(); }}
-              voiceAllowed={(!authenticated || session.consents.some((c) => c.purpose === "voice_transcription" && c.status === "granted")) && !session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
+              voiceAllowed={import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true" && (!authenticated || session.consents.some((c) => c.purpose === "voice_transcription" && c.status === "granted")) && !session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
               t={t}
               language={language}
               silentMode={session.silentMode}
@@ -677,53 +724,6 @@ function AppShell({
               onOpenReceipt={signedReceipt.open}
               onOpenOwnerRecords={signedReceipt.openCurrentRecords}
               returningOwnerReady={!!currentPlanScope}
-              onCaptionUpdate={(cap) => task.setCaption(cap)}
-            />
-          )}
-
-          {/* MY BUSINESS (READ-FIRST OVERVIEW + OPTIONAL MANUAL EDITING) */}
-          {activeView === "business" && (
-            <MyBusinessView
-              receiptScope={receiptOwner}
-              initialReceipt={signedReceipt.peek}
-              initialTab={() => signedReceipt.arrivesInLedger() ? "ledger" : openRecordsTab && recordNavigation?.current === "ledger" &&
-                localFounderOriginPath() && window.location.hash === recordsHash ? "ledger" : "plan"}
-              onInitialTabMounted={consumeRecordsTab}
-              ventureContextUnknown={ventureContextUnknown}
-              ventureCreationUnknown={ventureCreationUnknown}
-              ventureExpenseUnknown={ventureExpenseUnknown}
-              ventureContextRoute={task.state.backStack}
-              registerVentureContextPrivacy={registerCustomerGoalPrivacy}
-              t={t}
-              language={language}
-              silentMode={session.silentMode}
-              hideAmounts={session.hideAmounts}
-              authToken={session.authToken}
-              practiceMode={session.practiceMode}
-              cashCloseOwnerAllowed={session.phase === "authenticated" &&
-                Boolean(session.authToken && session.founderId) && !session.practiceMode && !session.hydrating}
-              founderName={session.founderName || t.appTitle}
-              domainPacks={session.domainPacks}
-              activePack={activePack}
-              sliceFlags={session.sliceFlags}
-              onboarding={onboarding}
-              capitalFirewall={session.practiceMode ? null : session.capitalFirewall}
-              effectiveBusinessLimit={effectiveBusinessLimit}
-              savedState={coFounderState}
-              onUpdateOnboarding={setOnboarding}
-              onSelectCategory={handleSelectCategory}
-              onStartPractice100={startPracticeExpense}
-              onOpenMoneySafety={() => {
-                task.startDraft({
-                  kind: "expense",
-                  item: "",
-                  amountInr: lastAmount,
-                  note: "",
-                });
-                setMoneyModalOpen(true);
-              }}
-              onPendingSyncChange={setPendingSyncCount}
-              onAskCoFounder={() => task.resetHome()}
               onCaptionUpdate={(cap) => task.setCaption(cap)}
             />
           )}
