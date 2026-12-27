@@ -12,6 +12,13 @@ import type { Language } from "./i18n";
 // Only the explicitly chosen owner branch imports and mounts legacy services.
 const AdultOwnerEntry = lazy(() => import("./App").then(module => ({ default: module.AdultOwnerEntry })));
 type Theme = "light" | "dark" | "high-contrast";
+// Build-time containment for the public, fictional Render staging artifact.
+const fictionalStage = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
+const stageNotice = {
+  en: "Testing only. Use fictional details. Real accounts, payments and saving business records are unavailable.",
+  te: "ఇది పరీక్ష కోసం మాత్రమే. ఊహాత్మక వివరాలు మాత్రమే ఇవ్వండి. నిజమైన ఖాతాలు, చెల్లింపులు, వ్యాపార రికార్డులు సేవ్ చేయడం అందుబాటులో లేవు.",
+  hi: "केवल परीक्षण के लिए। काल्पनिक जानकारी दें। असली खाते, भुगतान और कारोबार के रिकॉर्ड सहेजना उपलब्ध नहीं है।",
+} as const;
 function DisplayChoice({c,theme,choose}:{c:typeof audienceCopy[CanvasLocale];theme:Theme;choose:(v:Theme)=>void}){
  const [open,setOpen]=useState(false),toggle=useRef<HTMLButtonElement>(null);
  const close=()=>{setOpen(false);toggle.current?.focus();};
@@ -39,7 +46,7 @@ export function BlueprintApp() {
   const active = useRef(frame);
   const [theme, setTheme] = useState<Theme>("light");
   const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false) => {
-    if (active.current !== basis) return;
+    if (active.current !== basis || fictionalStage && step === "owner") return;
     const next: Frame = { step, locale, visit: basis.visit + 1 };
     active.current = next;
     // Never use a hash as proof of adult intent. No private data in history.
@@ -64,13 +71,14 @@ export function BlueprintApp() {
 
   const c = audienceCopy[frame.locale];
   const back = () => move(frame, "audience");
-  if (frame.step === "owner") {
+  if (frame.step === "owner" && !fictionalStage) {
     return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
       <AdultOwnerEntry key={frame.visit} locale={frame.locale} onExit={back} />
     </Suspense>;
   }
 
   return <div className="min-h-dvh w-full min-w-0 bg-canvas text-ink" data-testid="blueprint-entry">
+    {fictionalStage && <aside data-testid="fictional-stage-notice" role="note" lang={frame.locale} className="mx-auto max-w-3xl px-4 py-3 border-2 border-accent rounded-xl text-sm font-semibold">{frame.step === "language" ? <>{stageNotice.te}<br />{stageNotice.hi}<br />{stageNotice.en}</> : stageNotice[frame.locale]}</aside>}
     {frame.step !== "language" && <header className="trial-utility"><strong>SahayakAI</strong>
       <DisplayChoice key={frame.step} c={c} theme={theme} choose={value=>{if(active.current===frame)setTheme(value);}}/>
     </header>}
@@ -82,7 +90,7 @@ export function BlueprintApp() {
     {(frame.step === "learning" || frame.step === "journey") && <Suspense key={"practice-" + frame.visit} fallback={<ScreenLoading language={frame.locale} />}>
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation="guided" adultConfirmed
-      onExit={back} onOpenOwner={() => move(frame, "owner")}
-      onOpenRecords={() => move(frame, "owner", frame.locale, true)} />}</Suspense>}
+      onExit={back} onOpenOwner={fictionalStage ? undefined : () => move(frame, "owner")}
+      onOpenRecords={fictionalStage ? undefined : () => move(frame, "owner", frame.locale, true)} />}</Suspense>}
   </div>;
 }

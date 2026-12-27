@@ -1,0 +1,57 @@
+# Deliberately read-only public testing environment; do not reuse for real accounts.
+services:
+  - type: web
+    name: sahayakai-fictional-staging
+    runtime: docker
+    branch: deploy/render-staging
+    region: singapore
+    plan: free
+    autoDeployTrigger: off
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: RENDER_STAGING_MODE
+        value: fictional-read-only-v1
+      - key: RENDER_STAGING_ADMIN_URL
+        fromDatabase:
+          name: sahayakai-fictional-staging-db
+          property: connectionString
+      - key: RENDER_STAGING_APP_PASSWORD
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: APP_ENV
+        value: staging
+      - key: STAGING_DEMO_ENABLED
+        value: "false"
+      - key: ASR_MODEL
+        value: mock
+      - key: TTS_MODEL
+        value: mock
+      - key: LLM_MODEL
+        value: mock
+      - key: VLM_MODEL
+        value: mock
+      - key: ARENA_ALLOW_HEADER_OVERRIDE
+        value: "false"
+      - key: REQUIRE_COOKIE_SESSION_AUTH
+        value: "true"
+      - key: REQUIRE_EXPLICIT_AUDIENCE_GATE
+        value: "true"
+      - key: EMERGENCY_STOP_WRITES
+        value: "true"
+      - key: EMERGENCY_STOP_EGRESS
+        value: "true"
+      - key: REVOCATION_BARRIER_REQUIRED
+        value: "true"
+      - key: REVOCATION_BARRIER_PATH
+        value: ""
+databases:
+  - name: sahayakai-fictional-staging-db
+    databaseName: sahayakai_staging
+    user: sahayak_stage_admin
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    ipAllowList: []
