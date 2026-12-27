@@ -50,6 +50,7 @@ const origin="http://127.0.0.1:"+Number(process.env.RENDER_SMOKE_PORT||18430);
     await click("f03-use-recorded-unit");await expect(g("f03-recorded-unit-entry")).toBeVisible();
     for(const [field,value] of [["price","120"],["cost","80"],["units","10"],["hours","4"],["time","0.2"],["waste","0"],["overhead","100"]])await fill("f03-unit-"+field,value);
     await g("f03-unit-assumptions").check();
+    await click("f03-preview-current");
     await expect(g("f03-actual-profit")).toBeVisible();
     if(locale==="en")await expect(g("f03-actual-profit")).toContainText("300");
     await click("f03-save-scenario-btn");
