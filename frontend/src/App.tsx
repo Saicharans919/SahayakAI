@@ -528,7 +528,7 @@ function AppShell({
         </aside>
 
         {/* Centered Co-Founder Content Rail */}
-        <main className={`mx-auto flex min-w-0 w-full flex-1 flex-col gap-4 px-4 pb-24 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-5 lg:pb-8 lg:pt-6 ${["home", "business", "preferences"].includes(activeView) ? "max-w-none" : "max-w-[840px]"}`}>
+        <main className={`mx-auto flex min-w-0 w-full flex-1 flex-col gap-4 px-4 pb-36 pt-4 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-canvas lg:px-5 lg:pb-8 lg:pt-6 ${["home", "business", "preferences"].includes(activeView) ? "max-w-none" : "max-w-[840px]"}`}>
           <PracticeBanner
             active={session.practiceMode}
             t={t}

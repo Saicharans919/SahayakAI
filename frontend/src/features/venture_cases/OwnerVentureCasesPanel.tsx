@@ -94,10 +94,25 @@ const COPY = {
   withdrawQuoteBtn: { en: "Withdraw quote", te: "కోట్ ఉపసంహరించండి", hi: "कोट वापस लें" },
   noQuotes: { en: "No written quotes added to this case.", te: "ఈ కేసులో కోట్‌లు లేవు.", hi: "इस केस में कोई कोट नहीं है।" },
   revokeScopeBtn: { en: "Revoke selling scope (keep skills & notes)", te: "అమ్మకపు పరిధిని రద్దు చేయండి (నైపుణ్యాలు భద్రం)", hi: "बिक्री दायरा हटाएं (हुनर व नोट सुरक्षित)" },
-  scenarioToggle: { en: "Optional scenario math check (MOQ / dated cash)", te: "ఐచ్ఛిక అంచనా లెక్క (MOQ / తేదీల వారీ నగదు)", hi: "वैकल्पिक अनुमान गणना (MOQ / तारीख अनुसार नकदी)" },
+  scenarioToggle: {
+    en: "Optional scenario math check (minimum order / dated cash / EMI)",
+    te: "ఐచ్ఛిక అంచనా లెక్క (కనీస కొనుగోలు పరిమాణం / తేదీల వారీ నగదు / వాయిదా)",
+    hi: "वैकल्पिक अनुमान गणना (न्यूनतम खरीद मात्रा / तारीख अनुसार नकदी / किस्त)",
+  },
   cashOpening: { en: "Opening business cash (₹)", te: "ప్రారంభ వ్యాపార నగదు (₹)", hi: "शुरुआती कारोबार नकदी (₹)" },
   cashOutflowDay: { en: "Outflow day", te: "ఖర్చు రోజు", hi: "खर्च का दिन" },
   cashOutflowAmt: { en: "Outflow amount (₹)", te: "ఖర్చు మొత్తం (₹)", hi: "खर्च रकम (₹)" },
+  emiDay: { en: "Monthly EMI / commitment day (optional)", te: "నెలవారీ వాయిదా / చెల్లింపు రోజు (ఐచ్ఛికం)", hi: "मासिक किस्त / देनदारी का दिन (वैकल्पिक)" },
+  emiAmt: { en: "Monthly EMI / commitment amount (₹)", te: "నెలవారీ వాయిదా / చెల్లింపు మొత్తం (₹)", hi: "मासिक किस्त / देनदारी रकम (₹)" },
+  moqRequiredQty: { en: "Needed quantity (optional)", te: "కావలసిన పరిమాణం (ఐచ్ఛికం)", hi: "ज़रूरी मात्रा (वैकल्पिक)" },
+  moqCoverage: { en: "Quantity per pack", te: "ఒక్క ప్యాక్‌లో పరిమాణం", hi: "एक पैक में मात्रा" },
+  moqPacks: { en: "Minimum packs to buy", te: "కనీస ప్యాక్‌ల సంఖ్య", hi: "न्यूनतम पैक संख्या" },
+  moqPricePerPack: { en: "Price per pack (₹)", te: "ఒక్క ప్యాక్ ధర (₹)", hi: "एक पैक की कीमत (₹)" },
+  financeClarityNote: {
+    en: "Scenario calculation only — projections do not change actual cash held, do not assume recovery on cancelled work, and do not approve any loan or payment.",
+    te: "ఇది అంచనా లెక్క మాత్రమే — చేతిలో ఉన్న అసలు నగదును మార్చదు, రద్దయిన పనికి తిరిగి వస్తుందని అనుకోదు, ఏ రుణం లేదా చెల్లింపునకు అనుమతి కాదు.",
+    hi: "यह केवल अनुमान गणना है — हाथ में मौजूद असली नकदी नहीं बदलती, रद्द काम की वसूली मानकर नहीं चलती, और किसी ऋण या भुगतान की मंज़ूरी नहीं है।",
+  },
   buildReceiptBtn: { en: "Build decision receipt", te: "నిర్ణయ రసీదు తయారు చేయండి", hi: "निर्णय रसीद बनाएं" },
   receiptTitle: { en: "Decision Receipt", te: "నిర్ణయ రసీదు", hi: "निर्णय रसीद" },
   notTransaction: {
@@ -203,6 +218,12 @@ export default function OwnerVentureCasesPanel({
   const [openingCashRupees, setOpeningCashRupees] = useState("");
   const [outflowDay, setOutflowDay] = useState("1");
   const [outflowRupees, setOutflowRupees] = useState("");
+  const [emiDay, setEmiDay] = useState("1");
+  const [emiRupees, setEmiRupees] = useState("");
+  const [moqRequiredQty, setMoqRequiredQty] = useState("");
+  const [moqCoverage, setMoqCoverage] = useState("");
+  const [moqMinPacks, setMoqMinPacks] = useState("1");
+  const [moqPricePerPack, setMoqPricePerPack] = useState("");
 
   const selectedCase = cases.find((item) => item.venture_id === selectedId) ?? null;
 
@@ -414,37 +435,79 @@ export default function OwnerVentureCasesPanel({
     setErrorMsg(null);
     try {
       let scenario: ScenarioEstimateRequest | null = null;
-      if (showScenario && openingCashRupees.trim()) {
-        const openingPaise = parseRupeesToPaise(openingCashRupees);
-        if (openingPaise === null) {
-          setErrorMsg(c(COPY.invalidAmount));
-          setBusy(false);
-          return;
-        }
-        const events: NonNullable<ScenarioEstimateRequest["dated_cash"]>["events"] = [];
-        if (outflowRupees.trim()) {
-          const outPaise = parseRupeesToPaise(outflowRupees);
-          if (outPaise === null) {
+      if (showScenario) {
+        const nextScenario: ScenarioEstimateRequest = {};
+        if (openingCashRupees.trim()) {
+          const openingPaise = parseRupeesToPaise(openingCashRupees);
+          if (openingPaise === null) {
             setErrorMsg(c(COPY.invalidAmount));
             setBusy(false);
             return;
           }
-          const dayNum = Math.max(0, Math.min(366, Number.parseInt(outflowDay, 10) || 1));
-          events.push({
-            day_index: dayNum,
-            label: "Stated outflow",
-            kind: "outflow",
-            amount_paise: outPaise,
-            sequence: 0,
-          });
-        }
-        scenario = {
-          dated_cash: {
+          const events: NonNullable<ScenarioEstimateRequest["dated_cash"]>["events"] = [];
+          if (outflowRupees.trim()) {
+            const outPaise = parseRupeesToPaise(outflowRupees);
+            if (outPaise === null) {
+              setErrorMsg(c(COPY.invalidAmount));
+              setBusy(false);
+              return;
+            }
+            const dayNum = Math.max(0, Math.min(366, Number.parseInt(outflowDay, 10) || 1));
+            events.push({
+              day_index: dayNum,
+              label: "Stated outflow",
+              kind: "outflow",
+              amount_paise: outPaise,
+              sequence: 0,
+            });
+          }
+          if (emiRupees.trim()) {
+            const emiPaise = parseRupeesToPaise(emiRupees);
+            if (emiPaise === null) {
+              setErrorMsg(c(COPY.invalidAmount));
+              setBusy(false);
+              return;
+            }
+            const dayNum = Math.max(0, Math.min(366, Number.parseInt(emiDay, 10) || 1));
+            events.push({
+              day_index: dayNum,
+              label: "Stated EMI or commitment",
+              kind: "reserve_hold",
+              amount_paise: emiPaise,
+              sequence: 1,
+            });
+          }
+          nextScenario.dated_cash = {
             opening_cash_paise: openingPaise,
             events,
             outflows_before_inflows: true,
-          },
-        };
+          };
+        }
+        if (moqRequiredQty.trim() && moqCoverage.trim() && moqPricePerPack.trim()) {
+          const packPaise = parseRupeesToPaise(moqPricePerPack);
+          if (packPaise === null) {
+            setErrorMsg(c(COPY.invalidAmount));
+            setBusy(false);
+            return;
+          }
+          const parsedMinPacks = Math.max(1, Number.parseInt(moqMinPacks, 10) || 1);
+          const openingPaiseForMoq = openingCashRupees.trim()
+            ? parseRupeesToPaise(openingCashRupees)
+            : null;
+          nextScenario.moq_purchase = {
+            required_quantity: moqRequiredQty.trim(),
+            required_unit: "unit",
+            coverage_per_pack: moqCoverage.trim(),
+            pack_unit: "unit",
+            price_per_pack_paise: packPaise,
+            moq_packs: parsedMinPacks,
+            pack_increment: 1,
+            available_cash_paise: openingPaiseForMoq,
+          };
+        }
+        if (nextScenario.dated_cash || nextScenario.moq_purchase) {
+          scenario = nextScenario;
+        }
       }
       const res = await apiClient.buildVentureDecisionReceipt(
         selectedCase.venture_id,
@@ -736,6 +799,7 @@ export default function OwnerVentureCasesPanel({
                 type="text"
                 required
                 maxLength={160}
+                aria-label={c(COPY.quoteLabel)}
                 data-testid="venture-quote-label-input"
                 value={quoteLabel}
                 onChange={(e) => setQuoteLabel(e.target.value)}
@@ -746,6 +810,7 @@ export default function OwnerVentureCasesPanel({
                 type="text"
                 inputMode="decimal"
                 required
+                aria-label={c(COPY.quoteAmount)}
                 data-testid="venture-quote-amount-input"
                 value={quoteAmountRupees}
                 onChange={(e) => setQuoteAmountRupees(e.target.value)}
@@ -755,6 +820,7 @@ export default function OwnerVentureCasesPanel({
               <input
                 type="text"
                 maxLength={80}
+                aria-label={c(COPY.quoteDistrict)}
                 data-testid="venture-quote-district-input"
                 value={quoteDistrict}
                 onChange={(e) => setQuoteDistrict(e.target.value)}
@@ -827,35 +893,108 @@ export default function OwnerVentureCasesPanel({
               {c(COPY.scenarioToggle)}
             </button>
             {showScenario && (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  data-testid="venture-scenario-opening-cash"
-                  value={openingCashRupees}
-                  onChange={(e) => setOpeningCashRupees(e.target.value)}
-                  placeholder={c(COPY.cashOpening)}
-                  className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={366}
-                  data-testid="venture-scenario-outflow-day"
-                  value={outflowDay}
-                  onChange={(e) => setOutflowDay(e.target.value)}
-                  placeholder={c(COPY.cashOutflowDay)}
-                  className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
-                />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  data-testid="venture-scenario-outflow-amount"
-                  value={outflowRupees}
-                  onChange={(e) => setOutflowRupees(e.target.value)}
-                  placeholder={c(COPY.cashOutflowAmt)}
-                  className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
-                />
+              <div className="space-y-3 rounded-xl border border-borderSubtle bg-surfaceRaised p-3">
+                <p data-testid="venture-finance-clarity-note" className="text-xs font-semibold text-inkMuted">
+                  {c(COPY.financeClarityNote)}
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={c(COPY.cashOpening)}
+                    data-testid="venture-scenario-opening-cash"
+                    value={openingCashRupees}
+                    onChange={(e) => setOpeningCashRupees(e.target.value)}
+                    placeholder={c(COPY.cashOpening)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={366}
+                    aria-label={c(COPY.cashOutflowDay)}
+                    data-testid="venture-scenario-outflow-day"
+                    value={outflowDay}
+                    onChange={(e) => setOutflowDay(e.target.value)}
+                    placeholder={c(COPY.cashOutflowDay)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={c(COPY.cashOutflowAmt)}
+                    data-testid="venture-scenario-outflow-amount"
+                    value={outflowRupees}
+                    onChange={(e) => setOutflowRupees(e.target.value)}
+                    placeholder={c(COPY.cashOutflowAmt)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={366}
+                    aria-label={c(COPY.emiDay)}
+                    data-testid="venture-scenario-emi-day"
+                    value={emiDay}
+                    onChange={(e) => setEmiDay(e.target.value)}
+                    placeholder={c(COPY.emiDay)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={c(COPY.emiAmt)}
+                    data-testid="venture-scenario-emi-amount"
+                    value={emiRupees}
+                    onChange={(e) => setEmiRupees(e.target.value)}
+                    placeholder={c(COPY.emiAmt)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={c(COPY.moqRequiredQty)}
+                    data-testid="venture-scenario-moq-qty"
+                    value={moqRequiredQty}
+                    onChange={(e) => setMoqRequiredQty(e.target.value)}
+                    placeholder={c(COPY.moqRequiredQty)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={c(COPY.moqCoverage)}
+                    data-testid="venture-scenario-moq-coverage"
+                    value={moqCoverage}
+                    onChange={(e) => setMoqCoverage(e.target.value)}
+                    placeholder={c(COPY.moqCoverage)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    aria-label={c(COPY.moqPacks)}
+                    data-testid="venture-scenario-moq-packs"
+                    value={moqMinPacks}
+                    onChange={(e) => setMoqMinPacks(e.target.value)}
+                    placeholder={c(COPY.moqPacks)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={c(COPY.moqPricePerPack)}
+                    data-testid="venture-scenario-moq-price"
+                    value={moqPricePerPack}
+                    onChange={(e) => setMoqPricePerPack(e.target.value)}
+                    placeholder={c(COPY.moqPricePerPack)}
+                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                  />
+                </div>
               </div>
             )}
           </div>

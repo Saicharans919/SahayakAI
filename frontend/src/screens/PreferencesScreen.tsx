@@ -18,9 +18,9 @@ const DPDP_COPY = {
     hi: "आपका डेटा और खाता हटाना",
   },
   exportBtn: {
-    en: "Download my data (JSON)",
-    te: "నా డేటాను డౌన్‌లోడ్ చేయండి (JSON)",
-    hi: "मेरा डेटा डाउनलोड करें (JSON)",
+    en: "Download my data file",
+    te: "నా డేటా ఫైల్ డౌన్‌లోడ్ చేయండి",
+    hi: "मेरी डेटा फ़ाइल डाउनलोड करें",
   },
   exportHiddenNotice: {
     en: "Show amounts first to export your data.",
