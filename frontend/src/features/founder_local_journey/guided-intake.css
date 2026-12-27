@@ -222,3 +222,11 @@
 .trial-decision-actions { display:flex; flex-wrap:wrap; gap:8px; padding-block:12px; border-block:1px solid var(--border); }
 .trial-decision-actions .trial-primary { flex:1 1 16rem; }
 @media(min-width:720px){ .trial-family-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+/* The active customer check is an actual task, not another panel buried in the estimate. */
+.trial-active-task { scroll-margin-block-start:12px; min-width:0; outline-offset:4px; }
+.trial-review-details { border:1px solid var(--border); border-radius:10px; min-width:0; padding:0 10px; }
+.trial-review-details>summary { display:flex; align-items:center; gap:8px; color:var(--primary); }
+.trial-review-details>summary::after { content:"+"; margin-inline-start:auto; font-size:1.2rem; }
+.trial-review-details[open]>summary::after { content:"−"; }
+.trial-review-details[open]>:not(summary) { margin-block:10px; }
+.trial-family>h3 { scroll-margin-block-start:12px; outline-offset:4px; }

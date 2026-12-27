@@ -32,6 +32,8 @@ it.each(["en","te","hi"] as const)("takes an exact choice from the real adult en
  expect(get(id("goods-name"))).toBeVisible();expect(get(id("goods-name"))).toHaveValue("Bag repair");
  const stale=savedClick(get(id("choose-service")));click(id("choose-goods"));
  expect(get(id("chosen"))).toHaveTextContent("Bag repair");click("local-founder-customer-open");expect(get("local-founder-customer-panel")).toHaveTextContent("Bag repair");
+ expect(get(id("chosen"))).not.toBeVisible();
+ click("local-founder-review-details");expect(get(id("chosen"))).toBeVisible();
  click(id("change"));expect(screen.queryByTestId("local-founder-customer-panel")).toBeNull();expect(get(id("goods-name"))).toHaveValue("Bag repair");
  act(()=>stale());expect(screen.queryByTestId(id("chosen"))).toBeNull();
  click(id("choose-service"));expect(get(id("chosen"))).toHaveTextContent("Bag repair");expect(screen.queryByTestId("local-founder-customer-panel")).toBeNull();

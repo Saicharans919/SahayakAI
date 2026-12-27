@@ -49,3 +49,12 @@
  .cf-composer{padding:9px;}
  .cf-voice-row .cf-utility{padding-inline:7px;}
 }
+/* Grid tracks must shrink their children, not let the card overflow on a 320px display. */
+.cf-composer { grid-template-columns:minmax(0,1fr); min-width:0; max-width:100%; }
+.cf-composer>* { min-width:0; max-width:100%; }
+.cf-type { display:grid; grid-template-columns:minmax(0,1fr) 48px 48px; min-width:0; max-width:100%; }
+.cf-type>input { width:100%; min-width:0; }
+.cf-type>.cf-icon { width:48px; min-width:48px; padding:4px; }
+.cf-composer :is(button,summary,input,select,textarea,p,div,section,label) { max-inline-size:100%; overflow-wrap:anywhere; }
+.cf-composer :is(div,section,p,label) { min-inline-size:0; }
+.cf-auto { flex-wrap:wrap; }

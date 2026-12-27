@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { opportunityCopy as serviceCopy } from "../cofounder_context/opportunity-copy";
 import { goodsCopy } from "../cofounder_context/goods-copy";
@@ -37,6 +37,8 @@ export function ChosenFamily({picked,locale,onChange}:{picked:Pick;locale:Discov
 }
 export function FamilyComparison({draft,locale,onEdit,onChoose,onClose}:{draft:FamilyDraft;locale:DiscoveryLocale;
  onEdit:(e:FamilyEdit)=>void;onChoose:(f:Family)=>void;onClose:()=>void}){
+ const comparisonHeading = useRef<HTMLHeadingElement>(null);
+ useLayoutEffect(()=>{comparisonHeading.current?.focus({preventScroll:true});comparisonHeading.current?.scrollIntoView?.({block:"start"});},[]);
  const [expanded, setExpanded] = useState<Family|null>(()=>draft.goods.route ? "goods" : draft.service.route ? "service" : null);
  const available=families.flatMap(f=>{const o=familyPick(draft,f);return o?[o]:[];});
  function side(f:Family){
@@ -67,7 +69,7 @@ export function FamilyComparison({draft,locale,onEdit,onChoose,onClose}:{draft:F
    </fieldset>;
  }
  return <section aria-label={text("open",locale)} data-testid={id("panel")} className="trial-family space-y-3">
-   <h3 className="font-semibold">{text("open",locale)}</h3><p>{text("hint",locale)}</p>
+   <h3 ref={comparisonHeading} tabIndex={-1} className="font-semibold">{text("open",locale)}</h3><p>{text("hint",locale)}</p>
    <div className="trial-family-grid">{families.map(side)}</div>
    <h4>{text("compare",locale)}</h4>{available.length===0&&<p role="status">{text("missing",locale)}</p>}
    <div className="grid gap-3 sm:grid-cols-2">{available.map(o=><article key={o.family} data-testid={id("option-"+o.family)} className="trial-family-result space-y-2">
