@@ -1,0 +1,24 @@
+/** Exercise the exact prior and current images' static artifacts on the same
+ * loopback origin. No backend, live data or synthetic session persistence. */
+const fs=require("node:fs"),path=require("node:path"),http=require("node:http"),assert=require("node:assert/strict");
+const {chromium}=require("playwright"),{expect}=require("@playwright/test");
+const inputs=process.argv.slice(2);assert.equal(inputs.length,2,"Pass exact prior and current dist directories");
+const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".woff2":"font/woff2",".woff":"font/woff",".png":"image/png",".webp":"image/webp",".jpg":"image/jpeg",".jpeg":"image/jpeg",".ico":"image/x-icon"};
+function files(root){root=fs.realpathSync(root);const map=new Map();for(const rel of fs.readdirSync(root,{recursive:true})){const file=path.resolve(root,rel),p="/"+rel.split(path.sep).join("/");if(!file.startsWith(root+path.sep)||!fs.statSync(file).isFile()||fs.lstatSync(file).isSymbolicLink())continue;if(p.startsWith("/assets/")||["/index.html","/sw.js","/registerSW.js","/manifest.webmanifest","/icon.svg"].includes(p)||/^\/workbox-[\w-]+\.js$/.test(p))map.set(p,file)}map.set("/",map.get("/index.html"));for(const required of ["/","/sw.js","/registerSW.js"])assert.ok(map.has(required));return map}
+const builds=inputs.map(files);let revision=0,rootGets=[0,0];const denied=[];
+const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://127.0.0.1").pathname,file=builds[revision].get(p);if(req.method!=="GET"||!file){denied.push(req.method+" "+p);res.writeHead(404).end();return}if(p==="/")rootGets[revision]++;const csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src "+(p==="/sw.js"?"'self'":"'none'")+"; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'";res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream","Content-Security-Policy":csp,"Permissions-Policy":"microphone=(), camera=(), geolocation=()","Cache-Control":p.startsWith("/assets/")?"public,max-age=31536000,immutable":p==="/sw.js"?"no-cache":"no-store","Service-Worker-Allowed":"/"});fs.createReadStream(file).pipe(res)});
+(async()=>{
+ await new Promise((resolve,reject)=>{server.once("error",reject).listen(0,"127.0.0.1",resolve)});const origin="http://127.0.0.1:"+server.address().port;
+ const browser=await chromium.launch({headless:true,...(process.env.RENDER_SMOKE_BROWSER?{channel:process.env.RENDER_SMOKE_BROWSER}:{})}),context=await browser.newContext({serviceWorkers:"allow",viewport:{width:390,height:844}});
+ try{
+ const p=await context.newPage(),g=x=>p.getByTestId(x);p.setDefaultTimeout(20000);const errors=[],external=[];p.on("pageerror",e=>errors.push(e.message));context.on("request",r=>{if(!r.url().startsWith(origin+"/"))external.push(r.url())});
+ const openProfit=async()=>{await expect(g("language-start-screen")).toBeVisible();await g("start-select-en").click();await g("audience-adult").click();await g("demo-open-workspace").click();await g("nav-business").click();await g("biz-tab-profit").click();await expect(g("f03-flow")).toBeVisible()};
+ await p.goto(origin+"/#/business");await openProfit();await expect(g("f03-demo-scope")).toHaveCount(0);
+ await p.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener("controllerchange",r,{once:true}))});
+ revision=1;
+ await p.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();if(!reg)throw Error("No old worker");const changed=new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error("New worker did not claim old page")),20000);navigator.serviceWorker.addEventListener("controllerchange",()=>{clearTimeout(t);resolve()},{once:true})});await reg.update();await changed});
+ const before=rootGets[1];await p.reload({waitUntil:"domcontentloaded"});await openProfit();await expect(g("f03-demo-scope")).toBeVisible();assert.ok(rootGets[1]>before,"Online root must be served by current server, not a stale precached index");
+ await context.setOffline(true);await p.reload({waitUntil:"domcontentloaded"});await openProfit();await expect(g("f03-demo-scope")).toBeVisible();assert.deepEqual(external,[]);assert.deepEqual(errors,[]);assert.deepEqual(denied,[]);
+ console.log("Old service worker upgraded; online root fetched current version; offline root loaded current precache; no external/private route or page errors.");
+ }finally{await context.close();await browser.close();server.close()}
+})().catch(e=>{console.error(e);server.close();process.exitCode=1});

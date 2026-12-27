@@ -44,6 +44,15 @@ interface F03MoneyProps {
 }
 
 
+const fictionalFinance = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
+const fictionalFinanceCopy = {
+  scope:{en:"Separate fictional retail practice: the sample pack and ₹10,000 spending ceiling do not belong to your imported venture. The ceiling is not funds available. No real sale, demand or spending is approved.",te:"ఇది వేరే ఊహాత్మక కిరాణా అభ్యాసం: నమూనా ప్యాక్, ₹10,000 ఖర్చు పరిమితి మీరు తెచ్చుకున్న వ్యాపారానికి సంబంధించినవి కావు. ఈ పరిమితి చేతిలో ఉన్న డబ్బు కాదు. నిజమైన అమ్మకం, గిరాకీ లేదా ఖర్చు అనుమతి కాదు.",hi:"यह अलग काल्पनिक किराना अभ्यास है: नमूना पैक और ₹10,000 की खर्च सीमा आपके लाए हुए कारोबार की नहीं है। यह सीमा उपलब्ध नकद नहीं है। असल बिक्री, मांग या खर्च की मंजूरी नहीं है।"},
+  supported:{en:"For this fictional worksheet use entered selling price, direct cost, quantity, hours and fixed costs. Enter zero wastage and leave additional factors off; advanced conditions are not evaluated here.",te:"ఈ ఊహాత్మక లెక్కకు అమ్మే ధర, నేర ఖర్చు, పరిమాణం, గంటలు, స్థిర ఖర్చులు ఇవ్వండి. వృథా సున్నాగా పెట్టండి. అదనపు అంశాలు ఎంచుకోవద్దు; అవి ఇక్కడ లెక్కించబడవు.",hi:"इस काल्पनिक हिसाब में बिक्री मूल्य, प्रत्यक्ष खर्च, मात्रा, घंटे और तय खर्च भरें। बर्बादी शून्य रखें और अतिरिक्त बातें न चुनें; उनकी गणना यहां उपलब्ध नहीं है।"},
+  save:{en:"Save stores this fictional example in this visit only; reload or exit clears it. It does not create a real financial record.",te:"సేవ్ చేస్తే ఈ ఊహాత్మక ఉదాహరణ ఈసారి మాత్రమే ఉంటుంది. మళ్లీ తెరిస్తే లేదా బయటకు వెళ్తే పోతుంది. నిజమైన ఆర్థిక రికార్డు కాదు.",hi:"सहेजने पर यह काल्पनिक उदाहरण इसी बार तक रहेगा। पेज फिर खोलने या बाहर जाने पर मिट जाएगा। असल वित्तीय रिकॉर्ड नहीं बनेगा।"},
+  teach:{en:"Optional learning question about a customer advance. This does not check your actual accounts or authorize a payment.",te:"ముందుగా తీసుకునే డబ్బుపై ఐచ్ఛిక అభ్యాస ప్రశ్న. ఇది మీ నిజమైన ఖాతాలను తనిఖీ చేయదు, చెల్లింపుకు అనుమతి ఇవ్వదు.",hi:"ग्राहक के अग्रिम पैसे पर वैकल्पिक सीखने का सवाल। यह असल खातों की जांच या भुगतान की मंजूरी नहीं है।"},
+  unavailable:{en:"This fictional learning answer was not checked. You can continue without it.",te:"ఈ ఊహాత్మక అభ్యాస జవాబు తనిఖీ కాలేదు. లేకున్నా కొనసాగవచ్చు.",hi:"इस काल्पनिक सीखने वाले जवाब की जांच नहीं हुई। आप फिर भी आगे बढ़ सकते हैं।"},
+} as const;
+
 const previewCopy = {
   unsaved: { en: "Preview only. This scenario has not been saved.", te: "ఇది అంచనా మాత్రమే. ఈ లెక్క ఇంకా సేవ్ కాలేదు.", hi: "यह सिर्फ़ अनुमान है। इसे अभी सहेजा नहीं गया है।" },
   review: { en: "Recheck your business profile and cash limit before saving.", te: "సేవ్ చేసే ముందు వ్యాపార వివరాలు, నగదు పరిమితి మళ్లీ చూసుకోండి.", hi: "सहेजने से पहले कारोबार की जानकारी और नकदी सीमा फिर से देखें।" },
@@ -408,6 +417,7 @@ function MoneyView({
     "idle" | "correct" | "wrong" | "skipped" | "simpler"
   >("idle");
   const [teachBackFeedbackLive, setTeachBackFeedbackLive] = useState<string | null>(null);
+  const teachBackSequence=useRef(0);
   const whatIfAbortRef = useRef<AbortController | null>(null);
   const previewPending = useRef<AbortController | null>(null);
 
@@ -483,13 +493,14 @@ function MoneyView({
     } catch (err) {
       if (isVisitCurrent() && active.current === scope && !ctrl.signal.aborted) {
         if (requiresPlanReview(err)) markContextHold();
+        else if(fictionalFinance && err instanceof ApiError && err.code==="FICTIONAL_FINANCE_SCOPE_UNAVAILABLE")setWhatIfError(pickLocalized(language,fictionalFinanceCopy.supported));
         else setWhatIfError(t.flows.f03.calcError);
       }
     } finally {
       if (previewPending.current === ctrl) previewPending.current = null;
       if (isVisitCurrent() && active.current === scope && !ctrl.signal.aborted) setLoadingWhatIf(false);
     }
-  }, [authToken, allowed, scope, body, recorded, markContextHold, isVisitCurrent, t.flows.f03.calcError]);
+  }, [authToken, allowed, scope, body, recorded, markContextHold, isVisitCurrent, t.flows.f03.calcError, language]);
 
   async function saveReviewed() {
     const key = liveResult?.review_key;
@@ -535,31 +546,26 @@ function MoneyView({
     selectedOption?: string,
   ) {
     if (!isVisitCurrent()) return;
-    if (action === "skip") setTeachBackState("skipped");
-    else if (action === "explain_simpler") setTeachBackState("simpler");
-    else setTeachBackState(selectedOption === "liability" ? "correct" : "wrong");
-
-    if (authToken && active.current === scope && issued.current === liveResult &&
-      liveResult?.review_key && ack?.key === liveResult.review_key) {
-      try {
-        const res = await apiClient.submitTeachBack(
-          {
-            scenario_id: ack.id,
-            business_category: domainPack.business_category,
-            action,
-            selected_option: selectedOption,
-          },
-          authToken,
-        );
-        setTeachBackFeedbackLive(
-          pickLocalized(language, {
-            te: res.explanation_te,
-            hi: res.explanation_hi,
-            en: res.explanation_en,
-          }),
-        );
-      } catch {
-        setTeachBackFeedbackLive(null);
+    const selectedFictional=fictionalFinance&&!!recorded;
+    const bound=()=>isVisitCurrent()&&active.current===scope&&issued.current===liveResult&&
+      !!liveResult?.review_key&&ack?.key===liveResult.review_key;
+    if(selectedFictional&&!bound())return;
+    const seq=++teachBackSequence.current;
+    const expected=action==="answer"&&selectedOption==="liability";
+    const show=()=>setTeachBackState(action==="skip"?"skipped":action==="explain_simpler"?"simpler":expected?"correct":"wrong");
+    setTeachBackFeedbackLive(null);
+    if(selectedFictional)setTeachBackState("idle");else show();
+    if(authToken&&bound()){
+      try{
+        const res=await apiClient.submitTeachBack({scenario_id:ack!.id,business_category:domainPack.business_category,action,selected_option:selectedOption},authToken);
+        if(!bound()||teachBackSequence.current!==seq)return;
+        if(selectedFictional&&(res.understood!==expected||res.blocked!==false||res.can_continue!==true))throw Error("Unconfirmed fictional learning answer");
+        show();
+        setTeachBackFeedbackLive(pickLocalized(language,{te:res.explanation_te,hi:res.explanation_hi,en:res.explanation_en}));
+      }catch{
+        if(!bound()||teachBackSequence.current!==seq)return;
+        if(selectedFictional){setTeachBackState("simpler");setTeachBackFeedbackLive(pickLocalized(language,fictionalFinanceCopy.unavailable));}
+        else setTeachBackFeedbackLive(null);
       }
     }
   }
@@ -670,6 +676,8 @@ function MoneyView({
         />
       </div>
 
+      {fictionalFinance&&<div role="note" data-testid="f03-demo-scope" className="space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3"><p>{pickLocalized(language,fictionalFinanceCopy.scope)}</p><p>{pickLocalized(language,fictionalFinanceCopy.supported)}</p></div>}
+
       {!authToken && (
         <div
           role="status"
@@ -695,7 +703,7 @@ function MoneyView({
           basis={recorded.profile_basis} token={authToken} language={language} onPlan={onReviewPlan}
           isCurrent={() => isVisitCurrent() && active.current === scope && issued.current === liveResult &&
             contextAuthority.current !== "held" && pairHeld.current !== liveResult} />}
-      {liveResult?.review_key && authToken && body && (pairAnchor === liveResult
+      {liveResult?.review_key && authToken && body && !(fictionalFinance&&used.current.has(liveResult.review_key)) && (pairAnchor === liveResult
         ? <QuantityPair body={body} base={liveResult} token={authToken} language={language}
             quantityLimit={numberLimits.maxQuantity} quantityFits={q=>!!recorded&&authoredBody({...unitDraft,units:String(q)},recorded,language)!==null}
             isCurrent={() => isVisitCurrent() && active.current === scope && contextAuthority.current !== "held" &&
@@ -848,6 +856,7 @@ function MoneyView({
           {factorConfirmation(language)}
         </label>
         {!body && <p data-testid="f03-unit-inputs-needed" role="status">{unitText("need")}</p>}
+        {fictionalFinance&&liveResult&&<p data-testid="f03-demo-save-note">{pickLocalized(language,fictionalFinanceCopy.save)}</p>}
         {liveResult && <button type="button" data-testid="f03-save-scenario-btn"
           disabled={!liveResult.review_key || pairAnchor === liveResult || saving || used.current.has(liveResult.review_key)}
           className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk disabled:opacity-50"
@@ -855,12 +864,13 @@ function MoneyView({
       </section>}
 
       {/* Optional Teach-Back */}
-      {teachBackEnabled && !recorded && (
+      {teachBackEnabled && (!recorded || fictionalFinance&&!!ack&&!!liveResult?.review_key&&ack.key===liveResult.review_key) && (
         <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
           <div className="flex items-center gap-2">
             <BookOpenCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
             <h2 className="text-base font-bold text-ink">{t.flows.f03.teachBackHeading}</h2>
           </div>
+          {fictionalFinance&&recorded&&<p data-testid="f03-demo-teach-note">{pickLocalized(language,fictionalFinanceCopy.teach)}</p>}
           <p className="text-sm font-medium text-ink">{teachBackPromptText}</p>
           <div className="flex flex-wrap gap-2">
             <button

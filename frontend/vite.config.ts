@@ -40,6 +40,15 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,woff,woff2}"],
+        // Public fictional hosting: online root navigations must request the
+        // current build, not an older precached index. Keep the installed
+        // precache as an offline fallback, never persist user state/content.
+        ...(fictionalStage ? {
+          directoryIndex: null,
+          navigateFallback: null,
+          runtimeCaching: [{urlPattern: ({request,url}) => request.mode === "navigate" && url.origin === self.location.origin && url.pathname === "/",
+            handler: "NetworkOnly" as const, options:{precacheFallback:{fallbackURL:"/index.html"}}}],
+        } : {}),
       },
     }),
   ],

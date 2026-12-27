@@ -4,9 +4,10 @@
  * This module is tree-shaken from ordinary builds.
  */
 import type { components } from "../api/schema";
-import type { OrderLedgerEventReceipt, OrderLedgerEventRequest, OrderLedgerProjectionResponse, VentureCaseResponse, VentureCaseCreateRequest, VentureQuoteResponse, VentureQuoteCreateRequest, CoFounderTurnRequest, CoFounderFinalTurnPayload, WhatIfRequest, WhatIfPreviewResponse } from "../api/client";
+import type { OrderLedgerEventReceipt, OrderLedgerEventRequest, OrderLedgerProjectionResponse, VentureCaseResponse, VentureCaseCreateRequest, VentureQuoteResponse, VentureQuoteCreateRequest, CoFounderTurnRequest, CoFounderFinalTurnPayload } from "../api/client";
 import { ApiError } from "../api/client";
 import { checkedCreditPayload } from "../api/creditReadBasis";
+import { makeDemoFinance, demoFinanceLimit, demoRetailBasis } from "./finance";
 import { cashReviewDay } from "../features/cofounder_context/cash-review-day";
 import { checkCaseDay } from "../features/founder_local_journey/case-packet";
 import { demoTransfers, demoLatestTransfer, demoWords, demoMode, demoDecisionText, parseDemoRequest, reviewDemoNumbers, evaluateDemoReceipt, transferDecisionText, retiredTransferText, type DemoDecision } from "./joinedDecision";
@@ -36,24 +37,11 @@ export function makeDemoApi<T extends object>():T {
  let orders:S["OrderResponse"][]=[{id:"11111111-1111-4111-8111-000000000002",customer_label:"Fictional family",items:[{item:"Demo essentials",quantity:10}],business_category:"retail_vending",unit_label:"pack",status:"confirmed",total_amount_inr:"1200.00",advance_paid_inr:"0.00",amount_paid_inr:"0.00",udhaar_due_inr:"0.00",record_version:1}];
  const events:OrderLedgerEventReceipt[]=[];
  let ledger:OrderLedgerProjectionResponse={order_id:"11111111-1111-4111-8111-000000000002",order_total_paise:120000,recognized_sales_paise:0,advance_liability_paise:0,physical_cash_received_paise:0,digital_received_paise:0,outstanding_credit_paise:0,net_returns_paise:0,handover_completed:false,event_count:0,conservation_balanced:true};
- let firewall:S["CapitalFirewallStatusResponse"]={total_savings_inr:"15000.00",household_reserve_inr:"5000.00",business_limit_inr:"10000.00",spent_so_far_inr:"0.00",remaining_limit_inr:"10000.00",reserve_protected:true,exceeds_business_limit:false,over_limit_by_inr:"0.00",pool:"includes_household"};
- const financePreviews=new Map<string,{body:string,result:WhatIfPreviewResponse}>();
- const profileBasis={profile_id:"11111111-1111-4111-8111-000000000001",version:1};
- const financeHistory:S["FinancialScenarioSummary"][]=[];
+ let firewall:S["CapitalFirewallStatusResponse"]={total_savings_inr:"15000.00",household_reserve_inr:"5000.00",business_limit_inr:demoFinanceLimit,spent_so_far_inr:"0.00",remaining_limit_inr:"10000.00",reserve_protected:true,exceeds_business_limit:false,over_limit_by_inr:"0.00",pool:"includes_household"};
+ const finance=makeDemoFinance(now,uuid);
+ const profileBasis=demoRetailBasis;
  const reversalReceipts=new Map<string,S["ActionReverseResponse"]>();
  const commitInputs=new Map<string,string>();
- function estimate(b:WhatIfRequest):WhatIfPreviewResponse {
-  // Bounded teaching scenario, not a replacement for the real scenario engine.
-  // Refuse unsupported terms rather than imply affordability/approval.
-  const qty=b.daily_meals,price=paise(b.selling_price_per_meal_inr),unit=paise(b.ingredient_cost_per_meal_inr),fixed=paise(b.fixed_daily_overhead_inr);
-  if(!Number.isSafeInteger(qty)||qty<1||[b.cancelled_orders,b.credit_sales_unpaid_inr,b.customer_advances_inr,b.ingredient_cost_shock_percent,b.owner_draw_inr,b.proposed_monthly_emi_inr,b.supplier_credit_payable_inr,b.wastage_percent,b.recoverable_ingredient_value_inr].some(v=>Number(v)!==0))throw held();
-  const maxUnits=Math.floor(Number(b.founder_hours_per_day)/Number(b.hours_per_unit));
-  if(!Number.isSafeInteger(maxUnits)||maxUnits<qty)throw held();
-  const revenue=qty*price,cost=qty*unit+fixed,profit=revenue-cost,margin=price-unit;
-  if(![revenue,cost,profit,margin,profit*26].every(Number.isSafeInteger))throw held();const key=uuid(),shocked=Math.round(unit*1.2);
-  const result:WhatIfPreviewResponse={saved:false,review_key:key,actual_profit_inr:money(profit),break_even_achievable:margin>0&&Math.ceil(fixed/margin)<=maxUnits,break_even_meals:margin>0?Math.ceil(fixed/margin):null,break_even_units:margin>0?Math.ceil(fixed/margin):null,business_category:b.business_category??"retail_vending",cancellation_mode:"none",capacity_cap_exceeded:qty>maxUnits,cash_on_hand_inr:money(profit),committed_cancellation_loss_inr:"0.00",credit_receivables_inr:"0.00",customer_advances_liability_inr:"0.00",economic_archetype:b.economic_archetype??"buy_resell",effective_unit_ingredient_cost_inr:money(unit),estimated_monthly_profit_inr:money(profit*26),exceeds_business_limit:cost>paise(firewall.business_limit_inr),explanation_en:"Fictional one-day example: all listed sales are paid, costs are paid, opening cash assumed zero; not actual account cash or advice.",explanation_te:"నమూనా రోజువారీ అంచనా మాత్రమే.",explanation_hi:"केवल दैनिक नमूना अनुमान।",fulfilled_meals:qty,fulfilled_units:qty,gross_margin_percent:price?String(100*margin/price):null,high_debt_risk:false,imputed_founder_labour_cost_inr:"0.00",ingredient_cost_inr:money(qty*unit),llm_math_replaced:false,max_daily_units_by_hours:maxUnits,owner_draw_inr:"0.00",profit_after_founder_labour_inr:money(profit),proposed_monthly_emi_inr:"0.00",revenue_inr:money(revenue),shocked_plus_20_profit_inr:money(revenue-shocked*qty-fixed),shocked_plus_20_unit_cost_inr:money(shocked),supplier_credit_payable_inr:"0.00",total_operating_cost_inr:money(cost),unit_contribution_margin_inr:money(margin),unit_label:b.unit_label??"pack",wastage_cost_inr:"0.00",working_capital_needed_inr:money(cost),zero_hour_guard_triggered:false};
-  financePreviews.set(key,{body:JSON.stringify(b),result});return result;
- }
  const previews=new Map<string,S["ActionPreviewRequest"]>();
  const receipts=new Map<string,S["ActionCommitResponse"]>();
  const manualCredit=new Map<string,{id:string,label:string,original:number,settled:number,created:string}>();
@@ -175,9 +163,9 @@ export function makeDemoApi<T extends object>():T {
  const ports:Record<string,(...args:any[])=>unknown>={
   getReviewedProfileBasis:()=>({business_category:"retail_vending",economic_archetype:"buy_resell",unit_label:"pack",profile_basis:profileBasis}),
   getBusinessProfile:()=>({business_category:"retail_vending",daily_hours:"4",economic_archetype:"buy_resell",entry_mode:"already_running",skills:[],equipment:[],offering_name:"Fictional daily essentials",requires_fssai:false,offer_card_type:"catalogue",status:"confirmed",unit_label:"pack",version:1}),
-  previewWhatIf:estimate,runWhatIf:(b:WhatIfRequest,_t:string,_s:unknown,k:string)=>{const x=financePreviews.get(k);if(!x||x.body!==JSON.stringify(b))throw held();financePreviews.delete(k);const id=uuid();financeHistory.unshift({id,scenario_name:b.scenario_name,scenario_type:b.scenario_type,business_category:x.result.business_category,economic_archetype:x.result.economic_archetype,entry_mode:"already_running",unit_label:x.result.unit_label,engine_version:"fictional",outputs_json:{...x.result},created_at:now()});return {...x.result,scenario_id:id}},
+  ...finance,
   listConsents:()=>({consents:[]}),getCapitalFirewall:()=>firewall,listOrders:currentOrders,listInventory:()=>savedInventory,
-  getDailyActions:empty,listCompetitors:empty,listPilotExperiments:empty,listFinancialScenarios:()=>financeHistory,listDocuments:empty,listDocumentStatuses:empty,listPolicyRules:empty,listSupportResources:empty,listReferrals:empty,
+  getDailyActions:empty,listCompetitors:empty,listPilotExperiments:empty,listDocuments:empty,listDocumentStatuses:empty,listPolicyRules:empty,listSupportResources:empty,listReferrals:empty,
   getUdhaarSummary:creditSummary,recordUdhaar:recordCredit,settleUdhaar:settleCredit,
   getOrderLedgerProjection:projection,recordOrderLedgerEvent:recordLedger,
   reconcileOrderLedger:(id:string,op:string)=>{projection(id);const hit=events.find(e=>e.operation_id===op);return {operation_id:op,reconciliation_status:hit?"committed":"status_unknown",receipt:hit??null}},
