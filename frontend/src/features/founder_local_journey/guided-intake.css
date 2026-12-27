@@ -236,3 +236,12 @@
 .stage-entry .welcome-page { min-height:auto; }
 @media(min-width:800px){.stage-preview-languages { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; } }
 @media(max-width:599px){.stage-entry .welcome-shell { padding-block:12px; gap:10px; }.stage-entry .welcome-select,.stage-entry .welcome-listen { min-height:56px; }.stage-entry .welcome-brand { padding-block:2px 8px; }.stage-preview-details > summary { min-height:48px; }}
+
+/* Before language selection users can only choose a locale or read a sample.
+   Be concise in all three languages; disclose the full boundary on demand and
+   always show the complete selected-language warning before adult choices. */
+.stage-preview-note[data-all-languages=true] .stage-preview-content { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; align-items:start; }
+.stage-preview-note[data-all-languages=true] .stage-preview-details { max-inline-size:7rem; }
+.stage-preview-note[data-all-languages=true] .stage-preview-details[open] { grid-column:1/-1; max-inline-size:none; }
+.stage-preview-note[data-all-languages=true] .stage-preview-details summary { font-size:.76rem; line-height:1.25; }
+@media(max-width:359px){.stage-preview-note[data-all-languages=true] .stage-preview-content{grid-template-columns:minmax(0,1fr) 70px;gap:4px 8px}.stage-preview-note[data-all-languages=true] .stage-preview-details{max-inline-size:70px}.stage-preview-note[data-all-languages=true] .stage-preview-details[open]{max-inline-size:none}.stage-preview-languages{gap:2px}}

@@ -23,14 +23,14 @@ const stageNotice = {
   hi: "केवल नमूना। काल्पनिक जानकारी से ऐप देखें। बाहर जाने या पेज दोबारा खोलने पर बदलाव मिट जाएंगे। असली खाते, पैसे, फ़ाइलें या लाइव सलाह उपलब्ध नहीं हैं।",
 } as const;
 const stageCompact={
- en:{short:"Fictional only. No real accounts, money, uploads or live advice. Exit or reload clears.",details:"Demo details",title:"How would you like to begin?",intro:"Try a business idea or explore a separate fictional workspace. Nothing becomes a real record.",back:"Back"},
- te:{short:"నమూనా మాత్రమే. నిజమైన ఖాతాలు, డబ్బు, ఫైళ్లు, ప్రస్తుత సలహా లేవు. బయటకు వెళ్తే లేదా మళ్లీ తెరిస్తే వివరాలు పోతాయి.",details:"నమూనా వివరాలు",title:"ఎలా మొదలు పెట్టాలి?",intro:"వ్యాపార ఆలోచనను ప్రయత్నించండి లేదా వేరే నమూనా వ్యాపారం చూడండి. నిజమైన రికార్డు కాదు.",back:"వెనక్కి"},
- hi:{short:"केवल काल्पनिक अभ्यास। असली खाते, पैसे, फ़ाइलें, लाइव सलाह नहीं। बाहर जाने या फिर खोलने पर मिटेगा।",details:"अभ्यास का विवरण",title:"कैसे शुरू करें?",intro:"कारोबार की सोच जांचें या अलग काल्पनिक कारोबार देखें। असल रिकॉर्ड नहीं बनेगा।",back:"वापस"},
+ en:{before:"Fictional demo. Use invented details.",short:"Fictional only. No real accounts, money, uploads or live advice. Exit or reload clears.",details:"Demo details",title:"How would you like to begin?",intro:"Try a business idea or explore a separate fictional workspace. Nothing becomes a real record.",back:"Back"},
+ te:{before:"నమూనా మాత్రమే. ఊహాత్మక వివరాలు వాడండి.",short:"నమూనా మాత్రమే. నిజమైన ఖాతాలు, డబ్బు, ఫైళ్లు, ప్రస్తుత సలహా లేవు. బయటకు వెళ్తే లేదా మళ్లీ తెరిస్తే వివరాలు పోతాయి.",details:"నమూనా వివరాలు",title:"ఎలా మొదలు పెట్టాలి?",intro:"వ్యాపార ఆలోచనను ప్రయత్నించండి లేదా వేరే నమూనా వ్యాపారం చూడండి. నిజమైన రికార్డు కాదు.",back:"వెనక్కి"},
+ hi:{before:"काल्पनिक अभ्यास। बनाई हुई जानकारी दें।",short:"केवल काल्पनिक अभ्यास। असली खाते, पैसे, फ़ाइलें, लाइव सलाह नहीं। बाहर जाने या फिर खोलने पर मिटेगा।",details:"अभ्यास का विवरण",title:"कैसे शुरू करें?",intro:"कारोबार की सोच जांचें या अलग काल्पनिक कारोबार देखें। असल रिकॉर्ड नहीं बनेगा।",back:"वापस"},
 } as const;
 function StagePreviewNotice({locale,allLanguages=false,owner=false}:{locale:CanvasLocale;allLanguages?:boolean;owner?:boolean}){
  const languages:CanvasLocale[]=allLanguages?["te","hi","en"]:[locale];
- return <aside role="note" data-testid={owner?"fictional-demo-owner":"fictional-stage-notice"} className="stage-preview-note" lang={locale}>
-  <div className="stage-preview-content"><div className={allLanguages?"stage-preview-languages":"stage-preview-one"}>{languages.map(l=><p lang={l} key={l}>{stageCompact[l].short}</p>)}</div>
+ return <aside role="note" data-testid={owner?"fictional-demo-owner":"fictional-stage-notice"} className="stage-preview-note" data-all-languages={allLanguages} lang={locale}>
+  <div className="stage-preview-content"><div className={allLanguages?"stage-preview-languages":"stage-preview-one"}>{languages.map(l=><p lang={l} key={l}>{allLanguages?stageCompact[l].before:stageCompact[l].short}</p>)}</div>
   <details className="stage-preview-details"><summary>{allLanguages?"వివరాలు / विवरण / Details":stageCompact[locale].details}</summary>{languages.map(l=><p key={l} lang={l}>{stageNotice[l]}</p>)}</details>
   {owner&&demoLatestTransfer()&&<p data-testid="demo-joined-case" className="stage-preview-joined">{demoWords(locale).copied}</p>}</div>
   {owner&&<button type="button" className="stage-preview-exit" data-testid="exit-fictional-demo" onClick={()=>window.location.replace("/")}>{({en:"Exit and clear demo",te:"నమూనాను ముగించి తొలగించండి",hi:"नमूना बंद करके साफ़ करें"})[locale]}</button>}

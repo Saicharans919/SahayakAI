@@ -1,4 +1,4 @@
-import { ChevronRight, Languages, Volume2 } from "lucide-react";
+import { ChevronRight, Languages, Volume2, MessageSquareText } from "lucide-react";
 import "../styles/language-welcome.css";
 import { useEffect, useState } from "react";
 
@@ -10,6 +10,8 @@ import { preloadAllLanguageFonts } from "../i18n/fontLoader";
 import { interpolate } from "../i18n/localize";
 
 const PRIMARY_LANGS: ReadonlyArray<Language> = ["te", "hi", "en"];
+const fictionalStage=import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true";
+const demoTextPreview={en:"Read example",te:"ఉదాహరణ చదవండి",hi:"उदाहरण पढ़ें"} as const;
 const BETA_LANGS: ReadonlyArray<Language> = ["kn", "ta", "ml"];
 
 interface LanguageStartProps {
@@ -46,6 +48,7 @@ export function LanguageStart({
     setPreviewLang(lang);
     setPlayingLang(null);
     setCaption(sentence);
+    if(fictionalStage)return;
     // No adult consent has been granted here. Speak only via a verified
     // on-device browser voice; when absent, the caption is the entire preview.
     speakText(sentence, {
@@ -121,8 +124,8 @@ export function LanguageStart({
                   aria-busy={isPlaying}
                   className="welcome-listen"
                 >
-                  <Volume2 aria-hidden="true" focusable="false" />
-                  <span>{bundle.languageStart.listenExample}</span>
+                  {fictionalStage?<MessageSquareText aria-hidden="true" focusable="false"/>:<Volume2 aria-hidden="true" focusable="false" />}
+                  <span>{fictionalStage?demoTextPreview[code==="te"||code==="hi"?code:"en"]:bundle.languageStart.listenExample}</span>
                 </button>
               </article>
             );
