@@ -230,6 +230,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const heading = useRef<HTMLHeadingElement>(null);
   const receiptSummary = useRef<HTMLDivElement>(null);
   const offerField = useRef<HTMLTextAreaElement>(null);
+  const intentGrid = useRef<HTMLDivElement>(null);
   const openingInput = useRef<HTMLTextAreaElement>(null);
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
@@ -513,7 +514,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
     {state.stage === "mode" && <section className="space-y-3">
-      {guided&&<div className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
+      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
         state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
       {onOpenOwner && state.audience === "adultPractice" && requestedLocale === null && !state.amountsHidden &&
         <button type="button" className={btn} data-testid="blueprint-owner-entry"
@@ -531,7 +532,11 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           value={state.openingLine.text} onChange={event => send(current({ type: "editOpeningLine", value: event.currentTarget.value }))} />
         {state.openingLine.issue && <p role="alert" data-testid={name("opening-line-issue")}>{entry.issue}</p>}
         {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true" && guided && adultConfirmed && state.audience==="adultPractice" &&
-          requestedLocale===null && !state.openingLine.text && !state.openingLine.issue && <OpeningPhraseReview
+          requestedLocale===null && !state.openingLine.issue && <OpeningPhraseReview
+            allowPhrase={!state.openingLine.text} intents={{labels:c.modes,returnFocus:()=>{if(voiceGeneration.current===voiceBasis)intentGrid.current?.querySelector("button")?.focus();},choose:mode=>{
+              if(voiceGeneration.current!==voiceBasis||openingCommandRender.current!==commandRender||committedCommandRender.current!==commandRender)return;
+              send(current({type:"mode",mode}));
+            }}}
             locale={locale} audience="adult" allowed basis={frame} isCurrent={()=>voiceGeneration.current===voiceBasis}
             onReturnToTyping={()=>{if(voiceGeneration.current===voiceBasis && committedCommandRender.current===commandRender)openingInput.current?.focus();}}
             onUse={words=>{if(voiceGeneration.current!==voiceBasis || queuedJourney.current || queuedLanguageDecision.current ||

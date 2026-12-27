@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { acceptedOpening, beginLocalPhrase, browserVoiceHost, localPhraseAvailable, type LocalTake, type VoiceHost } from "./openingPhraseLocal";
 import type { CanvasLocale } from "../features/founder_canvas/model";
+import {commandCopy,commandExamples,matchSpokenIntent} from "./closedIntent";
+import type {Mode} from "../features/founder_local_journey/model";
 import { caseTextLimits } from "../features/founder_local_journey/case-packet";
 
 const copy = {
@@ -10,13 +12,15 @@ const copy = {
 } as const;
 type Stage="off"|"intro"|"checking"|"ready"|"starting"|"recording"|"finishing"|"review"|"no"|"bad";
 type View={stage:Stage;words:string;basis:object;locale:CanvasLocale};
-type Props={ locale:CanvasLocale; audience:"adult"|"child"|"unknown"; allowed:boolean; basis:object; onUse:(s:string)=>void; isCurrent?:()=>boolean; onReturnToTyping?:()=>void; host?:VoiceHost };
-export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurrent,onReturnToTyping,host=browserVoiceHost}:Props) {
+type Props={ locale:CanvasLocale; audience:"adult"|"child"|"unknown"; allowed:boolean; basis:object; onUse:(s:string)=>void; isCurrent?:()=>boolean; onReturnToTyping?:()=>void; allowPhrase?:boolean; intents?:{labels:Record<Mode,string>;choose:(mode:Mode)=>void;returnFocus?:()=>void}; host?:VoiceHost };
+export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurrent,onReturnToTyping,allowPhrase=true,intents,host=browserVoiceHost}:Props) {
  const c=copy[locale], [v,render]=useState<View>({stage:"off",words:"",basis,locale}), current=useRef(v);
+ const purpose=useRef<"phrase"|"intent">("phrase");
  const panel=useRef<HTMLElement>(null),focusStages=useRef<Stage[]>([]);
  const active=useRef(false), controller=useRef<AbortController|null>(null), take=useRef<LocalTake|null>(null);
  const checkBasis=(f?:()=>boolean)=>{try{return !f||f()===true;}catch{return false;}};
- const permitted=allowed&&audience==="adult"&&checkBasis(isCurrent);
+ const hasIntents=!!intents;
+ const permitted=allowed&&audience==="adult"&&(allowPhrase||hasIntents)&&checkBasis(isCurrent);
  const live=useRef(isCurrent);useLayoutEffect(()=>{live.current=isCurrent;},[isCurrent]);
  const validNow=()=>checkBasis(live.current);
  const set=(stage:Stage,words="")=>{const next={stage,words,basis,locale};current.current=next;render(next);};
@@ -28,7 +32,7 @@ export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurre
    const hide=()=>{if(document.visibilityState!=="visible")retire();};
    document.addEventListener("focusin",leftPanel);document.addEventListener("visibilitychange",hide);window.addEventListener("pagehide",retire);
    return ()=>{active.current=false;focusStages.current=[];dispose();document.removeEventListener("focusin",leftPanel);document.removeEventListener("visibilitychange",hide);window.removeEventListener("pagehide",retire);};
- },[basis,locale,permitted,host]);
+ },[basis,locale,permitted,host,allowPhrase,hasIntents]);
  const ok=()=>!!(active.current && permitted && current.current===v && v.basis===basis && v.locale===locale &&
    document.visibilityState==="visible" && validNow());
  const context=(signal:AbortSignal)=>({audience,policy:"allowed" as const,consent:"granted" as const,locale:({en:"en-IN",te:"te-IN",hi:"hi-IN"} as const)[locale],signal});
@@ -47,28 +51,36 @@ export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurre
    if(current.current.stage!=="starting")return;
    if(!session){set("no");return;}take.current=session;set("recording");
  }
- const discard=()=>{if(!ok())return;focusStages.current=[];dispose();set("off");onReturnToTyping?.();};
+ const discard=()=>{if(!ok())return;focusStages.current=[];dispose();set("off");if(purpose.current==="intent")intents?.returnFocus?.();else onReturnToTyping?.();};
  const stage=v.basis===basis&&v.locale===locale?v.stage:"off";
  useLayoutEffect(()=>{
    if(!permitted||!active.current||!validNow()||!focusStages.current.includes(stage))return;
    if(document.activeElement!==document.body&&!panel.current?.contains(document.activeElement)){focusStages.current=[];return;}
    const target=({intro:"check",ready:"consent",recording:"finish",review:"preview",bad:"again",no:"discard"} as Partial<Record<Stage,string>>)[stage];
    focusStages.current=stage==="recording"?["review","bad"]:[];
-   if(target)panel.current?.querySelector<HTMLElement>('[data-testid="opening-voice-'+target+'"]')?.focus();
+   if(target)panel.current?.querySelector<HTMLElement>('[data-testid="'+(purpose.current==="intent"?"intent-voice-":"opening-voice-")+target+'"]')?.focus();
  },[stage,basis,locale,permitted]);
  if(!permitted)return null;
- const button=(id:string,label:string,action:()=>void)=><button type="button" data-testid={"opening-voice-"+id} className="min-h-[48px] min-w-[48px] rounded-xl border border-borderStrong px-3 py-2" onClick={action}>{label}</button>;
+ const cc=commandCopy[locale],intent=purpose.current==="intent",prefix=intent?"intent-voice-":"opening-voice-";
+ const match=intent&&intents&&stage==="review"?matchSpokenIntent(locale,v.words):null;
+ const button=(id:string,label:string,action:()=>void,explicitPrefix=prefix)=><button type="button" data-testid={explicitPrefix+id} className="min-h-[48px] min-w-[48px] rounded-xl border border-borderStrong px-3 py-2" onClick={action}>{label}</button>;
  return <section ref={panel} aria-label={c.offer} className="space-y-2">
-   {stage==="off"?button("open",c.offer,()=>{if(ok()){focusStages.current=["intro"];set("intro");}}):<>
+   {stage==="off"?<div className="flex flex-wrap gap-2">
+       {intents&&button("open",cc.open,()=>{if(ok()){purpose.current="intent";focusStages.current=["intro"];set("intro");}},"intent-voice-")}
+       {allowPhrase&&button("open",c.offer,()=>{if(ok()){purpose.current="phrase";focusStages.current=["intro"];set("intro");}},"opening-voice-")}
+     </div>:<>
+     {intent&&<div data-testid="intent-voice-examples"><p>{cc.instruction}</p><ul>{commandExamples(locale).map(e=><li key={e}>{e}</li>)}</ul></div>}
      <p role="status">{stage==="intro"?c.help:stage==="checking"||stage==="starting"?c.wait:stage==="ready"?c.ask:
        stage==="recording"||stage==="finishing"?c.listening:stage==="no"?c.no:stage==="bad"?c.bad:c.review}</p>
      {stage==="intro"&&button("check",c.check,()=>void check())}
      {stage==="ready"&&button("consent",c.start,()=>void start())}
      {stage==="recording"&&button("finish",c.finish,()=>{if(ok()){focusStages.current=["review","bad"];set("finishing");take.current?.finish();}})}
      {stage==="review"&&<><label><span className="block">{c.review}</span><textarea maxLength={caseTextLimits.offer} rows={2} value={v.words}
-       autoComplete="off" spellCheck={false} data-testid="opening-voice-preview" onChange={e=>{if(ok()){const s=e.currentTarget.value;
+       autoComplete="off" spellCheck={false} data-testid={prefix+"preview"} onChange={e=>{if(ok()){const s=e.currentTarget.value;
          if(s&&!acceptedOpening(s)){dispose();set("bad");}else set("review",s);}}}/></label>
-       {acceptedOpening(v.words)&&button("use",c.use,()=>{if(!ok())return;const words=acceptedOpening(v.words);dispose();set("off");if(words)onUse(words);})}</>}
+       {intent&&intents?<div role="status" data-testid="intent-voice-match">{match?<><p>{cc.choice}: <strong>{intents.labels[match]}</strong></p>
+         {button("use",cc.confirm,()=>{if(!ok()||matchSpokenIntent(locale,v.words)!==match)return;dispose();set("off");intents.choose(match);})}</>:<p>{cc.noMatch}</p>}</div>:
+         allowPhrase&&acceptedOpening(v.words)&&button("use",c.use,()=>{if(!ok())return;const words=acceptedOpening(v.words);dispose();set("off");if(words)onUse(words);})}</>}
      {(stage==="review"||stage==="bad")&&button("again",c.again,()=>{if(ok()){focusStages.current=["intro"];dispose();set("intro");}})}
      {button("discard",c.discard,discard)}
    </>}

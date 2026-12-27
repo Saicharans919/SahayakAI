@@ -55,3 +55,30 @@ it.each(["type","hide","locale","exit"] as const)("retires an outstanding take o
  expect(device.abort).toHaveBeenCalledOnce();stale();expect(q("opening-voice-preview")).toBeNull();expect(q("opening-voice-use")).toBeNull();
  if(why==="type")expect(b("local-founder-opening-line")).toHaveValue("Keep these words");
 });
+
+async function speakIntent(words:string){
+ click("intent-voice-open");click("intent-voice-check");await screen.findByTestId("intent-voice-consent");expect(Device.last).toBeNull();
+ click("intent-voice-consent");await screen.findByTestId("intent-voice-finish");const d=Device.last!;
+ act(()=>{d.onresult!({resultIndex:0,results:{length:1,0:{isFinal:true,length:1,0:{transcript:words}}}});d.onend!();});return screen.findByTestId("intent-voice-preview");
+}
+it.each([["en","I have a business idea","critique"],["te","naaku idea ledu","discover"],["hi","मैं पहले से कारोबार करती हूँ","operate"]] as const)("%s confirms only the exact visible route, without filling the opening line",async(locale,words,mode)=>{
+ const io=vi.fn();vi.stubGlobal("fetch",io);const writes=vi.spyOn(Storage.prototype,"setItem");
+ render(<BlueprintApp/>);click("start-select-"+locale);expect(q("intent-voice-open")).toBeNull();click("audience-adult");
+ const preview=await speakIntent(words);expect(preview).toHaveValue(words);expect(b("intent-voice-match")).toHaveTextContent(b("local-founder-mode-"+mode).textContent!);
+ expect(b("local-founder-opening-line")).toHaveValue("");expect(b("local-founder-mode-"+mode)).toBeVisible();click("intent-voice-use");expect(q("local-founder-mode-"+mode)).toBeNull();expect(io).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+});
+it("preserves typed opening, abstains on a question, refuses edit/undo replay, and leaves selection for the existing opening review",async()=>{
+ render(<BlueprintApp/>);click("start-select-en");click("audience-adult");
+ const opening=b("local-founder-opening-line");fireEvent.change(opening,{target:{value:"Mend my neighbor's bag"}});expect(q("opening-voice-open")).toBeNull();
+ const preview=await speakIntent("I have a business idea?");expect(q("intent-voice-use")).toBeNull();
+ fireEvent.change(preview,{target:{value:"Find an idea"}});const use=b("intent-voice-use");
+ const old=Reflect.get(use,Object.keys(use).find(k=>k.startsWith("__reactProps$"))!).onClick;
+ fireEvent.change(preview,{target:{value:"Help with my business"}});fireEvent.change(preview,{target:{value:"Find an idea"}});act(()=>old());
+ expect(q("local-founder-opening-line-continue")).toBeNull();click("intent-voice-use");
+ expect(b("local-founder-opening-line")).toHaveValue("Mend my neighbor's bag");expect(b("local-founder-mode-discover")).toHaveAttribute("aria-pressed","true");expect(b("local-founder-opening-line-continue")).toBeVisible();
+});
+it("manual path or Hide wins the same batch over an old spoken confirmation",async()=>{
+ render(<BlueprintApp/>);click("start-select-te");click("audience-adult");await speakIntent("naaku idea undi");
+ const btn=b("intent-voice-use"),old=Reflect.get(btn,Object.keys(btn).find(k=>k.startsWith("__reactProps$"))!).onClick;
+ act(()=>{click("local-founder-amounts-visibility");old();});expect(q("intent-voice-preview")).toBeNull();expect(q("local-founder-mode-critique")).toBeNull();
+});
