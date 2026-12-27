@@ -234,6 +234,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const intentGrid = useRef<HTMLDivElement>(null);
   const openingInput = useRef<HTMLTextAreaElement>(null);
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
+  const intakeVoiceAnchor=useRef<HTMLDivElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision,
@@ -339,6 +340,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     const slots=fields.filter(s=>blank(s.id));
     const currentVisit=()=>voiceGeneration.current===voiceBasis&&renderLease===stepLease.current&&committedCommandRender.current===commandRender&&!queuedJourney.current&&!queuedLanguageDecision.current;
     return <GuidedFieldVoice key={step} locale={locale} basis={frame} slots={slots} isCurrent={currentVisit}
+      navigation={{anchor:intakeVoiceAnchor,step,forward:!(step===0&&state.issue==="offer"||step===1&&["quantity","minutesPerUnit","availableMinutes"].includes(state.issueField??"")),onMove:move=>{
+        if(!currentVisit())return;if(move==="pause")toggleAmounts();else if(move==="next"&&step<2)moveStep(step===0?1:2);else if(move==="back"&&step>0)moveStep(step===2?1:0);
+      }}}
       onReturn={()=>{if(currentVisit())stepHeading.current?.focus();}}
       onUse={(id,value)=>{if(!currentVisit()||!blank(id)||!slots.some(s=>s.id===id))return;
         const input=document.getElementById(name(id));if(!input?.isConnected||input.closest("details:not([open])"))return;
@@ -664,6 +668,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {state.costTerms === "partial" && <p className="text-sm">{sc.afterReduce}</p>}
       </div>}
       </>}
+      {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&guided&&adultConfirmed&&<div ref={intakeVoiceAnchor} data-testid="intake-voice-tools"/>}
       <div className="flex flex-wrap justify-end gap-2">
       {guided && step>0&&<button type="button" className={btn} data-testid={name("step-back")} onClick={()=>moveStep(step===2?1:0)}>{words.back}</button>}
       {guided&&step<2?<button key="continue" type="button" className={primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{words.next}</button>:

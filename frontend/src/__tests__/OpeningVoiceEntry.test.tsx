@@ -118,3 +118,31 @@ it("rejects numeric/overlong unit text and an old field action after draft edits
 it("does not add field capture or capability probes with flag off; normal typed intake still works",()=>{
  vi.stubEnv("VITE_ENABLE_LOCAL_OPENING_VOICE","false");enterFieldJourney();expect(q("guided-field-voice-open")).toBeNull();fireEvent.change(b("local-founder-offer"),{target:{value:"Fix bag"}});expect(b("local-founder-offer")).toHaveValue("Fix bag");expect(Device.available).not.toHaveBeenCalled();expect(Device.last).toBeNull();
 });
+
+async function takeMove(){
+ click("intake-voice-open");click("intake-voice-check");await screen.findByTestId("intake-voice-consent");click("intake-voice-consent");await screen.findByTestId("intake-voice-finish");return Device.last!;
+}
+it.each([["en","Next question","Previous question","Pause here"],["te","taruvati prashna","వెనక్కి","ఇక్కడ ఆపు"],["hi","अगला सवाल","peeche jao","यहीं रुकें"]] as const)("moves exactly one reviewed %s step, pauses locally and never checks or sends the trial",async(locale,next,back,pause)=>{
+ const network=vi.fn(),writes=vi.spyOn(Storage.prototype,"setItem");vi.stubGlobal("fetch",network);enterFieldJourney(locale);
+ fireEvent.change(b("local-founder-offer"),{target:{value:"Repair bag"}});
+ finalWords(await takeMove(),back)();const preview=await screen.findByTestId("intake-voice-preview");expect(q("intake-voice-use")).toBeNull();
+ fireEvent.change(preview,{target:{value:next}});expect(b("intake-voice-match")).toBeVisible();expect(q("local-founder-unit")).toBeNull();
+ const first=retained("intake-voice-use");click("intake-voice-use");act(()=>first());expect(b("local-founder-unit")).toBeVisible();expect(q("local-founder-scope")).toBeNull();
+ finalWords(await takeMove(),back)();click("intake-voice-use");expect(b("local-founder-offer")).toHaveValue("Repair bag");
+ click("local-founder-step-next");click("local-founder-step-next");
+ finalWords(await takeMove(),next)();const end=await screen.findByTestId("intake-voice-preview");expect(q("intake-voice-use")).toBeNull();expect(b("local-founder-review-offer")).toBeVisible();
+ fireEvent.change(end,{target:{value:pause}});click("intake-voice-use");expect(q("local-founder-offer")).toBeNull();expect(q("intake-voice-open")).toBeNull();click("local-founder-amounts-visibility");expect(b("local-founder-offer")).toHaveValue("Repair bag");
+ expect(network).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+});
+it("only one field or navigation take can run; switching retires local device callbacks",async()=>{
+ enterFieldJourney();const field=await takeField("offer"),lateField=finalWords(field,"Bag repair");
+ const nav=await takeMove(),lateNav=finalWords(nav,"Next question");expect(field.abort).toHaveBeenCalledOnce();lateField();expect(q("field-voice-preview")).toBeNull();
+ click("guided-field-voice-open");expect(nav.abort).toHaveBeenCalledOnce();lateNav();expect(q("intake-voice-use")).toBeNull();expect(b("local-founder-offer")).toHaveValue("");
+ click("guided-field-voice-close");finalWords(await takeMove(),"Next?")();expect(q("intake-voice-use")).toBeNull();const preview=b("intake-voice-preview");
+ fireEvent.change(preview,{target:{value:"Next"}});const old=retained("intake-voice-use");act(()=>{fireEvent.change(b("local-founder-offer"),{target:{value:"Typed"}});old();});expect(b("local-founder-offer")).toHaveValue("Typed");expect(q("local-founder-unit")).toBeNull();
+});
+it("voice Next is unavailable on an explicitly invalid capacity field; correcting it restores intent without skipping review",async()=>{
+ enterFieldJourney();click("local-founder-step-next");fireEvent.change(b("local-founder-quantity"),{target:{value:"abc"}});
+ finalWords(await takeMove(),"Next")();expect(q("intake-voice-use")).toBeNull();fireEvent.change(b("local-founder-quantity"),{target:{value:"2"}});
+ finalWords(await takeMove(),"Next")();click("intake-voice-use");expect(b("local-founder-review-offer")).toBeVisible();
+});

@@ -12,7 +12,7 @@ const copy = {
 } as const;
 type Stage="off"|"intro"|"checking"|"ready"|"starting"|"recording"|"finishing"|"review"|"no"|"bad";
 type View={stage:Stage;words:string;basis:object;locale:CanvasLocale};
-type Props={ locale:CanvasLocale; audience:"adult"|"child"|"unknown"; allowed:boolean; basis:object; onUse:(s:string)=>void; isCurrent?:()=>boolean; onReturnToTyping?:()=>void; allowPhrase?:boolean; fieldReview?:{id:string;limit:number;label:string;invalid:string;accept:(value:unknown)=>string|null}; intents?:{labels:Record<Mode,string>;choose:(mode:Mode)=>void;returnFocus?:()=>void}; host?:VoiceHost };
+type Props={ locale:CanvasLocale; audience:"adult"|"child"|"unknown"; allowed:boolean; basis:object; onUse:(s:string)=>void; isCurrent?:()=>boolean; onReturnToTyping?:()=>void; allowPhrase?:boolean; fieldReview?:{id:string;prefix?:string;suggestion?:(value:string)=>string|null;limit:number;label:string;invalid:string;accept:(value:unknown)=>string|null}; intents?:{labels:Record<Mode,string>;choose:(mode:Mode)=>void;returnFocus?:()=>void}; host?:VoiceHost };
 export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurrent,onReturnToTyping,allowPhrase=true,fieldReview,intents,host=browserVoiceHost}:Props) {
  const c=copy[locale], [v,render]=useState<View>({stage:"off",words:"",basis,locale}), current=useRef(v);
  const purpose=useRef<"phrase"|"intent">("phrase");
@@ -58,17 +58,17 @@ export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurre
    if(document.activeElement!==document.body&&!panel.current?.contains(document.activeElement)){focusStages.current=[];return;}
    const target=({intro:"check",ready:"consent",recording:"finish",review:"preview",bad:"again",no:"discard"} as Partial<Record<Stage,string>>)[stage];
    focusStages.current=stage==="recording"?["review","bad"]:[];
-   if(target)panel.current?.querySelector<HTMLElement>('[data-testid="'+(purpose.current==="intent"?"intent-voice-":fieldReview?"field-voice-":"opening-voice-")+target+'"]')?.focus();
+   if(target)panel.current?.querySelector<HTMLElement>('[data-testid="'+(purpose.current==="intent"?"intent-voice-":fieldReview?(fieldReview.prefix??"field-voice-"):"opening-voice-")+target+'"]')?.focus();
  },[stage,basis,locale,permitted]);
  if(!permitted)return null;
- const cc=commandCopy[locale],intent=purpose.current==="intent",prefix=intent?"intent-voice-":fieldReview?"field-voice-":"opening-voice-";
+ const cc=commandCopy[locale],intent=purpose.current==="intent",prefix=intent?"intent-voice-":fieldReview?(fieldReview.prefix??"field-voice-"):"opening-voice-";
  const usable=fieldReview?fieldReview.accept(v.words):acceptedOpening(v.words);
  const match=intent&&intents&&stage==="review"?matchSpokenIntent(locale,v.words):null;
  const button=(id:string,label:string,action:()=>void,explicitPrefix=prefix)=><button type="button" data-testid={explicitPrefix+id} className="min-h-[48px] min-w-[48px] rounded-xl border border-borderStrong px-3 py-2" onClick={action}>{label}</button>;
  return <section ref={panel} aria-label={c.offer} className="space-y-2">
    {stage==="off"?<div className="flex flex-wrap gap-2">
        {intents&&button("open",cc.open,()=>{if(ok()){purpose.current="intent";focusStages.current=["intro"];set("intro");}},"intent-voice-")}
-       {allowPhrase&&button("open",c.offer,()=>{if(ok()){purpose.current="phrase";focusStages.current=["intro"];set("intro");}},fieldReview?"field-voice-":"opening-voice-")}
+       {allowPhrase&&button("open",c.offer,()=>{if(ok()){purpose.current="phrase";focusStages.current=["intro"];set("intro");}},fieldReview?(fieldReview.prefix??"field-voice-"):"opening-voice-")}
      </div>:<>
      {intent&&<div data-testid="intent-voice-examples"><p>{cc.instruction}</p><ul>{commandExamples(locale).map(e=><li key={e}>{e}</li>)}</ul></div>}
      <p role="status">{stage==="intro"?c.help:stage==="checking"||stage==="starting"?c.wait:stage==="ready"?c.ask:
@@ -79,6 +79,7 @@ export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurre
      {stage==="review"&&<><label><span className="block">{c.review}</span><textarea maxLength={fieldReview?.limit??caseTextLimits.offer} rows={2} value={v.words}
        autoComplete="off" spellCheck={false} data-testid={prefix+"preview"} onChange={e=>{if(ok()){const s=e.currentTarget.value;
          if(s&&!acceptedOpening(s)){dispose();set("bad");}else set("review",s);}}}/></label>
+       {fieldReview?.suggestion?.(v.words)&&<p role="status" data-testid={prefix+"match"}>{fieldReview.suggestion(v.words)}</p>}
        {intent&&intents?<div role="status" data-testid="intent-voice-match">{match?<><p>{cc.choice}: <strong>{intents.labels[match]}</strong></p>
          {button("use",cc.confirm,()=>{if(!ok()||matchSpokenIntent(locale,v.words)!==match)return;dispose();set("off");intents.choose(match);})}</>:<p>{cc.noMatch}</p>}</div>:
          allowPhrase&&usable?button("use",fieldReview?.label??c.use,()=>{if(!ok())return;const words=fieldReview?fieldReview.accept(v.words):acceptedOpening(v.words);dispose();set("off");if(words)onUse(words);}):fieldReview&&v.words?<p role="status">{fieldReview.invalid}</p>:null}</>}
