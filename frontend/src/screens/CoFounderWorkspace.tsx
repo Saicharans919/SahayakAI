@@ -922,15 +922,7 @@ export function CoFounderWorkspace({
           <button type="button" className="cf-utility" data-testid="cofounder-example-run" disabled={busy} onClick={()=>{if(canStage())void submitText(copy.demoPrompts[selectedExample]!,true);}}>{startCopy.run}</button>
           <button type="button" className="cf-utility" data-testid="cofounder-example-close" onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:true});}}>{startCopy.dismiss}</button></div>}</>}</section>}
       </section>;
-  return <div data-testid="cofounder-workspace" lang={language} className="cf-workspace">
-    <section aria-label={copy.book} className="cf-main">
-      <header className="cf-hero" data-testid="cofounder-context-strip">
-        <div className="cf-eyebrow"><span className="cf-kicker"><BookOpen size={16} aria-hidden="true"/>{copy.book}</span>
-          {!authenticated&&<button type="button" className="cf-signin" data-testid="home-signin-btn" onClick={onOpenAuth}><LogIn size={15} aria-hidden="true"/>{cf.signInLink}</button>}</div>
-        <h1>{copy.heading}</h1><p>{copy.welcome}</p>
-        {!desktop&&<button className="cf-summary" type="button" aria-haspopup="dialog" aria-expanded={cockpitOpen} ref={cockpitButton} onClick={()=>setCockpitOpen(true)}>
-          <BookOpen size={18} aria-hidden="true"/>{copy.open}<ChevronRight size={16} aria-hidden="true"/></button>}
-      </header>
+  const feed = <div className="cf-feed" key="feed">
       {!turns.length&&(returnPlan?<><ReturningOwnerStart locale={language} plan={returnPlan} scope={returnScope}
         current={returnCurrent} onQuestion={()=>stageStarter(4)} onRecords={onOpenOwnerRecords??onOpenMyBusiness}/>
         <button type="button" className="cf-utility min-h-[48px]" data-testid="returning-owner-other" aria-expanded={moreFor===returnScope} disabled={busy||recording}
@@ -942,17 +934,19 @@ export function CoFounderWorkspace({
         className="cf-utility" disabled={busy||hideAmounts||recording} onClick={()=>{if(latest)stageFollowup(topicForReturnedIntent(latest.turn.intent),{item:latest,reference:s});}}>{s}</button>)}</div>}
       {!hideAmounts&&trace.length>0&&<div className="cf-trace" aria-label={copy.trace}>{trace.map(label=><span key={label}><Check size={14} aria-hidden="true"/>{label}</span>)}</div>}
       <div ref={feedEndRef}/>
-      <section className="cf-composer" data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
-        <div className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed}
-          data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>
-        {uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.follow&&<section data-testid="cofounder-followup-review" aria-live="polite"><p>{followUpCaption(language)}</p>{composerDraft.follow.reference&&<p><strong>{referenceCaption(language)}:</strong> <q>{composerDraft.follow.reference}</q></p>}{!composerDraft.proposed&&<p>{startCopy.kept}</p>}</section>}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
-        <form onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
+  </div>;
+  const voiceComposer = <div key="voice" className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed}
+          data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>;
+  const typeComposer = <form key="type" onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
           <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
             maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}
             onChange={e=>{retireLocalReview();clearVoiceReview();setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value);}}/>
           <button type="submit" disabled={busy||!inputText.trim()} className="cf-icon" aria-label={cf.sendBtn} data-testid="cofounder-send-btn"><Send size={20} aria-hidden="true"/></button>
           <button type="button" className="cf-icon" onClick={onOpenBillScanner} aria-label={cf.billQuickBtn} data-testid="cofounder-bill-btn"><Camera size={19} aria-hidden="true"/></button>
-        </form>
+        </form>;
+  const composer = <section key="composer" className="cf-composer" data-voice-available={voiceAllowed} data-empty={!turns.length} data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
+        {voiceAllowed ? [voiceComposer, typeComposer] : [typeComposer, voiceComposer]}
+        {uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.follow&&<section data-testid="cofounder-followup-review" aria-live="polite"><p>{followUpCaption(language)}</p>{composerDraft.follow.reference&&<p><strong>{referenceCaption(language)}:</strong> <q>{composerDraft.follow.reference}</q></p>}{!composerDraft.proposed&&<p>{startCopy.kept}</p>}</section>}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
         {canReviewContext&&FinalVoiceTextReview&&voiceReview&&currentVoiceReview(voiceReview)&&
           <Suspense fallback={null}><FinalVoiceTextReview candidate={voiceReview.candidate} current={()=>currentVoiceReview(voiceReview)}
             begin={()=>beginVoiceReview(voiceReview)} close={clearVoiceReview} registerRetire={registerVoiceReviewRetire}
@@ -961,7 +955,17 @@ export function CoFounderWorkspace({
           scope={localReviewScope} currentMark={currentComposerMark} interpretationToken={authToken || undefined}
           reviewedIntent={reviewedIntentEnabled && authToken ? {token: authToken, claimTurn: claimReviewedTurn, critiqueV2: reviewedCritiqueV2Enabled} : undefined}/></Suspense>}
         <label className="cf-auto"><input type="checkbox" checked={handsFree} disabled={recording||busy} onChange={e=>setHandsFree(e.target.checked)}/>{copy.handsFree}</label>
-      </section>
+      </section>;
+  return <div data-testid="cofounder-workspace" lang={language} className="cf-workspace">
+    <section aria-label={copy.book} className="cf-main">
+      <header className="cf-hero" data-testid="cofounder-context-strip">
+        <div className="cf-eyebrow"><span className="cf-kicker"><BookOpen size={16} aria-hidden="true"/>{copy.book}</span>
+          {!authenticated&&<button type="button" className="cf-signin" data-testid="home-signin-btn" onClick={onOpenAuth}><LogIn size={15} aria-hidden="true"/>{cf.signInLink}</button>}</div>
+        <h1>{copy.heading}</h1><p>{copy.welcome}</p>
+        {!desktop&&<button className="cf-summary" type="button" aria-haspopup="dialog" aria-expanded={cockpitOpen} ref={cockpitButton} onClick={()=>setCockpitOpen(true)}>
+          <BookOpen size={18} aria-hidden="true"/>{copy.open}<ChevronRight size={16} aria-hidden="true"/></button>}
+      </header>
+      {turns.length ? [feed, composer] : [composer, feed]}
     </section>
     {desktop?<aside className="cf-panel" aria-labelledby="cf-notebook-title">{notebook}</aside>:<dialog ref={cockpitDialog} aria-labelledby="cf-notebook-title" className="cf-panel cf-sheet"
       onCancel={()=>setCockpitOpen(false)} onClose={closeNotebook}>{cockpitOpen&&notebook}</dialog>}

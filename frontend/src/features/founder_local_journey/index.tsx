@@ -490,14 +490,31 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const why = privateTrialCopy[locale];
   const isOfflineOnly = state.audience === "offlineOnly";
 
-  return <main lang={locale} data-testid={name("route")} onClickCapture={continuedEditing}
+  return <main lang={locale} data-testid={name("route")} data-stage={state.stage} onClickCapture={continuedEditing}
     onChangeCapture={continuedEditing} onSubmitCapture={continuedEditing}
     className={(guided?"trial-page trial-shell":"mx-auto max-w-2xl rounded-2xl border border-borderSubtle p-4 sm:p-6")+" min-w-0 space-y-4 break-words bg-canvas text-ink [&_summary]:min-h-[48px] [&_label:has(input[type=checkbox])]:min-h-[48px] [&_label:has(input[type=checkbox])]:cursor-pointer"}>
+    <div className={guided ? "trial-heading" : "space-y-2"}>
+    <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
+    <p className="text-sm text-inkMuted">{c.privatePractice}</p>
+    </div>
+    <div className={guided ? "trial-controls" : "space-y-2"}>
     <details open={!guided||undefined} data-testid={name("language-menu")} data-language-control=""><summary className="max-w-fit font-semibold">{words.language}: {languageNames[locale]}</summary><div className="flex flex-wrap gap-2" data-language-control="">
       {locales.map(language => <button key={language} type="button" className={btn} aria-pressed={locale === language}
         ref={button => { languageButtons.current[language] = button; }} data-testid={name("language-" + language)}
         lang={language} onClick={() => selectLanguage(language)}>{languageNames[language]}</button>)}
     </div></details>
+    <div className={guided && state.audience === "adultPractice" ? "trial-privacy" : undefined}>
+    {state.audience === "adultPractice" && <button type="button" className={btn} data-testid={name("amounts-visibility")}
+      aria-describedby={name("amounts-scope")}
+      onClick={toggleAmounts}>
+      {guided && (state.amountsHidden ? <Eye aria-hidden="true" focusable="false" /> : <EyeOff aria-hidden="true" focusable="false" />)}
+      {state.amountsHidden ? privacy.reviewShow : privacy.hide}
+    </button>}
+    {state.audience === "adultPractice" && <p id={name("amounts-scope")} role="status" className="text-sm text-inkMuted">
+      {state.amountsHidden ? privacy.paused : privacy.scope}
+    </p>}
+    </div>
+    </div>
     {requestedLocale !== null && <section className="space-y-2 rounded-xl border border-borderStrong p-3"
       role="group" aria-labelledby={name("language-switch-title")} aria-describedby={name("language-switch-notice")}
       data-testid={name("language-switch")} data-language-control="">
@@ -511,21 +528,6 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           onClick={() => answerLanguage(true)}>{languageChange.clear}</button>
       </div>
     </section>}
-    <div className={guided ? "trial-heading" : "space-y-2"}>
-    <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
-    <p className="text-sm text-inkMuted">{c.privatePractice}</p>
-    </div>
-    <div className={guided && state.audience === "adultPractice" ? "trial-privacy" : undefined}>
-    {state.audience === "adultPractice" && <button type="button" className={btn} data-testid={name("amounts-visibility")}
-      aria-describedby={name("amounts-scope")}
-      onClick={toggleAmounts}>
-      {guided && (state.amountsHidden ? <Eye aria-hidden="true" focusable="false" /> : <EyeOff aria-hidden="true" focusable="false" />)}
-      {state.amountsHidden ? privacy.reviewShow : privacy.hide}
-    </button>}
-    {state.audience === "adultPractice" && <p id={name("amounts-scope")} role="status" className="text-sm text-inkMuted">
-      {state.amountsHidden ? privacy.paused : privacy.scope}
-    </p>}
-    </div>
     {state.amountsHidden ? <>
       {state.receipt?.handover && <p data-testid={name("masked-outcome")}>
         <strong>{privacy.priorPractice}:</strong> {c.handovers[state.receipt.handover]}
@@ -539,14 +541,6 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
     {state.stage === "mode" && <section className={guided ? "trial-entry space-y-3" : "space-y-3"}>
-      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
-        state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
-      {onOpenOwner && state.audience === "adultPractice" && requestedLocale === null && !state.amountsHidden &&
-        <button type="button" className={btn} data-testid="blueprint-owner-entry"
-          onClick={() => {
-            if (queuedJourney.current || queuedLanguageDecision.current || !clearFromCurrentRender()) return;
-            onOpenOwner();
-          }}>{({ en: "Sign in to open my business", te: "నా వ్యాపారం తెరవడానికి సైన్ ఇన్ చేయండి", hi: "अपना कारोबार खोलने के लिए साइन इन करें" } as const)[locale]}</button>}
       <div className={guided ? "trial-opening space-y-1" : "space-y-1"}>
         <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
         <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
@@ -570,6 +564,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             }}/>}
 
       </div>
+      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
+        state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
+      {onOpenOwner && state.audience === "adultPractice" && requestedLocale === null && !state.amountsHidden &&
+        <button type="button" className={btn} data-testid="blueprint-owner-entry"
+          onClick={() => {
+            if (queuedJourney.current || queuedLanguageDecision.current || !clearFromCurrentRender()) return;
+            onOpenOwner();
+          }}>{({ en: "Sign in to open my business", te: "నా వ్యాపారం తెరవడానికి సైన్ ఇన్ చేయండి", hi: "अपना कारोबार खोलने के लिए साइन इन करें" } as const)[locale]}</button>}
       {!guided && group(entry.choose, entryModes.map(mode => action("mode-" + mode, c.modes[mode], current({ type: "mode", mode }),
         state.openingLine.text ? state.openingLine.selected === mode : undefined)))}
       {(state.openingLine.text || state.openingLine.issue) && <div className="flex flex-wrap gap-2">
@@ -605,6 +607,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {guided&&<header><h2 tabIndex={-1} ref={stepHeading}>{words.questions[step]}</h2><p className="text-inkMuted">{words.hints[step]}</p></header>}
       {(!guided||step===0)&&<>
       {batchHistory}
+      {guided && state.customerCheck && customerStep}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {state.mode === "discover" && <>
         {action("families-open",familyText("open",locale),current({type:"familyOpen"}))}
@@ -726,7 +729,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>}
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
-      {customerStep}
+      {(!guided || !state.customerCheck) && customerStep}
       {fixtureStatus === "fixtureRetired" && !customerStep && state.customerCheck?.finding &&
         <aside data-testid={name("source-retired-buyer-note")} className="rounded-xl border border-borderSubtle p-3">
           <strong>{({ en: "Your earlier buyer note", te: "మీ ముందరి కొనుగోలుదారు గమనిక", hi: "आपका पहले का ग्राहक नोट" } as const)[locale]}:</strong>{" "}
@@ -766,7 +769,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             if (committedCommandRender.current === commandRender)
               send(current({ type, epoch: state.deliveryCheck.epoch }));
           }} />}
-      <div className="flex flex-wrap gap-2">
+      <div className={guided ? "trial-decision-actions" : "flex flex-wrap gap-2"}>
         {!itemized && state.plan.reducedQuantity !== null && !resourceNeedsCheck(state.plan.resource) && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
           current({ type: "reduce" }), undefined, true)}
         {canBeginCurrentPractice(state) && action("begin-practice", paperOnly ? cycleCopy.startPaper : c.start,
@@ -795,7 +798,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {state.handover === "handedOver" && group(c.payment,
           payments.map(value => action("payment-" + value, c.payments[value], current({ type: "payment", value }), state.payment === value)))}
       </>}
-      <div className="flex flex-wrap gap-2">
+      <div className={guided ? "trial-decision-actions" : "flex flex-wrap gap-2"}>
         {canContinueCurrentPractice(state) && action("next-receipt", c.result, current({ type: "reviewResult" }), undefined, true)}
         {action("edit", itemized ? cycleCopy.revise : c.edit, current({ type: "editOffer" }))}
       </div>

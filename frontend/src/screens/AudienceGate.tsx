@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight, BookOpen, BriefcaseBusiness } from "lucide-react";
+import { ArrowLeft, ChevronRight, BookOpen, BriefcaseBusiness } from "lucide-react";
 import type { CanvasLocale } from "../features/founder_canvas/model";
 
 const copy = {
@@ -48,10 +48,10 @@ export function AudienceGate({ locale, onAdult, onLearning, onLanguage }: {
     </header>
     <div className="practice-choices">
       <button type="button" data-testid="audience-adult" className={audienceButton} onClick={onAdult}>
-        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{c.adult}</span><ArrowUpRight className="practice-arrow" aria-hidden="true" focusable="false" />
+        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{c.adult}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
       <button type="button" data-testid="audience-learning" className={audienceButton} onClick={onLearning}>
-        <BookOpen aria-hidden="true" focusable="false" /><span>{c.learning}</span><ArrowUpRight className="practice-arrow" aria-hidden="true" focusable="false" />
+        <BookOpen aria-hidden="true" focusable="false" /><span>{c.learning}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
     </div>
     <button type="button" data-testid="audience-language" className="practice-back" onClick={onLanguage}>

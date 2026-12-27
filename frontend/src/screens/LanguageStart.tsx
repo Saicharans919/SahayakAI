@@ -1,4 +1,5 @@
-import { Languages, Volume2 } from "lucide-react";
+import { ChevronRight, Languages, Volume2 } from "lucide-react";
+import "../styles/language-welcome.css";
 import { useEffect, useState } from "react";
 
 import { BrandMark } from "../components/BrandMark";
@@ -58,38 +59,38 @@ export function LanguageStart({
     <div
       data-testid="language-start-screen"
       lang={previewLang}
-      className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink [overflow-wrap:anywhere]"
+      className="welcome-page min-h-dvh w-full bg-canvas text-ink"
     >
-      <div className="daybook-welcome">
+      <div className="welcome-shell">
         {/* Brand mark */}
-        <header className="daybook-wordmark flex items-center gap-3">
+        <header className="welcome-brand">
           <BrandMark size="md" />
           <div className="min-w-0">
-            <p className="text-xl font-extrabold text-ink">SahayakAI</p>
-            <p className="text-sm font-medium text-inkMuted">{ui.appSubtitle}</p>
+            <p className="welcome-brand-name">SahayakAI</p>
+            <p className="welcome-brand-sub">{ui.appSubtitle}</p>
           </div>
         </header>
 
-        <section className="daybook-welcome-intro space-y-1.5">
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-ink">
-            <Languages className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
+        <section className="welcome-intro">
+          <h1 className="welcome-title">
+            <Languages className="welcome-language-icon" aria-hidden="true" />
             <span className="min-w-0">{ui.languageStart.title}</span>
           </h1>
-          <p className="text-base text-inkMuted">{ui.languageStart.subtitle}</p>
+          <p className="welcome-description">{ui.languageStart.subtitle}</p>
         </section>
 
         {caption && (
           <div
             role="status"
             data-testid="language-start-caption"
-            className="rounded-2xl border border-primary bg-primarySoft px-4 py-3 text-sm font-semibold text-ink"
+            className="welcome-caption"
           >
             {caption}
           </div>
         )}
 
         {/* Tier-1 Languages: Telugu, Hindi, English */}
-        <section className="daybook-languages" aria-label={ui.languageStart.title}>
+        <section className="welcome-language-list" aria-label={ui.languageStart.title}>
           {PRIMARY_LANGS.map((code) => {
             const meta = LANGUAGE_META.find((m) => m.short === code)!;
             const bundle = getTranslations(code);
@@ -99,34 +100,31 @@ export function LanguageStart({
                 key={code}
                 lang={code}
                 data-testid={`start-card-${code}`}
-                className="flex min-w-0 flex-col gap-3 rounded-2xl border-2 border-borderSubtle bg-surfaceRaised p-4 transition-colors hover:border-primary"
+                className="welcome-language-row"
               >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-2xl font-extrabold text-ink">{meta.nativeLabel}</h2>
-                  <span className="text-sm font-semibold text-inkMuted">{meta.englishLabel}</span>
-                </div>
-
-                <div className="daybook-language-actions max-[390px]:!grid-cols-1">
-                  <button
-                    type="button"
-                    data-testid={`start-listen-${code}`}
-                    onClick={() => handleListenExample(code)}
-                    aria-busy={isPlaying}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink transition-colors hover:border-primary"
-                  >
-                    <Volume2 className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="min-w-0">{bundle.languageStart.listenExample}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid={`start-select-${code}`}
-                    onClick={() => onSelectLanguage(code)}
-                    className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover"
-                  >
-                    {interpolate(bundle.languageStart.selectBtn, { language: meta.nativeLabel })}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  data-testid={`start-select-${code}`}
+                  aria-label={interpolate(bundle.languageStart.selectBtn, { language: meta.nativeLabel })}
+                  onClick={() => onSelectLanguage(code)}
+                  className="welcome-select"
+                >
+                  <span className="welcome-selection-text">
+                    <span className="welcome-native">{meta.nativeLabel}</span>
+                    <span className="welcome-select-hint">{interpolate(bundle.languageStart.selectBtn, { language: meta.nativeLabel })}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" focusable="false" />
+                </button>
+                <button
+                  type="button"
+                  data-testid={`start-listen-${code}`}
+                  onClick={() => handleListenExample(code)}
+                  aria-busy={isPlaying}
+                  className="welcome-listen"
+                >
+                  <Volume2 aria-hidden="true" focusable="false" />
+                  <span>{bundle.languageStart.listenExample}</span>
+                </button>
               </article>
             );
           })}

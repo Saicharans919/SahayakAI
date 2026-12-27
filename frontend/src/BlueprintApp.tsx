@@ -6,6 +6,7 @@ import "./features/founder_local_journey/guided-intake.css";
 const OfflineLearningPractice=lazy(()=>import("./features/child_learning/OfflineLearningPractice").then(m=>({default:m.OfflineLearningPractice})));
 const FounderLocalJourney=lazy(()=>import("./features/founder_local_journey"));
 import { ScreenLoading } from "./components/ScreenLoading";
+import { BrandMark } from "./components/BrandMark";
 import type { CanvasLocale } from "./features/founder_canvas/model";
 import type { Language } from "./i18n";
 
@@ -71,7 +72,7 @@ export function BlueprintApp() {
   }
 
   return <div className="min-h-dvh w-full min-w-0 bg-canvas text-ink" data-testid="blueprint-entry">
-    {frame.step !== "language" && <header className="trial-utility"><strong>SahayakAI</strong>
+    {frame.step !== "language" && <header className="trial-utility"><span className="trial-wordmark"><BrandMark/><strong>SahayakAI</strong></span>
       <DisplayChoice key={frame.step} c={c} theme={theme} choose={value=>{if(active.current===frame)setTheme(value);}}/>
     </header>}
     {frame.step === "language" && <LanguageStart key={frame.visit} showBetaLanguages={false} onSelectLanguage={language => {
