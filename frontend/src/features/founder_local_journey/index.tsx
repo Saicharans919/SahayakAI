@@ -233,6 +233,15 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     send({ type: state.amountsHidden ? "reviewAndShowAmounts" : "hideAmounts" });
   }
   const heading = useRef<HTMLHeadingElement>(null);
+  const customerTaskRef = useRef<HTMLDivElement>(null);
+  const ReviewDetails = guided ? "details" : "div";
+  const customerTaskOpen = guided && state.stage === "review" && !!state.customerCheck && !state.amountsHidden && requestedLocale === null;
+  useLayoutEffect(() => {
+    if (!customerTaskOpen) return;
+    const task = customerTaskRef.current;
+    task?.focus({ preventScroll: true });
+    task?.scrollIntoView?.({ block: "start" });
+  }, [customerTaskOpen]);
   const receiptSummary = useRef<HTMLDivElement>(null);
   const offerField = useRef<HTMLTextAreaElement>(null);
   const intentGrid = useRef<HTMLDivElement>(null);
@@ -711,7 +720,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
-      {guided && state.customerCheck && customerStep}
+      {guided && state.customerCheck && <div ref={customerTaskRef} tabIndex={-1} className="trial-active-task">{customerStep}</div>}
+      {guided && !state.customerCheck && customerStep}
+      <ReviewDetails className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !customerTaskOpen } : {})}>
+        {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}
       {priorTrial}
@@ -731,7 +743,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>}
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
-      {(!guided || !state.customerCheck) && customerStep}
+      {!guided && customerStep}
       {fixtureStatus === "fixtureRetired" && !customerStep && state.customerCheck?.finding &&
         <aside data-testid={name("source-retired-buyer-note")} className="rounded-xl border border-borderSubtle p-3">
           <strong>{({ en: "Your earlier buyer note", te: "మీ ముందరి కొనుగోలుదారు గమనిక", hi: "आपका पहले का ग्राहक नोट" } as const)[locale]}:</strong>{" "}
@@ -757,7 +769,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         control={{ frame: handoverCheck.frame, send: command => {
           if (committedCommandRender.current === commandRender) send({ type: "firstHandover", command, stamp: handoverCheck.stamp });
         } }} />}
-      {handoverNote && <p data-testid={name("first-handover-hold")} data-state={handoverHold} role="status">{handoverNote}</p>}
+      </ReviewDetails>
+      {handoverNote && <p data-testid={name("first-handover-hold")}  data-state={handoverHold} role="status">{handoverNote}</p>}
       {resourceNeedsCheck(state.plan.resource) && <p className="rounded-xl bg-surfaceSubtle p-3"
         data-testid={name("resource-next")} role="status">
         {state.plan.resource === "unavailable" ? resources.unavailableNext : resources.unsureNext}

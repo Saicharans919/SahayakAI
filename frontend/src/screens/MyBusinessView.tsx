@@ -186,17 +186,6 @@ export function MyBusinessView({
         <div><h1>{mb.title}</h1><p>{mb.subtitle}</p></div>
       </header>
       <div className="daybook-business-layout">
-        <aside className="daybook-folio" data-testid="home-money-summary" aria-label={t.homeSavingsLabel}>
-          <p className="daybook-eyebrow">{confirmed ? ceilingLabel[language] : plannedLabel}</p>
-          <p data-testid="home-business-budget" data-amount="true" className="daybook-total">{fmt(businessBudgetValue)}</p>
-          <div className="daybook-reserve" data-testid="home-savings-shield">
-            <ShieldCheck aria-hidden="true" /><div><p>{t.homeSavingsLabel}</p><strong data-amount="true">{fmt(reserveValue)}</strong></div>
-          </div>
-          <button type="button" className="daybook-ask" onClick={onAskCoFounder}>
-            <Sparkles aria-hidden="true" />{mb.askCoFounderBtn}
-          </button>
-        </aside>
-        <div className="daybook-content">
       {/* 4 Clean Sub-Tabs (all >= 48px) */}
       <div
         role="tablist"
@@ -240,6 +229,17 @@ export function MyBusinessView({
         })}
       </div>
 
+        <aside className="daybook-folio" data-testid="home-money-summary" aria-label={t.homeSavingsLabel}>
+          <p className="daybook-eyebrow">{confirmed ? ceilingLabel[language] : plannedLabel}</p>
+          <p data-testid="home-business-budget" data-amount="true" className="daybook-total">{fmt(businessBudgetValue)}</p>
+          <div className="daybook-reserve" data-testid="home-savings-shield">
+            <ShieldCheck aria-hidden="true" /><div><p>{t.homeSavingsLabel}</p><strong data-amount="true">{fmt(reserveValue)}</strong></div>
+          </div>
+          <button type="button" className="daybook-ask" onClick={onAskCoFounder}>
+            <Sparkles aria-hidden="true" />{mb.askCoFounderBtn}
+          </button>
+        </aside>
+        <div className="daybook-content">
       <div role="tabpanel" id={`business-panel-${activeTab}`} aria-labelledby={`business-tab-${activeTab}`} className="daybook-panel">
       <h2 className="daybook-section-heading">{selectedTitle}</h2>
       {/* A slow tab must not retain a previous visit’s private draft on quick return. */}
