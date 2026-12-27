@@ -795,46 +795,58 @@ export default function OwnerVentureCasesPanel({
           <div className="space-y-2.5 border-t border-borderSubtle pt-3">
             <h5 className="text-sm font-extrabold text-ink">{c(COPY.quotesTitle)}</h5>
             <form onSubmit={(e) => void handleAddQuote(e)} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <input
-                type="text"
-                required
-                maxLength={160}
-                aria-label={c(COPY.quoteLabel)}
-                data-testid="venture-quote-label-input"
-                value={quoteLabel}
-                onChange={(e) => setQuoteLabel(e.target.value)}
-                placeholder={c(COPY.quoteLabel)}
-                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
-              />
-              <input
-                type="text"
-                inputMode="decimal"
-                required
-                aria-label={c(COPY.quoteAmount)}
-                data-testid="venture-quote-amount-input"
-                value={quoteAmountRupees}
-                onChange={(e) => setQuoteAmountRupees(e.target.value)}
-                placeholder={c(COPY.quoteAmount)}
-                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
-              />
-              <input
-                type="text"
-                maxLength={80}
-                aria-label={c(COPY.quoteDistrict)}
-                data-testid="venture-quote-district-input"
-                value={quoteDistrict}
-                onChange={(e) => setQuoteDistrict(e.target.value)}
-                placeholder={c(COPY.quoteDistrict)}
-                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
-              />
-              <input
-                type="date"
-                data-testid="venture-quote-expiry-input"
-                aria-label={c(COPY.quoteExpiry)}
-                value={quoteExpiresOn}
-                onChange={(e) => setQuoteExpiresOn(e.target.value)}
-                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
-              />
+              <label className="block space-y-1 text-xs font-bold text-ink">
+                <span>{c(COPY.quoteLabel)}</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={160}
+                  aria-label={c(COPY.quoteLabel)}
+                  data-testid="venture-quote-label-input"
+                  value={quoteLabel}
+                  onChange={(e) => setQuoteLabel(e.target.value)}
+                  placeholder={c(COPY.quoteLabel)}
+                  className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-bold text-ink">
+                <span>{c(COPY.quoteAmount)}</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  aria-label={c(COPY.quoteAmount)}
+                  data-testid="venture-quote-amount-input"
+                  value={quoteAmountRupees}
+                  onChange={(e) => setQuoteAmountRupees(e.target.value)}
+                  placeholder={c(COPY.quoteAmount)}
+                  className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-bold text-ink">
+                <span>{c(COPY.quoteDistrict)}</span>
+                <input
+                  type="text"
+                  maxLength={80}
+                  aria-label={c(COPY.quoteDistrict)}
+                  data-testid="venture-quote-district-input"
+                  value={quoteDistrict}
+                  onChange={(e) => setQuoteDistrict(e.target.value)}
+                  placeholder={c(COPY.quoteDistrict)}
+                  className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-bold text-ink">
+                <span>{c(COPY.quoteExpiry)}</span>
+                <input
+                  type="date"
+                  data-testid="venture-quote-expiry-input"
+                  aria-label={c(COPY.quoteExpiry)}
+                  value={quoteExpiresOn}
+                  onChange={(e) => setQuoteExpiresOn(e.target.value)}
+                  className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
+                />
+              </label>
               <button
                 type="submit"
                 disabled={busy || !quoteLabel.trim() || !quoteAmountRupees.trim()}
@@ -893,107 +905,134 @@ export default function OwnerVentureCasesPanel({
               {c(COPY.scenarioToggle)}
             </button>
             {showScenario && (
-              <div className="space-y-3 rounded-xl border border-borderSubtle bg-surfaceRaised p-3">
+              <div className="space-y-3 rounded-xl border border-borderSubtle bg-surfaceRaised px-[12px] py-3 sm:p-3">
                 <p data-testid="venture-finance-clarity-note" className="text-xs font-semibold text-inkMuted">
                   {c(COPY.financeClarityNote)}
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={c(COPY.cashOpening)}
-                    data-testid="venture-scenario-opening-cash"
-                    value={openingCashRupees}
-                    onChange={(e) => setOpeningCashRupees(e.target.value)}
-                    placeholder={c(COPY.cashOpening)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    max={366}
-                    aria-label={c(COPY.cashOutflowDay)}
-                    data-testid="venture-scenario-outflow-day"
-                    value={outflowDay}
-                    onChange={(e) => setOutflowDay(e.target.value)}
-                    placeholder={c(COPY.cashOutflowDay)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={c(COPY.cashOutflowAmt)}
-                    data-testid="venture-scenario-outflow-amount"
-                    value={outflowRupees}
-                    onChange={(e) => setOutflowRupees(e.target.value)}
-                    placeholder={c(COPY.cashOutflowAmt)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.cashOpening)}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={c(COPY.cashOpening)}
+                      data-testid="venture-scenario-opening-cash"
+                      value={openingCashRupees}
+                      onChange={(e) => setOpeningCashRupees(e.target.value)}
+                      placeholder={c(COPY.cashOpening)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.cashOutflowDay)}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={366}
+                      aria-label={c(COPY.cashOutflowDay)}
+                      data-testid="venture-scenario-outflow-day"
+                      value={outflowDay}
+                      onChange={(e) => setOutflowDay(e.target.value)}
+                      placeholder={c(COPY.cashOutflowDay)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.cashOutflowAmt)}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={c(COPY.cashOutflowAmt)}
+                      data-testid="venture-scenario-outflow-amount"
+                      value={outflowRupees}
+                      onChange={(e) => setOutflowRupees(e.target.value)}
+                      placeholder={c(COPY.cashOutflowAmt)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={366}
-                    aria-label={c(COPY.emiDay)}
-                    data-testid="venture-scenario-emi-day"
-                    value={emiDay}
-                    onChange={(e) => setEmiDay(e.target.value)}
-                    placeholder={c(COPY.emiDay)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={c(COPY.emiAmt)}
-                    data-testid="venture-scenario-emi-amount"
-                    value={emiRupees}
-                    onChange={(e) => setEmiRupees(e.target.value)}
-                    placeholder={c(COPY.emiAmt)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.emiDay)}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={366}
+                      aria-label={c(COPY.emiDay)}
+                      data-testid="venture-scenario-emi-day"
+                      value={emiDay}
+                      onChange={(e) => setEmiDay(e.target.value)}
+                      placeholder={c(COPY.emiDay)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.emiAmt)}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={c(COPY.emiAmt)}
+                      data-testid="venture-scenario-emi-amount"
+                      value={emiRupees}
+                      onChange={(e) => setEmiRupees(e.target.value)}
+                      placeholder={c(COPY.emiAmt)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={c(COPY.moqRequiredQty)}
-                    data-testid="venture-scenario-moq-qty"
-                    value={moqRequiredQty}
-                    onChange={(e) => setMoqRequiredQty(e.target.value)}
-                    placeholder={c(COPY.moqRequiredQty)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={c(COPY.moqCoverage)}
-                    data-testid="venture-scenario-moq-coverage"
-                    value={moqCoverage}
-                    onChange={(e) => setMoqCoverage(e.target.value)}
-                    placeholder={c(COPY.moqCoverage)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    aria-label={c(COPY.moqPacks)}
-                    data-testid="venture-scenario-moq-packs"
-                    value={moqMinPacks}
-                    onChange={(e) => setMoqMinPacks(e.target.value)}
-                    placeholder={c(COPY.moqPacks)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={c(COPY.moqPricePerPack)}
-                    data-testid="venture-scenario-moq-price"
-                    value={moqPricePerPack}
-                    onChange={(e) => setMoqPricePerPack(e.target.value)}
-                    placeholder={c(COPY.moqPricePerPack)}
-                    className="min-h-[48px] rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
-                  />
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.moqRequiredQty)}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={c(COPY.moqRequiredQty)}
+                      data-testid="venture-scenario-moq-qty"
+                      value={moqRequiredQty}
+                      onChange={(e) => setMoqRequiredQty(e.target.value)}
+                      placeholder={c(COPY.moqRequiredQty)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.moqCoverage)}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={c(COPY.moqCoverage)}
+                      data-testid="venture-scenario-moq-coverage"
+                      value={moqCoverage}
+                      onChange={(e) => setMoqCoverage(e.target.value)}
+                      placeholder={c(COPY.moqCoverage)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.moqPacks)}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      aria-label={c(COPY.moqPacks)}
+                      data-testid="venture-scenario-moq-packs"
+                      value={moqMinPacks}
+                      onChange={(e) => setMoqMinPacks(e.target.value)}
+                      placeholder={c(COPY.moqPacks)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
+                  <label className="block space-y-1 text-xs font-bold text-ink">
+                    <span>{c(COPY.moqPricePerPack)}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={c(COPY.moqPricePerPack)}
+                      data-testid="venture-scenario-moq-price"
+                      value={moqPricePerPack}
+                      onChange={(e) => setMoqPricePerPack(e.target.value)}
+                      placeholder={c(COPY.moqPricePerPack)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
+                    />
+                  </label>
                 </div>
               </div>
             )}
