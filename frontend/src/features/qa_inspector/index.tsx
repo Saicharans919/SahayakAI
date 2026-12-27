@@ -1,5 +1,5 @@
 import { Activity, Bug, CheckCircle2, Copy, Cpu, RefreshCw, RotateCcw, Trash2, UserCheck, XCircle } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   apiClient,
@@ -12,6 +12,22 @@ import {
   type QaPreflightResponse,
 } from "../../api/client";
 import { purgeAllSensitiveCaches } from "../../offline/cachePurge";
+
+export function validPreflight(value:unknown):value is QaPreflightResponse {
+  if(!value||typeof value!=="object"||Array.isArray(value))return false;
+  const item=value as Partial<QaPreflightResponse>;
+  const date=typeof item.checked_at==="string"?/^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.exec(item.checked_at):null;
+  if(!date||!Number.isFinite(Date.parse(date[1]!+"T00:00:00Z"))||new Date(date[1]!+"T00:00:00Z").toISOString().slice(0,10)!==date[1]||
+     !["development","test","staging"].includes(item.app_env??"")||
+     typeof item.overall_ok!=="boolean"||!Array.isArray(item.checks)||item.checks.length===0||item.checks.length>128)return false;
+  const keys=new Set<string>();
+  return item.checks.every(row=>{
+    if(!row||typeof row!=="object"||typeof row.key!=="string"||!/^[-a-zA-Z0-9_]{1,100}$/.test(row.key)||keys.has(row.key)||
+      typeof row.label!=="string"||!row.label.trim()||typeof row.detail!=="string"||typeof row.ok!=="boolean"||
+      (row.meta!=null&&(typeof row.meta!=="object"||Array.isArray(row.meta))))return false;
+    keys.add(row.key);return true;
+  })&&["database","gemini_models","policy_corpus","tts_cache"].every(k=>keys.has(k))&&item.overall_ok===item.checks.every(row=>row.ok);
+}
 
 const FORBIDDEN_TRACE_KEYS = new Set([
   "transcript",
@@ -83,18 +99,24 @@ export function QaInspectorShell({
   const [preflightLoading, setPreflightLoading] = useState(false);
   const [preflightError, setPreflightError] = useState<string | null>(null);
 
+  const preflightVisit=useRef(0);
   const runPreflight = useCallback(async () => {
+    const request=++preflightVisit.current;
     setPreflightLoading(true);
+    setPreflight(null);
     setPreflightError(null);
     try {
+      if(!bootstrap?.app_env)throw Error("Missing preflight scope");
       const res = await apiClient.getQaPreflight();
+      if(request!==preflightVisit.current)return;
+      if(!validPreflight(res)||res.app_env!==bootstrap.app_env)throw Error("Unconfirmed preflight");
       setPreflight(res);
-    } catch (err) {
-      setPreflightError(err instanceof Error ? err.message : "Preflight check failed.");
+    } catch {
+      if(request===preflightVisit.current){setPreflight(null);setPreflightError("Preflight unavailable. No checks were confirmed.");}
     } finally {
-      setPreflightLoading(false);
+      if(request===preflightVisit.current)setPreflightLoading(false);
     }
-  }, []);
+  }, [bootstrap?.app_env]);
 
   async function refreshTraces() {
     try {
@@ -108,6 +130,7 @@ export function QaInspectorShell({
   useEffect(() => {
     void refreshTraces();
     void runPreflight();
+    return ()=>{preflightVisit.current++;};
   }, [runPreflight]);
 
   async function handleResetDemoState() {
@@ -355,7 +378,8 @@ export function QaInspectorShell({
                     </span>
                     {item.key === "tts_cache" && (() => {
                       const meta = (item.meta ?? {}) as Record<string, unknown>;
-                      const ttsMode = String(meta.tts_mode ?? (String(item.detail).toLowerCase().includes("gemini") ? "live_gemini" : "mock"));
+                      const ttsMode=meta.tts_mode;
+                      if(ttsMode!=="mock"&&ttsMode!=="live_gemini")return null;
                       const isLiveGemini = ttsMode === "live_gemini";
                       return (
                         <span
