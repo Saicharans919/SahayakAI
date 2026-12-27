@@ -541,6 +541,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
     {state.stage === "mode" && <section className={guided ? "trial-entry space-y-3" : "space-y-3"}>
+      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
+        state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
       <div className={guided ? "trial-opening space-y-1" : "space-y-1"}>
         <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
         <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
@@ -564,8 +566,6 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             }}/>}
 
       </div>
-      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
-        state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
       {onOpenOwner && state.audience === "adultPractice" && requestedLocale === null && !state.amountsHidden &&
         <button type="button" className={btn} data-testid="blueprint-owner-entry"
           onClick={() => {
