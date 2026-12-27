@@ -21,8 +21,21 @@ export type ServiceUnitEstimateDraft = Readonly<{
   cashOn: string;
   heldCash: string;
   confirmedHeld: boolean;
-  /** India civil date when this exact current-trial cash attestation was made. */
+  /** App-clock India civil date when this exact cash attestation was made. */
   heldObservedOn?: string;
+  /** Explicit source classification; existing same-day attestations already imply personally held. */
+  cashKind?: "personally_held" | "expected_or_owed" | "unknown";
+  /** A deliberate report about a past date, never a current held-cash grant. */
+  historicalHeld?: boolean;
+  /** Explicit plan to keep the personally held amount aside until the exact need date. */
+  earmarkedForNeed?: boolean;
+}>;
+export type CashDateEvidence = Readonly<{
+  basis: "held_on_need_day" | "future_earmark" | "historical" | "unknown";
+  observedOn: string | null;
+  needOn: string | null;
+  assessedOn: string;
+  conditionalGapPaise: number | null;
 }>;
 export type ServiceUnitEstimate = Readonly<{
   unit: "job" | "session";
@@ -36,6 +49,7 @@ export type ServiceUnitEstimate = Readonly<{
   maxUnits: number | null;
   minutesForOne: number | null;
   cashGapPaise: number | null;
+  cashEvidence: CashDateEvidence;
   invalidFields: readonly string[];
 }>;
 
@@ -109,8 +123,21 @@ export function projectServiceUnitEstimate(d: ServiceUnitEstimateDraft, asOfDay 
   const needValid = calendarDay(d.needOn), cashValid = calendarDay(d.cashOn);
   if (d.needOn !== "" && !needValid) bad("needOn");
   if (d.cashOn !== "" && !cashValid) bad("cashOn");
-  const cashGapPaise = upfrontPaise !== null && d.confirmedHeld === true && heldCash !== null
-    && needValid && cashValid && d.needOn === d.cashOn && d.cashOn === asOfDay && d.heldObservedOn === asOfDay ? Math.max(0, upfrontPaise - heldCash) : null;
+  const currentAttestation = calendarDay(asOfDay) && d.heldObservedOn === asOfDay && d.confirmedHeld === true;
+  const ownCash = d.cashKind === undefined || d.cashKind === "personally_held";
+  const eligibleReport = currentAttestation && ownCash && needValid && cashValid && d.cashOn <= asOfDay &&
+    upfrontPaise !== null && heldCash !== null;
+  // Keep the active cash gate exactly same-day. Conditional comparison is never
+  // available money, revenue, or the basis of a financing inquiry.
+  const gap = eligibleReport ? Math.max(0, upfrontPaise! - heldCash!) : null;
+  const basis: CashDateEvidence["basis"] = gap === null ? "unknown" :
+    d.cashOn === asOfDay && d.needOn === asOfDay && d.historicalHeld !== true && d.earmarkedForNeed !== true ? "held_on_need_day" :
+    d.cashOn === asOfDay && d.needOn > asOfDay && d.cashKind === "personally_held" && d.earmarkedForNeed === true && d.historicalHeld !== true ? "future_earmark" :
+    d.cashOn < asOfDay && d.needOn === d.cashOn && d.cashKind === "personally_held" && d.historicalHeld === true && d.earmarkedForNeed !== true ? "historical" : "unknown";
+  const cashGapPaise = basis === "held_on_need_day" ? gap : null;
+  const cashEvidence: CashDateEvidence = Object.freeze({ basis, assessedOn: asOfDay,
+    observedOn: basis === "unknown" ? null : d.cashOn, needOn: needValid ? d.needOn : null,
+    conditionalGapPaise: basis === "future_earmark" || basis === "historical" ? gap : null });
   return Object.freeze({ unit: d.route === "deliver_task" ? "job" : "session", grossPaise, directCostPaise,
-    marginPaise, beforeWorkSubtotalPaise, withholding, upfrontPaise, maxUnits, minutesForOne, cashGapPaise, invalidFields: Object.freeze(invalidFields) });
+    marginPaise, beforeWorkSubtotalPaise, withholding, upfrontPaise, maxUnits, minutesForOne, cashGapPaise, cashEvidence, invalidFields: Object.freeze(invalidFields) });
 }

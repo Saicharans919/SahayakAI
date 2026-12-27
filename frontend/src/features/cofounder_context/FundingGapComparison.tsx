@@ -5,6 +5,7 @@ import {type ServiceUnitEstimate,type ServiceUnitEstimateDraft,serviceUnitCostKi
 import {blankFundingDraft,reviewUnitFundingOptions,prepareUnitFundingInquiry,type UnitFundingDraft,type FundingBasis,
   type FundingComparison,type FundingScenario,type UnitFundingInquiry} from "./unitFundingOptions";
 import {unitFundingCopy as copy} from "./unit-funding-copy";
+import {cashDayCopy} from "./cash-day-copy";
 const tag=(s:string)=>"unit-funding-"+s;
 const box="min-h-[48px] w-full rounded-xl border px-3",btn="cf-utility min-h-[48px]";
 const timings=["unknown","before_work","withheld","after_work"] as const;
@@ -37,7 +38,9 @@ export function UnitFundingOptions({base,reviewed,current}:{base:ServiceUnitEsti
     <section data-testid={tag(which+"-result")} data-status={status} className="space-y-1 border rounded-xl p-2">
       <h5>{t(which==="revised"?"revised":"later")}</h5>
       <p>{t(status==="unknown"?"missing":status)}</p>
-      {s&&<><p>{t("day")}: <bdi>{s.day}</bdi></p><p>{t("gap")}: <bdi data-testid={tag(which+"-gap")}>{money(s.gapPaise)}</bdi></p>
+      {s&&<><p>{t("day")}: <bdi>{s.day}</bdi></p>
+      {which==="wait"&&<p>{cashDayCopy.observed[ix]}: <bdi data-testid={tag("wait-observed-on")}>{s.observedOn}</bdi></p>}
+      <p>{which==="wait"?cashDayCopy.future[ix]:t("gap")}: <bdi data-testid={tag(which+"-gap")}>{money(s.gapPaise)}</bdi></p>
       <p>{t("margin")}: <bdi data-testid={tag(which+"-margin")}>{money(s.marginPaise)}</bdi></p>
       {which!=="wait"&&offerInquiry(which,s)}</>}
     </section>;

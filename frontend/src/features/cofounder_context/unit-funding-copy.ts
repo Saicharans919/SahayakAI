@@ -16,7 +16,7 @@ export const unitFundingCopy={
   withheld:["Deducted from this one quoted payment","ఈ పని చెల్లింపులోనే తీసివేస్తారు","इसी काम की बताई रकम से कटेगा"],
   after_work:["After the work","పని తరువాత","काम के बाद"],
   newterms:["I checked these new terms with the supplier or fee provider; this isn't a guessed discount.","సరఫరాదారు లేదా రుసుము తీసుకునే వారితో కొత్త షరతులు తెలుసుకున్నాను; ఊహించి తగ్గించలేదు.","मैंने नई शर्तें सामान या सेवा देने वाले से जाँची हैं; छूट का अंदाज़ा नहीं लगाया।"],
-  distinct:["The other reviewed terms still apply and all direct costs are counted only once.","మిగతా షరతులు అలాగే ఉన్నాయి; ప్రతి ప్రత్యక్ష ఖర్చు ఒక్కసారే లెక్కించాను.","बाकी जाँची शर्तें वही हैं और हर सीधा खर्च एक बार गिना है।"],
+  distinct:["I checked that the other cost lines still apply once each, and that the same cash is still set aside today for this revised option.","మిగిలిన ఖర్చులు ఒక్కోసారి మాత్రమే లెక్కలో ఉన్నాయని, ఈ మారిన లెక్కకు అదే డబ్బు ఈ రోజు ఇంకా విడిగా ఉందని చూసుకున్నాను.","मैंने जाँचा है कि बाकी खर्च एक-एक बार ही जुड़े हैं और इस बदले विकल्प के लिए वही पैसा आज भी अलग रखा है।"],
   wait:["Wait and check a later payment date","తరువాతి చెల్లింపు తేదీని చూసి ఆగండి","रुककर बाद की भुगतान तारीख जाँचें"],
   waitDay:["New planned upfront payment date","ముందస్తు చెల్లింపుకు కొత్త తేదీ","अग्रिम भुगतान की नई तारीख"],
   cashDay:["Date you checked that you hold this money (today)","ఈ డబ్బు మీ దగ్గర ఉందని చూసిన తేదీ (ఈ రోజు)","पैसा अभी आपके पास है, यह जाँचने की तारीख (आज)"],
