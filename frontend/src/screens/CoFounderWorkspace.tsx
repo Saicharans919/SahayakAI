@@ -831,7 +831,7 @@ export function CoFounderWorkspace({
     <button type="button" className="cf-utility" onClick={()=>{setConsentChoice(null);setShortType(true);}}>{copy.typeInstead}</button></div>;
   const uploadInput=<input ref={fileInputRef} type="file" accept="audio/*" hidden data-testid="cofounder-audio-upload"
     onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value="";if(f)void submitAudioBlob(f);}}/>;
-  const speak=(compact:boolean)=><button type="button" disabled={busy} data-testid={compact?"nav-speak":"cofounder-speak-btn"}
+  const speak=(compact:boolean)=><button type="button" disabled={busy||import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true"} data-testid={compact?"nav-speak":"cofounder-speak-btn"}
     className="cf-mic" onClick={()=>audioAction("speak")} aria-pressed={recording} aria-label={recording?cf.stopRecordingBtn:cf.speakBtn}>
     {recording?<Square aria-hidden="true" size={21}/>:<Mic aria-hidden="true" size={24}/>}
     <span>{recording?cf.stopRecordingBtn:cf.speakBtn}</span>
@@ -945,7 +945,7 @@ export function CoFounderWorkspace({
       <section className="cf-composer" data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
         <div className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed}
           data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>
-        {uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.follow&&<section data-testid="cofounder-followup-review" aria-live="polite"><p>{followUpCaption(language)}</p>{composerDraft.follow.reference&&<p><strong>{referenceCaption(language)}:</strong> <q>{composerDraft.follow.reference}</q></p>}{!composerDraft.proposed&&<p>{startCopy.kept}</p>}</section>}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
+        {import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && <p className="cf-muted">{({en:"Voice and uploads are unavailable in this demo. Use the text box.",te:"ఈ నమూనాలో వాయిస్ లేదా ఫైళ్లు లేవు. టైప్ చేయండి.",hi:"इस नमूने में आवाज़ और फ़ाइलें बंद हैं। लिखकर पूछें।"} as const)[language==="te"||language==="hi"?language:"en"]}</p>}{uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.follow&&<section data-testid="cofounder-followup-review" aria-live="polite"><p>{followUpCaption(language)}</p>{composerDraft.follow.reference&&<p><strong>{referenceCaption(language)}:</strong> <q>{composerDraft.follow.reference}</q></p>}{!composerDraft.proposed&&<p>{startCopy.kept}</p>}</section>}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
         <form onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
           <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
             maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}

@@ -1,3 +1,4 @@
+import { pickLocalized } from "../i18n/localize";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { isProofOperation, PROOF_ID_PREFIX } from "../features/entries/expense-recovery-proof";
 import { AlertTriangle, CheckCircle2, HelpCircle, RefreshCcw, RotateCcw, Trash2, UploadCloud } from "lucide-react";
@@ -410,7 +411,7 @@ export function SyncStatus({
           <div className="flex min-w-0 items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-inkMuted">{t.sync.lastReceiptHeading}</div>
+              <div className="text-sm font-semibold text-inkMuted">{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? pickLocalized(language,{en:"Last fictional receipt",te:"చివరి నమూనా రసీదు",hi:"अंतिम नमूना रसीद"}) : t.sync.lastReceiptHeading}</div>
               <div className="truncate font-bold text-ink">
                 {hideAmounts ? humanizeActionType(lastReceipt.action_type, language) : lastReceipt.item || humanizeActionType(lastReceipt.action_type, language)} ·{" "}
                 {lastReceipt.status === "reversed"

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { VerifiedReceiptState } from "../../app/taskReducer";
 import { ListenPill } from "../../components/ListenPill";
 import type { Language, TranslationBundle } from "../../i18n";
-import { interpolate } from "../../i18n/localize";
+import { interpolate, pickLocalized } from "../../i18n/localize";
 import { formatInrDisplay } from "./draft";
 
 interface EntryReceiptProps {
@@ -33,7 +33,8 @@ export function EntryReceipt({
   const isReversed = receipt.status === "reversed";
   const isPractice = receipt.practiceMode || receipt.status === "practice";
   const displayAmount = hideAmounts ? "₹ ••••" : formatInrDisplay(receipt.amountInr);
-  const title = isPractice ? t.entries.practiceReceiptTitle : t.entries.receiptTitle;
+  const demo = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
+  const title = demo ? pickLocalized(language,{en:"Fictional entry receipt",te:"నమూనా నమోదు రసీదు",hi:"नमूना प्रविष्टि रसीद"}) : isPractice ? t.entries.practiceReceiptTitle : t.entries.receiptTitle;
   const readbackText = hideAmounts
     ? t.home.summaryVoiceMasked
     : `${title}. ${t.entries.receiptAmountLabel}: ${formatInrDisplay(receipt.amountInr)}.`;
@@ -63,7 +64,7 @@ export function EntryReceipt({
             <h3 className="text-lg font-extrabold text-ink">{title}</h3>
             {!isPractice && (
               <span className="inline-flex items-center gap-1 rounded-full bg-primarySoft px-2.5 py-0.5 text-xs font-bold text-primary">
-                {isReversed ? t.entries.reversedBadge : t.entries.receiptVerifiedTag}
+                {isReversed ? t.entries.reversedBadge : demo ? pickLocalized(language,{en:"In-memory only · not a real transaction",te:"తాత్కాలిక నమూనా మాత్రమే",hi:"केवल अस्थायी नमूना"}) : t.entries.receiptVerifiedTag}
               </span>
             )}
           </div>

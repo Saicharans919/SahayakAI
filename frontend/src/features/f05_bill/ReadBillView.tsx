@@ -543,7 +543,7 @@ export function ReadBillView({
             role="checkbox"
             data-testid="grant-doc-consent-btn"
             aria-checked={reportedConsent}
-            disabled={!canReveal || (!ownerToken && !localFile)}
+            disabled={import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" || !canReveal || (!ownerToken && !localFile)}
             onClick={() => void handleGrantConsent(!reportedConsent)}
             className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm font-bold transition-colors ${
               hasDocConsent
