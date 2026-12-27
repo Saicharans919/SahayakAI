@@ -23,6 +23,7 @@
 
 - [HANDOFF_TRACK2_FRONTEND_UX_I18N.md](./HANDOFF_TRACK2_FRONTEND_UX_I18N.md) — Contributor 2 (exact keep/remove list from `fa2c578` + Blueprint-v3 Gate 1 & Gate 2 frontend tasks)
 - [HANDOFF_TRACK3_POLICY_QA_EVALS.md](./HANDOFF_TRACK3_POLICY_QA_EVALS.md) — Contributor 3 (Blueprint-v3 corpus provenance, 5 catchments, Kurnool/Roman oracles, honest evals & docs)
+- [HANDOFF_ANDROID_DEVICE_TESTING.md](./HANDOFF_ANDROID_DEVICE_TESTING.md) — Physical Android device verification runbook (Lane A Web/PWA gate, Lane B Telugu/Hindi Voice Gate `V01`–`V12`, Lane C optional `android/` practice APK)
 
 ---
 
