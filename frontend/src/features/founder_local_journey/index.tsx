@@ -607,7 +607,6 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {guided&&<header><h2 tabIndex={-1} ref={stepHeading}>{words.questions[step]}</h2><p className="text-inkMuted">{words.hints[step]}</p></header>}
       {(!guided||step===0)&&<>
       {batchHistory}
-      {guided && state.customerCheck && customerStep}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {state.mode === "discover" && <>
         {action("families-open",familyText("open",locale),current({type:"familyOpen"}))}
@@ -710,6 +709,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
+      {guided && state.customerCheck && customerStep}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}
       {priorTrial}
