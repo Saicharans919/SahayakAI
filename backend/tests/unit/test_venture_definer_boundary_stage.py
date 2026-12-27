@@ -82,7 +82,7 @@ def test_inactive_exact_parent_and_two_public_revokes_only(catalog):
     spec=importlib.util.spec_from_file_location("staged_definer_boundary_test",p)
     m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
     assert m.revision==st.REVISION and m.down_revision==expense.REVISION and len(m.revision)<=32
-    assert ScriptDirectory(str(BASE/"alembic")).get_heads()==["0003_archetypes_and_udhaar"]
+    assert ScriptDirectory(str(BASE/"alembic")).get_heads()==["0006_written_quotes_and_barriers"]
     assert not (BASE/"alembic/versions"/p.name).exists()
     m.op=m.context=c;m.upgrade()
     assert c.ddl==[

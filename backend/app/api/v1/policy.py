@@ -26,6 +26,14 @@ from app.services.domain_registry import get_domain_pack
 from app.services.gateways.arena import ModelSelection, resolve_model_selection
 from app.services.knowledge.reviewed_desk_evidence import ReleaseStatus, load_desk_evidence
 from app.services.knowledge.reviewed_work_catalogue import AreaKey, Catalogue, load_catalogue
+from app.services.policy.authority_gate import (
+    AuthorityAdmissionRequest,
+    AuthorityAdmissionResponse,
+    ChannelClaimCheckRequest,
+    ChannelClaimCheckResponse,
+    admit_competing_claims,
+    evaluate_channel_claims,
+)
 from app.services.policy.evaluator import (
     FSSAI_UNVERIFIED_GUARDRAILS,
     GST_UNVERIFIED_GUARDRAILS,
@@ -284,3 +292,29 @@ async def catalogue_work_area_desk(
         work_area=CatalogueAreaName(state_key=selected.area.key.state_key, civil_area_key=selected.area.key.civil_area_key,
             state_label=selected.area.state_label, civil_area_label=selected.area.civil_area_label),
         activity=CatalogueActivityName(key=selected.activity.key,label=selected.activity.label),desk=result)
+
+
+@router.post(
+    "/authority-admit",
+    response_model=AuthorityAdmissionResponse,
+    summary="Resolve competing governing/advisory claims; HOLD on unresolved equal-authority conflicts (EVID-04)",
+)
+async def check_authority_admission(
+    payload: AuthorityAdmissionRequest,
+    response: Response,
+) -> AuthorityAdmissionResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return admit_competing_claims(payload)
+
+
+@router.post(
+    "/channel-claims",
+    response_model=ChannelClaimCheckResponse,
+    summary="Evaluate buyer delivery vs merchant onboarding strictly independently (EVID-08)",
+)
+async def check_channel_claims(
+    payload: ChannelClaimCheckRequest,
+    response: Response,
+) -> ChannelClaimCheckResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return evaluate_channel_claims(payload)

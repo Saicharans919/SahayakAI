@@ -1,0 +1,114 @@
+"""Strict Pydantic v2 schemas for multi-venture isolated cases (DATA-02, CASE-01..04)."""
+
+from datetime import date, datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from app.schemas.decision_receipt import ReceiptLanguage, ScenarioEstimateRequest
+
+VentureEntryMode = Literal["challenge_idea", "discover_skill", "existing_operator"]
+VentureCaseStatus = Literal["active", "paused", "revoked"]
+
+
+class VentureCaseCreateRequest(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    entry_mode: VentureEntryMode = "challenge_idea"
+    business_category: str = Field(default="custom", min_length=1, max_length=40)
+    work_place: str | None = Field(default=None, max_length=120)
+    sell_place: str | None = Field(default=None, max_length=120)
+    channel: str | None = Field(default=None, max_length=80)
+    authored_text: str | None = Field(default=None, max_length=2000)
+    confirmed_facts: dict[str, Any] = Field(default_factory=dict)
+
+
+class VentureCaseUpdateRequest(BaseModel):
+    expected_case_revision: int = Field(ge=1)
+    label: str | None = Field(default=None, min_length=1, max_length=80)
+    entry_mode: VentureEntryMode | None = None
+    business_category: str | None = Field(default=None, min_length=1, max_length=40)
+    status: VentureCaseStatus | None = None
+    work_place: str | None = Field(default=None, max_length=120)
+    sell_place: str | None = Field(default=None, max_length=120)
+    channel: str | None = Field(default=None, max_length=80)
+    authored_text: str | None = Field(default=None, max_length=2000)
+    # Merged into existing confirmed_facts_json so unrelated facts/skills/buyer notes survive
+    confirmed_facts_patch: dict[str, Any] | None = None
+
+
+class VentureCaseRevokeScopeRequest(BaseModel):
+    expected_case_revision: int = Field(ge=1)
+    withdrawn_dependency_ids: list[str] = Field(default_factory=list, max_length=50)
+    reason: str = Field(default="founder_revoked_scope", min_length=1, max_length=240)
+    next_status: Literal["paused", "revoked"] | None = None
+
+
+class VentureCaseResponse(BaseModel):
+    id: UUID
+    venture_id: UUID
+    label: str
+    entry_mode: VentureEntryMode
+    business_category: str
+    status: VentureCaseStatus
+    case_revision: int
+    work_place: str | None = None
+    sell_place: str | None = None
+    channel: str | None = None
+    authored_text: str | None = None
+    confirmed_facts: dict[str, Any] = Field(default_factory=dict)
+    withdrawn_dependencies: list[dict[str, Any]] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class VentureCaseListResponse(BaseModel):
+    cases: list[VentureCaseResponse]
+
+
+class VentureQuoteCreateRequest(BaseModel):
+    quote_code: str = Field(min_length=1, max_length=80)
+    label: str = Field(min_length=1, max_length=160)
+    amount_paise: int = Field(ge=0)
+    unit_label: str | None = Field(default=None, max_length=40)
+    moq_packs: int | None = Field(default=None, ge=1)
+    scope_district: str | None = Field(default=None, max_length=80)
+    issued_on: date | None = None
+    expires_on: date | None = None
+    required: bool = True
+
+
+class VentureQuoteWithdrawRequest(BaseModel):
+    reason: str = Field(default="quote_withdrawn", min_length=1, max_length=240)
+
+
+class VentureQuoteResponse(BaseModel):
+    id: UUID
+    venture_id: UUID
+    quote_code: str
+    label: str
+    amount_paise: int
+    unit_label: str | None = None
+    moq_packs: int | None = None
+    scope_district: str | None = None
+    issued_on: date
+    expires_on: date | None = None
+    required: bool
+    status: Literal["active", "withdrawn", "expired"]
+    effective_status: Literal["active", "withdrawn", "expired"]
+    withdrawn_at: datetime | None = None
+    withdrawn_reason: str | None = None
+    created_at: datetime
+
+
+class VentureQuoteListResponse(BaseModel):
+    quotes: list[VentureQuoteResponse]
+
+
+class VentureDecisionReceiptRequest(BaseModel):
+    language_code: ReceiptLanguage = "te"
+    as_of: date | None = None
+    policy_facts: dict[str, Any] = Field(default_factory=dict)
+    policy_rule_codes: list[str] = Field(default_factory=list, max_length=25)
+    include_category_rules: bool = False
+    scenario: ScenarioEstimateRequest | None = None

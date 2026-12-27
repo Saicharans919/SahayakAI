@@ -63,7 +63,7 @@ class Catalog:
 
 
 def test_only_inactive_source_gate_and_exact_role_separation():
-    assert set(ScriptDirectory(str(BASE/"alembic")).get_heads())=={"0003_archetypes_and_udhaar"}
+    assert set(ScriptDirectory(str(BASE/"alembic")).get_heads())=={"0006_written_quotes_and_barriers"}
     path=BASE/"alembic/staged_ventures/0008_venture_selection_authority.py"
     spec=importlib.util.spec_from_file_location("synthetic_0008",path)
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)

@@ -2,9 +2,9 @@ name: SahayakAI CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, "v3/**"]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, "v3/**"]
 
 jobs:
   backend-ci:
@@ -53,9 +53,11 @@ jobs:
         working-directory: backend
         run: uv sync --all-extras
 
-      - name: Run Alembic migrations (17 domain tables + telemetry + RLS)
+      - name: Run Alembic migrations & verify head
         working-directory: backend
-        run: uv run alembic upgrade head
+        run: |
+          uv run alembic upgrade head
+          uv run alembic current
 
       - name: Apply defense-in-depth PostgreSQL append-only triggers & revokes
         working-directory: backend
@@ -73,6 +75,7 @@ jobs:
         run: |
           uv run ruff check app tests scripts
           uv run python scripts/export_openapi.py --check
+          python -c "import hashlib, pathlib; expected={'app/services/blueprint/venture_expense_authority_stage.py':'8d4828e0ca42d77f9967e83cfd9346adb317ca85546709c3882555d2c46ad9ee','app/services/blueprint/venture_definer_boundary_stage.py':'1015050b4135ab5db9d7c3f4612995be63bae95ac2bf697fe360602b0b623d23','app/services/blueprint/venture_definer_boundary.py':'9bad314066a5a92008841862d5bc7a00b1c3d86bb543b79aa22c728da1ac0833'}; [(_ for _ in ()).throw(SystemExit(f'SHA mismatch: {p}')) for p,h in expected.items() if hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()!=h]; print('Pinned SHA-256 checks OK')"
 
       - name: Run Model Arena shootout (30 trilingual utterances)
         working-directory: backend

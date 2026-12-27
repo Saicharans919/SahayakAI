@@ -71,6 +71,16 @@ class AuthTokenResponse(BaseModel):
     display_name: str
     preferred_language: SupportedLanguageCode
     practice_mode_enabled: bool = False
+    csrf_token: str | None = None
+    permission_epoch: int = 1
+
+
+class AuthSessionStatusResponse(BaseModel):
+    authenticated: bool = True
+    founder_id: UUID
+    auth_mode: Literal["cookie", "bearer"]
+    permission_epoch: int
+    csrf_token: str | None = None
 
 
 class FounderProfileResponse(BaseModel):
@@ -147,6 +157,51 @@ class ConsentListResponse(BaseModel):
         "not a legal certification."
     )
     consents: list[ConsentRecordResponse]
+
+
+class DpdpExportResponse(BaseModel):
+    export_schema_version: Literal["dpdp_export.v1"] = "dpdp_export.v1"
+    exported_at: datetime
+    founder_id: UUID
+    non_recallable_notice: str = (
+        "Downloaded copies cannot be recalled after export. Store this file securely."
+    )
+    append_only_retention_notice: str = (
+        "Financial transactions and audit events are retained in append-only form "
+        "for accounting integrity; personal identifiers are excluded from immutable audit records."
+    )
+    profile: dict[str, Any]
+    consents: list[dict[str, Any]] = Field(default_factory=list)
+    founder_context: list[dict[str, Any]] = Field(default_factory=list)
+    venture_cases: list[dict[str, Any]] = Field(default_factory=list)
+    financial_scenarios: list[dict[str, Any]] = Field(default_factory=list)
+    orders: list[dict[str, Any]] = Field(default_factory=list)
+    inventory_stock: list[dict[str, Any]] = Field(default_factory=list)
+    competitor_observations: list[dict[str, Any]] = Field(default_factory=list)
+    pilot_experiments: list[dict[str, Any]] = Field(default_factory=list)
+    pilot_evidence: list[dict[str, Any]] = Field(default_factory=list)
+    documents: list[dict[str, Any]] = Field(default_factory=list)
+    referrals: list[dict[str, Any]] = Field(default_factory=list)
+    daily_actions: list[dict[str, Any]] = Field(default_factory=list)
+    transactions_summary: list[dict[str, Any]] = Field(default_factory=list)
+    audit_event_summary: dict[str, int] = Field(default_factory=dict)
+
+
+class DpdpEraseRequest(BaseModel):
+    password: str = Field(min_length=6, max_length=128)
+    confirm_erasure: bool = False
+    reason: str | None = Field(default=None, max_length=160)
+
+
+class DpdpEraseResponse(BaseModel):
+    erased: bool = True
+    founder_id: UUID
+    erased_at: datetime
+    purged_record_counts: dict[str, int] = Field(default_factory=dict)
+    anonymized_orders_count: int = 0
+    anonymized_ventures_count: int = 0
+    append_only_ledger_retained: bool = True
+    sessions_revoked: int = 0
 
 
 # --- Founder Context, Dynamic Business Profile & Household Capital Firewall (F01) ---
@@ -1308,6 +1363,82 @@ class TelemetrySummaryResponse(BaseModel):
     cohort_size: int = 0
     dropped_events: int = 0
     instrumentation_verified: bool = True
+    cohort_classification: Literal[
+        "disabled",
+        "uninstrumented",
+        "mock_or_fixture",
+        "unknown_zero_cohort",
+        "measured_live",
+    ] = "uninstrumented"
+    live_provider_events: int = 0
+    mock_provider_events: int = 0
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+    zero_failures_claimable: bool = False
+
+
+# --- Append-Only Kurnool Kirana Order Ledger Schemas (OPS-04..08) ---
+
+OrderLedgerEventType = Literal[
+    "advance",
+    "handover_settlement",
+    "credit_return",
+    "credit_collection",
+    "collection_reversal",
+    "collection_replacement",
+]
+OrderPaymentChannel = Literal[
+    "cash",
+    "digital",
+    "credit",
+    "advance_applied",
+    "credit_reduction",
+    "mixed",
+]
+
+
+class OrderLedgerEventRequest(BaseModel):
+    operation_id: str = Field(min_length=4, max_length=120)
+    event_type: OrderLedgerEventType
+    amount_paise: int = Field(ge=0)
+    payment_channel: OrderPaymentChannel
+    allocation: dict[str, int] = Field(default_factory=dict)
+    linked_event_id: UUID | None = None
+    note: str | None = Field(default=None, max_length=240)
+
+
+class OrderLedgerProjectionResponse(BaseModel):
+    order_id: UUID
+    order_total_paise: int
+    recognized_sales_paise: int
+    advance_liability_paise: int
+    physical_cash_received_paise: int
+    digital_received_paise: int
+    outstanding_credit_paise: int
+    net_returns_paise: int
+    handover_completed: bool
+    event_count: int
+    conservation_balanced: bool
+
+
+class OrderLedgerEventReceipt(BaseModel):
+    event_id: UUID
+    order_id: UUID
+    operation_id: str
+    event_type: OrderLedgerEventType
+    amount_paise: int
+    payment_channel: OrderPaymentChannel
+    linked_event_id: UUID | None = None
+    payload_digest: str
+    deduplicated: bool = False
+    created_at: datetime
+    projection: OrderLedgerProjectionResponse
+
+
+class OrderLedgerReconcileResponse(BaseModel):
+    reconciliation_status: Literal["committed", "status_unknown"]
+    operation_id: str
+    receipt: OrderLedgerEventReceipt | None = None
 
 
 # --- Bootstrap Config & Gated QA Inspector ---
@@ -1628,6 +1759,14 @@ class CoFounderTurnRequest(BaseModel):
     active_business: CoFounderActiveBusinessInput | None = None
 
 
+class ExtractedScopeInfo(BaseModel):
+    work_place: str | None = None
+    sell_place: str | None = None
+    cross_jurisdiction: bool = False
+    negated_loan: bool = False
+    buyer_focus: bool = False
+
+
 class CoFounderTurnResponse(BaseModel):
     turn_id: str
     transcript: str
@@ -1643,6 +1782,7 @@ class CoFounderTurnResponse(BaseModel):
     resolved_state: str | None = None
     resolved_pincode: str | None = None
     resolved_area_type: AreaType = "metro"
+    extracted_scope: ExtractedScopeInfo | None = None
 
 
 class CoFounderBusinessSetupApply(BaseModel):

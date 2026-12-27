@@ -1,11 +1,21 @@
-"""Flow F04 operational tables: orders, ingredient stock, and Plan Repair daily actions."""
+"""Flow F04 operational tables: orders, ingredient stock, Plan Repair daily actions & order ledger."""
 
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -87,3 +97,40 @@ class DailyAction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
     )
+
+
+class OrderLedgerEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Append-only authoritative order accounting events for exact conservation (OPS-04..08)."""
+
+    __tablename__ = "order_ledger_events"
+    __table_args__ = (
+        UniqueConstraint("founder_id", "operation_id", name="uq_order_ledger_events_owner_op"),
+        CheckConstraint("amount_paise >= 0", name="ck_order_ledger_amount_nonneg"),
+        CheckConstraint(
+            "event_type IN ('advance', 'handover_settlement', 'credit_return', "
+            "'credit_collection', 'collection_reversal', 'collection_replacement')",
+            name="ck_order_ledger_event_type",
+        ),
+        CheckConstraint(
+            "payment_channel IN ('cash', 'digital', 'credit', 'advance_applied', "
+            "'credit_reduction', 'mixed')",
+            name="ck_order_ledger_payment_channel",
+        ),
+    )
+
+    founder_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("founders.id", ondelete="CASCADE"), nullable=False
+    )
+    order_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    )
+    operation_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    payload_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    amount_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    payment_channel: Mapped[str] = mapped_column(String(24), nullable=False)
+    allocation_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    linked_event_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("order_ledger_events.id"), nullable=True
+    )
+    note: Mapped[str | None] = mapped_column(String(240), nullable=True)

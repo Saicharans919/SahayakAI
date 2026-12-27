@@ -1,11 +1,11 @@
 """Auth, shared-phone rate-limited PIN lock/recovery, and session endpoints (Flow F01)."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, status
-from sqlalchemy import text
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from sqlalchemy import select, text, update
 
 from app.core.config import get_settings
 from app.core.database import (
@@ -17,19 +17,32 @@ from app.core.exceptions import SahayakError
 from app.core.features import require_feature
 from app.core.language import normalize_short_lang
 from app.core.rate_limit import rate_limit_dependency
+from app.core.revocation_barrier import (
+    check_barrier_allows,
+    record_min_epoch,
+    record_revoked_session_hash,
+)
 from app.core.rls import set_founder_rls
 from app.core.security import (
+    CSRF_COOKIE_NAME,
+    clear_auth_cookies,
     create_access_token,
+    generate_opaque_token,
     get_current_founder_id,
     hash_phone,
     hash_secret,
+    hash_session_token,
+    mark_founder_revoked_epoch,
+    revoke_jwt_jti,
+    set_auth_cookies,
     verify_secret,
 )
 from app.models.audit import AuditEvent
-from app.models.founder import Founder
+from app.models.founder import AuthSession, Founder
 from app.schemas.domain import (
     AuthLoginRequest,
     AuthRegisterRequest,
+    AuthSessionStatusResponse,
     AuthTokenResponse,
     FounderPreferencesRequest,
     FounderProfileResponse,
@@ -58,8 +71,9 @@ def _enforce_language_gate(lang_code: str) -> None:
     response_model=AuthTokenResponse,
     summary="Register a founder account with RLS-isolated record creation (F01)",
 )
-async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
+async def register_founder(payload: AuthRegisterRequest, response: Response) -> AuthTokenResponse:
     _enforce_language_gate(payload.preferred_language)
+    settings = get_settings()
     try:
         phone_digest = hash_phone(payload.phone)
     except ValueError as exc:
@@ -70,6 +84,11 @@ async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
             message_hi="कृपया सही 10 अंकों का फ़ोन नंबर दर्ज करें।",
             status_code=status.HTTP_400_BAD_REQUEST,
         ) from exc
+
+    now = datetime.now(UTC)
+    max_age_sec = settings.jwt_expire_minutes * 60
+    raw_session = generate_opaque_token()
+    raw_csrf = generate_opaque_token()
 
     factory = get_session_factory()
     async with factory() as session:
@@ -99,9 +118,20 @@ async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
                 preferred_language=payload.preferred_language,
                 password_hash=hash_secret(payload.password),
                 pin_hash=hash_secret(payload.pin) if payload.pin else None,
+                permission_epoch=1,
             )
             session.add(founder)
             await session.flush()
+            session.add(
+                AuthSession(
+                    id=uuid4(),
+                    founder_id=founder_id,
+                    session_token_hash=hash_session_token(raw_session),
+                    csrf_token_hash=hash_session_token(raw_csrf),
+                    permission_epoch=1,
+                    expires_at=now + timedelta(seconds=max_age_sec),
+                )
+            )
             session.add(
                 AuditEvent(
                     founder_id=founder_id,
@@ -112,13 +142,22 @@ async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
                 )
             )
 
-    token = create_access_token(founder_id)
+    set_auth_cookies(
+        response,
+        session_token=raw_session,
+        csrf_token=raw_csrf,
+        max_age_sec=max_age_sec,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    token = create_access_token(founder_id, permission_epoch=1)
     return AuthTokenResponse(
         access_token=token,
         founder_id=founder_id,
         display_name=payload.display_name.strip(),
         preferred_language=payload.preferred_language,
         practice_mode_enabled=False,
+        csrf_token=raw_csrf,
+        permission_epoch=1,
     )
 
 
@@ -126,9 +165,10 @@ async def register_founder(payload: AuthRegisterRequest) -> AuthTokenResponse:
     "/login",
     dependencies=[Depends(rate_limit_dependency("auth.login", max_requests=30))],
     response_model=AuthTokenResponse,
-    summary="Authenticate founder and issue server-derived founder_id JWT (F01)",
+    summary="Authenticate founder and issue server-derived founder_id JWT + HttpOnly session cookie (F01/DATA-04)",
 )
-async def login_founder(payload: AuthLoginRequest) -> AuthTokenResponse:
+async def login_founder(payload: AuthLoginRequest, response: Response) -> AuthTokenResponse:
+    settings = get_settings()
     try:
         phone_digest = hash_phone(payload.phone)
     except ValueError as exc:
@@ -139,6 +179,11 @@ async def login_founder(payload: AuthLoginRequest) -> AuthTokenResponse:
             message_hi="कृपया सही 10 अंकों का फ़ोन नंबर दर्ज करें।",
             status_code=status.HTTP_400_BAD_REQUEST,
         ) from exc
+
+    now = datetime.now(UTC)
+    max_age_sec = settings.jwt_expire_minutes * 60
+    raw_session = generate_opaque_token()
+    raw_csrf = generate_opaque_token()
 
     factory = get_session_factory()
     async with factory() as session:
@@ -165,6 +210,27 @@ async def login_founder(payload: AuthLoginRequest) -> AuthTokenResponse:
 
             founder_id = UUID(str(row["id"]))
             await set_founder_rls(session, founder_id)
+            founder = await ensure_founder_exists_in_tx(session, founder_id)
+            epoch = founder.permission_epoch
+            allowed, _ = check_barrier_allows(founder_id, epoch=epoch)
+            if not allowed:
+                raise SahayakError(
+                    code="ACCOUNT_ERASED",
+                    message_en="This account has been erased or revoked and cannot sign in.",
+                    message_te="ఈ ఖాతా తొలగించబడింది లేదా రద్దు చేయబడింది.",
+                    message_hi="यह खाता मिटाया या निरस्त किया गया है और लॉगिन नहीं हो सकता।",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                )
+            session.add(
+                AuthSession(
+                    id=uuid4(),
+                    founder_id=founder_id,
+                    session_token_hash=hash_session_token(raw_session),
+                    csrf_token_hash=hash_session_token(raw_csrf),
+                    permission_epoch=epoch,
+                    expires_at=now + timedelta(seconds=max_age_sec),
+                )
+            )
             session.add(
                 AuditEvent(
                     founder_id=founder_id,
@@ -175,13 +241,48 @@ async def login_founder(payload: AuthLoginRequest) -> AuthTokenResponse:
                 )
             )
 
+    set_auth_cookies(
+        response,
+        session_token=raw_session,
+        csrf_token=raw_csrf,
+        max_age_sec=max_age_sec,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
     return AuthTokenResponse(
-        access_token=create_access_token(founder_id),
+        access_token=create_access_token(founder_id, permission_epoch=epoch),
         founder_id=founder_id,
         display_name=str(row["display_name"]),
         preferred_language=row["preferred_language"],
         practice_mode_enabled=bool(row["practice_mode_enabled"]),
+        csrf_token=raw_csrf,
+        permission_epoch=epoch,
     )
+
+
+@router.get(
+    "/session",
+    response_model=AuthSessionStatusResponse,
+    summary="Inspect the authenticated session mode, permission epoch, and CSRF cookie (DATA-04)",
+)
+async def get_session_status(
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> AuthSessionStatusResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    async with founder_rls_transaction(founder_id) as session:
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
+        auth_mode: Literal["cookie", "bearer"] = (
+            "cookie" if getattr(request.state, "auth_mode", "bearer") == "cookie" else "bearer"
+        )
+        csrf = request.cookies.get(CSRF_COOKIE_NAME) if auth_mode == "cookie" else None
+        return AuthSessionStatusResponse(
+            authenticated=True,
+            founder_id=founder.id,
+            auth_mode=auth_mode,
+            permission_epoch=founder.permission_epoch,
+            csrf_token=csrf,
+        )
 
 
 @router.get(
@@ -458,19 +559,63 @@ async def recover_pin(
 @router.post(
     "/logout",
     response_model=LogoutResponse,
-    summary="Record logout audit event and instruct PWA to purge sensitive local cache (F01)",
+    summary="Revoke server session(s), clear auth cookies, and instruct PWA to purge sensitive local cache (F01/DATA-04)",
 )
 async def logout_founder(
+    request: Request,
+    response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    revoke_all: bool = Query(default=False),
 ) -> LogoutResponse:
+    now = datetime.now(UTC)
+    session_id: UUID | None = getattr(request.state, "session_id", None)
+    jwt_jti: str | None = getattr(request.state, "jwt_jti", None)
+    new_epoch: int | None = None
+
     async with founder_rls_transaction(founder_id) as session:
+        if revoke_all:
+            founder = (
+                await session.execute(select(Founder).where(Founder.id == founder_id))
+            ).scalar_one_or_none()
+            if founder is not None:
+                founder.permission_epoch += 1
+                new_epoch = founder.permission_epoch
+            await session.execute(
+                update(AuthSession)
+                .where(AuthSession.founder_id == founder_id, AuthSession.revoked_at.is_(None))
+                .values(revoked_at=now)
+            )
+        elif session_id is not None:
+            await session.execute(
+                update(AuthSession)
+                .where(
+                    AuthSession.id == session_id,
+                    AuthSession.founder_id == founder_id,
+                    AuthSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=now)
+            )
         session.add(
             AuditEvent(
                 founder_id=founder_id,
                 event_type="founder_logged_out",
                 entity_type="founders",
                 entity_id=str(founder_id),
-                payload_json={"purge_local_cache_required": True},
+                payload_json={
+                    "purge_local_cache_required": True,
+                    "revoke_all": revoke_all,
+                },
             )
         )
+
+    if jwt_jti is not None:
+        revoke_jwt_jti(jwt_jti)
+    session_token_hash: str | None = getattr(request.state, "session_token_hash", None)
+    if session_token_hash is not None:
+        record_revoked_session_hash(session_token_hash)
+    if new_epoch is not None:
+        mark_founder_revoked_epoch(founder_id, new_epoch)
+        record_min_epoch(founder_id, new_epoch)
+    clear_auth_cookies(response)
+    response.headers["Cache-Control"] = "private, no-store"
     return LogoutResponse(logged_out=True, purge_local_cache_required=True)

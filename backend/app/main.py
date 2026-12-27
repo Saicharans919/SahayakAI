@@ -13,6 +13,7 @@ from app.core.exceptions import logger as exceptions_logger
 from app.core.exceptions import register_exception_handlers
 from app.core.features import get_feature_flags
 from app.core.reviewed_transport import install_reviewed_transport
+from app.core.revocation_barrier import is_barrier_active, is_barrier_healthy
 from app.prompts.loader import load_prompt_file
 from app.schemas.common import AdapterStatus, HealthResponse
 from app.services.blueprint.venture_creation_repository import SQLAlchemyVentureCreationRepository
@@ -107,24 +108,40 @@ def create_app(*, venture_repository: SQLAlchemyVentureRepository | None = None,
 
     @app.get("/health", response_model=HealthResponse, tags=["health"])
     async def health_check() -> HealthResponse:
+        current_settings = get_settings()
         current_flags = get_feature_flags()
         enabled_domains = [
             cat for cat in sorted(registry.keys()) if current_flags.is_domain_enabled(cat)
         ]
         flat_features = current_flags.as_flat_dict()
+        adapters_status = AdapterStatus(
+            asr=get_speech_adapter(current_settings).provider_name,
+            tts=get_tts_adapter(current_settings).provider_name,
+            llm=get_llm_gateway(current_settings).provider_name,
+            vlm=get_vision_adapter(current_settings).provider_name,
+        )
+        adapter_names = (
+            adapters_status.asr,
+            adapters_status.tts,
+            adapters_status.llm,
+            adapters_status.vlm,
+        )
+        all_mock = all(n.startswith(("mock", "dry-run")) for n in adapter_names)
+        cohort_state = "mock_or_fixture" if all_mock else "measured_live"
+        barrier_ok = is_barrier_healthy()
         return HealthResponse(
-            status="ok",
-            version=settings.app_version,
-            environment=settings.app_env,
+            status="ok" if barrier_ok else "degraded",
+            version=current_settings.app_version,
+            environment=current_settings.app_env,
             enabled_domains=enabled_domains,
             features=flat_features,
-            adapters=AdapterStatus(
-                asr=get_speech_adapter(settings).provider_name,
-                tts=get_tts_adapter(settings).provider_name,
-                llm=get_llm_gateway(settings).provider_name,
-                vlm=get_vision_adapter(settings).provider_name,
-            ),
+            adapters=adapters_status,
             timestamp=datetime.now(UTC),
+            telemetry_cohort_state=cohort_state,
+            emergency_stop_egress=current_settings.emergency_stop_egress,
+            emergency_stop_writes=current_settings.emergency_stop_writes,
+            cookie_only_auth=current_settings.require_cookie_session_auth,
+            revocation_barrier_active=is_barrier_active(),
         )
 
     return app

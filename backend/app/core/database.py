@@ -17,7 +17,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 from app.core.exceptions import SahayakError
-from app.core.rls import set_founder_rls
+from app.core.rls import set_founder_rls, set_venture_rls
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
@@ -71,6 +71,14 @@ async def ensure_founder_exists_in_tx(session: AsyncSession, founder_id: UUID):
             message_te="ఖాతా కనుగొనబడలేదు.",
             status_code=status.HTTP_404_NOT_FOUND,
         )
+    if founder.erased_at is not None:
+        raise SahayakError(
+            code="ACCOUNT_ERASED",
+            message_en="This account has been erased and can no longer be accessed.",
+            message_te="ఈ ఖాతా తొలగించబడింది. మళ్లీ ఉపయోగించలేరు.",
+            message_hi="यह खाता मिटा दिया गया है और अब इसका उपयोग नहीं किया जा सकता।",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
     return founder
 
 
@@ -81,4 +89,17 @@ async def founder_rls_transaction(founder_id: UUID) -> AsyncGenerator[AsyncSessi
     async with factory() as session:
         async with session.begin():
             await set_founder_rls(session, founder_id)
+            yield session
+
+
+@asynccontextmanager
+async def founder_venture_rls_transaction(
+    founder_id: UUID,
+    venture_id: UUID,
+) -> AsyncGenerator[AsyncSession, None]:
+    """Open an atomic transaction bound strictly to both founder_id and venture_id via RLS."""
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            await set_venture_rls(session, founder_id, venture_id)
             yield session

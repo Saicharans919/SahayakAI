@@ -6,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile, status
 from sqlalchemy import desc, func, select
 
 from app.api.v1.context import get_active_business_profile_in_tx
@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
+from app.core.guardrails import require_egress_allowed, require_writes_allowed
 from app.core.language import resolve_request_language
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
@@ -296,11 +297,14 @@ async def _process_untrusted_document(
 )
 async def scan_untrusted_document(
     payload: DocumentScanRequest,
+    request: Request,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> DocumentScanResponse:
     require_feature("ENABLE_DOC_OCR")
+    require_egress_allowed(request, purpose="document_processing")
+    require_writes_allowed()
     lang_short = resolve_request_language(payload.language_code, accept_language, default="te")
     return await _process_untrusted_document(
         doc_type=payload.doc_type,
@@ -322,6 +326,7 @@ async def scan_untrusted_document(
     ),
 )
 async def upload_untrusted_document(
+    request: Request,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     file: UploadFile = File(...),
@@ -331,6 +336,8 @@ async def upload_untrusted_document(
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> DocumentScanResponse:
     require_feature("ENABLE_DOC_OCR")
+    require_egress_allowed(request, purpose="document_processing")
+    require_writes_allowed()
     lang_short = resolve_request_language(language_code, accept_language, default="te")
     raw_bytes = await read_bounded_upload(
         file,

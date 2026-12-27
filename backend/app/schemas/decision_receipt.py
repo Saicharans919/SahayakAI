@@ -2,7 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -239,3 +239,113 @@ class ScenarioEstimateResponse(BaseModel):
     dated_cash: DatedCashScheduleResultDTO | None = None
     moq_purchase: MoqPurchaseResultDTO | None = None
     missing_facts: list[str] = Field(default_factory=list)
+
+
+# --- End-to-End Deterministic Decision Receipt Build & Withdrawal Check (REASON-01..04, EVID-04/05) ---
+
+
+class WrittenQuoteLineInput(BaseModel):
+    quote_id: str = Field(min_length=1, max_length=80)
+    label: str = Field(min_length=1, max_length=160)
+    amount_paise: int = Field(ge=0)
+    scope_district: str | None = Field(default=None, max_length=80)
+    expires_on: date | None = None
+    status: Literal["active", "expired", "withdrawn"] = "active"
+    required: bool = True
+
+
+class DecisionReceiptBuildRequest(BaseModel):
+    language_code: ReceiptLanguage = "te"
+    entry_mode: Literal["challenge_idea", "discover_skill", "existing_operator"] = "challenge_idea"
+    business_category: str = Field(default="custom", min_length=1, max_length=40)
+    case_revision: int = Field(default=1, ge=1)
+    authored_text: str | None = Field(default=None, max_length=2000)
+    confirmed_facts: list[DecisionFactItem] = Field(default_factory=list, max_length=50)
+    policy_facts: dict[str, Any] = Field(default_factory=dict)
+    policy_rule_codes: list[str] = Field(default_factory=list, max_length=25)
+    include_category_rules: bool = False
+    as_of: date | None = None
+    written_quotes: list[WrittenQuoteLineInput] = Field(default_factory=list, max_length=40)
+    scenario: ScenarioEstimateRequest | None = None
+
+
+class DecisionDependencyPin(BaseModel):
+    case_revision: int = 1
+    active_quote_ids: list[str] = Field(default_factory=list)
+    withdrawn_or_expired_quote_ids: list[str] = Field(default_factory=list)
+    evaluated_rule_codes: list[str] = Field(default_factory=list)
+    as_of: date
+
+
+class DecisionReceiptBuildResponse(BaseModel):
+    saved: Literal[False] = False
+    receipt: DecisionReceiptV1
+    dependency_pin: DecisionDependencyPin
+    quote_line_keys: dict[str, list[str]] = Field(default_factory=dict)
+    scenario_result: ScenarioEstimateResponse | None = None
+
+
+class DecisionWithdrawalCheckRequest(BaseModel):
+    build_request: DecisionReceiptBuildRequest
+    withdrawn_quote_ids: list[str] = Field(default_factory=list, max_length=40)
+    withdrawn_rule_codes: list[str] = Field(default_factory=list, max_length=25)
+    scope_changed_fields: list[str] = Field(default_factory=list, max_length=40)
+    as_of: date | None = None
+
+
+class DecisionWithdrawalCheckResponse(BaseModel):
+    saved: Literal[False] = False
+    receipt: DecisionReceiptV1
+    invalidated_quote_ids: list[str] = Field(default_factory=list)
+    invalidated_rule_codes: list[str] = Field(default_factory=list)
+    invalidated_calculation_labels: list[str] = Field(default_factory=list)
+    preserved_fact_keys: list[str] = Field(default_factory=list)
+    dependency_pin: DecisionDependencyPin
+
+
+# --- Typed No-Write Rehearsal Bridge (OPS-01, ENTRY-03) ---
+
+RehearsalAudienceMode = Literal["adult", "unknown", "child"]
+RehearsalHandoverStatus = Literal["not_handed_over", "handed_over", "postponed", "declined"]
+RehearsalPaymentStatus = Literal["paid", "partial", "unpaid", "unknown"]
+RehearsalOutcome = Literal["try", "revise", "not_yet", "pause", "keep_running"]
+
+
+class RehearsalBridgeRequest(BaseModel):
+    language_code: ReceiptLanguage = "te"
+    entry_mode: Literal["challenge_idea", "discover_skill", "existing_operator"] = "challenge_idea"
+    audience_mode: RehearsalAudienceMode = "adult"
+    offer_label: str | None = Field(default=None, max_length=160)
+    offered_price_paise: int | None = Field(default=None, ge=0)
+    units: int | None = Field(default=None, ge=1, le=100000)
+    capacity_units: int | None = Field(default=None, ge=0, le=100000)
+    scenario_spend_paise: int | None = Field(default=None, ge=0)
+    available_business_cash_paise: int | None = Field(default=None, ge=0)
+    handover_status: RehearsalHandoverStatus = "not_handed_over"
+    payment_status: RehearsalPaymentStatus = "unknown"
+    amount_received_paise: int | None = Field(default=None, ge=0)
+    founder_choice: RehearsalOutcome | None = None
+    confirmed_facts: list[DecisionFactItem] = Field(default_factory=list, max_length=30)
+
+
+class RehearsalPracticeSummary(BaseModel):
+    gross_offer_paise: int | None = None
+    scenario_spend_paise: int | None = None
+    cash_gap_paise: int | None = None
+    cash_received_paise: int | None = None
+    unpaid_receivable_paise: int | None = None
+    capacity_exceeded: bool = False
+    handover_status: RehearsalHandoverStatus
+    payment_status: RehearsalPaymentStatus
+
+
+class RehearsalBridgeResponse(BaseModel):
+    saved: Literal[False] = False
+    is_journal_record: Literal[False] = False
+    fictional_learning_only: bool = False
+    adult_bridge_blocked: bool = False
+    outcome: RehearsalOutcome
+    binding_constraint_code: str | None = None
+    decline_banner: str | None = None
+    practice_summary: RehearsalPracticeSummary
+    receipt: DecisionReceiptV1

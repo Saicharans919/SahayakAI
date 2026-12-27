@@ -31,6 +31,28 @@ class Founder(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     storefront_slug: Mapped[str | None] = mapped_column(
         String(80), unique=True, nullable=True, index=True
     )
+    permission_epoch: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuthSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Server-side opaque revocable auth sessions for HttpOnly cookie + CSRF auth (DATA-04)."""
+
+    __tablename__ = "auth_sessions"
+
+    founder_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("founders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    session_token_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, index=True
+    )
+    csrf_token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    permission_epoch: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class FounderContext(UUIDPrimaryKeyMixin, TimestampMixin, Base):

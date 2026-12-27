@@ -112,6 +112,9 @@ async def register_test_founder(
         resp = await api_client.post("/v1/auth/register", json=payload)
         assert resp.status_code == 201, resp.text
         data = resp.json()
+        # Clear auto-stored session cookies so guest-mode requests on the shared
+        # client are not treated as cookie-authenticated CSRF writes.
+        api_client.cookies.clear()
         fid = UUID(data["founder_id"])
         created_ids.append(fid)
         return {

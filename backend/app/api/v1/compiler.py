@@ -10,7 +10,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Header, Path, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Path, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from sqlalchemy import desc, select
@@ -25,6 +25,7 @@ from app.api.v1.context import (
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
+from app.core.guardrails import require_egress_allowed, require_writes_allowed
 from app.core.language import (
     localize_action_type,
     native_script_lock_instruction,
@@ -208,10 +209,12 @@ async def _evaluate_reserve_warning(
 )
 async def transcribe_speech(
     payload: TranscribeRequest,
+    request: Request,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TranscribeResponse:
+    require_egress_allowed(request, purpose="voice_transcription")
     await _require_voice_consent_if_authenticated(founder_id)
     effective_hint = (
         "unknown"
@@ -286,12 +289,14 @@ async def transcribe_speech(
     ),
 )
 async def transcribe_uploaded_audio(
+    request: Request,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     file: UploadFile = File(...),
     language_hint: str = Form(default="unknown"),
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TranscribeResponse:
+    require_egress_allowed(request, purpose="voice_transcription")
     await _require_voice_consent_if_authenticated(founder_id)
     effective_hint = (
         "unknown"
@@ -450,6 +455,7 @@ async def synthesize_tts_playback(
     summary="Single-hop multimodal voice turn (audio -> transcript, intent, drafts, field_updates)",
 )
 async def handle_voice_turn(
+    request: Request,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     file: UploadFile = File(...),
     language_code: str = Form(default="te"),
@@ -459,6 +465,7 @@ async def handle_voice_turn(
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> VoiceTurnResponse:
+    require_egress_allowed(request, purpose="voice_transcription")
     await _require_voice_consent_if_authenticated(founder_id)
     t0 = time.perf_counter()
     lang_short = resolve_request_language(language_code, accept_language, default="te")
@@ -963,6 +970,7 @@ async def commit_bound_action(
     payload: ActionCommitRequest,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> ActionCommitResponse:
+    require_writes_allowed()
     if payload.action_type == "order_cancel":
         raise SahayakError(
             code="ORDER_CANCEL_REVIEW_REQUIRED",

@@ -20,6 +20,9 @@ _CANCEL_PATTERNS = (
     "don't write",
     "dont write",
     "do not write",
+    "don't record",
+    "dont record",
+    "do not record",
     "never mind",
     "cancel",
     "stop",
@@ -34,7 +37,12 @@ _CANCEL_PATTERNS = (
     "ఆపు",
     "ఆపండి",
     "rayi vaddu",
+    "rayoddu",
+    "rayakandi",
     "save vaddu",
+    "save cheyyoddu",
+    "cheyyoddu",
+    "cancel cheyyi",
     "vaddu",
     # Hindi (native + romanized)
     "मत लिखो",
@@ -45,6 +53,8 @@ _CANCEL_PATTERNS = (
     "रुको",
     "बंद करो",
     "mat likho",
+    "likhna mat",
+    "mat save",
     "nahi likhna",
     "nahi chahiye",
 )
@@ -75,7 +85,8 @@ _SALE_RE = re.compile(
 _EXPENSE_RE = re.compile(
     r"(?:₹\s*)?(\d+(?:,\d+)?)\s*(?:wholesale\s+)?"
     r"(?:vegetables?|grocer(?:y|ies)|rice|oil|lining|thread|fabric|wholesale|stock|"
-    r"parts?|stationery|materials?|packaging|clay|kit|supplies|spares?|milk|rent|sabji|doodh|kiraya|"
+    r"parts?|stationery|materials?|packaging|clay|kit|supplies|spares?|milk|rent|"
+    r"sabji|doodh|kiraya|kharch|kharcha|paalu|kooragayalu|sarukulu|"
     r"కూరగాయలు|సరుకులు|దారం|సామాగ్రి|పాలు|सब्जी|थोक|कपड़ा|दूध|किराया|ಬಟ್ಟೆ|துணி|സാധനങ്ങൾ)",
     re.IGNORECASE,
 )
@@ -157,8 +168,15 @@ _PURCHASE_KEYWORDS = (
     "planned",
     "to buy",
     "kharida",
+    "kharch",
+    "kharcha",
     "diya",
     "liya",
+    "likho",
+    "konna",
+    "konnanu",
+    "pettanu",
+    "rayi",
     "కొన్నాను",
     "ఖర్చు",
     "కొనాలి",
@@ -387,6 +405,164 @@ def _reported_result(text: str, founder_id: UUID) -> DraftExtractionResult | Non
         clarification_question_te="స్పష్టంగా లేని నమోదుకు మొత్తం ఎంత అయింది?" if missing else None)
 
 
+_CORRECTION_AMOUNT_TOKEN = r"(?:₹|rs\.?\s*)?(\d+(?:,\d+)*(?:\.\d{1,2})?)"
+_INLINE_CORRECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    # Telugu Roman & native: "paalu 150 kaadu 120 rayi", "పాలు 150 కాదు 120 రాయి"
+    re.compile(
+        r"(?:(?P<item>[a-zA-Z\u0C00-\u0C7F]+)\s+)?"
+        r"(?:₹|rs\.?\s*)?(?P<old>\d+(?:,\d+)*(?:\.\d{1,2})?)\s+"
+        r"(?:kaadu|kadu|కాదు)\s+"
+        r"(?:₹|rs\.?\s*)?(?P<new>\d+(?:,\d+)*(?:\.\d{1,2})?)"
+        r"(?:\s+(?:rayi|raayi|రాయి|kharch|kharcha|pettanu|konna|likho|for\s+[a-zA-Z]+))?",
+        re.IGNORECASE,
+    ),
+    # Hindi Roman & native: "doodh 150 nahi 120 likho", "दूध 150 नहीं 120 लिखो"
+    re.compile(
+        r"(?:(?P<item>[a-zA-Z\u0900-\u097F]+)\s+)?"
+        r"(?:₹|rs\.?\s*)?(?P<old>\d+(?:,\d+)*(?:\.\d{1,2})?)\s+"
+        r"(?:nahi|nahin|नहीं)\s+"
+        r"(?:₹|rs\.?\s*)?(?P<new>\d+(?:,\d+)*(?:\.\d{1,2})?)"
+        r"(?:\s+(?:likho|लिखो|kharch|खर्च|karo|करो|for\s+[a-zA-Z]+))?",
+        re.IGNORECASE,
+    ),
+    # English: "not 150, 120 for milk" / "not 150, make it 120"
+    re.compile(
+        r"\bnot\s+(?:₹|rs\.?\s*)?(?P<old>\d+(?:,\d+)*(?:\.\d{1,2})?)\s*[,;:\s]\s*"
+        r"(?:make\s+it\s+|record\s+|use\s+|write\s+|it(?:'s|\s+is)\s+)?"
+        r"(?:₹|rs\.?\s*)?(?P<new>\d+(?:,\d+)*(?:\.\d{1,2})?)"
+        r"(?:\s+(?:for|on)\s+(?P<item>[a-zA-Z][a-zA-Z '-]{0,30}))?",
+        re.IGNORECASE,
+    ),
+)
+_INLINE_SALE_CUE_RE = re.compile(
+    r"\b(?:sold|sale|amma|ammanu)\b|అమ్మాను|అమ్మకం|बेचा|बिक्री",
+    re.IGNORECASE,
+)
+
+
+def extract_inline_correction_draft(
+    transcript: str,
+    founder_id: UUID,
+    business_category: str = "food",
+) -> DraftExtractionResult | None:
+    """Parse explicit Roman/mixed-script Telugu/Hindi/English inline amount corrections.
+
+    Examples:
+      - 'paalu 150 kaadu 120 rayi' -> single expense draft for ₹120.00 (never 150, never 270)
+      - 'doodh 150 nahi 120 likho' -> single expense draft for ₹120.00
+      - 'not 150, 120 for milk'    -> single expense draft for ₹120.00
+
+    Always fails closed to needs_clarification on cancel utterances, zero/negative numbers,
+    or conflicting multi-pair corrections.
+    """
+    text = (transcript or "").strip()
+    if not text:
+        return None
+    if is_cancel_utterance(text):
+        return DraftExtractionResult(
+            status="needs_clarification",
+            clarification_question_te="సరే, ఏదీ నమోదు చేయలేదు.",
+            clarification_question_en="Cancelled. Nothing was recorded.",
+            clarification_question_hi="ठीक है, कुछ भी दर्ज नहीं किया गया।",
+            missing_clarifications=["cancelled"],
+            drafts=[],
+            prompt_version="action_compiler_v2.0",
+        )
+
+    matches: list[re.Match[str]] = []
+    for pattern in _INLINE_CORRECTION_PATTERNS:
+        matches.extend(pattern.finditer(text))
+    if not matches:
+        return None
+
+    # Deduplicate overlapping matches by span
+    unique_pairs: set[tuple[str, str]] = set()
+    chosen_match: re.Match[str] | None = None
+    for m in matches:
+        old_raw = (m.group("old") or "").replace(",", "").strip()
+        new_raw = (m.group("new") or "").replace(",", "").strip()
+        if not old_raw or not new_raw:
+            continue
+        unique_pairs.add((old_raw, new_raw))
+        if chosen_match is None:
+            chosen_match = m
+
+    if len(unique_pairs) != 1 or chosen_match is None:
+        return DraftExtractionResult(
+            status="needs_clarification",
+            clarification_question_te="రెండు వేర్వేరు సవరణలు వినిపించాయి. దయచేసి సరైన ఒక్క మొత్తాన్ని చెప్పండి.",
+            clarification_question_en="Multiple conflicting corrections detected. Please state one exact amount.",
+            clarification_question_hi="एक से अधिक विरोधाभासी सुधार मिले। कृपया एक सही राशि बताएं।",
+            missing_clarifications=["amount_inr"],
+            drafts=[],
+            prompt_version="action_compiler_v2.0",
+        )
+
+    old_raw, new_raw = next(iter(unique_pairs))
+    if re.search(r"[-−]\s*(?:₹|\d)|₹\s*[-−]", text):
+        return DraftExtractionResult(
+            status="needs_clarification",
+            clarification_question_te="సరైన ధనాత్మక మొత్తాన్ని (₹) చెప్పండి.",
+            clarification_question_en="Please provide a valid positive amount in ₹.",
+            clarification_question_hi="कृपया रुपये (₹) में सही धनात्मक राशि बताएं।",
+            missing_clarifications=["amount_inr"],
+            drafts=[],
+            prompt_version="action_compiler_v2.0",
+        )
+
+    try:
+        old_amt = quantize_inr(old_raw)
+        new_amt = quantize_inr(new_raw)
+    except Exception:
+        return DraftExtractionResult(
+            status="needs_clarification",
+            clarification_question_te="దయచేసి సరైన మొత్తాన్ని (₹) మళ్లీ చెప్పండి.",
+            clarification_question_en="Could not verify the corrected amount. Please repeat the exact ₹ total.",
+            clarification_question_hi="सुधारी गई राशि स्पष्ट नहीं हुई। कृपया सही ₹ राशि फिर से बताएं।",
+            missing_clarifications=["amount_inr"],
+            drafts=[],
+            prompt_version="action_compiler_v2.0",
+        )
+
+    if not (old_amt.is_finite() and new_amt.is_finite() and new_amt > Decimal("0.00")):
+        return DraftExtractionResult(
+            status="needs_clarification",
+            clarification_question_te="దయచేసి సున్నా కంటే ఎక్కువ మొత్తాన్ని (₹) చెప్పండి.",
+            clarification_question_en="Corrected amount must be greater than ₹0.",
+            clarification_question_hi="सुधारी गई राशि ₹0 से अधिक होनी चाहिए।",
+            missing_clarifications=["amount_inr"],
+            drafts=[],
+            prompt_version="action_compiler_v2.0",
+        )
+
+    pack = get_domain_pack(business_category)
+    raw_item = (chosen_match.groupdict().get("item") or "").strip()
+    item_label = raw_item or pack.input_cost_labels.get("en", "materials")
+    action_type = "sale" if _INLINE_SALE_CUE_RE.search(text) else "expense"
+    expiry = datetime.now(UTC) + timedelta(minutes=10)
+    prefix = "ord" if action_type == "sale" else "exp"
+    draft = CompiledDraftItem(
+        action_id=f"act_{prefix}_{uuid4().hex[:8]}",
+        founder_id=founder_id,
+        action_type=action_type,
+        amount_inr=new_amt,
+        items=[
+            {
+                "item": item_label,
+                "superseded_amount_inr": str(old_amt),
+                "correction_applied": True,
+            }
+        ],
+        note=text[:120],
+        expires_at=expiry,
+    )
+    return DraftExtractionResult(
+        status="drafted",
+        drafts=[draft],
+        prompt_version="action_compiler_v2.0",
+    )
+
+
 def extract_spoken_drafts(
     *,
     transcript: str,
@@ -395,6 +571,9 @@ def extract_spoken_drafts(
     business_category: str = "food",
 ) -> DraftExtractionResult:
     """Detect ambiguity before creating drafts; emit domain-aware ActionDrafts once clarified."""
+    # Cancel & explicit inline corrections take strict precedence over legacy shorthand.
+    if (corrected := extract_inline_correction_draft(transcript, founder_id, business_category)) is not None:
+        return corrected
     # An explicit reported transaction must not fall through to the legacy shorthand grammar.
     if (reported := _reported_result(transcript, founder_id)) is not None:
         return reported
@@ -601,6 +780,9 @@ def build_drafts_from_llm_or_fallback(
     prompt_version: str = "action_compiler_v2.0",
 ) -> DraftExtractionResult:
     """Validate live LLM structured draft JSON (Decimal-quantized) or fall back cleanly."""
+    # Cancel & explicit inline corrections must NEVER be overridden by a live LLM.
+    if (corrected := extract_inline_correction_draft(transcript, founder_id, business_category)) is not None:
+        return corrected
     # A provider may not replace an explicitly stated price or move it between actions.
     if (reported := _reported_result(transcript, founder_id)) is not None:
         return reported

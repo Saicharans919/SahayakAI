@@ -3,10 +3,16 @@
 from app.models.audit import AuditEvent, TelemetryEvent
 from app.models.base import Base
 from app.models.finance import FinancialScenario, Transaction
-from app.models.founder import Consent, Founder, FounderContext
-from app.models.ops import DailyAction, InventoryStock, Order
+from app.models.founder import AuthSession, Consent, Founder, FounderContext
+from app.models.ops import DailyAction, InventoryStock, Order, OrderLedgerEvent
 from app.models.pilot import CompetitorObservation, PilotEvidence, PilotExperiment
 from app.models.support import Document, PolicyChunk, Referral, SchemeRule, SupportResource
+from app.models.venture_case import (
+    VentureCase,
+    VentureCaseLink,
+    VentureCaseRevision,
+    VentureWrittenQuote,
+)
 
 DOMAIN_TABLES: tuple[str, ...] = (
     "founders",
@@ -28,10 +34,19 @@ DOMAIN_TABLES: tuple[str, ...] = (
     "audit_events",
 )
 
-OPERATIONAL_TABLES: tuple[str, ...] = ("telemetry_events",)
+OPERATIONAL_TABLES: tuple[str, ...] = (
+    "telemetry_events",
+    "auth_sessions",
+    "venture_cases",
+    "venture_case_revisions",
+    "venture_case_links",
+    "venture_written_quotes",
+    "order_ledger_events",
+)
 
 __all__ = [
     "AuditEvent",
+    "AuthSession",
     "Base",
     "CompetitorObservation",
     "Consent",
@@ -44,6 +59,7 @@ __all__ = [
     "InventoryStock",
     "OPERATIONAL_TABLES",
     "Order",
+    "OrderLedgerEvent",
     "PilotEvidence",
     "PilotExperiment",
     "PolicyChunk",
@@ -52,4 +68,8 @@ __all__ = [
     "SupportResource",
     "TelemetryEvent",
     "Transaction",
+    "VentureCase",
+    "VentureCaseLink",
+    "VentureCaseRevision",
+    "VentureWrittenQuote",
 ]

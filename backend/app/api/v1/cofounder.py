@@ -42,6 +42,7 @@ from app.core.config import get_settings
 from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_domain_enabled, require_feature
+from app.core.guardrails import require_egress_allowed, resolve_audience_mode
 from app.core.language import (
     localize_action_type,
     normalize_bcp47_lang,
@@ -235,13 +236,18 @@ async def _hydrate_context_for_founder(
 )
 async def handle_cofounder_turn(
     payload: CoFounderTurnRequest,
+    request: Request,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> CoFounderTurnResponse:
     t0 = time.perf_counter()
+    audience_mode = resolve_audience_mode(request)
+    if audience_mode == "adult" and get_settings().emergency_stop_egress:
+        require_egress_allowed(request, purpose="cofounder_turn")
+    local_only = audience_mode != "adult"
     lang_short = resolve_request_language(payload.language_code, accept_language, default="te")
-    if cancelled(payload.message) or _has_private_input(payload):
+    if local_only or cancelled(payload.message) or _has_private_input(payload):
         ctx, spent = payload.founder_context or CoFounderContextInput(), ZERO
     else:
         ctx, spent = await _hydrate_context_for_founder(founder_id, payload.founder_context, lang_short)
@@ -249,11 +255,12 @@ async def handle_cofounder_turn(
         message=payload.message,
         language_code=lang_short,
         llm_model=models.llm_model,
-        founder_id=founder_id,
+        founder_id=None if local_only else founder_id,
         founder_context=ctx,
         spent_so_far_inr=spent,
         history=payload.history[-6:],
         active_business=payload.active_business,
+        _local_only=local_only,
     )
     record_pipeline_trace(
         stage="cofounder.turn",
@@ -275,6 +282,7 @@ async def handle_cofounder_turn(
     summary="Audio-enabled AI Co-Founder turn (transcribes speech -> verified Proposal Card)",
 )
 async def handle_cofounder_voice_turn(
+    request: Request,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     file: UploadFile = File(...),
     language_code: str = Form(default="te"),
@@ -284,6 +292,7 @@ async def handle_cofounder_voice_turn(
     founder_id: Annotated[UUID | None, Depends(get_optional_founder_id)] = None,
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> CoFounderTurnResponse:
+    require_egress_allowed(request, purpose="voice_transcription")
     await _require_voice_consent_if_authenticated(founder_id)
     t0 = time.perf_counter()
     lang_short = resolve_request_language(language_code, accept_language, default="te")

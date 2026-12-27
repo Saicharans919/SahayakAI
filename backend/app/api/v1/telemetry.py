@@ -111,16 +111,46 @@ async def get_telemetry_summary(
             cohort_size=0,
             dropped_events=0,
             instrumentation_verified=False,
+            cohort_classification="uninstrumented",
+            live_provider_events=0,
+            mock_provider_events=0,
+            window_start=None,
+            window_end=None,
+            zero_failures_claimable=False,
         )
 
     latencies = sorted(r.latency_ms for r in rows)
     total_cost = sum((Decimal(str(r.estimated_cost_inr)) for r in rows), Decimal("0.0000"))
     by_layer: dict[str, int] = {}
     distinct_founders: set[UUID] = set()
+    live_events = 0
+    mock_events = 0
+    timestamps = []
     for row in rows:
         by_layer[row.layer] = by_layer.get(row.layer, 0) + 1
         if row.founder_id is not None:
             distinct_founders.add(row.founder_id)
+        prov = (row.provider or "").strip().lower()
+        if prov.startswith(("mock", "dry-run", "fixture")):
+            mock_events += 1
+        else:
+            live_events += 1
+        if row.created_at is not None:
+            timestamps.append(row.created_at)
+
+    cohort_size = len(distinct_founders)
+    if not rows:
+        classification = "unknown_zero_cohort"
+    elif live_events == 0:
+        classification = "mock_or_fixture"
+    elif cohort_size == 0:
+        classification = "unknown_zero_cohort"
+    else:
+        classification = "measured_live"
+
+    zero_failures_claimable = bool(
+        classification == "measured_live" and cohort_size > 0
+    )
 
     return TelemetrySummaryResponse(
         total_events=len(rows),
@@ -130,7 +160,13 @@ async def get_telemetry_summary(
         pii_scrubbing_active=True,
         by_layer=by_layer,
         execution_mode=mode,
-        cohort_size=len(distinct_founders),
+        cohort_size=cohort_size,
         dropped_events=0,
         instrumentation_verified=True,
+        cohort_classification=classification,  # type: ignore[arg-type]
+        live_provider_events=live_events,
+        mock_provider_events=mock_events,
+        window_start=min(timestamps) if timestamps else None,
+        window_end=max(timestamps) if timestamps else None,
+        zero_failures_claimable=zero_failures_claimable,
     )

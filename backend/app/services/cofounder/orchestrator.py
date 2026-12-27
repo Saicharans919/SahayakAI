@@ -40,6 +40,7 @@ from app.schemas.domain import (
     CoFounderSchemeMatch,
     CoFounderTurnResponse,
     CoFounderWorkflowStage,
+    ExtractedScopeInfo,
 )
 from app.services.cofounder.playbooks import (
     build_playbook_guide,
@@ -1332,6 +1333,100 @@ _PIN_ANSWER = re.compile(
 )
 
 
+_NEGATED_LOAN_RE = re.compile(
+    r"\b(?:not\s+a\s+loan|no\s+loan|don['’]?t\s+want\s+(?:a\s+)?loan|without\s+(?:a\s+)?loan|"
+    r"loan\s+(?:vaddu|kaadu|kadu|nahi|nahin)(?:\s+chahiye)?|no\s+funding|not\s+funding)\b|"
+    r"(?:లోన్|రుణం)\s*(?:వద్దు|కాదు)|(?:लोन|ऋण)\s*(?:नहीं|मत)",
+    re.IGNORECASE,
+)
+_BUYER_FOCUS_RE = re.compile(
+    r"\b(?:existing\s+(?:buyer|customer)s?|my\s+(?:buyer|customer)s?|regular\s+(?:buyer|customer)s?|"
+    r"buyers?|customers?|konugoludar(?:u|ulu)?|grahak(?:on)?)\b|"
+    r"(?:కస్టమర్|కొనుగోలుదారు|గ్రాహక్|ग्राहक|खरीदार)",
+    re.IGNORECASE,
+)
+_WORK_SELL_PATTERNS: tuple[tuple[str, str], ...] = (
+    # English: "work in Kurnool, sell in Vijayawada" / "operating in Warangal and selling in Hyderabad"
+    (
+        r"\b(?:work|operate|operating|prepare|preparing|make|making|produce|producing)\s+(?:in|from|at)\s+"
+        r"([A-Za-z][A-Za-z .'-]{1,40}?)(?=\s*(?:,|;|\band\b|\bbut\b|\bsell|\bdeliver|\bwhile\b|$))",
+        "work",
+    ),
+    (
+        r"\b(?:sell|selling|supply|supplying|deliver|delivering)\s+(?:in|to|at)\s+"
+        r"([A-Za-z][A-Za-z .'-]{1,40}?)(?=\s*(?:,|;|\.|!|\band\b|\bbut\b|\bwork|\bprepare|\bmake|$))",
+        "sell",
+    ),
+    # Telugu Roman: "Kurnool lo prepare chesi Vijayawada lo sell chesta"
+    (
+        r"\b([A-Za-z][A-Za-z'-]{1,30})\s+lo\s+(?:prepare|make|work|chey|chesi|tayar)",
+        "work",
+    ),
+    (
+        r"\b([A-Za-z][A-Za-z'-]{1,30})\s+lo\s+(?:sell|amma|ammuta|supply|deliver|chesta)",
+        "sell",
+    ),
+    # Hindi Roman: "Markapuram mein banakar Vijayawada mein bechna hai"
+    (
+        r"\b([A-Za-z][A-Za-z'-]{1,30})\s+me(?:in)?\s+(?:bana(?:kar|na|ke)?|kaam|taiyar)",
+        "work",
+    ),
+    (
+        r"\b([A-Za-z][A-Za-z'-]{1,30})\s+me(?:in)?\s+(?:bech(?:na|kar|ta|ti|unga|ungi)?|supply|deliver)",
+        "sell",
+    ),
+)
+_NOISE_PLACE_WORDS = frozenset({"my", "our", "the", "a", "an", "home", "this", "that", "here", "there"})
+
+
+def is_negated_loan_request(text: str) -> bool:
+    return bool(_NEGATED_LOAN_RE.search(text or ""))
+
+
+def _clean_place(raw: str) -> str | None:
+    cleaned = re.sub(r"\s+", " ", (raw or "").strip(" ,.;:!?"))
+    if not cleaned or len(cleaned) < 2:
+        return None
+    if cleaned.lower() in _NOISE_PLACE_WORDS:
+        return None
+    return cleaned
+
+
+def extract_work_and_sell_places(message: str) -> ExtractedScopeInfo | None:
+    """Deterministically separate work/prepare vs sell/deliver places without collapsing districts."""
+    text = (message or "").strip()
+    if not text:
+        return None
+    work_place: str | None = None
+    sell_place: str | None = None
+    for pattern_str, role in _WORK_SELL_PATTERNS:
+        m = re.search(pattern_str, text, re.IGNORECASE)
+        if not m:
+            continue
+        candidate = _clean_place(m.group(1))
+        if candidate is None:
+            continue
+        if role == "work" and work_place is None:
+            work_place = candidate
+        elif role == "sell" and sell_place is None:
+            sell_place = candidate
+
+    negated_loan = is_negated_loan_request(text)
+    buyer_focus = bool(_BUYER_FOCUS_RE.search(text))
+    if work_place is None and sell_place is None and not negated_loan:
+        return None
+    cross_jurisdiction = bool(
+        work_place and sell_place and work_place.lower() != sell_place.lower()
+    )
+    return ExtractedScopeInfo(
+        work_place=work_place,
+        sell_place=sell_place,
+        cross_jurisdiction=cross_jurisdiction,
+        negated_loan=negated_loan,
+        buyer_focus=buyer_focus,
+    )
+
+
 def _office_request(text: str, history=()) -> bool:
     if _OFFICE_CUE_RE.search(text):
         return True
@@ -1834,8 +1929,23 @@ async def run_cofounder_turn(
         active_business.model_dump(mode="python") if active_business else None,
         [h.model_dump(mode="python") for h in turn_history]])
     # 1. P0 Negation safety — NEVER create drafts or commit on cancel/negation phrases!
-    if (is_cancel_utterance(clean_msg) or
-            re.search(r"(?:मत\s*लिखो|రాయి\s*వద్దు|\bdon['’]?t\s+save\b)", clean_msg, re.I)):
+    negated_loan = is_negated_loan_request(clean_msg)
+    buyer_focus = bool(_BUYER_FOCUS_RE.search(clean_msg))
+    extracted_scope = extract_work_and_sell_places(clean_msg)
+
+    # Bypass full-turn cancel only when the founder is explicitly redirecting away from a loan
+    # to a positive topic (e.g. "loan vaddu, existing buyer gurinchi cheppu").
+    bypass_cancel_for_negated_loan = negated_loan and (
+        buyer_focus
+        or (
+            extracted_scope is not None
+            and (extracted_scope.work_place is not None or extracted_scope.sell_place is not None)
+        )
+    )
+    if not bypass_cancel_for_negated_loan and (
+        is_cancel_utterance(clean_msg)
+        or re.search(r"(?:मत\s*लिखो|రాయి\s*వద్దు|\bdon['’]?t\s+save\b)", clean_msg, re.I)
+    ):
         reply = _pick(
             lang,
             "సరే, రద్దు చేశాను. ఏ వివరాలు సేవ్ కాలేదు.",
@@ -1950,6 +2060,9 @@ async def run_cofounder_turn(
     if _tool_intent is not None:
         # Server-selected, read-only tool; never accepted from the wire.
         intent = _tool_intent
+    elif negated_loan:
+        # "not a loan; ask about my existing buyer" must NEVER open funding/schemes/loan PDFs.
+        intent = "clarify"
     elif _DOC_CUE_RE.search(clean_msg):
         intent = "generate_document"
     elif reported is not None and not (_SCHEME_CUE_RE.search(clean_msg) or _REG_FEE_RE.search(clean_msg)) and _parse_deterministic_profit_inputs(clean_msg) is None:
@@ -2403,6 +2516,31 @@ async def run_cofounder_turn(
             can_approve=False,
             bill_scan_hint=reply,
         )
+    elif negated_loan:
+        reply = _pick(
+            lang,
+            "సరే, లోన్ లేదా ఫండింగ్ గురించి చూడటం లేదు. మీ ప్రస్తుత కస్టమర్ గురించి ఏ విషయం పరిశీలించాలి — ఆర్డర్ పరిమాణం, ధర, లేదా చెల్లింపు సమయం?",
+            "ठीक है, हम लोन या फंडिंग पर नहीं जा रहे हैं। अपने मौजूदा ग्राहक के बारे में क्या जाँचना चाहते हैं — ऑर्डर की मात्रा, कीमत, या भुगतान का समय?",
+            "Understood — skipping loans and funding. What would you like to check about your existing buyer — order quantity, price, or payment terms?",
+        )
+        clarify_opts = [
+            CoFounderClarifyOption(
+                label=_pick(lang, "కస్టమర్ ఆర్డర్ పరిమాణం", "ग्राहक के ऑर्डर की मात्रा", "Check buyer order size"),
+                reply_text=_pick(lang, "నా ప్రస్తుత కస్టమర్ ఎన్ని యూనిట్లు అడుగుతున్నారు?", "मेरे मौजूदा ग्राहक कितनी मात्रा मांग रहे हैं?", "How many units is my existing buyer asking for?"),
+            ),
+            CoFounderClarifyOption(
+                label=_pick(lang, "చెల్లింపు విధానం", "भुगतान का तरीका", "Check payment timing"),
+                reply_text=_pick(lang, "కస్టమర్ వెంటనే చెల్లిస్తారా లేదా అప్పుగా తీసుకుంటారా?", "ग्राहक तुरंत पैसे देंगे या उधार पर लेंगे?", "Will my buyer pay upfront or on credit?"),
+            ),
+        ]
+        proposal = CoFounderProposal(
+            proposal_id=proposal_id,
+            intent="clarify",
+            title=_pick(lang, "మీ ప్రస్తుత కస్టమర్ గురించి", "आपके मौजूदा ग्राहक के बारे में", "About your existing buyer"),
+            summary=reply,
+            can_approve=False,
+            clarify_options=clarify_opts,
+        )
     else:
         reply = _pick(
             lang,
@@ -2442,8 +2580,8 @@ async def run_cofounder_turn(
             clarify_options=clarify_opts,
         )
 
-    # A model paraphrase must not drop a required amount question or relabel an expense.
-    if reported is None or intent not in {"record_money", "clarify"}:
+    # A model paraphrase must not drop a required amount question, relabel an expense, or reintroduce loans.
+    if not negated_loan and (reported is None or intent not in {"record_money", "clarify"}):
         reply = _prefer_llm_reply(
             llm_data,
             lang=lang,
@@ -2476,5 +2614,6 @@ async def run_cofounder_turn(
         resolved_state=resolved_state,
         resolved_pincode=resolved_pincode,
         resolved_area_type=resolved_area,
+        extracted_scope=extracted_scope,
     )
 

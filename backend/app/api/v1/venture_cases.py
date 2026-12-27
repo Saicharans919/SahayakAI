@@ -1,0 +1,709 @@
+"""Multi-venture isolated case CRUD & scoped revocation API (DATA-02, CASE-01..04)."""
+
+from datetime import UTC, date, datetime
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Request, Response, status
+from sqlalchemy import desc, select
+
+from app.core.database import (
+    ensure_founder_exists_in_tx,
+    founder_rls_transaction,
+    founder_venture_rls_transaction,
+)
+from app.core.exceptions import SahayakError
+from app.core.guardrails import require_adult_audience, require_writes_allowed
+from app.core.security import get_current_founder_id
+from app.models.audit import AuditEvent
+from app.models.venture_case import VentureCase, VentureCaseRevision, VentureWrittenQuote
+from app.schemas.decision_receipt import (
+    DecisionFactItem,
+    DecisionReceiptBuildRequest,
+    DecisionReceiptBuildResponse,
+    WrittenQuoteLineInput,
+)
+from app.schemas.venture_cases import (
+    VentureCaseCreateRequest,
+    VentureCaseListResponse,
+    VentureCaseResponse,
+    VentureCaseRevokeScopeRequest,
+    VentureCaseUpdateRequest,
+    VentureDecisionReceiptRequest,
+    VentureQuoteCreateRequest,
+    VentureQuoteListResponse,
+    VentureQuoteResponse,
+    VentureQuoteWithdrawRequest,
+)
+from app.services.decision.receipt_builder import build_deterministic_decision_receipt
+
+router = APIRouter(prefix="/venture-cases", tags=["venture-cases"])
+
+
+def _to_response(row: VentureCase) -> VentureCaseResponse:
+    return VentureCaseResponse(
+        id=row.id,
+        venture_id=row.venture_id,
+        label=row.label,
+        entry_mode=row.entry_mode,  # type: ignore[arg-type]
+        business_category=row.business_category,
+        status=row.status,  # type: ignore[arg-type]
+        case_revision=row.case_revision,
+        work_place=row.work_place,
+        sell_place=row.sell_place,
+        channel=row.channel,
+        authored_text=row.authored_text,
+        confirmed_facts=dict(row.confirmed_facts_json or {}),
+        withdrawn_dependencies=list(row.withdrawn_dependencies_json or []),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _snapshot(row: VentureCase) -> dict[str, Any]:
+    return {
+        "label": row.label,
+        "entry_mode": row.entry_mode,
+        "business_category": row.business_category,
+        "status": row.status,
+        "case_revision": row.case_revision,
+        "work_place": row.work_place,
+        "sell_place": row.sell_place,
+        "channel": row.channel,
+        "confirmed_fact_keys": sorted((row.confirmed_facts_json or {}).keys()),
+        "withdrawn_count": len(row.withdrawn_dependencies_json or []),
+    }
+
+
+def _not_found() -> SahayakError:
+    return SahayakError(
+        code="VENTURE_CASE_NOT_FOUND",
+        message_en="Venture case not found.",
+        message_te="వ్యాపార కేసు కనుగొనబడలేదు.",
+        message_hi="कारोबार केस नहीं मिला।",
+        status_code=status.HTTP_404_NOT_FOUND,
+    )
+
+
+def _revision_conflict(current_rev: int) -> SahayakError:
+    return SahayakError(
+        code="CASE_REVISION_CONFLICT",
+        message_en=f"Stale case revision. Current revision is {current_rev}.",
+        message_te=f"పాత కేసు వెర్షన్. ప్రస్తుత వెర్షన్ {current_rev}.",
+        message_hi=f"पुराना केस संस्करण। वर्तमान संस्करण {current_rev} है।",
+        status_code=status.HTTP_409_CONFLICT,
+        details={"current_case_revision": current_rev},
+    )
+
+
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=VentureCaseResponse,
+    summary="Create an isolated venture case bound to authenticated founder + new venture_id (DATA-02)",
+)
+async def create_venture_case(
+    payload: VentureCaseCreateRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureCaseResponse:
+    require_adult_audience(request)
+    require_writes_allowed()
+    response.headers["Cache-Control"] = "private, no-store"
+    now = datetime.now(UTC)
+    venture_id = uuid4()
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        case = VentureCase(
+            id=uuid4(),
+            founder_id=founder_id,
+            venture_id=venture_id,
+            label=payload.label.strip(),
+            entry_mode=payload.entry_mode,
+            business_category=payload.business_category.strip().lower(),
+            status="active",
+            case_revision=1,
+            work_place=payload.work_place.strip() if payload.work_place else None,
+            sell_place=payload.sell_place.strip() if payload.sell_place else None,
+            channel=payload.channel.strip() if payload.channel else None,
+            authored_text=payload.authored_text,
+            confirmed_facts_json=dict(payload.confirmed_facts),
+            withdrawn_dependencies_json=[],
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(case)
+        await session.flush()
+        session.add(
+            VentureCaseRevision(
+                id=uuid4(),
+                founder_id=founder_id,
+                venture_id=venture_id,
+                case_revision=1,
+                event_kind="created",
+                changed_fields_json=sorted(_snapshot(case).keys()),
+                snapshot_json=_snapshot(case),
+                created_at=now,
+            )
+        )
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="venture_case_created",
+                entity_type="venture_cases",
+                entity_id=str(venture_id),
+                payload_json={"case_revision": 1, "entry_mode": case.entry_mode},
+            )
+        )
+        return _to_response(case)
+
+
+@router.get(
+    "",
+    response_model=VentureCaseListResponse,
+    summary="List all venture cases owned by the authenticated founder (DATA-02)",
+)
+async def list_venture_cases(
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureCaseListResponse:
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    async with founder_rls_transaction(founder_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        rows = (
+            await session.execute(
+                select(VentureCase)
+                .where(VentureCase.founder_id == founder_id)
+                .order_by(desc(VentureCase.updated_at))
+            )
+        ).scalars().all()
+        return VentureCaseListResponse(cases=[_to_response(r) for r in rows])
+
+
+@router.get(
+    "/{venture_id}",
+    response_model=VentureCaseResponse,
+    summary="Read a single venture case under composite founder+venture RLS (DATA-02)",
+)
+async def get_venture_case(
+    venture_id: UUID,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureCaseResponse:
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        row = (
+            await session.execute(
+                select(VentureCase).where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise _not_found()
+        return _to_response(row)
+
+
+@router.patch(
+    "/{venture_id}",
+    response_model=VentureCaseResponse,
+    summary="Update explicitly provided fields with optimistic case_revision concurrency (CASE-04/06)",
+)
+async def update_venture_case(
+    venture_id: UUID,
+    payload: VentureCaseUpdateRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureCaseResponse:
+    require_adult_audience(request)
+    require_writes_allowed()
+    response.headers["Cache-Control"] = "private, no-store"
+    now = datetime.now(UTC)
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        row = (
+            await session.execute(
+                select(VentureCase)
+                .where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise _not_found()
+        if row.case_revision != payload.expected_case_revision:
+            raise _revision_conflict(row.case_revision)
+
+        changed: list[str] = []
+        if payload.label is not None:
+            row.label = payload.label.strip()
+            changed.append("label")
+        if payload.entry_mode is not None:
+            row.entry_mode = payload.entry_mode
+            changed.append("entry_mode")
+        if payload.business_category is not None:
+            row.business_category = payload.business_category.strip().lower()
+            changed.append("business_category")
+        if payload.status is not None:
+            row.status = payload.status
+            changed.append("status")
+        if "work_place" in payload.model_fields_set:
+            row.work_place = payload.work_place.strip() if payload.work_place else None
+            changed.append("work_place")
+        if "sell_place" in payload.model_fields_set:
+            row.sell_place = payload.sell_place.strip() if payload.sell_place else None
+            changed.append("sell_place")
+        if "channel" in payload.model_fields_set:
+            row.channel = payload.channel.strip() if payload.channel else None
+            changed.append("channel")
+        if "authored_text" in payload.model_fields_set:
+            row.authored_text = payload.authored_text
+            changed.append("authored_text")
+        if payload.confirmed_facts_patch is not None:
+            merged = dict(row.confirmed_facts_json or {})
+            merged.update(payload.confirmed_facts_patch)
+            row.confirmed_facts_json = merged
+            changed.append("confirmed_facts")
+
+        row.case_revision += 1
+        row.updated_at = now
+        session.add(
+            VentureCaseRevision(
+                id=uuid4(),
+                founder_id=founder_id,
+                venture_id=venture_id,
+                case_revision=row.case_revision,
+                event_kind="updated",
+                changed_fields_json=sorted(changed),
+                snapshot_json=_snapshot(row),
+                created_at=now,
+            )
+        )
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="venture_case_updated",
+                entity_type="venture_cases",
+                entity_id=str(venture_id),
+                payload_json={"case_revision": row.case_revision, "changed_fields": sorted(changed)},
+            )
+        )
+        return _to_response(row)
+
+
+@router.post(
+    "/{venture_id}/revoke-scope",
+    response_model=VentureCaseResponse,
+    summary="Record withdrawn dependencies or pause/revoke a venture scope without wiping unrelated facts (CASE-06)",
+)
+async def revoke_venture_case_scope(
+    venture_id: UUID,
+    payload: VentureCaseRevokeScopeRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureCaseResponse:
+    require_adult_audience(request)
+    require_writes_allowed()
+    response.headers["Cache-Control"] = "private, no-store"
+    now = datetime.now(UTC)
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        row = (
+            await session.execute(
+                select(VentureCase)
+                .where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise _not_found()
+        if row.case_revision != payload.expected_case_revision:
+            raise _revision_conflict(row.case_revision)
+
+        withdrawn = list(row.withdrawn_dependencies_json or [])
+        withdrawn.append(
+            {
+                "dependency_ids": list(dict.fromkeys(payload.withdrawn_dependency_ids)),
+                "reason": payload.reason,
+                "revoked_at": now.isoformat(),
+                "at_revision": row.case_revision + 1,
+            }
+        )
+        row.withdrawn_dependencies_json = withdrawn
+        changed = ["withdrawn_dependencies"]
+        if payload.next_status is not None:
+            row.status = payload.next_status
+            changed.append("status")
+        row.case_revision += 1
+        row.updated_at = now
+        session.add(
+            VentureCaseRevision(
+                id=uuid4(),
+                founder_id=founder_id,
+                venture_id=venture_id,
+                case_revision=row.case_revision,
+                event_kind="scope_revoked",
+                changed_fields_json=sorted(changed),
+                snapshot_json=_snapshot(row),
+                created_at=now,
+            )
+        )
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="venture_case_scope_revoked",
+                entity_type="venture_cases",
+                entity_id=str(venture_id),
+                payload_json={
+                    "case_revision": row.case_revision,
+                    "withdrawn_count": len(payload.withdrawn_dependency_ids),
+                    "status": row.status,
+                },
+            )
+        )
+        return _to_response(row)
+
+
+# --- Private Venture-Scoped Written Quotes & Bound Decision Receipt (EVID-06, EVID-10) ---
+
+
+def _quote_effective_status(q: VentureWrittenQuote, as_of: date) -> str:
+    if q.status == "withdrawn":
+        return "withdrawn"
+    if q.expires_on is not None and q.expires_on < as_of:
+        return "expired"
+    return q.status
+
+
+def _quote_to_response(q: VentureWrittenQuote, as_of: date) -> VentureQuoteResponse:
+    return VentureQuoteResponse(
+        id=q.id,
+        venture_id=q.venture_id,
+        quote_code=q.quote_code,
+        label=q.label,
+        amount_paise=int(q.amount_paise),
+        unit_label=q.unit_label,
+        moq_packs=q.moq_packs,
+        scope_district=q.scope_district,
+        issued_on=q.issued_on,
+        expires_on=q.expires_on,
+        required=q.required,
+        status=q.status,  # type: ignore[arg-type]
+        effective_status=_quote_effective_status(q, as_of),  # type: ignore[arg-type]
+        withdrawn_at=q.withdrawn_at,
+        withdrawn_reason=q.withdrawn_reason,
+        created_at=q.created_at,
+    )
+
+
+@router.post(
+    "/{venture_id}/quotes",
+    status_code=status.HTTP_201_CREATED,
+    response_model=VentureQuoteResponse,
+    summary="Persist a private written quote bound to owner + venture RLS (EVID-06)",
+)
+async def create_venture_quote(
+    venture_id: UUID,
+    payload: VentureQuoteCreateRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureQuoteResponse:
+    require_adult_audience(request)
+    require_writes_allowed()
+    response.headers["Cache-Control"] = "private, no-store"
+    now = datetime.now(UTC)
+    today = now.date()
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        case = (
+            await session.execute(
+                select(VentureCase).where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if case is None:
+            raise _not_found()
+
+        existing = (
+            await session.execute(
+                select(VentureWrittenQuote).where(
+                    VentureWrittenQuote.founder_id == founder_id,
+                    VentureWrittenQuote.venture_id == venture_id,
+                    VentureWrittenQuote.quote_code == payload.quote_code.strip(),
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise SahayakError(
+                code="QUOTE_CODE_EXISTS",
+                message_en="A quote with this quote_code already exists for this venture.",
+                message_te="ఈ వ్యాపార కేసులో ఈ కోడ్‌తో కోటేషన్ ఇప్పటికే ఉంది.",
+                message_hi="इस कारोबार केस में इस कोड का कोटेशन पहले से मौजूद है।",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        q = VentureWrittenQuote(
+            id=uuid4(),
+            founder_id=founder_id,
+            venture_id=venture_id,
+            quote_code=payload.quote_code.strip(),
+            label=payload.label.strip(),
+            amount_paise=payload.amount_paise,
+            unit_label=payload.unit_label.strip() if payload.unit_label else None,
+            moq_packs=payload.moq_packs,
+            scope_district=payload.scope_district.strip() if payload.scope_district else None,
+            issued_on=payload.issued_on or today,
+            expires_on=payload.expires_on,
+            required=payload.required,
+            status="active",
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(q)
+        await session.flush()
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="venture_quote_recorded",
+                entity_type="venture_written_quotes",
+                entity_id=str(q.id),
+                payload_json={"venture_id": str(venture_id), "quote_code": q.quote_code},
+            )
+        )
+        return _quote_to_response(q, today)
+
+
+@router.get(
+    "/{venture_id}/quotes",
+    response_model=VentureQuoteListResponse,
+    summary="List venture-scoped written quotes with live expiry status (EVID-06/10)",
+)
+async def list_venture_quotes(
+    venture_id: UUID,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureQuoteListResponse:
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    today = datetime.now(UTC).date()
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        case = (
+            await session.execute(
+                select(VentureCase).where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if case is None:
+            raise _not_found()
+        rows = (
+            await session.execute(
+                select(VentureWrittenQuote)
+                .where(
+                    VentureWrittenQuote.founder_id == founder_id,
+                    VentureWrittenQuote.venture_id == venture_id,
+                )
+                .order_by(desc(VentureWrittenQuote.created_at))
+            )
+        ).scalars().all()
+        return VentureQuoteListResponse(quotes=[_quote_to_response(r, today) for r in rows])
+
+
+@router.post(
+    "/{venture_id}/quotes/{quote_id}/withdraw",
+    response_model=VentureQuoteResponse,
+    summary="Withdraw a written quote and bump venture case_revision (EVID-10)",
+)
+async def withdraw_venture_quote(
+    venture_id: UUID,
+    quote_id: UUID,
+    payload: VentureQuoteWithdrawRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureQuoteResponse:
+    require_adult_audience(request)
+    require_writes_allowed()
+    response.headers["Cache-Control"] = "private, no-store"
+    now = datetime.now(UTC)
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        case = (
+            await session.execute(
+                select(VentureCase)
+                .where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if case is None:
+            raise _not_found()
+        q = (
+            await session.execute(
+                select(VentureWrittenQuote)
+                .where(
+                    VentureWrittenQuote.id == quote_id,
+                    VentureWrittenQuote.founder_id == founder_id,
+                    VentureWrittenQuote.venture_id == venture_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if q is None:
+            raise SahayakError(
+                code="QUOTE_NOT_FOUND",
+                message_en="Written quote not found.",
+                message_te="కోటేషన్ కనుగొనబడలేదు.",
+                message_hi="कोटेशन नहीं मिला।",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        q.status = "withdrawn"
+        q.withdrawn_at = now
+        q.withdrawn_reason = payload.reason
+        q.updated_at = now
+
+        withdrawn = list(case.withdrawn_dependencies_json or [])
+        withdrawn.append(
+            {
+                "dependency_ids": [q.quote_code],
+                "reason": payload.reason,
+                "revoked_at": now.isoformat(),
+                "at_revision": case.case_revision + 1,
+            }
+        )
+        case.withdrawn_dependencies_json = withdrawn
+        case.case_revision += 1
+        case.updated_at = now
+        session.add(
+            VentureCaseRevision(
+                id=uuid4(),
+                founder_id=founder_id,
+                venture_id=venture_id,
+                case_revision=case.case_revision,
+                event_kind="scope_revoked",
+                changed_fields_json=["withdrawn_dependencies"],
+                snapshot_json=_snapshot(case),
+                created_at=now,
+            )
+        )
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type="venture_quote_withdrawn",
+                entity_type="venture_written_quotes",
+                entity_id=str(q.id),
+                payload_json={
+                    "venture_id": str(venture_id),
+                    "quote_code": q.quote_code,
+                    "case_revision": case.case_revision,
+                },
+            )
+        )
+        return _quote_to_response(q, now.date())
+
+
+@router.post(
+    "/{venture_id}/decision-receipt",
+    response_model=DecisionReceiptBuildResponse,
+    summary="Build a deterministic DecisionReceiptV1 bound directly to persisted venture facts & written quotes (EVID-06, EVID-10)",
+)
+async def build_venture_decision_receipt(
+    venture_id: UUID,
+    payload: VentureDecisionReceiptRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> DecisionReceiptBuildResponse:
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    eval_date = payload.as_of or datetime.now(UTC).date()
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        case = (
+            await session.execute(
+                select(VentureCase).where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if case is None:
+            raise _not_found()
+        quotes = (
+            await session.execute(
+                select(VentureWrittenQuote)
+                .where(
+                    VentureWrittenQuote.founder_id == founder_id,
+                    VentureWrittenQuote.venture_id == venture_id,
+                )
+                .order_by(VentureWrittenQuote.created_at.asc())
+            )
+        ).scalars().all()
+
+        confirmed_items: list[DecisionFactItem] = []
+        for k, v in (case.confirmed_facts_json or {}).items():
+            val_str = ", ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+            confirmed_items.append(
+                DecisionFactItem(
+                    key=str(k),
+                    label=str(k).replace("_", " ").title(),
+                    value=val_str[:240],
+                    source="founder_stated",
+                )
+            )
+        quote_inputs = [
+            WrittenQuoteLineInput(
+                quote_id=q.quote_code,
+                label=q.label,
+                amount_paise=int(q.amount_paise),
+                scope_district=q.scope_district,
+                expires_on=q.expires_on,
+                status=_quote_effective_status(q, eval_date),  # type: ignore[arg-type]
+                required=q.required,
+            )
+            for q in quotes
+        ]
+        build_req = DecisionReceiptBuildRequest(
+            language_code=payload.language_code,
+            entry_mode=case.entry_mode,  # type: ignore[arg-type]
+            business_category=case.business_category,
+            case_revision=case.case_revision,
+            authored_text=case.authored_text,
+            confirmed_facts=confirmed_items,
+            policy_facts=payload.policy_facts,
+            policy_rule_codes=payload.policy_rule_codes,
+            include_category_rules=payload.include_category_rules,
+            as_of=eval_date,
+            written_quotes=quote_inputs,
+            scenario=payload.scenario,
+        )
+    return build_deterministic_decision_receipt(build_req)

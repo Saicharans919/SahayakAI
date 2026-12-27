@@ -740,11 +740,66 @@
         "title": "AuthRegisterRequest",
         "type": "object"
       },
+      "AuthSessionStatusResponse": {
+        "properties": {
+          "auth_mode": {
+            "enum": [
+              "cookie",
+              "bearer"
+            ],
+            "title": "Auth Mode",
+            "type": "string"
+          },
+          "authenticated": {
+            "default": true,
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "csrf_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csrf Token"
+          },
+          "founder_id": {
+            "format": "uuid",
+            "title": "Founder Id",
+            "type": "string"
+          },
+          "permission_epoch": {
+            "title": "Permission Epoch",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "founder_id",
+          "auth_mode",
+          "permission_epoch"
+        ],
+        "title": "AuthSessionStatusResponse",
+        "type": "object"
+      },
       "AuthTokenResponse": {
         "properties": {
           "access_token": {
             "title": "Access Token",
             "type": "string"
+          },
+          "csrf_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csrf Token"
           },
           "display_name": {
             "title": "Display Name",
@@ -754,6 +809,11 @@
             "format": "uuid",
             "title": "Founder Id",
             "type": "string"
+          },
+          "permission_epoch": {
+            "default": 1,
+            "title": "Permission Epoch",
+            "type": "integer"
           },
           "practice_mode_enabled": {
             "default": false,
@@ -792,6 +852,178 @@
           "preferred_language"
         ],
         "title": "AuthTokenResponse",
+        "type": "object"
+      },
+      "AuthorityAdmissionRequest": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorityClaimInput"
+            },
+            "maxItems": 50,
+            "title": "Claims",
+            "type": "array"
+          }
+        },
+        "title": "AuthorityAdmissionRequest",
+        "type": "object"
+      },
+      "AuthorityAdmissionResponse": {
+        "properties": {
+          "admitted_claim_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admitted Claim Id"
+          },
+          "advisory_context_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Advisory Context Ids",
+            "type": "array"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "conflicting_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Conflicting Claim Ids",
+            "type": "array"
+          },
+          "excluded_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Excluded Claim Ids",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "admitted",
+              "hold_conflict",
+              "no_admitted_claim"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "as_of",
+          "reason"
+        ],
+        "title": "AuthorityAdmissionResponse",
+        "type": "object"
+      },
+      "AuthorityClaimInput": {
+        "properties": {
+          "authority": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Authority",
+            "type": "string"
+          },
+          "claim_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "provenance_verified": {
+            "default": false,
+            "title": "Provenance Verified",
+            "type": "boolean"
+          },
+          "rank": {
+            "default": "governing",
+            "enum": [
+              "governing",
+              "advisory"
+            ],
+            "title": "Rank",
+            "type": "string"
+          },
+          "revision_family": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Revision Family",
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "supersedes_revision_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Revision Id"
+          },
+          "withdrawn": {
+            "default": false,
+            "title": "Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "claim_id",
+          "authority",
+          "revision_family",
+          "effective_from",
+          "summary"
+        ],
+        "title": "AuthorityClaimInput",
         "type": "object"
       },
       "BillPreviewInputDTO": {
@@ -2419,6 +2651,208 @@
           "language"
         ],
         "title": "CatalogueReference",
+        "type": "object"
+      },
+      "ChannelClaimCheckRequest": {
+        "properties": {
+          "activity": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Activity",
+            "type": "string"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelClaimInput"
+            },
+            "maxItems": 50,
+            "title": "Claims",
+            "type": "array"
+          },
+          "district": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "District",
+            "type": "string"
+          },
+          "platform": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "district",
+          "activity"
+        ],
+        "title": "ChannelClaimCheckRequest",
+        "type": "object"
+      },
+      "ChannelClaimCheckResponse": {
+        "properties": {
+          "activity": {
+            "title": "Activity",
+            "type": "string"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "buyer_delivery_status": {
+            "enum": [
+              "verified_supported",
+              "verified_unsupported",
+              "missing_or_unverified",
+              "stale_or_withdrawn"
+            ],
+            "title": "Buyer Delivery Status",
+            "type": "string"
+          },
+          "district": {
+            "title": "District",
+            "type": "string"
+          },
+          "matched_buyer_delivery_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Buyer Delivery Claim Ids",
+            "type": "array"
+          },
+          "matched_merchant_onboarding_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Merchant Onboarding Claim Ids",
+            "type": "array"
+          },
+          "merchant_onboarding_status": {
+            "enum": [
+              "verified_supported",
+              "verified_unsupported",
+              "missing_or_unverified",
+              "stale_or_withdrawn"
+            ],
+            "title": "Merchant Onboarding Status",
+            "type": "string"
+          },
+          "merchant_recommendation_allowed": {
+            "title": "Merchant Recommendation Allowed",
+            "type": "boolean"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "district",
+          "activity",
+          "as_of",
+          "buyer_delivery_status",
+          "merchant_onboarding_status",
+          "merchant_recommendation_allowed",
+          "reason"
+        ],
+        "title": "ChannelClaimCheckResponse",
+        "type": "object"
+      },
+      "ChannelClaimInput": {
+        "properties": {
+          "activity": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Activity",
+            "type": "string"
+          },
+          "claim_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Claim Id",
+            "type": "string"
+          },
+          "claim_type": {
+            "enum": [
+              "buyer_delivery",
+              "merchant_onboarding"
+            ],
+            "title": "Claim Type",
+            "type": "string"
+          },
+          "district": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "District",
+            "type": "string"
+          },
+          "effective_from": {
+            "format": "date",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "platform": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Platform",
+            "type": "string"
+          },
+          "provenance_verified": {
+            "default": false,
+            "title": "Provenance Verified",
+            "type": "boolean"
+          },
+          "supported": {
+            "title": "Supported",
+            "type": "boolean"
+          },
+          "withdrawn": {
+            "default": false,
+            "title": "Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "claim_id",
+          "claim_type",
+          "platform",
+          "district",
+          "activity",
+          "supported",
+          "effective_from"
+        ],
+        "title": "ChannelClaimInput",
         "type": "object"
       },
       "CivilWorkArea": {
@@ -6002,6 +6436,16 @@
             "title": "Completed Stages",
             "type": "array"
           },
+          "extracted_scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractedScopeInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "intent": {
             "enum": [
               "explore_business",
@@ -7332,6 +7776,46 @@
         "title": "DecisionContextRequest",
         "type": "object"
       },
+      "DecisionDependencyPin": {
+        "properties": {
+          "active_quote_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Active Quote Ids",
+            "type": "array"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "case_revision": {
+            "default": 1,
+            "title": "Case Revision",
+            "type": "integer"
+          },
+          "evaluated_rule_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evaluated Rule Codes",
+            "type": "array"
+          },
+          "withdrawn_or_expired_quote_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Withdrawn Or Expired Quote Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "as_of"
+        ],
+        "title": "DecisionDependencyPin",
+        "type": "object"
+      },
       "DecisionEvidenceCitation": {
         "properties": {
           "effective_from": {
@@ -7457,6 +7941,155 @@
         "title": "DecisionMissingFact",
         "type": "object"
       },
+      "DecisionReceiptBuildRequest": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "authored_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authored Text"
+          },
+          "business_category": {
+            "default": "custom",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Business Category",
+            "type": "string"
+          },
+          "case_revision": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Case Revision",
+            "type": "integer"
+          },
+          "confirmed_facts": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactItem"
+            },
+            "maxItems": 50,
+            "title": "Confirmed Facts",
+            "type": "array"
+          },
+          "entry_mode": {
+            "default": "challenge_idea",
+            "enum": [
+              "challenge_idea",
+              "discover_skill",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "include_category_rules": {
+            "default": false,
+            "title": "Include Category Rules",
+            "type": "boolean"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "hi",
+              "en"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "policy_facts": {
+            "additionalProperties": true,
+            "title": "Policy Facts",
+            "type": "object"
+          },
+          "policy_rule_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 25,
+            "title": "Policy Rule Codes",
+            "type": "array"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioEstimateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "written_quotes": {
+            "items": {
+              "$ref": "#/components/schemas/WrittenQuoteLineInput"
+            },
+            "maxItems": 40,
+            "title": "Written Quotes",
+            "type": "array"
+          }
+        },
+        "title": "DecisionReceiptBuildRequest",
+        "type": "object"
+      },
+      "DecisionReceiptBuildResponse": {
+        "properties": {
+          "dependency_pin": {
+            "$ref": "#/components/schemas/DecisionDependencyPin"
+          },
+          "quote_line_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Quote Line Keys",
+            "type": "object"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/DecisionReceiptV1"
+          },
+          "saved": {
+            "const": false,
+            "default": false,
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "scenario_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioEstimateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "receipt",
+          "dependency_pin"
+        ],
+        "title": "DecisionReceiptBuildResponse",
+        "type": "object"
+      },
       "DecisionReceiptV1": {
         "properties": {
           "approval_required": {
@@ -7552,6 +8185,104 @@
           "cheapest_safe_next_step"
         ],
         "title": "DecisionReceiptV1",
+        "type": "object"
+      },
+      "DecisionWithdrawalCheckRequest": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "build_request": {
+            "$ref": "#/components/schemas/DecisionReceiptBuildRequest"
+          },
+          "scope_changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Scope Changed Fields",
+            "type": "array"
+          },
+          "withdrawn_quote_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Withdrawn Quote Ids",
+            "type": "array"
+          },
+          "withdrawn_rule_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 25,
+            "title": "Withdrawn Rule Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "build_request"
+        ],
+        "title": "DecisionWithdrawalCheckRequest",
+        "type": "object"
+      },
+      "DecisionWithdrawalCheckResponse": {
+        "properties": {
+          "dependency_pin": {
+            "$ref": "#/components/schemas/DecisionDependencyPin"
+          },
+          "invalidated_calculation_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalidated Calculation Labels",
+            "type": "array"
+          },
+          "invalidated_quote_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalidated Quote Ids",
+            "type": "array"
+          },
+          "invalidated_rule_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Invalidated Rule Codes",
+            "type": "array"
+          },
+          "preserved_fact_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Preserved Fact Keys",
+            "type": "array"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/DecisionReceiptV1"
+          },
+          "saved": {
+            "const": false,
+            "default": false,
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "receipt",
+          "dependency_pin"
+        ],
+        "title": "DecisionWithdrawalCheckResponse",
         "type": "object"
       },
       "DeskCatalogueOptions": {
@@ -8866,6 +9597,243 @@
         "title": "DocumentStatusEntry",
         "type": "object"
       },
+      "DpdpEraseRequest": {
+        "properties": {
+          "confirm_erasure": {
+            "default": false,
+            "title": "Confirm Erasure",
+            "type": "boolean"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 6,
+            "title": "Password",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "DpdpEraseRequest",
+        "type": "object"
+      },
+      "DpdpEraseResponse": {
+        "properties": {
+          "anonymized_orders_count": {
+            "default": 0,
+            "title": "Anonymized Orders Count",
+            "type": "integer"
+          },
+          "anonymized_ventures_count": {
+            "default": 0,
+            "title": "Anonymized Ventures Count",
+            "type": "integer"
+          },
+          "append_only_ledger_retained": {
+            "default": true,
+            "title": "Append Only Ledger Retained",
+            "type": "boolean"
+          },
+          "erased": {
+            "default": true,
+            "title": "Erased",
+            "type": "boolean"
+          },
+          "erased_at": {
+            "format": "date-time",
+            "title": "Erased At",
+            "type": "string"
+          },
+          "founder_id": {
+            "format": "uuid",
+            "title": "Founder Id",
+            "type": "string"
+          },
+          "purged_record_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Purged Record Counts",
+            "type": "object"
+          },
+          "sessions_revoked": {
+            "default": 0,
+            "title": "Sessions Revoked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "founder_id",
+          "erased_at"
+        ],
+        "title": "DpdpEraseResponse",
+        "type": "object"
+      },
+      "DpdpExportResponse": {
+        "properties": {
+          "append_only_retention_notice": {
+            "default": "Financial transactions and audit events are retained in append-only form for accounting integrity; personal identifiers are excluded from immutable audit records.",
+            "title": "Append Only Retention Notice",
+            "type": "string"
+          },
+          "audit_event_summary": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Audit Event Summary",
+            "type": "object"
+          },
+          "competitor_observations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Competitor Observations",
+            "type": "array"
+          },
+          "consents": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Consents",
+            "type": "array"
+          },
+          "daily_actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Daily Actions",
+            "type": "array"
+          },
+          "documents": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "export_schema_version": {
+            "const": "dpdp_export.v1",
+            "default": "dpdp_export.v1",
+            "title": "Export Schema Version",
+            "type": "string"
+          },
+          "exported_at": {
+            "format": "date-time",
+            "title": "Exported At",
+            "type": "string"
+          },
+          "financial_scenarios": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Financial Scenarios",
+            "type": "array"
+          },
+          "founder_context": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Founder Context",
+            "type": "array"
+          },
+          "founder_id": {
+            "format": "uuid",
+            "title": "Founder Id",
+            "type": "string"
+          },
+          "inventory_stock": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Inventory Stock",
+            "type": "array"
+          },
+          "non_recallable_notice": {
+            "default": "Downloaded copies cannot be recalled after export. Store this file securely.",
+            "title": "Non Recallable Notice",
+            "type": "string"
+          },
+          "orders": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Orders",
+            "type": "array"
+          },
+          "pilot_evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Pilot Evidence",
+            "type": "array"
+          },
+          "pilot_experiments": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Pilot Experiments",
+            "type": "array"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "title": "Profile",
+            "type": "object"
+          },
+          "referrals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Referrals",
+            "type": "array"
+          },
+          "transactions_summary": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Transactions Summary",
+            "type": "array"
+          },
+          "venture_cases": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Venture Cases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "exported_at",
+          "founder_id",
+          "profile"
+        ],
+        "title": "DpdpExportResponse",
+        "type": "object"
+      },
       "ExpenseRecoveryStatusRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8934,6 +9902,49 @@
           "status"
         ],
         "title": "ExpenseRecoveryStatusResponse",
+        "type": "object"
+      },
+      "ExtractedScopeInfo": {
+        "properties": {
+          "buyer_focus": {
+            "default": false,
+            "title": "Buyer Focus",
+            "type": "boolean"
+          },
+          "cross_jurisdiction": {
+            "default": false,
+            "title": "Cross Jurisdiction",
+            "type": "boolean"
+          },
+          "negated_loan": {
+            "default": false,
+            "title": "Negated Loan",
+            "type": "boolean"
+          },
+          "sell_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Place"
+          },
+          "work_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Place"
+          }
+        },
+        "title": "ExtractedScopeInfo",
         "type": "object"
       },
       "FTCandidate": {
@@ -9828,6 +10839,21 @@
           "adapters": {
             "$ref": "#/components/schemas/AdapterStatus"
           },
+          "cookie_only_auth": {
+            "default": false,
+            "title": "Cookie Only Auth",
+            "type": "boolean"
+          },
+          "emergency_stop_egress": {
+            "default": false,
+            "title": "Emergency Stop Egress",
+            "type": "boolean"
+          },
+          "emergency_stop_writes": {
+            "default": false,
+            "title": "Emergency Stop Writes",
+            "type": "boolean"
+          },
           "enabled_domains": {
             "items": {
               "type": "string"
@@ -9846,6 +10872,11 @@
             "title": "Features",
             "type": "object"
           },
+          "revocation_barrier_active": {
+            "default": false,
+            "title": "Revocation Barrier Active",
+            "type": "boolean"
+          },
           "service": {
             "default": "sahayakai-backend",
             "title": "Service",
@@ -9857,6 +10888,17 @@
               "degraded"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "telemetry_cohort_state": {
+            "default": "mock_or_fixture",
+            "enum": [
+              "disabled",
+              "uninstrumented",
+              "mock_or_fixture",
+              "measured_live"
+            ],
+            "title": "Telemetry Cohort State",
             "type": "string"
           },
           "timestamp": {
@@ -11772,6 +12814,268 @@
         "title": "OrderCreateRequest",
         "type": "object"
       },
+      "OrderLedgerEventReceipt": {
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deduplicated": {
+            "default": false,
+            "title": "Deduplicated",
+            "type": "boolean"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "enum": [
+              "advance",
+              "handover_settlement",
+              "credit_return",
+              "credit_collection",
+              "collection_reversal",
+              "collection_replacement"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "linked_event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Event Id"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "payload_digest": {
+            "title": "Payload Digest",
+            "type": "string"
+          },
+          "payment_channel": {
+            "enum": [
+              "cash",
+              "digital",
+              "credit",
+              "advance_applied",
+              "credit_reduction",
+              "mixed"
+            ],
+            "title": "Payment Channel",
+            "type": "string"
+          },
+          "projection": {
+            "$ref": "#/components/schemas/OrderLedgerProjectionResponse"
+          }
+        },
+        "required": [
+          "event_id",
+          "order_id",
+          "operation_id",
+          "event_type",
+          "amount_paise",
+          "payment_channel",
+          "payload_digest",
+          "created_at",
+          "projection"
+        ],
+        "title": "OrderLedgerEventReceipt",
+        "type": "object"
+      },
+      "OrderLedgerEventRequest": {
+        "properties": {
+          "allocation": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Allocation",
+            "type": "object"
+          },
+          "amount_paise": {
+            "minimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "event_type": {
+            "enum": [
+              "advance",
+              "handover_settlement",
+              "credit_return",
+              "credit_collection",
+              "collection_reversal",
+              "collection_replacement"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "linked_event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Event Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "operation_id": {
+            "maxLength": 120,
+            "minLength": 4,
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "payment_channel": {
+            "enum": [
+              "cash",
+              "digital",
+              "credit",
+              "advance_applied",
+              "credit_reduction",
+              "mixed"
+            ],
+            "title": "Payment Channel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "event_type",
+          "amount_paise",
+          "payment_channel"
+        ],
+        "title": "OrderLedgerEventRequest",
+        "type": "object"
+      },
+      "OrderLedgerProjectionResponse": {
+        "properties": {
+          "advance_liability_paise": {
+            "title": "Advance Liability Paise",
+            "type": "integer"
+          },
+          "conservation_balanced": {
+            "title": "Conservation Balanced",
+            "type": "boolean"
+          },
+          "digital_received_paise": {
+            "title": "Digital Received Paise",
+            "type": "integer"
+          },
+          "event_count": {
+            "title": "Event Count",
+            "type": "integer"
+          },
+          "handover_completed": {
+            "title": "Handover Completed",
+            "type": "boolean"
+          },
+          "net_returns_paise": {
+            "title": "Net Returns Paise",
+            "type": "integer"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "order_total_paise": {
+            "title": "Order Total Paise",
+            "type": "integer"
+          },
+          "outstanding_credit_paise": {
+            "title": "Outstanding Credit Paise",
+            "type": "integer"
+          },
+          "physical_cash_received_paise": {
+            "title": "Physical Cash Received Paise",
+            "type": "integer"
+          },
+          "recognized_sales_paise": {
+            "title": "Recognized Sales Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "order_total_paise",
+          "recognized_sales_paise",
+          "advance_liability_paise",
+          "physical_cash_received_paise",
+          "digital_received_paise",
+          "outstanding_credit_paise",
+          "net_returns_paise",
+          "handover_completed",
+          "event_count",
+          "conservation_balanced"
+        ],
+        "title": "OrderLedgerProjectionResponse",
+        "type": "object"
+      },
+      "OrderLedgerReconcileResponse": {
+        "properties": {
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderLedgerEventReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reconciliation_status": {
+            "enum": [
+              "committed",
+              "status_unknown"
+            ],
+            "title": "Reconciliation Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reconciliation_status",
+          "operation_id"
+        ],
+        "title": "OrderLedgerReconcileResponse",
+        "type": "object"
+      },
       "OrderResponse": {
         "properties": {
           "advance_paid_inr": {
@@ -13503,6 +14807,338 @@
         "title": "ReferralTransitionRequest",
         "type": "object"
       },
+      "RehearsalBridgeRequest": {
+        "properties": {
+          "amount_received_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Received Paise"
+          },
+          "audience_mode": {
+            "default": "adult",
+            "enum": [
+              "adult",
+              "unknown",
+              "child"
+            ],
+            "title": "Audience Mode",
+            "type": "string"
+          },
+          "available_business_cash_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Business Cash Paise"
+          },
+          "capacity_units": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Units"
+          },
+          "confirmed_facts": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactItem"
+            },
+            "maxItems": 30,
+            "title": "Confirmed Facts",
+            "type": "array"
+          },
+          "entry_mode": {
+            "default": "challenge_idea",
+            "enum": [
+              "challenge_idea",
+              "discover_skill",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "founder_choice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "try",
+                  "revise",
+                  "not_yet",
+                  "pause",
+                  "keep_running"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Founder Choice"
+          },
+          "handover_status": {
+            "default": "not_handed_over",
+            "enum": [
+              "not_handed_over",
+              "handed_over",
+              "postponed",
+              "declined"
+            ],
+            "title": "Handover Status",
+            "type": "string"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "hi",
+              "en"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "offer_label": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Label"
+          },
+          "offered_price_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offered Price Paise"
+          },
+          "payment_status": {
+            "default": "unknown",
+            "enum": [
+              "paid",
+              "partial",
+              "unpaid",
+              "unknown"
+            ],
+            "title": "Payment Status",
+            "type": "string"
+          },
+          "scenario_spend_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Spend Paise"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          }
+        },
+        "title": "RehearsalBridgeRequest",
+        "type": "object"
+      },
+      "RehearsalBridgeResponse": {
+        "properties": {
+          "adult_bridge_blocked": {
+            "default": false,
+            "title": "Adult Bridge Blocked",
+            "type": "boolean"
+          },
+          "binding_constraint_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding Constraint Code"
+          },
+          "decline_banner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decline Banner"
+          },
+          "fictional_learning_only": {
+            "default": false,
+            "title": "Fictional Learning Only",
+            "type": "boolean"
+          },
+          "is_journal_record": {
+            "const": false,
+            "default": false,
+            "title": "Is Journal Record",
+            "type": "boolean"
+          },
+          "outcome": {
+            "enum": [
+              "try",
+              "revise",
+              "not_yet",
+              "pause",
+              "keep_running"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "practice_summary": {
+            "$ref": "#/components/schemas/RehearsalPracticeSummary"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/DecisionReceiptV1"
+          },
+          "saved": {
+            "const": false,
+            "default": false,
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "outcome",
+          "practice_summary",
+          "receipt"
+        ],
+        "title": "RehearsalBridgeResponse",
+        "type": "object"
+      },
+      "RehearsalPracticeSummary": {
+        "properties": {
+          "capacity_exceeded": {
+            "default": false,
+            "title": "Capacity Exceeded",
+            "type": "boolean"
+          },
+          "cash_gap_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Gap Paise"
+          },
+          "cash_received_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Received Paise"
+          },
+          "gross_offer_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Offer Paise"
+          },
+          "handover_status": {
+            "enum": [
+              "not_handed_over",
+              "handed_over",
+              "postponed",
+              "declined"
+            ],
+            "title": "Handover Status",
+            "type": "string"
+          },
+          "payment_status": {
+            "enum": [
+              "paid",
+              "partial",
+              "unpaid",
+              "unknown"
+            ],
+            "title": "Payment Status",
+            "type": "string"
+          },
+          "scenario_spend_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Spend Paise"
+          },
+          "unpaid_receivable_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaid Receivable Paise"
+          }
+        },
+        "required": [
+          "handover_status",
+          "payment_status"
+        ],
+        "title": "RehearsalPracticeSummary",
+        "type": "object"
+      },
       "ReviewedBusinessProfileBasis": {
         "properties": {
           "business_category": {
@@ -14980,6 +16616,18 @@
             "title": "By Layer",
             "type": "object"
           },
+          "cohort_classification": {
+            "default": "uninstrumented",
+            "enum": [
+              "disabled",
+              "uninstrumented",
+              "mock_or_fixture",
+              "unknown_zero_cohort",
+              "measured_live"
+            ],
+            "title": "Cohort Classification",
+            "type": "string"
+          },
           "cohort_size": {
             "default": 0,
             "title": "Cohort Size",
@@ -15004,6 +16652,16 @@
             "default": true,
             "title": "Instrumentation Verified",
             "type": "boolean"
+          },
+          "live_provider_events": {
+            "default": 0,
+            "title": "Live Provider Events",
+            "type": "integer"
+          },
+          "mock_provider_events": {
+            "default": 0,
+            "title": "Mock Provider Events",
+            "type": "integer"
           },
           "p50_latency_ms": {
             "anyOf": [
@@ -15035,6 +16693,35 @@
           "total_events": {
             "title": "Total Events",
             "type": "integer"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          },
+          "zero_failures_claimable": {
+            "default": false,
+            "title": "Zero Failures Claimable",
+            "type": "boolean"
           }
         },
         "required": [
@@ -15380,6 +17067,407 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VentureCaseCreateRequest": {
+        "properties": {
+          "authored_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authored Text"
+          },
+          "business_category": {
+            "default": "custom",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Business Category",
+            "type": "string"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "confirmed_facts": {
+            "additionalProperties": true,
+            "title": "Confirmed Facts",
+            "type": "object"
+          },
+          "entry_mode": {
+            "default": "challenge_idea",
+            "enum": [
+              "challenge_idea",
+              "discover_skill",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "sell_place": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Place"
+          },
+          "work_place": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Place"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "VentureCaseCreateRequest",
+        "type": "object"
+      },
+      "VentureCaseListResponse": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/VentureCaseResponse"
+            },
+            "title": "Cases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cases"
+        ],
+        "title": "VentureCaseListResponse",
+        "type": "object"
+      },
+      "VentureCaseResponse": {
+        "properties": {
+          "authored_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authored Text"
+          },
+          "business_category": {
+            "title": "Business Category",
+            "type": "string"
+          },
+          "case_revision": {
+            "title": "Case Revision",
+            "type": "integer"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "confirmed_facts": {
+            "additionalProperties": true,
+            "title": "Confirmed Facts",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "entry_mode": {
+            "enum": [
+              "challenge_idea",
+              "discover_skill",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sell_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Place"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          },
+          "withdrawn_dependencies": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Withdrawn Dependencies",
+            "type": "array"
+          },
+          "work_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Place"
+          }
+        },
+        "required": [
+          "id",
+          "venture_id",
+          "label",
+          "entry_mode",
+          "business_category",
+          "status",
+          "case_revision",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "VentureCaseResponse",
+        "type": "object"
+      },
+      "VentureCaseRevokeScopeRequest": {
+        "properties": {
+          "expected_case_revision": {
+            "minimum": 1.0,
+            "title": "Expected Case Revision",
+            "type": "integer"
+          },
+          "next_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paused",
+                  "revoked"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Status"
+          },
+          "reason": {
+            "default": "founder_revoked_scope",
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "withdrawn_dependency_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Withdrawn Dependency Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_case_revision"
+        ],
+        "title": "VentureCaseRevokeScopeRequest",
+        "type": "object"
+      },
+      "VentureCaseUpdateRequest": {
+        "properties": {
+          "authored_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authored Text"
+          },
+          "business_category": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Category"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "confirmed_facts_patch": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Facts Patch"
+          },
+          "entry_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "challenge_idea",
+                  "discover_skill",
+                  "existing_operator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Mode"
+          },
+          "expected_case_revision": {
+            "minimum": 1.0,
+            "title": "Expected Case Revision",
+            "type": "integer"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "sell_place": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Place"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "paused",
+                  "revoked"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "work_place": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Place"
+          }
+        },
+        "required": [
+          "expected_case_revision"
+        ],
+        "title": "VentureCaseUpdateRequest",
+        "type": "object"
+      },
       "VentureCatalogueNamedEntry": {
         "additionalProperties": false,
         "properties": {
@@ -15710,6 +17798,62 @@
           "review_key"
         ],
         "title": "VentureCreationStatusRequest",
+        "type": "object"
+      },
+      "VentureDecisionReceiptRequest": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "include_category_rules": {
+            "default": false,
+            "title": "Include Category Rules",
+            "type": "boolean"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "hi",
+              "en"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "policy_facts": {
+            "additionalProperties": true,
+            "title": "Policy Facts",
+            "type": "object"
+          },
+          "policy_rule_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 25,
+            "title": "Policy Rule Codes",
+            "type": "array"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioEstimateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "VentureDecisionReceiptRequest",
         "type": "object"
       },
       "VentureExpenseCommitRequest": {
@@ -16079,6 +18223,268 @@
           "receipt"
         ],
         "title": "VentureObserved",
+        "type": "object"
+      },
+      "VentureQuoteCreateRequest": {
+        "properties": {
+          "amount_paise": {
+            "minimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "issued_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued On"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "moq_packs": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq Packs"
+          },
+          "quote_code": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Quote Code",
+            "type": "string"
+          },
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "scope_district": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope District"
+          },
+          "unit_label": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Label"
+          }
+        },
+        "required": [
+          "quote_code",
+          "label",
+          "amount_paise"
+        ],
+        "title": "VentureQuoteCreateRequest",
+        "type": "object"
+      },
+      "VentureQuoteListResponse": {
+        "properties": {
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/VentureQuoteResponse"
+            },
+            "title": "Quotes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quotes"
+        ],
+        "title": "VentureQuoteListResponse",
+        "type": "object"
+      },
+      "VentureQuoteResponse": {
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_status": {
+            "enum": [
+              "active",
+              "withdrawn",
+              "expired"
+            ],
+            "title": "Effective Status",
+            "type": "string"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issued_on": {
+            "format": "date",
+            "title": "Issued On",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "moq_packs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq Packs"
+          },
+          "quote_code": {
+            "title": "Quote Code",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "scope_district": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope District"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "withdrawn",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Label"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "withdrawn_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn Reason"
+          }
+        },
+        "required": [
+          "id",
+          "venture_id",
+          "quote_code",
+          "label",
+          "amount_paise",
+          "issued_on",
+          "required",
+          "status",
+          "effective_status",
+          "created_at"
+        ],
+        "title": "VentureQuoteResponse",
+        "type": "object"
+      },
+      "VentureQuoteWithdrawRequest": {
+        "properties": {
+          "reason": {
+            "default": "quote_withdrawn",
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "VentureQuoteWithdrawRequest",
         "type": "object"
       },
       "VentureReadRequest": {
@@ -17345,6 +19751,73 @@
         ],
         "title": "WhatIfResponse",
         "type": "object"
+      },
+      "WrittenQuoteLineInput": {
+        "properties": {
+          "amount_paise": {
+            "minimum": 0.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "quote_id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          },
+          "scope_district": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope District"
+          },
+          "status": {
+            "default": "active",
+            "enum": [
+              "active",
+              "expired",
+              "withdrawn"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id",
+          "label",
+          "amount_paise"
+        ],
+        "title": "WrittenQuoteLineInput",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -17417,7 +19890,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Authenticate founder and issue server-derived founder_id JWT (F01)",
+        "summary": "Authenticate founder and issue server-derived founder_id JWT + HttpOnly session cookie (F01/DATA-04)",
         "tags": [
           "auth"
         ]
@@ -17426,6 +19899,18 @@
     "/v1/auth/logout": {
       "post": {
         "operationId": "logout_founder_v1_auth_logout_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "revoke_all",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Revoke All",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -17436,6 +19921,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -17443,7 +19938,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Record logout audit event and instruct PWA to purge sensitive local cache (F01)",
+        "summary": "Revoke server session(s), clear auth cookies, and instruct PWA to purge sensitive local cache (F01/DATA-04)",
         "tags": [
           "auth"
         ]
@@ -17695,6 +20190,32 @@
           }
         },
         "summary": "Register a founder account with RLS-isolated record creation (F01)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/session": {
+      "get": {
+        "operationId": "get_session_status_v1_auth_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inspect the authenticated session mode, permission epoch, and CSRF cookie (DATA-04)",
         "tags": [
           "auth"
         ]
@@ -19847,6 +22368,78 @@
         ]
       }
     },
+    "/v1/consents/erase": {
+      "post": {
+        "operationId": "erase_founder_account_v1_consents_erase_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DpdpEraseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DpdpEraseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Anonymize PII and tombstone account while preserving append-only ledger/audit integrity (DATA-07)",
+        "tags": [
+          "consents"
+        ]
+      }
+    },
+    "/v1/consents/export": {
+      "get": {
+        "operationId": "export_founder_data_v1_consents_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DpdpExportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export an owner-scoped portable DPDP JSON data bundle (DATA-07)",
+        "tags": [
+          "consents"
+        ]
+      }
+    },
     "/v1/context/business-profile": {
       "get": {
         "operationId": "get_business_profile_v1_context_business_profile_get",
@@ -20257,6 +22850,129 @@
         "summary": "Upsert a provenance-tracked founder context fact with A20 protection (F01)",
         "tags": [
           "context"
+        ]
+      }
+    },
+    "/v1/decisions/receipt": {
+      "post": {
+        "operationId": "create_decision_receipt_v1_decisions_receipt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionReceiptBuildRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReceiptBuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build a pure deterministic DecisionReceiptV1 from confirmed facts, exact cash math & fail-closed policy (REASON-01..04)",
+        "tags": [
+          "decisions"
+        ]
+      }
+    },
+    "/v1/decisions/receipt/withdraw-check": {
+      "post": {
+        "operationId": "check_decision_withdrawal_v1_decisions_receipt_withdraw_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionWithdrawalCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionWithdrawalCheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invalidate quote/rule-dependent cost lines while preserving independent skills and buyer notes (EVID-04/05)",
+        "tags": [
+          "decisions"
+        ]
+      }
+    },
+    "/v1/decisions/rehearsal-bridge": {
+      "post": {
+        "operationId": "execute_rehearsal_bridge_v1_decisions_rehearsal_bridge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RehearsalBridgeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RehearsalBridgeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stateless typed no-write practice bridge: offer -> capacity/cash -> handover -> next DecisionReceiptV1 (OPS-01, ENTRY-03)",
+        "tags": [
+          "decisions"
         ]
       }
     },
@@ -21582,6 +24298,169 @@
         ]
       }
     },
+    "/v1/ops/orders/{order_id}/events": {
+      "post": {
+        "operationId": "append_order_ledger_event_v1_ops_orders__order_id__events_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderLedgerEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderLedgerEventReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Append idempotent order ledger event (advance/handover/return/collection/reversal/replacement) with exact paise conservation (OPS-04..08)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/v1/ops/orders/{order_id}/events/{operation_id}": {
+      "get": {
+        "operationId": "reconcile_order_ledger_event_v1_ops_orders__order_id__events__operation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderLedgerReconcileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reconcile an operation_id without retrying or creating duplicate ledger entries (OPS-05)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/v1/ops/orders/{order_id}/projection": {
+      "get": {
+        "operationId": "get_order_ledger_projection_v1_ops_orders__order_id__projection_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderLedgerProjectionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read authoritative exact-paise order projection from append-only events (OPS-06/07)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
     "/v1/ops/plan-repair": {
       "post": {
         "operationId": "trigger_plan_repair_v1_ops_plan_repair_post",
@@ -22315,6 +25194,88 @@
         ]
       }
     },
+    "/v1/policy/authority-admit": {
+      "post": {
+        "operationId": "check_authority_admission_v1_policy_authority_admit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityAdmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorityAdmissionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve competing governing/advisory claims; HOLD on unresolved equal-authority conflicts (EVID-04)",
+        "tags": [
+          "policy"
+        ]
+      }
+    },
+    "/v1/policy/channel-claims": {
+      "post": {
+        "operationId": "check_channel_claims_v1_policy_channel_claims_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelClaimCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelClaimCheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate buyer delivery vs merchant onboarding strictly independently (EVID-08)",
+        "tags": [
+          "policy"
+        ]
+      }
+    },
     "/v1/policy/evaluate": {
       "post": {
         "operationId": "evaluate_rule_v1_policy_evaluate_post",
@@ -23029,6 +25990,468 @@
         "summary": "Return measured cost and p50/p95 latency summary (zero raw PII/audio)",
         "tags": [
           "telemetry"
+        ]
+      }
+    },
+    "/v1/venture-cases": {
+      "get": {
+        "operationId": "list_venture_cases_v1_venture_cases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureCaseListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List all venture cases owned by the authenticated founder (DATA-02)",
+        "tags": [
+          "venture-cases"
+        ]
+      },
+      "post": {
+        "operationId": "create_venture_case_v1_venture_cases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureCaseCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureCaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create an isolated venture case bound to authenticated founder + new venture_id (DATA-02)",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}": {
+      "get": {
+        "operationId": "get_venture_case_v1_venture_cases__venture_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureCaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a single venture case under composite founder+venture RLS (DATA-02)",
+        "tags": [
+          "venture-cases"
+        ]
+      },
+      "patch": {
+        "operationId": "update_venture_case_v1_venture_cases__venture_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureCaseUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureCaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update explicitly provided fields with optimistic case_revision concurrency (CASE-04/06)",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/decision-receipt": {
+      "post": {
+        "operationId": "build_venture_decision_receipt_v1_venture_cases__venture_id__decision_receipt_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureDecisionReceiptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReceiptBuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Build a deterministic DecisionReceiptV1 bound directly to persisted venture facts & written quotes (EVID-06, EVID-10)",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/quotes": {
+      "get": {
+        "operationId": "list_venture_quotes_v1_venture_cases__venture_id__quotes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureQuoteListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List venture-scoped written quotes with live expiry status (EVID-06/10)",
+        "tags": [
+          "venture-cases"
+        ]
+      },
+      "post": {
+        "operationId": "create_venture_quote_v1_venture_cases__venture_id__quotes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureQuoteCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureQuoteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Persist a private written quote bound to owner + venture RLS (EVID-06)",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/quotes/{quote_id}/withdraw": {
+      "post": {
+        "operationId": "withdraw_venture_quote_v1_venture_cases__venture_id__quotes__quote_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Quote Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureQuoteWithdrawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureQuoteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw a written quote and bump venture case_revision (EVID-10)",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/revoke-scope": {
+      "post": {
+        "operationId": "revoke_venture_case_scope_v1_venture_cases__venture_id__revoke_scope_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureCaseRevokeScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureCaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record withdrawn dependencies or pause/revoke a venture scope without wiping unrelated facts (CASE-06)",
+        "tags": [
+          "venture-cases"
         ]
       }
     },

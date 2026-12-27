@@ -191,6 +191,7 @@ async def test_registered_schema_no_source_input_and_auth_boundary(monkeypatch):
         assert (await f.post()).status_code==401 and f.selects==0
         api=f.app.openapi()
         assert set(api["paths"])=={ROUTE,"/v1/policy/rules","/v1/policy/evaluate","/v1/policy/screen-all",
-            "/v1/policy/work-area/catalogue","/v1/policy/work-area/catalogue/desk-preview"}
+            "/v1/policy/work-area/catalogue","/v1/policy/work-area/catalogue/desk-preview",
+            "/v1/policy/authority-admit","/v1/policy/channel-claims"}
         req=api["components"]["schemas"]["ReviewedDeskRequest"]
         assert req["additionalProperties"] is False and set(req["required"]) == set(body())

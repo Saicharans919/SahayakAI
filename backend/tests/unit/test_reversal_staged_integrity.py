@@ -122,7 +122,7 @@ def migrate(f):
 
 
 def test_inactive_chain_and_unchanged_active_head():
-    assert set(ScriptDirectory(str(B/"alembic")).get_heads())=={"0003_archetypes_and_udhaar"}
+    assert set(ScriptDirectory(str(B/"alembic")).get_heads())=={"0006_written_quotes_and_barriers"}
     for target,prev in [(V6,"0005_venture_scope_tables"),(V7,V6)]:
         m=load(target)
         assert m.revision==target and m.down_revision==prev and m.branch_labels is m.depends_on is None

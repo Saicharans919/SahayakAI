@@ -97,7 +97,7 @@ def upgrade(target,fake):
 
 
 def test_active_revisions_still_0003_and_dormant_chain_metadata_exact():
-    assert set(ScriptDirectory(str(B / "alembic")).get_heads()) == {stage.BASE}
+    assert set(ScriptDirectory(str(B / "alembic")).get_heads()) == {"0006_written_quotes_and_barriers"}
     for target,previous in ((stage.INDEX,stage.BASE),(stage.TABLES,stage.INDEX)):
         module=load(target)
         assert module.revision == target and module.down_revision == previous

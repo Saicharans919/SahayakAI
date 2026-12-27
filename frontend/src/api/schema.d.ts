@@ -30,7 +30,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Authenticate founder and issue server-derived founder_id JWT (F01) */
+        /** Authenticate founder and issue server-derived founder_id JWT + HttpOnly session cookie (F01/DATA-04) */
         post: operations["login_founder_v1_auth_login_post"];
         delete?: never;
         options?: never;
@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record logout audit event and instruct PWA to purge sensitive local cache (F01) */
+        /** Revoke server session(s), clear auth cookies, and instruct PWA to purge sensitive local cache (F01/DATA-04) */
         post: operations["logout_founder_v1_auth_logout_post"];
         delete?: never;
         options?: never;
@@ -151,6 +151,23 @@ export interface paths {
         put?: never;
         /** Register a founder account with RLS-isolated record creation (F01) */
         post: operations["register_founder_v1_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect the authenticated session mode, permission epoch, and CSRF cookie (DATA-04) */
+        get: operations["get_session_status_v1_auth_session_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -602,6 +619,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/consents/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anonymize PII and tombstone account while preserving append-only ledger/audit integrity (DATA-07) */
+        post: operations["erase_founder_account_v1_consents_erase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consents/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export an owner-scoped portable DPDP JSON data bundle (DATA-07) */
+        get: operations["export_founder_data_v1_consents_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/context/business-profile": {
         parameters: {
             query?: never;
@@ -718,6 +769,57 @@ export interface paths {
         put?: never;
         /** Upsert a provenance-tracked founder context fact with A20 protection (F01) */
         post: operations["upsert_context_fact_v1_context_facts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/decisions/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build a pure deterministic DecisionReceiptV1 from confirmed facts, exact cash math & fail-closed policy (REASON-01..04) */
+        post: operations["create_decision_receipt_v1_decisions_receipt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/decisions/receipt/withdraw-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Invalidate quote/rule-dependent cost lines while preserving independent skills and buyer notes (EVID-04/05) */
+        post: operations["check_decision_withdrawal_v1_decisions_receipt_withdraw_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/decisions/rehearsal-bridge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stateless typed no-write practice bridge: offer -> capacity/cash -> handover -> next DecisionReceiptV1 (OPS-01, ENTRY-03) */
+        post: operations["execute_rehearsal_bridge_v1_decisions_rehearsal_bridge_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1100,6 +1202,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ops/orders/{order_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append idempotent order ledger event (advance/handover/return/collection/reversal/replacement) with exact paise conservation (OPS-04..08) */
+        post: operations["append_order_ledger_event_v1_ops_orders__order_id__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/orders/{order_id}/events/{operation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconcile an operation_id without retrying or creating duplicate ledger entries (OPS-05) */
+        get: operations["reconcile_order_ledger_event_v1_ops_orders__order_id__events__operation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ops/orders/{order_id}/projection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read authoritative exact-paise order projection from append-only events (OPS-06/07) */
+        get: operations["get_order_ledger_projection_v1_ops_orders__order_id__projection_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ops/plan-repair": {
         parameters: {
             query?: never;
@@ -1338,6 +1491,40 @@ export interface paths {
         put?: never;
         /** Generate 3 domain-specific options capped by daily hours and business limit (F02/A21) */
         post: operations["get_home_food_options_v1_pilot_options_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/policy/authority-admit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve competing governing/advisory claims; HOLD on unresolved equal-authority conflicts (EVID-04) */
+        post: operations["check_authority_admission_v1_policy_authority_admit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/policy/channel-claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate buyer delivery vs merchant onboarding strictly independently (EVID-08) */
+        post: operations["check_channel_claims_v1_policy_channel_claims_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1613,6 +1800,111 @@ export interface paths {
         get: operations["get_telemetry_summary_v1_telemetry_summary_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/venture-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all venture cases owned by the authenticated founder (DATA-02) */
+        get: operations["list_venture_cases_v1_venture_cases_get"];
+        put?: never;
+        /** Create an isolated venture case bound to authenticated founder + new venture_id (DATA-02) */
+        post: operations["create_venture_case_v1_venture_cases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/venture-cases/{venture_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a single venture case under composite founder+venture RLS (DATA-02) */
+        get: operations["get_venture_case_v1_venture_cases__venture_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update explicitly provided fields with optimistic case_revision concurrency (CASE-04/06) */
+        patch: operations["update_venture_case_v1_venture_cases__venture_id__patch"];
+        trace?: never;
+    };
+    "/v1/venture-cases/{venture_id}/decision-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build a deterministic DecisionReceiptV1 bound directly to persisted venture facts & written quotes (EVID-06, EVID-10) */
+        post: operations["build_venture_decision_receipt_v1_venture_cases__venture_id__decision_receipt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/venture-cases/{venture_id}/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List venture-scoped written quotes with live expiry status (EVID-06/10) */
+        get: operations["list_venture_quotes_v1_venture_cases__venture_id__quotes_get"];
+        put?: never;
+        /** Persist a private written quote bound to owner + venture RLS (EVID-06) */
+        post: operations["create_venture_quote_v1_venture_cases__venture_id__quotes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/venture-cases/{venture_id}/quotes/{quote_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a written quote and bump venture case_revision (EVID-10) */
+        post: operations["withdraw_venture_quote_v1_venture_cases__venture_id__quotes__quote_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/venture-cases/{venture_id}/revoke-scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record withdrawn dependencies or pause/revoke a venture scope without wiping unrelated facts (CASE-06) */
+        post: operations["revoke_venture_case_scope_v1_venture_cases__venture_id__revoke_scope_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2112,10 +2404,34 @@ export interface components {
              */
             preferred_language: "te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN";
         };
+        /** AuthSessionStatusResponse */
+        AuthSessionStatusResponse: {
+            /**
+             * Auth Mode
+             * @enum {string}
+             */
+            auth_mode: "cookie" | "bearer";
+            /**
+             * Authenticated
+             * @default true
+             */
+            authenticated: boolean;
+            /** Csrf Token */
+            csrf_token?: string | null;
+            /**
+             * Founder Id
+             * Format: uuid
+             */
+            founder_id: string;
+            /** Permission Epoch */
+            permission_epoch: number;
+        };
         /** AuthTokenResponse */
         AuthTokenResponse: {
             /** Access Token */
             access_token: string;
+            /** Csrf Token */
+            csrf_token?: string | null;
             /** Display Name */
             display_name: string;
             /**
@@ -2123,6 +2439,11 @@ export interface components {
              * Format: uuid
              */
             founder_id: string;
+            /**
+             * Permission Epoch
+             * @default 1
+             */
+            permission_epoch: number;
             /**
              * Practice Mode Enabled
              * @default false
@@ -2139,6 +2460,72 @@ export interface components {
              * @constant
              */
             token_type: "bearer";
+        };
+        /** AuthorityAdmissionRequest */
+        AuthorityAdmissionRequest: {
+            /** As Of */
+            as_of?: string | null;
+            /** Claims */
+            claims?: components["schemas"]["AuthorityClaimInput"][];
+        };
+        /** AuthorityAdmissionResponse */
+        AuthorityAdmissionResponse: {
+            /** Admitted Claim Id */
+            admitted_claim_id?: string | null;
+            /** Advisory Context Ids */
+            advisory_context_ids?: string[];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Conflicting Claim Ids */
+            conflicting_claim_ids?: string[];
+            /** Excluded Claim Ids */
+            excluded_claim_ids?: string[];
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "admitted" | "hold_conflict" | "no_admitted_claim";
+        };
+        /** AuthorityClaimInput */
+        AuthorityClaimInput: {
+            /** Authority */
+            authority: string;
+            /** Claim Id */
+            claim_id: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Effective To */
+            effective_to?: string | null;
+            /**
+             * Provenance Verified
+             * @default false
+             */
+            provenance_verified: boolean;
+            /**
+             * Rank
+             * @default governing
+             * @enum {string}
+             */
+            rank: "governing" | "advisory";
+            /** Revision Family */
+            revision_family: string;
+            /** Summary */
+            summary: string;
+            /** Supersedes Revision Id */
+            supersedes_revision_id?: string | null;
+            /**
+             * Withdrawn
+             * @default false
+             */
+            withdrawn: boolean;
         };
         /** BillPreviewInputDTO */
         BillPreviewInputDTO: {
@@ -2775,6 +3162,86 @@ export interface components {
             language: "en" | "te" | "hi";
             /** Release Revision */
             release_revision: string;
+        };
+        /** ChannelClaimCheckRequest */
+        ChannelClaimCheckRequest: {
+            /** Activity */
+            activity: string;
+            /** As Of */
+            as_of?: string | null;
+            /** Claims */
+            claims?: components["schemas"]["ChannelClaimInput"][];
+            /** District */
+            district: string;
+            /** Platform */
+            platform: string;
+        };
+        /** ChannelClaimCheckResponse */
+        ChannelClaimCheckResponse: {
+            /** Activity */
+            activity: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Buyer Delivery Status
+             * @enum {string}
+             */
+            buyer_delivery_status: "verified_supported" | "verified_unsupported" | "missing_or_unverified" | "stale_or_withdrawn";
+            /** District */
+            district: string;
+            /** Matched Buyer Delivery Claim Ids */
+            matched_buyer_delivery_claim_ids?: string[];
+            /** Matched Merchant Onboarding Claim Ids */
+            matched_merchant_onboarding_claim_ids?: string[];
+            /**
+             * Merchant Onboarding Status
+             * @enum {string}
+             */
+            merchant_onboarding_status: "verified_supported" | "verified_unsupported" | "missing_or_unverified" | "stale_or_withdrawn";
+            /** Merchant Recommendation Allowed */
+            merchant_recommendation_allowed: boolean;
+            /** Platform */
+            platform: string;
+            /** Reason */
+            reason: string;
+        };
+        /** ChannelClaimInput */
+        ChannelClaimInput: {
+            /** Activity */
+            activity: string;
+            /** Claim Id */
+            claim_id: string;
+            /**
+             * Claim Type
+             * @enum {string}
+             */
+            claim_type: "buyer_delivery" | "merchant_onboarding";
+            /** District */
+            district: string;
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Platform */
+            platform: string;
+            /**
+             * Provenance Verified
+             * @default false
+             */
+            provenance_verified: boolean;
+            /** Supported */
+            supported: boolean;
+            /**
+             * Withdrawn
+             * @default false
+             */
+            withdrawn: boolean;
         };
         /** CivilWorkArea */
         CivilWorkArea: {
@@ -4165,6 +4632,7 @@ export interface components {
             assistant_reply: string;
             /** Completed Stages */
             completed_stages?: ("S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN")[];
+            extracted_scope?: components["schemas"]["ExtractedScopeInfo"] | null;
             /**
              * Intent
              * @enum {string}
@@ -4719,6 +5187,25 @@ export interface components {
             /** Proposed First Lot Upfront Paise */
             proposed_first_lot_upfront_paise: number;
         };
+        /** DecisionDependencyPin */
+        DecisionDependencyPin: {
+            /** Active Quote Ids */
+            active_quote_ids?: string[];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Case Revision
+             * @default 1
+             */
+            case_revision: number;
+            /** Evaluated Rule Codes */
+            evaluated_rule_codes?: string[];
+            /** Withdrawn Or Expired Quote Ids */
+            withdrawn_or_expired_quote_ids?: string[];
+        };
         /** DecisionEvidenceCitation */
         DecisionEvidenceCitation: {
             /** Effective From */
@@ -4765,6 +5252,67 @@ export interface components {
             /** Why It Matters */
             why_it_matters: string;
         };
+        /** DecisionReceiptBuildRequest */
+        DecisionReceiptBuildRequest: {
+            /** As Of */
+            as_of?: string | null;
+            /** Authored Text */
+            authored_text?: string | null;
+            /**
+             * Business Category
+             * @default custom
+             */
+            business_category: string;
+            /**
+             * Case Revision
+             * @default 1
+             */
+            case_revision: number;
+            /** Confirmed Facts */
+            confirmed_facts?: components["schemas"]["DecisionFactItem"][];
+            /**
+             * Entry Mode
+             * @default challenge_idea
+             * @enum {string}
+             */
+            entry_mode: "challenge_idea" | "discover_skill" | "existing_operator";
+            /**
+             * Include Category Rules
+             * @default false
+             */
+            include_category_rules: boolean;
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "hi" | "en";
+            /** Policy Facts */
+            policy_facts?: {
+                [key: string]: unknown;
+            };
+            /** Policy Rule Codes */
+            policy_rule_codes?: string[];
+            scenario?: components["schemas"]["ScenarioEstimateRequest"] | null;
+            /** Written Quotes */
+            written_quotes?: components["schemas"]["WrittenQuoteLineInput"][];
+        };
+        /** DecisionReceiptBuildResponse */
+        DecisionReceiptBuildResponse: {
+            dependency_pin: components["schemas"]["DecisionDependencyPin"];
+            /** Quote Line Keys */
+            quote_line_keys?: {
+                [key: string]: string[];
+            };
+            receipt: components["schemas"]["DecisionReceiptV1"];
+            /**
+             * Saved
+             * @default false
+             * @constant
+             */
+            saved: false;
+            scenario_result?: components["schemas"]["ScenarioEstimateResponse"] | null;
+        };
         /** DecisionReceiptV1 */
         DecisionReceiptV1: {
             /**
@@ -4805,6 +5353,37 @@ export interface components {
              * @enum {string}
              */
             verdict: "go" | "caution" | "hold" | "do_not_spend" | "needs_more_facts";
+        };
+        /** DecisionWithdrawalCheckRequest */
+        DecisionWithdrawalCheckRequest: {
+            /** As Of */
+            as_of?: string | null;
+            build_request: components["schemas"]["DecisionReceiptBuildRequest"];
+            /** Scope Changed Fields */
+            scope_changed_fields?: string[];
+            /** Withdrawn Quote Ids */
+            withdrawn_quote_ids?: string[];
+            /** Withdrawn Rule Codes */
+            withdrawn_rule_codes?: string[];
+        };
+        /** DecisionWithdrawalCheckResponse */
+        DecisionWithdrawalCheckResponse: {
+            dependency_pin: components["schemas"]["DecisionDependencyPin"];
+            /** Invalidated Calculation Labels */
+            invalidated_calculation_labels?: string[];
+            /** Invalidated Quote Ids */
+            invalidated_quote_ids?: string[];
+            /** Invalidated Rule Codes */
+            invalidated_rule_codes?: string[];
+            /** Preserved Fact Keys */
+            preserved_fact_keys?: string[];
+            receipt: components["schemas"]["DecisionReceiptV1"];
+            /**
+             * Saved
+             * @default false
+             * @constant
+             */
+            saved: false;
         };
         /** DeskCatalogueOptions */
         DeskCatalogueOptions: {
@@ -5357,6 +5936,149 @@ export interface components {
              */
             id: string;
         };
+        /** DpdpEraseRequest */
+        DpdpEraseRequest: {
+            /**
+             * Confirm Erasure
+             * @default false
+             */
+            confirm_erasure: boolean;
+            /** Password */
+            password: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** DpdpEraseResponse */
+        DpdpEraseResponse: {
+            /**
+             * Anonymized Orders Count
+             * @default 0
+             */
+            anonymized_orders_count: number;
+            /**
+             * Anonymized Ventures Count
+             * @default 0
+             */
+            anonymized_ventures_count: number;
+            /**
+             * Append Only Ledger Retained
+             * @default true
+             */
+            append_only_ledger_retained: boolean;
+            /**
+             * Erased
+             * @default true
+             */
+            erased: boolean;
+            /**
+             * Erased At
+             * Format: date-time
+             */
+            erased_at: string;
+            /**
+             * Founder Id
+             * Format: uuid
+             */
+            founder_id: string;
+            /** Purged Record Counts */
+            purged_record_counts?: {
+                [key: string]: number;
+            };
+            /**
+             * Sessions Revoked
+             * @default 0
+             */
+            sessions_revoked: number;
+        };
+        /** DpdpExportResponse */
+        DpdpExportResponse: {
+            /**
+             * Append Only Retention Notice
+             * @default Financial transactions and audit events are retained in append-only form for accounting integrity; personal identifiers are excluded from immutable audit records.
+             */
+            append_only_retention_notice: string;
+            /** Audit Event Summary */
+            audit_event_summary?: {
+                [key: string]: number;
+            };
+            /** Competitor Observations */
+            competitor_observations?: {
+                [key: string]: unknown;
+            }[];
+            /** Consents */
+            consents?: {
+                [key: string]: unknown;
+            }[];
+            /** Daily Actions */
+            daily_actions?: {
+                [key: string]: unknown;
+            }[];
+            /** Documents */
+            documents?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Export Schema Version
+             * @default dpdp_export.v1
+             * @constant
+             */
+            export_schema_version: "dpdp_export.v1";
+            /**
+             * Exported At
+             * Format: date-time
+             */
+            exported_at: string;
+            /** Financial Scenarios */
+            financial_scenarios?: {
+                [key: string]: unknown;
+            }[];
+            /** Founder Context */
+            founder_context?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Founder Id
+             * Format: uuid
+             */
+            founder_id: string;
+            /** Inventory Stock */
+            inventory_stock?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Non Recallable Notice
+             * @default Downloaded copies cannot be recalled after export. Store this file securely.
+             */
+            non_recallable_notice: string;
+            /** Orders */
+            orders?: {
+                [key: string]: unknown;
+            }[];
+            /** Pilot Evidence */
+            pilot_evidence?: {
+                [key: string]: unknown;
+            }[];
+            /** Pilot Experiments */
+            pilot_experiments?: {
+                [key: string]: unknown;
+            }[];
+            /** Profile */
+            profile: {
+                [key: string]: unknown;
+            };
+            /** Referrals */
+            referrals?: {
+                [key: string]: unknown;
+            }[];
+            /** Transactions Summary */
+            transactions_summary?: {
+                [key: string]: unknown;
+            }[];
+            /** Venture Cases */
+            venture_cases?: {
+                [key: string]: unknown;
+            }[];
+        };
         /** ExpenseRecoveryStatusRequest */
         ExpenseRecoveryStatusRequest: {
             /** Expected Proof */
@@ -5385,6 +6107,28 @@ export interface components {
              * Format: uuid
              */
             transaction_id: string;
+        };
+        /** ExtractedScopeInfo */
+        ExtractedScopeInfo: {
+            /**
+             * Buyer Focus
+             * @default false
+             */
+            buyer_focus: boolean;
+            /**
+             * Cross Jurisdiction
+             * @default false
+             */
+            cross_jurisdiction: boolean;
+            /**
+             * Negated Loan
+             * @default false
+             */
+            negated_loan: boolean;
+            /** Sell Place */
+            sell_place?: string | null;
+            /** Work Place */
+            work_place?: string | null;
         };
         /** FTCandidate */
         FTCandidate: {
@@ -5707,6 +6451,21 @@ export interface components {
         /** HealthResponse */
         HealthResponse: {
             adapters: components["schemas"]["AdapterStatus"];
+            /**
+             * Cookie Only Auth
+             * @default false
+             */
+            cookie_only_auth: boolean;
+            /**
+             * Emergency Stop Egress
+             * @default false
+             */
+            emergency_stop_egress: boolean;
+            /**
+             * Emergency Stop Writes
+             * @default false
+             */
+            emergency_stop_writes: boolean;
             /** Enabled Domains */
             enabled_domains?: string[];
             /** Environment */
@@ -5715,6 +6474,11 @@ export interface components {
             features?: {
                 [key: string]: boolean;
             };
+            /**
+             * Revocation Barrier Active
+             * @default false
+             */
+            revocation_barrier_active: boolean;
             /**
              * Service
              * @default sahayakai-backend
@@ -5725,6 +6489,12 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "degraded";
+            /**
+             * Telemetry Cohort State
+             * @default mock_or_fixture
+             * @enum {string}
+             */
+            telemetry_cohort_state: "disabled" | "uninstrumented" | "mock_or_fixture" | "measured_live";
             /**
              * Timestamp
              * Format: date-time
@@ -6415,6 +7185,112 @@ export interface components {
              * @default meal
              */
             unit_label: string;
+        };
+        /** OrderLedgerEventReceipt */
+        OrderLedgerEventReceipt: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Deduplicated
+             * @default false
+             */
+            deduplicated: boolean;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "advance" | "handover_settlement" | "credit_return" | "credit_collection" | "collection_reversal" | "collection_replacement";
+            /** Linked Event Id */
+            linked_event_id?: string | null;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Payload Digest */
+            payload_digest: string;
+            /**
+             * Payment Channel
+             * @enum {string}
+             */
+            payment_channel: "cash" | "digital" | "credit" | "advance_applied" | "credit_reduction" | "mixed";
+            projection: components["schemas"]["OrderLedgerProjectionResponse"];
+        };
+        /** OrderLedgerEventRequest */
+        OrderLedgerEventRequest: {
+            /** Allocation */
+            allocation?: {
+                [key: string]: number;
+            };
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "advance" | "handover_settlement" | "credit_return" | "credit_collection" | "collection_reversal" | "collection_replacement";
+            /** Linked Event Id */
+            linked_event_id?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Payment Channel
+             * @enum {string}
+             */
+            payment_channel: "cash" | "digital" | "credit" | "advance_applied" | "credit_reduction" | "mixed";
+        };
+        /** OrderLedgerProjectionResponse */
+        OrderLedgerProjectionResponse: {
+            /** Advance Liability Paise */
+            advance_liability_paise: number;
+            /** Conservation Balanced */
+            conservation_balanced: boolean;
+            /** Digital Received Paise */
+            digital_received_paise: number;
+            /** Event Count */
+            event_count: number;
+            /** Handover Completed */
+            handover_completed: boolean;
+            /** Net Returns Paise */
+            net_returns_paise: number;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Total Paise */
+            order_total_paise: number;
+            /** Outstanding Credit Paise */
+            outstanding_credit_paise: number;
+            /** Physical Cash Received Paise */
+            physical_cash_received_paise: number;
+            /** Recognized Sales Paise */
+            recognized_sales_paise: number;
+        };
+        /** OrderLedgerReconcileResponse */
+        OrderLedgerReconcileResponse: {
+            /** Operation Id */
+            operation_id: string;
+            receipt?: components["schemas"]["OrderLedgerEventReceipt"] | null;
+            /**
+             * Reconciliation Status
+             * @enum {string}
+             */
+            reconciliation_status: "committed" | "status_unknown";
         };
         /** OrderResponse */
         OrderResponse: {
@@ -7137,6 +8013,121 @@ export interface components {
              */
             target_status: "prepared" | "consent_confirmed" | "shared" | "scheduled" | "visited" | "outcome_logged" | "closed";
         };
+        /** RehearsalBridgeRequest */
+        RehearsalBridgeRequest: {
+            /** Amount Received Paise */
+            amount_received_paise?: number | null;
+            /**
+             * Audience Mode
+             * @default adult
+             * @enum {string}
+             */
+            audience_mode: "adult" | "unknown" | "child";
+            /** Available Business Cash Paise */
+            available_business_cash_paise?: number | null;
+            /** Capacity Units */
+            capacity_units?: number | null;
+            /** Confirmed Facts */
+            confirmed_facts?: components["schemas"]["DecisionFactItem"][];
+            /**
+             * Entry Mode
+             * @default challenge_idea
+             * @enum {string}
+             */
+            entry_mode: "challenge_idea" | "discover_skill" | "existing_operator";
+            /** Founder Choice */
+            founder_choice?: ("try" | "revise" | "not_yet" | "pause" | "keep_running") | null;
+            /**
+             * Handover Status
+             * @default not_handed_over
+             * @enum {string}
+             */
+            handover_status: "not_handed_over" | "handed_over" | "postponed" | "declined";
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "hi" | "en";
+            /** Offer Label */
+            offer_label?: string | null;
+            /** Offered Price Paise */
+            offered_price_paise?: number | null;
+            /**
+             * Payment Status
+             * @default unknown
+             * @enum {string}
+             */
+            payment_status: "paid" | "partial" | "unpaid" | "unknown";
+            /** Scenario Spend Paise */
+            scenario_spend_paise?: number | null;
+            /** Units */
+            units?: number | null;
+        };
+        /** RehearsalBridgeResponse */
+        RehearsalBridgeResponse: {
+            /**
+             * Adult Bridge Blocked
+             * @default false
+             */
+            adult_bridge_blocked: boolean;
+            /** Binding Constraint Code */
+            binding_constraint_code?: string | null;
+            /** Decline Banner */
+            decline_banner?: string | null;
+            /**
+             * Fictional Learning Only
+             * @default false
+             */
+            fictional_learning_only: boolean;
+            /**
+             * Is Journal Record
+             * @default false
+             * @constant
+             */
+            is_journal_record: false;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "try" | "revise" | "not_yet" | "pause" | "keep_running";
+            practice_summary: components["schemas"]["RehearsalPracticeSummary"];
+            receipt: components["schemas"]["DecisionReceiptV1"];
+            /**
+             * Saved
+             * @default false
+             * @constant
+             */
+            saved: false;
+        };
+        /** RehearsalPracticeSummary */
+        RehearsalPracticeSummary: {
+            /**
+             * Capacity Exceeded
+             * @default false
+             */
+            capacity_exceeded: boolean;
+            /** Cash Gap Paise */
+            cash_gap_paise?: number | null;
+            /** Cash Received Paise */
+            cash_received_paise?: number | null;
+            /** Gross Offer Paise */
+            gross_offer_paise?: number | null;
+            /**
+             * Handover Status
+             * @enum {string}
+             */
+            handover_status: "not_handed_over" | "handed_over" | "postponed" | "declined";
+            /**
+             * Payment Status
+             * @enum {string}
+             */
+            payment_status: "paid" | "partial" | "unpaid" | "unknown";
+            /** Scenario Spend Paise */
+            scenario_spend_paise?: number | null;
+            /** Unpaid Receivable Paise */
+            unpaid_receivable_paise?: number | null;
+        };
         /** ReviewedBusinessProfileBasis */
         ReviewedBusinessProfileBasis: {
             /**
@@ -7729,6 +8720,12 @@ export interface components {
                 [key: string]: number;
             };
             /**
+             * Cohort Classification
+             * @default uninstrumented
+             * @enum {string}
+             */
+            cohort_classification: "disabled" | "uninstrumented" | "mock_or_fixture" | "unknown_zero_cohort" | "measured_live";
+            /**
              * Cohort Size
              * @default 0
              */
@@ -7753,6 +8750,16 @@ export interface components {
              * @default true
              */
             instrumentation_verified: boolean;
+            /**
+             * Live Provider Events
+             * @default 0
+             */
+            live_provider_events: number;
+            /**
+             * Mock Provider Events
+             * @default 0
+             */
+            mock_provider_events: number;
             /** P50 Latency Ms */
             p50_latency_ms?: number | null;
             /** P95 Latency Ms */
@@ -7764,6 +8771,15 @@ export interface components {
             pii_scrubbing_active: boolean;
             /** Total Events */
             total_events: number;
+            /** Window End */
+            window_end?: string | null;
+            /** Window Start */
+            window_start?: string | null;
+            /**
+             * Zero Failures Claimable
+             * @default false
+             */
+            zero_failures_claimable: boolean;
         };
         /** TranscribeRequest */
         TranscribeRequest: {
@@ -7901,6 +8917,133 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VentureCaseCreateRequest */
+        VentureCaseCreateRequest: {
+            /** Authored Text */
+            authored_text?: string | null;
+            /**
+             * Business Category
+             * @default custom
+             */
+            business_category: string;
+            /** Channel */
+            channel?: string | null;
+            /** Confirmed Facts */
+            confirmed_facts?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Entry Mode
+             * @default challenge_idea
+             * @enum {string}
+             */
+            entry_mode: "challenge_idea" | "discover_skill" | "existing_operator";
+            /** Label */
+            label: string;
+            /** Sell Place */
+            sell_place?: string | null;
+            /** Work Place */
+            work_place?: string | null;
+        };
+        /** VentureCaseListResponse */
+        VentureCaseListResponse: {
+            /** Cases */
+            cases: components["schemas"]["VentureCaseResponse"][];
+        };
+        /** VentureCaseResponse */
+        VentureCaseResponse: {
+            /** Authored Text */
+            authored_text?: string | null;
+            /** Business Category */
+            business_category: string;
+            /** Case Revision */
+            case_revision: number;
+            /** Channel */
+            channel?: string | null;
+            /** Confirmed Facts */
+            confirmed_facts?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Entry Mode
+             * @enum {string}
+             */
+            entry_mode: "challenge_idea" | "discover_skill" | "existing_operator";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /** Sell Place */
+            sell_place?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "paused" | "revoked";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+            /** Withdrawn Dependencies */
+            withdrawn_dependencies?: {
+                [key: string]: unknown;
+            }[];
+            /** Work Place */
+            work_place?: string | null;
+        };
+        /** VentureCaseRevokeScopeRequest */
+        VentureCaseRevokeScopeRequest: {
+            /** Expected Case Revision */
+            expected_case_revision: number;
+            /** Next Status */
+            next_status?: ("paused" | "revoked") | null;
+            /**
+             * Reason
+             * @default founder_revoked_scope
+             */
+            reason: string;
+            /** Withdrawn Dependency Ids */
+            withdrawn_dependency_ids?: string[];
+        };
+        /** VentureCaseUpdateRequest */
+        VentureCaseUpdateRequest: {
+            /** Authored Text */
+            authored_text?: string | null;
+            /** Business Category */
+            business_category?: string | null;
+            /** Channel */
+            channel?: string | null;
+            /** Confirmed Facts Patch */
+            confirmed_facts_patch?: {
+                [key: string]: unknown;
+            } | null;
+            /** Entry Mode */
+            entry_mode?: ("challenge_idea" | "discover_skill" | "existing_operator") | null;
+            /** Expected Case Revision */
+            expected_case_revision: number;
+            /** Label */
+            label?: string | null;
+            /** Sell Place */
+            sell_place?: string | null;
+            /** Status */
+            status?: ("active" | "paused" | "revoked") | null;
+            /** Work Place */
+            work_place?: string | null;
+        };
         /** VentureCatalogueNamedEntry */
         VentureCatalogueNamedEntry: {
             /** Created At */
@@ -8024,6 +9167,29 @@ export interface components {
             review_key: string;
             /** Venture Id */
             venture_id: string;
+        };
+        /** VentureDecisionReceiptRequest */
+        VentureDecisionReceiptRequest: {
+            /** As Of */
+            as_of?: string | null;
+            /**
+             * Include Category Rules
+             * @default false
+             */
+            include_category_rules: boolean;
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "hi" | "en";
+            /** Policy Facts */
+            policy_facts?: {
+                [key: string]: unknown;
+            };
+            /** Policy Rule Codes */
+            policy_rule_codes?: string[];
+            scenario?: components["schemas"]["ScenarioEstimateRequest"] | null;
         };
         /** VentureExpenseCommitRequest */
         VentureExpenseCommitRequest: {
@@ -8161,6 +9327,96 @@ export interface components {
              * @constant
              */
             status: "observed";
+        };
+        /** VentureQuoteCreateRequest */
+        VentureQuoteCreateRequest: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Expires On */
+            expires_on?: string | null;
+            /** Issued On */
+            issued_on?: string | null;
+            /** Label */
+            label: string;
+            /** Moq Packs */
+            moq_packs?: number | null;
+            /** Quote Code */
+            quote_code: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+            /** Scope District */
+            scope_district?: string | null;
+            /** Unit Label */
+            unit_label?: string | null;
+        };
+        /** VentureQuoteListResponse */
+        VentureQuoteListResponse: {
+            /** Quotes */
+            quotes: components["schemas"]["VentureQuoteResponse"][];
+        };
+        /** VentureQuoteResponse */
+        VentureQuoteResponse: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Effective Status
+             * @enum {string}
+             */
+            effective_status: "active" | "withdrawn" | "expired";
+            /** Expires On */
+            expires_on?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Issued On
+             * Format: date
+             */
+            issued_on: string;
+            /** Label */
+            label: string;
+            /** Moq Packs */
+            moq_packs?: number | null;
+            /** Quote Code */
+            quote_code: string;
+            /** Required */
+            required: boolean;
+            /** Scope District */
+            scope_district?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "withdrawn" | "expired";
+            /** Unit Label */
+            unit_label?: string | null;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+            /** Withdrawn At */
+            withdrawn_at?: string | null;
+            /** Withdrawn Reason */
+            withdrawn_reason?: string | null;
+        };
+        /** VentureQuoteWithdrawRequest */
+        VentureQuoteWithdrawRequest: {
+            /**
+             * Reason
+             * @default quote_withdrawn
+             */
+            reason: string;
         };
         /** VentureReadRequest */
         VentureReadRequest: {
@@ -8648,6 +9904,30 @@ export interface components {
             /** Zero Hour Guard Triggered */
             zero_hour_guard_triggered: boolean;
         };
+        /** WrittenQuoteLineInput */
+        WrittenQuoteLineInput: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Expires On */
+            expires_on?: string | null;
+            /** Label */
+            label: string;
+            /** Quote Id */
+            quote_id: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+            /** Scope District */
+            scope_district?: string | null;
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "active" | "expired" | "withdrawn";
+        };
     };
     responses: never;
     parameters: never;
@@ -8712,7 +9992,9 @@ export interface operations {
     };
     logout_founder_v1_auth_logout_post: {
         parameters: {
-            query?: never;
+            query?: {
+                revoke_all?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8726,6 +10008,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogoutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8911,6 +10202,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_status_v1_auth_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionStatusResponse"];
                 };
             };
         };
@@ -9881,6 +11192,59 @@ export interface operations {
             };
         };
     };
+    erase_founder_account_v1_consents_erase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DpdpEraseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpdpEraseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_founder_data_v1_consents_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DpdpExportResponse"];
+                };
+            };
+        };
+    };
     get_business_profile_v1_context_business_profile_get: {
         parameters: {
             query?: never;
@@ -10159,6 +11523,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FounderContextResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_decision_receipt_v1_decisions_receipt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionReceiptBuildRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionReceiptBuildResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_decision_withdrawal_v1_decisions_receipt_withdraw_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionWithdrawalCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionWithdrawalCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    execute_rehearsal_bridge_v1_decisions_rehearsal_bridge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RehearsalBridgeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RehearsalBridgeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -10911,6 +12374,104 @@ export interface operations {
             };
         };
     };
+    append_order_ledger_event_v1_ops_orders__order_id__events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderLedgerEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderLedgerEventReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_order_ledger_event_v1_ops_orders__order_id__events__operation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+                operation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderLedgerReconcileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_order_ledger_projection_v1_ops_orders__order_id__projection_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderLedgerProjectionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     trigger_plan_repair_v1_ops_plan_repair_post: {
         parameters: {
             query?: never;
@@ -11430,6 +12991,72 @@ export interface operations {
             };
         };
     };
+    check_authority_admission_v1_policy_authority_admit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorityAdmissionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorityAdmissionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_channel_claims_v1_policy_channel_claims_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelClaimCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelClaimCheckResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     evaluate_rule_v1_policy_evaluate_post: {
         parameters: {
             query?: never;
@@ -11898,6 +13525,297 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TelemetrySummaryResponse"];
+                };
+            };
+        };
+    };
+    list_venture_cases_v1_venture_cases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCaseListResponse"];
+                };
+            };
+        };
+    };
+    create_venture_case_v1_venture_cases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureCaseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCaseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_venture_case_v1_venture_cases__venture_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCaseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_venture_case_v1_venture_cases__venture_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureCaseUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCaseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_venture_decision_receipt_v1_venture_cases__venture_id__decision_receipt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureDecisionReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionReceiptBuildResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_venture_quotes_v1_venture_cases__venture_id__quotes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureQuoteListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_venture_quote_v1_venture_cases__venture_id__quotes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureQuoteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureQuoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    withdraw_venture_quote_v1_venture_cases__venture_id__quotes__quote_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureQuoteWithdrawRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureQuoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_venture_case_scope_v1_venture_cases__venture_id__revoke_scope_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureCaseRevokeScopeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureCaseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

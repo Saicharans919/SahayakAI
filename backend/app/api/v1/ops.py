@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import desc, select, text
 from sqlalchemy.exc import IntegrityError
 
@@ -18,12 +18,13 @@ from app.core.database import (
 )
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
+from app.core.guardrails import require_adult_audience, require_writes_allowed
 from app.core.ledger import lock_owner_ledger
 from app.core.reviewed_transport import DAILY_ACTION_BASIS, DAILY_ACTION_BASIS_HEADER
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
 from app.models.finance import Transaction
-from app.models.ops import DailyAction, InventoryStock, Order
+from app.models.ops import DailyAction, InventoryStock, Order, OrderLedgerEvent
 from app.schemas.domain import (
     CustomerMessageRequest,
     CustomerMessageResponse,
@@ -32,6 +33,10 @@ from app.schemas.domain import (
     InventoryUpsertRequest,
     OrderCancelRequest,
     OrderCreateRequest,
+    OrderLedgerEventReceipt,
+    OrderLedgerEventRequest,
+    OrderLedgerProjectionResponse,
+    OrderLedgerReconcileResponse,
     OrderResponse,
     PlanRepairRequest,
     ShoppingListResponse,
@@ -56,6 +61,13 @@ from app.services.compiler.reviewed_material import (
 )
 from app.services.domain_registry import get_domain_pack
 from app.services.finance.decimal_utils import ZERO, quantize_inr
+from app.services.ops.order_ledger import (
+    LedgerEventRecord,
+    OrderLedgerRuleError,
+    compute_order_event_digest,
+    project_order_ledger,
+    validate_new_order_event,
+)
 
 router = APIRouter(prefix="/ops", tags=["ops"])
 
@@ -180,8 +192,11 @@ async def list_inventory(
 )
 async def create_order(
     payload: OrderCreateRequest,
+    request: Request,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> OrderResponse:
+    require_adult_audience(request)
+    require_writes_allowed()
     total = quantize_inr(payload.total_amount_inr)
     advance = quantize_inr(payload.advance_paid_inr)
     amount_paid = quantize_inr(payload.amount_paid_inr)
@@ -1133,3 +1148,326 @@ async def get_public_storefront(slug: str) -> StorefrontPublicResponse:
         preorder_cutoff_te=str(mp["preorder_cutoff_te"]),
         hygiene_note_te=str(mp["hygiene_note_te"]),
     )
+
+
+# --- Append-Only Kurnool Kirana Order Accounting & Reconciliation (OPS-04..08) ---
+
+
+def _order_total_paise(order: Order) -> int:
+    return int((quantize_inr(order.total_amount) * Decimal(100)).to_integral_exact())
+
+
+def _to_ledger_records(rows: list[OrderLedgerEvent]) -> list[LedgerEventRecord]:
+    return [
+        LedgerEventRecord(
+            id=r.id,
+            event_type=r.event_type,
+            amount_paise=int(r.amount_paise),
+            payment_channel=r.payment_channel,
+            allocation_json=dict(r.allocation_json or {}),
+            linked_event_id=r.linked_event_id,
+        )
+        for r in rows
+    ]
+
+
+def _projection_dto(order_id: UUID, proj) -> OrderLedgerProjectionResponse:
+    return OrderLedgerProjectionResponse(
+        order_id=order_id,
+        order_total_paise=proj.order_total_paise,
+        recognized_sales_paise=proj.recognized_sales_paise,
+        advance_liability_paise=proj.advance_liability_paise,
+        physical_cash_received_paise=proj.physical_cash_received_paise,
+        digital_received_paise=proj.digital_received_paise,
+        outstanding_credit_paise=proj.outstanding_credit_paise,
+        net_returns_paise=proj.net_returns_paise,
+        handover_completed=proj.handover_completed,
+        event_count=proj.event_count,
+        conservation_balanced=proj.conservation_balanced,
+    )
+
+
+@router.post(
+    "/orders/{order_id}/events",
+    response_model=OrderLedgerEventReceipt,
+    status_code=status.HTTP_201_CREATED,
+    summary="Append idempotent order ledger event (advance/handover/return/collection/reversal/replacement) with exact paise conservation (OPS-04..08)",
+)
+async def append_order_ledger_event(
+    order_id: UUID,
+    payload: OrderLedgerEventRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> OrderLedgerEventReceipt:
+    require_adult_audience(request)
+    require_writes_allowed()
+    response.headers["Cache-Control"] = "private, no-store"
+
+    digest = compute_order_event_digest(
+        order_id=order_id,
+        operation_id=payload.operation_id,
+        event_type=payload.event_type,
+        amount_paise=payload.amount_paise,
+        payment_channel=payload.payment_channel,
+        allocation=payload.allocation,
+        linked_event_id=payload.linked_event_id,
+    )
+
+    async with founder_rls_transaction(founder_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        await lock_owner_ledger(session, founder_id)
+        order = (
+            await session.execute(
+                select(Order).where(Order.id == order_id, Order.founder_id == founder_id)
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            raise SahayakError(
+                code="ORDER_NOT_FOUND",
+                message_en="Order not found.",
+                message_te="ఆర్డర్ కనుగొనబడలేదు.",
+                message_hi="ऑर्डर नहीं मिला।",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        existing = (
+            await session.execute(
+                select(OrderLedgerEvent).where(
+                    OrderLedgerEvent.founder_id == founder_id,
+                    OrderLedgerEvent.operation_id == payload.operation_id,
+                )
+            )
+        ).scalar_one_or_none()
+
+        all_events = (
+            await session.execute(
+                select(OrderLedgerEvent)
+                .where(
+                    OrderLedgerEvent.founder_id == founder_id,
+                    OrderLedgerEvent.order_id == order_id,
+                )
+                .order_by(OrderLedgerEvent.created_at.asc(), OrderLedgerEvent.id.asc())
+            )
+        ).scalars().all()
+        total_paise = _order_total_paise(order)
+
+        if existing is not None:
+            if existing.order_id != order_id or existing.payload_digest != digest:
+                raise SahayakError(
+                    code="OPERATION_PAYLOAD_CONFLICT",
+                    message_en="This operation_id already belongs to a different event payload.",
+                    message_te="ఈ ఆపరేషన్ ఐడి వేరే నమోదుకు చెందింది.",
+                    message_hi="यह operation_id किसी दूसरे विवरण से पहले ही जुड़ा है।",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            proj = project_order_ledger(
+                order_total_paise=total_paise,
+                events=_to_ledger_records(list(all_events)),
+            )
+            response.status_code = status.HTTP_200_OK
+            return OrderLedgerEventReceipt(
+                event_id=existing.id,
+                order_id=order_id,
+                operation_id=existing.operation_id,
+                event_type=existing.event_type,  # type: ignore[arg-type]
+                amount_paise=int(existing.amount_paise),
+                payment_channel=existing.payment_channel,  # type: ignore[arg-type]
+                linked_event_id=existing.linked_event_id,
+                payload_digest=existing.payload_digest,
+                deduplicated=True,
+                created_at=existing.created_at,
+                projection=_projection_dto(order_id, proj),
+            )
+
+        records = _to_ledger_records(list(all_events))
+        current_proj = project_order_ledger(order_total_paise=total_paise, events=records)
+        try:
+            validate_new_order_event(
+                projection=current_proj,
+                existing_events=records,
+                event_type=payload.event_type,
+                amount_paise=payload.amount_paise,
+                payment_channel=payload.payment_channel,
+                allocation=payload.allocation,
+                linked_event_id=payload.linked_event_id,
+            )
+        except OrderLedgerRuleError as exc:
+            raise SahayakError(
+                code=exc.code,
+                message_en=str(exc),
+                message_te="ఆర్డర్ లెడ్జర్ నియమాలు సరిపోలలేదు. ఏ మార్పూ చేయలేదు.",
+                message_hi="ऑर्डर लेज़र के नियम पूरे नहीं हुए। कुछ नहीं बदला गया।",
+                status_code=exc.status_code,
+            ) from exc
+
+        ev = OrderLedgerEvent(
+            founder_id=founder_id,
+            order_id=order_id,
+            operation_id=payload.operation_id,
+            payload_digest=digest,
+            event_type=payload.event_type,
+            amount_paise=payload.amount_paise,
+            payment_channel=payload.payment_channel,
+            allocation_json=dict(payload.allocation),
+            linked_event_id=payload.linked_event_id,
+            note=payload.note,
+        )
+        session.add(ev)
+        await session.flush()
+
+        updated_proj = project_order_ledger(
+            order_total_paise=total_paise,
+            events=[*records, *_to_ledger_records([ev])],
+        )
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type=f"order_ledger_{payload.event_type}",
+                entity_type="order_ledger_events",
+                entity_id=str(ev.id),
+                operation_id=payload.operation_id,
+                payload_json={
+                    "order_id": str(order_id),
+                    "event_type": payload.event_type,
+                    "amount_paise": payload.amount_paise,
+                    "payment_channel": payload.payment_channel,
+                    "conservation_balanced": updated_proj.conservation_balanced,
+                },
+            )
+        )
+        return OrderLedgerEventReceipt(
+            event_id=ev.id,
+            order_id=order_id,
+            operation_id=ev.operation_id,
+            event_type=ev.event_type,  # type: ignore[arg-type]
+            amount_paise=int(ev.amount_paise),
+            payment_channel=ev.payment_channel,  # type: ignore[arg-type]
+            linked_event_id=ev.linked_event_id,
+            payload_digest=ev.payload_digest,
+            deduplicated=False,
+            created_at=ev.created_at,
+            projection=_projection_dto(order_id, updated_proj),
+        )
+
+
+@router.get(
+    "/orders/{order_id}/projection",
+    response_model=OrderLedgerProjectionResponse,
+    summary="Read authoritative exact-paise order projection from append-only events (OPS-06/07)",
+)
+async def get_order_ledger_projection(
+    order_id: UUID,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> OrderLedgerProjectionResponse:
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    async with founder_rls_transaction(founder_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        order = (
+            await session.execute(
+                select(Order).where(Order.id == order_id, Order.founder_id == founder_id)
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            raise SahayakError(
+                code="ORDER_NOT_FOUND",
+                message_en="Order not found.",
+                message_te="ఆర్డర్ కనుగొనబడలేదు.",
+                message_hi="ऑर्डर नहीं मिला।",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        rows = (
+            await session.execute(
+                select(OrderLedgerEvent)
+                .where(
+                    OrderLedgerEvent.founder_id == founder_id,
+                    OrderLedgerEvent.order_id == order_id,
+                )
+                .order_by(OrderLedgerEvent.created_at.asc(), OrderLedgerEvent.id.asc())
+            )
+        ).scalars().all()
+        proj = project_order_ledger(
+            order_total_paise=_order_total_paise(order),
+            events=_to_ledger_records(list(rows)),
+        )
+        return _projection_dto(order_id, proj)
+
+
+@router.get(
+    "/orders/{order_id}/events/{operation_id}",
+    response_model=OrderLedgerReconcileResponse,
+    summary="Reconcile an operation_id without retrying or creating duplicate ledger entries (OPS-05)",
+)
+async def reconcile_order_ledger_event(
+    order_id: UUID,
+    operation_id: str,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> OrderLedgerReconcileResponse:
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    async with founder_rls_transaction(founder_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        order = (
+            await session.execute(
+                select(Order).where(Order.id == order_id, Order.founder_id == founder_id)
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            raise SahayakError(
+                code="ORDER_NOT_FOUND",
+                message_en="Order not found.",
+                message_te="ఆర్డర్ కనుగొనబడలేదు.",
+                message_hi="ऑर्डर नहीं मिला।",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        ev = (
+            await session.execute(
+                select(OrderLedgerEvent).where(
+                    OrderLedgerEvent.founder_id == founder_id,
+                    OrderLedgerEvent.order_id == order_id,
+                    OrderLedgerEvent.operation_id == operation_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if ev is None:
+            return OrderLedgerReconcileResponse(
+                reconciliation_status="status_unknown",
+                operation_id=operation_id,
+                receipt=None,
+            )
+        rows = (
+            await session.execute(
+                select(OrderLedgerEvent)
+                .where(
+                    OrderLedgerEvent.founder_id == founder_id,
+                    OrderLedgerEvent.order_id == order_id,
+                )
+                .order_by(OrderLedgerEvent.created_at.asc(), OrderLedgerEvent.id.asc())
+            )
+        ).scalars().all()
+        proj = project_order_ledger(
+            order_total_paise=_order_total_paise(order),
+            events=_to_ledger_records(list(rows)),
+        )
+        return OrderLedgerReconcileResponse(
+            reconciliation_status="committed",
+            operation_id=operation_id,
+            receipt=OrderLedgerEventReceipt(
+                event_id=ev.id,
+                order_id=order_id,
+                operation_id=ev.operation_id,
+                event_type=ev.event_type,  # type: ignore[arg-type]
+                amount_paise=int(ev.amount_paise),
+                payment_channel=ev.payment_channel,  # type: ignore[arg-type]
+                linked_event_id=ev.linked_event_id,
+                payload_digest=ev.payload_digest,
+                deduplicated=True,
+                created_at=ev.created_at,
+                projection=_projection_dto(order_id, proj),
+            ),
+        )

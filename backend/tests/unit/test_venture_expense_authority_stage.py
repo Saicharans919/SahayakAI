@@ -94,7 +94,7 @@ class Catalogue:
 
 
 def test_staged_graph_role_and_reserved_mutual_invariant():
-    assert ScriptDirectory(str(BASE/"alembic")).get_heads()==["0003_archetypes_and_udhaar"]
+    assert ScriptDirectory(str(BASE/"alembic")).get_heads()==["0006_written_quotes_and_barriers"]
     p=BASE/"alembic/staged_ventures/0009_venture_expense_authority.py"
     spec=importlib.util.spec_from_file_location("staged_expense_source_only",p)
     mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)

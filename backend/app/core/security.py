@@ -1,22 +1,71 @@
-"""Authentication, PIN hashing, JWT verification, and server-derived founder_id."""
+"""Authentication, PIN hashing, HttpOnly cookie + CSRF double-submit, JWT verification & revocation."""
 
 import hashlib
 import hmac
 import re
+import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
-from uuid import UUID
+from typing import Annotated, Any
+from uuid import UUID, uuid4
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import text
 
 from app.core.config import get_settings
+from app.core.exceptions import SahayakError
+from app.core.revocation_barrier import (
+    _barrier_unavailable_error,
+    check_barrier_allows,
+    is_barrier_healthy,
+)
+
+SESSION_COOKIE_NAME = "sahayak_session"
+CSRF_COOKIE_NAME = "sahayak_csrf"
+CSRF_HEADER_NAME = "X-CSRF-Token"
+_MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 _password_hasher = PasswordHasher()
 _bearer_scheme = HTTPBearer(auto_error=False)
+
+# Process-local revocation registry complementing server-side auth_sessions / founders.permission_epoch
+_revoked_jtis: set[str] = set()
+_revoked_min_epoch: dict[UUID, int] = {}
+_erased_founders: set[UUID] = set()
+
+
+def reset_revocation_cache() -> None:
+    """Clear process-local JWT revocation caches (for test isolation)."""
+    _revoked_jtis.clear()
+    _revoked_min_epoch.clear()
+    _erased_founders.clear()
+
+
+def revoke_jwt_jti(jti: str | None) -> None:
+    if jti:
+        _revoked_jtis.add(jti)
+
+
+def mark_founder_revoked_epoch(founder_id: UUID, new_epoch: int) -> None:
+    current = _revoked_min_epoch.get(founder_id, 1)
+    if new_epoch > current:
+        _revoked_min_epoch[founder_id] = new_epoch
+
+
+def mark_founder_erased(founder_id: UUID) -> None:
+    _erased_founders.add(founder_id)
+
+
+def is_jwt_revoked(founder_id: UUID, *, jti: str | None, epoch: int) -> bool:
+    if founder_id in _erased_founders:
+        return True
+    if jti and jti in _revoked_jtis:
+        return True
+    min_epoch = _revoked_min_epoch.get(founder_id)
+    return bool(min_epoch is not None and epoch < min_epoch)
 
 
 def normalize_phone_digits(phone: str) -> str:
@@ -37,6 +86,106 @@ def hash_phone(phone: str) -> str:
     ).hexdigest()
 
 
+def generate_opaque_token() -> str:
+    """Cryptographically strong opaque URL-safe token for session or CSRF cookies."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_session_token(raw_token: str) -> str:
+    """Domain-separated HMAC-SHA256 hash of an opaque session or CSRF token."""
+    settings = get_settings()
+    key = hashlib.sha256(
+        b"sahayakai:session:v1:" + settings.jwt_secret_key.encode("utf-8")
+    ).digest()
+    return hmac.new(key, raw_token.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def set_auth_cookies(
+    response: Response,
+    *,
+    session_token: str,
+    csrf_token: str,
+    max_age_sec: int,
+) -> None:
+    """Set host-only HttpOnly session cookie + readable double-submit CSRF cookie (DATA-04)."""
+    settings = get_settings()
+    secure = settings.app_env not in ("development", "test")
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_token,
+        max_age=max_age_sec,
+        path="/",
+        samesite="lax",
+        secure=secure,
+        httponly=True,
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        max_age=max_age_sec,
+        path="/",
+        samesite="lax",
+        secure=secure,
+        httponly=False,
+    )
+
+
+def clear_auth_cookies(response: Response) -> None:
+    """Expire both session and CSRF cookies using matching host-only attributes."""
+    settings = get_settings()
+    secure = settings.app_env not in ("development", "test")
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        samesite="lax",
+        secure=secure,
+        httponly=True,
+    )
+    response.delete_cookie(
+        key=CSRF_COOKIE_NAME,
+        path="/",
+        samesite="lax",
+        secure=secure,
+        httponly=False,
+    )
+
+
+def validate_csrf_and_origin(request: Request, expected_csrf_hash: str) -> None:
+    """Enforce CSRF double-submit token and Origin allowlist on cookie-authenticated writes."""
+    if request.method.upper() not in _MUTATING_METHODS:
+        return
+
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    if origin:
+        settings = get_settings()
+        allowed = {o.rstrip("/") for o in settings.cors_origins_list}
+        request_origin = f"{request.url.scheme}://{request.url.netloc}".rstrip("/")
+        if origin not in allowed and origin != request_origin:
+            raise SahayakError(
+                code="CSRF_VALIDATION_FAILED",
+                message_en="Request origin is not allowed for cookie-authenticated changes.",
+                message_te="ఈ అభ్యర్థన మూలం అనుమతించబడలేదు.",
+                message_hi="इस अनुरोध का स्रोत अनुमत नहीं है।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+    csrf_header = (request.headers.get(CSRF_HEADER_NAME) or "").strip()
+    csrf_cookie = (request.cookies.get(CSRF_COOKIE_NAME) or "").strip()
+    if (
+        not csrf_header
+        or not csrf_cookie
+        or not hmac.compare_digest(csrf_header, csrf_cookie)
+        or not hmac.compare_digest(hash_session_token(csrf_header), expected_csrf_hash)
+    ):
+        raise SahayakError(
+            code="CSRF_VALIDATION_FAILED",
+            message_en="Missing or invalid CSRF token.",
+            message_te="భద్రతా టోకెన్ (CSRF) లేదు లేదా చెల్లదు.",
+            message_hi="सुरक्षा टोकन (CSRF) गायब है या अमान्य है।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+
 def hash_secret(secret: str) -> str:
     """Hash a password or shared-phone PIN using Argon2id."""
     return _password_hasher.hash(secret)
@@ -50,21 +199,28 @@ def verify_secret(secret: str, hashed: str) -> bool:
         return False
 
 
-def create_access_token(founder_id: UUID, *, expires_minutes: int | None = None) -> str:
+def create_access_token(
+    founder_id: UUID,
+    *,
+    expires_minutes: int | None = None,
+    permission_epoch: int = 1,
+) -> str:
     """Issue a signed JWT whose subject (`sub`) is the authoritative server founder_id."""
     settings = get_settings()
     ttl = expires_minutes if expires_minutes is not None else settings.jwt_expire_minutes
     now = datetime.now(UTC)
     payload = {
         "sub": str(founder_id),
+        "jti": uuid4().hex,
+        "epoch": permission_epoch,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=ttl)).timestamp()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> UUID:
-    """Verify JWT signature/expiry and return server-authenticated founder UUID."""
+def decode_access_token_claims(token: str) -> dict[str, Any]:
+    """Verify JWT signature/expiry and return claims dict."""
     settings = get_settings()
     try:
         payload = jwt.decode(
@@ -75,7 +231,8 @@ def decode_access_token(token: str) -> UUID:
         subject = payload.get("sub")
         if not subject:
             raise ValueError("Missing subject claim")
-        return UUID(str(subject))
+        UUID(str(subject))
+        return payload
     except (jwt.PyJWTError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -83,22 +240,143 @@ def decode_access_token(token: str) -> UUID:
         ) from exc
 
 
-async def get_current_founder_id(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-) -> UUID:
-    """FastAPI dependency deriving founder_id strictly from the authenticated bearer session."""
-    if credentials is None or not credentials.credentials:
+def decode_access_token(token: str) -> UUID:
+    """Verify JWT signature/expiry and return server-authenticated founder UUID."""
+    claims = decode_access_token_claims(token)
+    return UUID(str(claims["sub"]))
+
+
+async def _authenticate_cookie_session(request: Request, raw_session_token: str) -> UUID:
+    from app.core.database import get_session_factory
+
+    if get_settings().revocation_barrier_required and not is_barrier_healthy():
+        raise _barrier_unavailable_error()
+    token_hash = hash_session_token(raw_session_token)
+    now = datetime.now(UTC)
+    factory = get_session_factory()
+    async with factory() as session:
+        async with session.begin():
+            row = (
+                await session.execute(
+                    text(
+                        "SELECT session_id, founder_id, csrf_token_hash, session_epoch, "
+                        "expires_at, revoked_at, founder_epoch, founder_erased_at "
+                        "FROM public.auth_lookup_session_by_token_hash(:token_hash)"
+                    ),
+                    {"token_hash": token_hash},
+                )
+            ).mappings().first()
+
+    if row is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required.",
+            detail="Invalid or expired session.",
         )
-    return decode_access_token(credentials.credentials)
+    if row["revoked_at"] is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked.",
+        )
+    expires_at = row["expires_at"]
+    if expires_at is None or expires_at <= now:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has expired.",
+        )
+    if row["founder_erased_at"] is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account has been erased.",
+        )
+    if int(row["session_epoch"]) != int(row["founder_epoch"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session invalidated due to permission epoch change.",
+        )
+
+    validate_csrf_and_origin(request, str(row["csrf_token_hash"]))
+
+    founder_id = UUID(str(row["founder_id"]))
+    founder_epoch = int(row["founder_epoch"])
+    allowed, reason = check_barrier_allows(
+        founder_id,
+        epoch=founder_epoch,
+        session_token_hash=token_hash,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Session blocked by security barrier ({reason}).",
+        )
+    request.state.auth_mode = "cookie"
+    request.state.session_id = UUID(str(row["session_id"]))
+    request.state.session_token_hash = token_hash
+    request.state.permission_epoch = founder_epoch
+    return founder_id
+
+
+async def _authenticate_bearer(request: Request, token: str) -> UUID:
+    if get_settings().revocation_barrier_required and not is_barrier_healthy():
+        raise _barrier_unavailable_error()
+    if get_settings().require_cookie_session_auth:
+        raise SahayakError(
+            code="COOKIE_SESSION_REQUIRED",
+            message_en="Legacy Bearer token auth is disabled; use HttpOnly session cookie auth.",
+            message_te="పాత టోకెన్ లాగిన్ ఆపివేయబడింది. దయచేసి మళ్లీ లాగిన్ చేయండి.",
+            message_hi="पुराना टोकन लॉगिन बंद है। कृपया दोबारा लॉगिन करें।",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+    claims = decode_access_token_claims(token)
+    founder_id = UUID(str(claims["sub"]))
+    raw_jti = claims.get("jti")
+    jti = str(raw_jti) if raw_jti else None
+    raw_epoch = claims.get("epoch", 1)
+    epoch = raw_epoch if isinstance(raw_epoch, int) else 1
+    if is_jwt_revoked(founder_id, jti=jti, epoch=epoch):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication token has been revoked.",
+        )
+    allowed, reason = check_barrier_allows(founder_id, epoch=epoch)
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Authentication blocked by security barrier ({reason}).",
+        )
+    request.state.auth_mode = "bearer"
+    request.state.jwt_jti = jti
+    request.state.permission_epoch = epoch
+    return founder_id
+
+
+async def get_current_founder_id(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+) -> UUID:
+    """Derive founder_id from HttpOnly cookie + CSRF or (when allowed) Bearer JWT."""
+    cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
+    if credentials is not None and credentials.credentials:
+        if get_settings().require_cookie_session_auth and cookie_token:
+            return await _authenticate_cookie_session(request, cookie_token)
+        return await _authenticate_bearer(request, credentials.credentials)
+    if cookie_token:
+        return await _authenticate_cookie_session(request, cookie_token)
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required.",
+    )
 
 
 async def get_optional_founder_id(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
 ) -> UUID | None:
-    """Return authenticated founder UUID if Bearer header is present, else None (Guest Mode)."""
-    if credentials is None or not credentials.credentials:
-        return None
-    return decode_access_token(credentials.credentials)
+    """Return authenticated founder UUID if session cookie or (when allowed) Bearer is present, else None."""
+    cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
+    if credentials is not None and credentials.credentials:
+        if get_settings().require_cookie_session_auth and cookie_token:
+            return await _authenticate_cookie_session(request, cookie_token)
+        return await _authenticate_bearer(request, credentials.credentials)
+    if cookie_token:
+        return await _authenticate_cookie_session(request, cookie_token)
+    return None

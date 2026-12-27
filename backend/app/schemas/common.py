@@ -23,3 +23,13 @@ class HealthResponse(BaseModel):
     features: dict[str, bool] = Field(default_factory=dict)
     adapters: AdapterStatus
     timestamp: datetime
+    telemetry_cohort_state: Literal[
+        "disabled",
+        "uninstrumented",
+        "mock_or_fixture",
+        "measured_live",
+    ] = "mock_or_fixture"
+    emergency_stop_egress: bool = False
+    emergency_stop_writes: bool = False
+    cookie_only_auth: bool = False
+    revocation_barrier_active: bool = False

@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     pin_max_attempts: int = 5
     pin_lockout_seconds: int = 300
 
+    # Blueprint v3 Sprint 3 & 4 security/operational gates (safe backward-compatible defaults)
+    require_cookie_session_auth: bool = False
+    require_explicit_audience_gate: bool = False
+    emergency_stop_egress: bool = False
+    emergency_stop_writes: bool = False
+    revocation_barrier_path: str = ""
+    revocation_barrier_required: bool = False
+
     # CORS
     cors_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"
