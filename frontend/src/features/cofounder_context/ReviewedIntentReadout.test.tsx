@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import {reviewFixturePersonalContext} from "../../__tests__/fixtures/reviewFixturePersonalContext";
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {afterEach, expect, test, vi} from "vitest";
 import type {ReviewedIntentRequest, ReviewedIntentResult} from "../../api/client";
@@ -168,6 +169,7 @@ test("silent warm-up, purpose edit retires preview, old id/malformed/disabled re
     expect(legacy).not.toHaveBeenCalled();
   }
   expect(storage).not.toHaveBeenCalled();
+  reviewFixturePersonalContext();
   change("This deliberate legacy message should still Send");
   prepare();
   const queued=hold("send");
