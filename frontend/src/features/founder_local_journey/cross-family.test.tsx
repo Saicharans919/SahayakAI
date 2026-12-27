@@ -25,6 +25,11 @@ it.each(["en","te","hi"] as const)("takes an exact choice from the real adult en
  await open(locale);expect(screen.queryByTestId(id("option-service"))).toBeNull();expect(screen.queryByTestId(id("option-goods"))).toBeNull();
  fill("service","Bag repair");expect(get(id("option-service"))).toBeVisible();expect(screen.queryByTestId(id("option-goods"))).toBeNull();
  fill("goods","Bag repair");expect(get(id("option-service"))).toBeVisible();expect(get(id("option-goods"))).toBeVisible();
+ expect(get(id("service-route"))).toBeVisible();expect(get(id("service-name"))).not.toBeVisible();
+ expect(get(id("goods-name"))).toBeVisible();click(id("service-details"));
+ expect(get(id("service-name"))).toBeVisible();expect(get(id("service-name"))).toHaveValue("Bag repair");
+ expect(get(id("goods-name"))).not.toBeVisible();click(id("goods-details"));
+ expect(get(id("goods-name"))).toBeVisible();expect(get(id("goods-name"))).toHaveValue("Bag repair");
  const stale=savedClick(get(id("choose-service")));click(id("choose-goods"));
  expect(get(id("chosen"))).toHaveTextContent("Bag repair");click("local-founder-customer-open");expect(get("local-founder-customer-panel")).toHaveTextContent("Bag repair");
  click(id("change"));expect(screen.queryByTestId("local-founder-customer-panel")).toBeNull();expect(get(id("goods-name"))).toHaveValue("Bag repair");
