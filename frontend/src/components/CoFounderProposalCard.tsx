@@ -25,6 +25,9 @@ import type {
 } from "../api/client";
 import type { Language, TranslationBundle } from "../i18n";
 import {referenceOnly} from "../features/cofounder_context/followUpQuestions";
+import betaCards from "../i18n/beta-cards.json";
+import betaGST from "../i18n/beta-gst.json";
+import betaFSSAI from "../i18n/beta-fssai.json";
 import { getDaybookCopy } from "../i18n/daybookCopy";
 import { formatInr, humanizeActionType, humanizePolicyOutcome } from "../i18n/humanize";
 
@@ -76,16 +79,19 @@ interface CoFounderProposalCardProps {
 const ACTION_BUTTON = "inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-center text-sm font-bold text-primary disabled:opacity-60";
 const PIN_CHOICES = ["500020", "110001", "400001", "504293", "271831", "823001"] as const;
 const FSSAI_VERIFICATION_COPY = {
+  ...betaFSSAI,
   en: { badge: "Needs verification", summary: "The registration or licence type and current fee are not verified for this activity. This is not permission to sell.", next: "Check the official FoSCoS portal before paying." },
   te: { badge: "నిర్ధారణ అవసరం", summary: "ఈ పనికి ఏ నమోదు లేదా లైసెన్స్ అవసరమో, ప్రస్తుత ఫీజు ఎంతో నిర్ధారించలేదు. ఇది అమ్మకాలకు అనుమతి కాదు.", next: "డబ్బు చెల్లించే ముందు అధికారిక FoSCoS పోర్టల్‌లో తెలుసుకోండి." },
   hi: { badge: "पुष्टि बाकी", summary: "इस काम के लिए सही पंजीकरण या लाइसेंस और मौजूदा शुल्क की पुष्टि नहीं हुई है। यह बिक्री की अनुमति नहीं है।", next: "पैसे देने से पहले आधिकारिक FoSCoS पोर्टल पर जाँच करें।" },
 } as const;
 const GST_VERIFICATION_COPY = {
+  ...betaGST,
   en: { badge: "Needs verification", categoryBadge: "Reported category only", summary: "Current GST treatment for this business is not verified.", categorySummary: "This check was not applied to the reported activity category. Current GST treatment is not verified.", next: "Check the actual work state, goods or services supplied, and where and how you sell with a tax adviser.", heading: "Schemes and checks" },
   te: { badge: "నిర్ధారణ అవసరం", categoryBadge: "చెప్పిన పని వర్గానికి మాత్రమే", summary: "ఈ వ్యాపారానికి ప్రస్తుతం GST ఎలా వర్తిస్తుందో నిర్ధారించలేదు.", categorySummary: "మీరు చెప్పిన పని వర్గానికి ఈ పరిశీలన చేయలేదు. ప్రస్తుతం GST ఎలా వర్తిస్తుందో నిర్ధారించలేదు.", next: "పని చేసే రాష్ట్రం, ఇచ్చే వస్తువులు లేదా సేవలు, ఎక్కడ ఎలా అమ్ముతారో పన్ను సలహాదారుతో పరిశీలించండి.", heading: "పథకాలు, పరిశీలనలు" },
   hi: { badge: "पुष्टि बाकी", categoryBadge: "केवल बताई गई काम की श्रेणी", summary: "इस कारोबार पर अभी GST कैसे लागू होता है, इसकी पुष्टि नहीं हुई है।", categorySummary: "बताई गई काम की श्रेणी पर यह जाँच नहीं की गई। अभी GST कैसे लागू होता है, इसकी पुष्टि नहीं हुई है।", next: "काम करने का राज्य, दी जाने वाली वस्तुएँ या सेवाएँ और कहाँ व कैसे बेचते हैं, कर सलाहकार से जाँचें।", heading: "योजनाएँ और जाँच" },
 } as const;
 const CARD_COPY = {
+  ...betaCards,
   en: {tiers:"Pricing options", profit:"Estimated monthly profit", customers:"How to find customers", copy:"Copy WhatsApp pitch", copied:"Pitch copied", copyFail:"Could not copy. Select and copy the pitch below.", pdf:"Prepare my PDF", office:"Find a local office", metro:"Metro", rural:"Rural / aspirational district", docs:"Documents to carry", script:"What to say at the counter", map:"Open in Google Maps ↗", portal:"Official portal ↗", pins:"Choose another PIN", privacy:"Privacy", scam:"Avoid scams", download:"Download ready-to-print PDF", downloading:"Preparing PDF…", downloadError:"The PDF could not be downloaded. Try again.", downloadStarted:"PDF download started.", show:"Show amounts first to copy or download.", notes:"Things to check", verify:"Check the office address and opening hours before travelling.", fallback:"Approximate location; confirm locally.", profitRecheck:"Inputs changed. Verify the daily profit before using it.", invalidNumber:"Enter valid amounts to continue.", invalidReserve:"Enter valid amounts. Keep the home reserve at or below your savings."},
   te: {tiers:"ధరల ఎంపికలు", profit:"నెలకు అంచనా లాభం", customers:"కొత్త కస్టమర్లను ఎలా తెచ్చుకోవాలి", copy:"వాట్సాప్ సందేశం కాపీ చేయండి", copied:"సందేశం కాపీ అయింది", copyFail:"కాపీ కాలేదు. కింద ఉన్న సందేశాన్ని ఎంచుకుని కాపీ చేయండి.", pdf:"నా పత్రం తయారు చేయండి", office:"దగ్గర్లో ఆఫీసు వెతకండి", metro:"నగరం", rural:"గ్రామీణ ప్రాంతం / ఆకాంక్షల జిల్లా", docs:"తీసుకెళ్లాల్సిన పత్రాలు", script:"కౌంటర్లో ఇలా అడగండి", map:"గూగుల్ మ్యాప్స్‌లో చూడండి ↗", portal:"అధికారిక వెబ్‌సైట్ ↗", pins:"మరో పిన్ కోడ్ ఎంచుకోండి", privacy:"గోప్యత", scam:"మోసాల పట్ల జాగ్రత్త", download:"ముద్రించడానికి పత్రం డౌన్‌లోడ్ చేయండి", downloading:"పత్రం సిద్ధమవుతోంది…", downloadError:"పత్రం డౌన్‌లోడ్ కాలేదు. మళ్లీ ప్రయత్నించండి.", downloadStarted:"పత్రం డౌన్‌లోడ్ మొదలైంది.", show:"కాపీ లేదా డౌన్‌లోడ్ కోసం ముందుగా మొత్తాలు చూపించండి.", notes:"చూసుకోవాల్సినవి", verify:"వెళ్లే ముందు చిరునామా, పనివేళలు నిర్ధారించుకోండి.", fallback:"ఇది సుమారు ప్రదేశం. స్థానికంగా నిర్ధారించండి.", profitRecheck:"మీరు మొత్తాలు మార్చారు. ఉపయోగించే ముందు రోజువారీ లాభాన్ని మరోసారి లెక్కించండి.", invalidNumber:"కొనసాగడానికి సరైన మొత్తాలు నమోదు చేయండి.", invalidReserve:"సరైన మొత్తాలు నమోదు చేయండి. ఇంటి కోసం పక్కన పెట్టే మొత్తం మీ పొదుపు కంటే ఎక్కువ ఉండకూడదు."},
   hi: {tiers:"दाम के विकल्प", profit:"महीने का अनुमानित मुनाफ़ा", customers:"नए ग्राहक कैसे ढूँढें", copy:"वॉट्सऐप संदेश कॉपी करें", copied:"संदेश कॉपी हो गया", copyFail:"कॉपी नहीं हुआ। नीचे का संदेश चुनकर कॉपी करें।", pdf:"मेरा दस्तावेज़ तैयार करें", office:"पास का दफ़्तर खोजें", metro:"शहर", rural:"ग्रामीण क्षेत्र / आकांक्षी ज़िला", docs:"साथ ले जाने वाले कागज़", script:"काउंटर पर क्या कहें", map:"गूगल मैप्स में खोलें ↗", portal:"सरकारी वेबसाइट ↗", pins:"दूसरा पिन कोड चुनें", privacy:"निजता", scam:"धोखाधड़ी से बचें", download:"छापने के लिए दस्तावेज़ डाउनलोड करें", downloading:"दस्तावेज़ बन रहा है…", downloadError:"दस्तावेज़ डाउनलोड नहीं हुआ। फिर कोशिश करें।", downloadStarted:"दस्तावेज़ डाउनलोड शुरू हुआ।", show:"कॉपी या डाउनलोड करने से पहले रकम दिखाएँ।", notes:"ध्यान देने योग्य बातें", verify:"जाने से पहले पता और समय जाँच लें।", fallback:"यह अनुमानित जगह है। स्थानीय रूप से पुष्टि करें।", profitRecheck:"रकम बदली है। इस्तेमाल से पहले रोज़ का मुनाफ़ा फिर से जाँचें।", invalidNumber:"आगे बढ़ने के लिए सही रकम भरें।", invalidReserve:"सही रकम भरें। घर के लिए अलग रखी रकम आपकी बचत से ज़्यादा नहीं हो सकती।"},
@@ -151,7 +157,7 @@ export function CoFounderProposalCard({
   onQuickReply,onSuggestedTopic,
 }: CoFounderProposalCardProps) {
   const cf = t.cofounder;
-  const copy = CARD_COPY[language === "te" ? "te" : language === "hi" ? "hi" : "en"];
+  const copy = CARD_COPY[language];
   const [actionNotice, setActionNotice] = useState("");
   const [downloading, setDownloading] = useState(false);
   const downloadingRef = useRef(false);
@@ -316,7 +322,7 @@ export function CoFounderProposalCard({
     const gst = s.rule_code === "GST_TRIAGE_CGST";
     const gstCategoryOnly = gst && s.outcome === "not_applicable" && s.matched_tier === null;
     const recheck = gst || (s.rule_code === "FSSAI_REG_2026" && s.outcome !== "not_applicable");
-    const locale = language === "te" ? "te" : language === "hi" ? "hi" : "en";
+    const locale = language;
     const gstCopy = GST_VERIFICATION_COPY[locale];
     const verification = gst
       ? { badge: gstCategoryOnly ? gstCopy.categoryBadge : gstCopy.badge, summary: gstCategoryOnly ? gstCopy.categorySummary : gstCopy.summary, next: gstCopy.next }
@@ -498,7 +504,7 @@ export function CoFounderProposalCard({
 
                     {(opt.schemes ?? []).length > 0 && (
                       <div className="space-y-1.5">
-                        <p className="text-xs font-bold text-inkMuted">{(opt.schemes ?? []).some(s => s.rule_code === "GST_TRIAGE_CGST" || (s.rule_code === "FSSAI_REG_2026" && s.outcome !== "not_applicable")) ? GST_VERIFICATION_COPY[language === "te" ? "te" : language === "hi" ? "hi" : "en"].heading : cf.verifiedSchemesTitle}</p>
+                        <p className="text-xs font-bold text-inkMuted">{(opt.schemes ?? []).some(s => s.rule_code === "GST_TRIAGE_CGST" || (s.rule_code === "FSSAI_REG_2026" && s.outcome !== "not_applicable")) ? GST_VERIFICATION_COPY[language].heading : cf.verifiedSchemesTitle}</p>
                         {(opt.schemes ?? []).map(renderSchemeBadge)}
                       </div>
                     )}

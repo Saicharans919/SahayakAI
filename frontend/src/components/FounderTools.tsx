@@ -44,13 +44,13 @@ function button(label: string, icon: ReactNode, action: () => void, disabled = f
 
 export function FounderTools(props: FounderToolsProps) {
   const lang = props.language === "hi" || props.language === "te" ? props.language : "en";
-  return <ToolsBody key={`${lang}:${props.hideAmounts}:${props.activeBusiness?.business_key ?? ""}:${safeText(props.activeBusiness?.title ?? "")}`}
-    {...props} lang={lang} copy={TOOL_TEXT[lang]} />;
+  return <ToolsBody key={`${props.language}:${props.hideAmounts}:${props.activeBusiness?.business_key ?? ""}:${safeText(props.activeBusiness?.title ?? "")}`}
+    {...props} lang={lang} copy={TOOL_TEXT[props.language]} />;
 }
 
 function ToolsBody({lang, copy, language, hideAmounts, activeBusiness, founderContext,
   confirmedPrice, token, onPrompt, silentMode = false}: FounderToolsProps & {
-  lang: keyof typeof TOOL_TEXT; copy: ToolsCopy;
+  lang: "en"|"hi"|"te"; copy: ToolsCopy;
 }) {
   const [open, setOpen] = useState<OpenTool | null>(null);
   const [price, setPrice] = useState("");
@@ -220,7 +220,7 @@ function ToolsBody({lang, copy, language, hideAmounts, activeBusiness, founderCo
   const pitch = ready && !hideAmounts ? [ready.title, ready.price, ready.unit, ready.invitation].filter(Boolean).join("\n") : "";
   const turnText = rehearsal && `${rehearsal.prompt} ${rehearsal.coaching_tip}`;
   const amount = positivePrice(price);
-  return <section aria-label={copy.title} lang={lang} className="mt-4 min-w-0 space-y-3 border-t border-border pt-4">
+  return <section aria-label={copy.title} lang={language} className="mt-4 min-w-0 space-y-3 border-t border-border pt-4">
     <h3 className="text-sm font-bold">{copy.title}</h3>
     {lang !== language && <p className="text-xs text-muted">{copy.english}</p>}
     {hideAmounts && <p className="text-sm text-muted">{copy.hidden}</p>}
@@ -242,9 +242,9 @@ function ToolsBody({lang, copy, language, hideAmounts, activeBusiness, founderCo
           className={soft} disabled={busy} onClick={() => practise(role, 1)}>{copy[role]}</button>)}</div>}
         {rehearsal && <>
           <div className="rounded-xl bg-surfaceSubtle p-3 text-sm">
-            <p className="font-semibold">{rehearsal.prompt}</p>
-            <p className="mt-2">{copy.tip}: {rehearsal.coaching_tip}</p>
-            <p className="mt-2">{copy.scam}: {rehearsal.anti_scam_tip}</p>
+            <p className="font-semibold" lang={lang}>{rehearsal.prompt}</p>
+            <p className="mt-2">{copy.tip}: <span lang={lang}>{rehearsal.coaching_tip}</span></p>
+            <p className="mt-2">{copy.scam}: <span lang={lang}>{rehearsal.anti_scam_tip}</span></p>
           </div>
           {turnText && <ListenPill text={turnText} label={copy.listen} stopLabel={copy.stop} ariaLabel={copy.listen}
             language={lang} silentMode={silentMode} hideAmounts={hideAmounts} onSpoken={(text) => { spoken.current = text; }} />}

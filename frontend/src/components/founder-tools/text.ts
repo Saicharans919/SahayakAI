@@ -1,3 +1,4 @@
+import beta from "../../i18n/beta-tools.json";
 const en = {
   title: "Tools for your next step", poster: "Make a poster", rehearse: "Practise an office visit",
   catalog: "Make a catalog draft", offices: "Find a local office", pdf: "Prepare my PDF",
@@ -100,4 +101,4 @@ const te: Record<keyof typeof en, string> = {
   confirmed_price: "ధర నిర్ధారించండి.", genericChecklist: "మిగతా వివరాలు భాగస్వామిని అడగండి.",
 };
 export type ToolsCopy = Record<keyof typeof en, string>;
-export const TOOL_TEXT = { en, hi, te };
+export const TOOL_TEXT = { en, hi, te, ...beta };
