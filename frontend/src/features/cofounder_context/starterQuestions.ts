@@ -9,4 +9,4 @@ const copy = {
  ml:{labels:["കഴിവിൽ നിന്ന് തുടങ്ങാം","ബിസിനസ് ആശയം പരിശോധിക്കാം","വില നിശ്ചയിക്കാം","നിയമമോ പദ്ധതിയോ ചോദിക്കാം","ഇന്നത്തെ പ്രശ്നം നോക്കാം"],questions:["എന്റെ കഴിവ് ചെറിയ രീതിയിൽ എങ്ങനെ പരീക്ഷിക്കാം?","ഒരു ബിസിനസ് ആശയം പരീക്ഷിക്കും മുമ്പ് എന്താണ് നോക്കേണ്ടത്?","വില നിശ്ചയിക്കും മുമ്പ് എന്തെല്ലാം ചെലവുകൾ കൂട്ടണം?","ഈ ജോലിക്ക് ഏതൊക്കെ നിയമങ്ങളും പദ്ധതികളും പരിശോധിക്കണം?","ഇന്ന് ബിസിനസിൽ വന്ന പ്രശ്നത്തിന് ആദ്യം എന്ത് പരിശോധിക്കണം?"],help:"ചോദ്യം നിങ്ങളുടെ വാക്കുകളിൽ മാറ്റാം. അയയ്ക്കുക അമർത്തും വരെ ഒന്നും അയയ്ക്കില്ല.",kept:"നിങ്ങൾ എഴുതിയ ചോദ്യം അതേപടി ഉണ്ട്. വേണമെങ്കിൽ മാറ്റാം.",example:"ഇത് ഒരു ഉദാഹരണം മാത്രമാണ്. നിങ്ങളുടെ ബിസിനസ് വിവരങ്ങൾ ഉപയോഗിക്കുകയോ രേഖ സൂക്ഷിക്കുകയോ ചെയ്യില്ല.",run:"ഈ ഉദാഹരണം കാണുക",dismiss:"ഉദാഹരണം അടയ്ക്കുക"}
 } as const;
 export function starterQuestions(locale:Language){return copy[locale]??copy.en;}
-export type ComposerQuestion={text:string;starter?:number;proposed?:boolean;exampleIndex?:number;examplesOpen?:boolean};
+export type ComposerQuestion={text:string;follow?:{scope:object;reference:string|null};starter?:number;proposed?:boolean;exampleIndex?:number;examplesOpen?:boolean};

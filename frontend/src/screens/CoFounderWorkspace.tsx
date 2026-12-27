@@ -28,6 +28,7 @@ import {
   type CoFounderSchemeMatch, type CoFounderStreamEvent, type CoFounderFinalTurnPayload, type CoFounderProposal,
   type CoFounderTurnResponse,
 } from "../api/client";
+import {followUpQuestion,followUpCaption,referenceCaption,notebookTopics,referenceOnly,topicForReturnedIntent,type FollowUpTopic} from "../features/cofounder_context/followUpQuestions";
 import {starterQuestions,type ComposerQuestion} from "../features/cofounder_context/starterQuestions";
 import {usePersonalContextReview} from "../features/cofounder_context/PersonalContextReview";
 import type {ReceiptRequest} from "../app/signedReceiptNavigation";
@@ -199,9 +200,17 @@ export function CoFounderWorkspace({
   const isHidden=useRef(hideAmounts);
   isHidden.current=hideAmounts;
   const questionScope=useMemo(()=>({}),[authToken,authenticated,practiceMode,hideAmounts,language,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,offeringName,businessCategory]);
+  const followScope=useMemo(()=>({}),[questionScope,turns]);
+  const liveFollowScope=useRef<object|null>(null);
+  useLayoutEffect(()=>{liveFollowScope.current=followScope;return()=>{if(liveFollowScope.current===followScope)liveFollowScope.current=null;};},[followScope]);
   const emptyQuestion=useMemo<ComposerQuestion>(()=>({text:""}),[questionScope]);
   const [storedQuestion,setComposerDraft]=useState(()=>({scope:questionScope,data:emptyQuestion}));
-  const composerDraft=storedQuestion.scope===questionScope?storedQuestion.data:emptyQuestion;
+  const composerDraft=useMemo(()=>{
+    if(storedQuestion.scope!==questionScope)return emptyQuestion;
+    const d=storedQuestion.data;
+    if(d.follow&&d.follow.scope!==followScope)return {text:d.proposed?"":d.text};
+    return d;
+  },[storedQuestion,questionScope,emptyQuestion,followScope]);
   const currentDraft=useRef(composerDraft);
   const inputText=composerDraft.text;
   useLayoutEffect(()=>{currentDraft.current=composerDraft;return()=>{if(currentDraft.current===composerDraft)currentDraft.current={text:""};};},[composerDraft]);
@@ -323,7 +332,8 @@ export function CoFounderWorkspace({
     if(cockpitOpen && !desktop && !d.open) { d.showModal?.(); }
     else if(d.open) d.close();
   },[cockpitOpen,desktop]);
-  function closeNotebook(){setCockpitOpen(false);cockpitButton.current?.focus();}
+  const notebookLease=useRef(0),notebookVisit=notebookLease.current;
+  function closeNotebook(){notebookLease.current++;setCockpitOpen(false);cockpitButton.current?.focus();}
   useLayoutEffect(()=>{
     mounted.current=true;
     const drop=()=>{
@@ -773,6 +783,15 @@ export function CoFounderWorkspace({
     setInputText(preserve?composerDraft.text:candidate,{starter:i,proposed:!preserve});
     if(!personal.read()?.state)personal.ask();composerInput.current?.focus();
   }
+  const referenceForDisplay=(value:unknown)=>typeof value==="string"&&redactFounderText(value)===value?referenceOnly(value):null;
+  function stageFollowup(topic:FollowUpTopic,{item,reference,quantity,notebook=false}:{item?:CoFounderTurnEntry;reference?:string;quantity?:number;notebook?:boolean}={}){
+    if(!canStage()||liveFollowScope.current!==followScope||item&&(item!==turns.at(-1)||item.example)||notebook&&!desktop&&(!cockpitOpen||notebookLease.current!==notebookVisit))return;
+    const candidate=followUpQuestion(language,topic,quantity);if(!candidate)return;
+    const preserve=composerDraft.text!==""&&!composerDraft.proposed;
+    retireLocalReview();clearVoiceReview();setErrorMsg(null);
+    setInputText(preserve?composerDraft.text:candidate,{proposed:!preserve,follow:{scope:followScope,reference:referenceForDisplay(reference)}});
+    if(!personal.read()?.state)personal.ask();if(notebook&&cockpitOpen)closeNotebook();composerInput.current?.focus();
+  }
   function stageExample(i:number){
     if(!canStage()||!copy.demoPrompts[i])return;
     setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:true,exampleIndex:i});
@@ -785,15 +804,6 @@ export function CoFounderWorkspace({
   const starterIcons=[GraduationCap,Sprout,Wallet,BookOpen,ReceiptText];
   const scopeKey=String(practiceMode)+":"+String(hideAmounts)+":"+language;
   const safeMoney=(n:number)=>formatInr(n,{hideAmounts,showDecimals:n%1!==0});
-  function previewQuantity(p:CoFounderProposal,n:number) {
-    const plan=p.profit_plan??p.playbook_guide?.verified_profit_plan;
-    if(!plan||hideAmounts||!Number.isSafeInteger(n)||n<1||n>100000)return;
-    const price=String(plan.selling_price_per_unit_inr),cost=String(plan.unit_cost_inr);
-    const ask=language==="te" ? `రోజుకు ${n} ప్యాకెట్లు అమ్మితే, ఒక్కోటి అమ్మే ధర ₹${price}, ఖర్చు ₹${cost}. లాభం ఎంత?`
-      : language==="hi" ? `रोज़ ${n} पैकेट बेचूँ, प्रति पैकेट दाम ₹${price}, लागत ₹${cost}। मुनाफ़ा कितना होगा?`
-      : `Check profit for ${n} units per day at ₹${price} each, with unit cost ₹${cost}. Show the cost shock too.`;
-    void submitText(ask);
-  }
   const status=recording?cf.listeningStatus:busy?(phase||cf.thinking):"";
   const statusBlock=<>{status&&<p role="status" aria-live="polite" data-testid={recording?"cofounder-listening":"cofounder-thinking"} className="cf-status">{status}</p>}
     {errorMsg&&<p role="alert" className="cf-alert">{errorMsg}</p>}</>;
@@ -839,12 +849,12 @@ export function CoFounderWorkspace({
     })}
     <h3 className="cf-section-label">{copy.journey}</h3><ol className="cf-journey">
       {COFOUNDER_STAGES.map((stage,i)=>{const Icon=StageIcons[i]!;const done=savedState.completedStages.includes(stage);return <li key={stage}>
-        <button type="button" disabled={busy} aria-current={stage===savedState.currentStage?"step":undefined} onClick={()=>{if(cockpitOpen)closeNotebook();void submitText(copy.topics[i]!);}}>
+        <button type="button" disabled={busy} aria-current={stage===savedState.currentStage?"step":undefined} data-testid={"cofounder-notebook-step-"+i} onClick={()=>{const topic=notebookTopics[i];if(topic)stageFollowup(topic,{notebook:true});}}>
           <span className="cf-node">{done?<Check size={16} aria-hidden="true"/>:<Icon size={16} aria-hidden="true"/>}</span>{copy.stages[i]}<ChevronRight size={14} aria-hidden="true"/></button></li>;})}
     </ol>
     <Suspense fallback={null}><FounderTools key={scopeKey} language={language} hideAmounts={hideAmounts} activeBusiness={activeBusiness} founderContext={contextPayload}
       confirmedPrice={savedState.approvedPlan&&latestProfit?.businessTitle===savedState.approvedPlan.offeringName ? {amountInr:String(latestProfit.sellingPriceInr),unitLabel:savedState.approvedPlan.unitLabel}:null}
-      token={practiceMode?null:authToken} silentMode={silentMode} onPrompt={s=>{if(cockpitOpen)closeNotebook();void submitText(s);}}/></Suspense>
+      token={practiceMode?null:authToken} silentMode={silentMode} onPrompt={topic=>stageFollowup(topic,{notebook:true})}/></Suspense>
     <button type="button" className="cf-utility" onClick={onOpenMyBusiness}>{cf.viewInBusiness}<ChevronRight size={16} aria-hidden="true"/></button></>;
   function renderCard(item:CoFounderTurnEntry,proposal:CoFounderProposal,isMain:boolean){
     // An example is not an operating surface. Never mount scanner, quantity, save, share, or business-record callbacks.
@@ -868,7 +878,7 @@ export function CoFounderWorkspace({
           if(tab)onOpenReceipt({entry:item,cardKey:key,destination:{tab,status:state.status}});
         }else onOpenMyBusiness();
       }}
-      onPreviewQuantity={n=>previewQuantity(proposal,n)} onQuickReply={s=>void submitText(s,Boolean(item.example))}/>;
+      onPreviewQuantity={!isMain||item!==turns.at(-1)?undefined:n=>stageFollowup("quantity",{item,quantity:n})} onSuggestedTopic={topic=>stageFollowup(topic,{item})} onQuickReply={s=>stageFollowup(topicForReturnedIntent(proposal.intent),{item,reference:s})}/>;
     });
   }
   function turnView(item:CoFounderTurnEntry){
@@ -889,7 +899,8 @@ export function CoFounderWorkspace({
       })}</details>}
     </article>;
   }
-  const chipList=(latest&&!latest.example&&!hasProfitProposal(latest.turn,latest.extraProposals)?latest.turn.next_suggestions??[]:[]).filter(s=>!hideAmounts||(!/[\p{Nd}₹]/u.test(s)&&!/(?:rupees?|INR|रुपये|రూపాయ)/iu.test(s)));
+  const rawChips=latest&&!latest.example&&!hasProfitProposal(latest.turn,latest.extraProposals)?latest.turn.next_suggestions:null;
+  const chipList=!hideAmounts&&Array.isArray(rawChips)?rawChips.slice(0,8).map(referenceForDisplay).filter((s):s is string=>s!==null):[];
   return <div data-testid="cofounder-workspace" lang={language} className="cf-workspace">
     <section aria-label={copy.book} className="cf-main">
       <header className="cf-hero" data-testid="cofounder-context-strip">
@@ -909,14 +920,14 @@ export function CoFounderWorkspace({
       </section>}
       {turns.length>1&&<details className="cf-fold" open={historyOpen} onToggle={e=>setHistoryOpen(e.currentTarget.open)}><summary>{copy.earlier}</summary>{historyOpen&&turns.slice(0,-1).map(turnView)}</details>}
       {latest&&turnView(latest)}
-      {chipList.length>0&&<div className="cf-next"><h3>{cf.nextStepsLabel}</h3>{chipList.map((s,i)=><button type="button" key={i} data-testid={"next-suggestion-"+i}
-        className="cf-utility" disabled={busy} onClick={()=>void submitText(s,Boolean(latest?.example))}>{redactFounderText(s)}</button>)}</div>}
+      {chipList.length>0&&<div className="cf-next"><h3>{referenceCaption(language)}</h3>{chipList.map((s,i)=><button type="button" key={i} data-testid={"next-suggestion-"+i}
+        className="cf-utility" disabled={busy||hideAmounts||recording} onClick={()=>{if(latest)stageFollowup(topicForReturnedIntent(latest.turn.intent),{item:latest,reference:s});}}>{s}</button>)}</div>}
       {!hideAmounts&&trace.length>0&&<div className="cf-trace" aria-label={copy.trace}>{trace.map(label=><span key={label}><Check size={14} aria-hidden="true"/>{label}</span>)}</div>}
       <div ref={feedEndRef}/>
       <section className="cf-composer" data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
         <div className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed}
           data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>
-        {uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
+        {uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.follow&&<section data-testid="cofounder-followup-review" aria-live="polite"><p>{followUpCaption(language)}</p>{composerDraft.follow.reference&&<p><strong>{referenceCaption(language)}:</strong> <q>{composerDraft.follow.reference}</q></p>}{!composerDraft.proposed&&<p>{startCopy.kept}</p>}</section>}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
         <form onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
           <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
             maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}

@@ -24,6 +24,7 @@ import type {
   CoFounderSchemeMatch,
 } from "../api/client";
 import type { Language, TranslationBundle } from "../i18n";
+import {referenceOnly} from "../features/cofounder_context/followUpQuestions";
 import { getDaybookCopy } from "../i18n/daybookCopy";
 import { formatInr, humanizeActionType, humanizePolicyOutcome } from "../i18n/humanize";
 
@@ -69,6 +70,7 @@ interface CoFounderProposalCardProps {
   onOpenBillScanner: () => void;
   onOpenMyBusiness: () => void;
   onQuickReply: (text: string) => void;
+  onSuggestedTopic?: (topic:"office"|"document")=>void;
 }
 
 const ACTION_BUTTON = "inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-center text-sm font-bold text-primary disabled:opacity-60";
@@ -146,7 +148,7 @@ export function CoFounderProposalCard({
   onCancel,
   onOpenBillScanner,
   onOpenMyBusiness,
-  onQuickReply,
+  onQuickReply,onSuggestedTopic,
 }: CoFounderProposalCardProps) {
   const cf = t.cofounder;
   const copy = CARD_COPY[language === "te" ? "te" : language === "hi" ? "hi" : "en"];
@@ -203,7 +205,7 @@ export function CoFounderProposalCard({
   const businessOptions = proposal.business_options ?? [];
   const moneyDrafts = proposal.money_drafts ?? [];
   const schemes = proposal.schemes ?? [];
-  const clarifyOptions = proposal.clarify_options ?? [];
+  const clarifyOptions = Array.isArray(proposal.clarify_options)?proposal.clarify_options.slice(0,8).filter(opt=>!!opt&&referenceOnly(opt.label)!==null&&referenceOnly(opt.reply_text)!==null):[];
 
   const [selectedOptIdx, setSelectedOptIdx] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
@@ -375,8 +377,8 @@ export function CoFounderProposalCard({
           {guide.marketing_script && <div className="space-y-1"><p className="select-text">{detail(guide.marketing_script)}</p>
             <button type="button" disabled={hideAmounts} onClick={() => void copyPitch()} className={ACTION_BUTTON}>{copy.copy}</button></div>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={ACTION_BUTTON} onClick={() => onQuickReply(language === "te" ? "రుణం కోసం ప్రాజెక్ట్ నోట్ తయారు చేయండి" : language === "hi" ? "लोन के लिए प्रोजेक्ट नोट बनाएं" : "Prepare my loan project note PDF")}>{copy.pdf}</button>
-            <button type="button" className={ACTION_BUTTON} onClick={() => onQuickReply(language === "te" ? "నా దగ్గర కార్యాలయం ఎక్కడ ఉంది?" : language === "hi" ? "मेरे पास का कार्यालय कहाँ है?" : "Find the nearest office")}>{copy.office}</button>
+            <button type="button" className={ACTION_BUTTON} onClick={() => onSuggestedTopic?onSuggestedTopic("document"):onQuickReply(language === "te" ? "రుణం కోసం ప్రాజెక్ట్ నోట్ తయారు చేయండి" : language === "hi" ? "लोन के लिए प्रोजेक्ट नोट बनाएं" : "Prepare my loan project note PDF")}>{copy.pdf}</button>
+            <button type="button" className={ACTION_BUTTON} onClick={() => onSuggestedTopic?onSuggestedTopic("office"):onQuickReply(language === "te" ? "నా దగ్గర కార్యాలయం ఎక్కడ ఉంది?" : language === "hi" ? "मेरे पास का कार्यालय कहाँ है?" : "Find the nearest office")}>{copy.office}</button>
           </div>
         </div>
       )}

@@ -16,7 +16,7 @@ export interface FounderToolsProps {
   founderContext?: CoFounderContextInput | null;
   confirmedPrice?: {amountInr: string; unitLabel?: string | null} | null;
   token?: string | null;
-  onPrompt: (prompt: string) => void;
+  onPrompt: (topic: "office"|"document") => void;
   silentMode?: boolean;
 }
 
@@ -135,7 +135,7 @@ function ToolsBody({lang, copy, language, hideAmounts, activeBusiness, founderCo
     setOpen(tool);
     if (tool !== "rehearse") setPrice(positivePrice(confirmedPrice?.amountInr ?? "") ?? "");
   }
-  function launchPrompt(prompt: string) {
+  function launchPrompt(prompt: "office"|"document") {
     clearView();
     onPrompt(prompt);
   }
@@ -228,8 +228,8 @@ function ToolsBody({lang, copy, language, hideAmounts, activeBusiness, founderCo
       {button(copy.poster, <ImagePlus aria-hidden="true" className={iconClass} />, () => selectTool("poster"), hideAmounts)}
       {button(copy.rehearse, <MessageCircle aria-hidden="true" className={iconClass} />, () => selectTool("rehearse"), hideAmounts)}
       {button(copy.catalog, <ListChecks aria-hidden="true" className={iconClass} />, () => selectTool("catalog"), hideAmounts)}
-      {button(copy.offices, <Building2 aria-hidden="true" className={iconClass} />, () => launchPrompt(copy.askOffice))}
-      {button(copy.pdf, <FileText aria-hidden="true" className={iconClass} />, () => launchPrompt(copy.askPdf), hideAmounts)}
+      {button(copy.offices, <Building2 aria-hidden="true" className={iconClass} />, () => launchPrompt("office"))}
+      {button(copy.pdf, <FileText aria-hidden="true" className={iconClass} />, () => launchPrompt("document"), hideAmounts)}
     </div>}
     {open && !hideAmounts && <div aria-busy={busy} className="min-w-0 space-y-3 rounded-2xl border border-border bg-surface p-3 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-1">

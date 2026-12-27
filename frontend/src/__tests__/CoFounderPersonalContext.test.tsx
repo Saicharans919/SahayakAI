@@ -80,3 +80,27 @@ it("a returned sample is read-only; following it with a personal question sends 
  expect(g("cofounder-example-result").querySelector("button, input, a")).toBeNull();expect(q("next-suggestion-0")).toBeNull();expect(q("proposal-approve-btn")).toBeNull();
  expect(g("cofounder-text-input")).toHaveValue("Can I test alterations?");expect(resolved).not.toHaveBeenCalled();click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(2));expect(sender.mock.calls[1]![0]).toMatchObject({message:"Can I test alterations?",history:[]});expect(submit).not.toHaveBeenCalled();expect(approved).not.toHaveBeenCalled();expect(scanner).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();
 });
+
+const returned=(id:string,intent:string,suggestions:unknown[]):CoFounderTurnEntry=>({turn:{turn_id:id,intent,workflow_stage:"S1_IDEA_SETUP",assistant_reply:"Here are possible checks.",spoken_reply:"Here are possible checks.",next_suggestions:suggestions,proposal:null},userText:"What should I check?",status:"pending"} as CoFounderTurnEntry);
+function oldClick(id:string){const el=g(id),key=Object.keys(el).find(k=>k.startsWith("__reactProps$"))!;return Reflect.get(el,key).onClick;}
+it.each(["en","te","hi"] as const)("%s proposed sale is only a reference: editing and deliberate Send, not a record action",async language=>{
+ const send=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("synthetic")),save=vi.spyOn(apiClient,"coFounderApply").mockRejectedValue(Error("not expected"));
+ const reference="Record a sale of ₹120",rows=[returned("sample-turn","record_money",[reference,null,"OTP: 567321","a@b.test","https://example.invalid/x","ID: 123456","Bank account 123456"])];
+ render(<Host language={language} t={getTranslations(language)} turns={rows}/>);confirm("2");click("next-suggestion-0");
+ expect(q("next-suggestion-1")).toBeNull();expect(document.body).not.toHaveTextContent("123456");expect(document.body).not.toHaveTextContent("567321");expect(g("cofounder-followup-review")).toHaveTextContent(reference);const proposed=(g("cofounder-text-input") as HTMLInputElement).value;
+ expect(proposed).not.toContain("120");expect(proposed).not.toBe(reference);expect(proposed).not.toEqual("");expect(send).not.toHaveBeenCalled();expect(save).not.toHaveBeenCalled();
+ field("cofounder-text-input","I want to verify the buyer's note.");click("next-suggestion-0");expect(g("cofounder-text-input")).toHaveValue("I want to verify the buyer's note.");
+ click("cofounder-send-btn");await waitFor(()=>expect(send).toHaveBeenCalledTimes(1));expect(send.mock.calls[0]![0].message).toBe("I want to verify the buyer's note.");expect(JSON.stringify(send.mock.calls[0]![0])).not.toContain(reference);expect(save).not.toHaveBeenCalled();
+});
+it("a changed response retires old suggestions and generated drafts; an owner's own question remains",()=>{
+ const send=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("unexpected"));const one=[returned("a","check_schemes",["Have I received a grant?"])],two=[returned("b","record_money",["Record a sale."])];
+ const {rerender}=render(<Host turns={one}/>);click("next-suggestion-0");const old=oldClick("next-suggestion-0");expect(g("cofounder-text-input")).not.toHaveValue("");
+ rerender(<Host turns={two}/>);act(()=>old());expect(g("cofounder-text-input")).toHaveValue("");expect(q("cofounder-followup-review")).toBeNull();
+ field("cofounder-text-input","My typed question");click("next-suggestion-0");rerender(<Host turns={one}/>);expect(g("cofounder-text-input")).toHaveValue("My typed question");expect(q("cofounder-followup-review")).toBeNull();expect(send).not.toHaveBeenCalled();
+});
+it("notebook stages suggest ordinary questions and don't egress or erase a typed question even when context was confirmed",()=>{
+ const send=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("unexpected"));render(<Host/>);confirm("2");const open=()=>fireEvent.click(g("cofounder-workspace").querySelector('button[aria-haspopup="dialog"]')!);
+ open();const old=oldClick("cofounder-notebook-step-4");click("cofounder-notebook-step-4");
+ expect(g("cofounder-text-input")).toHaveValue("What should I verify before recording a sale, expense or payment?");expect(send).not.toHaveBeenCalled();field("cofounder-text-input","My specific question");act(()=>old());open();click("cofounder-notebook-step-2");
+ expect(g("cofounder-text-input")).toHaveValue("My specific question");expect(send).not.toHaveBeenCalled();
+});
