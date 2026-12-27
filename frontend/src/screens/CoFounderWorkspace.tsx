@@ -189,6 +189,7 @@ export function CoFounderWorkspace({
   const cf = t.cofounder;
   const baseCopy = getDaybookCopy(language);
   const demoLocale=language==="te"||language==="hi"?language:"en";
+  const composerLabel=import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true"?({en:"Type your business question",te:"మీ వ్యాపార ప్రశ్న టైప్ చేయండి",hi:"अपना कारोबार का सवाल लिखें"} as const)[demoLocale]:cf.composerPlaceholder;
   const samples=import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true"?demoSamples(demoLocale):null;
   const copy=samples?{...baseCopy,demoNames:samples.names,demoPrompts:samples.prompts}:baseCopy;
   const [trace,setTrace] = useState<string[]>([]);
@@ -848,7 +849,7 @@ export function CoFounderWorkspace({
     <button type="button" className="cf-utility" aria-expanded={shortType} onClick={()=>setShortType(v=>!v)}>{copy.typeInstead}</button>
     {micDenied&&voiceAllowed&&<button type="button" className="cf-utility" onClick={()=>audioAction("upload")}>{copy.upload}</button>}{audioNotice}{statusBlock}
     {shortType&&<form className="cf-type" onSubmit={e=>{e.preventDefault();void submitText(inputText);}}>
-      <input type="text" data-testid="cofounder-text-input" maxLength={1000} autoComplete="off" aria-label={cf.composerPlaceholder} value={inputText}
+      <input type="text" data-testid="cofounder-text-input" maxLength={1000} autoComplete="off" aria-label={composerLabel} value={inputText}
         onChange={e=>setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value)}/>
       <button type="submit" aria-label={cf.sendBtn} className="cf-icon" disabled={busy||!inputText.trim()}><Send aria-hidden="true" size={18}/></button></form>}</div>;
 
@@ -947,13 +948,13 @@ export function CoFounderWorkspace({
   const voiceComposer = <div key="voice" className="cf-voice-row">{speak(false)}<button type="button" className="cf-utility" disabled={busy||recording||!voiceAllowed||import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true"}
           data-testid="cofounder-upload-audio-btn" onClick={()=>audioAction("upload")}><Upload size={16} aria-hidden="true"/>{copy.upload}</button></div>;
   const typeComposer = <form key="type" onSubmit={e=>{e.preventDefault();void submitText(inputText);}} className="cf-type">
-          <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={cf.composerPlaceholder} aria-label={cf.composerPlaceholder}
+          <input ref={composerInput} type="text" data-testid="cofounder-text-input" value={inputText} placeholder={composerLabel} aria-label={composerLabel}
             maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}
             onChange={e=>{retireLocalReview();clearVoiceReview();setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value);}}/>
           <button type="submit" disabled={busy||!inputText.trim()} className="cf-icon" aria-label={cf.sendBtn} data-testid="cofounder-send-btn"><Send size={20} aria-hidden="true"/></button>
           <button type="button" className="cf-icon" onClick={onOpenBillScanner} aria-label={cf.billQuickBtn} data-testid="cofounder-bill-btn"><Camera size={19} aria-hidden="true"/></button>
         </form>;
-  const composer = <section key="composer" className="cf-composer" data-voice-available={voiceAllowed&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"} data-empty={!turns.length} data-testid="cofounder-composer" aria-label={cf.composerPlaceholder}>
+  const composer = <section key="composer" className="cf-composer" data-voice-available={voiceAllowed&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"} data-empty={!turns.length} data-testid="cofounder-composer" aria-label={composerLabel}>
         {voiceAllowed&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true" ? [voiceComposer, typeComposer] : [typeComposer, voiceComposer]}
         {import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && <p className="cf-muted">{({en:"Voice and uploads are unavailable in this demo. Use the text box.",te:"ఈ నమూనాలో వాయిస్ లేదా ఫైళ్లు లేవు. టైప్ చేయండి.",hi:"इस नमूने में आवाज़ और फ़ाइलें बंद हैं। लिखकर पूछें।"} as const)[language==="te"||language==="hi"?language:"en"]}</p>}{uploadInput}{audioNotice}{statusBlock}{!hideAmounts&&composerDraft.follow&&<section data-testid="cofounder-followup-review" aria-live="polite"><p>{followUpCaption(language)}</p>{composerDraft.follow.reference&&<p><strong>{referenceCaption(language)}:</strong> <q>{composerDraft.follow.reference}</q></p>}{!composerDraft.proposed&&<p>{startCopy.kept}</p>}</section>}{!hideAmounts&&composerDraft.starter!==undefined&&<p role="status" data-testid="cofounder-starter-review">{composerDraft.proposed?startCopy.help:startCopy.kept+" "+startCopy.help}</p>}{personal.view}
         {canReviewContext&&FinalVoiceTextReview&&voiceReview&&currentVoiceReview(voiceReview)&&
