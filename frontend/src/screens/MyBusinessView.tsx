@@ -431,7 +431,7 @@ export function MyBusinessView({
                 {orderLedgerOpen && (
                   <Suspense fallback={<ScreenLoading language={language} />}>
                     <OrderLedgerPanel
-                      initialOrderId={import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? "demo-kirana-001" : undefined}
+                      initialOrderId={import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? "11111111-1111-4111-8111-000000000002" : undefined}
                       key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
                       locale={language}
                       token={authToken}

@@ -68,7 +68,7 @@ describe("joined demo uses actual reviewed reducer and no live evidence",()=>{
    expect((await api.listVentureQuotes(c.venture_id,tok)).quotes[0]?.effective_status).toBe("active");
    vi.setSystemTime(new Date("2026-12-27T18:40:00Z"));
    expect((await api.listVentureQuotes(c.venture_id,tok)).quotes[0]?.effective_status).toBe("expired");
-   const receipt=await api.buildVentureDecisionReceipt(c.venture_id,{language_code:"en"},tok);
+   const receipt=await api.buildVentureDecisionReceipt(c.venture_id,{language_code:"en",include_category_rules:false},tok);
    expect(receipt.dependency_pin.as_of).toBe("2026-12-28");
    expect(receipt.dependency_pin.active_quote_ids).toEqual([]);
    expect(receipt.dependency_pin.withdrawn_or_expired_quote_ids).toEqual(["q1"]);
@@ -76,7 +76,7 @@ describe("joined demo uses actual reviewed reducer and no live evidence",()=>{
    }finally{vi.useRealTimers()}
  });
  it("one order credit projection follows handover, payment, reversal without a second sale",async()=>{
-  const api=makeDemoApi<typeof apiClient>(), id="demo-kirana-001",tok="demo";
+  const api=makeDemoApi<typeof apiClient>(), id="11111111-1111-4111-8111-000000000002",tok="demo";
   const go=(operation_id:string,event_type:"advance"|"handover_settlement"|"credit_collection"|"collection_reversal",amount_paise:number,extra:Record<string,unknown>={})=>api.recordOrderLedgerEvent(id,{operation_id,event_type,amount_paise,payment_channel:"cash",...extra},tok);
   await go("a","advance",20000);
   await go("h","handover_settlement",120000,{payment_channel:"mixed",allocation:{advance_applied_paise:20000,cash_paise:0,digital_paise:0,credit_paise:100000}});

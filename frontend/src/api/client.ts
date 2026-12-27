@@ -1,5 +1,6 @@
 import {currentDeskDisplayDay,type DeskDisplayReceipt} from "./deskDisplayReceipt";
 import type { components } from "./schema";
+import { checkedCreditSummary } from "./creditReadBasis";
 
 export type HealthResponse = components["schemas"]["HealthResponse"];
 export type BootstrapConfigResponse = components["schemas"]["BootstrapConfigResponse"];
@@ -1856,8 +1857,15 @@ const realApiClient = {
       undefined,
       token,
     ),
-  getUdhaarSummary: (token: string) =>
-    requestJson<UdhaarSummaryResponse>("/v1/ops/udhaar", undefined, token),
+  getUdhaarSummary: async (token: string): Promise<UdhaarSummaryResponse> => {
+    let headers: Headers | undefined;
+    // Keep existing cookie-session / audience / error handling. In particular,
+    // a server's exact 409 balance-review code must remain an ApiError.
+    const body = await requestJson<unknown>("/v1/ops/udhaar", { cache: "no-store", redirect: "error" },
+      token, undefined, 15000, value => { headers = value; });
+    if (!headers) throw new Error("The original credit entries need checking");
+    return checkedCreditSummary(body, headers);
+  },
   recordUdhaar: (body: UdhaarRecordRequest, token: string) =>
     requestJson<UdhaarEntryItem>(
       "/v1/ops/udhaar/record",

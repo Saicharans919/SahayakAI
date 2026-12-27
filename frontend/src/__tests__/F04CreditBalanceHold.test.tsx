@@ -74,3 +74,9 @@ it("server review hold retires shown credit and stale collection; explicit refre
  expect(q("udhaar-settle-submit-btn")).toBeNull();expect(q("f04-due-records")).toBeNull();act(()=>stale());expect(f.settle).toHaveBeenCalledTimes(1);expect(f.read).toHaveBeenCalledTimes(1);
  fireEvent.click(get("f04-due-refresh"));await waitFor(()=>expect(get("f04-due-select")).toHaveValue(""));expect(q("udhaar-settle-submit-btn")).toBeNull();expect(f.record).not.toHaveBeenCalled();
 });
+
+it.each([{needs_review:true},{over_settled_discrepancy_inr:"30.00"}])("explicit dispute cannot look settled or be collected: %j",async flagged=>{
+ f.read.mockResolvedValue({entries:[{...row("x","500","500","0"),...flagged}]});show();
+ await screen.findByTestId("owner-receipt-inconsistent");expect(q("f04-due-select")).toBeNull();expect(q("f04-due-read-status")).toBeNull();
+ expect(q("udhaar-record-panel")).toBeNull();expect(q("udhaar-copy-reminder-x")).toBeNull();expect(f.record).not.toHaveBeenCalled();expect(f.settle).not.toHaveBeenCalled();
+});

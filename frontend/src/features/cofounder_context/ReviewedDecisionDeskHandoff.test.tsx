@@ -581,26 +581,28 @@ test("clarification never becomes a usable check; earlier retained change cannot
 });
 
 const rc=(k:string)=>"owner-receipt-"+k;
+const FIRST_DEBT="11111111-1111-4111-8111-111111111111", SECOND_DEBT="22222222-2222-4222-8222-222222222222";
+const creditAnswer=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"private, no-store",...(status===200?{"X-Sahayak-Credit-Basis":"owner-linked-reversals-v1"}:{})}});
 const debtSnapshot=()=>{
  const r=(id:string,label:string,original:string,settled:string,outstanding:string)=>({txn_id:id,customer_label:label,original_amount_inr:original,
- settled_amount_inr:settled,outstanding_inr:outstanding,created_at:"2031-05-02T08:00:00+05:30",whatsapp_reminder_text:"PRIVATE NEVER SHARED"});
- return {entries:[r("first","Private same-name fixture","200.00","50.00","150.00"),r("second","Private same-name fixture","85.40","10.00","75.40"),
-  r("invalid","Fixture inconsistent","65.00","7.00","65.00"),r("closed","Fully recorded","11.00","11.00","0.00")],
-  total_owed_to_me_inr:"225.40",open_accounts_count:3};};
+ settled_amount_inr:settled,outstanding_inr:outstanding,created_at:"2031-05-02T08:00:00+05:30",whatsapp_reminder_text:"PRIVATE NEVER SHARED",needs_review:false,over_settled_discrepancy_inr:"0.00"});
+ return {entries:[r(FIRST_DEBT,"Private same-name fixture","200.00","50.00","150.00"),r(SECOND_DEBT,"Private same-name fixture","85.40","10.00","75.40"),
+  r("33333333-3333-4333-8333-333333333333","Fully recorded","11.00","11.00","0.00")],
+  total_owed_to_me_inr:"225.40",open_accounts_count:2};};
 test.each(["en","te","hi"] as const)("signed %s returning owner chooses one actual receivable and gets a reconciliation step without applying any receipt",async loc=>{
  const w=await app(loc);await intent(w,"operate","payment_status_question","check_payment_record");
  await screen.findByTestId(rc("open"));expect(w.debt).not.toHaveBeenCalled();click(rc("open"));expect(w.debt).not.toHaveBeenCalled();
- w.debt.mockResolvedValueOnce(answer(debtSnapshot()));click(rc("read"));await screen.findByTestId("f04-due-select");
+ w.debt.mockResolvedValueOnce(creditAnswer(debtSnapshot()));click(rc("read"));await screen.findByTestId("f04-due-select");
  expect(w.debt).toHaveBeenCalledTimes(1);const call=w.calls[w.calls.length-1];expect(call.url.pathname).toBe("/v1/ops/udhaar");
  expect(call.init.method??"GET").toBe("GET");expect(call.init.body).toBeUndefined();const committed=w.calls.length;
- const sel=q("f04-due-select") as HTMLSelectElement;expect(sel.value).toBe("");expect([...sel.options].map(o=>o.value)).toEqual(["","first","second"]);
- expect(q(rc("inconsistent"))).toBeVisible();expect(screen.queryByTestId("f04-due-records")).toBeNull();
- set("f04-due-select","second");expect(q(rc("source")).textContent).toContain("\u20b9"+digitsFor("85.40",loc));expect(q(rc("source")).textContent).toContain("\u20b9"+digitsFor("10.00",loc));
+ const sel=q("f04-due-select") as HTMLSelectElement;expect(sel.value).toBe("");expect([...sel.options].map(o=>o.value)).toEqual(["",FIRST_DEBT,SECOND_DEBT]);
+ expect(screen.queryByTestId(rc("inconsistent"))).toBeNull();expect(screen.queryByTestId("f04-due-records")).toBeNull();
+ set("f04-due-select",SECOND_DEBT);expect(q(rc("source")).textContent).toContain("\u20b9"+digitsFor("85.40",loc));expect(q(rc("source")).textContent).toContain("\u20b9"+digitsFor("10.00",loc));
  set("f04-due-mode","received");set("f04-due-relation","new_excluded");set("f04-due-amount",digitsFor("50.05",loc));click("f04-due-review");
  expect(q("f04-due-remaining").textContent).toBe("\u20b9"+digitsFor("25.35",loc));expect(q(rc("decision"))).toHaveAttribute("data-reason","partial");click(rc("use"));
  expect(q(rc("plan"))).toHaveTextContent("Private same-name fixture");expect(q(rc("plan"))).toHaveTextContent("2031-05-02");
  set("f04-due-amount",digitsFor("75.40",loc));expect(screen.queryByTestId(rc("plan"))).toBeNull();click("f04-due-review");expect(q(rc("decision"))).toHaveAttribute("data-reason","full");
- const stale=retained(rc("use"));set("f04-due-select","first");act(()=>stale());expect(screen.queryByTestId(rc("plan"))).toBeNull();
+ const stale=retained(rc("use"));set("f04-due-select",FIRST_DEBT);act(()=>stale());expect(screen.queryByTestId(rc("plan"))).toBeNull();
  set("f04-due-mode","unknown");click("f04-due-review");expect(q(rc("decision"))).toHaveAttribute("data-reason","unknownResult");expect(screen.queryByTestId("f04-due-remaining")).toBeNull();
  set("f04-due-mode","received");set("f04-due-relation","new_excluded");set("f04-due-amount",digitsFor("300",loc));click("f04-due-review");expect(q(rc("decision"))).toHaveAttribute("data-reason","above");expect(screen.queryByTestId("f04-due-remaining")).toBeNull();
  set("f04-due-mode","none");click("f04-due-review");expect(q(rc("decision"))).toHaveAttribute("data-reason","no_receipt");
@@ -611,7 +613,7 @@ test.each(["en","te","hi"] as const)("signed %s returning owner chooses one actu
 test("withdrawn operating review cannot reopen the ledger or show late private reception; no generic handover path auto-loads records",async()=>{
  const w=await app("en");await intent(w,"operate","payment_status_question","check_payment_record");await screen.findByTestId(rc("open"));
  click(rc("open"));const stale=retained(rc("read")),wait=deferred();w.debt.mockImplementationOnce(()=>wait.promise);click(rc("read"));await waitFor(()=>expect(w.debt).toHaveBeenCalledTimes(1));
- fireEvent.click(q("header-privacy-toggle"));act(()=>stale());await act(async()=>{wait.resolve(answer(debtSnapshot()));});expect(screen.queryByTestId(rc("panel"))).toBeNull();
+ fireEvent.click(q("header-privacy-toggle"));act(()=>stale());await act(async()=>{wait.resolve(creditAnswer(debtSnapshot()));});expect(screen.queryByTestId(rc("panel"))).toBeNull();
  expect(document.body.textContent).not.toContain("Private same-name fixture");expect(w.debt).toHaveBeenCalledTimes(1);expect(w.apply).not.toHaveBeenCalled();
 });
 
@@ -818,13 +820,21 @@ test.each(["en","te","hi"] as const)("signed %s: check physically usable stock f
 
 test.each(["en","te","hi"] as const)("%s operating owner reconciles reported vs recorded basis on one exact credit sale, no payment action",async loc=>{
  const w=await app(loc);await intent(w,"operate","payment_status_question","check_payment_record");await screen.findByTestId(rc("open"));click(rc("open"));const s=debtSnapshot();
- s.entries[0]={...s.entries[0],original_amount_inr:"500.00",settled_amount_inr:"120.00",outstanding_inr:"380.00"};
- w.debt.mockResolvedValueOnce(answer(s));click(rc("read"));await screen.findByTestId("f04-due-select");
- set("f04-due-select","first");set("f04-due-mode","received");set("f04-due-amount",digitsFor("120",loc));click("f04-due-review");
+ s.entries[0]={...s.entries[0],original_amount_inr:"500.00",settled_amount_inr:"120.00",outstanding_inr:"380.00"};s.total_owed_to_me_inr="455.40";
+ w.debt.mockResolvedValueOnce(creditAnswer(s));click(rc("read"));await screen.findByTestId("f04-due-select");
+ set("f04-due-select",FIRST_DEBT);set("f04-due-mode","received");set("f04-due-amount",digitsFor("120",loc));click("f04-due-review");
  expect(q("f04-due-clarify")).toHaveAttribute("data-reason","unknown_basis");const n=w.calls.length,check=(mode:string,a:string,reason:string,remain:string,extra:string)=>{
  set("f04-due-relation",mode);set("f04-due-amount",digitsFor(a,loc));click("f04-due-review");expect(q("f04-due-remaining").textContent).toBe("₹"+digitsFor(remain,loc));expect(q("f04-due-additional").textContent).toBe("₹"+digitsFor(extra,loc));expect(q(rc("decision"))).toHaveAttribute("data-reason",reason);};
  check("already_reflected","120","already","380.00","0.00");check("total_received_to_date","120","cumulative","380.00","0.00");check("new_excluded","120","partial","260.00","120.00");check("total_received_to_date","150","cumulative","350.00","30.00");
- const adopt=retained(rc("use"));set("f04-due-select","second");set("f04-due-select","first");act(()=>adopt());expect(screen.queryByTestId(rc("plan"))).toBeNull();expect(screen.queryByTestId("f04-due-remaining")).toBeNull();
+ const adopt=retained(rc("use"));set("f04-due-select",SECOND_DEBT);set("f04-due-select",FIRST_DEBT);act(()=>adopt());expect(screen.queryByTestId(rc("plan"))).toBeNull();expect(screen.queryByTestId("f04-due-remaining")).toBeNull();
  set("f04-due-mode","received");set("f04-due-relation","total_received_to_date");set("f04-due-amount",digitsFor("0",loc));click("f04-due-review");expect(q("f04-due-clarify")).toHaveAttribute("data-reason","below_recorded");expect(screen.queryByTestId("f04-due-remaining")).toBeNull();
  expect(w.debt).toHaveBeenCalledTimes(1);expect(w.calls).toHaveLength(n);expect(w.storage).not.toHaveBeenCalled();expect(w.apply).not.toHaveBeenCalled();
+},15000);
+
+test.each(["en","te","hi"] as const)("%s owner receipt handoff holds the entire disputed ledger response instead of offering a false usable balance",async loc=>{
+ const w=await app(loc);await intent(w,"operate","payment_status_question","check_payment_record");await screen.findByTestId(rc("open"));click(rc("open"));
+ const s=debtSnapshot();s.entries[0]={...s.entries[0],settled_amount_inr:"230.00",outstanding_inr:"0.00",needs_review:true,over_settled_discrepancy_inr:"30.00"};s.total_owed_to_me_inr="75.40";s.open_accounts_count=1;
+ w.debt.mockResolvedValueOnce(creditAnswer(s));click(rc("read"));const {debtCopy}=await import("../f04_operate/private-receipt-check");await waitFor(()=>expect(q("f04-due-read-status")).toHaveTextContent(debtCopy.unavailable[loc]));
+ expect(screen.queryByTestId("f04-due-select")).toBeNull();expect(screen.queryByTestId(rc("source"))).toBeNull();expect(screen.queryByTestId(rc("plan"))).toBeNull();
+ expect(document.body.textContent).not.toContain("Private same-name fixture");expect(w.debt).toHaveBeenCalledTimes(1);expect(w.apply).not.toHaveBeenCalled();expect(w.storage).not.toHaveBeenCalled();
 },15000);

@@ -6,6 +6,7 @@
 import type { components } from "../api/schema";
 import type { OrderLedgerEventReceipt, OrderLedgerEventRequest, OrderLedgerProjectionResponse, VentureCaseResponse, VentureCaseCreateRequest, VentureQuoteResponse, VentureQuoteCreateRequest, CoFounderTurnRequest, CoFounderFinalTurnPayload, WhatIfRequest, WhatIfPreviewResponse } from "../api/client";
 import { ApiError } from "../api/client";
+import { checkedCreditPayload } from "../api/creditReadBasis";
 import { cashReviewDay } from "../features/cofounder_context/cash-review-day";
 import { checkCaseDay } from "../features/founder_local_journey/case-packet";
 import { demoTransfers, demoLatestTransfer, demoWords, demoMode, demoDecisionText, parseDemoRequest, reviewDemoNumbers, evaluateDemoReceipt, transferDecisionText, retiredTransferText, type DemoDecision } from "./joinedDecision";
@@ -32,9 +33,9 @@ export function makeDemoApi<T extends object>():T {
   }
  }
  let savedInventory:S["InventoryStockResponse"][]=[{id:"demo-stock",ingredient_name:"Demo essentials pack",stock_on_hand:"24",per_meal_qty:"1",unit:"pack",unit_cost_inr:"80.00",record_version:1}];
- let orders:S["OrderResponse"][]=[{id:"demo-kirana-001",customer_label:"Fictional family",items:[{item:"Demo essentials",quantity:10}],business_category:"retail_vending",unit_label:"pack",status:"confirmed",total_amount_inr:"1200.00",advance_paid_inr:"0.00",amount_paid_inr:"0.00",udhaar_due_inr:"0.00",record_version:1}];
+ let orders:S["OrderResponse"][]=[{id:"11111111-1111-4111-8111-000000000002",customer_label:"Fictional family",items:[{item:"Demo essentials",quantity:10}],business_category:"retail_vending",unit_label:"pack",status:"confirmed",total_amount_inr:"1200.00",advance_paid_inr:"0.00",amount_paid_inr:"0.00",udhaar_due_inr:"0.00",record_version:1}];
  const events:OrderLedgerEventReceipt[]=[];
- let ledger:OrderLedgerProjectionResponse={order_id:"demo-kirana-001",order_total_paise:120000,recognized_sales_paise:0,advance_liability_paise:0,physical_cash_received_paise:0,digital_received_paise:0,outstanding_credit_paise:0,net_returns_paise:0,handover_completed:false,event_count:0,conservation_balanced:true};
+ let ledger:OrderLedgerProjectionResponse={order_id:"11111111-1111-4111-8111-000000000002",order_total_paise:120000,recognized_sales_paise:0,advance_liability_paise:0,physical_cash_received_paise:0,digital_received_paise:0,outstanding_credit_paise:0,net_returns_paise:0,handover_completed:false,event_count:0,conservation_balanced:true};
  let firewall:S["CapitalFirewallStatusResponse"]={total_savings_inr:"15000.00",household_reserve_inr:"5000.00",business_limit_inr:"10000.00",spent_so_far_inr:"0.00",remaining_limit_inr:"10000.00",reserve_protected:true,exceeds_business_limit:false,over_limit_by_inr:"0.00",pool:"includes_household"};
  const financePreviews=new Map<string,{body:string,result:WhatIfPreviewResponse}>();
  const profileBasis={profile_id:"11111111-1111-4111-8111-000000000001",version:1};
@@ -69,15 +70,19 @@ export function makeDemoApi<T extends object>():T {
  }
  function creditSummary():S["UdhaarSummaryResponse"]{
    const entries=[...manualCredit.keys()].map(creditRow);
-   if(ledger.handover_completed&&events.some(e=>e.event_type==="handover_settlement"&&e.projection.outstanding_credit_paise>0))entries.unshift(creditRow(ledger.order_id));
-   return {entries,open_accounts_count:entries.filter(e=>paise(e.outstanding_inr)>0).length,total_owed_to_me_inr:money(entries.reduce((sum,e)=>sum+paise(e.outstanding_inr),0))};
+   if(ledger.handover_completed&&events.some(e=>e.event_type==="handover_settlement"&&e.projection.outstanding_credit_paise>ledger.net_returns_paise))entries.unshift(creditRow(ledger.order_id));
+   const total=entries.reduce((sum,e)=>sum+paise(e.outstanding_inr),0);if(!Number.isSafeInteger(total))throw held();
+   // These exact rows are derived locally. Do not fabricate owner transport
+   // headers or claim live provenance.
+   return checkedCreditPayload({entries,open_accounts_count:entries.filter(e=>paise(e.outstanding_inr)>0).length,total_owed_to_me_inr:money(total)});
  }
  function currentOrders(){
   return orders.map(o=>o.id!==ledger.order_id?o:{...o,status:ledger.handover_completed?"fulfilled" as const:o.status,advance_paid_inr:money(ledger.advance_liability_paise),amount_paid_inr:money(ledger.physical_cash_received_paise+ledger.digital_received_paise),udhaar_due_inr:money(ledger.outstanding_credit_paise),record_version:1+ledger.event_count});
  }
+ function validCreditLabel(value:string){return typeof value==="string"&&!!value.trim()&&value.length<=160&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value)}
  function recordCredit(b:S["UdhaarRecordRequest"]){
-   if(b.order_id||!b.customer_label.trim())throw held();const prior=creditRequests.get(b.operation_id),fingerprint=JSON.stringify(b);if(prior){if(prior.fingerprint!==fingerprint)throw held();return creditRow(prior.id)}
-   const amount=paise(b.amount_inr);if(amount<=0)throw held();const id=uuid();manualCredit.set(id,{id,label:b.customer_label,original:amount,settled:0,created:now()});creditRequests.set(b.operation_id,{fingerprint,id});return creditRow(id);
+   if(b.order_id||!validCreditLabel(b.customer_label))throw held();const prior=creditRequests.get(b.operation_id),fingerprint=JSON.stringify(b);if(prior){if(prior.fingerprint!==fingerprint)throw held();return creditRow(prior.id)}
+   const amount=paise(b.amount_inr);if(amount<=0||amount>999999999999)throw held();const id=uuid();manualCredit.set(id,{id,label:b.customer_label,original:amount,settled:0,created:now()});creditRequests.set(b.operation_id,{fingerprint,id});return creditRow(id);
  }
  function settleCredit(id:string,b:S["UdhaarSettleRequest"]){
    const fingerprint=id+JSON.stringify(b),prior=creditRequests.get(b.operation_id);if(prior){if(prior.fingerprint!==fingerprint)throw held();return creditRow(id)}
@@ -187,7 +192,7 @@ export function makeDemoApi<T extends object>():T {
   buildVentureDecisionReceipt:receiptFor,estimateScenario:scenario,coFounderStream:turn,coFounderTurn:(b:CoFounderTurnRequest)=>turn(b).turn,
   previewCapitalFirewall:(b:S["CapitalFirewallRequest"])=>{const total=paise(b.total_savings_inr),reserve=paise(b.household_reserve_inr);if(reserve>total)throw held();return {total_savings_inr:money(total),household_reserve_inr:money(reserve),business_limit_inr:money(total-reserve),reserve_protected:true,pool:b.pool}},
   previewAction:(b:S["ActionPreviewRequest"])=>{const amount=paise(b.amount_inr);if(amount<=0)throw held();const hash=uuid();previews.set(hash,clone(b));return {...b,amount_inr:money(amount),blocks_recording:false,capital_reserve_warning:false,expires_at:new Date(Date.now()+300000).toISOString(),over_limit_by_inr:"0.00",practice_mode:false,preview_hash:hash,readback_en:"Fictional entry only",readback_te:"నమూనా నమోదు మాత్రమే",readback_hi:"केवल नमूना प्रविष्टि"}},
-  commitAction:(b:S["ActionCommitRequest"])=>{const prior=receipts.get(b.operation_id);if(prior){if(commitInputs.get(b.operation_id)!==JSON.stringify(b))throw held();return {...prior,deduplicated:true}};const reviewed=previews.get(b.preview_hash);if(!reviewed||reviewed.action_id!==b.action_id||reviewed.action_type!==b.action_type||paise(reviewed.amount_inr)!==paise(b.amount_inr))throw held();previews.delete(b.preview_hash);const r:S["ActionCommitResponse"]={committed:true,amount_inr:money(paise(b.amount_inr)),operation_id:b.operation_id,transaction_id:uuid(),practice_mode:false,deduplicated:false,capital_reserve_warning:false,over_limit_by_inr:"0.00",blocks_recording:false,receipt_en:"Simulated record. Nothing saved to a real account.",receipt_te:"నమూనా రికార్డు. నిజమైన ఖాతాలో నమోదు కాలేదు.",receipt_hi:"नमूना रिकॉर्ड। असली खाते में दर्ज नहीं हुआ।"};if(b.action_type==="udhaar_sale"&&r.transaction_id){const id=r.transaction_id;manualCredit.set(id,{id,label:b.counterparty_label?.trim()||"Fictional credit entry",original:paise(b.amount_inr),settled:0,created:now()})}
+  commitAction:(b:S["ActionCommitRequest"])=>{const prior=receipts.get(b.operation_id);if(prior){if(commitInputs.get(b.operation_id)!==JSON.stringify(b))throw held();return {...prior,deduplicated:true}};const reviewed=previews.get(b.preview_hash);if(!reviewed||reviewed.action_id!==b.action_id||reviewed.action_type!==b.action_type||paise(reviewed.amount_inr)!==paise(b.amount_inr))throw held();const creditLabel=b.counterparty_label?.trim()||"Fictional credit entry",creditAmount=paise(b.amount_inr);if(b.action_type==="udhaar_sale"&&(!validCreditLabel(creditLabel)||creditAmount>999999999999))throw held();previews.delete(b.preview_hash);const r:S["ActionCommitResponse"]={committed:true,amount_inr:money(paise(b.amount_inr)),operation_id:b.operation_id,transaction_id:uuid(),practice_mode:false,deduplicated:false,capital_reserve_warning:false,over_limit_by_inr:"0.00",blocks_recording:false,receipt_en:"Simulated record. Nothing saved to a real account.",receipt_te:"నమూనా రికార్డు. నిజమైన ఖాతాలో నమోదు కాలేదు.",receipt_hi:"नमूना रिकॉर्ड। असली खाते में दर्ज नहीं हुआ।"};if(b.action_type==="udhaar_sale"&&r.transaction_id){const id=r.transaction_id;manualCredit.set(id,{id,label:creditLabel,original:creditAmount,settled:0,created:now()})}
    commitInputs.set(b.operation_id,JSON.stringify(b));receipts.set(b.operation_id,r);return r},
   reverseAction:(b:S["ActionReverseRequest"])=>{const prior=reversalReceipts.get(b.original_txn_id);if(prior)throw held();const hit=[...receipts.values()].find(x=>x.transaction_id===b.original_txn_id);if(!hit)throw held();const credit=manualCredit.get(b.original_txn_id);if(credit&&credit.settled>0)throw held();if(credit)manualCredit.delete(credit.id);const out:S["ActionReverseResponse"]={amount_inr:hit.amount_inr,receipt_en:"Fictional entry reversed",receipt_te:"నమూనా నమోదు రద్దయింది",receipt_hi:"नमूना प्रविष्टि वापस ली गई",reversal_txn_id:uuid(),reverses_txn_id:b.original_txn_id};reversalReceipts.set(b.original_txn_id,out);return out},
   rejectAction:()=>({rejected:true}),getOperationStatus:(id:string)=>{const x=receipts.get(id);if(!x)throw held();return {operation_id:id,status:"committed",transaction_id:x.transaction_id}},
