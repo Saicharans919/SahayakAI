@@ -20,7 +20,12 @@ from app.core.exceptions import SahayakError
 from app.core.features import require_feature
 from app.core.guardrails import require_adult_audience, require_writes_allowed
 from app.core.ledger import lock_owner_ledger
-from app.core.reviewed_transport import DAILY_ACTION_BASIS, DAILY_ACTION_BASIS_HEADER
+from app.core.reviewed_transport import (
+    CREDIT_BASIS,
+    CREDIT_BASIS_HEADER,
+    DAILY_ACTION_BASIS,
+    DAILY_ACTION_BASIS_HEADER,
+)
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
 from app.models.finance import Transaction
@@ -60,6 +65,11 @@ from app.services.compiler.reviewed_material import (
     reviewed_material,
 )
 from app.services.domain_registry import get_domain_pack
+from app.services.finance.credit_read_projection import (
+    CreditBasisUnclear,
+    credit_rows_statement,
+    project_credit_rows,
+)
 from app.services.finance.decimal_utils import ZERO, quantize_inr
 from app.services.ops.order_ledger import (
     LedgerEventRecord,
@@ -421,79 +431,44 @@ async def cancel_order(
     summary="List open Udhaar (Money Owed to Me) balances & polite WhatsApp reminders",
 )
 async def get_udhaar_summary(
+    response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> UdhaarSummaryResponse:
     require_feature("ENABLE_UDHAAR")
     async with founder_rls_transaction(founder_id) as session:
-        founder = await ensure_founder_exists_in_tx(session, founder_id)
-        lang = founder.preferred_language
-
-        udhaar_txns = (
-            await session.execute(
-                select(Transaction)
-                .where(
-                    Transaction.founder_id == founder_id,
-                    Transaction.is_udhaar.is_(True),
-                )
-                .order_by(desc(Transaction.created_at))
-            )
-        ).scalars().all()
-
-        reversed_ids: set[UUID] = set()
-        if udhaar_txns:
-            udhaar_ids = [t.id for t in udhaar_txns]
-            rev_targets = (
-                await session.execute(
-                    select(Transaction.reverses_txn_id).where(
-                        Transaction.founder_id == founder_id,
-                        Transaction.txn_type == "reversal",
-                        Transaction.reverses_txn_id.in_(udhaar_ids),
-                    )
-                )
-            ).scalars().all()
-            reversed_ids = {rid for rid in rev_targets if rid is not None}
-
-    settlements_by_orig: dict[UUID, Decimal] = {}
-    for txn in udhaar_txns:
-        if txn.txn_type == "reversal" and txn.reverses_txn_id is not None:
-            reversed_ids.add(txn.reverses_txn_id)
-    for txn in udhaar_txns:
-        if (
-            txn.txn_type == "udhaar_settlement"
-            and txn.udhaar_settled_for_txn_id is not None
-            and txn.id not in reversed_ids
-        ):
-            key = txn.udhaar_settled_for_txn_id
-            settlements_by_orig[key] = quantize_inr(
-                settlements_by_orig.get(key, ZERO) + quantize_inr(txn.amount)
-            )
+        await ensure_founder_exists_in_tx(session, founder_id)
+        rows = (await session.execute(credit_rows_statement(founder_id))).all()
+    try:
+        balances = project_credit_rows(founder_id, rows)
+    except CreditBasisUnclear:
+        raise SahayakError(
+            code="UDHAAR_BALANCE_REVIEW_REQUIRED",
+            message_en="The recorded payments and reversals do not establish the outstanding amounts. Check the original entries.",
+            message_te="చెల్లింపులు, వెనక్కి తీసుకున్న నమోదులు సరిపోలడం లేదు. అసలు నమోదులు చూడండి.",
+            message_hi="दर्ज भुगतान और वापस ली गई प्रविष्टियों से बकाया साफ़ नहीं है। मूल प्रविष्टियाँ जाँचें।",
+            status_code=status.HTTP_409_CONFLICT,
+        ) from None
 
     entries: list[UdhaarEntryItem] = []
     total_owed = ZERO
-    for txn in udhaar_txns:
-        if txn.txn_type != "udhaar_sale" or txn.id in reversed_ids:
-            continue
-        orig_amt = quantize_inr(txn.amount)
-        settled_amt = settlements_by_orig.get(txn.id, ZERO)
-        raw_outstanding = quantize_inr(orig_amt - settled_amt)
-        needs_review = raw_outstanding < ZERO
-        over_settled = quantize_inr(abs(raw_outstanding)) if needs_review else ZERO
-        outstanding = ZERO if needs_review else raw_outstanding
+    for txn, settled_amt, outstanding in balances:
         customer = txn.counterparty_label or "Customer"
-        total_owed = quantize_inr(total_owed + outstanding)
+        total_owed += outstanding
         entries.append(
             UdhaarEntryItem(
                 txn_id=txn.id,
                 customer_label=customer,
-                original_amount_inr=orig_amt,
+                original_amount_inr=txn.amount,
                 settled_amount_inr=settled_amt,
                 outstanding_inr=outstanding,
                 created_at=txn.created_at,
-                whatsapp_reminder_text=_build_udhaar_whatsapp_reminder(customer, outstanding, lang),
-                needs_review=needs_review,
-                over_settled_discrepancy_inr=over_settled,
+                needs_review=False,
+                over_settled_discrepancy_inr=ZERO,
+                # Read-only historical balances never create collection instructions.
+                whatsapp_reminder_text="",
             )
         )
+    response.headers[CREDIT_BASIS_HEADER] = CREDIT_BASIS
 
     open_count = sum(1 for e in entries if e.outstanding_inr > ZERO)
     return UdhaarSummaryResponse(

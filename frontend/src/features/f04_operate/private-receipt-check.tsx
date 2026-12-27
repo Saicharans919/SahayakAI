@@ -49,11 +49,8 @@ type DebtRow = {
   asOf: string | null;
   due: number | null;
   order: number;
-  reminderText: string | null;
 };
 const udhaarActionCopy = {
-  copyReminder: { en: "Copy reminder", te: "గుర్తు కాపీ చేయండి", hi: "याद दिलाने का संदेश कॉपी करें" },
-  copied: { en: "Reminder copied", te: "సందేశం కాపీ అయింది", hi: "संदेश कॉपी हो गया" },
   recordHeading: { en: "Add credit given", te: "కొత్త బాకీ నమోదు చేయండి", hi: "नया उधार दर्ज करें" },
   customerLabel: { en: "Customer name / label", te: "కస్టమర్ పేరు", hi: "ग्राहक का नाम" },
   creditAmount: { en: "Credit amount (₹)", te: "బాకీ మొత్తం (₹)", hi: "उधार रकम (₹)" },
@@ -94,7 +91,11 @@ function recordedDebts(input: unknown): { rows: DebtRow[]; skipped: boolean } | 
       ? exactNumber({ text: row.outstanding_inr, locale: "en" }, "rupees") : null;
     const parse=(v:unknown)=>{if(typeof v!=="string"||!wire.test(v))return null;const a=exactNumber({text:v,locale:"en"},"rupees");return a.status==="ok"?a.value:null;};
     const original=parse(row.original_amount_inr),settled=parse(row.settled_amount_inr);
-    const compatible=original!==null&&settled!==null&&settled<=original&&amount?.status==="ok"&&original-settled===amount.value;
+    // The live wire decoder verifies these mandatory fields. Retain a defensive
+    // hold if an inconsistent row is ever passed directly into this component.
+    const flagged = row.needs_review !== undefined && row.needs_review !== false;
+    const discrepancy = row.over_settled_discrepancy_inr !== undefined && parse(row.over_settled_discrepancy_inr) !== 0;
+    const compatible=!flagged&&!discrepancy&&original!==null&&original>0&&settled!==null&&settled<=original&&amount?.status==="ok"&&original-settled===amount.value;
     rows.push({
       original,
       settled,
@@ -104,7 +105,6 @@ function recordedDebts(input: unknown): { rows: DebtRow[]; skipped: boolean } | 
       asOf: recordedSchedule(row.created_at)?.slice(0, 10) ?? null,
       due: amount?.status === "ok" ? amount.value : null,
       order: rows.length + 1,
-      reminderText: typeof row.whatsapp_reminder_text === "string" ? row.whatsapp_reminder_text : null,
     });
   }
   return { rows, skipped: rows.length !== input.entries.length || rows.some(row => row.due === null) };
@@ -150,7 +150,6 @@ export function PrivateReceiptCheck({
   const settleGeneration=useRef(0),settleVersion=settleGeneration.current;
   const [actionBusy, setActionBusy] = useState(false);
   const [actionStatus, setActionStatus] = useState<{ kind: "ok" | "err"; message: string } | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const reads=useRef<{lease:object;task:Promise<ReturnType<typeof recordedDebts>>}|null>(null);
   const money = (paise: number) => formatPaise(paise, language);
   const [revision, setRevision] = useState<object>(() => ({}));
@@ -174,7 +173,7 @@ export function PrivateReceiptCheck({
   useLayoutEffect(()=>{writeLock.current=null;heldLease.current=null;entryGeneration.current++;
     if(pendingByToken.current.has(token))setUnconfirmedTokens(prior=>prior.has(token)?prior:new Set([...prior,token]));
     setNewCustomer("");setNewAmount("");setNewNote("");setSettleAmount("");currentSettleAmount.current="";
-    setActionBusy(false);setActionStatus(null);setCopiedId(null);
+    setActionBusy(false);setActionStatus(null);
     return ()=>{writeLock.current=null;entryGeneration.current++;};
   },[scope]);
   useLayoutEffect(() => {
@@ -243,17 +242,6 @@ export function PrivateReceiptCheck({
     if(projected.kind==="hold")return change({result:{issue:projected.reason==="above_bound"?"above":projected.reason==="enter_amount"?"invalid":projected.reason}});
     change({result:{stated:projected.statedPaise,additional:projected.additionalPaise,remaining:projected.remainingPaise,relation:projected.relation}});
 
-  }
-
-  async function copyReminder(row: DebtRow) {
-    if (!currentDraft()||heldLease.current===lease||!row.compatible||!rows.includes(row)||!row.reminderText) return;
-    try {
-      await navigator.clipboard.writeText(row.reminderText);
-      setCopiedId(row.id);
-      setActionStatus({ kind: "ok", message: ut("copied") });
-    } catch {
-      setActionStatus({ kind: "err", message: ut("saveError") });
-    }
   }
 
   function saveFailure(error:unknown,request:object) {
@@ -371,18 +359,6 @@ export function PrivateReceiptCheck({
         {rows.map(row => row.due === null ? null : <li key={row.id} className="rounded-lg bg-surfaceSubtle px-3 py-2 space-y-2">
           <p>{recordLabel(row)}</p>
           {row.compatible?<strong className="tabular-nums">{text("recorded")}: {money(row.due)}</strong>:<span>{text("checkBalance")}</span>}
-          {canWrite && row.compatible && row.due > 0 && row.reminderText && (
-            <div>
-              <button
-                type="button"
-                data-testid={`udhaar-copy-reminder-${row.id}`}
-                onClick={() => void copyReminder(row)}
-                className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-semibold text-ink"
-              >
-                {copiedId === row.id ? ut("copied") : ut("copyReminder")}
-              </button>
-            </div>
-          )}
         </li>)}
       </ul>}
       {!open.length && !currentRead.data.skipped && !unresolved && <p data-testid="f04-due-read-status" role="status">{text("empty")}</p>}
