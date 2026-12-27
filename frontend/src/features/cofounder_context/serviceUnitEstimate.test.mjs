@@ -15,7 +15,8 @@ const go=(patch={})=>project({...base(),...patch});
 const row=(kind,patch)=>{const d=base(); Object.assign(d.costs[kind],patch); return project(d);};
 test("one quoted job has distinct gross, stated-cost margin, dated cash gap and capacity, not receipt",()=>{
   assert.deepEqual(go(),{unit:"job",grossPaise:30000,directCostPaise:7000,marginPaise:23000,
-    beforeWorkSubtotalPaise:5000,withholding:"fits_quote",upfrontPaise:5000,maxUnits:2,minutesForOne:45,cashGapPaise:500,invalidFields:[]});
+    beforeWorkSubtotalPaise:5000,withholding:"fits_quote",upfrontPaise:5000,maxUnits:2,minutesForOne:45,cashGapPaise:500,
+    cashEvidence:{basis:"held_on_need_day",observedOn:"2028-02-29",needOn:"2028-02-29",assessedOn:"2028-02-29",conditionalGapPaise:null},invalidFields:[]});
   assert.deepEqual(go({route:"guide_one_step"}),{...go(),unit:"session"});
 });
 test("paise precision, zero price and loss are not rounded/clamped/converted to money received",()=>{
@@ -111,4 +112,23 @@ test("cash authority requires known coherent deductions; categorical before-work
   d.costs.transport.amount="10";r=project(d);assert.equal(r.withholding,"fits_quote");assert.equal(r.cashGapPaise,0);
   d.costs.transport={amount:"100",timing:"after_work"};r=project(d);assert.equal(r.withholding,"fits_quote");assert.equal(r.cashGapPaise,0);
   d.costs.other={amount:"0",timing:"wrong"};r=project(d);assert.equal(r.beforeWorkSubtotalPaise,null);assert.equal(r.cashGapPaise,null);assert.deepEqual(r.invalidFields,["other.timing"]);
+});
+
+test("current versus future and historical cash remains distinct to the paisa",()=>{
+  const d=base();d.costs.materials={amount:"690.01",timing:"before_work"};d.gross="1200";
+  const today=project({...d,heldCash:"500",cashKind:"personally_held"});assert.equal(today.upfrontPaise,70001);assert.equal(today.cashGapPaise,20001);
+  assert.equal(today.cashEvidence.basis,"held_on_need_day");assert.equal(today.cashEvidence.conditionalGapPaise,null);
+  const future={...d,needOn:"2028-03-01",cashOn:"2028-02-29",heldCash:"699.98",cashKind:"personally_held",earmarkedForNeed:true};
+  const r=project(future);assert.equal(r.cashGapPaise,null);assert.deepEqual(r.cashEvidence,{basis:"future_earmark",observedOn:"2028-02-29",needOn:"2028-03-01",assessedOn:"2028-02-29",conditionalGapPaise:3});
+  assert.ok(Object.isFrozen(r.cashEvidence));
+  const historic={...d,needOn:"2028-02-28",cashOn:"2028-02-28",heldCash:"500",cashKind:"personally_held",historicalHeld:true};
+  const h=project(historic);assert.equal(h.cashGapPaise,null);assert.deepEqual(h.cashEvidence,{basis:"historical",observedOn:"2028-02-28",needOn:"2028-02-28",assessedOn:"2028-02-29",conditionalGapPaise:20001});
+  for(const changed of [{earmarkedForNeed:false},{cashKind:"expected_or_owed"},{cashKind:"unknown"},{cashKind:undefined},{confirmedHeld:false},{heldObservedOn:"2028-02-28"},{cashOn:"2028-03-01"},{heldCash:""},{needOn:"2028-02-30"},{historicalHeld:true}]){
+    const v=project({...future,...changed});assert.equal(v.cashGapPaise,null);assert.equal(v.cashEvidence.basis,"unknown");assert.equal(v.cashEvidence.conditionalGapPaise,null);
+  }
+  for(const changed of [{historicalHeld:false},{cashKind:"expected_or_owed"},{cashKind:undefined},{heldObservedOn:"2028-02-28"},{cashOn:"2028-02-27"},{earmarkedForNeed:true}]){
+    const v=project({...historic,...changed});assert.equal(v.cashGapPaise,null);assert.equal(v.cashEvidence.basis,"unknown");assert.equal(v.cashEvidence.conditionalGapPaise,null);
+  }
+  for(const prior of [future,historic]){const late=projectServiceUnitEstimate(prior,"2028-03-01");assert.equal(late.cashGapPaise,null);assert.equal(late.cashEvidence.basis,"unknown");}
+  const owed=project({...d,heldCash:"700.01",cashKind:"expected_or_owed"});assert.equal(owed.cashGapPaise,null);assert.equal(owed.cashEvidence.basis,"unknown");
 });

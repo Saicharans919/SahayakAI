@@ -42,7 +42,7 @@ test.each(["en","te","hi"] as const)("reviewed signed-unit handoff compares exac
   click(f("review"));expect(q(f("revised-result"))).toHaveAttribute("data-status","reduced");expect(q(f("revised-gap")).textContent).toContain(loc("3.00",locale));
   expect(q(f("wait-result"))).toHaveAttribute("data-status","unknown");expect(screen.queryByTestId(f("wait-gap"))).toBeNull();
   click(f("wait-held"));expect(screen.queryByTestId(f("comparison"))).toBeNull();click(f("review"));
-  expect(q(f("wait-result"))).toHaveAttribute("data-status","conditional");expect(q(f("wait-gap")).textContent).toContain(loc("0.00",locale));
+  expect(q(f("wait-result"))).toHaveAttribute("data-status","conditional");expect(q(f("wait-gap")).textContent).toContain(loc("0.00",locale));expect(q(f("wait-observed-on"))).toHaveTextContent(date);
   expect(screen.queryByTestId(f("inquiry-wait"))).toBeNull();expect(screen.queryByTestId("f05-scheme-preparation")).toBeNull();
   click(f("inquiry-revised"));expect(q(f("inquiry-day"))).toHaveTextContent(date);expect(q(f("inquiry-gap")).textContent).toContain(loc("3.00",locale));
   expect(q("f05-scheme-preparation")).toBeVisible();set("f05-scheme-topic","finance");
@@ -111,4 +111,30 @@ test("a reduced upfront gap can still destroy the projected margin; display both
   click(f("terms-confirmed"));click(f("terms-distinct"));click(f("review"));
   expect(q(f("revised-gap")).textContent).toContain("0.00");expect(q(f("revised-margin")).textContent).toContain("-\u20b9260.00");
   expect(screen.queryByTestId(f("inquiry-revised"))).toBeNull();
+});
+
+test.each(["en","te","hi"] as const)("%s date-specific own cash requires explicit earmark or historical review and never authorizes current spend",locale=>{
+  const spies=mounted(locale);
+  set(u("needOn"),later);set(u("cashOn"),date);set(u("heldCash"),loc("49.98",locale));
+  expect(q(u("held"))).not.toBeChecked();click(u("held"));expect(q(u("cash-kind"))).toHaveValue("personally_held");
+  click(u("review"));expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","false");expect(screen.queryByTestId(u("dated-cash-comparison"))).toBeNull();
+  click(u("future-earmark"));click(u("review"));expect(q(u("dated-cash-comparison"))).toHaveAttribute("data-basis","future_earmark");
+  expect(q(u("conditional-gap"))).toHaveTextContent(loc("0.02",locale));expect(q(u("observed-on"))).toHaveTextContent(date);expect(q(u("conditional-need-on"))).toHaveTextContent(later);
+  expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","false");expect(screen.queryByTestId(f("open"))).toBeNull();
+  const old=retained(u("review"));set(u("needOn"),date);set(u("needOn"),later);act(()=>old());expect(screen.queryByTestId(u("result"))).toBeNull();expect(q(u("held"))).not.toBeChecked();
+  click(u("held"));click(u("review"));expect(screen.queryByTestId(u("dated-cash-comparison"))).toBeNull();click(u("future-earmark"));click(u("review"));
+  vi.setSystemTime(new Date("2032-04-14T18:30:00Z"));act(()=>window.dispatchEvent(new Event("focus")));expect(screen.queryByTestId(u("result"))).toBeNull();expect(q(u("held"))).not.toBeChecked();
+  act(()=>old());expect(screen.queryByTestId(u("result"))).toBeNull();
+  set(u("needOn"),date);set(u("cashOn"),date);set(u("heldCash"),loc("45",locale));click(u("held"));click(u("review"));
+  expect(q(u("dated-cash-comparison"))).toHaveAttribute("data-basis","historical");expect(q(u("conditional-gap"))).toHaveTextContent(loc("5.00",locale));
+  expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","false");expect(screen.queryByTestId(f("open"))).toBeNull();
+  set(u("cash-kind"),"expected_or_owed");expect(q(u("held"))).toBeDisabled();click(u("review"));expect(screen.queryByTestId(u("dated-cash-comparison"))).toBeNull();expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","false");
+  expect(spies.fetch).not.toHaveBeenCalled();expect(spies.storage).not.toHaveBeenCalled();
+});
+test("conditional or fabricated provenance cannot prepare finance; review recomputes India clock",()=>{
+  const b=base(),r=projectServiceUnitEstimate(b),d=blankFundingDraft();
+  expect(reviewUnitFundingOptions(b,{...r,cashEvidence:{...r.cashEvidence,observedOn:later}},d)).toBeNull();
+  const future={...b,needOn:later,cashKind:"personally_held" as const,earmarkedForNeed:true};
+  const fr=projectServiceUnitEstimate(future);expect(fr.cashEvidence.basis).toBe("future_earmark");expect(prepareUnitFundingInquiry(future,fr,d,"original",true)).toBeNull();
+  vi.setSystemTime(new Date("2032-04-14T18:30:00Z"));expect(reviewUnitFundingOptions(b,r,d)).toBeNull();expect(prepareUnitFundingInquiry(b,r,d,"original",true)).toBeNull();
 });
