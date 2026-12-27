@@ -220,6 +220,12 @@ export function PrivateReceiptCheck({
     currentSettleAmount.current = ""; setSettleAmount("");
     change({selected:id,basis,selectionGeneration:gen,relation:"",mode:"",amount:""});
   }
+  useEffect(()=>{
+    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"||authority)return;
+    const changed=()=>{if(live.current!==lease||writeLock.current)return;entryGeneration.current++;live.current=null;current.current=null;selectedGen.current=null;setRevision({});};
+    window.addEventListener("sahayak:fictional-ledger-changed",changed);
+    return ()=>window.removeEventListener("sahayak:fictional-ledger-changed",changed);
+  },[authority,lease]);
   function refresh() {
     if (!currentDraft()||writeLock.current) return;
     entryGeneration.current++;setNewCustomer("");setNewAmount("");setNewNote("");
@@ -436,7 +442,8 @@ export function PrivateReceiptCheck({
       {authority&&reason&&<div data-testid="owner-receipt-decision" data-reason={reason}><p>{reason==="already"||reason==="cumulative"?bt(reason):words?.[reason]}</p>
        {draft.adopted?<p role="status" data-testid="owner-receipt-plan">{words?.plan}: {recordLabel(selected)}. {reason==="already"||reason==="cumulative"?bt(reason):words?.[reason]}</p>:
         <button type="button" className="min-h-[48px] rounded-xl border px-3" data-testid="owner-receipt-use" onClick={()=>{if(currentDraft())change({result:draft.result,adopted:true});}}>{words?.select}</button>}</div>}
-      {canWrite && (
+      {canWrite && import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true" && selected.id==="demo-kirana-001" && <p data-testid="demo-linked-credit-note" role="note">{pickLocalized(language,{en:"Use the order ledger above to record collection or reversal, choosing cash or digital. Do not enter it twice.",te:"నగదు లేదా డిజిటల్ చెల్లింపును పై ఆర్డర్ లెడ్జర్‌లో నమోదు చేయండి. రెండుసార్లు నమోదు చేయకండి.",hi:"नकद या डिजिटल वसूली ऊपर ऑर्डर खाते में दर्ज करें। दो बार दर्ज न करें।"})}</p>}
+        {canWrite && !(import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true" && selected.id==="demo-kirana-001") && (
         <div data-testid="udhaar-settle-panel" className="space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
           <p className="font-bold text-ink">{ut("settleHeading")}</p>
           <label className="block">

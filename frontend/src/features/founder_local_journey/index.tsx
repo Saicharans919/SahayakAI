@@ -46,6 +46,7 @@ import { fixtureEvidenceDisclosure } from "./decision-basis";
 import { cycleSalesCopy } from "./first-cycle-sales-view";
 import { customerCheckCopy, revisedTrialCopy } from "./customer-check-copy";
 import { RevisedTrialComparison } from "./revised-trial-comparison-view";
+import { issueDemoTransfer, demoWords, type DemoTransfer } from "../../demo/joinedDecision";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -70,10 +71,11 @@ const realRecordsCopy = {
 const noEvidenceSubscription = () => () => {};
 const noEvidenceRevision = () => 0;
 
-export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner, presentation = "worksheet" }: {
+export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner, onDemoTransfer, presentation = "worksheet" }: {
   initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void; adultConfirmed?: boolean;
   presentation?: "guided" | "worksheet"; fixtureQuotes?: FixtureQuotePort;
   onOpenOwner?: () => void;
+  onDemoTransfer?: (transfer:DemoTransfer)=>void;
 }) {
   // An injected lab snapshot is bound to this mount; swapping props cannot
   // revive old evidence. Production passes no fixture and admits no source.
@@ -822,6 +824,15 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
       {state.receipt.chosen && <p role="status">{c.decisions[state.receipt.chosen]}. {c.selected}</p>}
+      {import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && onDemoTransfer && state.receipt.chosen && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
+       <section className="rounded-xl border border-primary bg-primarySoft p-4 space-y-3" data-testid={name("demo-handoff-review")}>
+         <p>{demoWords(locale).handoffNote}</p>
+         <button type="button" className={primary} data-testid={name("demo-transfer-case")} onClick={()=>{
+           if(queuedJourney.current||queuedLanguageDecision.current||committedCommandRender.current!==commandRender)return;
+           const t=issueDemoTransfer(state,locale);
+           if(t&&clearFromCurrentRender())onDemoTransfer(t);
+         }}>{demoWords(locale).handoff}</button>
+       </section>}
       {onOpenRecords && state.audience === "adultPractice" && requestedLocale === null && <section className="rounded-xl border border-borderSubtle p-3 space-y-2">
         <p id={name("records-boundary")} data-testid={name("records-boundary")}>{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? ({en:"Open a separate fictional business; this rehearsal will not become a real record.",te:"ఇది వేరే నమూనా వ్యాపారం. అభ్యాసం నిజమైన రికార్డు కాదు.",hi:"अलग नमूना कारोबार खोलें। अभ्यास असली रिकॉर्ड नहीं बनेगा।"})[locale] : realRecordsCopy[locale].boundary}</p>
         <button type="button" className={btn} data-testid={name("open-records")}

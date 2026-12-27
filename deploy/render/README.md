@@ -8,6 +8,14 @@ The public artifact opens the actual founder journey and adult workspace with **
 
 The actual backend remains behind the same server read-only ingress. The owner display uses a dedicated in-memory demo session, not a real account or browser credential. All API methods route to explicit synthetic handlers (unsupported methods fail closed); any other application fetch is denied. Browser storage and IndexedDB semantics use only ephemeral memory, not device records. Exit/reload discard the fictional state, and child/direct hash cannot restore owner data. Workbox caches the public compiled assets only. All operations are hypothetical; no recorded amount implies money received. Normal builds outside this artifact retain existing behavior.
 
+## Joined fictional decision flow
+
+After choosing a language and the adult audience, choose the guided founder decision or the fictional operating workspace. The guide uses the existing deterministic founder journey. After reviewing a rehearsal receipt and choosing the next action, the explicit transfer control copies only its reviewed plan, assumptions and founder-selected next decision into Venture cases. It never turns a practice handover or payment into a financial entry. Exit/reload clears the fixture.
+
+The Co-founder local examples review editable labelled quantity, time, unit cost, fixed cost and available cash inputs using the same existing reducer. Unknown facts remain unknown; a hypothetical fit is not demand evidence, financing advice or spend approval. Arbitrary text outside this limited input contract receives an honest prompt to use the guided decision. No external model, policy verification, supplier or market provider is called. The demo ledger's order and credit views share one current projection; use the order ledger to choose the actual simulated collection channel rather than enter the same debt receipt twice.
+
+Run node deploy/render/smoke-joined.cjs in addition to the existing two browser suites for contrastive local calculations, the explicit reviewed founder transfer and visible ledger/credit consistency. All tests use temporary fictional state.
+
 ## Verify the free-plan constraints before approval
 
 - Render's [free-tier page](https://render.com/docs/free) currently specifies 750 free web-instance hours per workspace per month; idle services stop after 15 minutes and wake on demand. Build and network allowances also apply; check available usage and spending controls before applying. Do not assume an unlimited zero-cost plan.

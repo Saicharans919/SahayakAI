@@ -23,12 +23,12 @@ const origin="http://127.0.0.1:"+Number(process.env.RENDER_SMOKE_PORT||18430);
     p.setDefaultTimeout(15000);
     await p.goto(origin+"/#/business");await expect(g("language-start-screen")).toBeVisible();
     await click("start-select-"+locale);await click("audience-adult");
-    await expect(g("local-founder-route")).toBeVisible();await click("blueprint-owner-entry");
+    await expect(g("demo-adult-choice")).toBeVisible();await click("demo-open-workspace");
     await expect(g("fictional-demo-owner")).toBeVisible();await expect(g("cofounder-workspace")).toBeVisible();
     await expect(g("auth-screen")).toHaveCount(0);
     if(locale==="en"){
      await click("cofounder-examples-open");await click("cofounder-example-0");await click("cofounder-example-run");
-     await expect(g("cofounder-assistant-reply")).toContainText("Fictional example response");
+     await expect(g("cofounder-assistant-reply")).toContainText("fits these time and cash assumptions");
     }
     await click("nav-business");await expect(g("my-business-view")).toBeVisible();
     await click("biz-tab-plan");await click("biz-venture-cases-toggle");

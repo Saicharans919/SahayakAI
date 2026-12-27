@@ -8,6 +8,7 @@ const FounderLocalJourney=lazy(()=>import("./features/founder_local_journey"));
 import { ScreenLoading } from "./components/ScreenLoading";
 import type { CanvasLocale } from "./features/founder_canvas/model";
 import type { Language } from "./i18n";
+import { acceptDemoTransfer, demoWords, demoLatestTransfer, type DemoTransfer } from "./demo/joinedDecision";
 
 // Only the explicitly chosen owner branch imports and mounts legacy services.
 const AdultOwnerEntry = lazy(() => import("./App").then(module => ({ default: module.AdultOwnerEntry })));
@@ -33,7 +34,7 @@ function DisplayChoice({c,theme,choose}:{c:typeof audienceCopy[CanvasLocale];the
    </div>}
  </div>;
 }
-type Step = "language" | "audience" | "learning" | "journey" | "owner";
+type Step = "language" | "audience" | "learning" | "adultChoice" | "journey" | "owner";
 type Frame = Readonly<{ step: Step; locale: CanvasLocale; visit: number }>;
 
 const isPilot = (v: Language): v is CanvasLocale => v === "te" || v === "hi" || v === "en";
@@ -74,7 +75,7 @@ export function BlueprintApp() {
   if (frame.step === "owner") {
     return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
       {fictionalStage && <aside className="mx-auto max-w-3xl p-3 border-2 border-accent text-sm font-semibold" data-testid="fictional-demo-owner">
-        {stageNotice[frame.locale]} <button type="button" className="min-h-[48px] underline" data-testid="exit-fictional-demo" onClick={() => window.location.replace("/")}>{({en:"Exit and clear demo",te:"నమూనాను ముగించి తొలగించండి",hi:"नमूना बंद करके साफ़ करें"})[frame.locale]}</button>
+        {stageNotice[frame.locale]} {demoLatestTransfer() && <p data-testid="demo-joined-case">{demoWords(frame.locale).copied}</p>} <button type="button" className="min-h-[48px] underline" data-testid="exit-fictional-demo" onClick={() => window.location.replace("/")}>{({en:"Exit and clear demo",te:"నమూనాను ముగించి తొలగించండి",hi:"नमूना बंद करके साफ़ करें"})[frame.locale]}</button>
       </aside>}
       <AdultOwnerEntry key={frame.visit} locale={frame.locale} onExit={fictionalStage ? () => window.location.replace("/") : back} />
     </Suspense>;
@@ -89,11 +90,17 @@ export function BlueprintApp() {
       if (isPilot(language)) move(frame, "audience", language);
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
-      onAdult={() => move(frame, "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+      onAdult={() => move(frame, fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+    {fictionalStage && frame.step === "adultChoice" && <main data-testid="demo-adult-choice" className="mx-auto max-w-lg p-4 space-y-4">
+      <button type="button" className="w-full min-h-[64px] rounded-xl p-4 border-2 border-primary bg-primarySoft font-bold text-left" data-testid="demo-start-guided" onClick={()=>move(frame,"journey")}>{demoWords(frame.locale).guided}</button>
+      <button type="button" className="w-full min-h-[64px] rounded-xl p-4 border-2 border-borderStrong bg-surfaceRaised font-bold text-left" data-testid="demo-open-workspace" onClick={()=>move(frame,"owner")}>{demoWords(frame.locale).operating}</button>
+      <button type="button" className="min-h-[48px] underline" data-testid="demo-adult-back" onClick={back}>{({en:"Back",te:"వెనక్కి",hi:"वापस"})[frame.locale]}</button>
+      </main>}
     {(frame.step === "learning" || frame.step === "journey") && <Suspense key={"practice-" + frame.visit} fallback={<ScreenLoading language={frame.locale} />}>
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation="guided" adultConfirmed
       onExit={back} onOpenOwner={() => move(frame, "owner")}
-      onOpenRecords={() => move(frame, "owner", frame.locale, true)} />}</Suspense>}
+      onOpenRecords={() => move(frame, "owner", frame.locale, true)}
+      onDemoTransfer={fictionalStage ? (t:DemoTransfer)=>{if(active.current===frame&&acceptDemoTransfer(t))move(frame,"owner",frame.locale,true)} : undefined} />}</Suspense>}
   </div>;
 }

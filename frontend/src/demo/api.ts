@@ -6,6 +6,8 @@
 import type { components } from "../api/schema";
 import type { OrderLedgerEventReceipt, OrderLedgerEventRequest, OrderLedgerProjectionResponse, VentureCaseResponse, VentureCaseCreateRequest, VentureQuoteResponse, VentureQuoteCreateRequest, CoFounderTurnRequest, CoFounderFinalTurnPayload, WhatIfRequest, WhatIfPreviewResponse } from "../api/client";
 import { ApiError } from "../api/client";
+import { demoTransfers, demoLatestTransfer, demoWords, demoMode, demoDecisionText, parseDemoRequest, reviewDemoNumbers, evaluateDemoReceipt, transferDecisionText, retiredTransferText, type DemoDecision } from "./joinedDecision";
+import type { CanvasLocale } from "../features/founder_canvas/model";
 type S=components["schemas"];
 const uuid=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), day=()=>now().slice(0,10);
 const money=(p:number)=>(p/100).toFixed(2);
@@ -16,6 +18,14 @@ const decimalText=(v:bigint)=>{const whole=v/1000000n,part=String(v%1000000n).pa
 const clone=<T,>(v:T):T=>structuredClone(v);
 export function makeDemoApi<T extends object>():T {
  const cases:VentureCaseResponse[]=[],quotes:VentureQuoteResponse[]=[];
+ const transferred=new Map<string,DemoDecision>();
+ function syncTransfers(){
+  for(const t of [...demoTransfers()].reverse()){
+   if(transferred.has(t.id))continue;
+   const d=t.plan;transferred.set(t.id,d);
+   cases.unshift({id:t.id,venture_id:t.id,label:d.label,business_category:"custom",case_revision:1,status:"active",entry_mode:demoMode(d.intent),work_place:d.work,sell_place:d.sell,channel:d.channel,authored_text:transferDecisionText(t),confirmed_facts:{},withdrawn_dependencies:[],created_at:now(),updated_at:now()});
+  }
+ }
  let savedInventory:S["InventoryStockResponse"][]=[{id:"demo-stock",ingredient_name:"Demo essentials pack",stock_on_hand:"24",per_meal_qty:"1",unit:"pack",unit_cost_inr:"80.00",record_version:1}];
  let orders:S["OrderResponse"][]=[{id:"demo-kirana-001",customer_label:"Fictional family",items:[{item:"Demo essentials",quantity:10}],business_category:"retail_vending",unit_label:"pack",status:"confirmed",total_amount_inr:"1200.00",advance_paid_inr:"0.00",amount_paid_inr:"0.00",udhaar_due_inr:"0.00",record_version:1}];
  const events:OrderLedgerEventReceipt[]=[];
@@ -40,7 +50,43 @@ export function makeDemoApi<T extends object>():T {
  }
  const previews=new Map<string,S["ActionPreviewRequest"]>();
  const receipts=new Map<string,S["ActionCommitResponse"]>();
- const getCase=(id:string)=>{const x=cases.find(c=>c.venture_id===id);if(!x)throw held();return x};
+ const manualCredit=new Map<string,{id:string,label:string,original:number,settled:number,created:string}>();
+ const creditRequests=new Map<string,{fingerprint:string,id:string}>();
+ function creditRow(id:string):S["UdhaarEntryItem"]{
+  if(id===ledger.order_id&&ledger.handover_completed){
+   // A ledger return lowers credit principal; payment/reversal changes collections.
+   const initial=events.find(e=>e.event_type==="handover_settlement")?.projection.outstanding_credit_paise??0;
+   const original=initial-ledger.net_returns_paise;
+   return {txn_id:id,customer_label:"Fictional family (order ledger)",created_at:events.find(e=>e.event_type==="handover_settlement")?.created_at??now(),original_amount_inr:money(original),settled_amount_inr:money(original-ledger.outstanding_credit_paise),outstanding_inr:money(ledger.outstanding_credit_paise),over_settled_discrepancy_inr:"0.00",needs_review:false,whatsapp_reminder_text:""};
+  }
+  const r=manualCredit.get(id);if(!r)throw held();
+  return {txn_id:r.id,customer_label:r.label,created_at:r.created,original_amount_inr:money(r.original),settled_amount_inr:money(r.settled),outstanding_inr:money(r.original-r.settled),over_settled_discrepancy_inr:"0.00",needs_review:false,whatsapp_reminder_text:""};
+ }
+ function creditSummary():S["UdhaarSummaryResponse"]{
+   const entries=[...manualCredit.keys()].map(creditRow);
+   if(ledger.handover_completed&&events.some(e=>e.event_type==="handover_settlement"&&e.projection.outstanding_credit_paise>0))entries.unshift(creditRow(ledger.order_id));
+   return {entries,open_accounts_count:entries.filter(e=>paise(e.outstanding_inr)>0).length,total_owed_to_me_inr:money(entries.reduce((sum,e)=>sum+paise(e.outstanding_inr),0))};
+ }
+ function currentOrders(){
+  return orders.map(o=>o.id!==ledger.order_id?o:{...o,status:ledger.handover_completed?"fulfilled" as const:o.status,advance_paid_inr:money(ledger.advance_liability_paise),amount_paid_inr:money(ledger.physical_cash_received_paise+ledger.digital_received_paise),udhaar_due_inr:money(ledger.outstanding_credit_paise),record_version:1+ledger.event_count});
+ }
+ function recordCredit(b:S["UdhaarRecordRequest"]){
+   if(b.order_id||!b.customer_label.trim())throw held();const prior=creditRequests.get(b.operation_id),fingerprint=JSON.stringify(b);if(prior){if(prior.fingerprint!==fingerprint)throw held();return creditRow(prior.id)}
+   const amount=paise(b.amount_inr);if(amount<=0)throw held();const id=uuid();manualCredit.set(id,{id,label:b.customer_label,original:amount,settled:0,created:now()});creditRequests.set(b.operation_id,{fingerprint,id});return creditRow(id);
+ }
+ function settleCredit(id:string,b:S["UdhaarSettleRequest"]){
+   const fingerprint=id+JSON.stringify(b),prior=creditRequests.get(b.operation_id);if(prior){if(prior.fingerprint!==fingerprint)throw held();return creditRow(id)}
+   const n=paise(b.amount_inr);if(n<=0||n>paise(creditRow(id).outstanding_inr))throw held();
+   if(id===ledger.order_id){
+    throw new ApiError("Use the order ledger and choose cash or digital for this fictional collection.",422,"FICTIONAL_LEDGER_CHANNEL_REQUIRED");
+   }else{const r=manualCredit.get(id)!;r.settled+=n}
+   creditRequests.set(b.operation_id,{fingerprint,id});return creditRow(id);
+ }
+ const getCase=(id:string)=>{syncTransfers();const x=cases.find(c=>c.venture_id===id);if(!x)throw held();return x};
+ function retireTransferredNote(id:string){
+   const t=demoTransfers().find(x=>x.id===id);
+   if(t)getCase(id).authored_text=retiredTransferText(t);
+ }
  function projection(id:string){if(id!==ledger.order_id)throw held();return clone(ledger)}
  function recordLedger(id:string,b:OrderLedgerEventRequest):OrderLedgerEventReceipt {
   projection(id);
@@ -65,16 +111,22 @@ export function makeDemoApi<T extends object>():T {
   if(!p.conservation_balanced||Math.min(p.physical_cash_received_paise,p.digital_received_paise,p.outstanding_credit_paise)<0)throw held();
   p.event_count++;ledger=p;
   const receipt:OrderLedgerEventReceipt={event_id:uuid(),order_id:id,operation_id:b.operation_id,event_type:b.event_type,amount_paise:n,payment_channel:b.payment_channel,linked_event_id:b.linked_event_id??null,payload_digest:JSON.stringify(b),deduplicated:false,created_at:now(),projection:clone(p)};
-  events.push(receipt);return clone(receipt);
+  events.push(receipt);if(typeof window!=="undefined")window.dispatchEvent(new Event("sahayak:fictional-ledger-changed"));return clone(receipt);
  }
  function receiptFor(id:string,b:S["VentureDecisionReceiptRequest"]):S["DecisionReceiptBuildResponse"] {
   const c=getCase(id),q=quotes.filter(x=>x.venture_id===id);
   const active=q.filter(x=>x.effective_status==="active"&&(!x.expires_on||x.expires_on>=day()));
-  const en=b.language_code==="en",te=b.language_code==="te";
-  const message=en?"Fictional example only. Current demand and eligibility are not verified.":te?"ఇది నమూనా మాత్రమే. డిమాండ్, అర్హత నిర్ధారించలేదు.":"केवल नमूना। मांग और पात्रता की पुष्टि नहीं है।";
+  const l=b.language_code,w=demoWords(l),d=transferred.get(id);
+  const scenarioResult=b.scenario?scenario(b.scenario):null;
+  const retired=q.some(x=>!active.includes(x))||c.status!=="active"||!!d&&(q.length>0||c.case_revision!==1);
+  const evaluated=evaluateDemoReceipt(d,scenarioResult,l,retired);
+  // An entered written quote is an assumption scoped to this case; it is not
+  // verified local market evidence and cannot clear a spending decision.
+  const quoteLines:S["DecisionCalculationLine"][]=active.map(x=>({label:x.label,amount_paise:x.amount_paise,display_value:"₹"+money(x.amount_paise),engine_source:"blueprint_cash"}));
+  const facts:S["DecisionFactItem"][]=Object.entries(c.confirmed_facts??{}).filter(([k,v])=>["founder_skill","buyer_observation"].includes(k)&&typeof v==="string").map(([k,v])=>({key:k,label:k==="founder_skill"?({en:"Stated skill",te:"చెప్పిన నైపుణ్యం",hi:"बताया कौशल"})[l]:({en:"Stated buyer observation",te:"కొనుగోలుదారుపై చెప్పిన విషయం",hi:"ग्राहक के बारे में बताई बात"})[l],value:String(v),source:"founder_stated"}));
   return {saved:false,dependency_pin:{case_revision:c.case_revision,active_quote_ids:active.map(x=>x.quote_code),withdrawn_or_expired_quote_ids:q.filter(x=>!active.includes(x)).map(x=>x.quote_code),evaluated_rule_codes:[],as_of:day()},quote_line_keys:{},
-   receipt:{schema_version:"decision_receipt.v1",verdict:"needs_more_facts",summary:message,confirmed_facts:[],missing_facts:[],assumptions_labeled_as_examples:[],calculations:active.map(x=>({label:x.label,amount_paise:x.amount_paise,display_value:"₹"+money(x.amount_paise),engine_source:"blueprint_cash"})),risks_and_constraints:[message],evidence_citations:[],cheapest_safe_next_step:en?"Ask a possible customer at no cost before spending.":te?"ఖర్చు చేయక ముందు ఒక కస్టమర్‌ను అడగండి.":"खर्च से पहले एक ग्राहक से पूछें।",approval_required:true,language_code:b.language_code},
-   scenario_result:b.scenario?scenario(b.scenario):null};
+   receipt:{schema_version:"decision_receipt.v1",...evaluated,confirmed_facts:facts,assumptions_labeled_as_examples:[w.basis],calculations:[...(evaluated.calculations??[]),...quoteLines],evidence_citations:[],approval_required:true,language_code:l},scenario_result:scenarioResult};
+
  }
  function scenario(b:S["ScenarioEstimateRequest"]):S["ScenarioEstimateResponse"] {
   // No market or policy inference. The preview only calculates entered same-unit
@@ -93,8 +145,20 @@ export function makeDemoApi<T extends object>():T {
   return result;
  }
  function turn(b:CoFounderTurnRequest):CoFounderFinalTurnPayload {
-  const l=b.language_code?.slice(0,2),reply=l==="te"?"నమూనా సమాధానం: ముందు ఒక కస్టమర్‌ను అడగండి. స్థానిక డిమాండ్ లేదా ధరలు నిర్ధారించలేదు.":l==="hi"?"नमूना उत्तर: पहले एक ग्राहक से पूछें। स्थानीय मांग या कीमत की पुष्टि नहीं हुई है।":"Fictional example response: ask a potential customer before spending. Local demand, prices and eligibility are not verified.";
-  return {turn:{turn_id:uuid(),assistant_reply:reply,spoken_reply:"",transcript:"",language_code:b.language_code,provider:"mock",intent:"clarify",workflow_stage:"S1_IDEA_SETUP",completed_stages:[],resolved_area_type:"rural_aspirational",next_suggestions:[]},proposals:[],research_resources:[]}
+  syncTransfers();
+  const short=b.language_code?.slice(0,2),l:CanvasLocale=short==="te"||short==="hi"?short:"en",w=demoWords(l);
+  const values=parseDemoRequest(b.message);
+  const d=values?reviewDemoNumbers(values,l):null;
+  const current=demoLatestTransfer();
+  const asksCurrent=/^(?:my (?:reviewed )?plan|my case|నా ప్రణాళిక|నా నిర్ణయం|मेरी योजना|मेरा मामला)$/iu.test(b.message.trim());
+  const currentCase=current?cases.find(x=>x.venture_id===current.id):undefined;
+  const stillCurrent=current&&currentCase?.status==="active"&&currentCase.case_revision===1&&!quotes.some(q=>q.venture_id===current.id);
+  const reopen=({en:" Exit and clear demo, then choose Adult → Start a guided business decision.",te:" నమూనాను ముగించి తొలగించండి. తరువాత పెద్దల మార్గదర్శక అభ్యాసం ఎంచుకోండి.",hi:" नमूना बंद करके साफ़ करें। फिर वयस्क मार्गदर्शित निर्णय चुनें।"})[l];
+  const reply=d?demoDecisionText(d,l):asksCurrent&&stillCurrent?transferDecisionText(current,l):w.question+" "+w.basis+reopen;
+  // Closed parser, explicit assumptions and real reducer calculation. This is
+  // not a claim to understand arbitrary free-form input or a provider call.
+  return {turn:{turn_id:uuid(),assistant_reply:reply,spoken_reply:"",transcript:"",language_code:b.language_code,provider:"mock",intent:"clarify",workflow_stage:"S1_IDEA_SETUP",completed_stages:[],resolved_area_type:"rural_aspirational",next_suggestions:[]},proposals:[],research_resources:[]};
+
  }
  const empty=()=>[], no=()=>{throw held()};
  // No default transport or arbitrary API path. Unsupported live services fail.
@@ -102,24 +166,25 @@ export function makeDemoApi<T extends object>():T {
   getReviewedProfileBasis:()=>({business_category:"retail_vending",economic_archetype:"buy_resell",unit_label:"pack",profile_basis:profileBasis}),
   getBusinessProfile:()=>({business_category:"retail_vending",daily_hours:"4",economic_archetype:"buy_resell",entry_mode:"already_running",skills:[],equipment:[],offering_name:"Fictional daily essentials",requires_fssai:false,offer_card_type:"catalogue",status:"confirmed",unit_label:"pack",version:1}),
   previewWhatIf:estimate,runWhatIf:(b:WhatIfRequest,_t:string,_s:unknown,k:string)=>{const x=financePreviews.get(k);if(!x||x.body!==JSON.stringify(b))throw held();financePreviews.delete(k);const id=uuid();financeHistory.unshift({id,scenario_name:b.scenario_name,scenario_type:b.scenario_type,business_category:x.result.business_category,economic_archetype:x.result.economic_archetype,entry_mode:"already_running",unit_label:x.result.unit_label,engine_version:"fictional",outputs_json:{...x.result},created_at:now()});return {...x.result,scenario_id:id}},
-  listConsents:()=>({consents:[]}),getCapitalFirewall:()=>firewall,listOrders:()=>orders,listInventory:()=>savedInventory,
+  listConsents:()=>({consents:[]}),getCapitalFirewall:()=>firewall,listOrders:currentOrders,listInventory:()=>savedInventory,
   getDailyActions:empty,listCompetitors:empty,listPilotExperiments:empty,listFinancialScenarios:()=>financeHistory,listDocuments:empty,listDocumentStatuses:empty,listPolicyRules:empty,listSupportResources:empty,listReferrals:empty,
-  getUdhaarSummary:()=>({open_accounts_count:0,total_owed_to_me_inr:"0.00",entries:[]}),
+  getUdhaarSummary:creditSummary,recordUdhaar:recordCredit,settleUdhaar:settleCredit,
   getOrderLedgerProjection:projection,recordOrderLedgerEvent:recordLedger,
   reconcileOrderLedger:(id:string,op:string)=>{projection(id);const hit=events.find(e=>e.operation_id===op);return {operation_id:op,reconciliation_status:hit?"committed":"status_unknown",receipt:hit??null}},
   createOrder:(b:S["OrderCreateRequest"])=>{const id=uuid();const out={...b,id,record_version:1,status:"confirmed",total_amount_inr:String(b.total_amount_inr),advance_paid_inr:String(b.advance_paid_inr??0),amount_paid_inr:"0.00",udhaar_due_inr:"0.00"} as S["OrderResponse"];orders.push(out);return out},
   upsertInventory:(b:S["InventoryUpsertRequest"])=>{const prior=savedInventory.find(x=>x.ingredient_name===b.ingredient_name);const out={...b,id:prior?.id??uuid(),stock_on_hand:String(b.stock_on_hand),per_meal_qty:String(b.per_meal_qty),unit_cost_inr:String(b.unit_cost_inr),record_version:(prior?.record_version??0)+1} as S["InventoryStockResponse"];savedInventory=[out,...savedInventory.filter(x=>x.id!==out.id)];return out},
-  listVentureCases:()=>({cases}),getVentureCase:getCase,
+  listVentureCases:()=>{syncTransfers();return {cases}},getVentureCase:getCase,
   createVentureCase:(b:VentureCaseCreateRequest)=>{const id=uuid();const c:VentureCaseResponse={...b,id,venture_id:id,status:"active",case_revision:1,created_at:now(),updated_at:now(),withdrawn_dependencies:[]};cases.unshift(c);return c},
   listVentureQuotes:(id:string)=>{getCase(id);return {quotes:quotes.filter(q=>q.venture_id===id)}},
-  createVentureQuote:(id:string,b:VentureQuoteCreateRequest)=>{getCase(id);if(!Number.isSafeInteger(b.amount_paise)||b.amount_paise<0)throw held();const q:VentureQuoteResponse={...b,id:uuid(),venture_id:id,status:"active",effective_status:b.expires_on&&b.expires_on<day()?"expired":"active",issued_on:b.issued_on??day(),created_at:now()};quotes.unshift(q);return q},
-  withdrawVentureQuote:(id:string,qid:string)=>{getCase(id);const q=quotes.find(x=>x.venture_id===id&&x.id===qid);if(!q)throw held();q.status="withdrawn";q.effective_status="withdrawn";return q},
-  revokeVentureCaseScope:(id:string,b:S["VentureCaseRevokeScopeRequest"])=>{const c=getCase(id);if(b.expected_case_revision!==c.case_revision)throw held();c.case_revision++;c.sell_place=null;c.status="revoked";c.updated_at=now();return c},
+  createVentureQuote:(id:string,b:VentureQuoteCreateRequest)=>{getCase(id);if(!Number.isSafeInteger(b.amount_paise)||b.amount_paise<0)throw held();const q:VentureQuoteResponse={...b,id:uuid(),venture_id:id,status:"active",effective_status:b.expires_on&&b.expires_on<day()?"expired":"active",issued_on:b.issued_on??day(),created_at:now()};quotes.unshift(q);retireTransferredNote(id);return q},
+  withdrawVentureQuote:(id:string,qid:string)=>{getCase(id);const q=quotes.find(x=>x.venture_id===id&&x.id===qid);if(!q)throw held();q.status="withdrawn";q.effective_status="withdrawn";retireTransferredNote(id);return q},
+  revokeVentureCaseScope:(id:string,b:S["VentureCaseRevokeScopeRequest"])=>{const c=getCase(id);if(b.expected_case_revision!==c.case_revision)throw held();c.case_revision++;c.sell_place=null;c.status="revoked";c.updated_at=now();retireTransferredNote(id);return c},
   buildVentureDecisionReceipt:receiptFor,estimateScenario:scenario,coFounderStream:turn,coFounderTurn:(b:CoFounderTurnRequest)=>turn(b).turn,
   previewCapitalFirewall:(b:S["CapitalFirewallRequest"])=>{const total=paise(b.total_savings_inr),reserve=paise(b.household_reserve_inr);if(reserve>total)throw held();return {total_savings_inr:money(total),household_reserve_inr:money(reserve),business_limit_inr:money(total-reserve),reserve_protected:true,pool:b.pool}},
   previewAction:(b:S["ActionPreviewRequest"])=>{const amount=paise(b.amount_inr);if(amount<=0)throw held();const hash=uuid();previews.set(hash,clone(b));return {...b,amount_inr:money(amount),blocks_recording:false,capital_reserve_warning:false,expires_at:new Date(Date.now()+300000).toISOString(),over_limit_by_inr:"0.00",practice_mode:false,preview_hash:hash,readback_en:"Fictional entry only",readback_te:"నమూనా నమోదు మాత్రమే",readback_hi:"केवल नमूना प्रविष्टि"}},
-  commitAction:(b:S["ActionCommitRequest"])=>{const prior=receipts.get(b.operation_id);if(prior){if(commitInputs.get(b.operation_id)!==JSON.stringify(b))throw held();return {...prior,deduplicated:true}};const reviewed=previews.get(b.preview_hash);if(!reviewed||reviewed.action_id!==b.action_id||reviewed.action_type!==b.action_type||paise(reviewed.amount_inr)!==paise(b.amount_inr))throw held();previews.delete(b.preview_hash);const r:S["ActionCommitResponse"]={committed:true,amount_inr:money(paise(b.amount_inr)),operation_id:b.operation_id,transaction_id:uuid(),practice_mode:false,deduplicated:false,capital_reserve_warning:false,over_limit_by_inr:"0.00",blocks_recording:false,receipt_en:"Simulated record. Nothing saved to a real account.",receipt_te:"నమూనా రికార్డు. నిజమైన ఖాతాలో నమోదు కాలేదు.",receipt_hi:"नमूना रिकॉर्ड। असली खाते में दर्ज नहीं हुआ।"};commitInputs.set(b.operation_id,JSON.stringify(b));receipts.set(b.operation_id,r);return r},
-  reverseAction:(b:S["ActionReverseRequest"])=>{const prior=reversalReceipts.get(b.original_txn_id);if(prior)throw held();const hit=[...receipts.values()].find(x=>x.transaction_id===b.original_txn_id);if(!hit)throw held();const out:S["ActionReverseResponse"]={amount_inr:hit.amount_inr,receipt_en:"Fictional entry reversed",receipt_te:"నమూనా నమోదు రద్దయింది",receipt_hi:"नमूना प्रविष्टि वापस ली गई",reversal_txn_id:uuid(),reverses_txn_id:b.original_txn_id};reversalReceipts.set(b.original_txn_id,out);return out},
+  commitAction:(b:S["ActionCommitRequest"])=>{const prior=receipts.get(b.operation_id);if(prior){if(commitInputs.get(b.operation_id)!==JSON.stringify(b))throw held();return {...prior,deduplicated:true}};const reviewed=previews.get(b.preview_hash);if(!reviewed||reviewed.action_id!==b.action_id||reviewed.action_type!==b.action_type||paise(reviewed.amount_inr)!==paise(b.amount_inr))throw held();previews.delete(b.preview_hash);const r:S["ActionCommitResponse"]={committed:true,amount_inr:money(paise(b.amount_inr)),operation_id:b.operation_id,transaction_id:uuid(),practice_mode:false,deduplicated:false,capital_reserve_warning:false,over_limit_by_inr:"0.00",blocks_recording:false,receipt_en:"Simulated record. Nothing saved to a real account.",receipt_te:"నమూనా రికార్డు. నిజమైన ఖాతాలో నమోదు కాలేదు.",receipt_hi:"नमूना रिकॉर्ड। असली खाते में दर्ज नहीं हुआ।"};if(b.action_type==="udhaar_sale"&&r.transaction_id){const id=r.transaction_id;manualCredit.set(id,{id,label:b.counterparty_label?.trim()||"Fictional credit entry",original:paise(b.amount_inr),settled:0,created:now()})}
+   commitInputs.set(b.operation_id,JSON.stringify(b));receipts.set(b.operation_id,r);return r},
+  reverseAction:(b:S["ActionReverseRequest"])=>{const prior=reversalReceipts.get(b.original_txn_id);if(prior)throw held();const hit=[...receipts.values()].find(x=>x.transaction_id===b.original_txn_id);if(!hit)throw held();const credit=manualCredit.get(b.original_txn_id);if(credit&&credit.settled>0)throw held();if(credit)manualCredit.delete(credit.id);const out:S["ActionReverseResponse"]={amount_inr:hit.amount_inr,receipt_en:"Fictional entry reversed",receipt_te:"నమూనా నమోదు రద్దయింది",receipt_hi:"नमूना प्रविष्टि वापस ली गई",reversal_txn_id:uuid(),reverses_txn_id:b.original_txn_id};reversalReceipts.set(b.original_txn_id,out);return out},
   rejectAction:()=>({rejected:true}),getOperationStatus:(id:string)=>{const x=receipts.get(id);if(!x)throw held();return {operation_id:id,status:"committed",transaction_id:x.transaction_id}},
  };
  return new Proxy(Object.create(null),{get(_target,key){if(typeof key!=="string")return undefined;return async (...args:any[])=>{if(args.some(v=>v instanceof AbortSignal&&v.aborted))throw new DOMException("Aborted","AbortError");const handler=Object.prototype.hasOwnProperty.call(ports,key)?ports[key]:no;return clone(await handler(...args))}}}) as T;

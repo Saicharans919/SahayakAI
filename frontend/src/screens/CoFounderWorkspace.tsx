@@ -10,6 +10,7 @@ import { getDaybookCopy } from "../i18n/daybookCopy";
 import "../styles/cofounder-v2.css";
 const FounderTools = lazy(() => import("../components/FounderTools").then(m => ({default:m.FounderTools})));
 import type { LocalComposerReviewScope } from "../features/cofounder_context/LocalContextReview";
+import { demoSamples,demoWords,demoPrompt,parseDemoRequest } from "../demo/joinedDecision";
 import type { FinalVoiceCandidate } from "../features/cofounder_context/finalVoiceTranscript";
 
 const localContextReviewEnabled = import.meta.env.VITE_ENABLE_COFOUNDER_LOCAL_CONTEXT_REVIEW === "true";
@@ -186,7 +187,10 @@ export function CoFounderWorkspace({
   onCaptionUpdate,
 }: CoFounderWorkspaceProps) {
   const cf = t.cofounder;
-  const copy = getDaybookCopy(language);
+  const baseCopy = getDaybookCopy(language);
+  const demoLocale=language==="te"||language==="hi"?language:"en";
+  const samples=import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true"?demoSamples(demoLocale):null;
+  const copy=samples?{...baseCopy,demoNames:samples.names,demoPrompts:samples.prompts}:baseCopy;
   const [trace,setTrace] = useState<string[]>([]);
   const [phase,setPhase] = useState("");
   const [micDenied,setMicDenied] = useState(false);
@@ -461,6 +465,9 @@ export function CoFounderWorkspace({
     // Show only validated final copy, never unreviewed partial speech.
   }
   async function submitText(rawText:string,example=false) {
+    // The exact labelled synthetic packet is a local fictional calculation,
+    // not a request to send/profile the founder. Arbitrary speech stays outside it.
+    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true"&&parseDemoRequest(rawText)!==null)example=true;
     // A previous DOM callback must not send an edited-away draft or replay a completed turn.
     if(currentDraft.current!==composerDraft||(!example&&!personal.isCurrent()))return;
     const clean=redactFounderText(rawText.trim()).slice(0,1000);
@@ -918,6 +925,8 @@ export function CoFounderWorkspace({
         const Icon=starterIcons[i]!;return <button type="button" disabled={busy||hideAmounts||recording} aria-pressed={composerDraft.starter===i} data-testid={"starter-prompt-"+i} key={i} onClick={()=>stageStarter(i)}>
           <span><Icon size={21} aria-hidden="true"/></span>{label}<ChevronRight size={15} aria-hidden="true"/></button>;})}</div>
         {!hideAmounts&&<section className="cf-fold"><button type="button" className="cf-utility" data-testid="cofounder-examples-open" aria-expanded={!!composerDraft.examplesOpen} disabled={busy||recording} onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:!composerDraft.examplesOpen});}}>{copy.examples}</button>{composerDraft.examplesOpen&&<><div className="cf-demos">{copy.demoNames.map((name,i)=>{const Icon=StageDemoIcons[i]!;return <button type="button" key={i} disabled={busy||recording} data-testid={"cofounder-example-"+i} className="cf-utility" onClick={()=>stageExample(i)}><Icon size={18} aria-hidden="true"/>{name}</button>;})}</div>
+        {samples && <p className="cf-muted" data-testid="demo-structured-help">{demoWords(demoLocale).question}</p>}
+        {samples && <button type="button" className="cf-utility" data-testid="demo-edit-decision" onClick={()=>{if(canStage())setInputText(demoPrompt(demoLocale,["10","120","10","80","100","1000"]));}}>{({en:"Edit sample figures",te:"నమూనా లెక్కలు మార్చండి",hi:"नमूना आंकड़े बदलें"})[demoLocale]}</button>}
         {selectedExample!==undefined&&<div className="space-y-2" data-testid="cofounder-example-review"><p>{startCopy.example}</p><blockquote>{copy.demoPrompts[selectedExample]}</blockquote>
           <button type="button" className="cf-utility" data-testid="cofounder-example-run" disabled={busy} onClick={()=>{if(canStage())void submitText(copy.demoPrompts[selectedExample]!,true);}}>{startCopy.run}</button>
           <button type="button" className="cf-utility" data-testid="cofounder-example-close" onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:true});}}>{startCopy.dismiss}</button></div>}</>}</section>}

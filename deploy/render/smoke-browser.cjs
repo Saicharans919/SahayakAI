@@ -42,7 +42,7 @@ async function denyRaw(path, method = "GET") {
         if(!(await p.evaluate(()=>!!navigator.serviceWorker.controller))){await p.reload();await expect(p.getByTestId("language-start-screen")).toBeVisible();}
         await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
         await context.setOffline(true);await p.reload();await expect(p.getByTestId("language-start-screen")).toBeVisible();
-        await p.getByTestId("start-select-"+locale).click();await p.getByTestId("audience-"+audience).click();
+        await p.getByTestId("start-select-"+locale).click();await p.getByTestId("audience-"+audience).click();if(audience==="adult")await p.getByTestId("demo-start-guided").click();
         await expect(p.getByTestId("fictional-stage-notice")).toBeVisible();
         if(audience==="learning"){await expect(p.getByTestId("offline-learning-practice")).toBeVisible();await p.getByTestId("offline-learning-two").click();}
         else {

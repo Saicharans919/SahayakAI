@@ -627,6 +627,12 @@ function OperatingSession({
     refreshDailyActions,
   ]);
 
+  useEffect(()=>{
+    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"||!ownerToken)return;
+    const changed=()=>{void refreshOrders()};
+    window.addEventListener("sahayak:fictional-ledger-changed",changed);
+    return ()=>window.removeEventListener("sahayak:fictional-ledger-changed",changed);
+  },[ownerToken,refreshOrders]);
   // A rehearsal is advice about what to check, not a guessed order or loss.
   const guestTomorrowActions = (cancelledPostShop ? [
     { en: "Check which order was cancelled and whether materials have already been bought.", te: "ఏ ఆర్డర్ రద్దయిందో, దానికి సరుకు ఇప్పటికే కొనుగోలు చేశారో చూసుకోండి.", hi: "कौन-सा ऑर्डर रद्द हुआ और उसके लिए सामान खरीदा जा चुका है या नहीं, जाँचें।" },

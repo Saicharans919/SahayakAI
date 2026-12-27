@@ -14,6 +14,7 @@ import type { DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProo
 import {profitBelongsToPlan,type CoFounderSavedState} from "../app/coFounderStore";
 import type {ReceiptDestination} from "../app/signedReceiptNavigation";
 import {ReceiptReviewOnly,profitScopeCopy} from "./ReceiptReviewOnly";
+import { demoLatestTransfer } from "../demo/joinedDecision";
 import { useSession, type CapitalFirewallViewState } from "../app/SessionProvider";
 import type { FounderOnboardingState } from "../features/f01_understand";
 import { F01UnderstandShell, F02StartShell, F03MoneyShell, F04OperateShell, F05SupportShell } from "../app/lazyScreens";
@@ -146,7 +147,7 @@ export function MyBusinessView({
     setActiveTab(tab);
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
-  const [ventureCasesOpen, setVentureCasesOpen] = useState(false);
+  const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer());
   const [orderLedgerOpen, setOrderLedgerOpen] = useState(false);
   useLayoutEffect(()=>{if(arrival.destination&&receiptScope!==arrival.scope){currentTab.current="plan";setActiveTab("plan");setManualPlanOpen(false);}},[arrival,receiptScope]);
 
