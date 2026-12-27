@@ -316,10 +316,11 @@ function SignedMoneyLanes(props: F03MoneyProps & {
     return <p role="status">{pickDisplayText(props.language,props.hideAmounts?"hidden":"review",props.hideAmounts ? previewCopy.hidden : previewCopy.review,beta.previewCopy)}</p>;
   }
   return <>
+    {fictionalFinance&&<div role="note" data-testid="f03-demo-scope" className="space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3"><p>{pickLocalized(props.language,fictionalFinanceCopy.scope)}</p><p>{pickLocalized(props.language,fictionalFinanceCopy.supported)}</p></div>}
     {props.reviewAllowed && !props.hideAmounts && (lane.kind === "standard"
       ? <button type="button" data-testid="f03-use-recorded-unit"
           className="min-h-[48px] rounded-xl border px-3 font-semibold" onClick={() => choose("recorded")}>
-          {pickDisplayText(props.language,"useRecorded",unitCopy.useRecorded,beta.unitCopy)}
+          {fictionalFinance?pickLocalized(props.language,{en:"Enter a fictional retail estimate",te:"ఊహాత్మక కిరాణా లెక్క ఇవ్వండి",hi:"काल्पनिक किराना हिसाब भरें"}):pickDisplayText(props.language,"useRecorded",unitCopy.useRecorded,beta.unitCopy)}
         </button>
       : <button type="button" data-testid="f03-return-standard-unit"
           className="min-h-[48px] rounded-xl border px-3 font-semibold" onClick={() => choose("standard")}>
@@ -675,8 +676,6 @@ function MoneyView({
           onSpoken={onCaptionUpdate}
         />
       </div>
-
-      {fictionalFinance&&<div role="note" data-testid="f03-demo-scope" className="space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3"><p>{pickLocalized(language,fictionalFinanceCopy.scope)}</p><p>{pickLocalized(language,fictionalFinanceCopy.supported)}</p></div>}
 
       {!authToken && (
         <div
