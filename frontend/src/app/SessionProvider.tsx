@@ -14,6 +14,9 @@ import {
 import {
   apiClient,
   ApiError,
+  clearActiveCsrfToken,
+  getActiveCsrfToken,
+  setActiveCsrfToken,
   type AuthTokenResponse,
   type BootstrapConfigResponse,
   type CapitalFirewallStatusResponse,
@@ -312,6 +315,7 @@ export function SessionProvider({
   const enterLock = useCallback(() => {
     storeTabLock();
     unlockGeneration.current = null;
+    clearActiveCsrfToken();
     audioController.stop(true);
     setOfflineSyncOwner(null);
     bumpGeneration();
@@ -322,6 +326,7 @@ export function SessionProvider({
 
   const deactivateSession = useCallback(() => {
     enterLock();
+    clearActiveCsrfToken();
     setAuthToken(null);
     setFounderId(null);
     setFounderName("");
@@ -601,6 +606,7 @@ export function SessionProvider({
       clearTabLock();
       const sessionGeneration = bumpGeneration();
       unlockGeneration.current = sessionGeneration;
+      setActiveCsrfToken(res.csrf_token ?? null);
       setAuthToken(res.access_token);
       setFounderId(res.founder_id);
       setFounderName(res.display_name);
@@ -652,6 +658,7 @@ export function SessionProvider({
       clearTabLock();
       const sessionGeneration = bumpGeneration();
       unlockGeneration.current = sessionGeneration;
+      clearActiveCsrfToken();
       setAuthToken(res.access_token);
       setFounderId(res.founder_id);
       setFounderName(res.display_name);
@@ -687,9 +694,11 @@ export function SessionProvider({
     if (signingOut.current) return;
     signingOut.current = true;
     const tokenToLogout = authToken;
+    const csrfToLogout = getActiveCsrfToken();
     const owner = founderId || (!authToken ? "guest" : null);
 
     // Tear down UI, capture, requests and queue leases before any network or DB await.
+    clearActiveCsrfToken();
     flushSync(deactivateSession);
     try {
       const persistedToken = readStoredToken();
@@ -737,7 +746,7 @@ export function SessionProvider({
       owner ? purgeOwnerRecords(owner) : Promise.resolve(),
       clearCaches(),
     ];
-    if (tokenToLogout) jobs.push(apiClient.logout(tokenToLogout));
+    if (tokenToLogout) jobs.push(apiClient.logout(tokenToLogout, undefined, false, csrfToLogout));
     await Promise.allSettled(jobs);
     signingOut.current = false;
   }, [authToken, founderId, deactivateSession]);

@@ -37,6 +37,10 @@ const VentureContext = import.meta.env.VITE_ENABLE_VENTURE_SELECTION_CONTEXT ===
   ? lazy(() => import("../features/venture_context/VentureContext"))
   : null;
 
+const OwnerVentureCasesPanel = lazy(
+  () => import("../features/venture_cases/OwnerVentureCasesPanel"),
+);
+
 function OwnerWeeklyReview({ locale, authToken }: { locale: "en" | "te" | "hi"; authToken: string }) {
   const session = useSession();
   if (WeeklyReviewPreview === null || session.phase !== "authenticated" || !session.founderId ||
@@ -137,6 +141,7 @@ export function MyBusinessView({
     setActiveTab(tab);
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
+  const [ventureCasesOpen, setVentureCasesOpen] = useState(false);
   useLayoutEffect(()=>{if(arrival.destination&&receiptScope!==arrival.scope){currentTab.current="plan";setActiveTab("plan");setManualPlanOpen(false);}},[arrival,receiptScope]);
 
   const tabs: Array<{ id: MyBusinessTabId; label: string; icon: typeof ShieldCheck }> = [
@@ -283,6 +288,38 @@ export function MyBusinessView({
                 isCurrent={() => currentTab.current === "plan" && visitEpoch.current === visit}
                 openPlan={() => { retirePlanVisit(); setManualPlanOpen(true); }}
                 focusProfit={() => document.getElementById("business-tab-profit")?.focus()} />
+            )}
+          {eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
+            (language === "en" || language === "te" || language === "hi") && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  data-testid="biz-venture-cases-toggle"
+                  aria-expanded={ventureCasesOpen}
+                  onClick={() => setVentureCasesOpen((v) => !v)}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
+                >
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    {language === "te"
+                      ? ventureCasesOpen ? "వ్యాపార కేసులు దాచండి" : "వ్యాపార కేసులు, నిర్ణయ రసీదులు"
+                      : language === "hi"
+                        ? ventureCasesOpen ? "कारोबार केस छिपाएं" : "कारोबार केस व निर्णय रसीदें"
+                        : ventureCasesOpen ? "Hide venture cases & receipts" : "Venture cases & decision receipts"}
+                  </span>
+                </button>
+                {ventureCasesOpen && (
+                  <Suspense fallback={<ScreenLoading language={language} />}>
+                    <OwnerVentureCasesPanel
+                      key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
+                      locale={language}
+                      token={authToken}
+                      hideAmounts={hideAmounts || session.hideAmounts}
+                      onClose={() => setVentureCasesOpen(false)}
+                    />
+                  </Suspense>
+                )}
+              </div>
             )}
           {VentureContext !== null && eligible && authToken && !manualPlanOpen &&
             !hideAmounts && !session.hideAmounts && ventureContextUnknown && ventureContextRoute && registerVentureContextPrivacy &&

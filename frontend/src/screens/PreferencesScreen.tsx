@@ -1,4 +1,4 @@
-import { Clock, FlaskConical, Gauge, KeyRound, ShieldCheck, Volume2, VolumeX } from "lucide-react";
+import { Clock, Download, FlaskConical, Gauge, KeyRound, ShieldCheck, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { apiClient, type ConsentRecordResponse } from "../api/client";
@@ -9,6 +9,60 @@ import { PrivacyLock } from "../components/PrivacyLock";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { StatusNotice } from "../components/StatusNotice";
 import type { Language, TranslationBundle } from "../i18n";
+import { pickLocalized } from "../i18n/localize";
+
+const DPDP_COPY = {
+  title: {
+    en: "Your data & account deletion",
+    te: "మీ డేటా, ఖాతా తొలగింపు",
+    hi: "आपका डेटा और खाता हटाना",
+  },
+  exportBtn: {
+    en: "Download my data (JSON)",
+    te: "నా డేటాను డౌన్‌లోడ్ చేయండి (JSON)",
+    hi: "मेरा डेटा डाउनलोड करें (JSON)",
+  },
+  exportHiddenNotice: {
+    en: "Show amounts first to export your data.",
+    te: "డేటాను డౌన్‌లోడ్ చేయడానికి ముందు మొత్తాలను చూపించండి.",
+    hi: "डेटा डाउनलोड करने से पहले रकम दिखाएं।",
+  },
+  exportDone: {
+    en: "Data file downloaded. Downloaded copies cannot be recalled — keep this file safe.",
+    te: "డేటా ఫైల్ డౌన్‌లోడ్ అయింది. డౌన్‌లోడ్ చేసిన కాపీలను వెనక్కి తీసుకోలేరు — దీన్ని సురక్షితంగా ఉంచండి.",
+    hi: "डेटा फ़ाइल डाउनलोड हो गई। डाउनलोड की गई प्रतियाँ वापस नहीं ली जा सकतीं — इसे सुरक्षित रखें।",
+  },
+  eraseToggle: {
+    en: "Delete account permanently",
+    te: "ఖాతాను శాశ్వతంగా తొలగించండి",
+    hi: "खाता स्थायी रूप से हटाएं",
+  },
+  eraseWarning: {
+    en: "This removes your personal details and signs out all devices. Financial ledger totals stay anonymized for accounting integrity.",
+    te: "ఇది మీ వ్యక్తిగత వివరాలను తొలగించి అన్ని పరికరాల నుండి లాగ్ అవుట్ చేస్తుంది. లెక్కల ఖచ్చితత్వం కోసం లావాదేవీల మొత్తం వివరాలు పేరు లేకుండా మాత్రమే ఉంటాయి.",
+    hi: "यह आपकी निजी जानकारी हटा देगा और सभी उपकरणों से लॉग आउट कर देगा। हिसाब की सटीकता के लिए लेन-देन का सारांश बिना नाम के रखा जाता है।",
+  },
+  erasePassword: {
+    en: "Confirm account password",
+    te: "ఖాతా పాస్‌వర్డ్ నిర్ధారించండి",
+    hi: "खाता पासवर्ड की पुष्टि करें",
+  },
+  eraseConfirm: {
+    en: "I understand this permanently deletes my account and cannot be undone.",
+    te: "ఇది నా ఖాతాను శాశ్వతంగా తొలగిస్తుందని, వెనక్కి తీసుకోలేమని నాకు తెలుసు.",
+    hi: "मैं समझता/समझती हूँ कि यह मेरा खाता स्थायी रूप से हटा देगा और वापस नहीं होगा।",
+  },
+  eraseSubmit: {
+    en: "Confirm permanent deletion",
+    te: "శాశ్వత తొలగింపును నిర్ధారించండి",
+    hi: "स्थायी हटाना पक्का करें",
+  },
+  eraseDone: {
+    en: "Account erased and local records cleared.",
+    te: "ఖాతా తొలగించబడింది, స్థానిక వివరాలు శుభ్రం చేయబడ్డాయి.",
+    hi: "खाता मिटा दिया गया और स्थानीय रिकॉर्ड साफ़ हो गए।",
+  },
+} as const;
 
 interface PreferencesScreenProps {
   t: TranslationBundle;
@@ -80,8 +134,56 @@ export function PreferencesScreen({
   const [pinInput, setPinInput] = useState("");
   const [recoverPassword, setRecoverPassword] = useState("");
   const [recoverPin, setRecoverPin] = useState("");
+  const [eraseOpen, setEraseOpen] = useState(false);
+  const [erasePassword, setErasePassword] = useState("");
+  const [eraseConfirmed, setEraseConfirmed] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  async function handleExportData() {
+    if (!authToken || practiceMode || hideAmounts) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const bundle = await apiClient.exportFounderData(authToken);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "sahayakai-my-data.json";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setNotice({ tone: "success", text: pickLocalized(language, DPDP_COPY.exportDone) });
+    } catch (err) {
+      setNotice({ tone: "danger", text: formatApiError(err, language) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEraseAccount(e: FormEvent) {
+    e.preventDefault();
+    if (!authToken || practiceMode || !eraseConfirmed || !erasePassword) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await apiClient.eraseFounderAccount(
+        { password: erasePassword, confirm_erasure: true },
+        authToken,
+      );
+      setErasePassword("");
+      setEraseConfirmed(false);
+      setEraseOpen(false);
+      setNotice({ tone: "success", text: pickLocalized(language, DPDP_COPY.eraseDone) });
+      await onLogoutPurged();
+    } catch (err) {
+      setNotice({ tone: "danger", text: formatApiError(err, language) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleSavePin(e: FormEvent) {
     e.preventDefault();
@@ -446,6 +548,88 @@ export function PreferencesScreen({
                   </button>
                 );
               })}
+            </div>
+          </section>
+
+          {/* DPDP Data Export & Account Deletion (DATA-07, OPS-09) */}
+          <section
+            data-testid="dpdp-data-section"
+            className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
+          >
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+              <h2 className="text-base font-bold text-ink">{pickLocalized(language, DPDP_COPY.title)}</h2>
+            </div>
+
+            {hideAmounts && (
+              <p className="text-sm text-inkMuted" data-testid="dpdp-export-hidden-notice">
+                {pickLocalized(language, DPDP_COPY.exportHiddenNotice)}
+              </p>
+            )}
+
+            <button
+              type="button"
+              data-testid="dpdp-export-btn"
+              disabled={busy || practiceMode || hideAmounts}
+              onClick={() => void handleExportData()}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink disabled:opacity-60"
+            >
+              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{pickLocalized(language, DPDP_COPY.exportBtn)}</span>
+            </button>
+
+            <div className="border-t border-borderSubtle pt-3 space-y-2">
+              <button
+                type="button"
+                data-testid="dpdp-erase-toggle"
+                aria-expanded={eraseOpen}
+                disabled={busy || practiceMode}
+                onClick={() => setEraseOpen((v) => !v)}
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-danger bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-danger disabled:opacity-60"
+              >
+                <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{pickLocalized(language, DPDP_COPY.eraseToggle)}</span>
+              </button>
+
+              {eraseOpen && (
+                <form
+                  onSubmit={(e) => void handleEraseAccount(e)}
+                  data-testid="dpdp-erase-form"
+                  className="space-y-3 rounded-xl border border-danger/50 bg-canvas p-3"
+                >
+                  <p className="text-sm text-inkMuted">{pickLocalized(language, DPDP_COPY.eraseWarning)}</p>
+                  <label className="block space-y-1 text-sm font-bold text-ink">
+                    <span>{pickLocalized(language, DPDP_COPY.erasePassword)}</span>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      data-testid="dpdp-erase-password"
+                      value={erasePassword}
+                      onChange={(e) => setErasePassword(e.target.value)}
+                      className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
+                    />
+                  </label>
+                  <label className="flex min-h-[48px] items-start gap-2 text-sm text-ink">
+                    <input
+                      type="checkbox"
+                      data-testid="dpdp-erase-confirm"
+                      checked={eraseConfirmed}
+                      onChange={(e) => setEraseConfirmed(e.target.checked)}
+                      className="mt-1 h-5 w-5 shrink-0"
+                    />
+                    <span>{pickLocalized(language, DPDP_COPY.eraseConfirm)}</span>
+                  </label>
+                  <button
+                    type="submit"
+                    data-testid="dpdp-erase-submit"
+                    disabled={busy || practiceMode || !eraseConfirmed || !erasePassword}
+                    className="min-h-[48px] w-full rounded-xl bg-danger px-4 py-2.5 text-sm font-bold text-primaryInk disabled:opacity-60"
+                  >
+                    {pickLocalized(language, DPDP_COPY.eraseSubmit)}
+                  </button>
+                </form>
+              )}
             </div>
           </section>
         </>

@@ -135,6 +135,9 @@ export interface CoFounderPlaybookGuide {
 export interface CoFounderOfficeLocatorProposal {
   pincode: string; locality: string; district: string; state: string;
   source: "curated_verified" | "india_post_api" | "postal_prefix_fallback"; gst_threshold_note: string; area_type: AreaType; area_guidance: string;
+  catchment_disambiguation_required?: boolean;
+  catchment_boundary_note?: string;
+  jurisdiction_warning_code?: string | null;
   offices: {office_type: CoFounderOfficeType; role_label: string; name: string; address: string; phone: string; google_maps_url: string; portal_url?: string | null; purpose_match: string}[];
   documents_to_carry: string[]; counter_script: string; official_portals: {label: string; url: string}[];
 }
@@ -187,6 +190,44 @@ export type ReceiptPreviewResult = components["schemas"]["ReceiptPreviewResult"]
 export type PortalPrepRequest = WithOptional<components["schemas"]["PortalPrepRequest"], "language_code">;
 export type PortalPrepResult = components["schemas"]["PortalPrepResult"];
 export type ArenaDiagnostics = components["schemas"]["ArenaDiagnostics"];
+
+// Blueprint-v3 generated contract types (single source of truth: backend/openapi.json)
+export type AuthSessionStatusResponse = components["schemas"]["AuthSessionStatusResponse"];
+export type DecisionReceiptV1 = components["schemas"]["DecisionReceiptV1"];
+export type DecisionFactItem = components["schemas"]["DecisionFactItem"];
+export type DecisionMissingFact = components["schemas"]["DecisionMissingFact"];
+export type DecisionCalculationLine = components["schemas"]["DecisionCalculationLine"];
+export type DecisionEvidenceCitation = components["schemas"]["DecisionEvidenceCitation"];
+export type DecisionDependencyPin = components["schemas"]["DecisionDependencyPin"];
+export type DecisionReceiptBuildRequest = components["schemas"]["DecisionReceiptBuildRequest"];
+export type DecisionReceiptBuildResponse = components["schemas"]["DecisionReceiptBuildResponse"];
+export type DecisionWithdrawalCheckRequest = components["schemas"]["DecisionWithdrawalCheckRequest"];
+export type DecisionWithdrawalCheckResponse = components["schemas"]["DecisionWithdrawalCheckResponse"];
+export type RehearsalBridgeRequest = components["schemas"]["RehearsalBridgeRequest"];
+export type RehearsalBridgeResponse = components["schemas"]["RehearsalBridgeResponse"];
+export type ScenarioEstimateRequest = components["schemas"]["ScenarioEstimateRequest"];
+export type ScenarioEstimateResponse = components["schemas"]["ScenarioEstimateResponse"];
+export type VentureCaseCreateRequest = components["schemas"]["VentureCaseCreateRequest"];
+export type VentureCaseUpdateRequest = components["schemas"]["VentureCaseUpdateRequest"];
+export type VentureCaseRevokeScopeRequest = components["schemas"]["VentureCaseRevokeScopeRequest"];
+export type VentureCaseResponse = components["schemas"]["VentureCaseResponse"];
+export type VentureCaseListResponse = components["schemas"]["VentureCaseListResponse"];
+export type VentureQuoteCreateRequest = components["schemas"]["VentureQuoteCreateRequest"];
+export type VentureQuoteWithdrawRequest = components["schemas"]["VentureQuoteWithdrawRequest"];
+export type VentureQuoteResponse = components["schemas"]["VentureQuoteResponse"];
+export type VentureQuoteListResponse = components["schemas"]["VentureQuoteListResponse"];
+export type VentureDecisionReceiptRequest = components["schemas"]["VentureDecisionReceiptRequest"];
+export type AuthorityAdmissionRequest = components["schemas"]["AuthorityAdmissionRequest"];
+export type AuthorityAdmissionResponse = components["schemas"]["AuthorityAdmissionResponse"];
+export type ChannelClaimCheckRequest = components["schemas"]["ChannelClaimCheckRequest"];
+export type ChannelClaimCheckResponse = components["schemas"]["ChannelClaimCheckResponse"];
+export type OrderLedgerEventRequest = components["schemas"]["OrderLedgerEventRequest"];
+export type OrderLedgerEventReceipt = components["schemas"]["OrderLedgerEventReceipt"];
+export type OrderLedgerProjectionResponse = components["schemas"]["OrderLedgerProjectionResponse"];
+export type OrderLedgerReconcileResponse = components["schemas"]["OrderLedgerReconcileResponse"];
+export type DpdpExportResponse = components["schemas"]["DpdpExportResponse"];
+export type DpdpEraseRequest = components["schemas"]["DpdpEraseRequest"];
+export type DpdpEraseResponse = components["schemas"]["DpdpEraseResponse"];
 
 export interface DomainPackConfig {
   business_category: "food" | "tailoring" | "retail_vending" | "care_repair" | "tuition" | "crafts" | "custom";
@@ -245,6 +286,46 @@ export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8000";
 
 const ARENA_STORAGE_KEY = "sahayak_arena_models";
+const MUTATING_HTTP_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+// Strictly in-memory security context (never persisted to localStorage/sessionStorage).
+let activeCsrfToken: string | null = null;
+let activeAudienceMode: "adult" | null = null;
+
+export function setActiveCsrfToken(token: string | null): void {
+  const clean = typeof token === "string" ? token.trim() : "";
+  activeCsrfToken = clean ? clean : null;
+}
+
+export function clearActiveCsrfToken(): void {
+  activeCsrfToken = null;
+}
+
+export function getActiveCsrfToken(): string | null {
+  if (activeCsrfToken) return activeCsrfToken;
+  if (typeof document === "undefined" || !document.cookie) return null;
+  for (const part of document.cookie.split(";")) {
+    const [rawKey, ...rest] = part.trim().split("=");
+    if (rawKey === "sahayak_csrf") {
+      const value = rest.join("=").trim();
+      return value ? decodeURIComponent(value) : null;
+    }
+  }
+  return null;
+}
+
+export function setClientAudienceMode(mode: "adult" | null): void {
+  activeAudienceMode = mode === "adult" ? "adult" : null;
+}
+
+export function getClientAudienceMode(): "adult" | null {
+  return activeAudienceMode;
+}
+
+function hasHeaderCaseInsensitive(headers: Record<string, string>, target: string): boolean {
+  const lower = target.toLowerCase();
+  return Object.keys(headers).some((k) => k.toLowerCase() === lower);
+}
 
 export function getStoredArenaOverrides(): Partial<ArenaHeadersState> | null {
   try {
@@ -364,6 +445,25 @@ async function requestJson<T>(
   // Only attach overrides explicitly saved from /qa Inspector.
   const arenaOverrides = getStoredArenaOverrides();
   const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  const method = (init?.method ?? "GET").toUpperCase();
+  const extraHeaders: Record<string, string> = {
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  if (
+    activeAudienceMode === "adult" &&
+    !hasHeaderCaseInsensitive(extraHeaders, "X-Sahayak-Audience")
+  ) {
+    extraHeaders["X-Sahayak-Audience"] = "adult";
+  }
+  if (
+    MUTATING_HTTP_METHODS.has(method) &&
+    !hasHeaderCaseInsensitive(extraHeaders, "X-CSRF-Token")
+  ) {
+    const csrf = getActiveCsrfToken();
+    if (csrf) {
+      extraHeaders["X-CSRF-Token"] = csrf;
+    }
+  }
   const headers: Record<string, string> = {
     "Accept-Language": getActiveAcceptLanguage(),
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
@@ -371,17 +471,22 @@ async function requestJson<T>(
     ...(arenaOverrides?.llmModel ? { "X-LLM-Model": arenaOverrides.llmModel } : {}),
     ...(arenaOverrides?.ttsModel ? { "X-TTS-Model": arenaOverrides.ttsModel } : {}),
     ...(arenaOverrides?.vlmModel ? { "X-VLM-Model": arenaOverrides.vlmModel } : {}),
-    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+    ...extraHeaders,
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
+
+  const useCookieCreds =
+    init?.credentials ??
+    (import.meta.env.VITE_USE_COOKIE_SESSION === "true" ? "include" : undefined);
 
   const combined = createRequestSignal(signal ?? init?.signal, timeoutMs);
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
+      ...(useCookieCreds ? { credentials: useCookieCreds } : {}),
       cache: "no-store",
       signal: combined.signal,
       headers,
@@ -1425,8 +1530,28 @@ export const apiClient = {
       token,
       signal,
     ),
-  logout: (token: string, signal?: AbortSignal) =>
-    requestJson<LogoutResponse>("/v1/auth/logout", { method: "POST" }, token, signal),
+  getAuthSession: (token?: string, signal?: AbortSignal) =>
+    requestJson<AuthSessionStatusResponse>(
+      "/v1/auth/session",
+      { credentials: "include" },
+      token,
+      signal,
+    ),
+  logout: (
+    token: string,
+    signal?: AbortSignal,
+    revokeAll = false,
+    csrfToken?: string | null,
+  ) =>
+    requestJson<LogoutResponse>(
+      revokeAll ? "/v1/auth/logout?revoke_all=true" : "/v1/auth/logout",
+      {
+        method: "POST",
+        ...(csrfToken ? { headers: { "X-CSRF-Token": csrfToken } } : {}),
+      },
+      token,
+      signal,
+    ),
 
   // Context, Business Profile & Capital Firewall (F01)
   getBusinessProfile: (token: string) =>
@@ -1900,5 +2025,241 @@ export const apiClient = {
       token,
       signal,
       20_000,
+    ),
+
+  // Blueprint-v3 Deterministic Decision Engine & No-Write Bridge (REASON-04, OPS-01)
+  buildDecisionReceipt: (body: DecisionReceiptBuildRequest, signal?: AbortSignal) =>
+    requestJson<DecisionReceiptBuildResponse>(
+      "/v1/decisions/receipt",
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      undefined,
+      signal,
+    ),
+  checkDecisionWithdrawal: (body: DecisionWithdrawalCheckRequest, signal?: AbortSignal) =>
+    requestJson<DecisionWithdrawalCheckResponse>(
+      "/v1/decisions/receipt/withdraw-check",
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      undefined,
+      signal,
+    ),
+  runRehearsalBridge: (body: RehearsalBridgeRequest, signal?: AbortSignal) =>
+    requestJson<RehearsalBridgeResponse>(
+      "/v1/decisions/rehearsal-bridge",
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      undefined,
+      signal,
+    ),
+  estimateScenario: (body: ScenarioEstimateRequest, signal?: AbortSignal) =>
+    requestJson<ScenarioEstimateResponse>(
+      "/v1/finance/scenario-estimate",
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      undefined,
+      signal,
+    ),
+
+  // Blueprint-v3 Policy Authority & Channel Gate (EVID-04, EVID-08)
+  admitPolicyAuthority: (body: AuthorityAdmissionRequest, signal?: AbortSignal) =>
+    requestJson<AuthorityAdmissionResponse>(
+      "/v1/policy/authority-admit",
+      { method: "POST", body: JSON.stringify(body) },
+      undefined,
+      signal,
+    ),
+  checkPolicyChannelClaims: (body: ChannelClaimCheckRequest, signal?: AbortSignal) =>
+    requestJson<ChannelClaimCheckResponse>(
+      "/v1/policy/channel-claims",
+      { method: "POST", body: JSON.stringify(body) },
+      undefined,
+      signal,
+    ),
+
+  // Blueprint-v3 Multi-Venture Cases & Owner-Private Written Quotes (DATA-02, CASE-01..06, EVID-06)
+  listVentureCases: (token: string, signal?: AbortSignal) =>
+    requestJson<VentureCaseListResponse>(
+      "/v1/venture-cases",
+      { headers: { "X-Sahayak-Audience": "adult" } },
+      token,
+      signal,
+    ),
+  createVentureCase: (body: VentureCaseCreateRequest, token: string, signal?: AbortSignal) =>
+    requestJson<VentureCaseResponse>(
+      "/v1/venture-cases",
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+    ),
+  getVentureCase: (ventureId: string, token: string, signal?: AbortSignal) =>
+    requestJson<VentureCaseResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}`,
+      { headers: { "X-Sahayak-Audience": "adult" } },
+      token,
+      signal,
+    ),
+  updateVentureCase: (
+    ventureId: string,
+    body: VentureCaseUpdateRequest,
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<VentureCaseResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}`,
+      {
+        method: "PATCH",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+    ),
+  revokeVentureCaseScope: (
+    ventureId: string,
+    body: VentureCaseRevokeScopeRequest,
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<VentureCaseResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/revoke-scope`,
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+    ),
+  listVentureQuotes: (ventureId: string, token: string, signal?: AbortSignal) =>
+    requestJson<VentureQuoteListResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/quotes`,
+      { headers: { "X-Sahayak-Audience": "adult" } },
+      token,
+      signal,
+    ),
+  createVentureQuote: (
+    ventureId: string,
+    body: VentureQuoteCreateRequest,
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<VentureQuoteResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/quotes`,
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+    ),
+  withdrawVentureQuote: (
+    ventureId: string,
+    quoteId: string,
+    body: VentureQuoteWithdrawRequest,
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<VentureQuoteResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/quotes/${encodeURIComponent(quoteId)}/withdraw`,
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+    ),
+  buildVentureDecisionReceipt: (
+    ventureId: string,
+    body: VentureDecisionReceiptRequest,
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<DecisionReceiptBuildResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/decision-receipt`,
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+    ),
+
+  // Blueprint-v3 DPDP Export & Account Erasure (DATA-07)
+  exportFounderData: (token: string, signal?: AbortSignal) =>
+    requestJson<DpdpExportResponse>(
+      "/v1/consents/export",
+      { headers: { "X-Sahayak-Audience": "adult" } },
+      token,
+      signal,
+      30_000,
+    ),
+  eraseFounderAccount: (body: DpdpEraseRequest, token: string, signal?: AbortSignal) =>
+    requestJson<DpdpEraseResponse>(
+      "/v1/consents/erase",
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+      30_000,
+    ),
+
+  // Blueprint-v3 Append-Only Order Ledger (typed client bindings only; real writes stay gated)
+  recordOrderLedgerEvent: (
+    orderId: string,
+    body: OrderLedgerEventRequest,
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<OrderLedgerEventReceipt>(
+      `/v1/ops/orders/${encodeURIComponent(orderId)}/events`,
+      {
+        method: "POST",
+        headers: { "X-Sahayak-Audience": "adult" },
+        body: JSON.stringify(body),
+      },
+      token,
+      signal,
+    ),
+  getOrderLedgerProjection: (orderId: string, token: string, signal?: AbortSignal) =>
+    requestJson<OrderLedgerProjectionResponse>(
+      `/v1/ops/orders/${encodeURIComponent(orderId)}/projection`,
+      { headers: { "X-Sahayak-Audience": "adult" } },
+      token,
+      signal,
+    ),
+  reconcileOrderLedger: (
+    orderId: string,
+    operationId: string,
+    token: string,
+    signal?: AbortSignal,
+  ) =>
+    requestJson<OrderLedgerReconcileResponse>(
+      `/v1/ops/orders/${encodeURIComponent(orderId)}/events/${encodeURIComponent(operationId)}`,
+      { headers: { "X-Sahayak-Audience": "adult" } },
+      token,
+      signal,
     ),
 };
