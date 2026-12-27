@@ -203,6 +203,105 @@ test.describe("Blueprint-v3 live integrated E2E (Frontend + FastAPI + Postgres 1
       expect(overflow).toBeLessThanOrEqual(1);
     }
 
+    // Verify full Kurnool Kirana Conservation Oracle on live Postgres 16 (OPS-04..08)
+    const loginForOracle = await request.post(`${API_BASE}/v1/auth/login`, {
+      data: { phone, password },
+    });
+    expect(loginForOracle.status()).toBe(200);
+    const oracleToken = (await loginForOracle.json()).access_token as string;
+    const authHeaders = {
+      Authorization: `Bearer ${oracleToken}`,
+      "X-Sahayak-Audience": "adult",
+    };
+
+    const orderResp = await request.post(`${API_BASE}/v1/ops/orders`, {
+      headers: authHeaders,
+      data: {
+        customer_label: "Kurnool oracle buyer",
+        business_category: "retail_vending",
+        items: [{ name: "Kirana bundle", qty: 1, unit_price_inr: 1200 }],
+        total_amount_inr: "1200.00",
+        advance_paid_inr: 0,
+        amount_paid_inr: 0,
+        udhaar_due_inr: 0,
+      },
+    });
+    expect(orderResp.status()).toBe(201);
+    const orderId = (await orderResp.json()).id as string;
+
+    // 1. Advance ₹200 cash
+    const advResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, {
+      headers: authHeaders,
+      data: { operation_id: `live-adv-${uniqueDigits}`, event_type: "advance", amount_paise: 20000, payment_channel: "cash" },
+    });
+    expect(advResp.status()).toBe(201);
+
+    // 2. Handover settlement: ₹200 adv + ₹300 cash + ₹200 digital + ₹500 credit = ₹1,200
+    const hoResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, {
+      headers: authHeaders,
+      data: {
+        operation_id: `live-ho-${uniqueDigits}`,
+        event_type: "handover_settlement",
+        amount_paise: 120000,
+        payment_channel: "mixed",
+        allocation: { advance_applied_paise: 20000, cash_paise: 30000, digital_paise: 20000, credit_paise: 50000 },
+      },
+    });
+    expect(hoResp.status()).toBe(201);
+
+    // 3. ₹250 return against credit
+    const retResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, {
+      headers: authHeaders,
+      data: { operation_id: `live-ret-${uniqueDigits}`, event_type: "credit_return", amount_paise: 25000, payment_channel: "credit_reduction" },
+    });
+    expect(retResp.status()).toBe(201);
+
+    // 4. ₹200 cash collection + idempotent retry deduplicated:true
+    const colOpId = `live-col-${uniqueDigits}`;
+    const colPayload = { operation_id: colOpId, event_type: "credit_collection", amount_paise: 20000, payment_channel: "cash" };
+    const colResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, { headers: authHeaders, data: colPayload });
+    expect(colResp.status()).toBe(201);
+    const colEventId = (await colResp.json()).event_id as string;
+
+    const dupResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, { headers: authHeaders, data: colPayload });
+    expect(dupResp.status()).toBe(200);
+    expect((await dupResp.json()).deduplicated).toBe(true);
+
+    // 5. ₹60 overcollection against ₹50 remaining credit -> 422 CREDIT_OVERCOLLECTION
+    const overResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, {
+      headers: authHeaders,
+      data: { operation_id: `live-over-${uniqueDigits}`, event_type: "credit_collection", amount_paise: 6000, payment_channel: "cash" },
+    });
+    expect(overResp.status()).toBe(422);
+    expect((await overResp.json()).error?.code).toBe("CREDIT_OVERCOLLECTION");
+
+    // 6. Reconcile committed & unknown
+    const recOk = await request.get(`${API_BASE}/v1/ops/orders/${orderId}/events/${colOpId}`, { headers: authHeaders });
+    expect((await recOk.json()).reconciliation_status).toBe("committed");
+    const recUnk = await request.get(`${API_BASE}/v1/ops/orders/${orderId}/events/missing-${uniqueDigits}`, { headers: authHeaders });
+    expect((await recUnk.json()).reconciliation_status).toBe("status_unknown");
+
+    // 7. Linked reversal ₹200 + replacement ₹150 -> exact conservation ₹650 + ₹200 + ₹100 = ₹950
+    const revResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, {
+      headers: authHeaders,
+      data: { operation_id: `live-rev-${uniqueDigits}`, event_type: "collection_reversal", amount_paise: 20000, payment_channel: "cash", linked_event_id: colEventId },
+    });
+    expect(revResp.status()).toBe(201);
+    const revEventId = (await revResp.json()).event_id as string;
+
+    const repResp = await request.post(`${API_BASE}/v1/ops/orders/${orderId}/events`, {
+      headers: authHeaders,
+      data: { operation_id: `live-rep-${uniqueDigits}`, event_type: "collection_replacement", amount_paise: 15000, payment_channel: "cash", linked_event_id: revEventId },
+    });
+    expect(repResp.status()).toBe(201);
+
+    const finalProj = await (await request.get(`${API_BASE}/v1/ops/orders/${orderId}/projection`, { headers: authHeaders })).json();
+    expect(finalProj.physical_cash_received_paise).toBe(65000);
+    expect(finalProj.digital_received_paise).toBe(20000);
+    expect(finalProj.outstanding_credit_paise).toBe(10000);
+    expect(finalProj.recognized_sales_paise).toBe(95000);
+    expect(finalProj.conservation_balanced).toBe(true);
+
     // DPDP Erase disposable account so zero test residue remains in Postgres
     await page.getByTestId("header-settings-btn").click();
     await expect(page.getByTestId("dpdp-data-section")).toBeVisible();

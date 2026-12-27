@@ -41,6 +41,11 @@ const OwnerVentureCasesPanel = lazy(
   () => import("../features/venture_cases/OwnerVentureCasesPanel"),
 );
 
+// Deny-by-default build gate (RELEASE-01): real order ledger UI stays off in default bundles.
+const OrderLedgerPanel = import.meta.env.VITE_ENABLE_ORDER_LEDGER_UI === "true"
+  ? lazy(() => import("../features/order_ledger/OrderLedgerPanel"))
+  : null;
+
 function OwnerWeeklyReview({ locale, authToken }: { locale: "en" | "te" | "hi"; authToken: string }) {
   const session = useSession();
   if (WeeklyReviewPreview === null || session.phase !== "authenticated" || !session.founderId ||
@@ -142,6 +147,7 @@ export function MyBusinessView({
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
   const [ventureCasesOpen, setVentureCasesOpen] = useState(false);
+  const [orderLedgerOpen, setOrderLedgerOpen] = useState(false);
   useLayoutEffect(()=>{if(arrival.destination&&receiptScope!==arrival.scope){currentTab.current="plan";setActiveTab("plan");setManualPlanOpen(false);}},[arrival,receiptScope]);
 
   const tabs: Array<{ id: MyBusinessTabId; label: string; icon: typeof ShieldCheck }> = [
@@ -401,6 +407,39 @@ export function MyBusinessView({
               ))}
             </section>
           )}
+
+          {OrderLedgerPanel !== null && eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
+            (language === "te" || language === "hi" || language === "en") && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  data-testid="biz-order-ledger-toggle"
+                  aria-expanded={orderLedgerOpen}
+                  onClick={() => setOrderLedgerOpen((v) => !v)}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
+                >
+                  <ReceiptText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    {language === "te"
+                      ? orderLedgerOpen ? "ఆర్డర్ లెడ్జర్ దాచండి" : "ఆర్డర్ లెడ్జర్ & సరిపోలిక"
+                      : language === "hi"
+                        ? orderLedgerOpen ? "ऑर्डर लेज़र छिपाएं" : "ऑर्डर लेज़र व मिलान"
+                        : orderLedgerOpen ? "Hide order ledger review" : "Order ledger & conservation review"}
+                  </span>
+                </button>
+                {orderLedgerOpen && (
+                  <Suspense fallback={<ScreenLoading language={language} />}>
+                    <OrderLedgerPanel
+                      key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
+                      locale={language}
+                      token={authToken}
+                      hideAmounts={hideAmounts || session.hideAmounts}
+                      onClose={() => setOrderLedgerOpen(false)}
+                    />
+                  </Suspense>
+                )}
+              </div>
+            )}
 
           {LedgerCashClose !== null && cashCloseOwnerAllowed && authToken && !practiceMode && !hideAmounts &&
             (language === "te" || language === "hi" || language === "en") && (
