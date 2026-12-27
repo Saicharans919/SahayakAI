@@ -14,7 +14,7 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useL
 
 import type { CapitalFirewallStatusResponse, DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "./api/client";
 import {
-  EMPTY_COFOUNDER_STATE, loadCoFounderState,
+  EMPTY_COFOUNDER_STATE, currentPlanSummary, loadCoFounderState,
   saveCoFounderState,
   mergeCoFounderTurnContext, approveVenture, approvePricing, approveLedgerRow,
   type CoFounderSavedState,
@@ -223,7 +223,9 @@ function AppShell({
   const view = task.state.view;
   const receiptOwner = useMemo(()=>session.phase==="authenticated"&&session.authToken&&session.founderId&&!session.hideAmounts&&!session.practiceMode&&!session.hydrating?{}:null,
     [session.phase,session.authToken,session.founderId,session.hideAmounts,session.practiceMode,session.hydrating,session.generation,language,coFounderState.approvedPlan?.approvedAt,coFounderState.approvedPlan?.offeringName]);
-  const signedReceipt=useSignedReceiptNavigation({view,route:task.state.backStack,owner:receiptOwner,turns:coFounderTurns,
+  const currentPlan=receiptOwner?currentPlanSummary(coFounderState):null;
+  const currentPlanScope=useMemo(()=>currentPlan?{}:null,[receiptOwner,currentPlan?.approval,currentPlan?.title,currentPlan?.unit,coFounderState.milestoneEvidence?.S1_IDEA_SETUP]);
+  const signedReceipt=useSignedReceiptNavigation({view,route:task.state.backStack,owner:receiptOwner,currentPlanScope,turns:coFounderTurns,
     navigate:()=>task.navigate("business"),registerPrivacy:registerCustomerGoalPrivacy});
   const consumeSignedReceipt=signedReceipt.consume;
   const recordNavigation = useContext(LocalFounderRecordsNavigation);
@@ -673,6 +675,8 @@ function AppShell({
               onOpenBillScanner={() => task.navigate("bill")}
               onOpenMyBusiness={() => task.navigate("business")}
               onOpenReceipt={signedReceipt.open}
+              onOpenOwnerRecords={signedReceipt.openCurrentRecords}
+              returningOwnerReady={!!currentPlanScope}
               onCaptionUpdate={(cap) => task.setCaption(cap)}
             />
           )}
@@ -682,7 +686,7 @@ function AppShell({
             <MyBusinessView
               receiptScope={receiptOwner}
               initialReceipt={signedReceipt.peek}
-              initialTab={() => openRecordsTab && recordNavigation?.current === "ledger" &&
+              initialTab={() => signedReceipt.arrivesInLedger() ? "ledger" : openRecordsTab && recordNavigation?.current === "ledger" &&
                 localFounderOriginPath() && window.location.hash === recordsHash ? "ledger" : "plan"}
               onInitialTabMounted={consumeRecordsTab}
               ventureContextUnknown={ventureContextUnknown}

@@ -117,6 +117,14 @@ function matchingApproval(plan:ApprovedBusinessPlan|null|undefined,approval:unkn
   if(typeof approval!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(approval)||plan?.approvedAt!==approval)return false;
   const date=new Date(approval);return Number.isFinite(date.valueOf())&&date.toISOString()===approval;
 }
+export type CurrentPlanSummary=Readonly<{title:string;unit:string|null;approval:string}>;
+export function currentPlanSummary(state:CoFounderSavedState):CurrentPlanSummary|null {
+  const plan=state.approvedPlan,source=state.milestoneEvidence?.S1_IDEA_SETUP;
+  if(!plan||!matchingApproval(plan,state.milestoneVentureApproval)||source!=="remote"&&source!=="device")return null;
+  const safe=(raw:unknown,max:number)=>typeof raw==="string"&&raw.length<=max&&raw.trim()&&!/[<>\p{Cc}\p{Cf}]/u.test(raw)&&safeOfflineText(raw,max)===raw.trim()
+    &&!/(?:https?:\/\/|www\.|[\w.+-]+@[\w.]+|\b(?:id|account|acct|pan|pin|phone|mobile)\b.{0,20}\p{Nd})/iu.test(raw.normalize("NFKC"))?raw.trim():null;
+  const title=safe(plan.offeringName,120);return title?{title,unit:safe(plan.unitLabel,60),approval:plan.approvedAt}:null;
+}
 export function profitBelongsToPlan(check:ApprovedProfitCheck,plan:ApprovedBusinessPlan|null|undefined):boolean {
   return !!plan&&matchingApproval(plan,check.ventureAtApproval)&&!!plan.offeringName&&check.businessTitle===plan.offeringName;
 }
@@ -180,7 +188,7 @@ function cleanState(parsed: Partial<CoFounderSavedState>): CoFounderSavedState {
   if (!matchingApproval(plan,parsed.milestoneVentureApproval)) {
     delete evidence.S3_GET_CUSTOMERS;
     if (!plan || !Array.isArray(parsed.profitChecks) || !parsed.profitChecks.some(row=>row&&profitBelongsToPlan(row,plan))) delete evidence.S2_PRICING_FEES;
-    if (!matchingApproval(plan,plan?.approvedAt)) delete evidence.S1_IDEA_SETUP;
+    delete evidence.S1_IDEA_SETUP;
   }
   return {
     pincode: validPin(parsed.pincode) ? parsed.pincode : null,

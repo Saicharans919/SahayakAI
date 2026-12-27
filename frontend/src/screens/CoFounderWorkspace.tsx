@@ -32,7 +32,8 @@ import {followUpQuestion,followUpCaption,referenceCaption,notebookTopics,referen
 import {starterQuestions,type ComposerQuestion} from "../features/cofounder_context/starterQuestions";
 import {usePersonalContextReview} from "../features/cofounder_context/PersonalContextReview";
 import type {ReceiptRequest} from "../app/signedReceiptNavigation";
-import { COFOUNDER_STAGES } from "../app/coFounderStore";
+import {ReturningOwnerStart,otherOwnerTopics} from "../features/cofounder_context/ReturningOwnerStart";
+import { COFOUNDER_STAGES, currentPlanSummary } from "../app/coFounderStore";
 import type {
   ApprovedBusinessPlan,
   ApprovedLedgerEntry,
@@ -101,6 +102,8 @@ interface CoFounderWorkspaceProps {
   onOpenAuth: () => void;
   onOpenBillScanner: () => void;
   onOpenMyBusiness: () => void;
+  onOpenOwnerRecords?:()=>void;
+  returningOwnerReady?:boolean;
   onOpenReceipt?: (request:ReceiptRequest)=>void;
   onCaptionUpdate: (caption: string) => void;
 }
@@ -175,6 +178,7 @@ export function CoFounderWorkspace({
   onOpenAuth,
   onOpenBillScanner,
   onOpenMyBusiness,
+  onOpenOwnerRecords,returningOwnerReady=true,
   onOpenReceipt,
   onCaptionUpdate,
 }: CoFounderWorkspaceProps) {
@@ -200,6 +204,11 @@ export function CoFounderWorkspace({
   const isHidden=useRef(hideAmounts);
   isHidden.current=hideAmounts;
   const questionScope=useMemo(()=>({}),[authToken,authenticated,practiceMode,hideAmounts,language,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,offeringName,businessCategory]);
+  const returnPlan=returningOwnerReady&&authenticated&&!!authToken&&!practiceMode&&!hideAmounts&&!compactVoiceOnly&&!turns.length?currentPlanSummary(savedState):null;
+  const returnScope=useMemo(()=>({}),[questionScope,returnPlan?.approval,returnPlan?.title,returnPlan?.unit,savedState.milestoneVentureApproval,savedState.milestoneEvidence?.S1_IDEA_SETUP]);
+  const currentReturn=useRef<object|null>(null);
+  useLayoutEffect(()=>{currentReturn.current=returnPlan?returnScope:null;return()=>{if(currentReturn.current===returnScope)currentReturn.current=null;};},[returnScope,!!returnPlan]);
+  const [moreFor,setMoreFor]=useState<object|null>(null);
   const followScope=useMemo(()=>({}),[questionScope,turns]);
   const liveFollowScope=useRef<object|null>(null);
   useLayoutEffect(()=>{liveFollowScope.current=followScope;return()=>{if(liveFollowScope.current===followScope)liveFollowScope.current=null;};},[followScope]);
@@ -901,6 +910,15 @@ export function CoFounderWorkspace({
   }
   const rawChips=latest&&!latest.example&&!hasProfitProposal(latest.turn,latest.extraProposals)?latest.turn.next_suggestions:null;
   const chipList=!hideAmounts&&Array.isArray(rawChips)?rawChips.slice(0,8).map(referenceForDisplay).filter((s):s is string=>s!==null):[];
+  const returnCurrent=()=>!!returnPlan&&currentReturn.current===returnScope&&canStage();
+  const startPanel=<section className="cf-start" data-testid="cofounder-empty-state"><div className="cf-starters">{startCopy.labels.map((label,i)=>{
+        const Icon=starterIcons[i]!;return <button type="button" disabled={busy||hideAmounts||recording} aria-pressed={composerDraft.starter===i} data-testid={"starter-prompt-"+i} key={i} onClick={()=>stageStarter(i)}>
+          <span><Icon size={21} aria-hidden="true"/></span>{label}<ChevronRight size={15} aria-hidden="true"/></button>;})}</div>
+        {!hideAmounts&&<section className="cf-fold"><button type="button" className="cf-utility" data-testid="cofounder-examples-open" aria-expanded={!!composerDraft.examplesOpen} disabled={busy||recording} onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:!composerDraft.examplesOpen});}}>{copy.examples}</button>{composerDraft.examplesOpen&&<><div className="cf-demos">{copy.demoNames.map((name,i)=>{const Icon=StageDemoIcons[i]!;return <button type="button" key={i} disabled={busy||recording} data-testid={"cofounder-example-"+i} className="cf-utility" onClick={()=>stageExample(i)}><Icon size={18} aria-hidden="true"/>{name}</button>;})}</div>
+        {selectedExample!==undefined&&<div className="space-y-2" data-testid="cofounder-example-review"><p>{startCopy.example}</p><blockquote>{copy.demoPrompts[selectedExample]}</blockquote>
+          <button type="button" className="cf-utility" data-testid="cofounder-example-run" disabled={busy} onClick={()=>{if(canStage())void submitText(copy.demoPrompts[selectedExample]!,true);}}>{startCopy.run}</button>
+          <button type="button" className="cf-utility" data-testid="cofounder-example-close" onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:true});}}>{startCopy.dismiss}</button></div>}</>}</section>}
+      </section>;
   return <div data-testid="cofounder-workspace" lang={language} className="cf-workspace">
     <section aria-label={copy.book} className="cf-main">
       <header className="cf-hero" data-testid="cofounder-context-strip">
@@ -910,14 +928,11 @@ export function CoFounderWorkspace({
         {!desktop&&<button className="cf-summary" type="button" aria-haspopup="dialog" aria-expanded={cockpitOpen} ref={cockpitButton} onClick={()=>setCockpitOpen(true)}>
           <BookOpen size={18} aria-hidden="true"/>{copy.open}<ChevronRight size={16} aria-hidden="true"/></button>}
       </header>
-      {!turns.length&&<section className="cf-start" data-testid="cofounder-empty-state"><div className="cf-starters">{startCopy.labels.map((label,i)=>{
-        const Icon=starterIcons[i]!;return <button type="button" disabled={busy||hideAmounts||recording} aria-pressed={composerDraft.starter===i} data-testid={"starter-prompt-"+i} key={i} onClick={()=>stageStarter(i)}>
-          <span><Icon size={21} aria-hidden="true"/></span>{label}<ChevronRight size={15} aria-hidden="true"/></button>;})}</div>
-        {!hideAmounts&&<section className="cf-fold"><button type="button" className="cf-utility" data-testid="cofounder-examples-open" aria-expanded={!!composerDraft.examplesOpen} disabled={busy||recording} onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:!composerDraft.examplesOpen});}}>{copy.examples}</button>{composerDraft.examplesOpen&&<><div className="cf-demos">{copy.demoNames.map((name,i)=>{const Icon=StageDemoIcons[i]!;return <button type="button" key={i} disabled={busy||recording} data-testid={"cofounder-example-"+i} className="cf-utility" onClick={()=>stageExample(i)}><Icon size={18} aria-hidden="true"/>{name}</button>;})}</div>
-        {selectedExample!==undefined&&<div className="space-y-2" data-testid="cofounder-example-review"><p>{startCopy.example}</p><blockquote>{copy.demoPrompts[selectedExample]}</blockquote>
-          <button type="button" className="cf-utility" data-testid="cofounder-example-run" disabled={busy} onClick={()=>{if(canStage())void submitText(copy.demoPrompts[selectedExample]!,true);}}>{startCopy.run}</button>
-          <button type="button" className="cf-utility" data-testid="cofounder-example-close" onClick={()=>{if(canStage())setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed,examplesOpen:true});}}>{startCopy.dismiss}</button></div>}</>}</section>}
-      </section>}
+      {!turns.length&&(returnPlan?<><ReturningOwnerStart locale={language} plan={returnPlan} scope={returnScope}
+        current={returnCurrent} onQuestion={()=>stageStarter(4)} onRecords={onOpenOwnerRecords??onOpenMyBusiness}/>
+        <button type="button" className="cf-utility min-h-[48px]" data-testid="returning-owner-other" aria-expanded={moreFor===returnScope} disabled={busy||recording}
+          onClick={()=>{if(!returnCurrent())return;setInputText(composerDraft.text,{starter:composerDraft.starter,proposed:composerDraft.proposed});setMoreFor(moreFor===returnScope?null:returnScope);}}>{otherOwnerTopics(language)}</button>
+        {moreFor===returnScope&&startPanel}</>:startPanel)}
       {turns.length>1&&<details className="cf-fold" open={historyOpen} onToggle={e=>setHistoryOpen(e.currentTarget.open)}><summary>{copy.earlier}</summary>{historyOpen&&turns.slice(0,-1).map(turnView)}</details>}
       {latest&&turnView(latest)}
       {chipList.length>0&&<div className="cf-next"><h3>{referenceCaption(language)}</h3>{chipList.map((s,i)=><button type="button" key={i} data-testid={"next-suggestion-"+i}

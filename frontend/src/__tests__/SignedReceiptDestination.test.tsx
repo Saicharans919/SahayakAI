@@ -4,7 +4,7 @@ import {afterEach,beforeEach,expect,it,vi} from "vitest";
 import {App} from "../App";
 import {getTranslations} from "../i18n";
 import {apiClient,type CoFounderTurnResponse} from "../api/client";
-import {EMPTY_COFOUNDER_STATE,approveLedgerRow,approvePricing,approveVenture,profitBelongsToPlan,type ApprovedBusinessPlan,type ApprovedProfitCheck} from "../app/coFounderStore";
+import {EMPTY_COFOUNDER_STATE,currentPlanSummary,loadCoFounderState,saveCoFounderState,approveLedgerRow,approvePricing,approveVenture,profitBelongsToPlan,type ApprovedBusinessPlan,type ApprovedProfitCheck} from "../app/coFounderStore";
 import type {SessionContextValue} from "../app/SessionProvider";
 const fx=vi.hoisted(()=>({apply:vi.fn(),stream:vi.fn(),fetch:vi.fn(),session:null as SessionContextValue|null}));
 vi.mock("../app/SessionProvider",()=>({SessionProvider:({children}:{children:ReactNode})=>children,useSession:()=>fx.session!}));
@@ -45,4 +45,30 @@ it("never associates standalone, same-title prior approval, wrong title, or malf
   expect(renewal.completedStages).toEqual(["S1_IDEA_SETUP"]);expect(profitBelongsToPlan(priced.profitChecks[0]!,renewal.approvedPlan)).toBe(false);
   expect(profitBelongsToPlan({...check,ventureAtApproval:plan.approvedAt,businessTitle:"Other"},plan)).toBe(false);
   for(const stamp of ["","old", "2030-02-31T00:00:00.000Z"])expect(profitBelongsToPlan({...check,ventureAtApproval:stamp},{...plan,approvedAt:stamp})).toBe(false);
+});
+
+function savedPlan(){return approveVenture(EMPTY_COFOUNDER_STATE,plan,"device",false);}
+it("only a source-backed exact current approval can identify a returning founder's plan",()=>{
+  const saved=savedPlan(),owner="synthetic-legacy-scope";expect(currentPlanSummary(saved)).toEqual({title:plan.offeringName,unit:"loaf",approval:plan.approvedAt});
+  for(const state of [EMPTY_COFOUNDER_STATE,{...saved,milestoneEvidence:{}},{...saved,milestoneVentureApproval:null},{...saved,milestoneVentureApproval:"2031-01-02T00:00:00.000Z"},{...saved,approvedPlan:{...plan,approvedAt:"2031-01-02T00:00:00.000Z"}},approveVenture(EMPTY_COFOUNDER_STATE,plan,"device",true)])expect(currentPlanSummary(state)).toBeNull();
+  for(const title of ["","OTP: 1234","ID: 123456","Bank account 123456","unsafe@example.com", "<secret>"])expect(currentPlanSummary({...saved,approvedPlan:{...plan,offeringName:title}})).toBeNull();
+  expect(currentPlanSummary({...saved,approvedPlan:{...plan,unitLabel:"OTP: 1234"}})?.unit).toBeNull();
+  localStorage.setItem("sahayak_cofounder_state:"+owner,JSON.stringify({...saved,milestoneVentureApproval:"2029-01-02T00:00:00.000Z"}));
+  const loaded=loadCoFounderState(owner);expect(loaded.approvedPlan?.offeringName).toBe(plan.offeringName);expect(currentPlanSummary(loaded)).toBeNull();expect(loaded.completedStages).not.toContain("S1_IDEA_SETUP");
+});
+it.each(["en","te","hi","kn","ta","ml"] as const)("%s returning owner can inspect their own plan, draft their own problem, or choose existing records without a new transaction",async(language)=>{
+  const owner=fx.session!.founderId!;fx.session={...fx.session!,language,effectiveLanguage:language};saveCoFounderState(savedPlan(),owner);
+  const storage=vi.spyOn(Storage.prototype,"setItem");render(<App initialLanguage={language}/>);
+  const start=await screen.findByTestId("returning-owner-start",{},{timeout:9000});expect(start).toHaveTextContent(plan.offeringName);
+  expect(q("starter-prompt-0")).toBeNull();click("returning-owner-other");expect(g("starter-prompt-0")).toBeVisible();click("returning-owner-other");expect(q("starter-prompt-0")).toBeNull();
+  click("returning-owner-plan");const summary=g("returning-owner-summary");expect(summary).toHaveTextContent("loaf");expect(summary).not.toHaveTextContent(/₹|2030/);
+  fireEvent.change(g("cofounder-text-input"),{target:{value:"Which buyer should I ask first?"}});click("returning-owner-question");expect(g("cofounder-text-input")).toHaveValue("Which buyer should I ask first?");
+  const before=storage.mock.calls.filter(([k])=>k==="sahayak_cofounder_state:"+owner).length;click("returning-owner-records");await waitFor(()=>expect(g("biz-tab-ledger")).toHaveAttribute("aria-selected","true"),{timeout:9000});
+  expect(q("approved-ledger-entry")).toBeNull();expect(q("receipt-readonly")).toBeNull();expect(fx.apply).not.toHaveBeenCalled();expect(fx.stream).not.toHaveBeenCalled();expect(storage.mock.calls.filter(([k])=>k==="sahayak_cofounder_state:"+owner)).toHaveLength(before);
+  click("nav-cofounder");await screen.findByTestId("returning-owner-start");click("nav-business");await waitFor(()=>expect(g("biz-tab-plan")).toHaveAttribute("aria-selected","true"));storage.mockRestore();
+},20000);
+it("a different owner with no current approval still sees normal discovery; an old record-list control cannot open their records",async()=>{
+  saveCoFounderState(savedPlan(),fx.session!.founderId);const {rerender}=render(<App initialLanguage="en"/>);
+  const records=await screen.findByTestId("returning-owner-records",{},{timeout:8000});const old=Reflect.get(records,Object.keys(records).find(k=>k.startsWith("__reactProps$"))!).onClick;
+  fx.session={...fx.session!,founderId:"synthetic-second-owner",authToken:"fake-b",generation:2};rerender(<App initialLanguage="en"/>);await screen.findByTestId("starter-prompt-0");expect(q("returning-owner-start")).toBeNull();old();expect(q("biz-tab-ledger")).toBeNull();expect(fx.apply).not.toHaveBeenCalled();expect(fx.stream).not.toHaveBeenCalled();
 });
