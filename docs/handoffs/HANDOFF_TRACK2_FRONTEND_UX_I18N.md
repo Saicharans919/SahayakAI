@@ -85,6 +85,33 @@ An independent Principal Architect audit reviewed `fa2c578` against the Blueprin
 
 ---
 
+## Live Track 1 Backend Contracts on `main`
+
+`origin/main` is at `a5cb36d` (Alembic head `0006_written_quotes_and_barriers`), with Sprint 5 adding 5-catchment PIN disambiguation and audience-gate parity on `/v1/decisions/*` and `/v1/finance/scenario-estimate`. Target these live contracts when wiring the authenticated upgrade path:
+
+- **Cookie + CSRF Auth (`DATA-04`):** `POST /v1/auth/register`, `POST /v1/auth/login`, `GET /v1/auth/session`, `POST /v1/auth/logout` (`?revoke_all=true`). Backend sets host-only `sahayak_session` (`HttpOnly`, `SameSite=Lax`) and readable `sahayak_csrf` cookies; mutating cookie requests MUST include `credentials: "include"` and the `X-CSRF-Token` header matching `sahayak_csrf`.
+- **Audience & Purpose Headers (`CASE-05`, `DATA-08`):** Send `X-Sahayak-Audience: adult | unknown | child` (explicit `child`/`unknown`/invalid values immediately return `403 AUDIENCE_RESTRICTED` across `/v1/decisions/*`, `/v1/finance/scenario-estimate`, `/v1/venture-cases/*`, `/v1/ops/orders*`, `/v1/consents/export`, `/v1/consents/erase`, and `/v1/cofounder/turn`). Omitted headers remain backward-compatible until `AudienceGate.tsx` ships and `REQUIRE_EXPLICIT_AUDIENCE_GATE=true` is enabled in Sprint 6. Send `X-Sahayak-Purpose-Grant` on egress requests (`denied`/`revoked`/`none`/`false`/`0` → `403 PURPOSE_GRANT_DENIED`).
+- **Deterministic Decision Receipt & No-Write Bridge (`OPS-01`, `REASON-04`):**
+  - `POST /v1/decisions/receipt`
+  - `POST /v1/decisions/receipt/withdraw-check`
+  - `POST /v1/decisions/rehearsal-bridge`
+  - `POST /v1/finance/scenario-estimate` *(pure integer-paise ceiling, bill preview, dated cash & MOQ)*
+- **Multi-Venture & Private Written Quotes (`DATA-02`, `EVID-06`):**
+  - `POST /v1/venture-cases`, `GET /v1/venture-cases`, `GET /v1/venture-cases/{venture_id}`, `PATCH /v1/venture-cases/{venture_id}`
+  - `POST /v1/venture-cases/{venture_id}/revoke-scope`
+  - `POST /v1/venture-cases/{venture_id}/quotes`, `GET /v1/venture-cases/{venture_id}/quotes`, `POST /v1/venture-cases/{venture_id}/quotes/{quote_id}/withdraw`
+  - `POST /v1/venture-cases/{venture_id}/decision-receipt`
+- **Kurnool Order Ledger (`OPS-04..08`):**
+  - `POST /v1/ops/orders/{order_id}/events` *(append-only conservation events)*
+  - `GET /v1/ops/orders/{order_id}/projection`
+  - `GET /v1/ops/orders/{order_id}/reconcile`
+- **Real DPDP Export & Erasure (`DATA-07`):**
+  - `GET /v1/consents/export`
+  - `POST /v1/consents/erase` *(writes durable out-of-DB revocation barrier tombstone)*
+- **Additive 5-Catchment Disambiguation Fields (`CASE-03`, `LOC-01/02`):** `CoFounderOfficeLocatorProposal` adds optional safe-default fields: `catchment_disambiguation_required: boolean` (default `false`), `catchment_boundary_note: string` (default `""`), and `jurisdiction_warning_code: string | null` (default `null`).
+
+---
+
 ## 4. Required PR Verification Gate
 
 All four checks must exit `0` before opening a PR against `main`:

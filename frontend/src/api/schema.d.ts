@@ -4023,6 +4023,16 @@ export interface components {
              */
             candidate_only: boolean;
             /**
+             * Catchment Boundary Note
+             * @default
+             */
+            catchment_boundary_note: string;
+            /**
+             * Catchment Disambiguation Required
+             * @default false
+             */
+            catchment_disambiguation_required: boolean;
+            /**
              * Counter Script
              * @default
              */
@@ -4033,6 +4043,8 @@ export interface components {
             documents_to_carry?: string[];
             /** Gst Threshold Note */
             gst_threshold_note: string;
+            /** Jurisdiction Warning Code */
+            jurisdiction_warning_code?: string | null;
             /** Locality */
             locality: string;
             /** Offices */

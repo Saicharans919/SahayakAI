@@ -1,8 +1,9 @@
 """Deterministic Decision Receipt v1 & withdrawal invalidation API (REASON-01..04, EVID-04/05)."""
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.core.exceptions import SahayakError
+from app.core.guardrails import require_adult_audience
 from app.core.rate_limit import rate_limit_dependency
 from app.schemas.decision_receipt import (
     DecisionReceiptBuildRequest,
@@ -29,8 +30,10 @@ router = APIRouter(prefix="/decisions", tags=["decisions"])
 )
 async def create_decision_receipt(
     payload: DecisionReceiptBuildRequest,
+    request: Request,
     response: Response,
 ) -> DecisionReceiptBuildResponse:
+    require_adult_audience(request)
     response.headers["Cache-Control"] = "no-store"
     try:
         return build_deterministic_decision_receipt(payload)
@@ -52,8 +55,10 @@ async def create_decision_receipt(
 )
 async def check_decision_withdrawal(
     payload: DecisionWithdrawalCheckRequest,
+    request: Request,
     response: Response,
 ) -> DecisionWithdrawalCheckResponse:
+    require_adult_audience(request)
     response.headers["Cache-Control"] = "no-store"
     try:
         return apply_withdrawal_invalidation(payload)
@@ -75,8 +80,10 @@ async def check_decision_withdrawal(
 )
 async def execute_rehearsal_bridge(
     payload: RehearsalBridgeRequest,
+    request: Request,
     response: Response,
 ) -> RehearsalBridgeResponse:
+    require_adult_audience(request)
     response.headers["Cache-Control"] = "no-store"
     try:
         return run_rehearsal_bridge(payload)

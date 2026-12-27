@@ -26,6 +26,7 @@ from app.core.config import get_settings
 from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_domain_enabled, require_feature
+from app.core.guardrails import require_adult_audience
 from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_current_founder_id
 from app.core.trace_store import record_pipeline_trace
@@ -762,8 +763,10 @@ router.add_api_route("/decision-context/preview", preview_decision_context, meth
 )
 async def estimate_blueprint_scenario(
     payload: ScenarioEstimateRequest,
+    request: Request,
     response: Response,
 ) -> ScenarioEstimateResponse:
+    require_adult_audience(request)
     response.headers["Cache-Control"] = "no-store"
     missing: list[str] = []
     ceiling_obj = None

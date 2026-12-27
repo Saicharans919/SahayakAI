@@ -723,7 +723,7 @@ async def settle_udhaar_credit(
             message_en="Enter a positive amount in rupees and paise without rounding.",
             message_te="చెల్లింపు మొత్తాన్ని రూపాయలు, పైసల్లో సరిగ్గా నమోదు చేయండి.",
             message_hi="रकम सही रुपये और पैसे में दर्ज करें।",
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     settle_amt = quantize_inr(payload.amount_inr)
 

@@ -149,6 +149,7 @@ _PURPOSE = {
 
 _REGION_PORTAL = {
     "Telangana": "https://www.telangana.gov.in/",
+    "Andhra Pradesh": "https://www.ap.gov.in/",
     "Delhi": "https://industries.delhi.gov.in/industries/contact-us",
     "Maharashtra": "https://mumbaicity.gov.in/",
     "Uttar Pradesh": "https://uttarpradesh.s3waas.gov.in/",
@@ -320,11 +321,78 @@ def _area_guidance(area: AreaType, lang: str, *, curated: bool, user_hint: bool 
     return _pick(lang, "పట్టణ సేవల కోసం ఈ కార్యాలయాల్లో విచారించండి. వెళ్లే ముందు చిరునామా, సంబంధిత వార్డు తెలుసుకోండి.", "शहरी सेवाओं के लिए इन कार्यालयों से पूछें। जाने से पहले पता और संबंधित वार्ड जाँचें।", "Start with these urban-service desks. Confirm the ward and the office address before travel.")
 
 
+def _resolve_catchment_boundary(pin: str, lang: str) -> tuple[bool, str, str | None]:
+    """Return non-substituting boundary disambiguation guidance for the 5 Blueprint-v3 catchments."""
+    if pin.startswith("500"):
+        return (
+            True,
+            _pick(
+                lang,
+                "500xxx పిన్ కోడ్ పరిధిలో హైదరాబాద్ రెవెన్యూ జిల్లా, జీహెచ్ఎంసీ పురపాలక ప్రాంతాలు, రంగారెడ్డి, మేడ్చల్-మల్కాజిగిరి సరిహద్దులు ఉంటాయి. కార్యాలయానికి వెళ్లే ముందు మీ ఖచ్చితమైన రెవెన్యూ జిల్లా, మున్సిపల్ సర్కిల్‌ను నిర్ధారించుకోండి.",
+                "500xxx पिन कोड क्षेत्र में हैदराबाद राजस्व ज़िला, GHMC नगर क्षेत्र, रंगारेड्डी और मेडचल-मलकाजगिरी की सीमाएँ आती हैं। कार्यालय जाने से पहले अपना सही राजस्व ज़िला और नगर सर्कल अवश्य जाँच लें।",
+                "PINs in the 500xxx range span Hyderabad revenue district, GHMC municipal zones, Rangareddy, and Medchal-Malkajgiri boundaries. Confirm your exact revenue district and municipal circle before visiting a desk.",
+            ),
+            "HYDERABAD_METRO_DISTRICT_BOUNDARY",
+        )
+    if pin.startswith("506"):
+        return (
+            True,
+            _pick(
+                lang,
+                "506xxx పిన్ కోడ్ పరిధిలో వరంగల్ మరియు హనుమకొండ రెవెన్యూ జిల్లాల సరిహద్దులు ఉంటాయి. జిల్లా కార్యాలయానికి వెళ్లే ముందు మీ వ్యాపార చిరునామా వరంగల్ జిల్లాలో ఉందా లేదా హనుమకొండ జిల్లాలో ఉందా నిర్ధారించుకోండి.",
+                "506xxx पिन कोड क्षेत्र में वारंगल और हनुमकोंडा राजस्व ज़िलों की सीमाएँ आती हैं। ज़िला कार्यालय जाने से पहले पुष्टि करें कि आपके काम का पता वारंगल में है या हनुमकोंडा में।",
+                "PINs in the 506xxx range span the Warangal and Hanumakonda revenue district boundary. Confirm whether your operating address falls under Warangal or Hanumakonda before visiting a district desk.",
+            ),
+            "WARANGAL_HANUMAKONDA_BOUNDARY",
+        )
+    if pin.startswith(("520", "521")):
+        return (
+            True,
+            _pick(
+                lang,
+                "520xxx–521xxx పిన్ కోడ్ పరిధిలో విజయవాడ నగరపాలక సంస్థ (VMC) వార్డులు మరియు ఎన్టీఆర్ రెవెన్యూ జిల్లా మండలాలు ఉంటాయి. వెళ్లే ముందు మీ వ్యాపార స్థలం VMC వార్డు పరిధిలో ఉందా లేదా మండల పరిధిలో ఉందా నిర్ధారించుకోండి.",
+                "520xxx–521xxx पिन कोड क्षेत्र में विजयवाड़ा नगर निगम (VMC) के वार्ड और एनटीआर राजस्व ज़िले के मंडल आते हैं। जाने से पहले पुष्टि करें कि काम का पता VMC वार्ड में है या मंडल में।",
+                "PINs in the 520xxx–521xxx range cross Vijayawada Municipal Corporation (VMC) wards and NTR revenue district mandals. Confirm whether your operating address is under a VMC ward or a mandal desk before travelling.",
+            ),
+            "VIJAYAWADA_VMC_NTR_BOUNDARY",
+        )
+    if pin.startswith("5233"):
+        return (
+            True,
+            _pick(
+                lang,
+                "మార్కాపురం ప్రస్తుత మార్కాపురం జిల్లా పరిధిగా మాత్రమే పరిగణించబడుతుంది; పాత ప్రకాశం జిల్లా రికార్డులను ఆటోమేటిక్‌గా వర్తింపజేయము. వెళ్లే ముందు ప్రస్తుత మార్కాపురం జిల్లా లేదా మండల కార్యాలయాన్ని నిర్ధారించుకోండి.",
+                "मरकापुरम को वर्तमान मरकापुरम ज़िले की सीमा में रखा गया है और पुराने प्रकाशम ज़िले के रिकॉर्ड अपने आप लागू नहीं किए जाते। जाने से पहले वर्तमान मरकापुरम ज़िला या मंडल कार्यालय की पुष्टि करें।",
+                "Markapuram is routed under the current Markapuram district boundary and does not inherit historical Prakasam district records. Confirm the current Markapuram district or mandal desk before travelling.",
+            ),
+            "MARKAPURAM_NO_PRAKASAM_INHERITANCE",
+        )
+    if pin.startswith("518"):
+        return (
+            True,
+            _pick(
+                lang,
+                "518xxx పిన్ కోడ్ పరిధిలో కర్నూలు నగర వార్డులు మరియు చుట్టుపక్కల పట్టణ లేదా గ్రామీణ మండలాలు ఉంటాయి. వెళ్లే ముందు మీ వ్యాపార చిరునామా కర్నూలు నగర వార్డులో ఉందా లేదా మండల కార్యాలయ పరిధిలో ఉందా నిర్ధారించుకోండి.",
+                "518xxx पिन कोड क्षेत्र में कुरनूल शहर के नगर वार्ड और आसपास के शहरी या ग्रामीण मंडल आते हैं। जाने से पहले पुष्टि करें कि आपके काम का पता कुरनूल शहर के वार्ड में है या मंडल कार्यालय में।",
+                "PINs in the 518xxx range span Kurnool city municipal wards and surrounding urban or rural mandals. Confirm whether your operating address falls under Kurnool city ward or a mandal office before visiting.",
+            ),
+            "KURNOOL_CITY_MANDAL_BOUNDARY",
+        )
+    return False, "", None
+
+
 def _build_gst_note(state: str, business_category: str, lang: str) -> str:
     # Show a conditional threshold, never a determination based on invented
     # turnover. For other states or a possible state inferred only from a prefix,
     # request confirmation instead of generalising these curated thresholds.
-    if state not in {"Telangana", "Delhi", "Maharashtra", "Uttar Pradesh", "Bihar"}:
+    if state not in {
+        "Telangana",
+        "Andhra Pradesh",
+        "Delhi",
+        "Maharashtra",
+        "Uttar Pradesh",
+        "Bihar",
+    }:
         return _pick(lang, "రాష్ట్రం, సరుకు లేదా సేవ రకం, వార్షిక మొత్తం అమ్మకాల ఆధారంగా పన్ను నమోదు పరిమితి మారుతుంది. స్థానిక పన్ను సలహాదారుతో నిర్ధారించండి.", "राज्य, सामान या सेवा और सालाना कुल कारोबार के अनुसार कर पंजीकरण की सीमा बदल सकती है। स्थानीय कर सलाहकार से जाँचें।", "Confirm the state, supply type and total turnover before using a GST registration threshold.")
     goods = business_category in {"retail_vending", "crafts"}
     threshold = 40 if goods and state != "Telangana" else 20
@@ -452,10 +520,14 @@ async def resolve_pincode_offices(
     wire_area: Literal["metro", "rural_aspirational"] = (
         "rural_aspirational" if area == _RURAL else "metro"
     )
+    disambig_req, disambig_note, warning_code = _resolve_catchment_boundary(pin, lang)
     return CoFounderOfficeLocatorProposal(
         pincode=pin, locality=locality, district=district, state=state,
         area_type=wire_area, area_classification=area, candidate_only=(cur is None),
         area_guidance=_area_guidance(area, lang, curated=cur is not None, user_hint=use_hint),
+        catchment_disambiguation_required=disambig_req,
+        catchment_boundary_note=disambig_note,
+        jurisdiction_warning_code=warning_code,
         source=source, gst_threshold_note=_build_gst_note(
             state if source != "postal_prefix_fallback" else "", business_category, lang),
         offices=_sort_offices_for_goal(offices, goal, area),

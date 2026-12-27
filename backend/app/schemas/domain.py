@@ -1673,6 +1673,9 @@ class CoFounderOfficeLocatorProposal(BaseModel):
     area_classification: AreaClassification = "unknown"
     candidate_only: bool = False
     area_guidance: str = ""
+    catchment_disambiguation_required: bool = False
+    catchment_boundary_note: str = ""
+    jurisdiction_warning_code: str | None = None
     source: Literal["curated_verified", "india_post_api", "postal_prefix_fallback"]
     gst_threshold_note: str
     offices: list[CoFounderLocalOffice] = Field(default_factory=list)

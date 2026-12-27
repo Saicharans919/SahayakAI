@@ -1380,7 +1380,7 @@ async def get_operation_status(
             message_en="operation_id must not be blank.",
             message_te="operation_id ఖాళీగా ఉండకూడదు.",
             message_hi="ऑपरेशन आईडी खाली नहीं हो सकती।",
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
     async with founder_rls_transaction(founder_id) as session:

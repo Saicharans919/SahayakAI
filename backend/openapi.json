@@ -4822,6 +4822,16 @@
             "title": "Candidate Only",
             "type": "boolean"
           },
+          "catchment_boundary_note": {
+            "default": "",
+            "title": "Catchment Boundary Note",
+            "type": "string"
+          },
+          "catchment_disambiguation_required": {
+            "default": false,
+            "title": "Catchment Disambiguation Required",
+            "type": "boolean"
+          },
           "counter_script": {
             "default": "",
             "title": "Counter Script",
@@ -4841,6 +4851,17 @@
           "gst_threshold_note": {
             "title": "Gst Threshold Note",
             "type": "string"
+          },
+          "jurisdiction_warning_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jurisdiction Warning Code"
           },
           "locality": {
             "title": "Locality",

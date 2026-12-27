@@ -641,57 +641,54 @@ async def test_cookie_only_cutover_and_external_revocation_barrier_survives_db_r
     assert bearer_denied.status_code == 401
     assert bearer_denied.json()["error"]["code"] == "COOKIE_SESSION_REQUIRED"
 
-    cookie_ok = await api_client.get(
-        "/v1/auth/me",
-        headers={CSRF_HEADER_NAME: csrf_tok},
-        cookies={SESSION_COOKIE_NAME: session_tok, CSRF_COOKIE_NAME: csrf_tok},
-    )
-    assert cookie_ok.status_code == 200
-
-    # Erase account -> writes durable tombstone outside PostgreSQL
-    erase = await api_client.post(
-        "/v1/consents/erase",
-        json={"password": user["password"], "confirm_erasure": True},
-        headers={CSRF_HEADER_NAME: csrf_tok},
-        cookies={SESSION_COOKIE_NAME: session_tok, CSRF_COOKIE_NAME: csrf_tok},
-    )
-    assert erase.status_code == 200
-    assert barrier_file.exists()
-
-    # Simulate restoring an older DB backup (clear erased_at & reset epoch in Postgres + clear RAM cache!)
-    reset_revocation_cache()
-    reset_barrier_memory()
-    admin_engine = create_async_engine(get_settings().database_admin_url)
     try:
-        async with admin_engine.begin() as conn:
-            await conn.execute(
-                text("UPDATE founders SET erased_at = NULL, permission_epoch = 1 WHERE id = :fid"),
-                {"fid": fid},
-            )
+        api_client.cookies.update({SESSION_COOKIE_NAME: session_tok, CSRF_COOKIE_NAME: csrf_tok})
+        cookie_ok = await api_client.get(
+            "/v1/auth/me",
+            headers={CSRF_HEADER_NAME: csrf_tok},
+        )
+        assert cookie_ok.status_code == 200
+
+        # Erase account -> writes durable tombstone outside PostgreSQL
+        erase = await api_client.post(
+            "/v1/consents/erase",
+            json={"password": user["password"], "confirm_erasure": True},
+            headers={CSRF_HEADER_NAME: csrf_tok},
+        )
+        assert erase.status_code == 200
+        assert barrier_file.exists()
+
+        # Simulate restoring an older DB backup (clear erased_at & reset epoch in Postgres + clear RAM cache!)
+        reset_revocation_cache()
+        reset_barrier_memory()
+        admin_engine = create_async_engine(get_settings().database_admin_url)
+        try:
+            async with admin_engine.begin() as conn:
+                await conn.execute(
+                    text("UPDATE founders SET erased_at = NULL, permission_epoch = 1 WHERE id = :fid"),
+                    {"fid": fid},
+                )
+        finally:
+            await admin_engine.dispose()
+
+        # Even with restored DB row and cleared memory cache, external barrier STILL blocks access!
+        api_client.cookies.update({SESSION_COOKIE_NAME: session_tok, CSRF_COOKIE_NAME: csrf_tok})
+        after_restore = await api_client.get("/v1/auth/me")
+        assert after_restore.status_code == 401
+
+        # Missing required barrier fails closed with 503
+        monkeypatch.setenv("REVOCATION_BARRIER_PATH", "")
+        monkeypatch.setenv("REVOCATION_BARRIER_REQUIRED", "true")
+        get_settings.cache_clear()
+        barrier_down = await api_client.get("/v1/auth/me")
+        assert barrier_down.status_code == 503
+        assert barrier_down.json()["error"]["code"] == "REVOCATION_BARRIER_UNAVAILABLE"
+
+        # Also sanity-check /health reports degraded when required barrier is unavailable
+        h = await api_client.get("/health")
+        assert h.status_code == 200
+        assert h.json()["status"] == "degraded"
+        assert h.json()["cookie_only_auth"] is True
+        assert datetime.now(UTC).year >= 2026
     finally:
-        await admin_engine.dispose()
-
-    # Even with restored DB row and cleared memory cache, external barrier STILL blocks access!
-    after_restore = await api_client.get(
-        "/v1/auth/me",
-        cookies={SESSION_COOKIE_NAME: session_tok, CSRF_COOKIE_NAME: csrf_tok},
-    )
-    assert after_restore.status_code == 401
-
-    # Missing required barrier fails closed with 503
-    monkeypatch.setenv("REVOCATION_BARRIER_PATH", "")
-    monkeypatch.setenv("REVOCATION_BARRIER_REQUIRED", "true")
-    get_settings.cache_clear()
-    barrier_down = await api_client.get(
-        "/v1/auth/me",
-        cookies={SESSION_COOKIE_NAME: session_tok, CSRF_COOKIE_NAME: csrf_tok},
-    )
-    assert barrier_down.status_code == 503
-    assert barrier_down.json()["error"]["code"] == "REVOCATION_BARRIER_UNAVAILABLE"
-
-    # Also sanity-check /health reports degraded when required barrier is unavailable
-    h = await api_client.get("/health")
-    assert h.status_code == 200
-    assert h.json()["status"] == "degraded"
-    assert h.json()["cookie_only_auth"] is True
-    assert datetime.now(UTC).year >= 2026
+        api_client.cookies.clear()

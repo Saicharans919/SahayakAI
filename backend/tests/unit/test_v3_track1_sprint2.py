@@ -367,61 +367,62 @@ async def test_cookie_csrf_double_submit_and_session_revocation(
     csrf_tok = login_resp.cookies[CSRF_COOKIE_NAME]
     cookies = {SESSION_COOKIE_NAME: session_tok, CSRF_COOKIE_NAME: csrf_tok}
 
-    # Cookie-only GET succeeds
-    sess_resp = await api_client.get("/v1/auth/session", cookies=cookies)
-    assert sess_resp.status_code == 200, sess_resp.text
-    assert sess_resp.json()["auth_mode"] == "cookie"
-    assert sess_resp.json()["founder_id"] == str(user["founder_id"])
+    # Cookie-only GET succeeds (set cookies on client jar to avoid httpx deprecation warning)
+    api_client.cookies.clear()
+    try:
+        api_client.cookies.update(cookies)
+        sess_resp = await api_client.get("/v1/auth/session")
+        assert sess_resp.status_code == 200, sess_resp.text
+        assert sess_resp.json()["auth_mode"] == "cookie"
+        assert sess_resp.json()["founder_id"] == str(user["founder_id"])
 
-    # Mutating cookie request WITHOUT X-CSRF-Token fails closed (403)
-    bad_no_csrf = await api_client.patch(
-        "/v1/auth/preferences",
-        json={"practice_mode_enabled": True},
-        cookies=cookies,
-    )
-    assert bad_no_csrf.status_code == 403
-    assert bad_no_csrf.json()["error"]["code"] == "CSRF_VALIDATION_FAILED"
+        # Mutating cookie request WITHOUT X-CSRF-Token fails closed (403)
+        bad_no_csrf = await api_client.patch(
+            "/v1/auth/preferences",
+            json={"practice_mode_enabled": True},
+        )
+        assert bad_no_csrf.status_code == 403
+        assert bad_no_csrf.json()["error"]["code"] == "CSRF_VALIDATION_FAILED"
 
-    # Mutating cookie request with WRONG X-CSRF-Token fails closed (403)
-    bad_wrong_csrf = await api_client.patch(
-        "/v1/auth/preferences",
-        json={"practice_mode_enabled": True},
-        cookies=cookies,
-        headers={CSRF_HEADER_NAME: "wrong-token"},
-    )
-    assert bad_wrong_csrf.status_code == 403
+        # Mutating cookie request with WRONG X-CSRF-Token fails closed (403)
+        bad_wrong_csrf = await api_client.patch(
+            "/v1/auth/preferences",
+            json={"practice_mode_enabled": True},
+            headers={CSRF_HEADER_NAME: "wrong-token"},
+        )
+        assert bad_wrong_csrf.status_code == 403
 
-    # Mutating cookie request with disallowed Origin fails closed (403)
-    bad_origin = await api_client.patch(
-        "/v1/auth/preferences",
-        json={"practice_mode_enabled": True},
-        cookies=cookies,
-        headers={CSRF_HEADER_NAME: csrf_tok, "Origin": "https://evil.example"},
-    )
-    assert bad_origin.status_code == 403
+        # Mutating cookie request with disallowed Origin fails closed (403)
+        bad_origin = await api_client.patch(
+            "/v1/auth/preferences",
+            json={"practice_mode_enabled": True},
+            headers={CSRF_HEADER_NAME: csrf_tok, "Origin": "https://evil.example"},
+        )
+        assert bad_origin.status_code == 403
 
-    # Valid double-submit CSRF + allowed Origin succeeds
-    ok_pref = await api_client.patch(
-        "/v1/auth/preferences",
-        json={"practice_mode_enabled": True},
-        cookies=cookies,
-        headers={CSRF_HEADER_NAME: csrf_tok, "Origin": "http://localhost:5173"},
-    )
-    assert ok_pref.status_code == 200, ok_pref.text
-    assert ok_pref.json()["practice_mode_enabled"] is True
+        # Valid double-submit CSRF + allowed Origin succeeds
+        ok_pref = await api_client.patch(
+            "/v1/auth/preferences",
+            json={"practice_mode_enabled": True},
+            headers={CSRF_HEADER_NAME: csrf_tok, "Origin": "http://localhost:5173"},
+        )
+        assert ok_pref.status_code == 200, ok_pref.text
+        assert ok_pref.json()["practice_mode_enabled"] is True
 
-    # Logout revokes server-side session
-    logout_resp = await api_client.post(
-        "/v1/auth/logout",
-        cookies=cookies,
-        headers={CSRF_HEADER_NAME: csrf_tok},
-    )
-    assert logout_resp.status_code == 200
-    assert logout_resp.json()["logged_out"] is True
+        # Logout revokes server-side session
+        logout_resp = await api_client.post(
+            "/v1/auth/logout",
+            headers={CSRF_HEADER_NAME: csrf_tok},
+        )
+        assert logout_resp.status_code == 200
+        assert logout_resp.json()["logged_out"] is True
 
-    # Reusing revoked cookie immediately fails with 401
-    after_logout = await api_client.get("/v1/auth/me", cookies=cookies)
-    assert after_logout.status_code == 401
+        # Reusing revoked cookie immediately fails with 401
+        api_client.cookies.update(cookies)
+        after_logout = await api_client.get("/v1/auth/me")
+        assert after_logout.status_code == 401
+    finally:
+        api_client.cookies.clear()
 
 
 @requires_live_db

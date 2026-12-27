@@ -82,6 +82,29 @@ uv sync --all-extras
 
 ---
 
+## Live Track 1 Ingestion & Oracle Endpoints on `main`
+
+`origin/main` is at `a5cb36d` (Alembic head `0006_written_quotes_and_barriers`), with Sprint 5 adding 5-catchment PIN disambiguation and reproducible release drills:
+
+- **Authority & Channel Admission Endpoints (`EVID-04`, `EVID-08`):**
+  - `POST /v1/policy/authority-admit` — accepts `AuthorityAdmissionRequest` (`as_of`, `claims[]` with `authority`, `revision_family`, `rank: "governing" | "advisory"`, `effective_from`/`effective_to`, `supersedes_revision_id`, `provenance_verified`, `withdrawn`, `summary`). Returns `status: "admitted" | "hold_conflict" | "no_admitted_claim"`; competing equal-authority unsuperseded governing claims HOLD as conflict, and advisory claims never override governing claims.
+  - `POST /v1/policy/channel-claims` — evaluates `buyer_delivery` vs. `merchant_onboarding` strictly independently (`merchant_recommendation_allowed` never flips on `buyer_delivery` alone).
+- **Exact Fail-Closed Provenance Contract (`backend/app/services/policy/loader.py` & `evaluator.py`):**
+  - Every rule in `policy_corpus/rules_seed.json` is validated against `AuditableRuleSeed`.
+  - `is_rule_provenance_verified(rule)` returns `True` **only** when:
+    1. `source_sha256` is an exact 64-character hex string and does **not** start with `PENDING_`
+    2. `reviewed_at` is a non-null ISO-8601 datetime
+    3. `conditions` does not carry `synthetic_unverified_conditions: true` (for FSSAI/GST rule checks)
+  - Any rule missing verified provenance automatically fails closed to `outcome: "unverified_lead"` and `provenance_verified: false` (never fabricate a SHA-256 hash or review timestamp).
+- **Sprint 6 Fixture Wiring (Executed by Track 1 After Track 3 Merges):**
+  - Once your PR merges to `main`, Track 1 will add `backend/tests/unit/test_v3_track3_oracles.py` consuming:
+    1. `contracts/blueprint-v3/fixtures/kurnool_four_proof_cards.v1.json`
+    2. `contracts/blueprint-v3/fixtures/roman_mixed_scope_oracles.v1.json`
+    3. `contracts/blueprint-v3/fixtures/withdrawal_and_supersession.v1.json`
+  - Track 1 will then run `backend/scripts/seed_policy.py` and verify only SHA-256-verified rules activate while pending rules remain withheld as `unverified_lead`.
+
+---
+
 ## 4. Required PR Verification Gate
 
 ```powershell
