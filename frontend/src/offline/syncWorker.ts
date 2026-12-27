@@ -107,8 +107,7 @@ export async function enqueueOfflineOperation(
 ): Promise<PendingOperationRecord> {
   const epoch = queueEpoch.signal;
   if (!isMoneyAction(input.action_type) || input.payload.practice_mode === true
-    || input.owner_id?.startsWith("@practice:")
-    || (input.owner_id && managedOwner !== undefined && input.owner_id !== managedOwner)) {
+    || !input.owner_id?.trim() || !permitted(input.owner_id)) {
     throw new Error("Cannot queue an entry for this session");
   }
   const current=input.stillCurrent??(()=>true);
@@ -123,7 +122,7 @@ export async function enqueueOfflineOperation(
     operation_id: operationId,
     ...(input.recovery?{recovery:input.recovery}:{}),
     ...(marked?{offline_recovery:input.offline_recovery}:{}),
-    owner_id: input.owner_id ?? LEGACY_UNOWNED_OWNER_ID,
+    owner_id: input.owner_id,
     action_id:
       input.action_id ??
       (typeof input.payload.action_id === "string" ? input.payload.action_id : operationId),

@@ -29,6 +29,7 @@ describe("Request Policy & Live Gemini Header Guard (M1)", () => {
 
     await apiClient.getHealth();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]?.[1]?.cache).toBe("no-store");
     const headers = fetchSpy.mock.calls[0]?.[1]?.headers as Record<string, string>;
     expect(headers["X-ASR-Model"]).toBeUndefined();
     expect(headers["X-LLM-Model"]).toBeUndefined();
@@ -78,6 +79,18 @@ describe("Request Policy & Live Gemini Header Guard (M1)", () => {
     expect(() =>
       assertRequestAllowed("write_ledger", { phase: "authenticated", practiceMode: true }),
     ).toThrow(PolicyBlockedError);
+  });
+
+  it("never caches the private business PDF request", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("fixture PDF", { status: 200, headers: { "Content-Type": "application/pdf" } })
+    );
+    await expect(apiClient.downloadBusinessPackPdf("synthetic-token")).resolves.toBeInstanceOf(Blob);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({
+      cache: "no-store",
+      headers: { Authorization: "Bearer synthetic-token" },
+    });
   });
 
   it("formats localized error messages cleanly for te, hi, and en", () => {

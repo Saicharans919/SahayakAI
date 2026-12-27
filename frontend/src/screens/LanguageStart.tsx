@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { BrandMark } from "../components/BrandMark";
 
 import { getTranslations, LANGUAGE_META, type Language } from "../i18n";
-import { playServerTts, speakText } from "../i18n/audioHelper";
+import { speakText, stopSpeaking } from "../i18n/audioHelper";
 import { preloadAllLanguageFonts } from "../i18n/fontLoader";
 import { interpolate } from "../i18n/localize";
 
@@ -35,28 +35,30 @@ export function LanguageStart({
   const ui = getTranslations(previewLang);
 
   useEffect(() => {
-    preloadAllLanguageFonts();
-  }, []);
+    if (showBetaLanguages) preloadAllLanguageFonts();
+  }, [showBetaLanguages]);
 
-  async function handleListenExample(lang: Language) {
-    const langBundle = getTranslations(lang);
-    const sentence = langBundle.languageStart.exampleSentence;
+  useEffect(() => () => stopSpeaking(true), []);
+
+  function handleListenExample(lang: Language) {
+    const sentence = getTranslations(lang).languageStart.exampleSentence;
     setPreviewLang(lang);
-    setPlayingLang(lang);
+    setPlayingLang(null);
     setCaption(sentence);
-    try {
-      await playServerTts(sentence, { language: lang, silentMode, slowMode: true });
-    } catch {
-      speakText(sentence, { language: lang, silentMode, slowMode: true });
-    } finally {
-      setPlayingLang((current) => (current === lang ? null : current));
-    }
+    // No adult consent has been granted here. Speak only via a verified
+    // on-device browser voice; when absent, the caption is the entire preview.
+    speakText(sentence, {
+      language: lang, silentMode, slowMode: true, localOnly: true,
+      onStart: () => setPlayingLang(lang),
+      onEnd: () => setPlayingLang((current) => (current === lang ? null : current)),
+    });
   }
 
   return (
     <div
       data-testid="language-start-screen"
-      className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink"
+      lang={previewLang}
+      className="min-h-dvh w-full overflow-x-hidden bg-backdrop text-ink [overflow-wrap:anywhere]"
     >
       <div className="daybook-welcome">
         {/* Brand mark */}
@@ -71,7 +73,7 @@ export function LanguageStart({
         <section className="daybook-welcome-intro space-y-1.5">
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-ink">
             <Languages className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
-            <span>{ui.languageStart.title}</span>
+            <span className="min-w-0">{ui.languageStart.title}</span>
           </h1>
           <p className="text-base text-inkMuted">{ui.languageStart.subtitle}</p>
         </section>
@@ -97,30 +99,30 @@ export function LanguageStart({
                 key={code}
                 lang={code}
                 data-testid={`start-card-${code}`}
-                className="flex flex-col gap-3 rounded-2xl border-2 border-borderSubtle bg-surfaceRaised p-4 transition-colors hover:border-primary"
+                className="flex min-w-0 flex-col gap-3 rounded-2xl border-2 border-borderSubtle bg-surfaceRaised p-4 transition-colors hover:border-primary"
               >
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-2xl font-extrabold text-ink">{meta.nativeLabel}</h2>
                   <span className="text-sm font-semibold text-inkMuted">{meta.englishLabel}</span>
                 </div>
 
-                <div className="daybook-language-actions">
+                <div className="daybook-language-actions max-[390px]:!grid-cols-1">
                   <button
                     type="button"
                     data-testid={`start-listen-${code}`}
-                    onClick={() => void handleListenExample(code)}
+                    onClick={() => handleListenExample(code)}
                     aria-busy={isPlaying}
                     className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-sm font-bold text-ink transition-colors hover:border-primary"
                   >
                     <Volume2 className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                    <span>{bundle.languageStart.listenExample}</span>
+                    <span className="min-w-0">{bundle.languageStart.listenExample}</span>
                   </button>
 
                   <button
                     type="button"
                     data-testid={`start-select-${code}`}
                     onClick={() => onSelectLanguage(code)}
-                    className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover"
+                    className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover"
                   >
                     {interpolate(bundle.languageStart.selectBtn, { language: meta.nativeLabel })}
                   </button>
@@ -138,7 +140,7 @@ export function LanguageStart({
             className="space-y-2.5 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
           >
             <h2 className="text-sm font-bold text-inkMuted">{ui.languageStart.moreLanguages}</h2>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {BETA_LANGS.map((code) => {
                 const meta = LANGUAGE_META.find((m) => m.short === code)!;
                 return (

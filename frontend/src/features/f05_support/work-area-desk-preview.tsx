@@ -1,3 +1,4 @@
+import {getTranslations} from "../../i18n";
 import {localDeskDisplayDay,nextIndianDay} from "../../api/deskDisplayReceipt";
 import {noteDeskChange,observeDeskChanges} from "./deskDisplayChanges";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -8,31 +9,28 @@ const copy = {
   en: {
     open:"Which desk handles my work?", paper:"Write this question on paper. Nothing is sent.",
     q:"Which public desk, if any, handles this activity in my work area on the selected date?",
-    review:"Review my choices", confirm:"Check the reviewed desk evidence", edit:"Change these details", back:"Use paper instead", close:"Close",
-    consent:"Checking sends your selected place and activity codes, date, language, catalogue version and current reviewed profile reference. No name, contact details, money or document is included.",
+    review:"Review my choices", confirm:"Check the reviewed desk evidence", edit:"Change these details", back:"Use paper instead",
     reading:"Checking the reviewed source…",
     plan:"Review your business profile in Plan first. Nothing was changed.", unavailable:"I can’t match this response to your details. Use the paper question instead.",
-    empty:"No reviewed desk is established for these details.", demo:"Test evidence only: this desk matched the activity on the date you chose. This does not establish today's desk or give permission to act.",
+    empty:"No reviewed desk is established for these details.", demo:"Practice example only: this example desk matches the work and date you chose. It does not confirm which desk to visit today or give you permission to act.",
     source:"Source record", checked:"Source checked on",
   },
   te: {
     open:"నా పనికి ఏ కౌంటర్ సంబంధించినది?", paper:"ఈ ప్రశ్నను కాగితంపై రాసుకోండి. ఏమీ పంపబడదు.",
     q:"నేను ఎంచుకున్న తేదీన నా పని ప్రాంతంలో ఈ విషయం చూసే ప్రభుత్వ కౌంటర్ ఏదైనా ఉందా?",
-    review:"నా ఎంపికలు చూసుకుంటాను", confirm:"ఈ వివరాలతో కౌంటర్ గురించి చూడండి", edit:"వివరాలు మార్చండి", back:"కాగితంపై రాసుకుంటాను", close:"మూసివేయండి",
-    consent:"చూడటానికి మీరు ఎంచుకున్న పని ప్రాంతం, పని కోడ్‌లు, తేదీ, భాష, జాబితా వెర్షన్, ప్రస్తుత వ్యాపార ప్రొఫైల్ సూచికను పంపుతాం. పేరు, సంప్రదింపు వివరాలు, డబ్బు లేదా పత్రాలు పంపం.",
+    review:"నా ఎంపికలు చూసుకుంటాను", confirm:"ఈ వివరాలతో కౌంటర్ గురించి చూడండి", edit:"వివరాలు మార్చండి", back:"కాగితంపై రాసుకుంటాను",
     reading:"పరిశీలించిన ఆధారాన్ని చూస్తున్నాం…",
     plan:"ముందు ప్లాన్‌లో మీ వ్యాపార వివరాలు చూసుకోండి. ఏమీ మార్చలేదు.", unavailable:"వచ్చిన జవాబు ఈ వివరాలకు సరిపోలలేదు. కాగితంపై ప్రశ్న రాసుకోండి.",
-    empty:"ఈ వివరాలకు సరిపడే కౌంటర్ గురించి పరిశీలించిన ఆధారం లేదు.", demo:"పరీక్ష కోసం మాత్రమే: ఈ పనికి, తేదీకి సరిపోలిన కౌంటర్ పేరు ఇది. ఇది అనుమతి కాదు.",
+    empty:"ఈ వివరాలకు సరిపడే కౌంటర్ గురించి పరిశీలించిన ఆధారం లేదు.", demo:"అభ్యాసం కోసం మాత్రమే: మీరు ఎంచుకున్న పనికి, తేదీకి సరిపడే ఉదాహరణ కౌంటర్ ఇది. ఈ రోజు ఏ కౌంటర్‌కు వెళ్లాలో ఇది నిర్ధారించదు, పని చేయడానికి అనుమతి కూడా కాదు.",
     source:"ఆధార పత్రం", checked:"ఆధారం చూసిన తేదీ",
   },
   hi: {
     open:"मेरे काम के लिए कौन सा काउंटर है?", paper:"यह सवाल कागज़ पर लिख लें। कुछ भेजा नहीं जाएगा।",
     q:"चुनी हुई तारीख पर मेरे काम के इलाके में यह काम कौन सा सरकारी काउंटर देखता है, अगर कोई है?",
-    review:"अपने विकल्प देखें", confirm:"इन विवरणों के लिए काउंटर का स्रोत देखें", edit:"विवरण बदलें", back:"कागज़ वाला सवाल इस्तेमाल करें", close:"बंद करें",
-    consent:"जाँच के लिए चुने हुए इलाके और काम के कोड, तारीख, भाषा, सूची का संस्करण और मौजूदा प्रोफ़ाइल का संदर्भ भेजेंगे। नाम, संपर्क, रकम या दस्तावेज़ नहीं भेजेंगे।",
+    review:"अपने विकल्प देखें", confirm:"इन विवरणों के लिए काउंटर का स्रोत देखें", edit:"विवरण बदलें", back:"कागज़ वाला सवाल इस्तेमाल करें",
     reading:"जाँचा हुआ स्रोत देख रहे हैं…",
     plan:"पहले प्लान में अपने कारोबार की जानकारी देखें। कुछ बदला नहीं गया।", unavailable:"यह जवाब आपके विवरणों से मेल नहीं खाता। कागज़ वाला सवाल इस्तेमाल करें।",
-    empty:"इन विवरणों के लिए किसी काउंटर का जाँचा हुआ स्रोत नहीं मिला।", demo:"केवल परीक्षण: यह काउंटर चुने हुए काम और तारीख से मेल खाता है। यह कोई अनुमति नहीं है।",
+    empty:"इन विवरणों के लिए किसी काउंटर का जाँचा हुआ स्रोत नहीं मिला।", demo:"सिर्फ़ अभ्यास के लिए: यह उदाहरण वाला काउंटर चुने हुए काम और तारीख से मेल खाता है। इससे आज किस काउंटर पर जाना है, इसकी पुष्टि नहीं होती और काम करने की अनुमति भी नहीं मिलती।",
     source:"स्रोत दस्तावेज़", checked:"स्रोत जाँचने की तारीख",
   },
 } as const;
@@ -201,7 +199,7 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
     {btn("review",c.review,review)}</>}
   {v.issue&&<p role="status">{o.valid}</p>}
   {(v.phase==="review"||v.phase==="waiting"||v.phase==="result")&&summary}
-  {v.phase==="review"&&<><p data-testid="desk-notice">{c.consent}</p>{btn("check",c.confirm,()=>void check())}</>}
+  {v.phase==="review"&&<><p data-testid="desk-notice">{getTranslations(language).founderHelp.deskConsent}</p>{btn("check",c.confirm,()=>void check())}</>}
   {(v.phase==="loading"||v.phase==="waiting")&&<p role="status">{c.reading}</p>}
   {(v.phase==="plan"||v.phase==="unavailable")&&<><p role="status" data-testid="desk-hold">{v.phase==="plan"?c.plan:o.reload}</p>
       <p data-testid="desk-question">{c.q}</p></>}
@@ -210,6 +208,6 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
      <p>{c.demo}</p><p data-testid="desk-as-of">{o.date}: {v.day}</p><p data-testid="desk-label">{v.result.label}</p><p>{c.source}: {v.result.doc} ({v.result.revision})</p><p>{c.checked}: {v.result.checked}</p><p data-testid="desk-display-day">{recheckCopy[language][2]}: {v.choice?.displayDay}</p></>}
      <p data-testid="desk-question">{c.q}</p></div>}
   {["review","waiting","plan","unavailable","result"].includes(v.phase)&&btn("edit",c.edit,()=>clear("date"))}
-  {v.phase!=="paper"&&btn("paper",c.back,()=>clear("paper"))}{btn("close",c.close,()=>clear("closed"))}
+  {v.phase!=="paper"&&btn("paper",c.back,()=>clear("paper"))}{btn("close",getTranslations(language).closeLabel,()=>clear("closed"))}
  </section>;
 }

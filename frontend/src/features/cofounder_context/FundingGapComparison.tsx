@@ -33,13 +33,13 @@ export function UnitFundingOptions({base,reviewed,current}:{base:ServiceUnitEsti
   const offerInquiry=(basis:FundingBasis,s:FundingScenario|null)=>s&&s.gapPaise>0&&(
     s.canPrepareFinance?<button type="button" className={btn} data-testid={tag("inquiry-"+basis)} onClick={()=>inquiry(basis)}>{t("explore")}</button>
     :<p data-testid={tag("finance-hold-"+basis)}>{t("financeHold")}</p>);
-  const row=(which:"revised"|"wait",s:FundingScenario|null,status:"unknown"|"reduced"|"not_reduced"|"resolved"|"remaining")=>
+  const row=(which:"revised"|"wait",s:FundingScenario|null,status:"unknown"|"reduced"|"not_reduced"|"conditional")=>
     <section data-testid={tag(which+"-result")} data-status={status} className="space-y-1 border rounded-xl p-2">
       <h5>{t(which==="revised"?"revised":"later")}</h5>
       <p>{t(status==="unknown"?"missing":status)}</p>
       {s&&<><p>{t("day")}: <bdi>{s.day}</bdi></p><p>{t("gap")}: <bdi data-testid={tag(which+"-gap")}>{money(s.gapPaise)}</bdi></p>
       <p>{t("margin")}: <bdi data-testid={tag(which+"-margin")}>{money(s.marginPaise)}</bdi></p>
-      {offerInquiry(which,s)}</>}
+      {which!=="wait"&&offerInquiry(which,s)}</>}
     </section>;
   return <section data-testid={tag("panel")} className="space-y-3 rounded-xl border p-3">
     <h4>{t("title")}</h4><p>{t("note")}</p>

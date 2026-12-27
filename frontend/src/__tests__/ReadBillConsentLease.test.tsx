@@ -260,3 +260,17 @@ test("a withheld response for a different id never changes the current document'
   expect(get("doc-confirmation-status")).toHaveAttribute("data-state", "unconfirmed");
   expect(fx.history).toHaveBeenCalledTimes(reads);
 });
+
+test("missing real bill summary never invents an amount or permits confirmation", async () => {
+  await app();
+  fx.upload.mockResolvedValueOnce({ ...summary, plain_english_summary: "   " });
+  await act(async () => { choose(); });
+  expect(await screen.findByTestId("doc-sandbox-result")).toHaveTextContent("We do not have a readable bill summary.");
+  expect(screen.getByTestId("doc-sandbox-result")).not.toHaveTextContent("600");
+  expect(screen.queryByTestId("doc-listen-btn")).not.toBeInTheDocument();
+  click("bill-next-step-btn");
+  expect(get("doc-confirm-btn")).toBeDisabled();
+  expect(get("doc-reject-btn")).toBeEnabled();
+  fireEvent.click(get("doc-confirm-btn"));
+  expect(fx.confirm).not.toHaveBeenCalled();
+});

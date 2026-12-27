@@ -1,9 +1,11 @@
+import {reportedHours} from "../features/cofounder_context/personal-context";
 import { flushSync } from "react-dom";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -20,7 +22,7 @@ import {
   type QaPersonaResetResponse,
 } from "../api/client";
 import type { SessionPhase } from "../api/requestPolicy";
-import { toBcp47Language, toShortLanguage, type Language } from "../i18n";
+import { resolveEnabledLanguage, toBcp47Language, type Language } from "../i18n";
 import { DEFAULT_SLICE_FLAGS, FALLBACK_DOMAIN_PACKS } from "../i18n/domainPacksFallback";
 import { ensureLanguageFontLoaded } from "../i18n/fontLoader";
 import { SAHAYAK_LOGOUT_SIGNAL_KEY } from "../offline/cachePurge";
@@ -164,10 +166,10 @@ function readStoredSlowVoice(): boolean {
   }
 }
 
-function readStoredLang(): Language | null {
+function readStoredLang(betaEnabled: boolean): Language | null {
   try {
     const raw = window.localStorage.getItem(LANG_STORAGE_KEY);
-    return raw ? toShortLanguage(raw) : null;
+    return resolveEnabledLanguage(raw, betaEnabled);
   } catch {
     return null;
   }
@@ -189,12 +191,14 @@ interface SessionProviderProps {
   children: ReactNode;
   initialLanguage?: Language | null;
   initialSliceFlags?: Record<string, boolean>;
+  /** Deliberate owner entry starts without any previous device credential. */
+  requireFreshAuth?: boolean;
   onProfileHydrated?: (profile: {
     businessCategory: DomainPackConfig["business_category"];
     entryMode: "start_new" | "already_running";
     unitLabel: string;
     offeringName: string;
-    dailyHours: number;
+    dailyHours: number|null;
     skills: string[];
     equipment: string[];
     confirmed: boolean;
@@ -206,11 +210,15 @@ export function SessionProvider({
   children,
   initialLanguage,
   initialSliceFlags,
+  requireFreshAuth = false,
   onProfileHydrated,
 }: SessionProviderProps) {
-  const [authToken, setAuthToken] = useState<string | null>(readStoredToken);
+  const [authToken, setAuthToken] = useState<string | null>(
+    () => requireFreshAuth ? null : readStoredToken(),
+  );
   // P0 fix: persist locked state across page refreshes so F5 NEVER bypasses PIN!
   const [phase, setPhase] = useState<SessionPhase>(() => {
+    if (requireFreshAuth) return "guest";
     if (readStoredLocked()) return "locked";
     return readStoredToken() ? "authenticated" : "guest";
   });
@@ -219,16 +227,24 @@ export function SessionProvider({
 
   const [founderId, setFounderId] = useState<string | null>(null);
   const [founderName, setFounderName] = useState("");
-  const [hasPin, setHasPinState] = useState<boolean>(readStoredHasPin);
+  const [hasPin, setHasPinState] = useState<boolean>(() => !requireFreshAuth && readStoredHasPin());
   const [inactivityTimeoutSec, setInactivityTimeoutSec] = useState(300);
 
-  const [language, setLanguage] = useState<Language | null>(() =>
-    initialLanguage !== undefined ? initialLanguage : readStoredLang(),
+  // Explicit fixture/QA opt-in only. The stored locale, account preference and
+  // bootstrap response cannot enable an inactive draft language.
+  const betaEnabled = initialSliceFlags?.ENABLE_BETA_LANGUAGES === true;
+  const [selectedLanguage, setLanguage] = useState<Language | null>(() =>
+    initialLanguage !== undefined
+      ? resolveEnabledLanguage(initialLanguage, betaEnabled)
+      : requireFreshAuth ? null : readStoredLang(betaEnabled),
   );
+  const language = resolveEnabledLanguage(selectedLanguage, betaEnabled);
+  const betaEnabledRef = useRef(betaEnabled);
+  betaEnabledRef.current = betaEnabled;
   const explicitSessionLangRef = useRef(false);
-  const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme);
+  const [theme, setThemeState] = useState<ThemeMode>(() => requireFreshAuth ? "light" : readStoredTheme());
   const [silentMode, setSilentMode] = useState(false);
-  const [slowVoice, setSlowVoiceState] = useState<boolean>(readStoredSlowVoice);
+  const [slowVoice, setSlowVoiceState] = useState<boolean>(() => !requireFreshAuth && readStoredSlowVoice());
   const [practiceMode, setPracticeModeState] = useState(false);
   const deferredPrivacy = useRef<"lock" | "logout" | null>(null);
   const unlockGeneration = useRef<number | null>(null);
@@ -236,8 +252,12 @@ export function SessionProvider({
   const [hideAmounts, setHideAmounts] = useState(false);
 
   const [bootstrap, setBootstrap] = useState<BootstrapConfigResponse | null>(null);
-  const [sliceFlags, setSliceFlags] = useState<Record<string, boolean>>(
+  const [rawSliceFlags, setSliceFlags] = useState<Record<string, boolean>>(
     initialSliceFlags ?? DEFAULT_SLICE_FLAGS,
+  );
+  const sliceFlags = useMemo(
+    () => ({ ...rawSliceFlags, ENABLE_BETA_LANGUAGES: betaEnabled }),
+    [rawSliceFlags, betaEnabled],
   );
   const [domainPacks, setDomainPacks] = useState<DomainPackConfig[]>(FALLBACK_DOMAIN_PACKS);
   const [consents, setConsents] = useState<ConsentRecordResponse[]>([]);
@@ -296,6 +316,7 @@ export function SessionProvider({
     setOfflineSyncOwner(null);
     bumpGeneration();
     setHydrating(false);
+    setConsents([]);
     setPhase("locked");
   }, [bumpGeneration]);
 
@@ -423,23 +444,26 @@ export function SessionProvider({
         setFounderName(me.display_name);
         setHasPin(me.has_pin);
         setInactivityTimeoutSec(me.inactivity_timeout_sec || 300);
-        const storedLang = readStoredLang();
-        if (storedLang && explicitSessionLangRef.current) {
-          const serverShort = me.preferred_language
-            ? toShortLanguage(me.preferred_language)
-            : null;
+        // A freshly authenticated owner continues in the explicit welcome
+        // locale; do not consult old device preferences or silently update
+        // the newly identified account's locale.
+        const storedLang = requireFreshAuth ? null : readStoredLang(betaEnabledRef.current);
+        if (!requireFreshAuth && storedLang && explicitSessionLangRef.current) {
+          const serverShort = resolveEnabledLanguage(me.preferred_language, betaEnabledRef.current);
           if (serverShort !== storedLang) {
             void apiClient
               .updatePreferences({ preferred_language: toBcp47Language(storedLang) }, token)
               .catch(() => {});
           }
-        } else if (me.preferred_language && !storedLang && !explicitSessionLangRef.current) {
-          const prefLang = toShortLanguage(me.preferred_language);
-          setLanguage(prefLang);
-          try {
-            window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
-          } catch {
-            // Ignore storage errors
+        } else if (!requireFreshAuth && me.preferred_language && !storedLang && !explicitSessionLangRef.current) {
+          const prefLang = resolveEnabledLanguage(me.preferred_language, betaEnabledRef.current);
+          if (prefLang) {
+            setLanguage(prefLang);
+            try {
+              window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
+            } catch {
+              // Ignore storage errors
+            }
           }
         }
         if (fw) {
@@ -463,7 +487,7 @@ export function SessionProvider({
           entryMode: profile.entry_mode,
           unitLabel: profile.unit_label,
           offeringName: profile.offering_name,
-          dailyHours: Number(profile.daily_hours) || 4,
+          dailyHours: reportedHours(profile.daily_hours),
           skills: profile.skills ?? [],
           equipment: profile.equipment ?? [],
           confirmed: profile.status === "confirmed",
@@ -496,7 +520,7 @@ export function SessionProvider({
         }
       }
     },
-    [bumpGeneration, enterLock, setHasPin],
+    [bumpGeneration, enterLock, setHasPin, requireFreshAuth],
   );
 
   // Hydrate ONLY when unlocked and authenticated (never leak/fetch data while PIN-locked!)
@@ -517,6 +541,7 @@ export function SessionProvider({
 
   const selectLanguage = useCallback(
     (lang: Language, persistRemote = true) => {
+      if (resolveEnabledLanguage(lang, betaEnabledRef.current) !== lang) return;
       explicitSessionLangRef.current = true;
       setLanguage(lang);
       try {
@@ -568,6 +593,9 @@ export function SessionProvider({
 
   const setSessionFromAuth = useCallback(
     (res: AuthTokenResponse) => {
+      if (generationRef.current !== generation) return;
+      // A new owner must not inherit the previous owner's voice grant.
+      setConsents([]);
       signingOut.current = false;
       deferredPrivacy.current = null;
       clearTabLock();
@@ -584,21 +612,26 @@ export function SessionProvider({
       } catch {
         // Ignore storage errors
       }
-      const localLang = explicitSessionLangRef.current ? language : readStoredLang();
-      if (localLang) {
-        const serverLang = res.preferred_language ? toShortLanguage(res.preferred_language) : null;
+      const localLang = requireFreshAuth ? null
+        : explicitSessionLangRef.current
+          ? resolveEnabledLanguage(language, betaEnabledRef.current)
+          : readStoredLang(betaEnabledRef.current);
+      if (!requireFreshAuth && localLang) {
+        const serverLang = resolveEnabledLanguage(res.preferred_language, betaEnabledRef.current);
         if (serverLang !== localLang) {
           void apiClient
             .updatePreferences({ preferred_language: toBcp47Language(localLang) }, res.access_token)
             .catch(() => {});
         }
-      } else if (res.preferred_language) {
-        const prefLang = toShortLanguage(res.preferred_language);
-        setLanguage(prefLang);
-        try {
-          window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
-        } catch {
-          // Ignore storage errors
+      } else if (!requireFreshAuth && res.preferred_language) {
+        const prefLang = resolveEnabledLanguage(res.preferred_language, betaEnabledRef.current);
+        if (prefLang) {
+          setLanguage(prefLang);
+          try {
+            window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
+          } catch {
+            // Ignore storage errors
+          }
         }
       }
       try {
@@ -607,11 +640,13 @@ export function SessionProvider({
         // Ignore storage errors
       }
     },
-    [bumpGeneration, language],
+    [bumpGeneration, language, requireFreshAuth, generation],
   );
 
   const setSessionFromQaReset = useCallback(
     (res: QaPersonaResetResponse) => {
+      if (requireFreshAuth || generationRef.current !== generation) return;
+      setConsents([]);
       signingOut.current = false;
       deferredPrivacy.current = null;
       clearTabLock();
@@ -629,12 +664,14 @@ export function SessionProvider({
         // Ignore storage errors
       }
       if (!explicitSessionLangRef.current && res.preferred_language) {
-        const prefLang = toShortLanguage(res.preferred_language);
-        setLanguage(prefLang);
-        try {
-          window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
-        } catch {
-          // Ignore storage errors
+        const prefLang = resolveEnabledLanguage(res.preferred_language, betaEnabledRef.current);
+        if (prefLang) {
+          setLanguage(prefLang);
+          try {
+            window.localStorage.setItem(LANG_STORAGE_KEY, prefLang);
+          } catch {
+            // Ignore storage errors
+          }
         }
       }
       try {
@@ -643,7 +680,7 @@ export function SessionProvider({
         // Ignore storage errors
       }
     },
-    [bumpGeneration],
+    [bumpGeneration, requireFreshAuth, generation],
   );
 
   const logoutAndPurge = useCallback(async () => {
@@ -712,7 +749,11 @@ export function SessionProvider({
       const ownerLogout = founderId && ev.key === ownerPrivacyKey(SAHAYAK_LOGOUT_SIGNAL_KEY, founderId) && ev.newValue;
       const sameCredentialRemoved = authToken && ev.key === TOKEN_STORAGE_KEY && ev.newValue === null && ev.oldValue === authToken;
       const ownerLock = founderId && ev.key === ownerPrivacyKey(LOCKED_STORAGE_KEY, founderId) && ev.newValue;
-      if (ownerLogout || sameCredentialRemoved) {
+      if (ev.key === SAHAYAK_LOGOUT_SIGNAL_KEY && ev.newValue) {
+        // Crash cleanup purges ALL device records, so unlike an owner-scoped
+        // sign-out it also retires tabs holding another older token immediately.
+        flushSync(deactivateSession);
+      } else if (ownerLogout || sameCredentialRemoved) {
         if (practiceMode) deferredPrivacy.current = "logout";
         else flushSync(deactivateSession);
       } else if (ownerLock) {

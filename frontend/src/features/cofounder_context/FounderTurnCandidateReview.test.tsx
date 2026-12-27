@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import {reviewFixturePersonalContext} from "../../__tests__/fixtures/reviewFixturePersonalContext";
 import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,expect,test,vi} from "vitest";
 import type {FounderTurnCandidateSupplier} from "./FounderTurnCandidateReview";
@@ -208,6 +209,7 @@ test("retained review cannot revive after same-batch edit undo, Close, either Hi
   act(()=>{privacy.click();privacy.click();stale();});expect(find("readback-0")).toBeNull();expect(find("panel")).toBeNull();
   await ready();stale=retain("review-0");act(()=>{stale();privacy.click();privacy.click();});
   expect(find("readback-0")).toBeNull();expect(find("panel")).toBeNull();
+  reviewFixturePersonalContext();
   await ready();stale=retain("review-0");act(()=>{fireEvent.click(screen.getByTestId("cofounder-send-btn"));stale();});
   expect(find("readback-0")).toBeNull();await waitFor(()=>expect(stream).toHaveBeenCalledTimes(1));
   expect(stream.mock.calls[0]![0].message).toBe(raw);

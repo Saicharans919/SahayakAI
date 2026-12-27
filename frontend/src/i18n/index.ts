@@ -32,6 +32,20 @@ const BUNDLES: Record<Language, TranslationBundle> = {
   en,
 };
 
+/** A stored/server-provided language is never authority to activate a draft pack.
+ * Leave the locale undecided if an unavailable language was requested.
+ * getTranslations deliberately retains all bundles for QA and translation parity.
+ */
+export function resolveEnabledLanguage(
+  code: string | null | undefined,
+  betaEnabled = false,
+): Language | null {
+  const short = code?.split("-")[0]?.toLowerCase();
+  if (short === "te" || short === "hi" || short === "en") return short;
+  if (betaEnabled && (short === "kn" || short === "ta" || short === "ml")) return short;
+  return null;
+}
+
 export function toShortLanguage(code: string | null | undefined): Language {
   const short = (code ?? "te").split("-")[0]?.toLowerCase() ?? "te";
   if (short === "hi" || short === "kn" || short === "ta" || short === "ml" || short === "en") {

@@ -457,7 +457,7 @@ function priceUnit(locale:Locale,feeTiming="withheld"){
   click(unitId("complete"));
 }
 function timeUnit(locale:Locale,available:string){for(const [k,v] of [["setupMinutes","5"],["unitMinutes","20"],["availableMinutes",available]])set(unitId(k),digitsFor(v,locale));}
-function cashUnit(locale:Locale,date:string,amount:string){set(unitId("needOn"),"2032-02-12");set(unitId("cashOn"),date);set(unitId("heldCash"),digitsFor(amount,locale));click(unitId("held"));}
+function cashUnit(locale:Locale,date:string,amount:string){vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2032-02-12T05:00:00Z"));set(unitId("needOn"),"2032-02-12");set(unitId("cashOn"),date);set(unitId("heldCash"),digitsFor(amount,locale));click(unitId("held"));}
 test.each([["en","deliver_task","task_discussed"],["te","guide_one_step","step_discussed"],["hi","deliver_task","no_answer"]] as const)(
 "chosen %s %s opens a fresh one-unit decision after trial, distinguishes retained margin, dated shortage and time capacity",async(loc,route,observation)=>{
   const w=await chosenTrial(loc,route,observation);const snapshot=w.calls.length;

@@ -242,11 +242,8 @@ function directlyStatedAvailability(raw:string,m:Mark):boolean{
 
 // Local dated witness only: the originating review owns the correspondence between a marked
 // amount and these explicit words. Role labels from a proposal cannot create funds.
-const cashDayFormatter=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"});
-export function cashReviewDay():string{
- const parts=cashDayFormatter.formatToParts(new Date()),value=(k:string)=>parts.find(x=>x.type===k)?.value??"";
- return value("year")+"-"+value("month")+"-"+value("day");
-}
+import {cashReviewDay} from "./cash-review-day.ts";
+export {cashReviewDay} from "./cash-review-day.ts";
 type MoneyWitness=Readonly<{origin:FounderReviewOrigin;paise:number;confirmedOn:string;live:()=>boolean}>;
 const currentBusinessCash=new WeakMap<FounderTurnReadback,MoneyWitness>();
 export function heldCashWitness(r:FounderTurnReadback,origin:FounderReviewOrigin):Readonly<{paise:number;confirmedOn:string;live:()=>boolean}>|null{

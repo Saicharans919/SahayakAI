@@ -2,7 +2,6 @@ import registered from "./fixtures/registered-lot-decision-v2.json";
 /** First-lot cost, through the signed-in App and real typed client; all transport is synthetic. */
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
 import type { SessionContextValue } from "../app/SessionProvider";
@@ -11,8 +10,10 @@ import { formatPaise } from "../i18n/localNumbers";
 
 const fx=vi.hoisted(()=>({session:null as SessionContextValue|null, profile:vi.fn(), preview:vi.fn(),
   pair:vi.fn(), save:vi.fn(), calls:vi.fn(), other:vi.fn(), mutation:vi.fn()}));
-vi.mock("../app/SessionProvider",()=>({SessionProvider:({children}:{children:ReactNode})=>children,
-  useSession:()=>fx.session!}));
+vi.mock("../app/SessionProvider",async()=>{
+  const {createSyntheticF03ProfileProvider}=await import("./fixtures/syntheticF03Profile");
+  return {SessionProvider:createSyntheticF03ProfileProvider(()=>fx.session!),useSession:()=>fx.session!};
+});
 vi.mock("../api/client",async load=>{
   const original=await load<typeof import("../api/client")>();
   const blocked=Object.fromEntries(Object.keys(original.apiClient).map(k=>[k,()=>{fx.other(k);throw Error("Not a fixture read");}]));
@@ -75,11 +76,12 @@ let language:"en"|"te"|"hi"="en";
 async function mount(s=session({language,effectiveLanguage:language})) {
   fx.session=s;history.replaceState(null,"","/#/business");
   const ui=render(<App initialLanguage={language}/>);
-  await act(async()=>{fireEvent.click(await screen.findByTestId("biz-tab-profit"));});
+  fireEvent.click(await screen.findByTestId("biz-tab-profit"));
+  await screen.findByTestId("f03-flow");
   return (next: SessionContextValue)=>act(async()=>{fx.session=next;ui.rerender(<App initialLanguage={next.effectiveLanguage}/>);});
 }
 async function recorded(){
-  await act(async()=>{click("use-recorded-unit");});
+  fireEvent.click(await screen.findByTestId("f03-use-recorded-unit"));
   await screen.findByTestId("f03-recorded-unit-entry");absent("lot-open");
   ["price","cost","units","hours","time","waste","overhead"].forEach((f,i)=>edit("unit-"+f,["80","30.50","3","2","0.50","0","0"][i]));
   click("unit-assumptions");click("preview-current");await screen.findByTestId("f03-lot-open");
@@ -196,7 +198,7 @@ test.each([["en",0],["te",1],["hi",0]] as const)("confirmed original capacity an
   expect(p).toEqual({expected_profile_basis:ref,proposed_first_lot_upfront_paise:1600000});
   return json({...wire["1500001"],proposed_first_lot_upfront_paise:1600000,excess_above_ceiling_paise:100000});
  });
- await mount();await act(async()=>{click("use-recorded-unit");});await screen.findByTestId("f03-recorded-unit-entry");
+ await mount();fireEvent.click(await screen.findByTestId("f03-use-recorded-unit"));await screen.findByTestId("f03-recorded-unit-entry");
  ["price","cost","units","hours","time","waste","overhead"].forEach((field,i)=>edit("unit-"+field,["3000","1000","9",full?"1.35":"1.30","0.15","0","0"][i]));
  click("unit-assumptions");click("preview-current");await screen.findByTestId("f03-lot-open");
  openAmount("16000");click("lot-run");await screen.findByTestId("f03-lot-decision-open");click(d("open"));edit(f("source"),"quote_not_paid");edit(f("originalDue"),"2032-02-29");

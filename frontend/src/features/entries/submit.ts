@@ -4,7 +4,7 @@ import { canRecoverAuthoredExpense, digestTuple, expenseProofTuple, EXPENSE_PROO
 import { ApiError, apiClient, type ActionCommitResponse, type ActionCommitRequest } from "../../api/client";
 import { assertRequestAllowed, formatApiError, type SessionPhase } from "../../api/requestPolicy";
 import type { BoundReviewState, EntryDraft, VerifiedReceiptState } from "../../app/taskReducer";
-import type { Language } from "../../i18n";
+import { getTranslations, type Language } from "../../i18n";
 import { pickLocalized } from "../../i18n/localize";
 import { markStoredReceiptReversed, saveVerifiedReceipt } from "../../offline/db";
 import { generateOperationId } from "../../offline/operationId";
@@ -118,11 +118,7 @@ export async function submitBoundEntry(params: {
         return {
           kind: "error",
           reason: "validation",
-          message: pickLocalized(params.language, {
-            te: "₹0 కంటే ఎక్కువ మొత్తాన్ని నమోదు చేయండి.",
-            hi: "₹0 से ज़्यादा रकम दर्ज करें।",
-            en: "Enter an amount above ₹0.",
-          }),
+          message: getTranslations(params.language).entries.emptyAmountError,
         };
       }
       return {
@@ -274,14 +270,11 @@ export async function submitBoundEntry(params: {
 
     if(isOfflineProofOperation(saved) &&
       (!offlineRecovery||saved.operation_id!==operationId||saved.offline_recovery?.expected_proof!==offlineRecovery.expected_proof)){
-      return {kind:"unknown",operationId:saved.operation_id,message:pickLocalized(params.language,{
-        en:"Check the earlier expense before recording another.",te:"మరో ఖర్చు నమోదు చేసే ముందు పాత ఖర్చును సరిచూడండి.",
-        hi:"दूसरा खर्च दर्ज करने से पहले पुराने खर्च की जाँच करें।",
-      })};
+      return {kind:"unknown",operationId:saved.operation_id,message:getTranslations(params.language).founderHelp.earlierExpense};
     }
     if((saved.recovery || saved.operation_id.startsWith(PROOF_ID_PREFIX)) &&
        (saved.operation_id!==operationId || saved.recovery?.expected_proof!==recovery?.expected_proof)){
-      return {kind:"unknown",operationId:saved.operation_id,message:"Check the earlier expense before recording another."};
+      return {kind:"unknown",operationId:saved.operation_id,message:getTranslations(params.language).founderHelp.earlierExpense};
     }
     if(!current())return null;
     if (isOffline) {
@@ -341,10 +334,10 @@ export async function submitBoundEntry(params: {
       if(recovery){
         if(res.practice_mode!==false || res.deduplicated!==false || safeAmount(res.amount_inr)!==saved.payload.amount_inr || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(res.transaction_id??"") ||
            !current()){
-          await finishOnlineExpense(saved,null,"lost_reply",current);return {kind:"unknown",operationId,message:"Check the expense status."};
+          await finishOnlineExpense(saved,null,"lost_reply",current);return {kind:"unknown",operationId,message:getTranslations(params.language).founderHelp.checkExpense};
         }
         const result=await finishOnlineExpense(saved,{status:"committed",transaction_id:res.transaction_id!},"",current,warningText);
-        if(!result)return {kind:"unknown",operationId,message:"Check the expense status."};
+        if(!result)return {kind:"unknown",operationId,message:getTranslations(params.language).founderHelp.checkExpense};
         return {kind:"committed",receipt:{...receipt,item:result.item,note:result.note,recordedAt:result.recorded_at},
           deduplicated:false,warningText};
       }
@@ -373,7 +366,7 @@ export async function submitBoundEntry(params: {
       if(recovery){
         if(!current())return null;
         await finishOnlineExpense(saved,null,isLikelyNetworkOrTimeoutError(err)?"lost_reply":"expense_status_needs_review",current);
-        return {kind:"unknown",operationId,message:"Check status before recording again."};
+        return {kind:"unknown",operationId,message:getTranslations(params.language).founderHelp.checkExpense};
       }
       if (err instanceof ApiError) {
         if (err.status === 401) {
@@ -411,11 +404,7 @@ export async function submitBoundEntry(params: {
         return {
           kind: "unknown",
           operationId,
-          message: pickLocalized(params.language, {
-            te: "సమాధానం అందలేదు — మళ్లీ సేవ్ చేయకండి. స్థితిని తనిఖీ చేయండి.",
-            hi: "जवाब नहीं मिला — दोबारा सेव न करें। पहले स्थिति जाँचें।",
-            en: "Reply timed out — do not save again. Tap Check Status to verify.",
-          }),
+          message: getTranslations(params.language).entries.unknownOutcomeNotice,
         };
       }
 
@@ -454,10 +443,6 @@ export async function reverseCommittedEntry(params: {
   await markStoredReceiptReversed(params.receipt.operationId, res.reversal_txn_id);
   return {
     reversalTxnId: res.reversal_txn_id,
-    message: pickLocalized(params.language, {
-      te: res.receipt_te,
-      hi: res.receipt_hi,
-      en: res.receipt_en,
-    }),
+    message: getTranslations(params.language).entries.reversedNotice,
   };
 }

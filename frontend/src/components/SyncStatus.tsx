@@ -268,7 +268,7 @@ export function SyncStatus({
                 className="flex items-center justify-between gap-2 rounded-lg bg-surfaceRaised px-3 py-2"
               >
                 <span className="min-w-0 truncate font-medium">
-                  {!(hideAmounts && (isProofOperation(op)||isOfflineProofOperation(op)||isUnresolvedLegacyOperation(op))) && typeof op.payload.item === "string" && op.payload.item
+                  {!hideAmounts && typeof op.payload.item === "string" && op.payload.item
                     ? op.payload.item
                     : humanizeActionType(op.action_type, language)}
                 </span>
@@ -317,9 +317,9 @@ export function SyncStatus({
                     {formatAmt(op.payload.amount_inr)}
                   </div>
                   <div className="truncate text-sm text-inkMuted">
-                    {!(hideAmounts && (isProofOperation(op)||isOfflineProofOperation(op)||isUnresolvedLegacyOperation(op))) && typeof op.payload.item === "string" && op.payload.item
+                    {!hideAmounts && typeof op.payload.item === "string" && op.payload.item
                       ? op.payload.item
-                      : op.action_type}
+                      : humanizeActionType(op.action_type, language)}
                   </div>
                 </div>
                 {authToken && (!isOfflineProofOperation(op)||offlineExpenseProofEnabled()) && (
@@ -364,9 +364,9 @@ export function SyncStatus({
                     {formatAmt(op.payload.amount_inr)}
                   </span>
                   <span className="truncate text-inkMuted">
-                    {!(hideAmounts && (isProofOperation(op)||isOfflineProofOperation(op)||isUnresolvedLegacyOperation(op))) && typeof op.payload.item === "string" && op.payload.item
+                    {!hideAmounts && typeof op.payload.item === "string" && op.payload.item
                       ? op.payload.item
-                      : op.action_type}
+                      : humanizeActionType(op.action_type, language)}
                   </span>
                 </div>
                 <p className="text-sm font-semibold text-dangerInk">{isProofOperation(op)?t.entries.unknownOutcomeNotice:isOfflineProofOperation(op)?legacyOutcomeHeld:
@@ -412,7 +412,7 @@ export function SyncStatus({
             <div className="min-w-0">
               <div className="text-sm font-semibold text-inkMuted">{t.sync.lastReceiptHeading}</div>
               <div className="truncate font-bold text-ink">
-                {hideAmounts&&lastReceipt.operation_id.startsWith("ose1_")?humanizeActionType(lastReceipt.action_type,language):lastReceipt.item || lastReceipt.action_type} ·{" "}
+                {hideAmounts ? humanizeActionType(lastReceipt.action_type, language) : lastReceipt.item || humanizeActionType(lastReceipt.action_type, language)} ·{" "}
                 {lastReceipt.status === "reversed"
                   ? t.sync.receiptReversed
                   : t.sync.receiptCommitted}

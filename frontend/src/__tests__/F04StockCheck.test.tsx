@@ -66,7 +66,8 @@ async function app(s: SessionContextValue = session()) {
   data.session = s;
   history.replaceState(null, "", "/#/f04");
   const ui = render(<App initialLanguage={s.effectiveLanguage} />);
-  await screen.findByTestId("f04-stock-check");
+  if (s.hideAmounts) expect(screen.queryByTestId("f04-flow")).toBeNull();
+  else await screen.findByTestId("f04-stock-check");
   return (next: SessionContextValue) => act(async () => {
     data.session = next;
     ui.rerender(<App initialLanguage={next.effectiveLanguage} />);
@@ -194,16 +195,20 @@ test("same-batch edits and later Hide retire old review and input stamps", async
   expect(get("gap")).toHaveTextContent("4 spools");
   const retireOnHide = handler(get("review"), "onClick");
   await update(session({ hideAmounts: true }));
-  expect(get("masked")).toBeVisible();
-  for (const key of ["records", "material", "needed", "usable", "result"]) absent(key);
-  expect(get("check")).not.toHaveTextContent(/A-grade thread|Binding glue/u);
+  expect(screen.queryByTestId("f04-flow")).toBeNull();
+  for (const key of ["check", "records", "material", "needed", "usable", "result"]) absent(key);
+  expect(document.body).not.toHaveTextContent(/A-grade thread|Binding glue/u);
   act(() => retireOnHide());
   expect(data.inventory).toHaveBeenCalledTimes(1);
+  data.inventory.mockResolvedValueOnce([row("fresh", "Fresh count paper", "sheets", "5")]);
   await update(session());
   await screen.findByTestId("f04-stock-records");
+  expect(get("records")).toHaveTextContent("Fresh count paper");
+  expect(get("records")).not.toHaveTextContent("A-grade thread");
   expect(get("material")).toHaveValue("");
+  act(() => retireOnHide());
   absent("result");
-  expect(data.inventory).toHaveBeenCalledTimes(2);
+  expect(data.inventory.mock.calls).toEqual([["mock-stock-token"],["mock-stock-token"]]);
 });
 
 test("late previous owner data cannot fill next owner's material list", async () => {
@@ -223,7 +228,8 @@ test("late previous owner data cannot fill next owner's material list", async ()
 
 test("masked owner starts without a stock request; signed-out practice stays fictional", async () => {
   const update = await app(session({ hideAmounts: true }));
-  expect(get("masked")).toBeVisible();
+  expect(screen.queryByTestId("f04-flow")).toBeNull();
+  absent("check"); absent("records");
   expect(data.inventory).not.toHaveBeenCalled();
   await update(session({ phase: "guest", founderId: null, authToken: null, generation: 2 }));
   await screen.findByTestId("f04-stock-records");

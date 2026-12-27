@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import {openAuthoredProfit,fixtureProfile,updateAuthoredProfit} from "./fixtures/openAuthoredProfit";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -19,7 +20,7 @@ vi.mock("../api/client", async load => {
   const guarded = Object.fromEntries(Object.keys(real.apiClient).map(name => [name, async () => {
     fx.other(name); throw Error("Unpermitted API call: " + name);
   }]));
-  return { ...real, apiClient: { ...guarded, previewWhatIf: fx.preview, runWhatIf: fx.persist, listFinancialScenarios: fx.history,
+  return { ...real, apiClient: { ...guarded, getReviewedProfileBasis: async()=>fixtureProfile(), previewWhatIf: fx.preview, runWhatIf: fx.persist, listFinancialScenarios: fx.history,
   } };
 });
 vi.mock("../offline/syncWorker", () => ({
@@ -114,12 +115,12 @@ async function open(owner = session()) {
   fx.session = owner;
   window.history.replaceState(null, "", "/#/f03");
   const ui = render(<App initialLanguage="en" />);
-  await screen.findByTestId("f03-flow");
+  await screen.findByTestId("f03-flow");expect(fx.preview).not.toHaveBeenCalled();await openAuthoredProfit();
   return (next: SessionContextValue) => act(async () => {
     fx.session = next; ui.rerender(<App initialLanguage="en" />);
   });
 }
-const price = (value: string) => fireEvent.change(screen.getByTestId("f03-price-input"), {target: {value}});
+const price = (value: string) => updateAuthoredProfit("price",value);
 const keyA = "1".repeat(64), keyB = "2".repeat(64);
 beforeEach(() => {
   vi.clearAllMocks(); fx.preview.mockReset(); fx.persist.mockReset(); fx.history.mockReset().mockResolvedValue([]);
@@ -130,18 +131,18 @@ afterEach(() => {
   finally { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null,"","/"); fx.session=null; }
 });
 
-test("mount, typed edits and shock toggles are unsaved; one deliberate click saves exactly the last issued inputs", async () => {
+test("mount and reviewed changes of price and cost are unsaved; one deliberate click saves exactly the last issued inputs", async () => {
   fx.preview.mockResolvedValueOnce(projection(keyA)).mockResolvedValue(projection(keyB,"415.25"));
-  fx.persist.mockResolvedValue({scenario_id:"fictional-ack"});
+  fx.persist.mockResolvedValue({scenario_id:"fictional-ack",unit_label:"meal",business_category:"food",economic_archetype:"make_to_order"});
   await open(); expect(await screen.findByTestId("f03-unsaved")).toBeVisible();
   const stale = retainedClick(screen.getByTestId(SAVE));
   price("143"); act(stale);
   await waitFor(() => expect(screen.getByTestId("f03-actual-profit")).toHaveTextContent("415.25"));
-  fireEvent.click(screen.getByTestId("toggle-cost-shock-20"));
+  updateAuthoredProfit("cost","84");
   await screen.findByTestId("f03-unsaved");
   expect(fx.persist).not.toHaveBeenCalled(); expect(fx.preview).toHaveBeenCalledTimes(3);
   const last = fx.preview.mock.calls.at(-1)!;
-  expect(last[0]).toMatchObject({selling_price_per_meal_inr:"143", ingredient_cost_shock_percent:"20"});
+  expect(last[0]).toMatchObject({selling_price_per_meal_inr:"143.00",ingredient_cost_per_meal_inr:"84.00",ingredient_cost_shock_percent:"0",customer_advances_inr:"0",owner_draw_inr:"0",expected_profile_basis:fixtureProfile().profile_basis});
   const submit = retainedClick(screen.getByTestId(SAVE));
   await act(async()=>{ submit(); submit(); });
   expect(fx.persist.mock.calls).toEqual([[last[0], fx.session!.authToken, undefined, keyB]]);
@@ -158,19 +159,20 @@ test("out-of-order replies and old Hide/account callbacks cannot issue Save", as
   expect(screen.getByTestId("f03-actual-profit")).toHaveTextContent("411.25");
   const old=retainedClick(screen.getByTestId(SAVE)); await change(session({hideAmounts:true}));
   expect(screen.queryByTestId("f03-actual-profit")).toBeNull(); act(old);
-  await change(session({generation:2,founderId:"fictional-B",authToken:"fictional-B"}));
+  await change(session({generation:2,founderId:"fictional-B",authToken:"fictional-B"}));expect(screen.queryByTestId("f03-actual-profit")).toBeNull();await openAuthoredProfit();
   await screen.findByTestId("f03-unsaved"); act(old);
   expect(fx.persist).not.toHaveBeenCalled();
 });
 
 test("unconfirmed save is not called unsaved or retried; a returned read-only projection cannot save",async()=>{
-  fx.preview.mockResolvedValueOnce(projection(keyA)).mockResolvedValueOnce(projection(null)).mockResolvedValue(projection(keyA));
+  fx.preview.mockResolvedValueOnce(projection(keyA)).mockResolvedValueOnce(projection(keyB)).mockResolvedValueOnce(projection(keyA)).mockResolvedValue(projection(null));
   fx.persist.mockRejectedValue(new Error("simulated lost acknowledgement"));
   await open(); await screen.findByTestId("f03-unsaved"); fireEvent.click(screen.getByTestId(SAVE));
   expect(await screen.findByText(/save was not confirmed/i)).toBeVisible();
   expect(screen.queryByTestId("f03-unsaved")).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Check saved scenarios"}));
-  price("152"); await screen.findByTestId("f03-unsaved"); expect(screen.getByTestId(SAVE)).toBeDisabled();
+  price("152");await screen.findByTestId("f03-unsaved");expect(screen.getByTestId(SAVE)).toBeEnabled();expect(fx.persist).toHaveBeenCalledTimes(1);
   price("100"); await screen.findByText(/save was not confirmed/i);
-  expect(screen.getByTestId(SAVE)).toBeDisabled(); expect(fx.persist).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId(SAVE)).toBeDisabled();expect(fx.persist).toHaveBeenCalledTimes(1);
+  price("153");await screen.findByTestId("f03-context-review");expect(screen.queryByTestId(SAVE)).toBeNull();expect(fx.persist).toHaveBeenCalledTimes(1);
 });

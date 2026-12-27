@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import {reviewFixturePersonalContext} from "../../__tests__/fixtures/reviewFixturePersonalContext";
 import { cleanup, fireEvent, render, screen, act, waitFor, within } from "@testing-library/react";
 import { afterEach, test, expect, vi } from "vitest";
 import type { Language } from "../../i18n";
@@ -143,6 +144,7 @@ test("actual App edit/undo, Close, committed Hide, and Send retire same-batch ol
   fireEvent.click(privacy);await screen.findByTestId("local-context-open");
   act(fromHide);expect(find("readback")).toBeNull();
   expect(stream).not.toHaveBeenCalled();
+  reviewFixturePersonalContext();
   ready(raw,"₹0.01","heldCash");const fromSend=retain("review-choice");
   act(()=>{fireEvent.click(screen.getByTestId("cofounder-send-btn"));fromSend();});
   expect(find("readback")).toBeNull();

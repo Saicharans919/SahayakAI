@@ -113,7 +113,7 @@ test.each(["discovery", "own wording"] as const)("an in-progress %s draft cannot
   fireEvent.click(screen.getByTestId("pin-unlock-submit"));
   await waitFor(() => expect(screen.queryByTestId("privacy-lock-banner")).not.toBeInTheDocument());
   expect(verifyPin).toHaveBeenCalledOnce();
-  expect(verifyPin).toHaveBeenCalledWith("2754", token);
+  expect(verifyPin).toHaveBeenCalledWith("2754", token, expect.any(AbortSignal));
 
   await enterFreshCanvas();
   expect(get("sell")).toHaveValue("");

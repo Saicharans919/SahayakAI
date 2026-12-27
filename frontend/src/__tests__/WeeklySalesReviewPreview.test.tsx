@@ -145,7 +145,7 @@ test("default-off denies weekly preview despite a query, local storage, runtime 
   fixture.session = ownSession();
   await app(false, true);
   await tab("profit");
-  expect(screen.getByTestId("f03-flow")).toBeVisible();
+  expect(await screen.findByTestId("f03-flow")).toBeVisible();
   expect(screen.getByText("Synthetic profit scenario only")).toBeVisible();
   absent();
 });
@@ -156,13 +156,13 @@ test("opted-in weekly comparison appears in Profit alone, independently of the C
   await screen.findByTestId("my-business-view");
   absent();
   await tab("ledger");
-  expect(screen.getByTestId("f04-flow")).toBeVisible();
+  expect(await screen.findByTestId("f04-flow")).toBeVisible();
   absent();
   expect(screen.queryByTestId("ledger-cash-close-entry")).not.toBeInTheDocument();
   expect(screen.queryByTestId("customer-offer-entry")).not.toBeInTheDocument();
   await tab("profit");
   expect(await screen.findByTestId(id("entry"))).toBeVisible();
-  expect(screen.getByTestId("f03-flow")).toBeVisible();
+  expect(await screen.findByTestId("f03-flow")).toBeVisible();
   expect(screen.getByText("Synthetic profit scenario only")).toBeVisible();
   absent("panel");
 });

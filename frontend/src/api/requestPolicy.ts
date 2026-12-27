@@ -1,4 +1,4 @@
-import type { Language } from "../i18n";
+import { getTranslations, type Language } from "../i18n";
 import { pickLocalized } from "../i18n/localize";
 import { ApiError } from "./client";
 
@@ -67,6 +67,29 @@ export function assertRequestAllowed(category: RequestCategory, ctx: PolicyConte
   throw new PolicyBlockedError("unauthenticated", "Please sign in to save real entries.");
 }
 
+// The following backend codes deliberately carry founder copy rather than
+// trace details. Match both code and HTTP status; an unfamiliar code fails closed.
+const PUBLIC_ERROR_STATUS = new Map<string, number>([
+  ["INVALID_PHONE", 400], ["PIN_NOT_SET", 400], ["INVALID_CREDENTIALS", 401],
+  ["INVALID_PASSWORD", 401], ["PIN_INVALID", 401], ["PIN_LOCKED", 429],
+  ["DOCUMENT_CONSENT_REQUIRED", 403], ["SHARING_CONSENT_REQUIRED", 403],
+  ["VOICE_CONSENT_REQUIRED", 403], ["ACCOUNT_EXISTS", 409],
+  ["ALREADY_REVERSED", 409], ["CONFIRMED_FACT_PROTECTED", 409],
+  ["CAPITAL_RESERVE_EXCEEDS_SAVINGS", 422],
+  ["BUSINESS_PROFILE_PREVIEW_REQUIRED", 428], ["WHAT_IF_PREVIEW_REQUIRED", 428],
+]);
+
+// Only use a short, single-line user message from a known client-error
+// envelope. FastAPI detail strings, diagnostics and request paths are not copy.
+function publicErrorText(error: ApiError, language: Language): string | null {
+  if (PUBLIC_ERROR_STATUS.get(error.code) !== error.status) return null;
+  const translated = language === "te" ? error.messageTe : language === "hi" ? error.messageHi : null;
+  if (typeof translated !== "string" || !translated.trim() || translated.length > 240) return null;
+  if (/[\/\\_={}<>\r\n]|\b(?:HTTP|API|UUID|traceback|exception|SQLSTATE)\b|\p{Nd}{3,}/iu.test(translated)) return null;
+  if (!(language === "te" ? /\p{Script=Telugu}/u : /\p{Script=Devanagari}/u).test(translated)) return null;
+  return translated.trim();
+}
+
 export function formatApiError(error: unknown, language: Language): string {
   if (error instanceof PolicyBlockedError) {
     if (error.reason === "practice_mode") {
@@ -91,11 +114,13 @@ export function formatApiError(error: unknown, language: Language): string {
   }
 
   if (error instanceof ApiError) {
-    if (language === "te" && error.messageTe) {
-      return error.messageTe;
-    }
-    if (language === "hi" && error.messageHi) {
-      return error.messageHi;
+    const localized = publicErrorText(error, language);
+    if (localized) return localized;
+    if (language === "kn" || language === "ta" || language === "ml") {
+      const t = getTranslations(language);
+      if (error.status === 401) return t.auth.title;
+      // No server copy for these languages. Do not show Hindi/English traces.
+      return t.founderHelp.apiIssue;
     }
     if (error.status === 401) {
       return pickLocalized(language, {
@@ -140,13 +165,11 @@ export function formatApiError(error: unknown, language: Language): string {
       });
     }
     if (error.status >= 500) {
-      return pickLocalized(language, {
-        te: "సర్వర్ సమస్య ఉంది. దయచేసి కొద్దిసేపట్లో మళ్లీ ప్రయత్నించండి.",
-        hi: "सर्वर में समस्या है। कृपया थोड़ी देर में फिर कोशिश करें।",
-        en: "Server error. Please try again in a moment.",
-      });
+      return getTranslations(language).founderHelp.apiIssue;
     }
-    return error.message;
+    // Unknown statuses can carry raw validation traces or private request paths.
+    // Keep status and code on the ApiError for callers, not in founder copy.
+    return getTranslations(language).founderHelp.apiIssue;
   }
 
   const errName =
@@ -179,9 +202,9 @@ export function formatApiError(error: unknown, language: Language): string {
     errMsg.includes("fetch")
   ) {
     return pickLocalized(language, {
-      te: "ఇంటర్నెట్ అందుబాటులో లేదు. ఆఫ్‌లైన్ క్యూలో సేవ్ చేసుకోవచ్చు.",
-      hi: "इंटरनेट नहीं है। आप ऑफ़लाइन सुरक्षित रख सकते हैं।",
-      en: "No connection right now. You can save it offline.",
+      te: "ఇంటర్నెట్ అందుబాటులో లేదు. మళ్లీ కనెక్ట్ అయ్యాక స్థితి చూసుకోండి.",
+      hi: "इंटरनेट नहीं है। दोबारा जुड़ने पर स्थिति जाँच लें।",
+      en: "No connection right now. Check the status when you’re back online.",
     });
   }
 

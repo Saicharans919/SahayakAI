@@ -6,7 +6,7 @@ import { cycleEstimateCopy, founderQuoteCycleCopy, laterFeeCopy, laterFundingCop
 import { allowedCycleCharges, blankLaterFunding, cycleFields, emptyCycle, isQuotedCycleRow, manualChoices, manualRow,
   quoteRowIsCurrent, replaceNamedCycleCost, replaceNamedFounderQuote, reviewFirstCycleDecision, safeCycleAmount,
   type AcceptedPurchase, type CycleChargeRole, type CycleChoice, type CycleDraft, type CycleField, type CycleRow, type FirstCycleAuthority, type FirstCycleReview, type LaterCycleRole, type LaterFundingDraft } from "./first-cycle-estimate";
-import { checkPurchaseText, type PurchaseDraft, type TrialCostBasis } from "./reviewed-cost-line";
+import { checkPurchaseText, type PurchaseDraft, type TrialCostBasis, type IndependentlyStewardedQuoteReader } from "./reviewed-cost-line";
 import type { FounderQuotePreview } from "./founder-written-quote";
 import { blankCycleSales, type CycleSalesDraft, type CycleSalesReview } from "./first-cycle-sales";
 import { FirstCycleSales } from "./first-cycle-sales-view";
@@ -28,7 +28,7 @@ const initial = (purchase: PurchaseDraft, open = false): Form =>
 
 export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder, isCurrent, retireQuote, estimateRevision,
     reviewCurrent, onCycleReview, salesSelected, onSelectSales, outputUnit, revisedSalesPrice,
-    comparisonPlaces, comparisonAuthority, onComparedRoute }: {
+    comparisonPlaces, comparisonAuthority, onComparedRoute, quoteReader = currentProcurementQuoteReader }: {
   locale: CanvasLocale; basis: TrialCostBasis; purchase: PurchaseDraft; accepted: AcceptedPurchase | null;
   founder: FounderQuotePreview | null; isCurrent: () => boolean; retireQuote: (kind: "quote" | "founderQuote") => void;
   estimateRevision: number; reviewCurrent: boolean;
@@ -36,6 +36,7 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder,
   salesSelected: boolean; onSelectSales: () => void; outputUnit: string | null; revisedSalesPrice?: string;
   comparisonPlaces: ComparisonPlaces; comparisonAuthority: FirstCycleAuthority | null;
   onComparedRoute: (comparison: RouteComparison, route: ComparisonRoute) => void;
+  quoteReader?: IndependentlyStewardedQuoteReader;
 }) {
   const [form, setForm] = useState(() => {
     const blank = initial(purchase);
@@ -89,7 +90,7 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder,
       const rejected = form.rejectedLimits.cap ? "invalidCap" : form.rejectedLimits.availableCash ? "invalidCash" : null;
       if (rejected) return { ...form, result: { status: "incomplete", issue: rejected }, salesResult: null, changedQuote: false };
       const { result: checked, authority: reviewed, sales } = reviewFirstCycleDecision(
-        basis, estimateRevision, form.draft, purchase, locale, accepted, currentProcurementQuoteReader, founder,
+        basis, estimateRevision, form.draft, purchase, locale, accepted, quoteReader, founder,
         salesSelected ? form.salesDraft : undefined, form.funding);
       authority = reviewed;
       if (checked.status === "incomplete" && checked.issue === "quoteChanged") {
@@ -190,7 +191,7 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder,
           </>}
           {field === "namedPurchase" && accepted && row.kind !== "quote" && <button type="button" className={btn}
             data-testid={id("replace-quote")} onClick={() => update(() => {
-              const replacement = replaceNamedCycleCost(basis, accepted, currentProcurementQuoteReader);
+              const replacement = replaceNamedCycleCost(basis, accepted, quoteReader);
               if (replacement) return writeRow(field, replacement);
               retireQuote("quote");
               return { ...form, result: null, changedQuote: true };
@@ -214,8 +215,8 @@ export function FirstCycleEstimate({ locale, basis, purchase, accepted, founder,
         <input className={input} id={id("cash")} data-testid={id("cash")} type="text" inputMode="decimal" maxLength={10}
           autoComplete="off" value={form.draft.availableCash} onChange={event => changeLimit("availableCash", event.currentTarget.value)} />
       </div>
-      {includesLater && !basis.cash.noSpend && <fieldset className="space-y-2 border-t border-borderSubtle pt-3">
-        <legend className="font-semibold">{fundingCopy.title}</legend>
+      {includesLater && !basis.cash.noSpend && <fieldset className="max-w-full min-w-0 space-y-2 border-t border-borderSubtle pt-3">
+        <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{fundingCopy.title}</legend>
         <p className="text-sm">{fundingCopy.notIncluded}</p>
         <label className="block" htmlFor={id("funding-first-day")}>{fundingCopy.firstLabel}</label>
         <input type="date" className={input} id={id("funding-first-day")} data-testid={id("funding-first-day")}

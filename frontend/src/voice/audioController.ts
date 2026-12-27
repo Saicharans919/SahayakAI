@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from "react";
 
 import { apiClient } from "../api/client";
-import { toBcp47Language, type Language } from "../i18n";
+import { getTranslations, toBcp47Language, type Language } from "../i18n";
 
 export interface AudioPlaybackOptions {
   language: Language;
+  /** Only a confirmed on-device browser voice. No server or remote system voice. */
+  localOnly?: boolean;
   slowMode?: boolean;
   silentMode?: boolean;
   hideAmounts?: boolean;
@@ -29,20 +31,14 @@ const INDIC_VOICE_NAME_HINTS: Record<Language, string> = {
   en: "english",
 };
 
-const MISSING_INDIC_VOICE_NOTICES: Record<Language, string> = {
-  te: "తెలుగు వాయిస్ కోసం లైవ్ జెమిని TTS లేదా పరికర తెలుగు వాయిస్ అవసరం — పై సారాంశాన్ని చదవండి.",
-  hi: "हिन्दी आवाज़ के लिए लाइव जेमिनी TTS या डिवाइस की हिन्दी आवाज़ ज़रूरी है — ऊपर दिया सारांश पढ़ें।",
-  kn: "Kannada voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-  ta: "Tamil voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-  ml: "Malayalam voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-  en: "Indic voice needs live Gemini TTS or an Indic OS voice — read summary above.",
-};
-
 export function getMissingVoiceNotice(language: Language): string {
-  return MISSING_INDIC_VOICE_NOTICES[language] ?? MISSING_INDIC_VOICE_NOTICES.en;
+  return getTranslations(language).founderHelp.missingVoice;
 }
 
-export function findMatchingBrowserVoice(language: Language): SpeechSynthesisVoice | null {
+export function findMatchingBrowserVoice(
+  language: Language,
+  localOnly = false,
+): SpeechSynthesisVoice | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     return null;
   }
@@ -57,11 +53,12 @@ export function findMatchingBrowserVoice(language: Language): SpeechSynthesisVoi
     voices.find((v) => {
       const lang = (v.lang || "").toLowerCase();
       const name = (v.name || "").toLowerCase();
+      if (localOnly && v.localService !== true) return false;
       return (
         lang === targetShort ||
         lang.startsWith(`${targetShort}-`) ||
         lang.startsWith(`${targetShort}_`) ||
-        (nameHint ? name.includes(nameHint) : false)
+        (!localOnly && nameHint ? name.includes(nameHint) : false)
       );
     }) ?? null
   );
@@ -97,6 +94,7 @@ class AudioController {
   private activeObjectUrl: string | null = null;
   private abortController: AbortController | null = null;
   private lastSpokenText = "";
+  private lastTransport: "browser" | "server" = "browser";
   private lastOptions: AudioPlaybackOptions = {
     language: "te",
     slowMode: false,
@@ -203,6 +201,7 @@ class AudioController {
     this.cancelBrowserSpeech();
 
     this.lastSpokenText = text;
+    this.lastTransport = "browser";
     this.lastOptions = { ...options };
 
     if (options.silentMode) {
@@ -213,9 +212,9 @@ class AudioController {
     }
 
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      const matchedVoice = findMatchingBrowserVoice(options.language);
+      const matchedVoice = findMatchingBrowserVoice(options.language, options.localOnly);
       // NEVER read Telugu/Hindi/Indic text aloud with an English OS voice!
-      if (options.language !== "en" && !matchedVoice) {
+      if ((options.localOnly || options.language !== "en") && !matchedVoice) {
         this.notice = getMissingVoiceNotice(options.language);
         this.isPlaying = false;
         this.emit();
@@ -249,11 +248,15 @@ class AudioController {
         options.onEnd?.();
       }
     } else {
-      if (options.language !== "en") {
+      if (options.localOnly || options.language !== "en") {
         this.notice = getMissingVoiceNotice(options.language);
       }
       this.isPlaying = false;
       this.emit();
+      if (options.localOnly) {
+        options.onEnd?.();
+        return "";
+      }
     }
     return text;
   }
@@ -271,9 +274,19 @@ class AudioController {
       return { spoke: false, text: "", provider: "masked" };
     }
 
+    if (externalSignal?.aborted) return { spoke: false, text: "", provider: "aborted" };
+    if (options.localOnly) {
+      this.speakText(text, options);
+      return {
+        spoke: this.isPlaying,
+        text,
+        provider: this.isPlaying ? "local-browser" : "caption-only",
+      };
+    }
     this.stop();
     this.notice = null;
     this.lastSpokenText = text;
+    this.lastTransport = "server";
     this.lastOptions = { ...options };
 
     if (options.silentMode) {
@@ -298,6 +311,7 @@ class AudioController {
     options.onStart?.();
 
     try {
+      if (controller.signal.aborted) return { spoke: false, text: "", provider: "aborted" };
       const res = await apiClient.synthesizeTts(
         {
           text: text.slice(0, 1000),
@@ -334,7 +348,9 @@ class AudioController {
         await new Promise<void>((resolve) => {
           const audio = new Audio(url);
           this.activeAudio = audio;
-          audio.playbackRate = options.slowMode ? 0.88 : 1.0;
+          // The provider renders the requested slow_mode in the audio itself.
+          // Reapplying a client multiplier would slow it a second time.
+          audio.playbackRate = 1.0;
 
           let finished = false;
           const finish = () => {
@@ -398,7 +414,9 @@ class AudioController {
       ...this.lastOptions,
       slowMode: slowMode ?? this.lastOptions.slowMode,
     };
-    if (nextOptions.silentMode) {
+    // Never upgrade a local/caption example (or browser fallback) into a
+    // server request by tapping Replay or Slow Replay.
+    if (nextOptions.silentMode || nextOptions.localOnly || this.lastTransport === "browser") {
       return this.speakText(this.lastSpokenText, nextOptions);
     }
     const text = this.lastSpokenText;

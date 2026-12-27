@@ -1,4 +1,4 @@
-import type { Language } from "./index";
+import { getTranslations, type Language } from "./index";
 
 type LangKey = "te" | "hi" | "en";
 
@@ -31,92 +31,33 @@ export function formatInr(
   return `₹${formatted}`;
 }
 
-const POLICY_OUTCOMES: Record<string, Record<LangKey, string>> = {
-  applicable: {
-    te: "మీకు వర్తిస్తుంది",
-    hi: "आपके लिए लागू",
-    en: "Applies to you",
-  },
-  not_applicable: {
-    te: "ప్రస్తుతం అవసరం లేదు",
-    hi: "अभी ज़रूरी नहीं",
-    en: "Not needed right now",
-  },
-  missing_facts: {
-    te: "మరిన్ని వివరాలు కావాలి",
-    hi: "और जानकारी चाहिए",
-    en: "More details needed",
-  },
-  stale_or_paused: {
-    te: "తాత్కాలికంగా నిలిపివేయబడింది",
-    hi: "अभी बंद है",
-    en: "Paused right now",
-  },
-  exempt: {
-    te: "మినహాయింపు ఉంది",
-    hi: "छूट प्राप्त",
-    en: "Exempt",
-  },
-  below_threshold: {
-    te: "పరిమితి లోపే ఉంది",
-    hi: "सीमा से कम",
-    en: "Below limit",
-  },
-  above_threshold: {
-    te: "పరిమితి దాటింది",
-    hi: "सीमा से ऊपर",
-    en: "Above limit",
-  },
-  aggregator_rule: {
-    te: "డెలివరీ యాప్ నియమం",
-    hi: "डिलीवरी ऐप नियम",
-    en: "Delivery app tax rule",
-  },
-  requires_registration: {
-    te: "నమోదు అవసరం",
-    hi: "पंजीकरण ज़रूरी",
-    en: "Registration needed",
-  },
-};
-
+// Match only outcomes named by the policy contract. A new, mistyped or
+// negative outcome must never become an affirmative label through a substring.
 export function humanizePolicyOutcome(outcome: string | null | undefined, lang: Language): string {
-  if (!outcome) return "";
-  const norm = outcome.trim().toLowerCase();
-  const entry = POLICY_OUTCOMES[norm];
-  if (entry) return entry[pickKey(lang)];
-  if (norm.includes("9(5)") || norm.includes("aggregator")) {
-    return POLICY_OUTCOMES.aggregator_rule![pickKey(lang)];
+  const t = getTranslations(lang).flows.f02;
+  switch (outcome) {
+    case "applicable": return t.outcomeApplicable;
+    case "not_applicable": return t.outcomeNotApplicable;
+    case "missing_facts": return t.outcomeMissing;
+    case "stale_or_paused": return t.outcomePaused;
+    default: return t.outcomeUnknown;
   }
-  if (norm.includes("below") || norm.includes("20l") || norm.includes("40l")) {
-    return POLICY_OUTCOMES.below_threshold![pickKey(lang)];
-  }
-  if (norm.includes("missing")) {
-    return POLICY_OUTCOMES.missing_facts![pickKey(lang)];
-  }
-  if (norm.includes("pause") || norm.includes("stale")) {
-    return POLICY_OUTCOMES.stale_or_paused![pickKey(lang)];
-  }
-  if (norm.includes("not_applicable") || norm.includes("not applicable")) {
-    return POLICY_OUTCOMES.not_applicable![pickKey(lang)];
-  }
-  if (norm.includes("applicable") || norm.includes("eligible")) {
-    return POLICY_OUTCOMES.applicable![pickKey(lang)];
-  }
-  return outcome.replace(/_/g, " ");
 }
 
-const ACTION_TYPES: Record<string, Record<LangKey, string>> = {
-  sale: { te: "అమ్మకం", hi: "बिक्री", en: "Sale" },
-  expense: { te: "ఖర్చు", hi: "खर्च", en: "Expense" },
-  udhaar_sale: { te: "బాకీ / ఉధార్", hi: "उधार", en: "Credit / Udhaar" },
-  advance: { te: "అడ్వాన్స్", hi: "अग्रिम / एडवांस", en: "Advance" },
-  owner_draw: { te: "ఇంటి ఖర్చు", hi: "घर खर्च", en: "Home Draw" },
-  order_cancel: { te: "ఆర్డర్ రద్దు", hi: "ऑर्डर रद्द", en: "Cancelled Order" },
-};
-
+// Known ledger kinds use the same words as the entry editor. Unknown kinds may
+// come from newer servers; never show an internal code as a business action.
 export function humanizeActionType(kind: string | null | undefined, lang: Language): string {
   if (!kind) return "";
-  return ACTION_TYPES[kind.trim().toLowerCase()]?.[pickKey(lang)] ?? kind.replace(/_/g, " ");
+  const t = getTranslations(lang);
+  switch (kind.trim().toLowerCase()) {
+    case "sale": return t.entries.typeSale;
+    case "expense": return t.entries.typeExpense;
+    case "udhaar_sale": return t.entries.typeUdhaar;
+    case "advance": return t.entries.typeAdvance;
+    case "owner_draw": return t.entries.typeOwnerDraw;
+    case "order_cancel": return t.founderHelp.orderCancelled;
+    default: return t.founderHelp.entryLabel;
+  }
 }
 
 const ORDER_STATUSES: Record<string, Record<LangKey, string>> = {
@@ -205,15 +146,14 @@ export function humanizeReferralStep(step: string | null | undefined, lang: Lang
   return REFERRAL_STEPS_MAP[step.trim().toLowerCase()]?.[pickKey(lang)] ?? step.replace(/_/g, " ");
 }
 
-const EVIDENCE_TIERS: Record<string, Record<LangKey, string>> = {
-  weak: { te: "తక్కువ ఆధారాలు", hi: "कम सबूत", en: "Early check" },
-  emerging: { te: "ఆశాజనకంగా ఉంది", hi: "अच्छे संकेत", en: "Growing interest" },
-  validated: { te: "మంచి డిమాండ్", hi: "पक्की मांग", en: "Strong demand" },
-};
-
 export function humanizeEvidenceTier(tier: string | null | undefined, lang: Language): string {
-  if (!tier) return "";
-  return EVIDENCE_TIERS[tier.trim().toLowerCase()]?.[pickKey(lang)] ?? tier.replace(/_/g, " ");
+  const t = getTranslations(lang).flows.f02;
+  switch (tier) {
+    case "weak": return t.tierWeak;
+    case "emerging": return t.tierEmerging;
+    case "validated": return t.tierValidated;
+    default: return t.outcomeUnknown;
+  }
 }
 
 const RULE_NAMES: Record<string, Record<LangKey, string>> = {

@@ -544,7 +544,6 @@ function OperatingSession({
   onCaptionUpdate,
 }: F04OperateProps) {
   const session = useSession();
-  const unitLabel = domainPack.unit_labels[language] ?? domainPack.unit_label;
 
   const udhaarEnabled = sliceFlags.ENABLE_UDHAAR !== false;
   const storefrontEnabled = sliceFlags.ENABLE_STOREFRONT !== false;
@@ -561,7 +560,6 @@ function OperatingSession({
     return () => { mounted.current = false; ++actionRequest.current; };
   }, []);
 
-  const [confirmedUnits, setConfirmedUnits] = useState(domainPack.default_economics.daily_units || 10);
   const [cancelledPostShop, setCancelledPostShop] = useState(false);
   const [showStorefront, setShowStorefront] = useState(false);
   const [syncFlushStatus, setSyncFlushStatus] = useState("");
@@ -629,17 +627,16 @@ function OperatingSession({
     refreshDailyActions,
   ]);
 
-  const guestTomorrowActions = cancelledPostShop
-    ? [
-        interpolate(t.flows.f04.repairPostStep1, { unit: unitLabel }),
-        interpolate(t.flows.f04.repairPostStep2, { unit: unitLabel }),
-        t.flows.f04.repairPostStep3,
-      ]
-    : [
-        interpolate(t.flows.f04.repairNormalStep1, { units: confirmedUnits, unit: unitLabel }),
-        t.flows.f04.repairNormalStep2,
-        t.flows.f04.repairNormalStep3,
-      ];
+  // A rehearsal is advice about what to check, not a guessed order or loss.
+  const guestTomorrowActions = (cancelledPostShop ? [
+    { en: "Check which order was cancelled and whether materials have already been bought.", te: "ఏ ఆర్డర్ రద్దయిందో, దానికి సరుకు ఇప్పటికే కొనుగోలు చేశారో చూసుకోండి.", hi: "कौन-सा ऑर्डर रद्द हुआ और उसके लिए सामान खरीदा जा चुका है या नहीं, जाँचें।" },
+    { en: "Check whether any advance must be returned and whether unused materials can be kept.", te: "ముందస్తు డబ్బు తిరిగి ఇవ్వాలా, మిగిలిన సరుకు ఉంచుకోవచ్చా అని చూసుకోండి.", hi: "जाँचें कि कोई अग्रिम लौटाना है या नहीं और बचा सामान रखा जा सकता है या नहीं।" },
+    { en: "Review your remaining orders before buying or spending again.", te: "మళ్లీ ఖర్చు చేసే ముందు మిగిలిన ఆర్డర్లను చూసుకోండి.", hi: "दोबारा खर्च करने से पहले बाकी ऑर्डर जाँचें।" },
+  ] : [
+    { en: "Check tomorrow's orders and confirm delivery times.", te: "రేపటి ఆర్డర్లు, అందించే సమయాలు చూసుకోండి.", hi: "कल के ऑर्डर और देने का समय पक्का करें।" },
+    { en: "Check which materials you actually need before buying.", te: "కొనే ముందు నిజంగా ఏ సరుకు కావాలో చూసుకోండి.", hi: "खरीदने से पहले जाँचें कि वास्तव में क्या सामान चाहिए।" },
+    { en: "Set aside time to record what was sold, paid or still owed.", te: "అమ్మకాలు, చెల్లింపులు, రావాల్సిన బాకీలు రాయడానికి సమయం పెట్టుకోండి.", hi: "बिक्री, मिली रकम और बाकी उधार लिखने के लिए समय रखें।" },
+  ]).map(copy => pickLocalized(language, copy));
 
   async function handleFlushOfflineSync() {
     if (!authToken || !session.founderId) {
@@ -667,7 +664,6 @@ function OperatingSession({
     if (!practice || !mounted.current) return;
     const next = !cancelledPostShop;
     setCancelledPostShop(next);
-    setConfirmedUnits(next ? 6 : 10);
   }
 
   const displayName = founderName || t.appTitle;
@@ -809,7 +805,7 @@ function OperatingSession({
                 >
                   <div className="min-w-0">
                     <div className="font-bold tabular-nums text-ink">
-                      {order.customer_label} — {formatInr(order.total_amount_inr, { hideAmounts: hideAmounts || session.hideAmounts })}
+                      {stockMasked ? "••••" : order.customer_label} — {formatInr(order.total_amount_inr, { hideAmounts: hideAmounts || session.hideAmounts })}
                     </div>
                     <div className="text-sm text-inkMuted">
                       {interpolate(t.flows.f04.orderStatusLabel, {
@@ -885,7 +881,9 @@ function OperatingSession({
             onClick={rehearseCancellation}
             className="min-h-[48px] rounded-xl border border-accent bg-practiceBg px-4 py-2.5 text-sm font-bold text-practiceInk"
           >
-            {cancelledPostShop ? t.flows.f04.normalPlanBtn : t.flows.f04.cancelPlanBtn}
+            {cancelledPostShop ? t.flows.f04.normalPlanBtn : pickLocalized(language, {
+              en: "If a customer cancels", te: "కస్టమర్ ఆర్డర్ రద్దు చేస్తే", hi: "अगर ग्राहक ऑर्डर रद्द करे",
+            })}
           </button>}
         </div>
 

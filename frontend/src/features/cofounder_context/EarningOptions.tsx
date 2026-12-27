@@ -16,13 +16,14 @@ type Draft={resourceNeeds?:Partial<Record<Route,SharedResource>>;observed?:Obser
   packet?:OpportunityPacket;out?:OpportunityResult;chosen?:Route;trial:boolean};
 const blank=(phase:Draft["phase"]="closed"):Draft=>({phase,task:"",shape:"",answers:{},trial:false});
 const btn="cf-utility min-h-[48px]", id=(s:string)=>"earning-offer-"+s;
-export function EarningOptions({locale,visit,token,current,enter,source}:{
+export function EarningOptions({locale,visit,token,current,enter,source,seed,onReject}:{
   locale:Loc;visit:object;token:string;current:()=>boolean;enter?:()=>boolean;source?:EarningLiteralSource;
+  seed?:import("../founder_local_journey/cross-family").ServiceFamilyFacts;onReject?:()=>void;
 }){
   const [state,set]=useState<Draft>(()=>blank());const live=useRef<Draft|null>(null),control=useRef<AbortController|null>(null);
   const refs=useRef<Partial<Record<Fact,HTMLSelectElement>>>({});const sections=useRef<Partial<Record<"delivery"|"guidance",HTMLDetailsElement>>>({});
   const question=useRef<Fact|null>(null),revision=useRef(0);
-  useLayoutEffect(()=>{const first=blank();live.current=first;set(first);return()=>{live.current=null;control.current?.abort();};},[visit,locale,token]);
+  useLayoutEffect(()=>{const first:Draft=seed?{...blank("edit"),task:seed.name,shape:"service_task",answers:seed.answers}:blank();live.current=first;set(first);return()=>{live.current=null;control.current?.abort();};},[visit,locale,token,seed]);
   const valid=(s:Draft)=>live.current===s&&current()&&live.current===s;
   function update(next:Draft){if(!valid(state))return false;revision.current++;live.current=next;set(next);return true;}
   const ix=locale==="en"?0:locale==="te"?1:2;const t=(key:keyof typeof copy)=>copy[key][ix];
@@ -49,7 +50,7 @@ export function EarningOptions({locale,visit,token,current,enter,source}:{
       ref={el=>{if(el)refs.current[k]=el;else delete refs.current[k];}}
       onChange={e=>{const a=e.currentTarget.value as Answer|"";if(a===""||values.includes(a))edit({answers:{...state.answers,[k]:a||undefined}});}}>
       <option value="">{t("select")}</option>{values.map(v=><option key={v} value={v}>{t(v)}</option>)}</select></label>;};
-  const reject=()=>{if(update(blank("rejected")))control.current?.abort();};
+  const reject=()=>{if(update(blank("rejected"))){control.current?.abort();onReject?.();}};
   if(state.phase==="closed"||state.phase==="rejected")return <section>
     {state.phase==="rejected"&&<p data-testid={id("blank")}>{t("blank")}</p>}
     <button type="button" className={btn} data-testid={id("open")} onClick={()=>{if(valid(state)&&(!enter||enter()))update(blank("edit"));}}>{t("open")}</button></section>;

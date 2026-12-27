@@ -25,12 +25,12 @@ afterEach(() => {
 });
 
 describe("SahayakAI Co-Founder First Civic UI Shell", () => {
-  it("renders calm Telugu Co-Founder workspace with 4 starter prompts, unified composer, 3-tab bottom nav, and zero jargon", () => {
+  it("renders calm Telugu Co-Founder workspace with 4 starter prompts, unified composer, 3-tab bottom nav, and zero jargon", async () => {
     render(<App initialLanguage="te" />);
-    expect(screen.getByTestId("cofounder-workspace")).toBeInTheDocument();
+    expect(await screen.findByTestId("cofounder-workspace")).toBeInTheDocument();
     expect(screen.getByTestId("cofounder-context-strip")).toBeInTheDocument();
     expect(screen.getByTestId("starter-prompt-0")).toBeInTheDocument();
-    expect(screen.getByTestId("starter-prompt-1")).toBeInTheDocument();
+    expect(await screen.findByTestId("starter-prompt-1")).toBeInTheDocument();
     expect(screen.getByTestId("starter-prompt-2")).toBeInTheDocument();
     expect(screen.getByTestId("starter-prompt-3")).toBeInTheDocument();
     expect(screen.getByTestId("cofounder-composer")).toBeInTheDocument();
@@ -49,6 +49,21 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
     for (const pattern of FORBIDDEN_HOME_JARGON) {
       expect(bodyText).not.toMatch(pattern);
     }
+  });
+
+  it("keeps focus on the same Plan disclosure as its manual tools load or close", async () => {
+    render(<App initialLanguage="en" />);
+    fireEvent.click(screen.getByTestId("nav-business"));
+    const toggle = await screen.findByTestId("biz-manual-edit-plan");
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveFocus();
+    expect(await screen.findByTestId("f01-domain-heading")).toBeVisible();
+    expect(screen.getByTestId("biz-manual-edit-plan")).toBe(toggle);
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
   });
 
   it("supports full Co-Founder Propose -> Optional Edit -> Approve -> Saved to My Business loop", async () => {
@@ -114,7 +129,11 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
     });
 
     render(<App initialLanguage="en" />);
-    fireEvent.click(screen.getByTestId("starter-prompt-1"));
+    fireEvent.click(await screen.findByTestId("starter-prompt-1"));
+    expect(screen.queryByTestId("proposal-card-explore_business")).toBeNull();
+    fireEvent.change(screen.getByTestId("personal-context-state"),{target:{value:"Telangana"}});
+    fireEvent.change(screen.getByTestId("personal-context-hours"),{target:{value:"2"}});
+    fireEvent.click(screen.getByTestId("personal-context-confirm"));fireEvent.click(screen.getByTestId("cofounder-send-btn"));
 
     expect(await screen.findByTestId("proposal-card-explore_business")).toBeInTheDocument();
     expect(screen.queryByTestId("proposal-edit-panel")).not.toBeInTheDocument();
@@ -131,7 +150,7 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
     );
   });
 
-  it("opens big-button Language Bottom Sheet, switches languages, and toggles ₹100 practice banner inside Settings", () => {
+  it("opens big-button Language Bottom Sheet, switches languages, and toggles ₹100 practice banner inside Settings", async () => {
     render(<App initialLanguage="te" />);
     expect(document.documentElement.getAttribute("lang")).toBe("te");
 
@@ -142,15 +161,15 @@ describe("SahayakAI Co-Founder First Civic UI Shell", () => {
     expect(screen.getByTestId("nav-cofounder")).toHaveTextContent("Co-Founder");
 
     fireEvent.click(screen.getByTestId("header-settings-btn"));
-    fireEvent.click(screen.getByTestId("practice-toggle"));
+    fireEvent.click(await screen.findByTestId("practice-toggle"));
     expect(screen.getByTestId("practice-banner")).toBeInTheDocument();
   });
 
   it("opens UPI-style MoneySafetyModal from My Business Ledger with en-IN formatting and updates amount via keypad", async () => {
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
-    fireEvent.click(screen.getByTestId("open-money-safety"));
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
+    fireEvent.click(await screen.findByTestId("open-money-safety"));
     await waitFor(() => {
       expect(screen.getByTestId("money-safety-amount")).toHaveTextContent("₹0");
     });

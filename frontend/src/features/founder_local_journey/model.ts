@@ -1,3 +1,4 @@
+import { emptyFamilyDraft, editFamily, familyPick, families, supplierFirst, type Family, type FamilyEdit, type FamilyDraft, type Pick as FamilyPick } from "./cross-family.ts";
 import { exactNumber, type NumberDraft } from "../../i18n/localNumbers.ts";
 import { advanceFirstHandover, closedHandoverFrame, firstHandoverScope,
   type FirstHandoverBasis, type FirstHandoverCommand, type FirstHandoverFrame } from "../first_handover_plan/model.ts";
@@ -135,11 +136,12 @@ export type CustomerAction =
   | { type: "editRevisedTrial"; field: RevisedTrialField; value: string; locale: NumberDraft["locale"] }
   | { type: "createRevisedTrial" | "cancelRevisedTrial" };
 
-type FirstCycleState = Readonly<{ revision: number; salesSelected: boolean;
+type FirstCycleState = Readonly<{ revision: number; salesSelected: boolean; sourceRetired?: true;
   accepted: Readonly<{ plan: Plan; authority: FirstCycleAuthority }> | null }>;
 type FirstHandoverStamp = Readonly<{ scope: string; reviewIdentity: object; revision: number }>;
 type FirstHandoverReview = Readonly<{ revision: number; frame: FirstHandoverFrame; plan: Plan | null; scope: string | null }>;
 type State = Readonly<{
+  familyChoices: FamilyDraft | null; familyPick: FamilyPick | null;
   firstHandover: FirstHandoverReview | null;
   firstCycle: FirstCycleState | null; firstCyclePaperPaused: boolean;
   customerRevision: number; customerCheck: CustomerDraft | null;
@@ -169,6 +171,7 @@ export type OpeningAction = { type: "editOpeningLine"; value: string } | { type:
   | { type: "chooseOpeningReuse"; target: OpeningReuseTarget; selection: Readonly<{ start: number; end: number }> | null };
 export type CaseAction =
   | OpeningAction
+  | FamilyEdit | {type:"familyOpen"} | {type:"familyClose"} | {type:"familyCompareAgain"} | {type:"familyPick"; family:Family; locale:"en"|"te"|"hi"}
   | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" | "pauseFirstCyclePaper" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "text"; field: TextField; value: string }
@@ -207,6 +210,7 @@ function rejectedRevision(action: Action, current: number, displayRevision: numb
     case "handover": case "payment": case "choice": return action.caseRevision !== current;
     // Every author-form input belongs to the exact current visible case,
     // including after the observation route returns to a newly authored draft.
+    case "familyOpen": case "familyClose": case "familyEdit": case "familyPick": case "familyCompareAgain":
     case "number": case "text": case "placeState": case "asOf":
     case "openDeliveryCheck": case "closeDeliveryCheck":
     case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
@@ -221,7 +225,7 @@ const blankNumbers: Numbers = Object.freeze({
 });
 const clearMoney = { unitCost: null, fixedCost: null, businessCash: null } as const;
 export function emptyJourney(revision = 0, displayRevision = 0): State {
-  return { firstHandover: null, firstCycle: null, firstCyclePaperPaused: false, customerRevision: 0, customerCheck: null, priorTrialFinding: null, priorTrialCost: null, revisedTrialPrice: null, displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false, timingReentryBasis: null,
+  return { familyChoices:null, familyPick:null, firstHandover: null, firstCycle: null, firstCyclePaperPaused: false, customerRevision: 0, customerCheck: null, priorTrialFinding: null, priorTrialCost: null, revisedTrialPrice: null, displayRevision, amountsHidden: false, displayWasMasked: false, timingReviewRequired: false, timingReentryBasis: null,
     nextBatchPickRevision: 0, nextBatchPicks: null, nextBatchHistory: null,
     audience: "unconfirmed", stage: "adult", revision, mode: null, openingLine: blankOpeningLine,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
@@ -404,13 +408,16 @@ const blockedCustomerCycle = ["overCap", "overCash", "overBoth", "fullCannotCove
 type CustomerScope = Readonly<{ offer: string; unit: string; canReviewSmaller: boolean }>;
 
 export function currentCustomerScope(state: State): CustomerScope | null {
+  if(supplierFirst(state.familyPick))return null;
   const plan = state.plan;
   if (state.amountsHidden || state.audience !== "adultPractice" || !plan || plan.packet.caseRevision !== state.revision ||
       !plan.packet.requested.unit) return null;
   const grade = firstCycleDecision(state);
   const eligible = state.stage === "review" && (grade === null ? plan.binding === "cash" || plan.binding === "both"
     : blockedCustomerCycle.some(reason => reason === grade)) ||
-    state.stage === "practice" && firstCyclePaperOnly(state) && !state.firstCyclePaperPaused;
+    state.stage === "practice" && firstCyclePaperOnly(state) && !state.firstCyclePaperPaused ||
+    state.stage === "review" && state.mode === "critique" && state.cashChoice === "noSpend" &&
+    state.familyPick !== null && state.familyPick.name === plan.packet.offer;
   return eligible ? { offer: plan.packet.offer, unit: plan.packet.requested.unit,
     canReviewSmaller: plan.packet.requested.state === "founderStated" && plan.packet.requested.count > 1 } : null;
 }
@@ -678,7 +685,11 @@ function advanceFirstCycle(state: State, action: Extract<Action, { firstCycleSta
   if (action.type === "expireFirstCycle") {
     if (!state.firstCycle || !action.authority || activeFirstCycleAuthority(state) !== action.authority) return state;
     const receipt = state.receipt;
-    return { ...state, firstHandover: retireFirstHandover(state), firstCycle: retireFirstCycle(state), ...retireCustomerCheck(state),
+    // Quote retirement must not erase an independently reported buyer finding.
+    // The new estimate revision invalidates its old controls and cost-dependent decisions.
+    return { ...state, firstHandover: retireFirstHandover(state),
+      firstCycle: { ...state.firstCycle, revision: state.firstCycle.revision + 1, accepted: null, sourceRetired: true },
+      customerRevision: state.customerRevision + 1,
       nextBatchPickRevision: state.nextBatchPickRevision + 1, nextBatchPicks: null,
       receiptTiming: null, timingRevision: state.timingRevision + 1, timingReviewRequired: timingReviewAfterDiscard(state),
       receipt: receipt && (receipt.chosen === "try" || receipt.chosen === "keepRunning") ? { ...receipt, chosen: null } : receipt };
@@ -1329,7 +1340,7 @@ function hideAmounts(state: State): State {
   const timing = state.receiptTiming;
   const alternative = state.alternative;
   const receipt = state.receipt;
-  return { ...state, amountsHidden: true, displayWasMasked: true, displayRevision: state.displayRevision + 1,
+  return { ...state, familyChoices:null,familyPick:null, amountsHidden: true, displayWasMasked: true, displayRevision: state.displayRevision + 1,
     firstHandover: retireFirstHandover(state), firstCycle: retireFirstCycle(state), priorTrialCost: null, ...retireCustomerCheck(state),
     receipt: (usesFirstCycle(state) || state.firstHandover !== null && state.plan?.cash.state !== "noSpend") && receipt && (receipt.chosen === "try" || receipt.chosen === "keepRunning")
       ? { ...receipt, chosen: null } : receipt,
@@ -1376,6 +1387,40 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision, state.displayRevision)) return state;
 
   switch (action.type) {
+    case "familyOpen":
+      return state.stage === "offer" && state.mode === "discover" && !state.familyChoices ?
+        { ...state, familyChoices:emptyFamilyDraft, revision:state.revision+1 } : state;
+    case "familyClose":
+      return state.stage === "offer" && state.mode === "discover" && state.familyChoices ?
+        { ...state, familyChoices:null, revision:state.revision+1 } : state;
+    case "familyEdit": {
+      if(state.stage!=="offer"||state.mode!=="discover"||!state.familyChoices)return state;
+      const edited=editFamily(state.familyChoices,action);
+      return edited===state.familyChoices?state:{...state,familyChoices:edited,revision:state.revision+1};
+    }
+    case "familyCompareAgain":
+    case "familyPick": {
+      if(action.outcomeRevision!==state.outcomeRevision||!state.familyChoices)return state;
+      const again=action.type==="familyCompareAgain";
+      if(again?(state.mode!=="critique"||!state.familyPick||!(state.stage==="offer"||state.stage==="review")):
+          (state.stage!=="offer"||state.mode!=="discover"||!families.includes(action.family)))return state;
+      const picked=again?null:familyPick(state.familyChoices,action.family);
+      if(!again&&(!picked||!["en","te","hi"].includes(action.locale)))return state;
+      const units={en:["task","item"],te:["పని","వస్తువు"],hi:["काम","सामान"]} as const;
+      const unit=!again&&picked?units[action.locale][picked.family==="service"?0:1]:"";
+      const fresh=invalidate(state,{mode:picked?"critique":"discover",stage:"offer",
+        familyPick:picked,fields:{...state.fields,offer:picked?.name??"",unit},
+        ...buyerDependenciesChanged(state,"offerRevision"),buyerBasis:null, resource:null, chosenHypothesis:null,
+        numbers:{...blankNumbers,availableMinutes:state.numbers.availableMinutes},costTerms:"partial",
+        cashChoice:picked?"noSpend":"unknown",sellingChannel:null,priorTrialCost:null,priorTrialFinding:null,
+        revisedTrialPrice:null,nextBatchHistory:null});
+      if(!picked)return fresh;
+      // One explicit selection creates a critique of this exact idea, not a sale or spending permission.
+      // Reuse the same plan builder used by the manual idea route.
+      const result=buildPlan(fresh);
+      return result.ok?{...fresh,stage:"review",plan:result.plan,
+        firstCycle:{revision:fresh.firstCycle?.revision??1,salesSelected:false,accepted:null}}:state;
+    }
     case "firstHandover": return advanceHandoverPlan(state, action);
     case "nextBatch": return advanceNextBatch(state, action);
     case "openCustomerCheck": case "closeCustomerCheck": case "customerHypothesis": case "customerPrice":
@@ -1425,7 +1470,7 @@ export function advanceJourney(state: State, action: Action): State {
       const next = invalidate(state, {
         ...(buyerField && value !== state.fields[action.field] ? buyerDependenciesChanged(state, buyerField) : {}),
         fields: { ...state.fields, ...(changesOffer ? { unit: "" } : {}), [action.field]: value },
-        ...(changesOffer ? { resource: null } : {}),
+        ...(changesOffer ? { resource: null, familyPick:null, familyChoices:null } : {}),
         ...(changesUnitBasis ? { revisedTrialPrice: null } : {}),
         ...(changingScope ? { numbers: { ...state.numbers, ...clearMoney,
           ...(changesUnitBasis ? { quantity: null, minutesPerUnit: null } : {}) },

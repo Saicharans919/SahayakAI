@@ -240,10 +240,22 @@ test("refresh, Hide and new owner retire finished-line selection; current record
   const beforeHide = handler(get("stock-review"), "onClick");
   await update(session({ hideAmounts: true }));
   act(() => beforeHide());
+  expect(screen.queryByTestId("f04-flow")).toBeNull();
   absent("stock-check"); absent("stock-result");
+  expect(fx.orders).toHaveBeenCalledTimes(2);
+  expect(document.body).not.toHaveTextContent(/NEW_VERSION|Finished sample/);
+  fx.orders.mockResolvedValueOnce([order("same-day", "REVEALED_VERSION", day, "confirmed", 5, [
+    { name: "Finished sample", unit: "pieces", qty: 6 },
+  ])]);
   await update(session());
   await selectDate();
   absent("stock-check");
+  choose();
+  expect(get("stock-needed")).toHaveTextContent("6");
+  expect(get("stock-count")).toHaveValue("");
+  act(() => beforeHide());
+  absent("stock-result");
+  expect(fx.orders).toHaveBeenCalledTimes(3);
   fx.orders.mockResolvedValueOnce([order("owner-two", "OTHER_OWNER")]);
   await update(session({ generation: 2, founderId: "fixture-owner-two", authToken: "fixture-token-two" }));
   await selectDate();
@@ -251,7 +263,7 @@ test("refresh, Hide and new owner retire finished-line selection; current record
   absent("stock-check");
   choose(); review("3");
   expect(get("stock-gap")).toHaveTextContent("2");
-  expect(fx.orders.mock.calls).toEqual([["synthetic-line-check-token"], ["synthetic-line-check-token"], ["fixture-token-two"]]);
+  expect(fx.orders.mock.calls).toEqual([["synthetic-line-check-token"], ["synthetic-line-check-token"], ["synthetic-line-check-token"], ["fixture-token-two"]]);
 });
 
 test("a retained reviewer rejects a changed exact line and repeating the same selection never silently clears a draft", async () => {

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SessionContextValue } from "../app/SessionProvider";
 import { ApiError, type ReviewedBusinessProfileBasis } from "../api/client";
@@ -11,10 +11,11 @@ const fx = vi.hoisted(() => ({
   session: null as SessionContextValue | null, preview: vi.fn(), pair: vi.fn(), save: vi.fn(),
   profile: vi.fn(), history: vi.fn(), pilots: vi.fn(), unexpected: vi.fn(), fetch: vi.fn(), writes: vi.fn(),
 }));
-vi.mock("../app/SessionProvider", () => ({
-  SessionProvider: ({ children }: { children: ReactNode }) => children,
-  useSession: () => { if (!fx.session) throw Error("Missing synthetic owner"); return fx.session; },
-}));
+vi.mock("../app/SessionProvider", async () => {
+  const { createSyntheticF03ProfileProvider } = await import("./fixtures/syntheticF03Profile");
+  const readSession = () => { if (!fx.session) throw Error("Missing synthetic owner"); return fx.session; };
+  return { SessionProvider: createSyntheticF03ProfileProvider(readSession), useSession: readSession };
+});
 vi.mock("../api/client", async load => {
   const original = await load<typeof import("../api/client")>();
   const blocked = Object.fromEntries(Object.keys(original.apiClient).map(key => [key, async () => {
@@ -246,8 +247,8 @@ test("preview network failure remains Retry; no reviewed server key means no own
 test("signed-out sample never enters an owner profile lookup or preview", async () => {
   await app(session({ phase: "guest", authToken: null, founderId: null }));
   expect(await screen.findByTestId(id("guest-note"))).toBeVisible();
-  expect(get("price-input")).not.toHaveValue("");
-  absent("recorded-unit");
+  absent("price-input"); // The guest surface no longer invents a sample projection.
+  absent("actual-profit"); absent("recorded-unit");
   expect(fx.profile).not.toHaveBeenCalled();
   expect(fx.preview).not.toHaveBeenCalled(); expect(fx.save).not.toHaveBeenCalled();
 });
@@ -272,82 +273,31 @@ function standardProjection() {
 function eitherProjection(body: { unit_label: string }) {
   return body.unit_label === "meal" ? standardProjection() : projection();
 }
-test("unchanged signed-in Standard checks meal and can deliberately Save without any recorded-profile GET", async () => {
-  fx.preview.mockImplementation(async body => eitherProjection(body));
-  fx.save.mockResolvedValue({ scenario_id: "mock-standard-save", unit_label: "meal" });
-  await app(session(), true, false);
-  expect(await screen.findByTestId(id("actual-profit"))).toHaveTextContent("258.77");
-  expect(get("price-input")).toBeVisible();
-  expect(get("save-scenario-btn")).toBeEnabled();
-  absent("recorded-unit"); absent("return-standard-unit");
-  expect(fx.profile).not.toHaveBeenCalled();
-  expect(fx.preview).toHaveBeenCalledTimes(1);
-  expect(fx.preview.mock.calls[0][0]).toMatchObject({ unit_label: "meal", daily_meals: 10 });
-  await act(async () => click("save-scenario-btn"));
-  expect(fx.save.mock.calls).toEqual([[fx.preview.mock.calls[0][0], "synthetic-review-token", undefined, "b".repeat(64)]]);
-  expect(fx.profile).not.toHaveBeenCalled();
+test("signed-in example is deliberate, local and cannot Save; only History may read saved estimates",async()=>{
+ await app(session(),true,false);noCurrentProjection();absent("example");expect(fx.history).not.toHaveBeenCalled();
+ click("open-example");expect(get("example")).toHaveTextContent("Example only");expect(get("example")).toHaveTextContent("₹36");expect(fx.preview).not.toHaveBeenCalled();expect(fx.profile).not.toHaveBeenCalled();noCurrentProjection();
+ click("open-history");await waitFor(()=>expect(fx.history).toHaveBeenCalledTimes(1));expect(fx.save).not.toHaveBeenCalled();
 });
-
-test("explicit lane switches retire both directions of retained checked Save in the same turn and standard is fresh on return", async () => {
-  fx.preview.mockImplementation(async body => eitherProjection(body));
-  await app(session(), false, false);
-  expect(await screen.findByTestId(id("actual-profit"))).toHaveTextContent("258.77");
-  expect(get("save-scenario-btn")).toBeEnabled();
-  const staleStandardSave = handler(get("save-scenario-btn"), "onClick");
-  const choose = handler(get("use-recorded-unit"), "onClick");
-  await act(async () => { choose(); staleStandardSave(); choose(); });
-  expect(await screen.findByTestId(id("recorded-unit"))).toHaveTextContent(unitFixture);
-  expect(fx.profile.mock.calls).toEqual([["synthetic-review-token"]]);
-  expect(fx.save).not.toHaveBeenCalled();
-  fields.forEach(field => expect(get("unit-" + field)).toHaveValue(""));
-  noCurrentProjection();
-  enter(); click("preview-current");
-  const staleCustomSave = handler(await screen.findByTestId(id("save-scenario-btn")), "onClick");
-  const back = handler(get("return-standard-unit"), "onClick");
-  await act(async () => { back(); staleCustomSave(); staleStandardSave(); });
-  absent("recorded-unit");
-  expect(fx.save).not.toHaveBeenCalled();
-  expect(await screen.findByTestId(id("actual-profit"))).toHaveTextContent("258.77");
-  expect(fx.preview.mock.calls.map(([body]) => body.unit_label)).toEqual(["meal", unitFixture, "meal"]);
-  expect(fx.profile).toHaveBeenCalledTimes(1);
-  await act(async () => { staleCustomSave(); staleStandardSave(); });
-  expect(fx.save).not.toHaveBeenCalled();
+test("history: a malformed row or implausible amount cannot hide a valid zero or be rendered as another zero",async()=>{
+ fx.history.mockResolvedValueOnce([null,{id:"zero",scenario_name:"Known zero",outputs_json:{actual_profit_inr:"0"}},{id:"too-large",scenario_name:"Unknown amount",outputs_json:{actual_profit_inr:"99999999999999999999999999999"}}]).mockResolvedValueOnce({rows:[]});
+ await app(session(),false,false);click("open-history");await screen.findByText(/Known zero/);expect(screen.getByText(/Known zero/)).toHaveTextContent("₹0");expect(screen.getByText("Unknown amount")).not.toHaveTextContent("₹0");expect(await screen.findByText(/could not be read in full/)).toBeVisible();
+ click("open-history");expect(await screen.findByText(/Couldn't check the saved estimates/)).toBeVisible();expect(screen.queryByText(/No saved estimates were returned/)).toBeNull();
 });
-
-test("retained Standard pair and recorded explicit Preview cannot dispatch across a queued lane switch", async () => {
-  fx.preview.mockImplementation(async body => eitherProjection(body));
-  await app(session(), false, false);
-  await screen.findByTestId(id("open-pair"));
-  click("open-pair"); click("pair-anchor"); edit("pair-b", "4");
-  const oldPair = handler(get("pair-run"), "onClick");
-  const choose = handler(get("use-recorded-unit"), "onClick");
-  await act(async () => { choose(); oldPair(); });
-  await screen.findByTestId(id("recorded-unit"));
-  expect(fx.pair).not.toHaveBeenCalled();
-  enter();
-  const oldPreview = handler(get("preview-current"), "onClick");
-  const back = handler(get("return-standard-unit"), "onClick");
-  await act(async () => { back(); oldPreview(); oldPair(); });
-  await screen.findByTestId(id("actual-profit"));
-  expect(fx.preview.mock.calls.map(([body]) => body.unit_label)).toEqual(["meal", "meal"]);
-  expect(fx.pair).not.toHaveBeenCalled();
-  expect(fx.save).not.toHaveBeenCalled();
+test("switching from the sample retires old History, and returning retires a checked personal Save without authoring another preview",async()=>{
+ await app(session(),false,false);const staleHistory=handler(get("open-history"),"onClick"),choose=handler(get("use-recorded-unit"),"onClick");
+ await act(async()=>{choose();staleHistory();choose();});await screen.findByTestId(id("recorded-unit"));expect(fx.profile).toHaveBeenCalledTimes(1);expect(fx.history).toHaveBeenCalledTimes(1);
+ fields.forEach(field=>expect(get("unit-"+field)).toHaveValue(""));enter();click("preview-current");const oldSave=handler(await screen.findByTestId(id("save-scenario-btn")),"onClick"),back=handler(get("return-standard-unit"),"onClick");
+ await act(async()=>{back();oldSave();staleHistory();});expect(get("open-example")).toBeVisible();noCurrentProjection();expect(fx.preview.mock.calls.map(([body])=>body.unit_label)).toEqual([unitFixture]);expect(fx.save).not.toHaveBeenCalled();
 });
-
-test("unavailable reviewed unit in the optional visit remains held; only explicit Back starts the working standard lane", async () => {
-  fx.profile.mockRejectedValueOnce(new ApiError("No witnessed profile", 404));
-  fx.preview.mockImplementation(async body => eitherProjection(body));
-  await app(session());
-  expect(await screen.findByTestId(id("recorded-unit-held"))).toBeVisible();
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
-  expect(fx.profile).toHaveBeenCalledTimes(1);
-  expect(fx.preview).not.toHaveBeenCalled();
-  noCurrentProjection();
-  click("return-standard-unit");
-  expect(await screen.findByTestId(id("actual-profit"))).toHaveTextContent("258.77");
-  expect(fx.preview).toHaveBeenCalledTimes(1);
-  expect(fx.profile).toHaveBeenCalledTimes(1);
-  expect(fx.save).not.toHaveBeenCalled();
+test("retained sample History and recorded explicit Preview cannot dispatch across a queued lane switch",async()=>{
+ await app(session(),false,false);const historyRead=handler(get("open-history"),"onClick"),choose=handler(get("use-recorded-unit"),"onClick");expect(fx.history).not.toHaveBeenCalled();
+ await act(async()=>{choose();historyRead();});await screen.findByTestId(id("recorded-unit"));expect(fx.pair).not.toHaveBeenCalled();
+ enter();const oldPreview=handler(get("preview-current"),"onClick"),back=handler(get("return-standard-unit"),"onClick");await act(async()=>{back();oldPreview();historyRead();});
+ expect(get("open-example")).toBeVisible();expect(fx.preview).not.toHaveBeenCalled();expect(fx.pair).not.toHaveBeenCalled();expect(fx.save).not.toHaveBeenCalled();
+});
+test("a missing reviewed unit stays held; returning to the example never substitutes a meal or creates profit",async()=>{
+ fx.profile.mockRejectedValueOnce(new ApiError("No witnessed profile",404));await app(session());expect(await screen.findByTestId(id("recorded-unit-held"))).toBeVisible();noCurrentProjection();
+ click("return-standard-unit");expect(await screen.findByTestId(id("open-example"))).toBeVisible();click("open-example");noCurrentProjection();expect(fx.preview).not.toHaveBeenCalled();expect(fx.profile).toHaveBeenCalledTimes(1);expect(fx.save).not.toHaveBeenCalled();
 });
 
 test("the old lane chooser cannot take effect after Hide, reveal or an owner change", async () => {

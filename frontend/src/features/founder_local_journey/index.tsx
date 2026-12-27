@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from "react";
 import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, activeFirstCycleAuthority, alternativeContext, alternativeStamp, canBeginCurrentPractice, canChooseNoSpendReview, canContinueCurrentPractice, canDeclineReview, canReviewNoNamedSkillObservation, canReviewSkillObservation, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
   currentCustomerScope, customerStamp, currentDecisionBasis, currentFirstHandover, firstHandoverHold,
@@ -26,15 +26,22 @@ import { PreSpendCheck } from "../pre_spend_check/PreSpendCheck";
 import { UsableSupplyCheck, type StockQuoteSeed } from "../usable_supply_check/UsableSupplyCheck";
 import { FirstHandoverPlan, firstHandoverHoldCopy } from "../first_handover_plan";
 import { skillObservationCopy } from "./skill-observation-copy";
+import { IntakeProgress, intakeWords, type IntakeStep } from "./guided-intake";
+import "./guided-intake.css";
+import { ChosenFamily, FamilyComparison, familyText } from "./cross-family-view";
 import { DiscoveryTrialPanel, discoveryTrialCopy } from "./discovery-trial-view";
 import { openingLineCopy } from "./opening-line-copy";
+import { GuidedFieldVoice,type SpokenSlot } from "../../voice/GuidedFieldVoice";
+import { OpeningPhraseReview } from "../../voice/OpeningPhraseReview";
+import { DecisionReadAloud } from "../../voice/DecisionReadAloud";
 import { nextBatchCopy } from "./next-batch-copy";
 import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
 import { languageSwitchCopy } from "./language-switch-copy";
 import { ReviewedPurchaseLine } from "./reviewed-purchase-line";
 import { cycleEstimateCopy, firstCycleDecisionCopy } from "./first-cycle-copy";
-import { firstCycleSourceIsCurrent } from "./first-cycle-estimate";
-import { currentProcurementQuoteReader } from "./procurement-quote-port";
+import { firstCycleHasReviewedQuote, firstCycleSourceIsCurrent } from "./first-cycle-estimate";
+import { currentProcurementQuoteReader, localFixtureQuotePort, type FixtureQuotePort } from "./procurement-quote-port";
+import { fixtureEvidenceDisclosure } from "./decision-basis";
 import { cycleSalesCopy } from "./first-cycle-sales-view";
 import { customerCheckCopy, revisedTrialCopy } from "./customer-check-copy";
 import { RevisedTrialComparison } from "./revised-trial-comparison-view";
@@ -58,12 +65,31 @@ const realRecordsCopy = {
   hi: { label: "मेरे कारोबार का हिसाब खोलें", boundary: "यह सिर्फ़ अभ्यास है, असली लेन-देन नहीं। जो सच में हुआ है, केवल वही दर्ज करें।" },
 } as const;
 
-export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords }: {
-  initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void;
+const noEvidenceSubscription = () => () => {};
+const noEvidenceRevision = () => 0;
+
+export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner, presentation = "worksheet" }: {
+  initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void; adultConfirmed?: boolean;
+  presentation?: "guided" | "worksheet"; fixtureQuotes?: FixtureQuotePort;
+  onOpenOwner?: () => void;
 }) {
-  const [frame, dispatch] = useReducer(advanceJourneyLanguage, initialLocale ?? "te", openJourneyLanguage);
+  // An injected lab snapshot is bound to this mount; swapping props cannot
+  // revive old evidence. Production passes no fixture and admits no source.
+  const [quotePort] = useState(() => fixtureQuotes ? localFixtureQuotePort(fixtureQuotes) : undefined);
+  const snapshotRevision = useSyncExternalStore(quotePort?.subscribe ?? noEvidenceSubscription,
+    quotePort?.getRevision ?? noEvidenceRevision, noEvidenceRevision);
+  const reader = quotePort?.read ?? currentProcurementQuoteReader;
+  const [frame, dispatch] = useReducer(advanceJourneyLanguage, initialLocale ?? "te", locale => {
+    const opened = openJourneyLanguage(locale);
+    return adultConfirmed === true ? { ...opened, journey: advanceJourney(opened.journey, { type: "adult" }) } : opened;
+  });
   const { locale, journey: state, requestedLocale } = frame;
   const [stockGap, setStockGap] = useState<StockQuoteSeed | null>(null);
+  const guided = presentation === "guided";
+  const [step,setStep]=useState<IntakeStep>(0), [reviewAttempt,setReviewAttempt]=useState(0);
+  const lastIssue=useRef(""), pendingIssueFocus=useRef<IntakeStep|null>(null);
+  const stepLease=useRef(0),renderLease=stepLease.current,stepHeading=useRef<HTMLHeadingElement>(null);
+  const words=intakeWords(locale);
   const languageChange = languageSwitchCopy[locale];
   const c = journeyCopy[locale], rc = handoverRecoveryCopy[locale], resources = resourceReadinessCopy[locale];
   const sc = scenarioCopy[locale], pc = placeCopy[locale], tc = timingCopy[locale], ac = alternativeCopy[locale], bc = buyerCopy[locale];
@@ -74,6 +100,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const commandRender = {};
   const committedCommandRender = useRef<object | null>(null);
   const openingCommandRender = useRef<object | null>(null);
+  const voiceGeneration=useRef(0),voiceBasis=voiceGeneration.current;
   const queuedJourney = useRef<JourneyState | null>(null);
   const queuedLanguageDecision = useRef(false);
   const stayInLanguage = useRef<HTMLButtonElement>(null);
@@ -89,12 +116,17 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     };
   }, [commandRender, state.stage, state.amountsHidden]);
   function send(next: Action) {
+    if(guided && state.stage==="offer" && renderLease!==stepLease.current && next.type!=="clear")return;
+    // An estimate review retained before withdrawal cannot admit an outdated
+    // fixture even if callback timing outruns the subscribed render.
+    if (quotePort && next.type === "reviewFirstCycle" && next.authority &&
+        !firstCycleSourceIsCurrent(next.authority, reader)) return;
     if (next.type === "nextBatch") {
       if (committedCommandRender.current !== commandRender || queuedLanguageDecision.current) return;
       const live = queuedJourney.current ?? state;
       if (!matchesNextBatch(live, next.stamp)) return;
       if ((next.command.type === "open" || next.command.type === "confirm") &&
-          !firstCycleSourceIsCurrent(next.stamp.authority, currentProcurementQuoteReader)) {
+          !firstCycleSourceIsCurrent(next.stamp.authority, reader)) {
         send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority: next.stamp.authority });
         return;
       }
@@ -106,7 +138,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       if (state.displayRevision !== live.displayRevision || stamp.caseRevision !== expected.caseRevision ||
           stamp.outcomeRevision !== expected.outcomeRevision || stamp.timingRevision !== expected.timingRevision ||
           activeFirstCycleAuthority(live) !== next.datedCycleAuthority) return;
-      if (!firstCycleSourceIsCurrent(next.datedCycleAuthority, currentProcurementQuoteReader)) {
+      if (!firstCycleSourceIsCurrent(next.datedCycleAuthority, reader)) {
         send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority: next.datedCycleAuthority });
         return;
       }
@@ -118,7 +150,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       const authority = activeFirstCycleAuthority(live);
       if (authority?.grade === "fitsThisCycle" && next.caseRevision === live.revision &&
           next.outcomeRevision === live.outcomeRevision && next.estimateRevision === live.firstCycle?.revision &&
-          !firstCycleSourceIsCurrent(authority, currentProcurementQuoteReader)) {
+          !firstCycleSourceIsCurrent(authority, reader)) {
         send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(live), authority });
         return;
       }
@@ -140,11 +172,25 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     const basis = queuedJourney.current ?? state;
     const nextJourney = advanceJourney(basis, stamped);
     if (nextJourney !== basis) {
+      voiceGeneration.current++;
       queuedJourney.current = nextJourney;
       if (next.type === "nextBatch" && nextJourney.stage === "offer") committedCommandRender.current = null;
     }
     dispatch({ type: "journey", action: stamped });
   }
+  useLayoutEffect(() => {
+    if (!quotePort) return;
+    const authority = activeFirstCycleAuthority(state);
+    if (authority && !firstCycleSourceIsCurrent(authority, reader)) {
+      // The reducer retires the exact dependent estimate, timing and receipt
+      // choice. Independent case text, skill and buyer observations survive.
+      send({ type: "expireFirstCycle", firstCycleStamp: firstCycleStamp(state), authority });
+    }
+  }, [state, quotePort, snapshotRevision]);
+  const reviewedAuthority = activeFirstCycleAuthority(state);
+  const fixtureStatus = fixtureEvidenceDisclosure(!!(quotePort && reviewedAuthority &&
+    firstCycleHasReviewedQuote(reviewedAuthority)), state.firstCycle?.sourceRetired === true);
+
   function clearFromCurrentRender() {
     if (committedCommandRender.current !== commandRender) return false;
     committedCommandRender.current = null;
@@ -154,6 +200,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   function selectLanguage(language: CanvasLocale) {
     if (committedCommandRender.current !== commandRender || queuedJourney.current || queuedLanguageDecision.current ||
         language === locale || language === requestedLocale) return;
+    voiceGeneration.current++;
     queuedLanguageDecision.current = true;
     if (!mustConfirmLanguageSwitch(state)) committedCommandRender.current = null;
     dispatch({ type: "selectLanguage", basis: frame, locale: language });
@@ -184,8 +231,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const heading = useRef<HTMLHeadingElement>(null);
   const receiptSummary = useRef<HTMLDivElement>(null);
   const offerField = useRef<HTMLTextAreaElement>(null);
+  const intentGrid = useRef<HTMLDivElement>(null);
   const openingInput = useRef<HTMLTextAreaElement>(null);
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
+  const intakeVoiceAnchor=useRef<HTMLDivElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
   const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision,
@@ -235,16 +284,31 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     : cycle === "incomplete" ? cycleCopy.incomplete : cycle === null ? null
     : cycle === "fullCannotCover" || cycle === "paidUnitsShort" || cycle === "salesUnknown" ? salesCopy[cycle]
     : cycle === "fitsThisCycle" && salesSelected ? salesCopy.conditionalFit : cycleEstimateCopy[locale].next[cycle];
+  const moveStep=(next:IntakeStep)=>{
+    if(!guided||committedCommandRender.current!==commandRender||renderLease!==stepLease.current||
+       queuedJourney.current||queuedLanguageDecision.current||state.amountsHidden||state.stage!=="offer")return;
+    if(next!==step){stepLease.current++;setStep(next);}
+  };
+  useLayoutEffect(()=>{setStep(0);},[state.stage,state.amountsHidden,locale]);
+  useLayoutEffect(()=>{if(guided&&state.stage==="offer"&&!state.amountsHidden)stepHeading.current?.focus();},[guided,step,state.stage,state.amountsHidden]);
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage, locale]);
   useLayoutEffect(() => { if (requestedLocale !== null) stayInLanguage.current?.focus(); }, [requestedLocale]);
   useLayoutEffect(() => {
+    if(guided && state.stage==="offer" && !state.amountsHidden){
+      const key=JSON.stringify([state.issue,state.issueField,reviewAttempt]);
+      if(lastIssue.current===key && pendingIssueFocus.current!==step)return;
+      lastIssue.current=key;pendingIssueFocus.current=null;
+      const target:IntakeStep|undefined=state.issue==="offer"?0:state.issue==="asOf"||state.issueField==="unitCost"||state.issueField==="fixedCost"||state.issueField==="businessCash"?2:
+        state.issueField?1:undefined;
+      if(target!==undefined && target!==step){pendingIssueFocus.current=target;stepLease.current++;setStep(target);return;}
+    }
     if (state.issue === "offer") offerField.current?.focus();
     if (state.issue === "asOf" && placesDisclosure.current) {
       placesDisclosure.current.open = true;
       dayField.current?.focus();
     }
     if (state.issueField) document.getElementById(name(state.issueField))?.focus();
-  }, [state.issue, state.issueField]);
+  }, [state.issue, state.issueField, guided, state.stage, state.amountsHidden,step,reviewAttempt]);
   useEffect(() => {
     const clear = () => { committedCommandRender.current = null; dispatch({ type: "journey", action: { type: "clear" } }); };
     const hidden = () => { if (document.visibilityState !== "visible") clear(); };
@@ -269,6 +333,21 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             committedCommandRender.current !== commandRender) return;
         send(next);
       }}>{label}</button>;
+  }
+  function spokenFields(fields:readonly SpokenSlot[]){
+    if(import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE!=="true"||!guided||!adultConfirmed||state.audience!=="adultPractice"||requestedLocale!==null||state.amountsHidden||state.stage!=="offer")return null;
+    const blank=(id:TextField)=>id==="offer"||id==="skill"||id==="unit"?state.fields[id]==="":state.places[id].state==="unknown";
+    const slots=fields.filter(s=>blank(s.id));
+    const currentVisit=()=>voiceGeneration.current===voiceBasis&&renderLease===stepLease.current&&committedCommandRender.current===commandRender&&!queuedJourney.current&&!queuedLanguageDecision.current;
+    return <GuidedFieldVoice key={step} locale={locale} basis={frame} slots={slots} isCurrent={currentVisit}
+      navigation={{anchor:intakeVoiceAnchor,step,forward:!(step===0&&state.issue==="offer"||step===1&&["quantity","minutesPerUnit","availableMinutes"].includes(state.issueField??"")),onMove:move=>{
+        if(!currentVisit())return;if(move==="pause")toggleAmounts();else if(move==="next"&&step<2)moveStep(step===0?1:2);else if(move==="back"&&step>0)moveStep(step===2?1:0);
+      }}}
+      onReturn={()=>{if(currentVisit())stepHeading.current?.focus();}}
+      onUse={(id,value)=>{if(!currentVisit()||!blank(id)||!slots.some(s=>s.id===id))return;
+        const input=document.getElementById(name(id));if(!input?.isConnected||input.closest("details:not([open])"))return;
+        send(current({type:"text",field:id,value}));input.focus();
+      }}/>;
   }
   function field(which: Exclude<TextField, PlaceRole>, label: string) {
     const change = (value: string) => send(current({ type: "text", field: which, value }));
@@ -309,8 +388,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     </div>;
   }
   function group(label: string, content: ReactNode) {
-    return <fieldset className="min-w-0 space-y-2">
-      <legend className="font-semibold">{label}</legend><div className="flex flex-wrap gap-2">{content}</div>
+    return <fieldset className="max-w-full min-w-0 space-y-2">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{label}</legend><div className="flex flex-wrap gap-2">{content}</div>
     </fieldset>;
   }
   function planSummary() {
@@ -324,7 +403,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       data-case-version={packet.version} data-case-revision={packet.caseRevision} data-intent={packet.intent} data-evidence={packet.evidence}>
       <p><strong>{c.youSaid}:</strong>{" "}<span className="whitespace-pre-wrap break-words" data-testid={name("authored-offer")}>{packet.offer}</span></p>
       <details className="space-y-2" data-testid={name("reviewed-scope")}>
-        <summary className="min-h-[44px] cursor-pointer font-semibold">{pc.summary}</summary>
+        <summary className="min-h-[48px] cursor-pointer font-semibold">{pc.summary}</summary>
         {placeRoles.map(role => {
           const place = packet.places[role];
           return <p key={role} data-testid={name("reviewed-" + role)} data-status={place.state}>
@@ -359,7 +438,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
       {trialCost && <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
-        locale={locale} basis={trialCost} gap={stockGap} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
+        locale={locale} basis={trialCost} gap={stockGap} quotePort={quotePort} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
         cycleSelected={itemized} reviewCurrent={authority !== null} comparisonAuthority={authority}
         comparisonPlaces={{ sell: packet.places.sell, deliver: packet.places.deliver }}
         onComparedRoute={(comparison, route) => {
@@ -410,12 +489,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
 
   return <main lang={locale} data-testid={name("route")} onClickCapture={continuedEditing}
     onChangeCapture={continuedEditing} onSubmitCapture={continuedEditing}
-    className="mx-auto min-w-0 max-w-2xl space-y-4 break-words rounded-2xl border border-borderSubtle bg-canvas p-4 text-ink sm:p-6">
-    <div className="flex flex-wrap gap-2" data-language-control="">
+    className={(guided?"trial-page trial-shell":"mx-auto max-w-2xl rounded-2xl border border-borderSubtle p-4 sm:p-6")+" min-w-0 space-y-4 break-words bg-canvas text-ink [&_summary]:min-h-[48px] [&_label:has(input[type=checkbox])]:min-h-[48px] [&_label:has(input[type=checkbox])]:cursor-pointer"}>
+    <details open={!guided||undefined} data-testid={name("language-menu")} data-language-control=""><summary className="max-w-fit font-semibold">{words.language}: {languageNames[locale]}</summary><div className="flex flex-wrap gap-2" data-language-control="">
       {locales.map(language => <button key={language} type="button" className={btn} aria-pressed={locale === language}
         ref={button => { languageButtons.current[language] = button; }} data-testid={name("language-" + language)}
         lang={language} onClick={() => selectLanguage(language)}>{languageNames[language]}</button>)}
-    </div>
+    </div></details>
     {requestedLocale !== null && <section className="space-y-2 rounded-xl border border-borderStrong p-3"
       role="group" aria-labelledby={name("language-switch-title")} aria-describedby={name("language-switch-notice")}
       data-testid={name("language-switch")} data-language-control="">
@@ -452,6 +531,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
     {state.stage === "mode" && <section className="space-y-3">
+      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
+        state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
+      {onOpenOwner && state.audience === "adultPractice" && requestedLocale === null && !state.amountsHidden &&
+        <button type="button" className={btn} data-testid="blueprint-owner-entry"
+          onClick={() => {
+            if (queuedJourney.current || queuedLanguageDecision.current || !clearFromCurrentRender()) return;
+            onOpenOwner();
+          }}>{({ en: "Sign in to open my business", te: "నా వ్యాపారం తెరవడానికి సైన్ ఇన్ చేయండి", hi: "अपना कारोबार खोलने के लिए साइन इन करें" } as const)[locale]}</button>}
       <div className="space-y-1">
         <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
         <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
@@ -461,8 +548,21 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           aria-describedby={name("opening-line-help")} aria-invalid={state.openingLine.issue || undefined}
           value={state.openingLine.text} onChange={event => send(current({ type: "editOpeningLine", value: event.currentTarget.value }))} />
         {state.openingLine.issue && <p role="alert" data-testid={name("opening-line-issue")}>{entry.issue}</p>}
+        {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true" && guided && adultConfirmed && state.audience==="adultPractice" &&
+          requestedLocale===null && !state.openingLine.issue && <OpeningPhraseReview
+            allowPhrase={!state.openingLine.text} intents={{labels:c.modes,returnFocus:()=>{if(voiceGeneration.current===voiceBasis)intentGrid.current?.querySelector("button")?.focus();},choose:mode=>{
+              if(voiceGeneration.current!==voiceBasis||openingCommandRender.current!==commandRender||committedCommandRender.current!==commandRender)return;
+              send(current({type:"mode",mode}));
+            }}}
+            locale={locale} audience="adult" allowed basis={frame} isCurrent={()=>voiceGeneration.current===voiceBasis}
+            onReturnToTyping={()=>{if(voiceGeneration.current===voiceBasis && committedCommandRender.current===commandRender)openingInput.current?.focus();}}
+            onUse={words=>{if(voiceGeneration.current!==voiceBasis || queuedJourney.current || queuedLanguageDecision.current ||
+              committedCommandRender.current!==commandRender || openingCommandRender.current!==commandRender || state.openingLine.text)return;
+              send(current({type:"editOpeningLine",value:words})); openingInput.current?.focus();
+            }}/>}
+
       </div>
-      {group(entry.choose, entryModes.map(mode => action("mode-" + mode, c.modes[mode], current({ type: "mode", mode }),
+      {!guided && group(entry.choose, entryModes.map(mode => action("mode-" + mode, c.modes[mode], current({ type: "mode", mode }),
         state.openingLine.text ? state.openingLine.selected === mode : undefined)))}
       {(state.openingLine.text || state.openingLine.issue) && <div className="flex flex-wrap gap-2">
         {state.openingLine.selected && action("opening-line-continue", entry.next, current({ type: "confirmOpeningMode" }), undefined, !reuse?.canConfirm)}
@@ -485,9 +585,21 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         </div>}
       </div>}
     </section>}
-    {state.stage === "offer" && <form noValidate className="space-y-4" onSubmit={event => { event.preventDefault(); send(current({ type: "checkOffer" })); }}>
+    {state.stage === "offer" && state.mode==="discover"&&state.familyChoices&&<FamilyComparison draft={state.familyChoices} locale={locale}
+          onEdit={e=>send(current(e))} onChoose={family=>send(current({type:"familyPick",family,locale}))} onClose={()=>send(current({type:"familyClose"}))}/>}
+    {state.stage === "offer" && !(state.mode==="discover"&&state.familyChoices) && <form noValidate className={guided?"trial-intake":"space-y-4"} onSubmit={event => {
+      event.preventDefault(); if(guided&&step<2){moveStep(step===0?1:2);return;}
+      if(guided){if(committedCommandRender.current!==commandRender||renderLease!==stepLease.current||queuedJourney.current)return;setReviewAttempt(n=>n+1);}
+      send(current({ type: "checkOffer" }));
+    }}>
+      {guided&&<IntakeProgress locale={locale} step={step} onMove={moveStep}/>}
+      <div className="trial-step space-y-4">
+      {guided&&<header><h2 tabIndex={-1} ref={stepHeading}>{words.questions[step]}</h2><p className="text-inkMuted">{words.hints[step]}</p></header>}
+      {(!guided||step===0)&&<>
       {batchHistory}
+      {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {state.mode === "discover" && <>
+        {action("families-open",familyText("open",locale),current({type:"familyOpen"}))}
         {canReviewNoNamedSkillObservation(state) && action("no-skill-observation-open", observationCopy.noSkillOpen,
           skillAction({ type: "reviewNoNamedSkillObservation" }))}
         {field("skill", c.skill)}
@@ -507,21 +619,25 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <strong>{revisionCopy.authoredPrice}:</strong> {state.revisedTrialPrice.text}
       </p>}
       {field("offer", c.offer)}
+      {spokenFields(state.mode==="discover"?[{id:"skill",label:c.skill},{id:"offer",label:c.offer}]:[{id:"offer",label:c.offer}])}
       {state.buyerBasis
         ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale}
             basis={state.buyerBasis} check={state.buyerCheck} onAction={buyerAction} />
         : <button type="button" className={btn} data-testid={name("buyer-open")} aria-expanded={false}
             onClick={() => buyerAction({ type: "openBuyer" })}>{bc.title}</button>}
-      <fieldset className="space-y-2 rounded-xl border border-borderSubtle p-3">
-        <legend className="font-semibold">{sc.size}</legend>
+      </>}
+      {(!guided||step===1)&&<fieldset className="max-w-full min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
+        <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{sc.size}</legend>
         <p className="text-sm">{sc.sizeHelp}</p>
         {field("unit", sc.unit)}
+      {spokenFields([{id:"unit",label:sc.unit}])}
         {numeric("quantity")}{numeric("availableMinutes")}{numeric("minutesPerUnit")}
-      </fieldset>
-      <details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
-        <summary className="min-h-[44px] cursor-pointer font-semibold">{channels.scope}</summary>
+      </fieldset>}
+      {(!guided||step===2)&&<><details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
+        <summary className="min-h-[48px] cursor-pointer font-semibold">{channels.scope}</summary>
         <p className="text-sm">{pc.scopeHelp}</p>
         {placeRoles.map(role => <div key={role}>{placeField(role)}</div>)}
+        {spokenFields(placeRoles.map(id=>({id,label:placeLabels[id]})))}
         <p className="text-sm">{channels.help}</p>
         {group(channels.prompt, <>
           {sellingChannels.map(value => action("selling-channel-" + value, channels.choices[value],
@@ -551,7 +667,13 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {numeric("businessCash", true)}
         {state.costTerms === "partial" && <p className="text-sm">{sc.afterReduce}</p>}
       </div>}
-      <button type="submit" className={primary} data-testid={name("review-offer")}>{c.check}</button>
+      </>}
+      {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&guided&&adultConfirmed&&<div ref={intakeVoiceAnchor} data-testid="intake-voice-tools"/>}
+      <div className="flex flex-wrap justify-end gap-2">
+      {guided && step>0&&<button type="button" className={btn} data-testid={name("step-back")} onClick={()=>moveStep(step===2?1:0)}>{words.back}</button>}
+      {guided&&step<2?<button key="continue" type="button" className={primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{words.next}</button>:
+        <button key="review" type="submit" className={primary} data-testid={name("review-offer")}>{c.check}</button>}
+      </div></div>
     </form>}
     {observation && <section className="space-y-3 rounded-xl border border-borderSubtle p-4"
       aria-label={observationCopy.title} data-testid={name("skill-observation")} data-status={observation.paused ? "paused" : "reviewed"}>
@@ -577,6 +699,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
+      {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}
       {priorTrial}
       {planSummary()}
@@ -586,19 +709,27 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {state.buyerCheck?.scope.caseRevision === state.plan.packet.caseRevision &&
         <BuyerBasisCheck locale={locale} reviewed={state.buyerCheck} />}
       {!handoverHold && trialReview && rationale && <details className="space-y-2 rounded-xl border border-borderSubtle p-3"
-        key={trialReview.scope.caseRevision + ":" + trialReview.scope.displayRevision} data-testid={name("private-trial-rationale")}>
+        key={"rationale:" + trialReview.scope.caseRevision + ":" + trialReview.scope.displayRevision} data-testid={name("private-trial-rationale")}>
         <summary className="flex min-h-[48px] cursor-pointer items-center font-semibold">{why.open}</summary>
         <p data-testid={name("private-trial-reason")}>{why.reasons[rationale.reason]}</p>
         <p data-testid={name("private-trial-next")}>{why.steps[rationale.next]}</p>
+        {import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true" && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
+          <DecisionReadAloud locale={locale} reason={rationale.reason} next={rationale.next} basis={voiceBasis}
+            current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>}
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
       {customerStep}
+      {fixtureStatus === "fixtureRetired" && !customerStep && state.customerCheck?.finding &&
+        <aside data-testid={name("source-retired-buyer-note")} className="rounded-xl border border-borderSubtle p-3">
+          <strong>{({ en: "Your earlier buyer note", te: "మీ ముందరి కొనుగోలుదారు గమనిక", hi: "आपका पहले का ग्राहक नोट" } as const)[locale]}:</strong>{" "}
+          {customerCheckCopy[locale].findings[state.customerCheck.finding]}
+        </aside>}
       {basis?.phase === "review" && state.mode === "critique" && preSpend?.reviewIdentity
         ? <IdeaDifferenceReview key={state.revision + ":" + state.displayRevision} locale={locale}
           context={ideaDifferenceContext(state.plan.packet, state.revision, state.displayRevision, preSpend.reviewIdentity)}
           isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current && !queuedLanguageDecision.current}
-          renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} />} />
-        : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} />
+          renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} sourceStatus={fixtureStatus} />} />
+        : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />
           : <p className="text-sm">{c.noVerifiedFacts}</p>}
       {preSpend?.reviewIdentity && <PreSpendCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
         caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
@@ -677,7 +808,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <p><strong>{c.next}:</strong> {receiptHandoverHold ? c.decisions.revise : cycleHold ? cycleCopy.revise : state.timingReviewRequired ? privacy.cashNext
           : nextBatchShort && itemized ? datedCopy.short : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
-      {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} />}
+      {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />}
       <div className="flex flex-wrap gap-2">
         {choices.filter(value => journeyAllowsReceiptChoice(state, value))
           .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
@@ -749,8 +880,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           aria-expanded={batch.picks !== null} aria-controls={batch.picks ? name("next-batch-scope") : undefined}
           onClick={() => batchAction({ type: "open" })}>{batchCopy.open}</button>
         {batch.picks && <fieldset id={name("next-batch-scope")} data-testid={name("next-batch-scope")}
-          className="space-y-2 rounded-xl border border-borderSubtle p-3">
-          <legend className="font-semibold">{batchCopy.title}</legend>
+          className="max-w-full min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
+          <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{batchCopy.title}</legend>
           <p>{batchCopy.boundary}</p>
           <label className="flex min-h-[48px] items-start gap-2 py-2">
             <input type="checkbox" className="mt-1 size-5" data-testid={name("next-batch-keep-offer")}

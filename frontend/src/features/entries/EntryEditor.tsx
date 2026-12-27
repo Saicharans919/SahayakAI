@@ -95,7 +95,7 @@ export function EntryEditor({
   const previewAbortRef = useRef<AbortController | null>(null);
   const commitGuardRef = useRef(createSingleFlightGuard());
   const visit=useMemo(()=>({}),[draft?.draftId,draft?.revision,session.generation,session.founderId,
-    session.authToken,session.practiceMode,hideAmounts,Boolean(receipt)]);
+    session.authToken,session.phase,session.practiceMode,hideAmounts,Boolean(receipt)]);
   const liveVisit=useRef<object|null>(null);
   const offlineCheck=useRef<AbortController|null>(null);
   const proofVersion=useRef(0);
@@ -430,7 +430,7 @@ export function EntryEditor({
   }, [registerVoiceConfirm, hideAmounts, task, handleConfirm]);
 
   async function handleSaveOfflineNow() {
-    if (!draft || liveVisit.current!==visit || expensePending) return;
+    if (!draft || hideAmounts || liveVisit.current!==visit || expensePending || session.phase !== "authenticated" || !session.founderId) return;
     if (session.practiceMode) {
       setStatusMessage({ tone: "info", text: t.entries.practiceReadyNote });
       return;
@@ -449,9 +449,11 @@ export function EntryEditor({
       return;
     }
     const opId = generateOperationId("op");
+    try {
     const kept=await enqueueOfflineOperation({
       operation_id: opId,
-      owner_id: session.founderId ?? undefined,
+      owner_id: session.founderId,
+      stillCurrent: () => liveVisit.current === visit,
       action_id: review?.preview.action_id ?? `act_${draft.draftId}_r${draft.revision}`,
       action_type: draft.kind,
       expected_record_version: review?.preview.expected_record_version ?? draft.revision,
@@ -475,6 +477,9 @@ export function EntryEditor({
       setStatusMessage({tone:"caution",text:t.entries.unknownOutcomeNotice});return;
     }
     setStatusMessage({ tone: "caution", text: t.entries.queuedOfflineNotice });
+    } catch {
+      if (liveVisit.current === visit) setStatusMessage({ tone: "caution", text: t.founderHelp.apiIssue });
+    }
   }
 
   async function handleCheckUnknownStatus() {
@@ -586,14 +591,16 @@ export function EntryEditor({
   const activeKind = draft?.kind ?? initialKind;
   const realExpense = activeKind === "expense" && !session.practiceMode;
   const budgetCompared = realExpense && hasValidPreview && review?.preview.budget_review_needed === false;
-  const budgetUnknown = realExpense && !budgetCompared;
+  const hasLocalLimit = !session.practiceMode && session.phase === "authenticated" &&
+    session.founderId && session.capitalFirewall?.hydrated;
+  const budgetUnknown = !session.practiceMode && (realExpense ? !budgetCompared : !review && !hasLocalLimit);
   const neutralNote = budgetUnknown
     ? uncheckedBudgetNote(language, hasValidPreview && review?.preview.budget_review_needed === true)
     : null;
   const warningText = review && !budgetUnknown ? getLocalizedWarning(review.preview, language) : null;
   // Only the old non-expense/practice presentation uses its local display allowance.
-  const localExceeds = !realExpense && !review && Number(parsePositiveAmountInr(draft?.amountInr) ?? 0) >
-    (session.capitalFirewall?.hydrated ? session.capitalFirewall.remainingLimitInr : 4000);
+  const localExceeds = !realExpense && !review && !!hasLocalLimit && !!session.capitalFirewall &&
+    Number(parsePositiveAmountInr(draft?.amountInr) ?? 0) > session.capitalFirewall.remainingLimitInr;
   const reserveNote = neutralNote ?? warningText ?? (budgetCompared
     ? withinReviewedLimitNote(language)
     : localExceeds ? t.moneySafetyReserveNote : t.moneySafetySafeNote);
@@ -974,7 +981,7 @@ export function EntryEditor({
         )}
       </div>
 
-      {!session.practiceMode && session.sliceFlags.ENABLE_OFFLINE_SYNC !== false && (
+      {!session.practiceMode && session.phase === "authenticated" && Boolean(session.founderId) && !hideAmounts && session.sliceFlags.ENABLE_OFFLINE_SYNC !== false && (
         <button
           type="button"
           data-testid="entry-save-offline-btn"

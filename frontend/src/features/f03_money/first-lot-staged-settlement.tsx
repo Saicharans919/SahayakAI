@@ -3,6 +3,7 @@ import { formatPaise } from "../../i18n/localNumbers";
 import type { Language } from "../../i18n";
 import { compareWrittenTerms, type PriorShort, type WrittenTerms } from "./first-lot-settlement-math";
 
+import beta from "../../i18n/beta-first-staged.json";
 const en={
  open:"Compare a supplier’s written two-payment option", note:"Use only written terms for this exact batch. This compares dates and amounts; it does not place an order or change your household ceiling.",
  sameWrittenLot:"I have the supplier’s written terms for this same batch.", exactlyTwo:"These are all the payments due: there is no third or unknown payment.",
@@ -47,7 +48,7 @@ export function FirstLotStagedSettlement({prior,locale,current}:{prior:PriorShor
  const [s,set]=useState<State>(empty),live=useRef(s),mounted=useRef(false);
  useLayoutEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
  const move=(next:State)=>{if(mounted.current&&current()&&live.current===s){live.current=next;set(next);}};
- const w=locale==="te"?te:locale==="hi"?hi:en, fmt=(v:number)=>formatPaise(v,locale);
+ const w=({en,hi,te,...beta} satisfies Record<Language,typeof en>)[locale], fmt=(v:number)=>formatPaise(v,locale);
  const btn="min-h-[48px] rounded-xl border px-3 font-semibold";
  if(!s.open)return <button className={btn} type="button" data-testid="f03-stage-open" onClick={()=>move({open:true,draft:blank()})}>{w.open}</button>;
  const d=s.draft, proposal=compareWrittenTerms(prior,d,locale),valid="terms" in proposal && proposal.terms!==undefined;
@@ -55,7 +56,7 @@ export function FirstLotStagedSettlement({prior,locale,current}:{prior:PriorShor
  const check=(k:"sameWrittenLot"|"exactlyTwo"|"samePool")=><label key={k} className="block min-h-[48px]"><input type="checkbox" data-testid={"f03-stage-"+k} checked={d[k]} onChange={e=>change(k,e.currentTarget.checked)} /> {w[k]}</label>;
  const field=(k:"first"|"later"|"firstDay"|"laterDay")=><label key={k} className="block">{w[k]} <input className={btn} data-testid={"f03-stage-"+k} type={k.endsWith("Day")?"date":"text"} inputMode={k.endsWith("Day")?undefined:"decimal"} maxLength={32} value={d[k]} onChange={e=>change(k,e.currentTarget.value)}/></label>;
  const r=s.receipt;
- return <section data-testid="f03-stage" className="space-y-3 rounded-xl border p-3"><h4 className="font-bold">{w.open}</h4><p>{w.note}</p>
+ return <section data-testid="f03-stage" className="space-y-3 rounded-xl border p-3 tabular-nums"><h4 className="font-bold">{w.open}</h4><p>{w.note}</p>
    {check("sameWrittenLot")}{check("exactlyTwo")}
    {(["firstDay","first","laterDay","later"] as const).map(field)}
    <label className="block">{w.feeLabel} <select data-testid="f03-stage-fees" className={btn} value={d.fees} onChange={e=>{

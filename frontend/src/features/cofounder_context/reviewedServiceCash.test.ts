@@ -53,7 +53,7 @@ describe("confirmed business cash for one same-day service quote only",()=>{
  it("the genuine existing service projection distinguishes unknown, true zero, ₹200 short, exact costs and zero remainder; no receipt/write",()=>{
  const s=scope(),base=draft();expect(projectServiceUnitEstimate(base).cashGapPaise).toBeNull();
  for(const [raw,expected] of [["₹0",70000],["₹500",20000],["₹699.99",1],["₹700",0]] as const){
- const x=heldCashFor(adoptHeldCash(manual(raw),s,true,()=>true),s)!;const used={...base,heldCash:(x.paise/100).toFixed(2),cashOn:x.confirmedOn,confirmedHeld:true};
+ const x=heldCashFor(adoptHeldCash(manual(raw),s,true,()=>true),s)!;const used={...base,heldCash:(x.paise/100).toFixed(2),cashOn:x.confirmedOn,heldObservedOn:x.confirmedOn,confirmedHeld:true};
  const result=projectServiceUnitEstimate(used);expect(result.cashGapPaise).toBe(expected);expect(result.upfrontPaise).toBe(70000);expect(projectServiceUnitEstimate({...used,completeDistinctCosts:false}).cashGapPaise).toBeNull();
  }expect(base.confirmedHeld).toBe(false);
  });

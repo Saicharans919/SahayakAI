@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import {reviewFixturePersonalContext} from "../../__tests__/fixtures/reviewFixturePersonalContext";
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {afterEach, expect, test, vi} from "vitest";
 import type {ReviewedCritiqueRequest} from "../../api/client";
@@ -147,6 +148,7 @@ test("choice edit requires fresh review; pending reply aborts on edit and on leg
   expect(signal.aborted).toBe(true);
   await act(async()=>deliver(res(fixture.cases[0])));
   expect(find("result")).toBeNull();
+  reviewFixturePersonalContext();
   change("Fictional text for normal send");prepare();
   const queued=hold("ask");
   act(()=>{queued();fireEvent.click(screen.getByTestId("cofounder-send-btn"));});

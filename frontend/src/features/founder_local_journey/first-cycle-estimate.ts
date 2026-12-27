@@ -133,7 +133,8 @@ export function reviewFirstCycleDecision(basis: TrialCostBasis, estimateRevision
     ? affordability === "fitsThisCycle" ? "salesUnknown" : affordability
     : sales.grade === "coversProjected" ? affordability : sales.grade;
   const authority: FirstCycleAuthority = Object.freeze({ grade });
-  const named = authority.grade === "fitsThisCycle" ? draft.rows.namedPurchase : null;
+  // Every complete total depends on its named quote, even if cash, cap, or sales make it unfit.
+  const named = result.status === "complete" ? draft.rows.namedPurchase : null;
   authorities.set(authority, {
     estimateRevision, salesSelected: salesDraft !== undefined,
     scope: { caseRevision, displayRevision, intent, asOf, plannedQuantity, capacity, resourceHold, reviewIdentity },
@@ -165,6 +166,11 @@ export function firstCycleMatches(authority: FirstCycleAuthority, basis: Authori
     scope.caseRevision === basis.caseRevision && scope.displayRevision === basis.displayRevision &&
     scope.intent === basis.intent && scope.asOf === basis.asOf && scope.plannedQuantity === basis.plannedQuantity &&
     scope.capacity === basis.capacity && scope.resourceHold === basis.resourceHold;
+}
+
+// A display label only. Source identity and exact money remain in the private WeakMap.
+export function firstCycleHasReviewedQuote(authority: FirstCycleAuthority): boolean {
+  return !!authorities.get(authority)?.quote;
 }
 
 // Consumers still have to check the current case/review and source freshness.

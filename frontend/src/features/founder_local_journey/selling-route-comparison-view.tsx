@@ -162,8 +162,8 @@ export function SellingRouteComparison({ locale, places, authority, cycle, sales
         const terms = form.draft.terms[route];
         const assessment = form.result?.status === "assessed" ? form.result : null;
         const checked = assessment?.[route];
-        return <fieldset className="space-y-2 rounded-xl border border-borderSubtle p-3" key={route}>
-          <legend className="font-semibold">{c[route]}</legend>
+        return <fieldset className="max-w-full min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3" key={route}>
+          <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c[route]}</legend>
           {localCheck(route, "pickup", route === "direct" ? c.directPickup : c.courierPickup)}
           {route === "marketplace" && localCheck(route, "delivery", c.service)}
           {(["feePerPaidUnit", "fulfilmentPerPaidUnit"] as const).map(field => <div key={field}>

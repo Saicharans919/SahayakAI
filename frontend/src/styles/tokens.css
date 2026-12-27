@@ -238,7 +238,7 @@ body {
 :lang(ml) {
   font-family: var(--font-active);
   letter-spacing: 0 !important;
-  line-height: 1.75;
+  line-height: 1.75 !important;
 }
 
 :lang(hi) *,
@@ -299,7 +299,7 @@ body {
 :lang(ml) button,
 :lang(ml) label,
 :lang(ml) span {
-  line-height: 1.75;
+  line-height: 1.75 !important;
 }
 
 /* Tabular numerals for ₹ amounts, counts, and keypad digits */

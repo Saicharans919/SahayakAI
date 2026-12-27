@@ -34,7 +34,7 @@ export function ReuseOriginalEstimate({source,facts,basis,lang,current,children}
  const tick=(k:"same"|"time"|"direct"|"overhead",label:Parameters<typeof reuseText>[0])=><label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid={id(k)} checked={d[k]} onChange={e=>edit({[k]:e.currentTarget.checked})}/>{t(label)}</label>;
  if(!v.open)return <div>{canSource&&<button type="button" className={btn} data-testid={id("open")} onClick={()=>move(fresh(true))}>{t("open")}</button>}{children(null,valid)}</div>;
  const b=v.binding,ok=!!b&&b.isCurrent();
- return <section data-testid={id("panel")} className="space-y-3 rounded-xl border p-3"><h5>{t("open")}</h5><p>{t("intro")}</p>
+ return <section data-testid={id("panel")} className="space-y-3 rounded-xl border p-3 tabular-nums"><h5>{t("open")}</h5><p>{t("intro")}</p>
  {!canSource?<p role="status">{t("hold")}</p>:<><p data-testid={id("scope")}>{t("unit")}: <bdi>{source!.result.unit_label}</bdi> · {source!.request.daily_meals}</p>
  <label>{t("day")}<input className={btn} type="date" data-testid={id("day")} value={d.date} onChange={e=>edit({date:e.currentTarget.value,same:false,time:false,direct:false,overhead:false})}/></label>
  {!!d.date&&!offer&&<p role="status" data-testid={id("mismatch")}>{t("hold")}</p>}

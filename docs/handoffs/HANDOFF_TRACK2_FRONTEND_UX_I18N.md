@@ -110,3 +110,12 @@ git add frontend/src/ frontend/e2e/
 git commit -m "feat(frontend): Blueprint-v3 no-write bridge, audience gate, privacy fixes, and fa2c578 cleanup"
 git push -u origin track2/frontend-ux-i18n-jargon
 ```
+
+---
+
+## 5. Frontend Handoff: Interpreting Authored Scenario Adjustments
+
+- The signed-in profit estimate is a projection, not cash held, a payment, loan approval or borrowing advice. It uses the founder-reviewed scenario and the existing API. The local worked example never saves.
+- For `service_time`, a possible recovery after buying materials for cancelled work affects the returned `committed_cancellation_loss_inr`. The current engine does not credit that recovery to projected costs, profit or cash. The frontend displays the founder’s possible recovery separately from the returned loss; it does not calculate a substitute total.
+- A proposed monthly EMI is evaluated by the returned `high_debt_risk` check, not deducted from daily projected cash. A false flag means only “not flagged by this estimate”; missing or malformed means unconfirmed, not false. No ledger entry, loan submission or payment is made.
+- Revisit the calculation contract with the finance/backend owner before expanding those claims. Track 2 changes presentation and does not change the calculation engine or generated schema.

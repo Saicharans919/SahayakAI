@@ -29,8 +29,8 @@ export function BuyerBasisPanel({ basis, check, locale, onAction }: {
   const select = (value: BuyerBasis) => onAction({ type: "selectBuyer", basis: value });
   return <section id={id("panel")} data-testid={id("panel")} aria-label={c.title} className="space-y-3 rounded-xl border border-borderSubtle p-3">
     <p className="text-sm">{c.intro}</p>
-    <fieldset className="space-y-2">
-      <legend className="font-semibold">{c.basis}</legend>
+    <fieldset className="max-w-full min-w-0 space-y-2">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c.basis}</legend>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} data-testid={id("unknown")} aria-pressed={!showSignals && basis.state === "unknown"}
           onClick={() => { setShowSignals(false); select({ state: "unknown" }); }}>{c.unknown}</button>
@@ -95,8 +95,8 @@ export function CustomerValidationPanel({ locale, offer, unit, draft, onAction }
     <p>{c.guard}</p>
     <p className="break-words"><strong>{c.offer}:</strong> {offer}</p>
     <p className="break-words"><strong>{c.unit}:</strong> {unit}</p>
-    <fieldset className="space-y-2">
-      <legend className="font-semibold">{c.hypothesis}</legend>
+    <fieldset className="max-w-full min-w-0 space-y-2">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c.hypothesis}</legend>
       <div className="flex flex-wrap gap-2">
         {customerHypotheses.map(value => <button type="button" key={value} className={btn}
           data-testid={customerId("hypothesis-" + value)} aria-pressed={draft.hypothesis === value}
@@ -122,8 +122,8 @@ export function CustomerValidationPanel({ locale, offer, unit, draft, onAction }
         <p><strong>{c.question}:</strong> {formatPaise(draft.questionPaise, locale)} / {unit}</p>
         <p>{c.prompts[draft.hypothesis]}</p>
       </div>
-      <fieldset className="space-y-2">
-        <legend className="font-semibold">{c.result}</legend>
+      <fieldset className="max-w-full min-w-0 space-y-2">
+        <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c.result}</legend>
         <div className="flex flex-wrap gap-2">
           {customerFindings.map(value => <button type="button" key={value} className={btn} data-testid={customerId("finding-" + value)}
             aria-pressed={draft.finding === value} onClick={() => onAction({ type: "customerFinding", value })}>
@@ -135,7 +135,7 @@ export function CustomerValidationPanel({ locale, offer, unit, draft, onAction }
         <button type="button" className={btn} data-testid={customerId("reported-price-toggle")} aria-expanded={!!reported}
           aria-controls={reported ? customerId("reported-price-fields") : undefined}
           onClick={() => onAction({ type: "toggleReportedBuyerPrice" })}>{reported ? reportedCopy.skip : reportedCopy.open}</button>
-        {reported && <fieldset id={customerId("reported-price-fields")} className="space-y-2">
+        {reported && <fieldset id={customerId("reported-price-fields")} className="max-w-full min-w-0 space-y-2">
           <p>{reportedCopy.private}</p>
           <label className="block" htmlFor={customerId("reported-price")}>{reportedCopy.amount} / {unit}</label>
           <input id={customerId("reported-price")} data-testid={customerId("reported-price")} className={customerInput}

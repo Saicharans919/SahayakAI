@@ -1,5 +1,5 @@
 import { Eye, EyeOff, Lock, LogOut, Shield, Unlock } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { apiClient } from "../api/client";
 import { formatApiError } from "../api/requestPolicy";
@@ -41,17 +41,35 @@ export function PinLockGate({
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const visit = useMemo(() => ({}), [authToken, hasPin]);
+  const live = useRef<object | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const signingOut = useRef(false);
+  useLayoutEffect(() => {
+    live.current = visit;
+    signingOut.current = false;
+    setBusy(false);
+    setPin("");
+    setPinError(null);
+    return () => {
+      live.current = null;
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [visit]);
+  const current = () => live.current === visit;
 
   async function handlePinUnlock(e: FormEvent) {
     e.preventDefault();
-    if (!authToken || !hasPin) {
-      onUnlock();
-      return;
-    }
+    // A signed-in account has no passwordless unlock, even without a PIN.
+    if (!current() || !authToken || !hasPin || request.current || signingOut.current) return;
+    const pending = new AbortController();
+    request.current = pending;
     setBusy(true);
     setPinError(null);
     try {
-      const res = await apiClient.verifyPin(pin, authToken);
+      const res = await apiClient.verifyPin(pin, authToken, pending.signal);
+      if (!current() || pending.signal.aborted || signingOut.current) return;
       if (res.verified) {
         setPin("");
         onUnlock();
@@ -59,9 +77,34 @@ export function PinLockGate({
         setPinError(t.preferences.pinWrongNotice);
       }
     } catch (err) {
-      setPinError(formatApiError(err, language));
+      if (current() && !pending.signal.aborted && !signingOut.current) {
+        setPinError(formatApiError(err, language));
+      }
     } finally {
-      setBusy(false);
+      if (request.current === pending) request.current = null;
+      if (current() && !signingOut.current) setBusy(false);
+    }
+  }
+
+  async function handleLockLogout() {
+    if (!current() || signingOut.current) return;
+    signingOut.current = true;
+    request.current?.abort();
+    request.current = null;
+    setBusy(true);
+    setPin("");
+    try {
+      await onLogoutPurged();
+      // An already-guest session may legitimately remain locked with the
+      // same props after clearing. It is still eligible for guest unlock.
+      if (!authToken && current()) {
+        signingOut.current = false;
+        setBusy(false);
+      }
+    } catch {
+      if (current()) setPinError(t.founderHelp.clearDeviceFailed);
+      signingOut.current = false;
+      if (current()) setBusy(false);
     }
   }
 
@@ -76,7 +119,9 @@ export function PinLockGate({
           <BrandMark size="md" />
           <div>
             <h1 className="text-xl font-extrabold text-ink">{t.privacy.lockOverlayTitle}</h1>
-            <p className="text-sm font-medium text-inkMuted">{t.privacyLockedNotice}</p>
+            <p className="text-sm font-medium text-inkMuted">
+              {authToken && !hasPin ? t.founderHelp.pinRequired : t.privacyLockedNotice}
+            </p>
           </div>
         </div>
 
@@ -119,22 +164,25 @@ export function PinLockGate({
               <span>{t.preferences.pinUnlockBtn}</span>
             </button>
           </form>
-        ) : (
+        ) : !authToken ? (
           <button
             type="button"
             data-testid="guest-unlock-btn"
-            onClick={onUnlock}
+            disabled={busy}
+            onClick={() => { if (current() && !authToken && !signingOut.current) onUnlock(); }}
             className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk hover:bg-primaryHover"
           >
             <Unlock className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{t.privacy.unlockGuestBtn}</span>
           </button>
-        )}
+        ) : null}
+        {!hasPin && pinError && <p role="alert">{pinError}</p>}
 
         <button
           type="button"
           data-testid="privacy-logout-purge"
-          onClick={() => void onLogoutPurged()}
+          onClick={() => void handleLockLogout()}
+          disabled={signingOut.current}
           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-danger bg-dangerSoft px-4 py-2.5 text-sm font-bold text-dangerInk"
         >
           <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />

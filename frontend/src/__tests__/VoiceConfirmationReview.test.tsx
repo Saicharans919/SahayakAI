@@ -79,7 +79,7 @@ async function openEntry(amount = "48.35") {
   fireEvent.click(await screen.findByTestId("nav-business"));
   fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
   fireEvent.click(await screen.findByTestId("open-money-safety"));
-  fireEvent.change(screen.getByTestId("entry-amount-input"),{target:{value:amount}});
+  fireEvent.change(await screen.findByTestId("entry-amount-input"),{target:{value:amount}});
   await waitFor(()=>expect(screen.getByTestId("entry-confirm-btn")).toBeEnabled());
   fireEvent.click(await screen.findByTestId("entry-voice-open"));
 }

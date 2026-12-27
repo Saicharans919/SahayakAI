@@ -42,8 +42,8 @@ export function ReceiptCashTiming({ panel, locale, payment, knownUpfront, onActi
     <p className="text-sm">{c.intro}</p>
     <form noValidate className="space-y-3" onSubmit={event => { event.preventDefault(); onAction({ type: "reviewTiming" }); }}>
       {money("agreed", c.agreed, draft.agreed?.text ?? "")}
-      <fieldset className="space-y-2">
-        <legend className="font-semibold">{c.collection}</legend>
+      <fieldset className="max-w-full min-w-0 space-y-2">
+        <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c.collection}</legend>
         <div className="flex flex-wrap gap-2">
           {option("collection-unknown", c.unknown, collection.state === "unknown", { field: "collection", value: "unknown", locale })}
           {option("collection-none", c.none, collection.state === "explicitlyNone", { field: "collection", value: "explicitlyNone", locale })}
@@ -60,8 +60,8 @@ export function ReceiptCashTiming({ panel, locale, payment, knownUpfront, onActi
       {knownUpfront && draft.sameBatchUpfrontConfirmed && <>
         {day("nextSpendDay", c.spendDay, draft.nextSpendDay)}
         {draft.nextSpendDay && <>
-          {collection.state === "received" && <fieldset className="space-y-2">
-            <legend className="font-semibold">{c.availability}</legend>
+          {collection.state === "received" && <fieldset className="max-w-full min-w-0 space-y-2">
+            <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c.availability}</legend>
             <div className="flex flex-wrap gap-2">
               {option("available-unknown", c.unknown, collection.availability.state === "unknown", { field: "availability", value: "unknown" })}
               {option("available-yes", c.spendable, collection.availability.state === "availableByDay", { field: "availability", value: "availableByDay" })}

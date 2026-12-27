@@ -52,7 +52,8 @@ describe("compound ledger approval",()=>{
     approve(0);await waitFor(()=>expect(screen.getAllByTestId("proposal-saved-badge")).toHaveLength(2));
     expect(post.mock.calls[1]![0].money_entry).toMatchObject({operation_id:"cofounder-turn_2-first",amount_inr:"100.00",preview_hash:"a".repeat(64)});
     expect(loadCoFounderState(member).entries.map(r=>[r.actionType,r.amountInr])).toEqual([["sale",100],["expense",123.25]]);
-    expect(loadCoFounderState(member).milestoneEvidence).toEqual({S3_GET_CUSTOMERS:"remote"});
+    expect(loadCoFounderState(member).entries).toHaveLength(2);
+    expect(loadCoFounderState(member).milestoneEvidence).toEqual({}); // Standalone receipt, not a named venture’s first customer.
   });
   it("keeps an ambiguous save isolated; no POST retry until read verifies absence, then reuses the original operation key",async()=>{
     const post=vi.spyOn(apiClient,"coFounderApply").mockRejectedValueOnce(new Error("timeout")).mockImplementation(async body=>ok(body));
@@ -92,7 +93,7 @@ describe("compound ledger approval",()=>{
 
 describe("evidence-backed milestones",()=>{
   const plan:ApprovedBusinessPlan={businessCategory:"food",offeringName:"Juice",unitLabel:"glass",startupCostInr:10,totalSavingsInr:1000,householdReserveInr:900,businessLimitInr:100,
-    expectedDailyProfitMinInr:0,expectedDailyProfitMaxInr:0,firstThreeSteps:[],schemes:[],approvedAt:"2030-01-01"};
+    expectedDailyProfitMinInr:0,expectedDailyProfitMaxInr:0,firstThreeSteps:[],schemes:[],approvedAt:"2030-01-01T00:00:00.000Z"};
   const row={id:"tx",actionType:"sale" as const,localizedActionLabel:"Sale",amountInr:100,item:"glass",note:"",persistedRemotely:true,approvedAt:"2030-01-02"};
   it("preserves explicitly confirmed facts through empty and preview-only follow-ups and a store reload; no leakage across owners, practices or ventures",()=>{
     const t=turn().turn;
@@ -108,7 +109,7 @@ describe("evidence-backed milestones",()=>{
     saveCoFounderState(practice,"@practice:"+member);
     const reopenedPractice=loadCoFounderState("@practice:"+member);
     expect(reopenedPractice.completedStages).toEqual([]);expect(reopenedPractice.entries).toEqual([]);expect(reopenedPractice.approvedPlan).toBeNull();
-    const switched=approveVenture(confirmed,{...plan,offeringName:"Tailoring",approvedAt:"2030-02-01"},"device",false);
+    const switched=approveVenture(confirmed,{...plan,offeringName:"Tailoring",approvedAt:"2030-02-01T00:00:00.000Z"},"device",false);
     expect(approveLedgerRow(switched,row,plan.approvedAt,false).milestoneEvidence).toEqual({S1_IDEA_SETUP:"device"});
     expect(approveLedgerRow(setup,{...row,persistedRemotely:false},plan.approvedAt,false).milestoneEvidence?.S3_GET_CUSTOMERS).toBe("device");
   });

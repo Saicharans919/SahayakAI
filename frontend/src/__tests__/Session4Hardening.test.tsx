@@ -111,7 +111,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
     await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
     fireEvent.click(await screen.findByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
+    fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("f01-profile-review-card")).toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId("f01-profile-stage"), { target: { value: "start_new" } });
@@ -170,7 +170,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
     await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
     fireEvent.click(await screen.findByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
+    fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
     expect(await screen.findByTestId("f02-flow")).toBeInTheDocument();
     expect(screen.getByTestId("f02-paper-not-checked")).toBeInTheDocument();
     expect(screen.queryByTestId("comp-empty-state")).not.toBeInTheDocument();
@@ -188,19 +188,27 @@ describe("Session 4 Hardening (M7-M11)", () => {
   it("M9 F03: renders Hindi server Decimal math & shows error (zero JS float fallback) on failure", async () => {
     mockAuthHydration("hi-IN");
     vi.spyOn(apiClient, "listFinancialScenarios").mockResolvedValue([]);
-    vi.spyOn(apiClient, "previewWhatIf").mockRejectedValueOnce(new Error("Server down"));
+    const personalPreview=vi.spyOn(apiClient, "previewWhatIf").mockRejectedValueOnce(new Error("Server down"));
+    vi.spyOn(apiClient,"getReviewedProfileBasis").mockResolvedValue({profile_basis:{profile_id:"00000000-0000-4000-8000-000000000004",version:1},business_category:"food",economic_archetype:"make_to_order",unit_label:"meal"});
 
     render(<App initialLanguage="hi" />);
     // The authenticated owner has its own UI tree; do not navigate the provisional guest tree.
     await waitFor(() => expect(screen.queryByTestId("home-signin-btn")).not.toBeInTheDocument());
     fireEvent.click(await screen.findByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-profit"));
+    fireEvent.click(await screen.findByTestId("biz-tab-profit"));
+    expect(personalPreview).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId("f03-use-recorded-unit"));
+    await screen.findByTestId("f03-recorded-unit-entry");
+    for(const [key,value] of Object.entries({price:"100",cost:"70",units:"10",hours:"4",time:"0.20",waste:"0",overhead:"0"}))
+      fireEvent.change(screen.getByTestId("f03-unit-"+key),{target:{value}});
+    fireEvent.click(screen.getByTestId("f03-unit-assumptions"));
+    expect(personalPreview).not.toHaveBeenCalled();fireEvent.click(screen.getByTestId("f03-preview-current"));
     expect(await screen.findByTestId("f03-error")).toBeInTheDocument();
     expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
 
-    vi.spyOn(apiClient, "previewWhatIf").mockResolvedValueOnce({
+    personalPreview.mockResolvedValueOnce({
       saved: false,
-      review_key: null,
+      review_key: "synthetic-hindi-server-review",
       business_category: "food",
       economic_archetype: "make_to_order",
       unit_label: "meal",
@@ -241,9 +249,10 @@ describe("Session 4 Hardening (M7-M11)", () => {
 
     fireEvent.click(screen.getByTestId("f03-retry-btn"));
     expect(await screen.findByTestId("f03-actual-profit")).toHaveTextContent("₹312.50");
-    expect(screen.getByTestId("f03-server-explanation")).toHaveTextContent(
-      "सर्वर से सत्यापित मुनाफा ₹312.50 है।",
-    );
+    // The decimal projection comes from the server; unverified narrative is not a fact about cash.
+    expect(screen.getByTestId("f03-server-explanation")).toHaveTextContent("यह ऊपर भरी जानकारी का अनुमान है, असली बिक्री, मुनाफ़ा या हाथ में मौजूद रकम नहीं।");
+    expect(screen.queryByText("सर्वर से सत्यापित मुनाफा ₹312.50 है।")).toBeNull();
+    expect(personalPreview).toHaveBeenCalledTimes(2);
   });
 
   it("M10 F05: enforces document_processing consent gate and renders Hindi summary + confirm/reject", async () => {

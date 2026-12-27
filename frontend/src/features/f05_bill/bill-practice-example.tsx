@@ -2,7 +2,9 @@
 import { useId, useState } from "react";
 import type { Language } from "../../i18n";
 
+import beta from "../../i18n/beta-bill-practice.json";
 const copy = {
+  ...beta,
   en: {
     open: "Practice with a fictional bill", title: "Practice example, not a real bill",
     intro: "Nothing is scanned, sent or saved in this example.",
@@ -37,7 +39,7 @@ const copy = {
     close: "अभ्यास बंद करें",
   },
 } as const;
-function locale(language: Language) { return language === "hi" || language === "te" ? language : "en"; }
+function locale(language: Language) { return language; }
 export function billPracticeIntro(language: Language) {
   const lang = locale(language);
   return { lang, open: copy[lang].open, intro: copy[lang].intro };

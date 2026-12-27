@@ -5,7 +5,9 @@ import { useSession, type CapitalFirewallViewState } from "../../app/SessionProv
 import type { Language } from "../../i18n";
 import { exactNumber, formatPaise } from "../../i18n/localNumbers";
 
+import beta from "../../i18n/beta-budget.json";
 const copy = {
+  ...beta,
   en: {
     title: "Set a business spending limit", total: "Total savings you want to plan with (₹)",
     reserve: "Amount to keep for home (₹)", unknown: "No saved limit confirmed for this account.",
@@ -59,7 +61,7 @@ type Locale = keyof typeof copy;
 type Field = "total" | "reserve";
 type Review = Readonly<{ total: number; reserve: number; cap: number }>;
 type Notice = "missing" | "invalid" | "conflict" | "saving" | "saved" | "unconfirmed" | "failed" | "protected" | "busy";
-const digits = { en: /^[0-9.]*$/u, te: /^[0-9౦-౯.]*$/u, hi: /^[0-9०-९.]*$/u } as const;
+const digits = { kn: /^[0-9\u0ce6-\u0cef.]*$/u, ta: /^[0-9\u0be6-\u0bef.]*$/u, ml: /^[0-9\u0d66-\u0d6f.]*$/u, en: /^[0-9.]*$/u, te: /^[0-9౦-౯.]*$/u, hi: /^[0-9०-९.]*$/u } as const;
 const empty = () => ({ total: "", reserve: "" });
 
 // Keep one explicit in-flight budget save per owner, including a same-owner
@@ -93,7 +95,7 @@ export function BudgetBasis({ language, authToken, hideAmounts, planScope }: {
   language: Language; authToken: string | null; hideAmounts: boolean; planScope: string;
 }) {
   const s = useSession();
-  const locale = language === "te" || language === "hi" ? language : "en";
+  const locale = language;
   const owner = s.phase === "authenticated" && !s.hydrating && !s.practiceMode && !!authToken &&
     s.authToken === authToken ? s.founderId : null;
   if (hideAmounts || s.hideAmounts || s.phase === "locked") {

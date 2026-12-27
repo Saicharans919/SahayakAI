@@ -102,10 +102,13 @@ test("missing, fractional, negative and text quantities remain unknown and ambig
 });
 test("date choice retires on Hide, refresh and account switch; old date controls cannot change a new view",async()=>{
  fx.orders.mockResolvedValue([row("Old owner example",day1)]);const change=await owner();await screen.findByText(/Old owner example.*₹/);fireEvent.click(openPrep());day(day1);const old=retained(date(),"onChange");
- await change(session({hideAmounts:true}));expect(screen.queryByRole("region",{name:"Prepare orders by recorded date"})).toBeNull();expect(screen.queryByRole("button",{name:"Prepare orders by recorded date"})).toBeNull();
- await change(session());fireEvent.click(openPrep());act(()=>old({currentTarget:{value:day2}}));expect(date()).toHaveValue("");day(day1);
+ await change(session({hideAmounts:true}));expect(screen.queryByTestId("f04-flow")).toBeNull();expect(screen.queryByRole("region",{name:"Prepare orders by recorded date"})).toBeNull();expect(screen.queryByRole("button",{name:"Prepare orders by recorded date"})).toBeNull();
+ expect(document.body).not.toHaveTextContent("Old owner example");expect(fx.orders).toHaveBeenCalledTimes(1);
+ fx.orders.mockResolvedValue([row("Fresh revealed order",day1)]);
+ await change(session());await screen.findByText(/Fresh revealed order/);fireEvent.click(openPrep());act(()=>old({currentTarget:{value:day2}}));expect(date()).toHaveValue("");day(day1);
+ expect(panel()).toHaveTextContent("Fresh revealed order");expect(panel()).not.toHaveTextContent("Old owner example");expect(fx.orders).toHaveBeenCalledTimes(2);
  fx.orders.mockResolvedValue([row("New version",day2)]);await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Refresh orders"}));});
  expect(screen.queryByRole("region",{name:"Prepare orders by recorded date"})).toBeNull();fireEvent.click(openPrep());expect(date()).toHaveValue("");day(day2);expect(panel()).toHaveTextContent("New version");
  fx.orders.mockResolvedValue([row("Second account",day1)]);await change(session({generation:2,founderId:"new-example",authToken:"example-two"}));await screen.findByText(/Second account.*₹/);
- fireEvent.click(openPrep());act(()=>old({currentTarget:{value:day2}}));expect(date()).toHaveValue("");day(day1);expect(panel()).toHaveTextContent("Second account");expect(panel()).not.toHaveTextContent("Old owner example");expect(fx.orders).toHaveBeenCalledTimes(3);expect(fx.inventory).toHaveBeenCalledTimes(3);
+ fireEvent.click(openPrep());act(()=>old({currentTarget:{value:day2}}));expect(date()).toHaveValue("");day(day1);expect(panel()).toHaveTextContent("Second account");expect(panel()).not.toHaveTextContent("Old owner example");expect(fx.orders.mock.calls).toEqual([["synthetic-session-not-a-token"],["synthetic-session-not-a-token"],["synthetic-session-not-a-token"],["example-two"]]);expect(fx.inventory).toHaveBeenCalledTimes(3);
 });

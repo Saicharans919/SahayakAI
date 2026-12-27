@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
-import {afterEach,expect,test,vi} from "vitest";
+import {afterEach,beforeEach,expect,test,vi} from "vitest";
 import {ChosenUnitEstimate} from "./ChosenUnitEstimate";
 import {projectServiceUnitEstimate,type ServiceUnitEstimateDraft,type ServiceUnitLanguage} from "./serviceUnitEstimate";
 import {blankFundingDraft,reviewUnitFundingOptions,prepareUnitFundingInquiry,type UnitFundingDraft} from "./unitFundingOptions";
@@ -14,7 +14,7 @@ const base=(locale:ServiceUnitLanguage="en"):ServiceUnitEstimateDraft=>({
   route:"deliver_task",locale,gross:loc("300",locale),
   costs:{materials:{amount:loc("40",locale),timing:"before_work"},transport:{amount:loc("10",locale),timing:"before_work"},
     fee:{amount:loc("20",locale),timing:"withheld"},other:{amount:"0",timing:"unknown"}},
-  completeDistinctCosts:true,setupMinutes:"15",unitMinutes:"30",availableMinutes:"75",needOn:date,cashOn:date,heldCash:loc("45",locale),confirmedHeld:true
+  completeDistinctCosts:true,setupMinutes:"15",unitMinutes:"30",availableMinutes:"75",needOn:date,cashOn:date,heldCash:loc("45",locale),confirmedHeld:true,heldObservedOn:date
 });
 function readyTerms(amount="8",timing:UnitFundingDraft["terms"]["timing"]="before_work"):UnitFundingDraft {
   return {...blankFundingDraft(),terms:{kind:"transport",amount,timing,confirmedNewTerms:true,confirmedDistinct:true}};
@@ -31,17 +31,18 @@ function mounted(locale:ServiceUnitLanguage="en",available="75",gross="300") {
   set(u("needOn"),date);set(u("cashOn"),date);set(u("heldCash"),loc("45",locale));click(u("held"));click(u("review"));
   return {fetch,storage,revoke:()=>{active=false;}};
 }
-afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+beforeEach(()=>{vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2032-04-14T06:00:00Z"));});
+afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
 test.each(["en","te","hi"] as const)("reviewed signed-unit handoff compares exact %s terms and an independently confirmed later date",locale=>{
   const spies=mounted(locale);
   expect(q(u("cashGapPaise")).textContent).toContain(loc("5.00",locale));click(f("open"));
   expect(q(f("base-gap")).textContent).toContain(loc("5.00",locale));expect(screen.queryByTestId(f("inquiry-original"))).toBeNull();
   set(f("terms-kind"),"transport");set(f("terms-amount"),loc("8",locale));set(f("terms-timing"),"before_work");click(f("terms-confirmed"));click(f("terms-distinct"));
-  set(f("wait-day"),later);set(f("wait-cashOn"),later);set(f("wait-heldCash"),loc("50",locale));click(f("wait-reschedule"));
+  set(f("wait-day"),later);set(f("wait-cashOn"),date);set(f("wait-heldCash"),loc("50",locale));click(f("wait-reschedule"));
   click(f("review"));expect(q(f("revised-result"))).toHaveAttribute("data-status","reduced");expect(q(f("revised-gap")).textContent).toContain(loc("3.00",locale));
   expect(q(f("wait-result"))).toHaveAttribute("data-status","unknown");expect(screen.queryByTestId(f("wait-gap"))).toBeNull();
   click(f("wait-held"));expect(screen.queryByTestId(f("comparison"))).toBeNull();click(f("review"));
-  expect(q(f("wait-result"))).toHaveAttribute("data-status","resolved");expect(q(f("wait-gap")).textContent).toContain(loc("0.00",locale));
+  expect(q(f("wait-result"))).toHaveAttribute("data-status","conditional");expect(q(f("wait-gap")).textContent).toContain(loc("0.00",locale));
   expect(screen.queryByTestId(f("inquiry-wait"))).toBeNull();expect(screen.queryByTestId("f05-scheme-preparation")).toBeNull();
   click(f("inquiry-revised"));expect(q(f("inquiry-day"))).toHaveTextContent(date);expect(q(f("inquiry-gap")).textContent).toContain(loc("3.00",locale));
   expect(q("f05-scheme-preparation")).toBeVisible();set("f05-scheme-topic","finance");
@@ -59,6 +60,16 @@ test("new quote or wait draft invalidates old inquiry; parent date edit and clos
   set(u("cashOn"),date);click(u("held"));click(u("review"));click(f("open"));click(f("review"));
   const revoked=retained(f("inquiry-original"));spies.revoke();act(()=>revoked());expect(screen.queryByTestId("f05-scheme-preparation")).toBeNull();
   expect(spies.fetch).not.toHaveBeenCalled();
+});
+test("matching future dates, editing back, an old callback and India midnight cannot revive current cash",()=>{
+ mounted();expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","true");const stale=retained(u("review"));
+ set(u("needOn"),later);set(u("cashOn"),later);expect(q(u("held"))).toBeDisabled();
+ act(()=>stale());click(u("review"));expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","false");
+ set(u("needOn"),date);set(u("cashOn"),date);expect(q(u("held"))).not.toBeChecked();click(u("review"));
+ expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","false");click(u("held"));click(u("review"));
+ expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","true");vi.setSystemTime(new Date("2032-04-14T18:30:00Z"));
+ act(()=>window.dispatchEvent(new Event("focus")));expect(screen.queryByTestId(u("result"))).toBeNull();
+ expect(q(u("held"))).not.toBeChecked();click(u("review"));expect(q(u("cashGapPaise"))).toHaveAttribute("data-known","false");
 });
 test("insufficient time or known negative margin never frames financing as solving other constraints; pause remains",()=>{
   mounted("en","29","40");click(f("open"));click(f("review"));
@@ -87,10 +98,10 @@ test("unknown or impossible changed fees withhold alternative, actual changed ti
   const a=reviewUnitFundingOptions(b,r,readyTerms("10","after_work"))!;
   expect(a.revised.scenario?.gapPaise).toBe(0);expect(a.revised.scenario?.marginPaise).toBe(r.marginPaise);
   expect(prepareUnitFundingInquiry(b,r,readyTerms("10","after_work"),"revised",true)).toBeNull();
-  const w={...blankFundingDraft(),wait:{day:later,cashOn:later,heldCash:"47",confirmedHeld:true,confirmedReschedule:true}};
+  const w={...blankFundingDraft(),wait:{day:later,cashOn:date,heldCash:"47",confirmedHeld:true,confirmedReschedule:true}};
   expect(reviewUnitFundingOptions(b,r,w)?.wait.scenario?.gapPaise).toBe(300);
-  expect(prepareUnitFundingInquiry(b,r,w,"wait",true)?.day).toBe(later);
-  for(const change of [{cashOn:date},{day:date},{confirmedReschedule:false},{confirmedHeld:false},{heldCash:""}]){
+  expect(prepareUnitFundingInquiry(b,r,w,"wait",true)).toBeNull();
+  for(const change of [{cashOn:later},{day:date},{confirmedReschedule:false},{confirmedHeld:false},{heldCash:""}]){
     expect(reviewUnitFundingOptions(b,r,{...w,wait:{...w.wait,...change}})?.wait.status).toBe("unknown");
   }
 });

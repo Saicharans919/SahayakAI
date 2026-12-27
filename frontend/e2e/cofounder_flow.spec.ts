@@ -13,11 +13,17 @@ async function mockCoFounderApi(
     ttsFallback?: boolean;
     onApply?: (body: Record<string, unknown>) => void;
     language?: "te" | "hi" | "en";
+    voiceConsent?: boolean;
+    hasPin?: boolean;
+    qaEnabled?: boolean;
   } = {},
 ) {
   const lang = opts.language ?? "en";
   const bcp47 = lang === "te" ? "te-IN" : lang === "hi" ? "hi-IN" : "en-IN";
 
+  const token = "synthetic-owner-token-" + lang;
+  const founder = "synthetic-owner-" + lang;
+  let turnSequence = 0;
   await page.route("**/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -28,7 +34,7 @@ async function mockCoFounderApi(
         status: 200,
         json: {
           app_env: "development",
-          qa_enabled: true,
+          qa_enabled: opts.qaEnabled === true,
           slices: {
             ENABLE_OFFLINE_SYNC: true,
             ENABLE_UDHAAR: true,
@@ -49,6 +55,39 @@ async function mockCoFounderApi(
       });
     }
 
+    if (path === "/v1/auth/login" && req.method() === "POST") {
+      expect(req.postDataJSON()).toEqual({phone:"9000000042", password:"SyntheticPass42!"});
+      return route.fulfill({status:200,json:{access_token:token, token_type:"bearer",
+        founder_id:founder, display_name:"Fixture Founder", preferred_language:bcp47,
+        practice_mode_enabled:false}});
+    }
+    if (path === "/v1/auth/me") {
+      expect(req.headers().authorization).toBe("Bearer " + token);
+      return route.fulfill({status:200,json:{id:founder, display_name:"Fixture Founder",
+        phone_e164:"+919000000042", preferred_language:bcp47, has_pin:opts.hasPin ?? false,
+        pin_failed_attempts:0, inactivity_timeout_sec:300, practice_mode_enabled:false}});
+    }
+    if (path === "/v1/context/business-profile") {
+      return route.fulfill({status:200,json:{business_category:"custom", economic_archetype:"make_to_order",
+        unit_label:"item", offering_name:"Fixture repair", entry_mode:"start_new",
+        offer_card_type:"catalogue", requires_fssai:false, daily_hours:"4",
+        skills:[], equipment:[], status:"proposed", version:1}});
+    }
+    if (path === "/v1/context/capital-firewall") {
+      return route.fulfill({status:200,json:{total_savings_inr:"10000.00",
+        household_reserve_inr:"6000.00", business_limit_inr:"4000.00", reserve_protected:true,
+        spent_so_far_inr:"0.00", remaining_limit_inr:"4000.00",
+        exceeds_business_limit:false, over_limit_by_inr:"0.00"}});
+    }
+    if (path === "/v1/consents") {
+      return route.fulfill({status:200,json:{dpdp_notice:"Synthetic fixture",consents:opts.voiceConsent ? [{
+        id:"fixture-voice-consent",purpose:"voice_transcription",status:"granted",
+        policy_version:"2025-11-13",created_at:"2026-01-01T00:00:00Z",
+      }] : []}});
+    }
+    if (path === "/v1/auth/logout" && req.method() === "POST") {
+      return route.fulfill({status:200,json:{logged_out:true}});
+    }
     if (path === "/v1/compiler/tts") {
       return route.fulfill({
         status: 200,
@@ -77,12 +116,12 @@ async function mockCoFounderApi(
     if (path === "/v1/cofounder/stream") {
       const body = req.postDataJSON() as { message?: string; language_code?: string };
       const sendTurn = ({ json: turn }: { status: number; json: Record<string, unknown> }) => {
-        const id = String(turn.turn_id);
+        const id = String(turn.turn_id) + "_" + (++turnSequence);
         const frame = (seq: number, type: string, payload: unknown) =>
           "event: " + type + "\nid: " + id + ":" + seq + "\ndata: " +
           JSON.stringify({ version: 1, turn_id: id, seq, type, payload }) + "\n\n";
         const normalized = { workflow_stage: "S1_IDEA_SETUP", completed_stages: [],
-          resolved_area_type: "metro", ...turn };
+          resolved_area_type: "metro", ...turn, turn_id:id };
         return route.fulfill({ status: 200, contentType: "text/event-stream; charset=utf-8",
           body: frame(1, "stage_update", { stage: "received" }) +
             frame(2, "final_turn", { turn: normalized, proposals: turn.proposal ? [turn.proposal] : [],
@@ -332,6 +371,8 @@ async function mockCoFounderApi(
 
     if (path === "/v1/cofounder/apply") {
       const body = req.postDataJSON() as Record<string, unknown>;
+      expect(req.headers().authorization).toBe("Bearer " + token);
+      expect(body.practice_mode).toBe(false);
       opts.onApply?.(body);
       const setup = body.business_setup as
         | { total_savings_inr?: string; household_reserve_inr?: string; offering_name?: string }
@@ -342,13 +383,14 @@ async function mockCoFounderApi(
         status: 200,
         json: {
           applied: true,
-          persisted_remotely: false,
+          persisted_remotely: true,
           apply_type: body.apply_type,
           message: "Saved to My Business ✓",
           total_savings_inr: savings.toFixed(2),
           household_reserve_inr: reserve.toFixed(2),
           business_limit_inr: Math.max(0, savings - reserve).toFixed(2),
           actual_profit_inr: "600.00",
+          ...(body.apply_type==="profit_plan"?{scenario_id:"fixture-reviewed-profit"}:{}),
           capital_reserve_warning: false,
           over_limit_by_inr: "0.00",
         },
@@ -359,6 +401,34 @@ async function mockCoFounderApi(
   });
 }
 
+// Navigate through the production entry point. No saved-token or QA shortcut.
+async function signInOwner(page: Page, lang: "te" | "hi" | "en" = "en", keyboard = false) {
+  await expect(page.getByTestId("language-start-screen")).toBeVisible();
+  const choice = page.getByTestId("start-select-" + lang);
+  if (keyboard) {
+    await choice.focus();
+    await page.keyboard.press("Enter");
+  } else {
+    await choice.click();
+  }
+  await page.getByTestId("audience-adult").click();
+  await expect(page.getByTestId("local-founder-route")).toBeVisible();
+  await expect(page.getByTestId("cofounder-workspace")).toHaveCount(0);
+  await page.getByTestId("blueprint-owner-entry").click();
+  await expect(page.getByTestId("auth-screen")).toBeVisible();
+  await page.getByTestId("auth-phone-input").fill("9000000042");
+  await page.getByTestId("auth-password-input").fill("SyntheticPass42!");
+  await page.getByTestId("auth-submit-btn").click();
+  await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
+  await expect(page.getByTestId("auth-screen")).toHaveCount(0);
+}
+
+async function confirmFounderContext(page: Page) {
+  await page.getByTestId("personal-context-open").click();
+  await page.getByTestId("personal-context-state").selectOption("Andhra Pradesh");
+  await page.getByTestId("personal-context-hours").fill("3");
+  await page.getByTestId("personal-context-confirm").click();
+}
 async function assertGate(page: Page, label: string) {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(
@@ -407,15 +477,16 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
 }) => {
   const applies: Array<Record<string, unknown>> = [];
   await mockCoFounderApi(page, { language: "en", onApply: (b) => applies.push(b) });
-  await page.addInitScript(() => {
-    window.localStorage.setItem("sahayak_lang", "en");
-  });
-
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
+  await signInOwner(page, "en");
 
-  // 1. Tap mushroom starter prompt -> Proposal Card appears with collapsed Edit Details
+  await confirmFounderContext(page);
+  // 1. Select a question, then deliberately send it; the mocked response has a mushroom proposal.
   await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toHaveCount(0);
+  await expect(page.getByTestId("cofounder-text-input")).not.toHaveValue("");
+  await page.getByTestId("cofounder-send-btn").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await expect(page.getByTestId("proposal-edit-panel")).toHaveCount(0);
 
@@ -427,6 +498,7 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   expect(await page.locator("body").innerText()).not.toMatch(/₹\s*(?:3,?500|6,?000|4,?000|10,?000)/);
   await page.getByTestId("header-privacy-toggle").click();
 
+  await confirmFounderContext(page);
   // Expand Edit Details -> customize name -> Approve & Save
   await page.getByTestId("proposal-edit-toggle").click();
   await page.getByTestId("proposal-edit-biz-name").fill("My Oyster Mushroom Unit");
@@ -440,11 +512,20 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   );
   expect(applies.length).toBe(1);
 
-  // Return to Co-Founder -> verify profit check + negation safety (0 extra commits)
+  // Returned suggested economics do not count as a saved estimate.
   await page.getByTestId("nav-cofounder").click();
+  await confirmFounderContext(page);
   await page.getByTestId("cofounder-text-input").fill("15 packs at ₹100, cost ₹60");
   await page.getByTestId("cofounder-send-btn").click();
+  await expect(page.getByTestId("proposal-profit-input-review")).toBeVisible();
+  await expect(page.getByTestId("proposal-profit-value")).toHaveCount(0);
+  expect(applies).toHaveLength(1);
+  for(const [field,value] of Object.entries({price:"100",cost:"60",units:"15",hours:"3",overhead:"0",waste:"0"}))await page.getByTestId("proposal-edit-"+field).fill(value);
+  await page.getByTestId("proposal-review-profit").click();
+  expect(applies).toHaveLength(1);
+  await page.getByTestId("proposal-approve-btn").click();
   await expect(page.getByTestId("proposal-profit-value")).toContainText("₹600");
+  expect(applies).toHaveLength(2);
 
   for (const neg of ["मत लिखो", "రాయి వద్దు", "don't save"]) {
     await page.getByTestId("cofounder-text-input").fill(neg);
@@ -453,7 +534,7 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
       /cancelled|nothing was saved/i,
     );
   }
-  expect(applies.length).toBe(1);
+  expect(applies.length).toBe(2); // The three cancellation turns did not write anything.
 });
 
 test("Telugu Read-Screen NEVER invokes English Windows browser voice; live server WAV plays cleanly", async ({
@@ -462,7 +543,6 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
   // Case A: Fallback + English-only Windows voices -> speechSynthesis.speak MUST be called 0 times
   await mockCoFounderApi(page, { language: "te", ttsFallback: true });
   await page.addInitScript(() => {
-    window.localStorage.setItem("sahayak_lang", "te");
     (window as unknown as { __speakCalls: number }).__speakCalls = 0;
     Object.defineProperty(window, "speechSynthesis", {
       configurable: true,
@@ -478,7 +558,12 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
+  await signInOwner(page, "te");
+  await confirmFounderContext(page);
   await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toHaveCount(0);
+  await expect(page.getByTestId("cofounder-text-input")).not.toHaveValue("");
+  await page.getByTestId("cofounder-send-btn").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await assertGate(page, "360x800/te/proposal-mushroom");
 
@@ -505,7 +590,12 @@ test("Telugu Read-Screen NEVER invokes English Windows browser voice; live serve
     };
   });
   await page.goto("/");
+  await signInOwner(page, "te");
+  await confirmFounderContext(page);
   await page.getByTestId("starter-prompt-1").click();
+  await expect(page.getByTestId("proposal-card-explore_business")).toHaveCount(0);
+  await expect(page.getByTestId("cofounder-text-input")).not.toHaveValue("");
+  await page.getByTestId("cofounder-send-btn").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
   await page.locator("article button[aria-pressed]").first().click();
   await expect.poll(() =>
@@ -529,9 +619,10 @@ for (const lang of ["te","hi","en"] as const) {
       page.on("pageerror", e => errors.push(e.message));
       page.on("console", m => { if (m.type()==="error") errors.push(m.text()); });
       await mockCoFounderApi(page,{language:lang});
-      await page.addInitScript(l => localStorage.setItem("sahayak_lang",l),lang);
       await page.setViewportSize(viewport);
       await page.goto("/");
+      await signInOwner(page, lang);
+      await confirmFounderContext(page);
       const input=page.getByTestId("cofounder-text-input");
       await expect(page.locator("html")).toHaveAttribute("lang",lang);
       await input.fill(FIELD_SCENARIOS[lang].skill);
@@ -555,18 +646,19 @@ for (const lang of ["te","hi","en"] as const) {
 }
 
 test("v2 microphone denial preserves typed input and an operable upload",async ({page})=>{
-  await mockCoFounderApi(page);
+  await mockCoFounderApi(page, {voiceConsent:true});
   await page.addInitScript(()=>{
-    localStorage.setItem("sahayak_lang","en");
     const state=window as unknown as {__denialCalls:number};
     state.__denialCalls=0;
     Object.defineProperty(navigator.mediaDevices,"getUserMedia",{value:()=>{state.__denialCalls++;return Promise.reject(new DOMException("Not allowed","NotAllowedError"));},configurable:true});
   });
   await page.goto("/");
-  await page.getByTestId("cofounder-speak-btn").click();
-  await expect(page.getByTestId("cofounder-consent-voice")).toBeVisible();
+  await signInOwner(page);
+  await confirmFounderContext(page);
+  // A signed-in consent grants voice access, but entering the workspace
+  // must not open the native microphone.
   expect(await page.evaluate(()=>(window as unknown as {__denialCalls:number}).__denialCalls)).toBe(0);
-  await page.getByTestId("cofounder-consent-voice").click();
+  await page.getByTestId("cofounder-speak-btn").click();
   await expect.poll(()=>page.evaluate(()=>(window as unknown as {__denialCalls:number}).__denialCalls)).toBe(1);
   await expect(page.getByTestId("cofounder-text-input")).toBeEnabled();
   const upload=page.getByTestId("cofounder-upload-audio-btn");
@@ -575,16 +667,28 @@ test("v2 microphone denial preserves typed input and an operable upload",async (
   expect(await chooser.element().getAttribute("accept")).toContain("audio");
 });
 
-test("v2 locked device never renders the QA inspector",async ({page})=>{
+test("v3 locked device and direct QA URL never bypass adult owner sign-in",async ({page})=>{
   await mockCoFounderApi(page);
-  await page.addInitScript(()=>{
-    localStorage.setItem("sahayak_lang","en");
-    localStorage.setItem("sahayak_session_locked","1");
-  });
+  const requests:string[]=[];
+  page.on("request",req=>{if(new URL(req.url()).pathname.startsWith("/v1/")) requests.push(new URL(req.url()).pathname);});
   await page.goto("/qa");
+  await expect(page.getByTestId("language-start-screen")).toBeVisible();
+  expect(requests).toEqual([]);
+  await signInOwner(page);
+  await page.getByTestId("header-settings-btn").click();
+  await page.getByTestId("privacy-toggle-lock").click();
   await expect(page.getByTestId("privacy-lock-banner")).toBeVisible();
+  await expect(page.getByTestId("guest-unlock-btn")).toHaveCount(0);
   await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
   await expect(page.getByTestId("cofounder-workspace")).toHaveCount(0);
+  const before=requests.length;
+  await page.goto("/qa");
+  await expect(page.getByTestId("language-start-screen")).toBeVisible();
+  await page.getByTestId("start-select-en").click();
+  await page.getByTestId("audience-learning").click();
+  await expect(page.getByTestId("offline-learning-practice")).toBeVisible();
+  await expect(page.getByTestId("qa-inspector-view")).toHaveCount(0);
+  expect(requests).toHaveLength(before);
 });
 
 for(const viewport of [{width:360,height:800},{width:1440,height:900}]){
@@ -592,7 +696,7 @@ for(const viewport of [{width:360,height:800},{width:1440,height:900}]){
    await mockCoFounderApi(page,{language:"en"}); await page.setViewportSize(viewport); await page.goto("/");
    const welcome=page.getByTestId("language-start-screen");
    await expect(welcome.locator(".daybook-welcome")).toBeVisible();
-   await page.getByTestId("start-select-en").focus();await page.keyboard.press("Enter");
+   await signInOwner(page, "en", true);
    const desktop=viewport.width>=1024;
    const businessNav=page.getByTestId(desktop?"desktop-nav-business":"nav-business");
    await businessNav.focus();await page.keyboard.press("Enter");
@@ -623,7 +727,6 @@ for(const viewport of [{width:360,height:800},{width:1440,height:900}]){
 test("privacy removes pitch copying and cancels a pending PDF without delivering a file", async ({page})=>{
   await mockCoFounderApi(page,{language:"en"});
   await page.addInitScript(()=>{
-    localStorage.setItem("sahayak_lang","en");
     const state=window as unknown as {__fixtureCopies:string[]};
     state.__fixtureCopies=[];
     Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
@@ -640,6 +743,8 @@ test("privacy removes pitch copying and cancels a pending PDF without delivering
     await route.fulfill({status:200,contentType:"application/pdf",body:"%PDF-1.4 synthetic"}).catch(()=>{});
   });
   await page.goto("/");
+  await signInOwner(page);
+  await confirmFounderContext(page);
   const ask=async(text:string)=>{
     await page.getByTestId("cofounder-text-input").fill(text);
     await page.getByTestId("cofounder-send-btn").click();
@@ -663,4 +768,22 @@ test("privacy removes pitch copying and cancels a pending PDF without delivering
   await page.waitForLoadState("networkidle");
   expect(await copies()).toEqual(["Tiffin for ₹437"]);
   expect(pdfRequests).toBe(1);expect(downloads).toEqual([]);
+});
+
+test("v3 owner without voice consent makes no microphone request", async ({page}) => {
+  await mockCoFounderApi(page,{voiceConsent:false});
+  await page.addInitScript(()=>{
+    const state=window as unknown as {__voiceAttempts:number};
+    state.__voiceAttempts=0;
+    Object.defineProperty(navigator.mediaDevices,"getUserMedia",{
+      configurable:true, value:()=>{state.__voiceAttempts++;return Promise.reject(new DOMException("Fixture","NotAllowedError"));},
+    });
+  });
+  await page.goto("/");
+  await signInOwner(page);
+  await confirmFounderContext(page);
+  await page.getByTestId("cofounder-speak-btn").click();
+  await expect(page.getByTestId("cofounder-text-input")).toBeEnabled();
+  await expect(page.getByTestId("cofounder-upload-audio-btn")).toBeDisabled();
+  expect(await page.evaluate(()=>(window as unknown as {__voiceAttempts:number}).__voiceAttempts)).toBe(0);
 });

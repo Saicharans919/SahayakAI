@@ -76,7 +76,7 @@ export default function ReviewedLotRecommendation(props:Props){
  useLayoutEffect(()=>{const n={open:false,generation:0};live.current=n;set(n);return()=>{live.current=null;};},[lease,lang,props.token]);
  const valid=()=>live.current===v&&current();const replace=(open:boolean)=>{if(!valid())return;const n={open,generation:v.generation+1};live.current=n;set(n);};
  if(!v.open)return <button type="button" className={btn} data-testid={id("open")} onClick={()=>replace(true)}>{t("open")}</button>;
- return <section data-testid={id("panel")} className="space-y-3 rounded-2xl border p-3"><h4>{t("open")}</h4><p>{t("intro")}</p>
+ return <section data-testid={id("panel")} className="space-y-3 rounded-2xl border p-3 tabular-nums"><h4>{t("open")}</h4><p>{t("intro")}</p>
   <ReviewLotDecisionFacts key={v.generation} base={base} locale={lang} lease={lease} current={valid} cashReview={cashReview}>
    {(facts,still)=><PacketReview facts={facts} still={still} props={props} revise={()=>replace(true)}/>}</ReviewLotDecisionFacts>
   <button type="button" className={btn} data-testid={id("close")} onClick={()=>replace(false)}>{t("done")}</button></section>;

@@ -1,6 +1,9 @@
 import { uploadFixtureClip } from "./entry_audio";
 import { expect, test } from "@playwright/test";
 
+test.use({ serviceWorkers: "block" });
+const FIXTURE_LOGIN = { phone: "0000000000", password: "SyntheticQAOnly123!" };
+
 test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy Masking)", () => {
   test("explains mic permission before getUserMedia, completes Telugu & Hindi voice flows, and suppresses masked TTS", async ({
     page,
@@ -15,13 +18,35 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
     ];
     const ttsTexts: string[] = [];
     let commitCount = 0;
+    let loginCount = 0;
+    let ownerRequested = false;
+    const prematureRequests: string[] = [];
+    const unexpectedRequests: string[] = [];
 
+    // Retain mock-only transport and never run a real provider or service.
+    await page.route("**/*", async route => {
+      if (new URL(route.request().url()).origin === "http://127.0.0.1:4173") return route.continue();
+      unexpectedRequests.push(route.request().url());
+      return route.abort("blockedbyclient");
+    });
     await page.route("**/v1/**", async (route) => {
       const url = new URL(route.request().url());
       const path = url.pathname;
+      if (!ownerRequested || (!loginCount && path !== "/v1/config/bootstrap" && path !== "/v1/auth/login")) {
+        prematureRequests.push(path);
+      }
 
       if (path === "/v1/config/bootstrap") {
         return route.fulfill({ status: 200, json: { app_env: "test", qa_enabled: false, slices: {} } });
+      }
+      if (path === "/v1/auth/login" && route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toEqual(FIXTURE_LOGIN);
+        loginCount += 1;
+        return route.fulfill({ status: 200, json: {
+          access_token: "tok_voice", token_type: "bearer",
+          founder_id: "founder_voice", display_name: "Lakshmi",
+          preferred_language: "te-IN", practice_mode_enabled: false,
+        } });
       }
       if (path === "/v1/auth/me") {
         return route.fulfill({
@@ -75,13 +100,15 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
         return route.fulfill({ status: 501, json: { error: { code: "NOT_MOCKED" } } });
       }
       if (path === "/v1/compiler/transcribe-audio") {
+        const expectedLanguage = asrQueue.length > 3 ? "te-IN" : "hi-IN";
+        expect(route.request().postDataBuffer()?.toString("utf8")).toContain(`name="language_hint"\r\n\r\n${expectedLanguage}`);
         const transcript = asrQueue.shift() ?? "stop";
         return route.fulfill({
           status: 200,
           json: {
             transcript,
             confidence: 0.96,
-            language_code: "te-IN",
+            language_code: expectedLanguage,
             detected_numbers: [],
             requires_readback_confirmation: false,
             fallback_required: false,
@@ -94,14 +121,14 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
         });
       }
       if (path === "/v1/compiler/tts") {
-        const body = route.request().postDataJSON() as { text?: string };
+        const body = route.request().postDataJSON() as { text?: string; language_code?: string };
         ttsTexts.push(body.text ?? "");
         return route.fulfill({
           status: 200,
           json: {
             audio_base64: "",
             mime_type: "audio/wav",
-            language_code: "te-IN",
+            language_code: body.language_code,
             char_count: (body.text ?? "").length,
             provider: "gemini-mock-e2e",
             slow_mode: true,
@@ -156,9 +183,11 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
 
     // Stub getUserMedia + MediaRecorder deterministically and record whether permission was requested
     await page.addInitScript(() => {
-      window.localStorage.setItem("sahayak_auth_token", "tok_voice");
-      window.localStorage.setItem("sahayak_lang", "te");
       (window as unknown as Record<string, unknown>).__micCalls = 0;
+      Object.defineProperty(window, "speechSynthesis", {
+        configurable: true,
+        value: { getVoices: () => [], cancel: () => {}, speak: () => { throw new Error("No real voice in this test"); } },
+      });
 
       Object.defineProperty(navigator, "mediaDevices", {
         configurable: true,
@@ -193,8 +222,25 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/");
 
+    await expect(page.getByTestId("language-start-screen")).toBeVisible();
+    await page.getByTestId("start-select-te").click();
+    await page.getByTestId("audience-adult").click();
+    await expect(page.getByTestId("blueprint-owner-entry")).toBeVisible();
+    expect(prematureRequests).toEqual([]);
+    expect(ttsTexts).toEqual([]);
+    ownerRequested = true;
+    await page.getByTestId("blueprint-owner-entry").click();
+    await expect(page.getByTestId("auth-screen")).toBeVisible();
+    await expect(page.getByTestId(/^demo-signin-/)).toHaveCount(0);
+    await expect(page.getByTestId("nav-business")).toHaveCount(0);
+    await page.getByTestId("auth-phone-input").fill(FIXTURE_LOGIN.phone);
+    await page.getByTestId("auth-password-input").fill(FIXTURE_LOGIN.password);
+    await page.getByTestId("auth-submit-btn").click();
+
     // Open My Business -> Voice Dock -> MUST show permission explainer BEFORE calling getUserMedia!
     await page.getByTestId("nav-business").click();
+    expect(loginCount).toBe(1);
+    expect(prematureRequests).toEqual([]);
     await page.getByTestId("biz-tab-ledger").click();
     await page.getByTestId("open-money-safety").click();
     await page.getByTestId("entry-voice-open").click();
@@ -231,6 +277,11 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
     await page.getByTestId("lang-option-hi").click();
     await page.getByTestId("biz-tab-ledger").click();
     await page.getByTestId("open-money-safety").click();
+    // Deliberately enter a current baseline for the second draft. Never rely
+    // on an old or default amount being carried to a newly opened sheet.
+    // A reply arriving during a new review is intentionally discarded.
+    await page.getByTestId("entry-amount-input").fill("120");
+    await expect(page.getByTestId("entry-confirm-btn")).toBeEnabled();
     await page.getByTestId("entry-voice-open").click();
 
     // Upload Hindi audio turns ("दूध डेढ़ सौ" -> "नहीं, एक सौ बीस" -> "हाँ, लिखो")
@@ -263,5 +314,8 @@ test.describe("M5 Unified Voice Dock (Telugu & Hindi, ₹150 -> ₹120 & Privacy
     await expect(page.locator("body")).not.toContainText("एक सौ बीस");
     const leaked = ttsTexts.slice(ttsCountBeforeMasked).some((txt) => /150|120|₹/.test(txt));
     expect(leaked).toBe(false);
+    expect(unexpectedRequests).toEqual([]);
+    expect(prematureRequests).toEqual([]);
+    expect(loginCount).toBe(1);
   });
 });

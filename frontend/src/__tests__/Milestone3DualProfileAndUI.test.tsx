@@ -128,7 +128,7 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
     window.localStorage.setItem(TOKEN_STORAGE_KEY, "tok_locked");
     window.localStorage.setItem(LOCKED_STORAGE_KEY, "1");
     window.localStorage.setItem(HAS_PIN_STORAGE_KEY, "1");
-    const getMeSpy = vi.spyOn(apiClient, "getMe");
+    const getMeSpy = vi.spyOn(apiClient, "getMe").mockRejectedValue(new Error("Synthetic offline account"));
     const verifySpy = vi
       .spyOn(apiClient, "verifyPin")
       .mockResolvedValue({ verified: true, remaining_attempts: 5 });
@@ -146,7 +146,7 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
     fireEvent.change(screen.getByTestId("pin-unlock-input"), { target: { value: "2468" } });
     fireEvent.click(screen.getByTestId("pin-unlock-submit"));
     await waitFor(() => {
-      expect(verifySpy).toHaveBeenCalledWith("2468", "tok_locked");
+      expect(verifySpy).toHaveBeenCalledWith("2468", "tok_locked", expect.any(AbortSignal));
       expect(window.localStorage.getItem(LOCKED_STORAGE_KEY)).toBeNull();
     });
   });
@@ -155,7 +155,7 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
     render(<App initialLanguage="en" />);
     fireEvent.click(screen.getByTestId("header-privacy-toggle"));
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
     // Private mode removes the finance panel (including its amount-bearing accessible tree).
     expect(screen.queryByTestId("f04-flow")).not.toBeInTheDocument();
     expect(screen.queryByTestId("udhaar-total-due")).not.toBeInTheDocument();
@@ -164,7 +164,7 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
     expect(await screen.findByTestId("f04-flow")).toBeInTheDocument();
   });
 
-  it("restores saved draft from IndexedDB on mount and persists active route in URL hash", async () => {
+  it("does not restore a legacy guest draft, preserves it untouched, and keeps navigation functional", async () => {
     await saveLocalDraft({
       draft_id: "guest:active_entry_draft",
       owner_id: "guest",
@@ -181,11 +181,25 @@ describe("Milestone 3 — Dual-Profile Voice Engine, Audio Controller & Civic Pr
       },
       updated_at: new Date().toISOString(),
     });
-    expect(await listLocalDrafts("guest")).toHaveLength(1);
+    const before = await listLocalDrafts("guest");
+    expect(before).toHaveLength(1);
+    vi.spyOn(apiClient, "getBootstrap").mockRejectedValue(new Error("Synthetic offline bootstrap"));
+    vi.spyOn(apiClient, "previewAction").mockRejectedValue(new Error("No preview for guest"));
+    const put = vi.spyOn(window.IDBObjectStore.prototype, "put");
+    const add = vi.spyOn(window.IDBObjectStore.prototype, "add");
 
     render(<App initialLanguage="en" />);
     fireEvent.click(screen.getByTestId("nav-business"));
-    await act(async () => {});
     expect(window.location.hash).toBe("#/business");
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
+    await act(async () => { await vi.dynamicImportSettled(); });
+    fireEvent.click(await screen.findByTestId("open-money-safety"));
+    expect(await screen.findByTestId("entry-item-input")).toHaveValue("");
+    expect(screen.getByTestId("entry-amount-input")).not.toHaveValue("240");
+    expect(screen.getByTestId("entry-note-input")).toHaveValue("");
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(await listLocalDrafts("guest")).toEqual(before);
+    expect([...put.mock.contexts, ...add.mock.contexts].some(store =>
+      store instanceof window.IDBObjectStore && store.name === "drafts")).toBe(false);
   });
 });

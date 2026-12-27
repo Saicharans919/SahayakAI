@@ -113,8 +113,8 @@ export function DiscoveryTrialPanel({ draft, skill, locale, onAction }: {
   const c = discoveryTrialCopy[locale], literal = skill ?? draft.subject;
   const selected = draft.selected && discoveryTrialSeed(draft.selected, draft, literal, locale);
   function readiness(field: "time" | "tools" | "person") {
-    return <fieldset className="min-w-0 space-y-1">
-      <legend className="font-semibold">{c[field]}</legend>
+    return <fieldset className="max-w-full min-w-0 space-y-1">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c[field]}</legend>
       <div className="flex flex-wrap gap-2">{(["yes", "no", "unsure"] as const).map((value: Readiness) =>
         <button type="button" key={value} className={button} aria-pressed={draft[field] === value}
           data-testid={id(field + "-" + value)} onClick={() => onAction({ type: "editDiscoveryAnswer", field, value })}>{c[value]}</button>)}</div>
@@ -133,14 +133,14 @@ export function DiscoveryTrialPanel({ draft, skill, locale, onAction }: {
       {draft.subjectRejected && <p role="alert">{c.badSubject}</p>}
     </div>}
     {readiness("time")}{readiness("tools")}{readiness("person")}
-    <fieldset className="min-w-0 space-y-1">
-      <legend className="font-semibold">{c.spend}</legend>
+    <fieldset className="max-w-full min-w-0 space-y-1">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c.spend}</legend>
       <div className="flex flex-wrap gap-2">{(["noSpend", "reviewCosts"] as const).map(value =>
         <button type="button" key={value} className={button} aria-pressed={draft.spend === value}
           data-testid={id(value)} onClick={() => onAction({ type: "editDiscoveryAnswer", field: "spend", value })}>{c[value]}</button>)}</div>
     </fieldset>
-    <fieldset className="min-w-0 space-y-2">
-      <legend className="font-semibold">{c.compare}</legend>
+    <fieldset className="max-w-full min-w-0 space-y-2">
+      <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{c.compare}</legend>
       <div className="grid gap-2 sm:grid-cols-2">{discoveryTrialKinds.map(kind => {
         const option = trialHypothesis(kind, draft);
         const seed = discoveryTrialSeed(kind, draft, literal, locale);

@@ -230,7 +230,7 @@ test("the default real Ledger ignores both bootstrap flags and a query override 
   state.current = session();
   render(<App />);
   await ledger();
-  expect(screen.getByTestId("fixture-existing-ledger")).toBeVisible();
+  expect(await screen.findByTestId("fixture-existing-ledger")).toBeVisible();
   absent("preview");
 });
 

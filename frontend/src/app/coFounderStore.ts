@@ -22,6 +22,7 @@ export interface ApprovedBusinessPlan {
 export interface ApprovedProfitCheck {
   id: string;
   businessTitle?: string;
+  ventureAtApproval?:string|null;
   scenarioName: string;
   sellingPriceInr: number;
   unitCostInr: number;
@@ -51,6 +52,7 @@ export type MilestoneSource = "device" | "remote";
 type MilestoneEvidence = Partial<Record<"S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS", MilestoneSource>>;
 export interface CoFounderSavedState {
   milestoneEvidence?: MilestoneEvidence;
+  milestoneVentureApproval?: string | null;
   pincode: string | null;
   state: string | null;
   areaType: AreaType | null;
@@ -87,30 +89,12 @@ export function validArea(value: unknown): value is AreaType {
   return value === "metro" || value === "rural_aspirational";
 }
 
-const CURATED_METRO_PINS: ReadonlySet<string> = new Set([
-  "500020", "500081", "500037", "500060", "110001", "400001",
-]);
-
 export function mergeCoFounderTurnContext(prev: CoFounderSavedState, res: CoFounderTurnResponse): CoFounderSavedState {
-  // A cancelled utterance must not persist a PIN or a new inferred location.
   if (res.intent === "cancel") return prev;
-  const office = res.proposal?.office_locator;
-  const pin = validPin(res.resolved_pincode) ? res.resolved_pincode
-    : validPin(office?.pincode) ? office.pincode : null;
-  const curatedOffice = office?.source === "curated_verified" && office.pincode === pin;
-  const changedPin = pin !== null && pin !== prev.pincode;
-  // "metro" is the required wire default, even when nothing resolved. Only
-  // curated routing confirms metro; a state or prefix match alone doesn't.
-  const area = curatedOffice && validArea(office.area_type) ? office.area_type
-    : res.resolved_area_type === "rural_aspirational" ? "rural_aspirational"
-    : res.resolved_area_type === "metro" && pin !== null && CURATED_METRO_PINS.has(pin) ? "metro"
-    : changedPin ? null : prev.areaType;
-  const resolvedState = identifierFreeText(res.resolved_state, 80).trim() || null;
+  // A returned office location (even a curated one) is not this founder’s work/sale/delivery address.
+  // Keep the concrete office in its response card. Do not promote a new location into durable founder state.
   return {
     ...prev,
-    pincode: pin ?? prev.pincode,
-    state: resolvedState ?? (changedPin ? null : prev.state),
-    areaType: area,
     currentStage: validStage(res.workflow_stage) ? res.workflow_stage : prev.currentStage,
     // /turn (including the non-stream fallback) can return inferred stages.
     // Only an approval receipt writes completion; a later preview never resets it.
@@ -127,24 +111,40 @@ function evidenceFrom(value: MilestoneEvidence | undefined): MilestoneEvidence {
   return out;
 }
 function withEvidence(state: CoFounderSavedState, evidence: MilestoneEvidence): CoFounderSavedState {
-  return { ...state, milestoneEvidence: evidence, completedStages: COFOUNDER_STAGES.filter(s => Object.hasOwn(evidence, s)) };
+  return { ...state, milestoneVentureApproval: state.approvedPlan?.approvedAt || null, milestoneEvidence: evidence, completedStages: COFOUNDER_STAGES.filter(s => Object.hasOwn(evidence, s)) };
+}
+function matchingApproval(plan:ApprovedBusinessPlan|null|undefined,approval:unknown):boolean {
+  if(typeof approval!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(approval)||plan?.approvedAt!==approval)return false;
+  const date=new Date(approval);return Number.isFinite(date.valueOf())&&date.toISOString()===approval;
+}
+export type CurrentPlanSummary=Readonly<{title:string;unit:string|null;approval:string}>;
+export function currentPlanSummary(state:CoFounderSavedState):CurrentPlanSummary|null {
+  const plan=state.approvedPlan,source=state.milestoneEvidence?.S1_IDEA_SETUP;
+  if(!plan||!matchingApproval(plan,state.milestoneVentureApproval)||source!=="remote"&&source!=="device")return null;
+  const safe=(raw:unknown,max:number)=>typeof raw==="string"&&raw.length<=max&&raw.trim()&&!/[<>\p{Cc}\p{Cf}]/u.test(raw)&&safeOfflineText(raw,max)===raw.trim()
+    &&!/(?:https?:\/\/|www\.|[\w.+-]+@[\w.]+|\b(?:id|account|acct|pan|pin|phone|mobile)\b.{0,20}\p{Nd})/iu.test(raw.normalize("NFKC"))?raw.trim():null;
+  const title=safe(plan.offeringName,120);return title?{title,unit:safe(plan.unitLabel,60),approval:plan.approvedAt}:null;
+}
+export function profitBelongsToPlan(check:ApprovedProfitCheck,plan:ApprovedBusinessPlan|null|undefined):boolean {
+  return !!plan&&matchingApproval(plan,check.ventureAtApproval)&&!!plan.offeringName&&check.businessTitle===plan.offeringName;
 }
 export function approveVenture(state: CoFounderSavedState, plan: ApprovedBusinessPlan, source: MilestoneSource, practice: boolean): CoFounderSavedState {
-  const sameVenture = state.approvedPlan?.offeringName === plan.offeringName && state.approvedPlan.businessCategory === plan.businessCategory;
+  const sameVenture = matchingApproval(state.approvedPlan,plan.approvedAt) && state.approvedPlan?.offeringName === plan.offeringName && state.approvedPlan.businessCategory === plan.businessCategory;
   const evidence = sameVenture ? evidenceFrom(state.milestoneEvidence) : {};
-  if (!practice) evidence.S1_IDEA_SETUP = evidence.S1_IDEA_SETUP === "remote" ? "remote" : source;
+  if (!practice && matchingApproval(plan,plan.approvedAt)) evidence.S1_IDEA_SETUP = evidence.S1_IDEA_SETUP === "remote" ? "remote" : source;
   return withEvidence({ ...state, approvedPlan: plan, checkedSchemes: plan.schemes.length ? plan.schemes : sameVenture ? state.checkedSchemes : [] }, evidence);
 }
 export function approvePricing(state: CoFounderSavedState, check: ApprovedProfitCheck, source: MilestoneSource, ventureAtApproval: string | null, practice: boolean): CoFounderSavedState {
   const evidence = evidenceFrom(state.milestoneEvidence);
-  if (!practice && (state.approvedPlan?.approvedAt ?? null) === ventureAtApproval && evidence.S2_PRICING_FEES !== "remote") evidence.S2_PRICING_FEES = source;
-  return withEvidence({...state, profitChecks: [check, ...state.profitChecks.filter(p => p.id !== check.id)].slice(0, 12)}, evidence);
+  const linked=profitBelongsToPlan({...check,ventureAtApproval},state.approvedPlan);
+  if (!practice && linked && evidence.S2_PRICING_FEES !== "remote") evidence.S2_PRICING_FEES = source;
+  return withEvidence({...state, profitChecks: [{...check,ventureAtApproval:linked?ventureAtApproval:null}, ...state.profitChecks.filter(p => p.id !== check.id)].slice(0, 12)}, evidence);
 }
 export function approveLedgerRow(state: CoFounderSavedState, entry: ApprovedLedgerEntry, ventureAtApproval: string | null, practice: boolean): CoFounderSavedState {
   const evidence = evidenceFrom(state.milestoneEvidence);
   const next = { ...state, entries: [entry, ...state.entries.filter(e => e.id !== entry.id)].slice(0, 25) };
   // Never attribute a late receipt to a newly selected venture.
-  if (!practice && (state.approvedPlan?.approvedAt ?? null) === ventureAtApproval && (entry.actionType === "sale" || entry.actionType === "udhaar_sale")) {
+  if (!practice && matchingApproval(state.approvedPlan,ventureAtApproval) && (entry.actionType === "sale" || entry.actionType === "udhaar_sale")) {
     if (evidence.S3_GET_CUSTOMERS !== "remote") evidence.S3_GET_CUSTOMERS = entry.persistedRemotely ? "remote" : "device";
   }
   return withEvidence(next, evidence);
@@ -182,14 +182,22 @@ function safeReference(value: unknown): string {
 /** Durable portfolio state is not a conversation log or a store for arbitrary API payloads. */
 function cleanState(parsed: Partial<CoFounderSavedState>): CoFounderSavedState {
   const plan = parsed.approvedPlan;
+  const evidence = evidenceFrom(parsed.milestoneEvidence);
+  // Older completion counters weren't tied to an approval. Never attribute a prior standalone
+  // sale to a subsequently approved plan. Independently linked profit records can still qualify.
+  if (!matchingApproval(plan,parsed.milestoneVentureApproval)) {
+    delete evidence.S3_GET_CUSTOMERS;
+    if (!plan || !Array.isArray(parsed.profitChecks) || !parsed.profitChecks.some(row=>row&&profitBelongsToPlan(row,plan))) delete evidence.S2_PRICING_FEES;
+    delete evidence.S1_IDEA_SETUP;
+  }
   return {
     pincode: validPin(parsed.pincode) ? parsed.pincode : null,
     state: identifierFreeText(parsed.state, 80).trim() || null,
     areaType: validArea(parsed.areaType) ? parsed.areaType : null,
     currentStage: validStage(parsed.currentStage) ? parsed.currentStage : "S1_IDEA_SETUP",
     // Older snapshots kept preview-derived stages without evidence. Do not migrate those ticks.
-    ...(parsed.milestoneEvidence ? {milestoneEvidence: evidenceFrom(parsed.milestoneEvidence)} : {}),
-    completedStages: COFOUNDER_STAGES.filter(stage => Object.hasOwn(evidenceFrom(parsed.milestoneEvidence), stage)),
+    ...(parsed.milestoneEvidence ? {milestoneEvidence:evidence,milestoneVentureApproval:plan?.approvedAt||null} : {}),
+    completedStages: COFOUNDER_STAGES.filter(stage => Object.hasOwn(evidence, stage)),
     approvedPlan: plan && {
       businessCategory: plan.businessCategory,
       offeringName: safeOfflineText(plan.offeringName, 120), unitLabel: safeOfflineText(plan.unitLabel, 60),
@@ -204,6 +212,7 @@ function cleanState(parsed: Partial<CoFounderSavedState>): CoFounderSavedState {
       .filter(row => row && typeof row === "object")
       .map(row => ({
         id: row.id, businessTitle: safeOfflineText(row.businessTitle, 120),
+        ventureAtApproval: typeof row.ventureAtApproval==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(row.ventureAtApproval)?row.ventureAtApproval:null,
         scenarioName: safeOfflineText(row.scenarioName, 120), sellingPriceInr: finite(row.sellingPriceInr),
         unitCostInr: finite(row.unitCostInr), unitsPerDay: finite(row.unitsPerDay), actualProfitInr: finite(row.actualProfitInr),
         cashOnHandInr: row.cashOnHandInr, hourlyEarningsInr: row.hourlyEarningsInr,

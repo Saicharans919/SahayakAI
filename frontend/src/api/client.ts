@@ -382,6 +382,7 @@ async function requestJson<T>(
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
+      cache: "no-store",
       signal: combined.signal,
       headers,
     });
@@ -391,7 +392,7 @@ async function requestJson<T>(
 
   if (!response.ok) {
     let code = "API_ERROR";
-    let msg = `API ${path} failed with HTTP ${response.status}`;
+    let msg = "We couldn’t confirm the result. Check before trying again.";
     let msgTe: string | undefined;
     let msgHi: string | undefined;
     try {
@@ -564,7 +565,7 @@ async function requestOfflineSyncBatch(body:OfflineSyncBatchRequest,token:string
     const response=await fetch(API_BASE_URL+path,{method:"POST",body:JSON.stringify(body),headers,signal:combined.signal});
     combined.signal.throwIfAborted();
     if(!response.ok){
-      let code="API_ERROR",msg="API "+path+" failed with HTTP "+response.status;
+      let code="API_ERROR",msg="We couldn’t confirm the result. Check before trying again.";
       let msgTe:string|undefined,msgHi:string|undefined;
       try{
         const errBody=(await response.json()) as {
@@ -1794,6 +1795,7 @@ export const apiClient = {
     const combined = createRequestSignal(undefined, 20_000);
     try {
       const resp = await fetch(`${API_BASE_URL}/v1/documents/business-pack/pdf`, {
+        cache: "no-store",
         headers: {
           Authorization: `Bearer ${token}`,
           "Accept-Language": getActiveAcceptLanguage(),

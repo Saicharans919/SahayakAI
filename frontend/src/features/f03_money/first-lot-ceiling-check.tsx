@@ -4,7 +4,8 @@ import type { CurrentOriginalCash } from "./ReviewLotDecisionFacts";
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { apiClient, ApiError, type DecisionContextPreview, type DecisionContextRequest } from "../../api/client";
 import { exactNumber, formatPaise } from "../../i18n/localNumbers";
-import { pickLocalized } from "../../i18n/localize";
+import beta from "../../i18n/beta-first-ceiling.json";
+import {pickDisplayText} from "../../i18n/displayText";
 import type { Language } from "../../i18n";
 
 type Advice=typeof import("./ReviewedLotRecommendation")["default"];
@@ -92,7 +93,7 @@ export function FirstLotCeilingCheck({ basis, language, token, isCurrent, onPlan
       live.current = next; setView(next);
     }
   }, [estimate?.source]);
-  const t = (k: keyof typeof copy) => pickLocalized(language, copy[k]);
+  const t = (k: keyof typeof copy) => pickDisplayText(language,k,copy[k],beta);
   const valid = (v: View) => mounted.current && isCurrent() && live.current === v &&
     (v.mode === "actual" || (!!estimate && v.source === estimate.source && estimate.isCurrent()));
   const move = (from: View, to: View) => {
@@ -137,7 +138,7 @@ export function FirstLotCeilingCheck({ basis, language, token, isCurrent, onPlan
     </div>}
   </div>;
   if (hypothetical && (!estimate || estimate.source !== view.source)) return null;
-  return <section data-testid="f03-lot-check" className="space-y-3 rounded-2xl border p-4">
+  return <section data-testid="f03-lot-check" className="space-y-3 rounded-2xl border p-4 tabular-nums">
     <h3 className="font-bold">{t("open")}</h3>
     <p>{t("notice")}</p>
     {hypothetical && <p role="status" data-testid="f03-lot-hypothetical">{t("hypothetical")}</p>}

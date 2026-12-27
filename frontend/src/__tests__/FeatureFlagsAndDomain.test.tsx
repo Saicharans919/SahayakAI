@@ -37,7 +37,20 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(document.documentElement.getAttribute("lang")).toBe("ml");
   });
 
-  it("maintains strict i18n key parity across all 6 languages and translates inner F01/F04 flows", () => {
+  it("preserves the selected business tab across language changes", async () => {
+    render(<App initialLanguage="en" />);
+    fireEvent.click(screen.getByTestId("nav-business"));
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
+    await screen.findByTestId("f04-flow");
+    fireEvent.click(screen.getByTestId("lang-pill"));
+    fireEvent.click(screen.getByTestId("lang-option-hi"));
+    expect(await screen.findByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("biz-tab-plan")).toHaveAttribute("aria-selected", "false");
+    expect(await screen.findByTestId("f04-flow")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("hi");
+  });
+
+  it("maintains strict i18n key parity across all 6 languages and translates inner F01/F04 flows", async () => {
     const baseKeys = Object.keys(getTranslations("en").flows.f04).sort();
     for (const meta of LANGUAGE_META) {
       const bundle = getTranslations(meta.short);
@@ -56,22 +69,22 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-hi"));
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
-    expect(screen.getByTestId("f01-domain-heading")).toHaveTextContent("व्यापार श्रेणी");
+    fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
+    expect(await screen.findByTestId("f01-domain-heading")).toHaveTextContent("व्यापार श्रेणी");
     fireEvent.click(screen.getByTestId("nav-cofounder"));
 
     fireEvent.click(screen.getByTestId("lang-pill"));
     fireEvent.click(screen.getByTestId("lang-option-kn"));
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
-    expect(screen.getByTestId("f04-flow")).toHaveTextContent("ದೈನಂದಿನ ಕೆಲಸ");
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
+    expect(await screen.findByTestId("f04-flow")).toHaveTextContent("ದೈನಂದಿನ ಕೆಲಸ");
   });
 
-  it("A21: Tailoring domain hides FSSAI & tiffin terminology across F02 and F05 and keeps checks paper-only", () => {
+  it("A21: Tailoring domain hides FSSAI & tiffin terminology across F02 and F05 and keeps checks paper-only", async () => {
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-manual-edit-plan"));
-    fireEvent.click(screen.getByTestId("domain-pack-tailoring"));
+    fireEvent.click(await screen.findByTestId("biz-manual-edit-plan"));
+    fireEvent.click(await screen.findByTestId("domain-pack-tailoring"));
     fireEvent.click(screen.getByTestId("entry-mode-already-running"));
 
     expect(screen.getByTestId("f02-compliance-card")).not.toHaveTextContent(/FSSAI/i);
@@ -82,7 +95,8 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(screen.getByTestId("f02-paper-not-checked")).toHaveTextContent("చెల్లింపు ఆర్డర్లు మొదలు కావు");
     expect(screen.getByTestId("f02-paper-choose")).toBeVisible();
 
-    fireEvent.click(screen.getByTestId("biz-tab-schemes"));
+    fireEvent.click(await screen.findByTestId("biz-tab-schemes"));
+    await screen.findByTestId("f05-scheme-preparation");
     expect(screen.queryByTestId("scheme-FSSAI_REG_2026")).not.toBeInTheDocument();
     expect(screen.queryByTestId("scheme-PM_VISHWAKARMA_2023")).not.toBeInTheDocument();
     expect(screen.queryAllByTestId(/^scheme-/)).toHaveLength(0);
@@ -92,7 +106,7 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(screen.getByTestId("f05-scheme-question")).toBeVisible();
   });
 
-  it("A22: Feature Flag isolation hides Udhaar, Storefront, Teach-Back & Offline Sync cleanly", () => {
+  it("A22: Feature Flag isolation hides Udhaar, Storefront, Teach-Back & Offline Sync cleanly", async () => {
     render(
       <App
         initialLanguage="te"
@@ -107,11 +121,13 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     );
 
     fireEvent.click(screen.getByTestId("nav-business"));
-    fireEvent.click(screen.getByTestId("biz-tab-profit"));
+    fireEvent.click(await screen.findByTestId("biz-tab-profit"));
+    expect(await screen.findByTestId("f03-guest-note")).toBeInTheDocument();
+    expect(screen.queryByTestId("f03-actual-profit")).not.toBeInTheDocument();
     expect(screen.queryByTestId("teach-back-card")).not.toBeInTheDocument();
-    expect(screen.getByTestId("f03-actual-profit")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("biz-tab-ledger"));
+    fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
+    expect(await screen.findByTestId("f04-flow")).toBeInTheDocument();
     expect(screen.queryByTestId("udhaar-tracker-card")).not.toBeInTheDocument();
     expect(screen.queryByTestId("toggle-storefront-preview")).not.toBeInTheDocument();
     expect(screen.queryByTestId("compiler-save-offline")).not.toBeInTheDocument();

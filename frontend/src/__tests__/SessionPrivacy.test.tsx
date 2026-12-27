@@ -6,7 +6,7 @@ import { App } from "../App";
 import { listLocalDrafts, saveLocalDraft } from "../offline/db";
 
 describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M2/M3)", () => {
-  it("shows LanguageStart on fresh visit without saving an implicit Telugu preference", () => {
+  it("shows LanguageStart on fresh visit without saving an implicit Telugu preference", async () => {
     window.localStorage.clear();
     render(<App />);
     expect(screen.getByTestId("language-start-screen")).toBeInTheDocument();
@@ -22,16 +22,17 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     fireEvent.click(screen.getByTestId("start-select-hi"));
     expect(window.localStorage.getItem("sahayak_lang")).toBe("hi");
     expect(document.documentElement.getAttribute("lang")).toBe("hi");
-    expect(screen.getByTestId("cofounder-workspace")).toBeInTheDocument();
+    expect(await screen.findByTestId("cofounder-workspace")).toBeInTheDocument();
   });
 
-  it("masks UI amounts AND accessible aria-labels when Hide Money is toggled", () => {
+  it("ignores legacy guest saved budget and masks the amount UI when Hide Money is toggled", async () => {
     // Seed an actually approved synthetic plan, never rely on a default budget.
     saveCoFounderState({...EMPTY_COFOUNDER_STATE, approvedPlan: {"businessCategory":"food","offeringName":"QA tiffin plan","unitLabel":"meal","startupCostInr":2000,"totalSavingsInr":10500,"householdReserveInr":6500,"businessLimitInr":4000,"expectedDailyProfitMinInr":15,"expectedDailyProfitMaxInr":25,"firstThreeSteps":[],"schemes":[],"approvedAt":"2026-12-01T00:00:00Z"}});
     render(<App initialLanguage="en" />);
     fireEvent.click(screen.getByTestId("nav-business"));
-    const budgetEl = screen.getByTestId("home-business-budget");
-    expect(budgetEl).toHaveTextContent("₹4,000");
+    const budgetEl = await screen.findByTestId("home-business-budget");
+    expect(budgetEl).not.toHaveTextContent("₹4,000");
+    expect(screen.getByTestId("home-savings-shield")).not.toHaveTextContent("₹6,500");
 
     fireEvent.click(screen.getByTestId("header-privacy-toggle"));
     expect(budgetEl).toHaveTextContent("••••");
@@ -39,10 +40,10 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
     expect(screen.getByTestId("home-savings-shield")).toHaveTextContent("••••");
   });
 
-  it("locks screen from Settings, hides header/nav/workspace, and unlocks cleanly", () => {
+  it("locks screen from Settings, hides header/nav/workspace, and unlocks cleanly", async () => {
     render(<App initialLanguage="en" />);
     fireEvent.click(screen.getByTestId("header-settings-btn"));
-    fireEvent.click(screen.getByTestId("privacy-toggle-lock"));
+    fireEvent.click(await screen.findByTestId("privacy-toggle-lock"));
     expect(screen.getByTestId("privacy-lock-banner")).toBeInTheDocument();
     expect(screen.queryByTestId("cofounder-workspace")).not.toBeInTheDocument();
     expect(screen.queryByTestId("bottom-nav")).not.toBeInTheDocument();
@@ -65,7 +66,7 @@ describe("First Visit LanguageStart, Privacy Masking, Practice & Logout Purge (M
 
     render(<App initialLanguage="te" />);
     fireEvent.click(screen.getByTestId("header-settings-btn"));
-    fireEvent.click(screen.getByTestId("privacy-logout-purge"));
+    fireEvent.click(await screen.findByTestId("privacy-logout-purge"));
 
     await waitFor(async () => {
       expect(await listLocalDrafts("guest")).toHaveLength(0);

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { CanvasLocale } from "../founder_canvas/model";
 import type { StockQuoteSeed } from "../usable_supply_check/UsableSupplyCheck";
 import { exactNumber, formatPaise } from "../../i18n/localNumbers";
-import { currentProcurementQuoteReader } from "./procurement-quote-port";
+import { currentProcurementQuoteReader, type FixtureQuotePort } from "./procurement-quote-port";
 import { checkPurchaseText, checkReviewedPurchase, confirmPurchase, emptyPurchase, purchaseFields, purchaseLimits,
   recommendTrialCost, sameCheckedLine, type ConfirmedPurchase, type PurchaseCostCheck, type PurchaseDraft, type PurchaseField,
   type TrialCostBasis } from "./reviewed-cost-line";
@@ -55,13 +55,15 @@ const clean: Panel = { open: false, draft: emptyPurchase, issue: false, checked:
 const founderOf = (panel: Panel) => panel.pair ? panel.pair.selection?.preview ?? null : previewOf(panel.founderChecked);
 
 export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend, cycleSelected, reviewCurrent, estimateRevision,
-    onCycleReview, salesSelected, onSelectSales, outputUnit, revisedSalesPrice, comparisonPlaces, comparisonAuthority, onComparedRoute }: {
+    onCycleReview, salesSelected, onSelectSales, outputUnit, revisedSalesPrice, comparisonPlaces, comparisonAuthority, onComparedRoute, quotePort }: {
   locale: CanvasLocale; basis: TrialCostBasis; gap?: StockQuoteSeed | null; isCurrent: () => boolean; onNoSpend?: () => void;
   cycleSelected: boolean; reviewCurrent: boolean; estimateRevision: number; onCycleReview: (authority: FirstCycleAuthority | null) => void;
   salesSelected: boolean; onSelectSales: () => void; outputUnit: string | null; revisedSalesPrice?: string;
   comparisonPlaces: ComparisonPlaces; comparisonAuthority: FirstCycleAuthority | null;
   onComparedRoute: (comparison: RouteComparison, route: ComparisonRoute) => void;
+  quotePort?: FixtureQuotePort;
 }) {
+  const reader = quotePort?.read ?? currentProcurementQuoteReader;
   const [panel, setPanel] = useState<Panel>(clean);
   const lease = useRef<Panel | null>(null);
   useLayoutEffect(() => {
@@ -99,8 +101,20 @@ export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend,
       founderDraft: blankFounderQuote, founderChecked: null, pair: panel.pair ? blankPair : null };
   });
   const checked = panel.checked;
-  const comparable = checked?.result.status === "comparable" ? checked.result : null;
+  const priorComparable = checked?.result.status === "comparable" ? checked.result : null;
+  // The subscribed local snapshot can change while the preview is open.
+  // Legacy unconfigured/test-injected readers retain their action-time checks.
+  const stale = !!(quotePort && checked && priorComparable &&
+    !sameCheckedLine(priorComparable, checkReviewedPurchase(checked.request, reader)));
+  const comparable = stale ? null : priorComparable;
   const accepted = checked?.accepted ? comparable : null;
+  useLayoutEffect(() => {
+    if (!stale || !checked || lease.current !== panel) return;
+    const next: Panel = { ...panel, checked: { ...checked, accepted: false,
+      result: { status: "unknown", reason: "notComparable" } } };
+    lease.current = next;
+    setPanel(next);
+  }, [stale, checked, panel]);
   const founder = founderOf(panel);
   function editFounder(draft: FounderQuoteDraft, edit: Partial<FounderQuoteDraft>): FounderQuoteDraft {
     const termsChanged = !Object.hasOwn(edit, "exactMatch") && !Object.hasOwn(edit, "whollyDue");
@@ -144,7 +158,7 @@ export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend,
           const request = confirmPurchase(basis, panel.draft, locale);
           if ("status" in request) return { ...panel, checked: null, issue: true };
           return { ...panel, issue: false, checked: {
-            request, result: checkReviewedPurchase(request, currentProcurementQuoteReader), accepted: false,
+            request, result: checkReviewedPurchase(request, reader), accepted: false,
           } };
         });
       }}>
@@ -160,7 +174,7 @@ export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend,
       {panel.issue && <p role="alert">{c.invalid}</p>}
       {comparable && checked ? <div className="space-y-1" data-testid={id("line")}
         data-status={checked.accepted ? "accepted" : "preview"}>
-        <p><strong>{c.quote}</strong>{checked.accepted && <> · {c.accepted}</>}</p>
+        <p><strong>{quotePort ? ({ en: "Fictional local quote (practice only)", te: "ఊహాత్మక స్థానిక కొటేషన్ (సాధన మాత్రమే)", hi: "काल्पनिक स्थानीय भाव (सिर्फ अभ्यास)" } as const)[locale] : c.quote}</strong>{checked.accepted && <> · {c.accepted}</>}</p>
         <p><strong>{c.source}:</strong> {comparable.sourceRef} · <strong>{c.reviewedDate}:</strong>{" "}
           <time dateTime={comparable.sourceReviewedOn}>{comparable.sourceReviewedOn}</time></p>
         <p><strong>{c.checkDay}:</strong> <time dateTime={checked.request.asOf}>{checked.request.asOf}</time> ·{" "}
@@ -169,7 +183,7 @@ export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend,
         <p data-testid={id("landed")}><strong>{c.landed}:</strong> {amount(comparable.landedPaise)}</p>
         {!checked.accepted && <button type="button" className={btn} data-testid={id("use")}
           onClick={() => update(() => {
-            const current = checkReviewedPurchase(checked.request, currentProcurementQuoteReader);
+            const current = checkReviewedPurchase(checked.request, reader);
             return { ...panel, checked: sameCheckedLine(comparable, current)
               ? { ...checked, accepted: true, result: current } : {
                 ...checked, accepted: false, result: { status: "unknown", reason: "notComparable" },
@@ -215,7 +229,7 @@ export function ReviewedPurchaseLine({ locale, basis, gap, isCurrent, onNoSpend,
         return { ...clean };
       })}>{c.noSpendAction}</button>}
     </div>}
-    <FirstCycleEstimate locale={locale} basis={basis} purchase={panel.draft}
+    <FirstCycleEstimate locale={locale} basis={basis} purchase={panel.draft} quoteReader={reader}
       estimateRevision={estimateRevision} reviewCurrent={reviewCurrent} onCycleReview={onCycleReview}
       salesSelected={salesSelected} onSelectSales={onSelectSales} outputUnit={outputUnit} revisedSalesPrice={revisedSalesPrice}
       comparisonPlaces={comparisonPlaces} comparisonAuthority={comparisonAuthority} onComparedRoute={onComparedRoute}

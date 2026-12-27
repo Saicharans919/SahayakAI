@@ -47,6 +47,9 @@ async function launch(locale: "en" | "te" | "hi" = "en", url = local, owner = fa
 }
 
 async function receipt() {
+  // Settle the actual lazy practice import (including a cold module graph)
+  // before driving its controls. The route selector must still mount.
+  await act(async () => { await vi.dynamicImportSettled(); });
   await screen.findByTestId("local-founder-adult");
   absent("local-founder-open-records");
   click("adult");
@@ -83,6 +86,7 @@ test.each([
   expect(app.fetcher).not.toHaveBeenCalled();
   click("open-records");
   expect(await screen.findByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected","true");
+  const entry = await screen.findByTestId("open-money-safety");
   expect(window.location.hash).toBe("#/business");
   expect(window.history.state).toBeNull();
   absent("local-founder-route");
@@ -90,7 +94,7 @@ test.each([
   expect(document.body).not.toHaveTextContent(canary);
   expect(app.preview).not.toHaveBeenCalled(); expect(app.commit).not.toHaveBeenCalled();
   expect(app.fetcher.mock.calls.every(([,init]) => !init?.method || init.method==="GET")).toBe(true);
-  fireEvent.click(screen.getByTestId("open-money-safety"));
+  fireEvent.click(entry);
   expect(await screen.findByTestId("entry-item-input")).toHaveValue("");
   expect(screen.getByTestId("entry-amount-input")).toHaveValue("");
   expect(screen.getByTestId("entry-note-input")).toHaveValue("");
@@ -98,7 +102,7 @@ test.each([
   fireEvent.click(screen.getByTestId("entry-cancel-btn"));
   fireEvent.click(screen.getByTestId("nav-cofounder"));
   fireEvent.click(screen.getByTestId("nav-business"));
-  expect(screen.getByTestId("biz-tab-plan")).toHaveAttribute("aria-selected","true");
+  expect(await screen.findByTestId("biz-tab-plan")).toHaveAttribute("aria-selected","true");
   act(stale);
   expect(screen.getByTestId("biz-tab-plan")).toHaveAttribute("aria-selected","true");
 });
@@ -109,13 +113,58 @@ test("identified owner may land on existing ledger, but never receives practice 
  expect(app.fetcher).not.toHaveBeenCalled();
  click("open-records");
  expect(await screen.findByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected","true");
+ const entry = await screen.findByTestId("open-money-safety");
  absent("money-safety-modal"); expect(document.body).not.toHaveTextContent(canary);
  expect(app.preview).not.toHaveBeenCalled(); expect(app.commit).not.toHaveBeenCalled();
  expect(app.fetcher.mock.calls.every(([,init])=>!init?.method||init.method==="GET")).toBe(true);
- fireEvent.click(screen.getByTestId("open-money-safety"));
+ fireEvent.click(entry);
  expect(await screen.findByTestId("entry-item-input")).toHaveValue("");
  expect(screen.getByTestId("entry-amount-input")).toHaveValue("");
  expect(screen.getByTestId("entry-note-input")).toHaveValue("");
+});
+
+test("leaving a pending My Business chunk retires the one-use ledger handoff before the destination can mount", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const requested = vi.fn();
+  vi.doMock("../screens/MyBusinessView", async importOriginal => {
+    requested();
+    await gate;
+    return importOriginal();
+  });
+  try {
+    const app = await launch();
+    await receipt();
+    const stale = handler(g("open-records"));
+    click("open-records");
+    const home = await screen.findByTestId("nav-cofounder");
+    await waitFor(() => expect(requested).toHaveBeenCalled());
+    // Only the navigation shell exists until the actual My Business module loads.
+    // Leaving now must discard the unseen route seed rather than consume or replay it.
+    absent("biz-tab-ledger");
+    absent("biz-tab-plan");
+    absent("f04-flow");
+    absent("open-money-safety");
+    expect(app.preview).not.toHaveBeenCalled();
+    expect(app.commit).not.toHaveBeenCalled();
+    fireEvent.click(home);
+    expect(home).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByTestId("nav-business"));
+    release();
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(await screen.findByTestId("biz-tab-plan")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("biz-tab-ledger")).toHaveAttribute("aria-selected", "false");
+    act(stale);
+    expect(screen.getByTestId("biz-tab-plan")).toHaveAttribute("aria-selected", "true");
+    expect(document.body).not.toHaveTextContent(canary);
+    absent("money-safety-modal");
+    expect(app.preview).not.toHaveBeenCalled();
+    expect(app.commit).not.toHaveBeenCalled();
+    expect(app.fetcher.mock.calls.every(([,init]) => !init?.method || init.method === "GET")).toBe(true);
+  } finally {
+    release();
+    vi.doUnmock("../screens/MyBusinessView");
+  }
 });
 
 test("hide, edit and new direct visits retire old receipt handlers",async()=>{
