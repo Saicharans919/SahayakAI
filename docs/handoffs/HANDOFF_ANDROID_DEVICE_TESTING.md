@@ -422,7 +422,6 @@ Fill this out and return it to the repo owner (do **not** commit screenshots con
 | Issue / Question | Details / Fix |
 |---|---|
 | **`GET /v1/context/capital-firewall` returns `HTTP 404`** | Known non-blocking backend route gap observed during live browser walkthrough. Record if still seen; do not block Lane A on it. |
-| **Scenario math numeric boxes lack visible top labels** | Known UX polish item inside *Optional scenario math check* (`50000`, `1`, `26000`, `1`, `5000`, `1`). Track under TalkBack/usability notes in `AND-PWA-03`. |
 | **Co-Founder didn't show 5-catchment PIN chips on a margin prompt** | Expected when the backend asks for missing unit economics first (`selling price`, `cost`, `daily units`). PIN chips only render when the backend returns `catchment_disambiguation_required`. |
 | **Service Worker / Voice API missing on phone** | Make sure you used `npm run preview` (`:4173`) + `adb reverse tcp:4173 tcp:4173` and opened `http://localhost:4173` (NOT `http://192.168.x.x:4173` or `npm run dev` `:5173`). |
 | **`adb devices` shows `unauthorized`** | Unlock the phone screen, revoke USB debugging authorizations in Developer options, unplug/replug, and tap **Allow**. |
