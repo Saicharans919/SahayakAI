@@ -29,6 +29,7 @@ import {
   type CoFounderTurnResponse,
 } from "../api/client";
 import {usePersonalContextReview} from "../features/cofounder_context/PersonalContextReview";
+import type {ReceiptRequest} from "../app/signedReceiptNavigation";
 import { COFOUNDER_STAGES } from "../app/coFounderStore";
 import type {
   ApprovedBusinessPlan,
@@ -98,6 +99,7 @@ interface CoFounderWorkspaceProps {
   onOpenAuth: () => void;
   onOpenBillScanner: () => void;
   onOpenMyBusiness: () => void;
+  onOpenReceipt?: (request:ReceiptRequest)=>void;
   onCaptionUpdate: (caption: string) => void;
 }
 
@@ -171,6 +173,7 @@ export function CoFounderWorkspace({
   onOpenAuth,
   onOpenBillScanner,
   onOpenMyBusiness,
+  onOpenReceipt,
   onCaptionUpdate,
 }: CoFounderWorkspaceProps) {
   const cf = t.cofounder;
@@ -841,7 +844,14 @@ export function CoFounderWorkspace({
       savedMessage={state?.savedMessage} verifiedProfit={state?.verifiedProfit}
       onApproveBusiness={d=>handleApproveBusiness(key,d)} onApproveProfit={d=>handleApproveProfit(key,d,item.ventureAtRequest ?? null)} onApproveMoney={d=>handleApproveMoney(key,d)}
       onVerifyMoney={money && expected && authToken && !practiceMode ? ()=>void verifyMoney(key,expected) : undefined}
-      onCancel={()=>updateTurnStatus(key,"cancelled")} onOpenBillScanner={onOpenBillScanner} onOpenMyBusiness={onOpenMyBusiness}
+      onCancel={()=>updateTurnStatus(key,"cancelled")} onOpenBillScanner={onOpenBillScanner} onOpenMyBusiness={()=>{
+        if(!mounted.current||isHidden.current||hideAmounts||item.example)return;
+        if(authToken&&authenticated&&!practiceMode&&onOpenReceipt){
+          if(state?.status!=="approved"&&state?.status!=="unknown")return;
+          const tab=money?"ledger":proposal.intent==="plan_profit"?"profit":proposal.intent==="explore_business"?"plan":null;
+          if(tab)onOpenReceipt({entry:item,cardKey:key,destination:{tab,status:state.status}});
+        }else onOpenMyBusiness();
+      }}
       onPreviewQuantity={n=>previewQuantity(proposal,n)} onQuickReply={s=>void submitText(s,Boolean(item.example))}/>;
     });
   }

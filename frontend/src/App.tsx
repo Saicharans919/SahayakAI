@@ -21,6 +21,7 @@ import {
 } from "./app/coFounderStore";
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
+import {useSignedReceiptNavigation} from "./app/signedReceiptNavigation";
 import type { EntryKind } from "./app/taskReducer";
 import {
   AuthScreen, CoFounderWorkspace, F01UnderstandShell, F02StartShell, F03MoneyShell,
@@ -220,6 +221,11 @@ function AppShell({
   }, []);
   const resetHome = task.resetHome;
   const view = task.state.view;
+  const receiptOwner = useMemo(()=>session.phase==="authenticated"&&session.authToken&&session.founderId&&!session.hideAmounts&&!session.practiceMode&&!session.hydrating?{}:null,
+    [session.phase,session.authToken,session.founderId,session.hideAmounts,session.practiceMode,session.hydrating,session.generation,language,coFounderState.approvedPlan?.approvedAt,coFounderState.approvedPlan?.offeringName]);
+  const signedReceipt=useSignedReceiptNavigation({view,route:task.state.backStack,owner:receiptOwner,turns:coFounderTurns,
+    navigate:()=>task.navigate("business"),registerPrivacy:registerCustomerGoalPrivacy});
+  const consumeSignedReceipt=signedReceipt.consume;
   const recordNavigation = useContext(LocalFounderRecordsNavigation);
   const openRecordsTab = recordNavigation?.current === "ledger" && view === "business" &&
     localFounderOriginPath() && window.location.hash === recordsHash && !session.practiceMode &&
@@ -228,8 +234,9 @@ function AppShell({
       (session.phase === "authenticated" && Boolean(session.authToken && session.founderId))
     );
   const consumeRecordsTab = useCallback(() => {
+    consumeSignedReceipt();
     if (recordNavigation) recordNavigation.current = null;
-  }, [recordNavigation]);
+  }, [recordNavigation,consumeSignedReceipt]);
   useLayoutEffect(() => {
     // A language chooser or lazy page may precede My Business's commit.
     // Retire a seed on exit or privacy changes, not merely on shell mount.
@@ -665,6 +672,7 @@ function AppShell({
               onOpenAuth={() => task.navigate("auth")}
               onOpenBillScanner={() => task.navigate("bill")}
               onOpenMyBusiness={() => task.navigate("business")}
+              onOpenReceipt={signedReceipt.open}
               onCaptionUpdate={(cap) => task.setCaption(cap)}
             />
           )}
@@ -672,6 +680,8 @@ function AppShell({
           {/* MY BUSINESS (READ-FIRST OVERVIEW + OPTIONAL MANUAL EDITING) */}
           {activeView === "business" && (
             <MyBusinessView
+              receiptScope={receiptOwner}
+              initialReceipt={signedReceipt.peek}
               initialTab={() => openRecordsTab && recordNavigation?.current === "ledger" &&
                 localFounderOriginPath() && window.location.hash === recordsHash ? "ledger" : "plan"}
               onInitialTabMounted={consumeRecordsTab}

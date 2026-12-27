@@ -11,7 +11,9 @@ import {
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "../api/client";
-import type { CoFounderSavedState } from "../app/coFounderStore";
+import {profitBelongsToPlan,type CoFounderSavedState} from "../app/coFounderStore";
+import type {ReceiptDestination} from "../app/signedReceiptNavigation";
+import {ReceiptReviewOnly,profitScopeCopy} from "./ReceiptReviewOnly";
 import { useSession, type CapitalFirewallViewState } from "../app/SessionProvider";
 import type { FounderOnboardingState } from "../features/f01_understand";
 import { F01UnderstandShell, F02StartShell, F03MoneyShell, F04OperateShell, F05SupportShell } from "../app/lazyScreens";
@@ -63,6 +65,8 @@ interface MyBusinessViewProps {
   capitalFirewall: CapitalFirewallViewState | null;
   effectiveBusinessLimit: number;
   savedState: CoFounderSavedState;
+  receiptScope?:object|null;
+  initialReceipt?:()=>ReceiptDestination|null;
   initialTab?: MyBusinessTabId | (() => MyBusinessTabId);
   onInitialTabMounted?: () => void;
   ventureContextUnknown?: { current: boolean };
@@ -96,6 +100,8 @@ export function MyBusinessView({
   effectiveBusinessLimit,
   savedState,
   initialTab = "plan",
+  initialReceipt,
+  receiptScope,
   onInitialTabMounted,
   ventureContextUnknown,
   ventureCreationUnknown,
@@ -111,7 +117,9 @@ export function MyBusinessView({
   onCaptionUpdate,
 }: MyBusinessViewProps) {
   const mb = t.myBusiness;
-  const [activeTab, setActiveTab] = useState<MyBusinessTabId>(initialTab);
+  const [arrival]=useState(()=>({destination:initialReceipt?.()??null,scope:receiptScope}));
+  const receipt=arrival.scope===receiptScope?arrival.destination:null;
+  const [activeTab, setActiveTab] = useState<MyBusinessTabId>(()=>receipt?.tab??(typeof initialTab==="function"?initialTab():initialTab));
   const currentTab = useRef(activeTab);
   // Consume the route-only handoff only when this real view mounts. No
   // mutation occurs in the initial-tab resolver (including StrictMode).
@@ -129,6 +137,7 @@ export function MyBusinessView({
     setActiveTab(tab);
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
+  useLayoutEffect(()=>{if(arrival.destination&&receiptScope!==arrival.scope){currentTab.current="plan";setActiveTab("plan");setManualPlanOpen(false);}},[arrival,receiptScope]);
 
   const tabs: Array<{ id: MyBusinessTabId; label: string; icon: typeof ShieldCheck }> = [
     { id: "plan", label: mb.tabPlan, icon: ShieldCheck },
@@ -138,6 +147,7 @@ export function MyBusinessView({
   ];
 
   const plan = savedState.approvedPlan;
+  const visibleProfitChecks=[...savedState.profitChecks.filter(row=>profitBelongsToPlan(row,plan)).slice(0,3),...savedState.profitChecks.filter(row=>!profitBelongsToPlan(row,plan)).slice(0,3)];
   const session = useSession();
   const eligible = session.phase === "authenticated" && Boolean(session.founderId) && Boolean(authToken) &&
     authToken === session.authToken && !practiceMode && !session.practiceMode && !session.hydrating &&
@@ -181,7 +191,7 @@ export function MyBusinessView({
         aria-label={mb.title}
         className="daybook-tabs grid min-w-0 max-w-full grid-cols-2 gap-2 sm:grid-cols-4"
       >
-        {tabs.map(({ id, label, icon: Icon }) => {
+        {(receipt?.status==="unknown"?tabs.filter(tab=>tab.id===receipt.tab):tabs).map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button
@@ -193,6 +203,7 @@ export function MyBusinessView({
               aria-controls={active ? `business-panel-${id}` : undefined}
               tabIndex={active ? 0 : -1}
               onKeyDown={(event) => {
+                if(receipt?.status==="unknown")return;
                 const index = tabs.findIndex((tab) => tab.id === id);
                 const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
                   event.key === "ArrowRight" ? (index + 1) % tabs.length :
@@ -221,6 +232,7 @@ export function MyBusinessView({
       <h2 className="daybook-section-heading">{selectedTitle}</h2>
       {/* A slow tab must not retain a previous visit’s private draft on quick return. */}
       <Suspense key={tabVisit + ":" + language} fallback={<ScreenLoading language={language} />}>
+      {receipt?.status==="unknown"?<ReceiptReviewOnly tab={receipt.tab} state={savedState} t={t} language={language} hidden={hideAmounts||session.hideAmounts}/>:<>
       {/* TAB 1: MY PLAN & SAFE CASH */}
       {activeTab === "plan" && (
         <div className="space-y-4">
@@ -386,13 +398,14 @@ export function MyBusinessView({
           {savedState.profitChecks.length > 0 && (
             <section className="space-y-2 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
               <h2 className="text-base font-extrabold text-ink">{mb.latestProfitHeading}</h2>
-              {savedState.profitChecks.slice(0, 3).map((chk) => (
+              {visibleProfitChecks.map((chk) => (
                 <div
                   key={chk.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary bg-primarySoft/35 px-3.5 py-3 text-sm"
                 >
                   <div className="min-w-0">
                     <p className="font-extrabold text-ink">{hideAmounts ? mb.tabProfit : chk.scenarioName}</p>
+                    {!hideAmounts&&<p className="text-inkMuted" data-testid="profit-record-scope">{profitScopeCopy[language][profitBelongsToPlan(chk,plan)?0:1]}</p>}
                     <p className="text-inkMuted" data-amount="true">
                       {hideAmounts
                         ? "₹ ••••"
@@ -454,6 +467,7 @@ export function MyBusinessView({
           )}
         </div>
       )}
+      </>}
       </Suspense>
       </div></div></div>
     </div>

@@ -52,6 +52,7 @@ export type MilestoneSource = "device" | "remote";
 type MilestoneEvidence = Partial<Record<"S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS", MilestoneSource>>;
 export interface CoFounderSavedState {
   milestoneEvidence?: MilestoneEvidence;
+  milestoneVentureApproval?: string | null;
   pincode: string | null;
   state: string | null;
   areaType: AreaType | null;
@@ -110,24 +111,32 @@ function evidenceFrom(value: MilestoneEvidence | undefined): MilestoneEvidence {
   return out;
 }
 function withEvidence(state: CoFounderSavedState, evidence: MilestoneEvidence): CoFounderSavedState {
-  return { ...state, milestoneEvidence: evidence, completedStages: COFOUNDER_STAGES.filter(s => Object.hasOwn(evidence, s)) };
+  return { ...state, milestoneVentureApproval: state.approvedPlan?.approvedAt || null, milestoneEvidence: evidence, completedStages: COFOUNDER_STAGES.filter(s => Object.hasOwn(evidence, s)) };
+}
+function matchingApproval(plan:ApprovedBusinessPlan|null|undefined,approval:unknown):boolean {
+  if(typeof approval!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(approval)||plan?.approvedAt!==approval)return false;
+  const date=new Date(approval);return Number.isFinite(date.valueOf())&&date.toISOString()===approval;
+}
+export function profitBelongsToPlan(check:ApprovedProfitCheck,plan:ApprovedBusinessPlan|null|undefined):boolean {
+  return !!plan&&matchingApproval(plan,check.ventureAtApproval)&&!!plan.offeringName&&check.businessTitle===plan.offeringName;
 }
 export function approveVenture(state: CoFounderSavedState, plan: ApprovedBusinessPlan, source: MilestoneSource, practice: boolean): CoFounderSavedState {
-  const sameVenture = state.approvedPlan?.offeringName === plan.offeringName && state.approvedPlan.businessCategory === plan.businessCategory;
+  const sameVenture = matchingApproval(state.approvedPlan,plan.approvedAt) && state.approvedPlan?.offeringName === plan.offeringName && state.approvedPlan.businessCategory === plan.businessCategory;
   const evidence = sameVenture ? evidenceFrom(state.milestoneEvidence) : {};
-  if (!practice) evidence.S1_IDEA_SETUP = evidence.S1_IDEA_SETUP === "remote" ? "remote" : source;
+  if (!practice && matchingApproval(plan,plan.approvedAt)) evidence.S1_IDEA_SETUP = evidence.S1_IDEA_SETUP === "remote" ? "remote" : source;
   return withEvidence({ ...state, approvedPlan: plan, checkedSchemes: plan.schemes.length ? plan.schemes : sameVenture ? state.checkedSchemes : [] }, evidence);
 }
 export function approvePricing(state: CoFounderSavedState, check: ApprovedProfitCheck, source: MilestoneSource, ventureAtApproval: string | null, practice: boolean): CoFounderSavedState {
   const evidence = evidenceFrom(state.milestoneEvidence);
-  if (!practice && (state.approvedPlan?.approvedAt ?? null) === ventureAtApproval && evidence.S2_PRICING_FEES !== "remote") evidence.S2_PRICING_FEES = source;
-  return withEvidence({...state, profitChecks: [{...check,ventureAtApproval:state.approvedPlan?.approvedAt===ventureAtApproval?ventureAtApproval:null}, ...state.profitChecks.filter(p => p.id !== check.id)].slice(0, 12)}, evidence);
+  const linked=profitBelongsToPlan({...check,ventureAtApproval},state.approvedPlan);
+  if (!practice && linked && evidence.S2_PRICING_FEES !== "remote") evidence.S2_PRICING_FEES = source;
+  return withEvidence({...state, profitChecks: [{...check,ventureAtApproval:linked?ventureAtApproval:null}, ...state.profitChecks.filter(p => p.id !== check.id)].slice(0, 12)}, evidence);
 }
 export function approveLedgerRow(state: CoFounderSavedState, entry: ApprovedLedgerEntry, ventureAtApproval: string | null, practice: boolean): CoFounderSavedState {
   const evidence = evidenceFrom(state.milestoneEvidence);
   const next = { ...state, entries: [entry, ...state.entries.filter(e => e.id !== entry.id)].slice(0, 25) };
   // Never attribute a late receipt to a newly selected venture.
-  if (!practice && (state.approvedPlan?.approvedAt ?? null) === ventureAtApproval && (entry.actionType === "sale" || entry.actionType === "udhaar_sale")) {
+  if (!practice && matchingApproval(state.approvedPlan,ventureAtApproval) && (entry.actionType === "sale" || entry.actionType === "udhaar_sale")) {
     if (evidence.S3_GET_CUSTOMERS !== "remote") evidence.S3_GET_CUSTOMERS = entry.persistedRemotely ? "remote" : "device";
   }
   return withEvidence(next, evidence);
@@ -165,14 +174,22 @@ function safeReference(value: unknown): string {
 /** Durable portfolio state is not a conversation log or a store for arbitrary API payloads. */
 function cleanState(parsed: Partial<CoFounderSavedState>): CoFounderSavedState {
   const plan = parsed.approvedPlan;
+  const evidence = evidenceFrom(parsed.milestoneEvidence);
+  // Older completion counters weren't tied to an approval. Never attribute a prior standalone
+  // sale to a subsequently approved plan. Independently linked profit records can still qualify.
+  if (!matchingApproval(plan,parsed.milestoneVentureApproval)) {
+    delete evidence.S3_GET_CUSTOMERS;
+    if (!plan || !Array.isArray(parsed.profitChecks) || !parsed.profitChecks.some(row=>row&&profitBelongsToPlan(row,plan))) delete evidence.S2_PRICING_FEES;
+    if (!matchingApproval(plan,plan?.approvedAt)) delete evidence.S1_IDEA_SETUP;
+  }
   return {
     pincode: validPin(parsed.pincode) ? parsed.pincode : null,
     state: identifierFreeText(parsed.state, 80).trim() || null,
     areaType: validArea(parsed.areaType) ? parsed.areaType : null,
     currentStage: validStage(parsed.currentStage) ? parsed.currentStage : "S1_IDEA_SETUP",
     // Older snapshots kept preview-derived stages without evidence. Do not migrate those ticks.
-    ...(parsed.milestoneEvidence ? {milestoneEvidence: evidenceFrom(parsed.milestoneEvidence)} : {}),
-    completedStages: COFOUNDER_STAGES.filter(stage => Object.hasOwn(evidenceFrom(parsed.milestoneEvidence), stage)),
+    ...(parsed.milestoneEvidence ? {milestoneEvidence:evidence,milestoneVentureApproval:plan?.approvedAt||null} : {}),
+    completedStages: COFOUNDER_STAGES.filter(stage => Object.hasOwn(evidence, stage)),
     approvedPlan: plan && {
       businessCategory: plan.businessCategory,
       offeringName: safeOfflineText(plan.offeringName, 120), unitLabel: safeOfflineText(plan.unitLabel, 60),
