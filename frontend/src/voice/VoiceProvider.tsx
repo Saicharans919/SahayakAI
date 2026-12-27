@@ -850,6 +850,7 @@ export function VoiceProvider({
   stopAndTranscribeRef.current = stopAndTranscribe;
 
   const requestClipSelection = useCallback(() => {
+    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true") return false;
     if (explainWithdrawnConsent() || !voiceScope.live || !state.open) return false;
     // This user action permits one selected file, not microphone use or a lasting account grant.
     chosenClipGeneration.current = generation.current;
@@ -863,6 +864,7 @@ export function VoiceProvider({
   }, [voiceScope, transcribeAudio]);
 
   const allowMicAndStart = useCallback(async () => {
+    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true") return;
     if (explainWithdrawnConsent() || !voiceScope.live) return;
     const was = generation.current;
     consentGivenRef.current = true;
@@ -898,6 +900,7 @@ export function VoiceProvider({
   ]);
 
   const requestMicPermissionAndStart = useCallback(() => {
+    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true") return;
     if (explainWithdrawnConsent() || !voiceScope.live) return;
     // Barge-in: tapping Speak immediately stops ongoing AI speech!
     audioController.stop(false);

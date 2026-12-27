@@ -18,7 +18,7 @@ ASSET_EXTENSIONS = {".js", ".css", ".woff", ".woff2", ".svg", ".png", ".webp", "
 META = {"/health", "/v1/config/bootstrap"}
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; "
+    "font-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src 'self'; "
     "manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
 )
 
@@ -78,7 +78,7 @@ class FictionalPreview:
         async def secured(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                headers["Content-Security-Policy"] = CSP
+                headers["Content-Security-Policy"] = CSP.replace("connect-src 'none'", "connect-src 'self'") if path == "/sw.js" and canonical else CSP
                 headers["Permissions-Policy"] = "microphone=(), camera=(), geolocation=()"
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["Referrer-Policy"] = "no-referrer"

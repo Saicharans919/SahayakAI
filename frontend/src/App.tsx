@@ -729,7 +729,7 @@ function AppShell({
           )}
 
           {/* AUTH SCREEN */}
-          {activeView === "auth" && (
+          {activeView === "auth" && import.meta.env.VITE_RENDER_READ_ONLY_STAGING !== "true" && (
             <AuthScreen
               t={t}
               language={language}

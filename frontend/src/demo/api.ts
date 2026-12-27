@@ -1,0 +1,122 @@
+/**
+ * Fictional Render API. Never delegates to the actual transport or authenticates
+ * a user. Only the explicit demo methods below can return synthetic values.
+ * This module is tree-shaken from ordinary builds.
+ */
+import type { components } from "../api/schema";
+import type { OrderLedgerEventReceipt, OrderLedgerEventRequest, OrderLedgerProjectionResponse, VentureCaseResponse, VentureCaseCreateRequest, VentureQuoteResponse, VentureQuoteCreateRequest, CoFounderTurnRequest, CoFounderFinalTurnPayload, WhatIfRequest, WhatIfPreviewResponse } from "../api/client";
+import { ApiError } from "../api/client";
+type S=components["schemas"];
+const uuid=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), day=()=>now().slice(0,10);
+const money=(p:number)=>(p/100).toFixed(2);
+const paise=(v:unknown)=>{const s=String(v);if(!/^\d+(\.\d{1,2})?$/.test(s))throw held();const [r,p=""]=s.split(".");const n=Number(r)*100+Number(p.padEnd(2,"0"));if(!Number.isSafeInteger(n))throw held();return n};
+function held(){return new ApiError("This live operation is unavailable in the fictional demo.",503,"EMERGENCY_STOP_ACTIVE","ఈ నమూనాలో నిజమైన సేవ అందుబాటులో లేదు.","इस नमूने में असली सेवा उपलब्ध नहीं है।")}
+const decimalSix=(v:unknown)=>{const s=String(v);if(!/^\d+(\.\d{1,6})?$/.test(s))throw held();const [r,f=""]=s.split(".");return BigInt(r)*1000000n+BigInt(f.padEnd(6,"0"))};
+const decimalText=(v:bigint)=>{const whole=v/1000000n,part=String(v%1000000n).padStart(6,"0").replace(/0+$/,"");return String(whole)+(part?"."+part:"")};
+const clone=<T,>(v:T):T=>structuredClone(v);
+export function makeDemoApi<T extends object>():T {
+ const cases:VentureCaseResponse[]=[],quotes:VentureQuoteResponse[]=[];
+ let savedInventory:S["InventoryStockResponse"][]=[{id:"demo-stock",ingredient_name:"Demo essentials pack",stock_on_hand:"24",per_meal_qty:"1",unit:"pack",unit_cost_inr:"80.00",record_version:1}];
+ let orders:S["OrderResponse"][]=[{id:"demo-kirana-001",customer_label:"Fictional family",items:[{item:"Demo essentials",quantity:10}],business_category:"retail_vending",unit_label:"pack",status:"confirmed",total_amount_inr:"1200.00",advance_paid_inr:"0.00",amount_paid_inr:"0.00",udhaar_due_inr:"0.00",record_version:1}];
+ const events:OrderLedgerEventReceipt[]=[];
+ let ledger:OrderLedgerProjectionResponse={order_id:"demo-kirana-001",order_total_paise:120000,recognized_sales_paise:0,advance_liability_paise:0,physical_cash_received_paise:0,digital_received_paise:0,outstanding_credit_paise:0,net_returns_paise:0,handover_completed:false,event_count:0,conservation_balanced:true};
+ let firewall:S["CapitalFirewallStatusResponse"]={total_savings_inr:"15000.00",household_reserve_inr:"5000.00",business_limit_inr:"10000.00",spent_so_far_inr:"0.00",remaining_limit_inr:"10000.00",reserve_protected:true,exceeds_business_limit:false,over_limit_by_inr:"0.00",pool:"includes_household"};
+ const financePreviews=new Map<string,{body:string,result:WhatIfPreviewResponse}>();
+ const profileBasis={profile_id:"demo-profile",version:1};
+ function estimate(b:WhatIfRequest):WhatIfPreviewResponse {
+  // Bounded teaching scenario, not a replacement for the real scenario engine.
+  // Refuse unsupported terms rather than imply affordability/approval.
+  const qty=b.daily_meals,price=paise(b.selling_price_per_meal_inr),unit=paise(b.ingredient_cost_per_meal_inr),fixed=paise(b.fixed_daily_overhead_inr);
+  if(!Number.isSafeInteger(qty)||qty<1||[b.cancelled_orders,b.credit_sales_unpaid_inr,b.customer_advances_inr,b.ingredient_cost_shock_percent,b.owner_draw_inr,b.proposed_monthly_emi_inr,b.supplier_credit_payable_inr,b.wastage_percent,b.recoverable_ingredient_value_inr].some(v=>Number(v)!==0))throw held();
+  const maxUnits=Math.floor(Number(b.founder_hours_per_day)/Number(b.hours_per_unit));
+  if(!Number.isSafeInteger(maxUnits)||maxUnits<qty)throw held();
+  const revenue=qty*price,cost=qty*unit+fixed,profit=revenue-cost,margin=price-unit;
+  if(![revenue,cost,profit,margin,profit*26].every(Number.isSafeInteger))throw held();const key=uuid(),shocked=Math.round(unit*1.2);
+  const result:WhatIfPreviewResponse={saved:false,review_key:key,actual_profit_inr:money(profit),break_even_achievable:margin>0&&Math.ceil(fixed/margin)<=maxUnits,break_even_meals:margin>0?Math.ceil(fixed/margin):null,break_even_units:margin>0?Math.ceil(fixed/margin):null,business_category:b.business_category??"retail_vending",cancellation_mode:"none",capacity_cap_exceeded:qty>maxUnits,cash_on_hand_inr:money(profit),committed_cancellation_loss_inr:"0.00",credit_receivables_inr:"0.00",customer_advances_liability_inr:"0.00",economic_archetype:b.economic_archetype??"buy_resell",effective_unit_ingredient_cost_inr:money(unit),estimated_monthly_profit_inr:money(profit*26),exceeds_business_limit:cost>paise(firewall.business_limit_inr),explanation_en:"Fictional one-day example: all listed sales are paid, costs are paid, opening cash assumed zero; not actual account cash or advice.",explanation_te:"నమూనా రోజువారీ అంచనా మాత్రమే.",explanation_hi:"केवल दैनिक नमूना अनुमान।",fulfilled_meals:qty,fulfilled_units:qty,gross_margin_percent:price?String(100*margin/price):null,high_debt_risk:false,imputed_founder_labour_cost_inr:"0.00",ingredient_cost_inr:money(qty*unit),llm_math_replaced:false,max_daily_units_by_hours:maxUnits,owner_draw_inr:"0.00",profit_after_founder_labour_inr:money(profit),proposed_monthly_emi_inr:"0.00",revenue_inr:money(revenue),shocked_plus_20_profit_inr:money(revenue-shocked*qty-fixed),shocked_plus_20_unit_cost_inr:money(shocked),supplier_credit_payable_inr:"0.00",total_operating_cost_inr:money(cost),unit_contribution_margin_inr:money(margin),unit_label:b.unit_label??"pack",wastage_cost_inr:"0.00",working_capital_needed_inr:money(cost),zero_hour_guard_triggered:false};
+  financePreviews.set(key,{body:JSON.stringify(b),result});return result;
+ }
+ const previews=new Map<string,S["ActionPreviewRequest"]>();
+ const receipts=new Map<string,S["ActionCommitResponse"]>();
+ const getCase=(id:string)=>{const x=cases.find(c=>c.venture_id===id);if(!x)throw held();return x};
+ function projection(id:string){if(id!==ledger.order_id)throw held();return clone(ledger)}
+ function recordLedger(id:string,b:OrderLedgerEventRequest):OrderLedgerEventReceipt {
+  projection(id);
+  const previous=events.find(e=>e.operation_id===b.operation_id);
+  if(previous){if(previous.payload_digest!==JSON.stringify(b))throw held();return {...clone(previous),deduplicated:true}}
+  const n=b.amount_paise;if(!Number.isSafeInteger(n)||n<=0)throw held();
+  const p={...ledger};const cash=b.payment_channel==="cash",digit=b.payment_channel==="digital";
+  const add=(value:number)=>{if(cash)p.physical_cash_received_paise+=value;else if(digit)p.digital_received_paise+=value;else throw held()};
+  const linked=events.find(e=>e.event_id===b.linked_event_id);
+  if(b.event_type==="advance"&&!p.handover_completed&&p.advance_liability_paise+n<=p.order_total_paise){p.advance_liability_paise+=n;add(n)}
+  else if(b.event_type==="handover_settlement"&&!p.handover_completed){
+   const a=b.allocation??{},adv=a.advance_applied_paise,c=a.cash_paise,d=a.digital_paise,k=a.credit_paise;
+   if(![adv,c,d,k].every(v=>Number.isSafeInteger(v)&&v>=0)||adv!==p.advance_liability_paise||adv+c+d+k!==n||n!==p.order_total_paise)throw held();
+   p.advance_liability_paise=0;p.recognized_sales_paise=n;p.physical_cash_received_paise+=c;p.digital_received_paise+=d;p.outstanding_credit_paise=k;p.handover_completed=true;
+  } else if(b.event_type==="credit_return"&&p.handover_completed&&n<=p.outstanding_credit_paise){
+   p.recognized_sales_paise-=n;p.outstanding_credit_paise-=n;p.net_returns_paise+=n;
+  } else if(b.event_type==="credit_collection"&&p.handover_completed&&n<=p.outstanding_credit_paise){p.outstanding_credit_paise-=n;add(n)}
+  else if(b.event_type==="collection_reversal"&&linked&&["credit_collection","collection_replacement"].includes(linked.event_type)&&n===linked.amount_paise&&linked.payment_channel===b.payment_channel&&!events.some(e=>e.event_type==="collection_reversal"&&e.linked_event_id===linked.event_id)){p.outstanding_credit_paise+=n;add(-n)}
+  else if(b.event_type==="collection_replacement"&&linked?.event_type==="collection_reversal"&&n<=p.outstanding_credit_paise&&!events.some(e=>e.event_type==="collection_replacement"&&e.linked_event_id===linked.event_id)){p.outstanding_credit_paise-=n;add(n)}
+  else throw held();
+  p.conservation_balanced=p.physical_cash_received_paise+p.digital_received_paise+p.outstanding_credit_paise===p.recognized_sales_paise+p.advance_liability_paise;
+  if(!p.conservation_balanced||Math.min(p.physical_cash_received_paise,p.digital_received_paise,p.outstanding_credit_paise)<0)throw held();
+  p.event_count++;ledger=p;
+  const receipt:OrderLedgerEventReceipt={event_id:uuid(),order_id:id,operation_id:b.operation_id,event_type:b.event_type,amount_paise:n,payment_channel:b.payment_channel,linked_event_id:b.linked_event_id??null,payload_digest:JSON.stringify(b),deduplicated:false,created_at:now(),projection:clone(p)};
+  events.push(receipt);return clone(receipt);
+ }
+ function receiptFor(id:string,b:S["VentureDecisionReceiptRequest"]):S["DecisionReceiptBuildResponse"] {
+  const c=getCase(id),q=quotes.filter(x=>x.venture_id===id);
+  const active=q.filter(x=>x.effective_status==="active"&&(!x.expires_on||x.expires_on>=day()));
+  const en=b.language_code==="en",te=b.language_code==="te";
+  const message=en?"Fictional example only. Current demand and eligibility are not verified.":te?"ఇది నమూనా మాత్రమే. డిమాండ్, అర్హత నిర్ధారించలేదు.":"केवल नमूना। मांग और पात्रता की पुष्टि नहीं है।";
+  return {saved:false,dependency_pin:{case_revision:c.case_revision,active_quote_ids:active.map(x=>x.quote_code),withdrawn_or_expired_quote_ids:q.filter(x=>!active.includes(x)).map(x=>x.quote_code),evaluated_rule_codes:[],as_of:day()},quote_line_keys:{},
+   receipt:{schema_version:"decision_receipt.v1",verdict:"needs_more_facts",summary:message,confirmed_facts:[],missing_facts:[],assumptions_labeled_as_examples:[],calculations:active.map(x=>({label:x.label,amount_paise:x.amount_paise,display_value:"₹"+money(x.amount_paise),engine_source:"blueprint_cash"})),risks_and_constraints:[message],evidence_citations:[],cheapest_safe_next_step:en?"Ask a possible customer at no cost before spending.":te?"ఖర్చు చేయక ముందు ఒక కస్టమర్‌ను అడగండి.":"खर्च से पहले एक ग्राहक से पूछें।",approval_required:true,language_code:b.language_code},
+   scenario_result:b.scenario?scenario(b.scenario):null};
+ }
+ function scenario(b:S["ScenarioEstimateRequest"]):S["ScenarioEstimateResponse"] {
+  // No market or policy inference. The preview only calculates entered same-unit
+  // MOQ and ordered cash dates, never treats future cash as available now.
+  const result:S["ScenarioEstimateResponse"]={saved:false,missing_facts:[]};
+  if(b.moq_purchase){const m=b.moq_purchase,req=decimalSix(m.required_quantity),coverage=decimalSix(m.coverage_per_pack),price=m.price_per_pack_paise,min=m.moq_packs??1,inc=m.pack_increment??1;
+   if(m.required_unit!==m.pack_unit||req<=0n||coverage<=0n||![price,min,inc].every(Number.isSafeInteger)||price<0||min<1||inc<1){result.missing_facts!.push("Same-unit pack quantities required")}
+   else{const needed=Number((req+coverage-1n)/coverage),packs=Math.ceil(Math.max(needed,min)/inc)*inc,cost=packs*price,cash=m.available_cash_paise??null;if(!Number.isSafeInteger(needed)||!Number.isSafeInteger(packs)||!Number.isSafeInteger(cost))throw held();
+    result.moq_purchase={available_cash_paise:cash,cash_gap_paise:cash===null?null:Math.max(0,cost-cash),excess_packs:packs-needed,moq_binding:min>needed,pack_unit:m.pack_unit,packs_needed_before_moq:needed,packs_to_order:packs,price_per_pack_paise:price,required_quantity_in_pack_unit:decimalText(req),total_cost_paise:cost,total_delivered_quantity:decimalText(BigInt(packs)*coverage),within_budget:cash===null?null:cash>=cost}}
+  }
+  if(b.dated_cash){const d=b.dated_cash;if(!Number.isSafeInteger(d.opening_cash_paise)||d.opening_cash_paise<0||!(d.events??[]).every(e=>Number.isSafeInteger(e.amount_paise)&&e.amount_paise>=0&&Number.isSafeInteger(e.day_index)&&e.day_index>=0))throw held();let balance=d.opening_cash_paise,lowest=balance,lowDay:number|null=null,firstDay:number|null=null,firstLabel:string|null=null,firstShort=0;
+   const steps=[...(d.events??[])].sort((a,b)=>a.day_index-b.day_index||((d.outflows_before_inflows!==false)?Number(a.kind==="inflow")-Number(b.kind==="inflow"):0)||(a.sequence??0)-(b.sequence??0)).map(e=>{balance+=e.kind==="inflow"?e.amount_paise:-e.amount_paise;if(!Number.isSafeInteger(balance))throw held();if(balance<lowest){lowest=balance;lowDay=e.day_index}if(balance<0&&firstDay===null){firstDay=e.day_index;firstLabel=e.label;firstShort=-balance}return {...e,delta_paise:e.kind==="inflow"?e.amount_paise:-e.amount_paise,balance_after_paise:balance,is_shortfall:balance<0}});
+   result.dated_cash={ending_balance_paise:balance,first_shortfall_day:firstDay,first_shortfall_event_label:firstLabel,first_shortfall_paise:firstShort,has_shortfall:firstDay!==null,lowest_balance_day:lowDay,lowest_balance_paise:lowest,minimum_extra_cash_needed_paise:Math.max(0,-lowest),opening_cash_paise:d.opening_cash_paise,peak_shortfall_paise:Math.max(0,-lowest),steps};
+  }
+  if(b.cash_ceiling||b.bill_preview||b.sales_summary)result.missing_facts!.push("Additional scenario unavailable in fictional example");
+  return result;
+ }
+ function turn(b:CoFounderTurnRequest):CoFounderFinalTurnPayload {
+  const l=b.language_code?.slice(0,2),reply=l==="te"?"నమూనా సమాధానం: ముందు ఒక కస్టమర్‌ను అడగండి. స్థానిక డిమాండ్ లేదా ధరలు నిర్ధారించలేదు.":l==="hi"?"नमूना उत्तर: पहले एक ग्राहक से पूछें। स्थानीय मांग या कीमत की पुष्टि नहीं हुई है।":"Fictional example response: ask a potential customer before spending. Local demand, prices and eligibility are not verified.";
+  return {turn:{turn_id:uuid(),assistant_reply:reply,spoken_reply:"",transcript:"",language_code:b.language_code,provider:"mock",intent:"clarify",workflow_stage:"S1_IDEA_SETUP",completed_stages:[],resolved_area_type:"rural_aspirational",next_suggestions:[]},proposals:[],research_resources:[]}
+ }
+ const empty=()=>[], no=()=>{throw held()};
+ // No default transport or arbitrary API path. Unsupported live services fail.
+ const ports:Record<string,(...args:any[])=>unknown>={
+  getReviewedProfileBasis:()=>({business_category:"retail_vending",economic_archetype:"buy_resell",unit_label:"pack",profile_basis:profileBasis}),
+  getBusinessProfile:()=>({business_category:"retail_vending",daily_hours:"4",economic_archetype:"buy_resell",entry_mode:"already_running",skills:[],equipment:[],offering_name:"Fictional daily essentials",requires_fssai:false,offer_card_type:"catalogue",status:"confirmed",unit_label:"pack",version:1}),
+  previewWhatIf:estimate,runWhatIf:(b:WhatIfRequest,_t:string,_s:unknown,k:string)=>{const x=financePreviews.get(k);if(!x||x.body!==JSON.stringify(b))throw held();financePreviews.delete(k);return {...x.result,scenario_id:uuid()}},
+  listConsents:()=>({consents:[]}),getCapitalFirewall:()=>firewall,listOrders:()=>orders,listInventory:()=>savedInventory,
+  getDailyActions:empty,listCompetitors:empty,listPilotExperiments:empty,listFinancialScenarios:empty,listDocuments:empty,listDocumentStatuses:empty,listPolicyRules:empty,listSupportResources:empty,listReferrals:empty,
+  getUdhaarSummary:()=>({open_accounts_count:0,total_owed_to_me_inr:"0.00",entries:[]}),
+  getOrderLedgerProjection:projection,recordOrderLedgerEvent:recordLedger,
+  reconcileOrderLedger:(id:string,op:string)=>{projection(id);const hit=events.find(e=>e.operation_id===op);return {operation_id:op,reconciliation_status:hit?"committed":"status_unknown",receipt:hit??null}},
+  createOrder:(b:S["OrderCreateRequest"])=>{const id=uuid();const out={...b,id,record_version:1,status:"confirmed",total_amount_inr:String(b.total_amount_inr),advance_paid_inr:String(b.advance_paid_inr??0),amount_paid_inr:"0.00",udhaar_due_inr:"0.00"} as S["OrderResponse"];orders.push(out);return out},
+  upsertInventory:(b:S["InventoryUpsertRequest"])=>{const prior=savedInventory.find(x=>x.ingredient_name===b.ingredient_name);const out={...b,id:prior?.id??uuid(),stock_on_hand:String(b.stock_on_hand),per_meal_qty:String(b.per_meal_qty),unit_cost_inr:String(b.unit_cost_inr),record_version:(prior?.record_version??0)+1} as S["InventoryStockResponse"];savedInventory=[out,...savedInventory.filter(x=>x.id!==out.id)];return out},
+  listVentureCases:()=>({cases}),getVentureCase:getCase,
+  createVentureCase:(b:VentureCaseCreateRequest)=>{const id=uuid();const c:VentureCaseResponse={...b,id,venture_id:id,status:"active",case_revision:1,created_at:now(),updated_at:now(),withdrawn_dependencies:[]};cases.unshift(c);return c},
+  listVentureQuotes:(id:string)=>{getCase(id);return {quotes:quotes.filter(q=>q.venture_id===id)}},
+  createVentureQuote:(id:string,b:VentureQuoteCreateRequest)=>{getCase(id);if(!Number.isSafeInteger(b.amount_paise)||b.amount_paise<0)throw held();const q:VentureQuoteResponse={...b,id:uuid(),venture_id:id,status:"active",effective_status:b.expires_on&&b.expires_on<day()?"expired":"active",issued_on:b.issued_on??day(),created_at:now()};quotes.unshift(q);return q},
+  withdrawVentureQuote:(id:string,qid:string)=>{getCase(id);const q=quotes.find(x=>x.venture_id===id&&x.id===qid);if(!q)throw held();q.status="withdrawn";q.effective_status="withdrawn";return q},
+  revokeVentureCaseScope:(id:string,b:S["VentureCaseRevokeScopeRequest"])=>{const c=getCase(id);if(b.expected_case_revision!==c.case_revision)throw held();c.case_revision++;c.sell_place=null;c.status="revoked";c.updated_at=now();return c},
+  buildVentureDecisionReceipt:receiptFor,estimateScenario:scenario,coFounderStream:turn,coFounderTurn:(b:CoFounderTurnRequest)=>turn(b).turn,
+  previewCapitalFirewall:(b:S["CapitalFirewallRequest"])=>{const total=paise(b.total_savings_inr),reserve=paise(b.household_reserve_inr);if(reserve>total)throw held();return {total_savings_inr:money(total),household_reserve_inr:money(reserve),business_limit_inr:money(total-reserve),reserve_protected:true,pool:b.pool}},
+  previewAction:(b:S["ActionPreviewRequest"])=>{const amount=paise(b.amount_inr);if(amount<=0)throw held();const hash=uuid();previews.set(hash,clone(b));return {...b,amount_inr:money(amount),blocks_recording:false,capital_reserve_warning:false,expires_at:new Date(Date.now()+300000).toISOString(),over_limit_by_inr:"0.00",practice_mode:false,preview_hash:hash,readback_en:"Fictional entry only",readback_te:"నమూనా నమోదు మాత్రమే",readback_hi:"केवल नमूना प्रविष्टि"}},
+  commitAction:(b:S["ActionCommitRequest"])=>{const prior=receipts.get(b.operation_id);if(prior)return {...prior,deduplicated:true};const reviewed=previews.get(b.preview_hash);if(!reviewed||reviewed.action_id!==b.action_id||reviewed.action_type!==b.action_type||paise(reviewed.amount_inr)!==paise(b.amount_inr))throw held();previews.delete(b.preview_hash);const r:S["ActionCommitResponse"]={committed:true,amount_inr:money(paise(b.amount_inr)),operation_id:b.operation_id,transaction_id:uuid(),practice_mode:false,deduplicated:false,capital_reserve_warning:false,over_limit_by_inr:"0.00",blocks_recording:false,receipt_en:"Simulated record. Nothing saved to a real account.",receipt_te:"నమూనా రికార్డు. నిజమైన ఖాతాలో నమోదు కాలేదు.",receipt_hi:"नमूना रिकॉर्ड। असली खाते में दर्ज नहीं हुआ।"};receipts.set(b.operation_id,r);return r},
+  rejectAction:()=>({rejected:true}),getOperationStatus:(id:string)=>{const x=receipts.get(id);if(!x)throw held();return {operation_id:id,status:"committed",transaction_id:x.transaction_id}},
+ };
+ return new Proxy(Object.create(null),{get(_target,key){if(typeof key!=="string")return undefined;return async (...args:any[])=>{if(args.some(v=>v instanceof AbortSignal&&v.aborted))throw new DOMException("Aborted","AbortError");const handler=Object.prototype.hasOwnProperty.call(ports,key)?ports[key]:no;return clone(await handler(...args))}}}) as T;
+}

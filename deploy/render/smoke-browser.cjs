@@ -46,11 +46,11 @@ async function denyRaw(path, method = "GET") {
         await expect(p.getByTestId("fictional-stage-notice")).toBeVisible();
         if(audience==="learning"){await expect(p.getByTestId("offline-learning-practice")).toBeVisible();await p.getByTestId("offline-learning-two").click();}
         else {
-          await expect(g("route")).toBeVisible();await expect(p.getByTestId("blueprint-owner-entry")).toHaveCount(0);
+          await expect(g("route")).toBeVisible();await expect(p.getByTestId("blueprint-owner-entry")).toBeVisible();
           await click("mode-critique");await fill("offer","Fictional bag repair");await click("step-next");await fill("unit","repair");await fill("quantity","1");await fill("availableMinutes","60");await fill("minutesPerUnit","20");await click("step-next");await click("cash-noSpend");await click("review-offer");
           await expect(g("authored-offer")).toHaveText("Fictional bag repair");await click("begin-practice");await click("handover-handedOver");await click("payment-unpaid");await click("next-receipt");
           await expect(g("receipt")).toHaveAttribute("data-reason","collectionOpen");
-          await expect(g("open-records")).toHaveCount(0);await click("amounts-visibility");await expect(p.getByText("Fictional bag repair",{exact:true})).toHaveCount(0);
+          await expect(g("open-records")).toBeVisible();await click("amounts-visibility");await expect(p.getByText("Fictional bag repair",{exact:true})).toHaveCount(0);
         }
         await expect(p.getByTestId("auth-screen")).toHaveCount(0);
         assert.deepEqual(await p.evaluate(()=>window.__isolatedProof),[]);assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);

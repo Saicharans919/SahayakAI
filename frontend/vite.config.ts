@@ -2,7 +2,19 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+const fictionalStage = process.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 export default defineConfig({
+  // Build-only aliases: no native browser storage or backend transport in the public demo.
+  define: fictionalStage ? {
+    "window.localStorage": "globalThis.__sahayakDemoLocal",
+    "window.sessionStorage": "globalThis.__sahayakDemoSession",
+    "fetch": "globalThis.__sahayakDemoFetch",
+    "window.fetch": "globalThis.__sahayakDemoFetch",
+    "window.open": "globalThis.__sahayakDemoNoOpen",
+    "navigator.clipboard": "globalThis.__sahayakDemoNoClipboard",
+    "navigator.share": "globalThis.__sahayakDemoFetch",
+    "navigator.sendBeacon": "globalThis.__sahayakDemoNoOpen",
+  } : {},
   envDir: "..",
   plugins: [
     react(),

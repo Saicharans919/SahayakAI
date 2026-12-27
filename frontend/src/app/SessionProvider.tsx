@@ -211,7 +211,7 @@ interface SessionProviderProps {
   }, ownerId: string, sessionGeneration: number) => void;
 }
 
-export function SessionProvider({
+function LiveSessionProvider({
   children,
   initialLanguage,
   initialSliceFlags,
@@ -875,4 +875,37 @@ export function useSession(): SessionContextValue {
     throw new Error("useSession must be used inside SessionProvider");
   }
   return ctx;
+}
+
+function FictionalSessionProvider({children,initialLanguage,onProfileHydrated}:SessionProviderProps) {
+  const [language,setLanguage]=useState<Language>(initialLanguage??"en");
+  const [theme,setTheme]=useState<ThemeMode>("light");
+  const [hideAmounts,setHideAmounts]=useState(false);
+  const [practiceMode,setPracticeMode]=useState(false);
+  const [phase,setPhase]=useState<SessionPhase>("authenticated");
+  const [slowVoice,setSlowVoice]=useState(false);
+  const [sliceFlags,setSliceFlags]=useState<Record<string,boolean>>({...DEFAULT_SLICE_FLAGS,ENABLE_OFFLINE_SYNC:false});
+  const leave=async()=>{window.location.replace("/")};
+  const fw={totalSavingsInr:15000,householdReserveInr:5000,businessLimitInr:10000,spentSoFarInr:0,remainingLimitInr:10000,exceedsBusinessLimit:false,hydrated:true};
+  useEffect(()=>{
+    document.documentElement.lang=language;document.documentElement.dataset.theme=theme;
+    void ensureLanguageFontLoaded(language);
+  },[language,theme]);
+  useEffect(()=>{
+    onProfileHydrated?.({businessCategory:"retail_vending",entryMode:"already_running",unitLabel:"pack",offeringName:"Fictional daily essentials",dailyHours:4,skills:[],equipment:[],confirmed:true,firewall:{total_savings_inr:"15000",household_reserve_inr:"5000",business_limit_inr:"10000"} as CapitalFirewallStatusResponse},"fictional-founder",1);
+  },[onProfileHydrated]);
+  const noop=()=>{};
+  return <SessionContext.Provider value={{
+    phase,generation:1,authToken:"fictional-demo-only",founderId:"fictional-founder",founderName:"Demo business",
+    hasPin:false,inactivityTimeoutSec:300,language,effectiveLanguage:language,theme,silentMode:true,slowVoice,practiceMode,hideAmounts,
+    bootstrap:null,sliceFlags,domainPacks:FALLBACK_DOMAIN_PACKS,consents:[],capitalFirewall:fw,hydrating:false,
+    selectLanguage:setLanguage,setTheme,setSilentMode:noop,toggleSilentMode:noop,setSlowVoice,toggleSlowVoice:()=>setSlowVoice(v=>!v),
+    setPracticeMode,togglePracticeMode:()=>setPracticeMode(v=>!v),setHideAmounts,toggleHideAmounts:()=>setHideAmounts(v=>!v),
+    lockNow:()=>{setPhase("locked");void leave()},unlockSession:()=>void leave(),setSessionFromAuth:noop,setSessionFromQaReset:noop,
+    refreshAccount:async()=>{},refreshCapitalFirewall:async()=>null,refreshConsents:async()=>{},logoutAndPurge:leave,
+    setHasPin:noop,setInactivityTimeoutSec:noop,setSliceFlags
+  }}>{children}</SessionContext.Provider>;
+}
+export function SessionProvider(props:SessionProviderProps) {
+  return import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? <FictionalSessionProvider {...props}/> : <LiveSessionProvider {...props}/>;
 }

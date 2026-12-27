@@ -1524,7 +1524,7 @@ async function streamCoFounder(body: CoFounderStreamRequest | FormData, onEvent:
   }
 }
 
-export const apiClient = {
+const realApiClient = {
   getVentureCatalogue, issueVentureSelection, readVentureSelection, revokeVentureSelection,
   getVentureNamedCatalogue, previewVentureCreation, confirmVentureCreation, readVentureCreation,
   previewVentureExpense, commitVentureExpense, readVentureExpense,
@@ -2309,3 +2309,6 @@ export const apiClient = {
       signal,
     ),
 };
+
+import { makeDemoApi } from "../demo/api";
+export const apiClient: typeof realApiClient = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? makeDemoApi<typeof realApiClient>() : realApiClient;

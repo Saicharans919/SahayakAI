@@ -2,11 +2,11 @@
 
 ## Status and strict scope
 
-Prepared from committed Track 1 + Track 2 integrated main `5141c54cf96341cc2c06bb5c1daa37c698a20c46` on a separate `deploy/render-staging` branch. This is a deployment candidate, **not a live deployment**. Review and publish the isolated branch before applying the Blueprint. Do not apply it to an existing app/database or change production branches.
+Prepared from committed integrated main `a5662cda27566d3b223bbba2bc15f7b12086b90e` plus independently reviewed Wave 2 `d79919277a139ff060b2546d23facb2a40c2cb69` on a separate `deploy/render-staging` branch. This is a deployment candidate, **not a live deployment**. Review and publish the isolated branch before applying the Blueprint. Do not apply it to an existing app/database or change production branches.
 
-The only approved public testing mode is the actual private typed founder journey using **fictional details**: choose Telugu, Hindi or English, choose adult business practice or separate learning, explore an idea, review quantities and costs, choose a no-spend next check, rehearse a handover/payment and read the resulting paper receipt. Use Hide Amounts and edit/undo. No real account creation, owner login, business record save, payment, PDF export, identity disclosure, microphone/camera, model processing, supplier lookup or production data is enabled.
+The public artifact opens the actual founder journey and adult workspace with **fictional** details. Choose Telugu, Hindi or English; the learning lane stays separate. Adults can explore the existing Co-founder, My Business, plan, ledger, order ledger, finance and settings screens. The fictional adapter seeds a small sample business and permits local review of example entries, inventory, orders, venture cases, written quotes and bounded calculations. No actual founder login, identity, bank/payment, PIN, export, file upload, media/provider use, external navigation or local-market verification is connected. Unimplemented live operations explicitly remain unavailable; example advice is not evidence.
 
-One production-built Docker service serves the React/Vite PWA and FastAPI's safe public health/configuration response on the **same origin**. Browser API base is an empty relative prefix, not localhost. Static assets, PWA files and known API metadata are explicitly separated. Hash routes remain client-side; unknown paths and all backend account/transaction/provider routes fail closed. The real owner/records entry controls are removed in this artifact only. Normal builds outside the Render staging artifact retain their existing behavior.
+The actual backend remains behind the same server read-only ingress. The owner display uses a dedicated in-memory demo session, not a real account or browser credential. All API methods route to explicit synthetic handlers (unsupported methods fail closed); any other application fetch is denied. Browser storage and IndexedDB semantics use only ephemeral memory, not device records. Exit/reload discard the fictional state, and child/direct hash cannot restore owner data. Workbox caches the public compiled assets only. All operations are hypothetical; no recorded amount implies money received. Normal builds outside this artifact retain existing behavior.
 
 ## Verify the free-plan constraints before approval
 
@@ -23,7 +23,7 @@ No durable external revocation barrier means the free tier cannot safely run *re
 3. Choose a new Blueprint from the repository, select the exact deployment branch and `render.yaml`, and inspect the review screen: **one Free Docker Web Service and one Free PostgreSQL 16 instance, both Singapore; no additional services, disks, paid add-ons, previews or auto-deploy**. Database external IP allowlist must be empty. Do not apply a paid plan without approval.
 4. Apply only after the user approves. Render creates the private DB connection value and two generated secrets. The Docker image publishes only port `PORT` (normally 10000) on all container interfaces; Render terminates HTTPS. No separate frontend service or managed proxy is needed.
 5. Inspect startup log for the safe success message establishing exact active migrations and restricted runtime role. A boot that fails DB credentials, lineage, extension installation, grants, or required RLS/append-only checks does not launch the web service. Never switch runtime to admin credentials, disable FORCE RLS or stamp or skip migrations. If Render's managed account cannot execute a required migration/extension step, keep staging held and resolve it with the database owner under provider-supported permissions. Free services have no pre-deploy shell; migrations occur at bounded, locked startup.
-6. Open the resulting `https://<assigned-name>.onrender.com/`: there must be a visible fictional-details notice, the three active languages, neutral audience choice and the actual no-write guided journey. Run the route acceptance matrix below. Keep the preview URL private where practicable, despite the technical public-web access model. Never type real personal or business data. `noindex` is not access control.
+6. Open the resulting `https://<assigned-name>.onrender.com/`: there must be a visible fictional-details notice, the three active languages, neutral audience choice, the actual guided journey and fictional adult workspace. Run the route acceptance matrix below. Keep the preview URL private where practicable, despite the technical public-web access model. Never type real personal or business data. `noindex` is not access control.
 7. Check Render dashboard limits and record the database creation/expiry date. In this stage there are no user records to retain. End testing before expiry, or approve compute/database changes and separately review a paid private test deployment. Do not upload data to preserve a free deployment.
 
 ## Environment / secret contract (Render dashboard)
@@ -70,6 +70,7 @@ $env:NODE_PATH = (Resolve-Path frontend/node_modules).Path
 # Optional: use installed Chrome if the Playwright browser is not installed.
 # $env:RENDER_SMOKE_BROWSER = "chrome"
 node deploy/render/smoke-browser.cjs
+node deploy/render/smoke-demo.cjs
 Get-Content deploy/render/test-scram.py -Raw | docker exec -i "$proof-web" python -
 ```
 
@@ -86,8 +87,8 @@ docker network rm "$proof-net" "$proof-web-net"
 ### Acceptance matrix on the resulting preview
 
 - `GET /`, `/sw.js`, `/manifest.webmanifest`, `/v1/config/bootstrap`, `/health`, `/ready`: expected 200. Health reports only the disabled barrier and mock status; ready explicitly says account actions false. Disconnecting required DB must make `/ready` 503, not fake readiness.
-- `POST /v1/auth/register`, login, transactions, TTS, and metadata endpoints: 403; `GET /qa`, docs, OpenAPI, protected records and any encoded/aliased backend path: 403/404. No protected JSON, no auth tokens, no registration form.
-- Browser: direct protected hash first shows neutral language then audience. Fictional notice visible, child cannot enter adult view, adult guided journey usable, real owner buttons absent even after a paper receipt. Real offline service worker reload works after selector caches; no account read/write or protected requests.
+- `POST /v1/auth/register`, login, transactions, TTS, and metadata endpoints: 403; `GET /qa`, docs, OpenAPI, protected records and any encoded/aliased backend path: 403/404. No protected JSON, no auth tokens, no real registration form.
+- Browser: direct protected hash first shows neutral language then audience. Fictional notice visible, child cannot enter adult view, adult guided journey usable, the separate fictional workspace is reachable before/after a paper receipt, with no carry-over of rehearsal details to real records. Real offline service worker reload works after selector caches; no account read/write or protected requests.
 - Validate cold start, responsive controls, typed fallback, no provider or sensor calls. Do not label a cached practice receipt a transaction. Physical device speech, real account/DB authentication and real data are not in this gate.
 
 ## Paid / private staging upgrade and later production gates

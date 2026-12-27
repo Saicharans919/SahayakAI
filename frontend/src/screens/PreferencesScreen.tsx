@@ -406,7 +406,8 @@ export function PreferencesScreen({
         </div>
       )}
 
-      {authToken && (
+      {import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && <section className="rounded-2xl border p-4" data-testid="fictional-account-settings">{pickLocalized(language,{en:"Fictional business only. Real passwords, PINs, account export and erasure are unavailable. Exit the demo to clear all examples.",te:"నమూనా వ్యాపారం మాత్రమే. నిజమైన పాస్‌వర్డ్, పిన్, ఖాతా ఎగుమతి లేదా తొలగింపు లేదు. నమూనా నుండి బయటకు వెళితే వివరాలు తొలగుతాయి.",hi:"केवल नमूना कारोबार। असली पासवर्ड, पिन, खाता निर्यात और मिटाने की सेवा उपलब्ध नहीं है। नमूना बंद करने पर विवरण मिट जाएंगे।"})}</section>}
+      {authToken && import.meta.env.VITE_RENDER_READ_ONLY_STAGING !== "true" && (
         <>
           {/* PIN Setup & Recovery — with explicit visible <label>s */}
           <section className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">

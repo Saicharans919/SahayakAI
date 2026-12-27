@@ -39,7 +39,7 @@ export function findMatchingBrowserVoice(
   language: Language,
   localOnly = false,
 ): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+  if (import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" || typeof window === "undefined" || !("speechSynthesis" in window)) {
     return null;
   }
   const synth = window.speechSynthesis;
@@ -161,7 +161,7 @@ class AudioController {
   }
 
   private cancelBrowserSpeech() {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    if (import.meta.env.VITE_RENDER_READ_ONLY_STAGING !== "true" && typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
       } catch {
@@ -186,6 +186,7 @@ class AudioController {
 
   /** Speaks via browser speechSynthesis (used directly or as server TTS fallback). */
   speakText(text: string, options: AudioPlaybackOptions): string {
+    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true") return "";
     if (!text.trim() || options.locked) {
       return "";
     }

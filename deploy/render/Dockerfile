@@ -8,6 +8,7 @@ COPY frontend/public ./public
 # Fixed, non-secret build constants. Never declare Render secret build ARGs.
 ENV VITE_API_BASE_URL="" \
     VITE_RENDER_READ_ONLY_STAGING=true \
+    VITE_ENABLE_ORDER_LEDGER_UI=true \
     VITE_ENABLE_LOCAL_OPENING_VOICE=false \
     VITE_ENABLE_LOCAL_DECISION_READ_ALOUD=false \
     VITE_ENABLE_QA_INSPECTOR=false \
