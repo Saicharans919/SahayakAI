@@ -695,7 +695,8 @@ for(const viewport of [{width:360,height:800},{width:1440,height:900}]){
  test(`daybook navigation with keyboard and responsive layouts (${viewport.width}px)`,async({page},testInfo)=>{
    await mockCoFounderApi(page,{language:"en"}); await page.setViewportSize(viewport); await page.goto("/");
    const welcome=page.getByTestId("language-start-screen");
-   await expect(welcome.locator(".daybook-welcome")).toBeVisible();
+   await expect(welcome.locator(".welcome-shell")).toBeVisible();
+   for (const locale of ["te", "hi", "en"]) await expect(welcome.getByTestId(`start-select-${locale}`)).toBeVisible();
    await signInOwner(page, "en", true);
    const desktop=viewport.width>=1024;
    const businessNav=page.getByTestId(desktop?"desktop-nav-business":"nav-business");
