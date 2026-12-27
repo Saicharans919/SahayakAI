@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,"http://127.0
  revision=1;
  await p.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration();if(!reg)throw Error("No old worker");const changed=new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error("New worker did not claim old page")),20000);navigator.serviceWorker.addEventListener("controllerchange",()=>{clearTimeout(t);resolve()},{once:true})});await reg.update();await changed});
  const before=rootGets[1];await p.reload({waitUntil:"domcontentloaded"});await openProfit();await expect(g("f03-demo-scope")).toBeVisible();assert.ok(rootGets[1]>before,"Online root must be served by current server, not a stale precached index");
- await context.setOffline(true);await p.reload({waitUntil:"domcontentloaded"});await openProfit();await expect(g("f03-demo-scope")).toBeVisible();assert.deepEqual(external,[]);assert.deepEqual(errors,[]);assert.deepEqual(denied,[]);
+ await context.setOffline(true);await p.reload({waitUntil:"domcontentloaded"});await openProfit();await expect(g("f03-demo-scope")).toBeVisible();assert.deepEqual(external,[]);assert.deepEqual(errors,[]);assert.ok(denied.every(x=>x==="GET /favicon.ico"),"Only the optional browser favicon may be denied");
  console.log("Old service worker upgraded; online root fetched current version; offline root loaded current precache; no external/private route or page errors.");
  }finally{await context.close();await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
