@@ -4,8 +4,12 @@ import { VitePWA } from "vite-plugin-pwa";
 
 const fictionalStage = process.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 export default defineConfig({
-  // Build-only aliases: no native browser storage or backend transport in the public demo.
-  define: fictionalStage ? {
+  // One explicit process build flag controls both application mode and transport
+  // aliases. A Vite env-file value alone cannot enable a fictional session
+  // without its isolated storage/network boundary. Ordinary builds are false.
+  define: {
+    "import.meta.env.VITE_RENDER_READ_ONLY_STAGING": JSON.stringify(fictionalStage ? "true" : "false"),
+    ...(fictionalStage ? {
     "window.localStorage": "globalThis.__sahayakDemoLocal",
     "window.sessionStorage": "globalThis.__sahayakDemoSession",
     "fetch": "globalThis.__sahayakDemoFetch",
@@ -14,7 +18,8 @@ export default defineConfig({
     "navigator.clipboard": "globalThis.__sahayakDemoNoClipboard",
     "navigator.share": "globalThis.__sahayakDemoFetch",
     "navigator.sendBeacon": "globalThis.__sahayakDemoNoOpen",
-  } : {},
+    } : {}),
+  },
   envDir: "..",
   plugins: [
     react(),

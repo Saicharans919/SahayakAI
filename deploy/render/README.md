@@ -109,3 +109,20 @@ This public preview should never become a real customer deployment simply by rem
 4. The integrated owner client now contains the cookie-only and CSRF cutover. In the separately authorized private environment, verify the exact HttpOnly/Secure/SameSite cookie, CSRF checks, browser origin and session revocation end to end; this disabled-owner preview does not exercise them. Test account lifecycle, retry/reversal, owner isolation, storage deletion, voice consent and actual local evidence admission; no live real records before independently verified gates.
 5. Establish backup/restore procedures and restore to an isolated destination with writes/egress halted. Reconcile exact revision, revocation tombstones and live permissions against independently durable revocation data; authorization and rollback/withdrawn media/evidence checks must pass before serving any restored records. Do not copy a free fixture DB to production. If a separate paid migration is approved, use provider-supported secure export/restore of authorized records only with an independently verified encrypted backup and restore drill.
 6. Only after tests and explicit owner approval, build the distinct private/production artifact, configure actual providers separately if authorized, and remove fictional-only constraints through a deliberate code review. Deploy no real system while relying on this free preview.
+
+### Consolidated source remains opt-in
+
+The normal application and the public fictional preview may share one Git tree.
+The fictional client starts only when the explicit **process build environment**
+`VITE_RENDER_READ_ONLY_STAGING=true` is supplied by the dedicated Render
+Dockerfile. A Vite `.env` file value alone does not turn it on; the same explicit
+flag enables both the application fixture and its memory-only transport/storage
+isolation. An ordinary frontend build remains on the real authentication and
+transport path, without the fictional fixture or staging-only service worker.
+The existing `docker-compose.yml` uses the separate `backend` and `frontend`
+build contexts, not the root staging-context allowlist.
+
+`render.yaml` is a dedicated fictional service configuration: it references
+`deploy/render-staging`, disables automatic deployment, and does not alter the
+normal backend runtime, provider configuration, database, or real-account
+release gates. Do not use this free disposable preview as a production backend.
