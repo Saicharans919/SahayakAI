@@ -143,7 +143,10 @@ export function redactFounderText(value: string): string {
 function uiProposal(wire:NonNullable<CoFounderFinalTurnPayload["proposals"]>[number]):CoFounderProposal {
   const g=wire.playbook_guide,o=wire.office_locator,p=wire.document_packet;
   return {...wire,playbook_guide:g?{...g,fee_tiers:g.fee_tiers??[],customer_acquisition_steps:g.customer_acquisition_steps??[],compliance_notes:g.compliance_notes??[],quick_actions:g.quick_actions??[]}:null,
-    office_locator:o?{...o,offices:o.offices??[],official_portals:o.official_portals??[],documents_to_carry:o.documents_to_carry??[]}:null,
+    office_locator:o?{...o,offices:o.offices??[],official_portals:o.official_portals??[],documents_to_carry:o.documents_to_carry??[],
+      catchment_disambiguation_required:o.catchment_disambiguation_required??false,
+      catchment_boundary_note:o.catchment_boundary_note??"",
+      jurisdiction_warning_code:o.jurisdiction_warning_code??null}:null,
     document_packet:p?{...p,checklist_items:p.checklist_items??[]}:null};
 }
 function hasProfitProposal(turn:CoFounderTurnResponse,extra?:CoFounderProposal[]){return turn.intent==="plan_profit"||turn.proposal?.intent==="plan_profit"||!!extra?.some(p=>p.intent==="plan_profit");}

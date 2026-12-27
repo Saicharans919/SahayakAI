@@ -14,6 +14,11 @@ import {
 import {
   apiClient,
   ApiError,
+  COOKIE_SESSION_SENTINEL,
+  clearActiveCsrfToken,
+  getActiveCsrfToken,
+  isCookieSessionMode,
+  setActiveCsrfToken,
   type AuthTokenResponse,
   type BootstrapConfigResponse,
   type CapitalFirewallStatusResponse,
@@ -213,13 +218,15 @@ export function SessionProvider({
   requireFreshAuth = false,
   onProfileHydrated,
 }: SessionProviderProps) {
+  const cookieMode = isCookieSessionMode();
   const [authToken, setAuthToken] = useState<string | null>(
-    () => requireFreshAuth ? null : readStoredToken(),
+    () => (requireFreshAuth || cookieMode ? null : readStoredToken()),
   );
   // P0 fix: persist locked state across page refreshes so F5 NEVER bypasses PIN!
   const [phase, setPhase] = useState<SessionPhase>(() => {
     if (requireFreshAuth) return "guest";
     if (readStoredLocked()) return "locked";
+    if (cookieMode) return "guest";
     return readStoredToken() ? "authenticated" : "guest";
   });
   const [generation, setGeneration] = useState(1);
@@ -312,6 +319,7 @@ export function SessionProvider({
   const enterLock = useCallback(() => {
     storeTabLock();
     unlockGeneration.current = null;
+    clearActiveCsrfToken();
     audioController.stop(true);
     setOfflineSyncOwner(null);
     bumpGeneration();
@@ -322,6 +330,7 @@ export function SessionProvider({
 
   const deactivateSession = useCallback(() => {
     enterLock();
+    clearActiveCsrfToken();
     setAuthToken(null);
     setFounderId(null);
     setFounderName("");
@@ -523,6 +532,29 @@ export function SessionProvider({
     [bumpGeneration, enterLock, setHasPin, requireFreshAuth],
   );
 
+  // In cookie-only mode (non-shared-phone entry), hydrate active HttpOnly session from /v1/auth/session.
+  // Never run this on shared-phone fresh entry (requireFreshAuth=true).
+  useEffect(() => {
+    if (!isCookieSessionMode() || requireFreshAuth || authToken || phase !== "guest") return;
+    let active = true;
+    const reqGen = generationRef.current;
+    void apiClient
+      .getAuthSession()
+      .then((res) => {
+        if (!active || reqGen !== generationRef.current || !res.authenticated) return;
+        setActiveCsrfToken(res.csrf_token ?? null);
+        setFounderId(res.founder_id);
+        setAuthToken(COOKIE_SESSION_SENTINEL);
+        setPhase("authenticated");
+      })
+      .catch(() => {
+        // Unauthenticated or offline — remain silently in guest phase.
+      });
+    return () => {
+      active = false;
+    };
+  }, [requireFreshAuth, authToken, phase]);
+
   // Hydrate ONLY when unlocked and authenticated (never leak/fetch data while PIN-locked!)
   useEffect(() => {
     if (!authToken) {
@@ -601,7 +633,9 @@ export function SessionProvider({
       clearTabLock();
       const sessionGeneration = bumpGeneration();
       unlockGeneration.current = sessionGeneration;
-      setAuthToken(res.access_token);
+      const inCookieMode = isCookieSessionMode();
+      setActiveCsrfToken(res.csrf_token ?? null);
+      setAuthToken(inCookieMode ? COOKIE_SESSION_SENTINEL : res.access_token);
       setFounderId(res.founder_id);
       setFounderName(res.display_name);
       setCapitalFirewall(null);
@@ -620,7 +654,10 @@ export function SessionProvider({
         const serverLang = resolveEnabledLanguage(res.preferred_language, betaEnabledRef.current);
         if (serverLang !== localLang) {
           void apiClient
-            .updatePreferences({ preferred_language: toBcp47Language(localLang) }, res.access_token)
+            .updatePreferences(
+              { preferred_language: toBcp47Language(localLang) },
+              inCookieMode ? COOKIE_SESSION_SENTINEL : res.access_token,
+            )
             .catch(() => {});
         }
       } else if (!requireFreshAuth && res.preferred_language) {
@@ -635,7 +672,11 @@ export function SessionProvider({
         }
       }
       try {
-        window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+        if (inCookieMode) {
+          window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+        } else {
+          window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+        }
       } catch {
         // Ignore storage errors
       }
@@ -652,6 +693,7 @@ export function SessionProvider({
       clearTabLock();
       const sessionGeneration = bumpGeneration();
       unlockGeneration.current = sessionGeneration;
+      clearActiveCsrfToken();
       setAuthToken(res.access_token);
       setFounderId(res.founder_id);
       setFounderName(res.display_name);
@@ -675,7 +717,11 @@ export function SessionProvider({
         }
       }
       try {
-        window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+        if (isCookieSessionMode()) {
+          window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+        } else {
+          window.localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+        }
       } catch {
         // Ignore storage errors
       }
@@ -687,9 +733,11 @@ export function SessionProvider({
     if (signingOut.current) return;
     signingOut.current = true;
     const tokenToLogout = authToken;
+    const csrfToLogout = getActiveCsrfToken();
     const owner = founderId || (!authToken ? "guest" : null);
 
     // Tear down UI, capture, requests and queue leases before any network or DB await.
+    clearActiveCsrfToken();
     flushSync(deactivateSession);
     try {
       const persistedToken = readStoredToken();
@@ -737,7 +785,7 @@ export function SessionProvider({
       owner ? purgeOwnerRecords(owner) : Promise.resolve(),
       clearCaches(),
     ];
-    if (tokenToLogout) jobs.push(apiClient.logout(tokenToLogout));
+    if (tokenToLogout) jobs.push(apiClient.logout(tokenToLogout, undefined, false, csrfToLogout));
     await Promise.allSettled(jobs);
     signingOut.current = false;
   }, [authToken, founderId, deactivateSession]);

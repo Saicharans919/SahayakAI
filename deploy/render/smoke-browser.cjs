@@ -4,7 +4,11 @@ const { chromium } = require("playwright");
 const { expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const origin = "http://127.0.0.1:18430";
+const port = Number(process.env.RENDER_SMOKE_PORT || 18430);
+assert(Number.isInteger(port) && port >= 1024 && port <= 65535, "A nonreserved loopback port is required");
+const origin = "http://127.0.0.1:" + port;
+const browserChannel = process.env.RENDER_SMOKE_BROWSER;
+assert(!browserChannel || ["chrome", "msedge"].includes(browserChannel), "Use local Playwright Chromium, Chrome or Edge");
 async function denyRaw(path, method = "GET") {
   const status = await new Promise((resolve, reject) => {
     const req = http.request(origin, { path, method }, res => {res.resume();resolve(res.statusCode);});
@@ -15,7 +19,7 @@ async function denyRaw(path, method = "GET") {
 (async () => {
   for(const path of ["/v1%2fauth/register","/v1/auth/login/","/v1%252fauth/login","/%76%31/config/bootstrap","/health%2f","//v1/auth/me","/v1/config/bootstrap?private=synthetic","/v1/auth/me","/docs","/openapi.json","/qa"])await denyRaw(path);
   for(const path of ["/v1/auth/register","/v1/auth/login","/v1/config/bootstrap","/ready","/v1/ops/transactions","/v1/compiler/tts"])await denyRaw(path,"POST");
-  const browser=await chromium.launch({headless:true});const cases=[];
+  const browser=await chromium.launch({headless:true, ...(browserChannel ? {channel:browserChannel} : {})});const cases=[];
   try {
     for(const [locale,audience] of [["te","adult"],["hi","learning"],["en","adult"]]){
       const context=await browser.newContext({serviceWorkers:"allow",viewport:{width:360,height:800},locale:"en-IN"});

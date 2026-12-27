@@ -30,6 +30,20 @@ import betaGST from "../i18n/beta-gst.json";
 import betaFSSAI from "../i18n/beta-fssai.json";
 import { getDaybookCopy } from "../i18n/daybookCopy";
 import { formatInr, humanizeActionType, humanizePolicyOutcome } from "../i18n/humanize";
+import { pickLocalized } from "../i18n/localize";
+
+const CATCHMENT_NOTICE_COPY = {
+  heading: {
+    en: "Confirm exact municipal ward and revenue district before relying on a PIN",
+    te: "పిన్ కోడ్‌పై ఆధారపడే ముందు ఖచ్చితమైన మునిసిపల్ వార్డు మరియు రెవెన్యూ జిల్లాను నిర్ధారించండి",
+    hi: "पिन कोड पर निर्भर होने से पहले सटीक नगर वार्ड और राजस्व जिले की पुष्टि करें",
+  },
+  fallbackNote: {
+    en: "A PIN code is only a postal lead. Municipal limits, revenue district boundaries, and work vs. delivery areas must be confirmed separately.",
+    te: "పిన్ కోడ్ కేవలం పోస్టల్ సూచన మాత్రమే. మునిసిపల్ పరిధులు, రెవెన్యూ జిల్లా మరియు పని/డెలివరీ ప్రాంతాలను విడివిడిగా నిర్ధారించండి.",
+    hi: "पिन कोड केवल डाक संकेत है। नगर सीमा, राजस्व जिला और काम/डिलीवरी क्षेत्र को अलग-अलग पुष्टि करें।",
+  },
+} as const;
 
 export interface EditedBusinessApproval {
   option: CoFounderBusinessOption;
@@ -77,7 +91,7 @@ interface CoFounderProposalCardProps {
 }
 
 const ACTION_BUTTON = "inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-center text-sm font-bold text-primary disabled:opacity-60";
-const PIN_CHOICES = ["500020", "110001", "400001", "504293", "271831", "823001"] as const;
+const PIN_CHOICES = ["500020", "506001", "520001", "523316", "518001", "504293", "271831", "823001"] as const;
 const FSSAI_VERIFICATION_COPY = {
   ...betaFSSAI,
   en: { badge: "Needs verification", summary: "The registration or licence type and current fee are not verified for this activity. This is not permission to sell.", next: "Check the official FoSCoS portal before paying." },
@@ -392,6 +406,24 @@ export function CoFounderProposalCard({
         <div className="space-y-3 rounded-xl bg-canvas p-3">
           <h3 className="font-bold">{[locator.locality, locator.district, locator.state, locator.pincode].filter(Boolean).join(", ")}</h3>
           <span className="inline-flex rounded-full bg-primarySoft px-3 py-1 font-semibold text-primary">{locator.area_type === "rural_aspirational" ? copy.rural : copy.metro}</span>
+          {locator.catchment_disambiguation_required && (
+            <div
+              role="note"
+              data-testid="catchment-disambiguation-notice"
+              className="space-y-1 rounded-xl border border-accent bg-practiceBg p-3 text-sm text-practiceInk"
+            >
+              <p className="font-bold">
+                {detail(pickLocalized(language, CATCHMENT_NOTICE_COPY.heading))}
+              </p>
+              <p>
+                {detail(
+                  locator.catchment_boundary_note?.trim()
+                    ? locator.catchment_boundary_note
+                    : pickLocalized(language, CATCHMENT_NOTICE_COPY.fallbackNote),
+                )}
+              </p>
+            </div>
+          )}
           <p>{detail(locator.area_guidance)}</p>
           {locator.gst_threshold_note && <p>{detail(locator.gst_threshold_note)}</p>}
           <p className="text-sm text-inkMuted">{locator.source === "postal_prefix_fallback" ? copy.fallback : copy.verify}</p>

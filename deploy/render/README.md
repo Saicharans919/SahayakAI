@@ -2,7 +2,7 @@
 
 ## Status and strict scope
 
-Prepared from committed integrated main `f11e64afe4ba36bcb4b807749e834cf3a7af0401` on a separate `deploy/render-staging` branch. This is a deployment candidate, **not a live deployment**. Review and publish the isolated branch before applying the Blueprint. Do not apply it to an existing app/database or change production branches.
+Prepared from committed Track 1 + Track 2 integrated main `5141c54cf96341cc2c06bb5c1daa37c698a20c46` on a separate `deploy/render-staging` branch. This is a deployment candidate, **not a live deployment**. Review and publish the isolated branch before applying the Blueprint. Do not apply it to an existing app/database or change production branches.
 
 The only approved public testing mode is the actual private typed founder journey using **fictional details**: choose Telugu, Hindi or English, choose adult business practice or separate learning, explore an idea, review quantities and costs, choose a no-spend next check, rehearse a handover/payment and read the resulting paper receipt. Use Hide Amounts and edit/undo. No real account creation, owner login, business record save, payment, PDF export, identity disclosure, microphone/camera, model processing, supplier lookup or production data is enabled.
 
@@ -41,7 +41,7 @@ No durable external revocation barrier means the free tier cannot safely run *re
 | APP_ENV | staging | Does not enable developer/demo operations |
 | ASR_MODEL, TTS_MODEL, LLM_MODEL, VLM_MODEL | mock | No provider keys or model downloads |
 | ARENA_ALLOW_HEADER_OVERRIDE, STAGING_DEMO_ENABLED | false | Cannot select external provider or demo login |
-| REQUIRE_COOKIE_SESSION_AUTH, REQUIRE_EXPLICIT_AUDIENCE_GATE | true | Defense in depth; not evidence of live client session compatibility |
+| REQUIRE_COOKIE_SESSION_AUTH, REQUIRE_EXPLICIT_AUDIENCE_GATE | true | The integrated owner client supports cookie sessions; public fictional mode never starts or tests an owner session |
 | EMERGENCY_STOP_WRITES, EMERGENCY_STOP_EGRESS, REVOCATION_BARRIER_REQUIRED | true | Fail-closed defaults |
 | REVOCATION_BARRIER_PATH | empty | Deliberately unavailable; free preview has no durable barrier |
 | DATA/finance/venture experimental server flags | absent/false | Optional live paths remain disabled |
@@ -61,24 +61,26 @@ Do not add `DATABASE_URL`, `DATABASE_ADMIN_URL`, `CORS_ORIGINS` independently, r
 With Docker Desktop/local Chromium and repo-pinned frontend dev dependencies available:
 
 ```powershell
-docker build -t sahayakai-render-stage:f11e64a-candidate -f deploy/render/Dockerfile .
+$rev = git rev-parse HEAD
+docker build --label "org.opencontainers.image.revision=$rev" -t "sahayakai-render-stage:$rev" -f deploy/render/Dockerfile .
 .\deploy\render\smoke-local.ps1 -Keep
-# Separate terminal (Playwright installed from frontend package-lock):
+$proof = "sahayak-render-proof-" + $rev.Substring(0,12)
+# In the same checkout, with pinned Playwright dependencies installed (npm ci in frontend):
 $env:NODE_PATH = (Resolve-Path frontend/node_modules).Path
+# Optional: use installed Chrome if the Playwright browser is not installed.
+# $env:RENDER_SMOKE_BROWSER = "chrome"
 node deploy/render/smoke-browser.cjs
-# Synthetic SCRAM/no-plaintext proof inside the same image:
-Get-Content deploy/render/test-scram.py -Raw | docker exec -i sahayak-render-proof-web python -
+Get-Content deploy/render/test-scram.py -Raw | docker exec -i "$proof-web" python -
 ```
 
-The local verification script creates only uniquely named disposable PostgreSQL 16 and web containers. No DB port is published; port 18430 is loopback only, with a separate web bridge and isolated database network. Random synthetic secrets are not printed. On standard local PG, extension creation is pre-provisioned using the disposable container's superuser, then the actual existing migrations run as a non-superuser owner. This does **not** prove a hosted Render role can create those extensions; the provider's supported extension list is the basis, and first hosted startup must confirm. It does verify actual migration behavior, role/grant/forced-RLS checks and the restricted runtime login.
+The local smoke script rejects a dirty checkout or a stale image label and runs the image by ID. The disposable containers and networks carry the commit prefix. No DB port is published; the web port (default 18430) binds only to loopback. If overriding it with -HostPort, set RENDER_SMOKE_PORT for the browser to match. Random test credentials are not printed; libpq sets the synthetic migration password without placing its plaintext in role DDL. The disposable local PostgreSQL superuser installs the extensions; the existing actual migrations then run as a non-superuser owner. This does not prove the hosted Render role can enable those extensions. Hosted provisioning, TLS, cold start and signup have not been tested.
 
-Use `-Keep` only for independent browser review, then remove only the explicitly named disposable resources created by the smoke script (verify they are the smoke resources before cleanup); never run global Docker prune commands.
+Use -Keep only for review. After checking the printed names against the running proof, remove only those exact resources; never run a global Docker prune:
 
 ```powershell
-docker rm -f sahayak-render-proof-web
-docker rm -f --volumes sahayak-render-proof-db
-docker network rm sahayak-render-proof-net
-docker network rm sahayak-render-proof-web-net
+docker rm -f "$proof-web"
+docker rm -f --volumes "$proof-db"
+docker network rm "$proof-net" "$proof-web-net"
 ```
 
 ### Acceptance matrix on the resulting preview
@@ -95,6 +97,6 @@ This public preview should never become a real customer deployment simply by rem
 1. Keep current preview in fictional read-only mode. Decide the paid compute/storage plan and confirm spend, private access/identity and legal/data retention policies. Managed backup availability is plan-dependent; verify it first.
 2. Create the independent durable revocation mechanism *outside* restored database snapshots, with explicit initialized/verified barrier state and fail-closed missing/corrupt behavior. The current required-path reader needs a separate review of missing configured files before using persistent storage. Prove erase, session revocation and epoch invalidation across restart and restoration; never reconstruct the barrier from an older backup.
 3. Use dedicated paid database credentials, verify the extension versions and all migrations/grants and the managed non-superuser SECURITY DEFINER policies, including cross-owner/case isolation and append-only behavior. Design a reviewed scoped lookup authority rather than use BYPASSRLS. Keep admin migration separate from live runtime; use paid pre-deploy migration job with restricted credentials when appropriate.
-4. Test exact cookie/HttpOnly/Secure/SameSite and CSRF authority with the actual frontend contract; existing bearer or credentials-omit calls do not become safe simply through same-origin. Test account lifecycle, retry/reversal, owner isolation, storage deletion, voice consent and actual local evidence admission; no live real records before independently verified gates.
+4. The integrated owner client now contains the cookie-only and CSRF cutover. In the separately authorized private environment, verify the exact HttpOnly/Secure/SameSite cookie, CSRF checks, browser origin and session revocation end to end; this disabled-owner preview does not exercise them. Test account lifecycle, retry/reversal, owner isolation, storage deletion, voice consent and actual local evidence admission; no live real records before independently verified gates.
 5. Establish backup/restore procedures and restore to an isolated destination with writes/egress halted. Reconcile exact revision, revocation tombstones and live permissions against independently durable revocation data; authorization and rollback/withdrawn media/evidence checks must pass before serving any restored records. Do not copy a free fixture DB to production. If a separate paid migration is approved, use provider-supported secure export/restore of authorized records only with an independently verified encrypted backup and restore drill.
 6. Only after tests and explicit owner approval, build the distinct private/production artifact, configure actual providers separately if authorized, and remove fictional-only constraints through a deliberate code review. Deploy no real system while relying on this free preview.

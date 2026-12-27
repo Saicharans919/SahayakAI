@@ -77,6 +77,11 @@ const PUBLIC_ERROR_STATUS = new Map<string, number>([
   ["ALREADY_REVERSED", 409], ["CONFIRMED_FACT_PROTECTED", 409],
   ["CAPITAL_RESERVE_EXCEEDS_SAVINGS", 422],
   ["BUSINESS_PROFILE_PREVIEW_REQUIRED", 428], ["WHAT_IF_PREVIEW_REQUIRED", 428],
+  ["AUDIENCE_RESTRICTED", 403], ["PURPOSE_GRANT_DENIED", 403],
+  ["CSRF_VALIDATION_FAILED", 403], ["ACCOUNT_ERASED", 401],
+  ["CASE_REVISION_CONFLICT", 409], ["IDEMPOTENCY_CONFLICT", 409],
+  ["OVERCOLLECTION_REJECTED", 422], ["ERASURE_CONFIRMATION_REQUIRED", 400],
+  ["EMERGENCY_STOP_ACTIVE", 503],
 ]);
 
 // Only use a short, single-line user message from a known client-error
@@ -162,6 +167,13 @@ export function formatApiError(error: unknown, language: Language): string {
         te: "చాలాసార్లు ప్రయత్నించారు. కొద్దిసేపు ఆగి మళ్లీ ప్రయత్నించండి.",
         hi: "कई बार प्रयास हुआ। थोड़ी देर रुककर फिर कोशिश करें।",
         en: "Too many attempts. Please wait a moment and try again.",
+      });
+    }
+    if (error.status === 503) {
+      return pickLocalized(language, {
+        te: "ఈ సేవ తాత్కాలికంగా నిలిపివేయబడింది. కొద్దిసేపట్లో మళ్లీ ప్రయత్నించండి.",
+        hi: "यह सेवा अस्थायी रूप से रोकी गई है। थोड़ी देर में फिर कोशिश करें।",
+        en: "This service is temporarily paused. Please try again shortly.",
       });
     }
     if (error.status >= 500) {

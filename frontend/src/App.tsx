@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { CapitalFirewallStatusResponse, DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "./api/client";
+import { setClientAudienceMode, type CapitalFirewallStatusResponse, type DomainPackConfig, type VentureCreationProof, type VentureExpenseRecoveryProof } from "./api/client";
 import {
   EMPTY_COFOUNDER_STATE, currentPlanSummary, loadCoFounderState,
   saveCoFounderState,
@@ -1313,5 +1313,9 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerEx
 
 // The production bridge is the only caller of this explicit owner entry.
 export function AdultOwnerEntry({ locale, onExit }: { locale: CanvasLanguage; onExit: () => void }) {
+  useLayoutEffect(() => {
+    setClientAudienceMode("adult");
+    return () => setClientAudienceMode(null);
+  }, []);
   return <AccountApp initialLanguage={locale} onOwnerExit={onExit} />;
 }
