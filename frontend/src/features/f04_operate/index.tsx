@@ -275,9 +275,11 @@ type StockDraft = {
 
 function StockCheck({ token, practice, language, orders, currentOrders }: { token: string | null; practice: boolean; language: Language; orders:readonly OrderResponse[]|null;currentOrders:()=>boolean }) {
   const text = (key: keyof typeof stockCopy) => pickLocalized(language, stockCopy[key]);
-  const lease = useMemo(() => ({}), [token, practice, language]);
+  const [inventoryRevision,setInventoryRevision]=useState(0);
+  const lease = useMemo(() => ({}), [token, practice, language,inventoryRevision]);
   const live = useRef<object | null>(null);
   const [read, setRead] = useState<{ lease: object; data: ReturnType<typeof recordedMaterials> }>();
+  useLayoutEffect(()=>{if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"||!token||practice)return;const retire=()=>{live.current=null;setRead(undefined);setInventoryRevision(n=>n+1)};window.addEventListener("sahayak:fictional-inventory-changed",retire);return()=>window.removeEventListener("sahayak:fictional-inventory-changed",retire)},[token,practice]);
   const sample = useMemo<RecordedMaterial[]>(() => [{
     id: "practice-thread", version:1, name: pickLocalized(language, stockCopy.example), unit: pickLocalized(language, stockCopy.exampleUnit), recorded: 2000,
   }], [language]);

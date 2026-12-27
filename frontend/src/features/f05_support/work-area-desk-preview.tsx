@@ -5,6 +5,14 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiClient, type DeskCatalogueOptions, type ReviewedDeskRequest, type ReviewedDeskResponse } from "../../api/client";
 
 type Lang = "en" | "te" | "hi";
+import type {DemoEvidenceHold} from "../../demo/policy";
+const fictional=import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true";
+const demoCopy={
+ en:{scope:"Fictional source-check practice only. All places, desk names and evidence here are invented. No current government rule, eligibility, real office or contact is verified. Use the paper question for your actual business.",matrix:"North + pack retail: one matching example; South + pack retail: conflicting sources; North + repair: withdrawn replacement; South + repair: no work-role source. Try the date and scope before checking.",open:"Practice checking a desk source",names:"Load fictional example names",load:"Load examples for this date",local:"These invented choices stay in this visit. Place and activity are separate; no real coverage is inferred.",consent:"Only this fictional date, work area, activity, profile and source revision are checked locally. Nothing is sent or saved.",confirm:"Check fictional evidence",date_unreviewed:"No current reviewed example is valid on this selected date or display day.",contradictory:"Two compatible-scope example sources disagree. Neither is accepted as governing.",retired:"A later example withdrew its replacement. The retired predecessor is not revived.",missing:"No source is admitted for this exact work role and activity."},
+ te:{scope:"ఇది ఊహాత్మక ఆధారాల అభ్యాసం మాత్రమే. ఇక్కడి చోటులు, కేంద్రాలు, ఆధారాలు కల్పితం. నిజమైన ప్రభుత్వ నిబంధన, అర్హత, కార్యాలయం లేదా సంప్రదింపు నిర్ధారణ కాలేదు. మీ వ్యాపారానికి కాగితంపై ఉన్న ప్రశ్న వాడండి.",matrix:"ఉత్తర ప్రాంతం, ప్యాక్ అమ్మకం: ఒక సరిపోలే ఉదాహరణ. దక్షిణం, ప్యాక్ అమ్మకం: విరుద్ధ ఆధారాలు. ఉత్తరం, మరమ్మత్తు: ఉపసంహరించిన ఆధారం. దక్షిణం, మరమ్మత్తు: పని చోటుకు ఆధారం లేదు. తేదీ, పని వివరాలు మార్చి చూడండి.",open:"ఆధారం తనిఖీ అభ్యాసం",names:"ఊహాత్మక ఉదాహరణ పేర్లు చూడండి",load:"ఈ తేదీకి ఉదాహరణలు చూడండి",local:"ఈ కల్పిత ఎంపికలు ఈసారి మాత్రమే ఉంటాయి. చోటు, పని వేర్వేరు. నిజమైన సేవ ఉందని కాదు.",consent:"ఈ ఊహాత్మక తేదీ, పని చోటు, పని, ప్రొఫైల్, ఆధారం వెర్షన్ మాత్రమే ఇక్కడ చూస్తాం. ఏదీ పంపం లేదా దాచం.",confirm:"ఊహాత్మక ఆధారం చూడండి",date_unreviewed:"ఈ తేదీకి లేదా చూపే రోజుకు సరైన ఉదాహరణ ఆధారం లేదు.",contradictory:"అదే పని వివరాలకు రెండు ఉదాహరణ ఆధారాలు విరుద్ధంగా ఉన్నాయి. రెండింటినీ నిర్ణయానికి తీసుకోం.",retired:"తర్వాతి ఉదాహరణ ఆధారాన్ని వెనక్కి తీసుకున్నారు. పాత ఆధారం మళ్లీ వర్తించదు.",missing:"ఈ పని చోటు, పనికి ఆధారం లేదు."},
+ hi:{scope:"केवल काल्पनिक स्रोत-जांच अभ्यास। यहां जगह, केंद्र और स्रोत सब काल्पनिक हैं। असल सरकारी नियम, पात्रता, कार्यालय या संपर्क की पुष्टि नहीं हुई। अपने असल कारोबार के लिए कागज वाला सवाल रखें।",matrix:"उत्तर और पैक बिक्री: एक मिलता उदाहरण। दक्षिण और पैक बिक्री: विरोधी स्रोत। उत्तर और मरम्मत: वापस लिया स्रोत। दक्षिण और मरम्मत: काम के स्थान का स्रोत नहीं। तारीख और काम बदलकर देखें।",open:"स्रोत जांचने का अभ्यास",names:"काल्पनिक उदाहरण के नाम खोलें",load:"इस तारीख के उदाहरण खोलें",local:"ये काल्पनिक चुनाव इसी बार तक रहते हैं। जगह और काम अलग हैं। असल सेवा मिलने की पुष्टि नहीं है।",consent:"केवल काल्पनिक तारीख, काम की जगह, गतिविधि, प्रोफाइल और स्रोत संस्करण यहीं जांचे जाते हैं। कुछ भेजा या सहेजा नहीं जाता।",confirm:"काल्पनिक स्रोत जांचें",date_unreviewed:"इस चुनी तारीख या दिखाने के दिन कोई मान्य जांचा उदाहरण नहीं है।",contradictory:"समान दायरे के दो उदाहरण स्रोत असहमत हैं। किसी को लागू नहीं मानते।",retired:"बाद के उदाहरण स्रोत को वापस लिया गया। पुराना हटाया स्रोत फिर नहीं माना जाता।",missing:"इसी काम की जगह और गतिविधि के लिए कोई स्रोत शामिल नहीं है।"}
+} as const;
+const demoHold=(x:unknown):x is DemoEvidenceHold=>x==="date_unreviewed"||x==="contradictory"||x==="retired"||x==="missing";
 const copy = {
   en: {
     open:"Which desk handles my work?", paper:"Write this question on paper. Nothing is sent.",
@@ -37,7 +45,7 @@ const copy = {
 
 type Fields = { st:string; area:string; act:string; day:string };
 type Basis = ReviewedDeskRequest["expected_profile"];
-type Result = {kind:"empty"} | {kind:"demo"; label:string; doc:string; revision:string; checked:string;stamp:string};
+type Result = {kind:"empty";fictionalReason?:DemoEvidenceHold} | {kind:"demo"; label:string; doc:string; revision:string; checked:string;stamp:string};
 const uuid = (s:unknown) => typeof s === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(s);
 function day(s:unknown):s is string {
   if(typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(s) || s.startsWith("0000")) return false;
@@ -108,7 +116,7 @@ function readOptions(r:Catalogue,date:string,l:Lang):Current|null {
 function at<T>(rows:T[]|undefined,idx:string){return /^(0|[1-9]\d*)$/u.test(idx)?rows?.[Number(idx)]:undefined;}
 const sameArea=(x:Area|undefined,y:Area)=>!!x&&x.state_key===y.state_key&&x.civil_area_key===y.civil_area_key&&x.state_label===y.state_label&&x.civil_area_label===y.civil_area_label;
 export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{language:Lang;token:string;visit:object;currentVisit:()=>boolean}) {
- const c=copy[language],o=optionCopy[language];
+ const dcopy=demoCopy[language];const c=fictional?{...copy[language],open:dcopy.open,confirm:dcopy.confirm}:copy[language],o=fictional?{...optionCopy[language],start:dcopy.names,load:dcopy.load,local:dcopy.local}:optionCopy[language];
  const blank=useMemo<Form>(()=>({visit:{},phase:"closed",day:"",areaIndex:"",actIndex:""}),[token,language,visit]);
  const [issued,setIssued]=useState<Form|null>(null);
  const v=issued?.visit===blank.visit?issued:blank, live=useRef<Form|null>(null);
@@ -168,7 +176,8 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
    const out=reply.data;
    const same=out?.catalogue?.release_revision===catalogue.release_revision&&out.catalogue.as_of===v.day&&out.catalogue.language===language&&
      sameArea(out.work_area,area)&&out.activity?.key===activity.key&&out.activity.label===activity.label;
-   const result=same?currentReply(out.desk,{st:area.state_key,area:area.civil_area_key,act:activity.key,day:v.day},ref,language,reply.displayDay):null;
+   let result=same?currentReply(out.desk,{st:area.state_key,area:area.civil_area_key,act:activity.key,day:v.day},ref,language,reply.displayDay):null;
+   if(fictional&&result?.kind==="empty"&&"fictionalReason" in reply&&demoHold(reply.fictionalReason))result={...result,fictionalReason:reply.fictionalReason};
    if(same)noteDeskChange(token,{issuer:work.visit,day:work.day,lang:language,release:catalogue.release_revision,subject:scopeKey(area,activity),receipt:result?.kind==="demo"?result.stamp:null});
    move(work,result?{...work,phase:"result",result}:{...blank,day:v.day,phase:"unavailable"});
   }catch(e){
@@ -179,13 +188,13 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
   }
  }
  const btn=(id:string,text:string,fn:()=>void)=><button type="button" data-testid={"desk-"+id} className={classes+" font-bold"} onClick={fn}>{text}</button>;
- if(v.phase==="closed")return btn("open",c.open,()=>clear("paper"));
+ if(v.phase==="closed"){const open=btn("open",c.open,()=>clear("paper"));return fictional?<div className="space-y-2"><p role="note" data-testid="desk-demo-scope">{dcopy.scope}</p>{open}</div>:open;}
  const dateField=<label className="block">{o.date}<input type="date" data-testid="desk-day" className={"block "+classes}
     value={v.day} onChange={e=>resetDay(e.currentTarget.value)}/></label>;
  const summary=<dl data-testid="desk-reviewed"><dt>{o.area}</dt><dd>{area?.state_label} · {area?.civil_area_label}</dd>
     <dt>{o.act}</dt><dd>{activity?.label}</dd><dt>{o.date}</dt><dd>{v.day}</dd></dl>;
  return <section data-testid="work-area-desk" className="space-y-3 rounded-2xl border border-borderSubtle p-4">
-  <h2 className="font-bold">{c.open}</h2>
+  <h2 className="font-bold">{c.open}</h2>{fictional&&<div data-testid="desk-demo-scope" className="space-y-1"><p>{dcopy.scope}</p><p>{dcopy.matrix}</p></div>}
   {v.phase==="paper"&&<><p>{c.paper}</p><p data-testid="desk-question">{c.q}</p>{btn("names",o.start,()=>clear("date"))}</>}
   {(v.phase==="date"||v.phase==="loading"||v.phase==="select"||v.phase==="noNames")&&dateField}
   {v.phase==="date"&&<><p>{o.local}</p>{btn("load",o.load,()=>void load())}</>}
@@ -199,12 +208,12 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
     {btn("review",c.review,review)}</>}
   {v.issue&&<p role="status">{o.valid}</p>}
   {(v.phase==="review"||v.phase==="waiting"||v.phase==="result")&&summary}
-  {v.phase==="review"&&<><p data-testid="desk-notice">{getTranslations(language).founderHelp.deskConsent}</p>{btn("check",c.confirm,()=>void check())}</>}
+  {v.phase==="review"&&<><p data-testid="desk-notice">{fictional?dcopy.consent:getTranslations(language).founderHelp.deskConsent}</p>{btn("check",c.confirm,()=>void check())}</>}
   {(v.phase==="loading"||v.phase==="waiting")&&<p role="status">{c.reading}</p>}
   {(v.phase==="plan"||v.phase==="unavailable")&&<><p role="status" data-testid="desk-hold">{v.phase==="plan"?c.plan:o.reload}</p>
       <p data-testid="desk-question">{c.q}</p></>}
   {v.phase==="recheck"&&<><p data-testid="desk-stale" role="status">{recheckCopy[language][0]}</p><p data-testid="desk-question">{c.q}</p>{btn("recheck",recheckCopy[language][1],()=>clear("date"))}</>}
-  {v.phase==="result"&&v.result&&<div role="status" data-testid="desk-result">{v.result.kind==="empty"?<p>{c.empty}</p>:<>
+  {v.phase==="result"&&v.result&&<div role="status" data-testid="desk-result">{v.result.kind==="empty"?<><p>{c.empty}</p>{fictional&&v.result.fictionalReason&&<p role="status" data-testid="desk-demo-hold-reason">{dcopy[v.result.fictionalReason]}</p>}</>:<>
      <p>{c.demo}</p><p data-testid="desk-as-of">{o.date}: {v.day}</p><p data-testid="desk-label">{v.result.label}</p><p>{c.source}: {v.result.doc} ({v.result.revision})</p><p>{c.checked}: {v.result.checked}</p><p data-testid="desk-display-day">{recheckCopy[language][2]}: {v.choice?.displayDay}</p></>}
      <p data-testid="desk-question">{c.q}</p></div>}
   {["review","waiting","plan","unavailable","result"].includes(v.phase)&&btn("edit",c.edit,()=>clear("date"))}

@@ -8,6 +8,9 @@ import type { OrderLedgerEventReceipt, OrderLedgerEventRequest, OrderLedgerProje
 import { ApiError } from "../api/client";
 import { checkedCreditPayload } from "../api/creditReadBasis";
 import { makeDemoFinance, demoFinanceLimit, demoRetailBasis } from "./finance";
+import { demoMaterials, reviewDemoMaterial } from "./material";
+import { makeDemoDesk } from "./policy";
+import type { MaterialRequest } from "../features/f04_operate/material-line-review";
 import { cashReviewDay } from "../features/cofounder_context/cash-review-day";
 import { checkCaseDay } from "../features/founder_local_journey/case-packet";
 import { demoTransfers, demoLatestTransfer, demoWords, demoMode, demoDecisionText, parseDemoRequest, reviewDemoNumbers, evaluateDemoReceipt, transferDecisionText, retiredTransferText, type DemoDecision } from "./joinedDecision";
@@ -33,12 +36,13 @@ export function makeDemoApi<T extends object>():T {
    cases.unshift({id:t.id,venture_id:t.id,label:d.label,business_category:"custom",case_revision:1,status:"active",entry_mode:demoMode(d.intent),work_place:d.work,sell_place:d.sell,channel:d.channel,authored_text:transferDecisionText(t),confirmed_facts:{},withdrawn_dependencies:[],created_at:now(),updated_at:now()});
   }
  }
- let savedInventory:S["InventoryStockResponse"][]=[{id:"demo-stock",ingredient_name:"Demo essentials pack",stock_on_hand:"24",per_meal_qty:"1",unit:"pack",unit_cost_inr:"80.00",record_version:1}];
- let orders:S["OrderResponse"][]=[{id:"11111111-1111-4111-8111-000000000002",customer_label:"Fictional family",items:[{item:"Demo essentials",quantity:10}],business_category:"retail_vending",unit_label:"pack",status:"confirmed",total_amount_inr:"1200.00",advance_paid_inr:"0.00",amount_paid_inr:"0.00",udhaar_due_inr:"0.00",record_version:1}];
+ let savedInventory=demoMaterials();
+ let orders:S["OrderResponse"][]=[{id:"11111111-1111-4111-8111-000000000002",customer_label:"Fictional family",items:[{name:"Demo essentials",qty:10,unit:"pack"}],scheduled_for:day(),business_category:"retail_vending",unit_label:"pack",status:"confirmed",total_amount_inr:"1200.00",advance_paid_inr:"0.00",amount_paid_inr:"0.00",udhaar_due_inr:"0.00",record_version:1}];
  const events:OrderLedgerEventReceipt[]=[];
  let ledger:OrderLedgerProjectionResponse={order_id:"11111111-1111-4111-8111-000000000002",order_total_paise:120000,recognized_sales_paise:0,advance_liability_paise:0,physical_cash_received_paise:0,digital_received_paise:0,outstanding_credit_paise:0,net_returns_paise:0,handover_completed:false,event_count:0,conservation_balanced:true};
  let firewall:S["CapitalFirewallStatusResponse"]={total_savings_inr:"15000.00",household_reserve_inr:"5000.00",business_limit_inr:demoFinanceLimit,spent_so_far_inr:"0.00",remaining_limit_inr:"10000.00",reserve_protected:true,exceeds_business_limit:false,over_limit_by_inr:"0.00",pool:"includes_household"};
  const finance=makeDemoFinance(now,uuid);
+ const desk=makeDemoDesk();
  const profileBasis=demoRetailBasis;
  const reversalReceipts=new Map<string,S["ActionReverseResponse"]>();
  const commitInputs=new Map<string,string>();
@@ -164,13 +168,15 @@ export function makeDemoApi<T extends object>():T {
   getReviewedProfileBasis:()=>({business_category:"retail_vending",economic_archetype:"buy_resell",unit_label:"pack",profile_basis:profileBasis}),
   getBusinessProfile:()=>({business_category:"retail_vending",daily_hours:"4",economic_archetype:"buy_resell",entry_mode:"already_running",skills:[],equipment:[],offering_name:"Fictional daily essentials",requires_fssai:false,offer_card_type:"catalogue",status:"confirmed",unit_label:"pack",version:1}),
   ...finance,
+  ...desk,
   listConsents:()=>({consents:[]}),getCapitalFirewall:()=>firewall,listOrders:currentOrders,listInventory:()=>savedInventory,
   getDailyActions:empty,listCompetitors:empty,listPilotExperiments:empty,listDocuments:empty,listDocumentStatuses:empty,listPolicyRules:empty,listSupportResources:empty,listReferrals:empty,
   getUdhaarSummary:creditSummary,recordUdhaar:recordCredit,settleUdhaar:settleCredit,
   getOrderLedgerProjection:projection,recordOrderLedgerEvent:recordLedger,
+  reviewOrderMaterial:(_token:string,b:MaterialRequest)=>reviewDemoMaterial(currentOrders(),savedInventory,b),
   reconcileOrderLedger:(id:string,op:string)=>{projection(id);const hit=events.find(e=>e.operation_id===op);return {operation_id:op,reconciliation_status:hit?"committed":"status_unknown",receipt:hit??null}},
   createOrder:(b:S["OrderCreateRequest"])=>{const id=uuid();const out={...b,id,record_version:1,status:"confirmed",total_amount_inr:String(b.total_amount_inr),advance_paid_inr:String(b.advance_paid_inr??0),amount_paid_inr:"0.00",udhaar_due_inr:"0.00"} as S["OrderResponse"];orders.push(out);return out},
-  upsertInventory:(b:S["InventoryUpsertRequest"])=>{const prior=savedInventory.find(x=>x.ingredient_name===b.ingredient_name);const out={...b,id:prior?.id??uuid(),stock_on_hand:String(b.stock_on_hand),per_meal_qty:String(b.per_meal_qty),unit_cost_inr:String(b.unit_cost_inr),record_version:(prior?.record_version??0)+1} as S["InventoryStockResponse"];savedInventory=[out,...savedInventory.filter(x=>x.id!==out.id)];return out},
+  upsertInventory:(b:S["InventoryUpsertRequest"])=>{const prior=savedInventory.find(x=>x.ingredient_name===b.ingredient_name);const out={...b,id:prior?.id??uuid(),stock_on_hand:String(b.stock_on_hand),per_meal_qty:String(b.per_meal_qty),unit_cost_inr:String(b.unit_cost_inr),record_version:(prior?.record_version??0)+1} as S["InventoryStockResponse"];savedInventory=[out,...savedInventory.filter(x=>x.id!==out.id)];if(typeof window!=="undefined")window.dispatchEvent(new Event("sahayak:fictional-inventory-changed"));return out},
   listVentureCases:()=>{syncTransfers();return {cases}},getVentureCase:getCase,
   createVentureCase:(b:VentureCaseCreateRequest)=>{const id=uuid();const c:VentureCaseResponse={...b,id,venture_id:id,status:"active",case_revision:1,created_at:now(),updated_at:now(),withdrawn_dependencies:[]};cases.unshift(c);return c},
   listVentureQuotes:(id:string)=>{getCase(id);return {quotes:quotes.filter(q=>q.venture_id===id).map(effectiveQuote)}},

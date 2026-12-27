@@ -330,6 +330,8 @@ function SupportVisit({
         </div>
       </div>
 
+      {import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true"&&!maskedConnect&&<p role="note" data-testid="f05-demo-no-live-policy" className="rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">{pickLocalized(language,{en:"No real current schemes, eligibility or local contact data are verified in this fictional demo. You can practice checking evidence below or prepare a general question; nothing is submitted.",te:"ఈ ఊహాత్మక అభ్యాసంలో నిజమైన ప్రస్తుత పథకాలు, అర్హత లేదా స్థానిక సంప్రదింపులు నిర్ధారణ కాలేదు. ఆధారాలను చూసే అభ్యాసం చేయవచ్చు లేదా సాధారణ ప్రశ్న సిద్ధం చేసుకోవచ్చు. ఏదీ పంపం.",hi:"इस काल्पनिक अभ्यास में असल मौजूदा योजनाएं, पात्रता या स्थानीय संपर्क सत्यापित नहीं हैं। नीचे स्रोत जांच का अभ्यास करें या सामान्य सवाल तैयार करें। कुछ जमा नहीं होता."})}</p>}
+
       {/* Clean 2-Tab Split: Schemes vs Local Contacts & Summary */}
       <div className="grid grid-cols-2 gap-2" role="tablist">
         <button
