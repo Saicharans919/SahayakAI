@@ -31,6 +31,7 @@ import "./guided-intake.css";
 import { ChosenFamily, FamilyComparison, familyText } from "./cross-family-view";
 import { DiscoveryTrialPanel, discoveryTrialCopy } from "./discovery-trial-view";
 import { openingLineCopy } from "./opening-line-copy";
+import { GuidedFieldVoice,type SpokenSlot } from "../../voice/GuidedFieldVoice";
 import { OpeningPhraseReview } from "../../voice/OpeningPhraseReview";
 import { DecisionReadAloud } from "../../voice/DecisionReadAloud";
 import { nextBatchCopy } from "./next-batch-copy";
@@ -332,6 +333,18 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         send(next);
       }}>{label}</button>;
   }
+  function spokenFields(fields:readonly SpokenSlot[]){
+    if(import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE!=="true"||!guided||!adultConfirmed||state.audience!=="adultPractice"||requestedLocale!==null||state.amountsHidden||state.stage!=="offer")return null;
+    const blank=(id:TextField)=>id==="offer"||id==="skill"||id==="unit"?state.fields[id]==="":state.places[id].state==="unknown";
+    const slots=fields.filter(s=>blank(s.id));
+    const currentVisit=()=>voiceGeneration.current===voiceBasis&&renderLease===stepLease.current&&committedCommandRender.current===commandRender&&!queuedJourney.current&&!queuedLanguageDecision.current;
+    return <GuidedFieldVoice key={step} locale={locale} basis={frame} slots={slots} isCurrent={currentVisit}
+      onReturn={()=>{if(currentVisit())stepHeading.current?.focus();}}
+      onUse={(id,value)=>{if(!currentVisit()||!blank(id)||!slots.some(s=>s.id===id))return;
+        const input=document.getElementById(name(id));if(!input?.isConnected||input.closest("details:not([open])"))return;
+        send(current({type:"text",field:id,value}));input.focus();
+      }}/>;
+  }
   function field(which: Exclude<TextField, PlaceRole>, label: string) {
     const change = (value: string) => send(current({ type: "text", field: which, value }));
     const area = which === "skill" || which === "offer";
@@ -602,6 +615,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <strong>{revisionCopy.authoredPrice}:</strong> {state.revisedTrialPrice.text}
       </p>}
       {field("offer", c.offer)}
+      {spokenFields(state.mode==="discover"?[{id:"skill",label:c.skill},{id:"offer",label:c.offer}]:[{id:"offer",label:c.offer}])}
       {state.buyerBasis
         ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale}
             basis={state.buyerBasis} check={state.buyerCheck} onAction={buyerAction} />
@@ -612,12 +626,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{sc.size}</legend>
         <p className="text-sm">{sc.sizeHelp}</p>
         {field("unit", sc.unit)}
+      {spokenFields([{id:"unit",label:sc.unit}])}
         {numeric("quantity")}{numeric("availableMinutes")}{numeric("minutesPerUnit")}
       </fieldset>}
       {(!guided||step===2)&&<><details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
         <summary className="min-h-[48px] cursor-pointer font-semibold">{channels.scope}</summary>
         <p className="text-sm">{pc.scopeHelp}</p>
         {placeRoles.map(role => <div key={role}>{placeField(role)}</div>)}
+        {spokenFields(placeRoles.map(id=>({id,label:placeLabels[id]})))}
         <p className="text-sm">{channels.help}</p>
         {group(channels.prompt, <>
           {sellingChannels.map(value => action("selling-channel-" + value, channels.choices[value],

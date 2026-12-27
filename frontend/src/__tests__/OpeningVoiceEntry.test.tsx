@@ -82,3 +82,39 @@ it("manual path or Hide wins the same batch over an old spoken confirmation",asy
  const btn=b("intent-voice-use"),old=Reflect.get(btn,Object.keys(btn).find(k=>k.startsWith("__reactProps$"))!).onClick;
  act(()=>{click("local-founder-amounts-visibility");old();});expect(q("intent-voice-preview")).toBeNull();expect(q("local-founder-mode-critique")).toBeNull();
 });
+
+const enterFieldJourney=(locale="en",mode="critique")=>{render(<BlueprintApp/>);click("start-select-"+locale);click("audience-adult");click("local-founder-mode-"+mode);};
+async function takeField(slot:string){
+ click("guided-field-voice-open");click("guided-field-voice-"+slot);expect(b("guided-field-voice-target")).toHaveTextContent((b("local-founder-"+slot) as HTMLInputElement).labels![0].textContent!);
+ click("field-voice-check");await screen.findByTestId("field-voice-consent");click("field-voice-consent");await screen.findByTestId("field-voice-finish");return Device.last!;
+}
+function finalWords(d:Device,words:string){const result=d.onresult!,end=d.onend!;return ()=>act(()=>{result({resultIndex:0,results:{length:1,0:{isFinal:true,length:1,0:{transcript:words}}}});end();});}
+function retained(id:string){const el=b(id);return Reflect.get(el,Object.keys(el).find(k=>k.startsWith("__reactProps$"))!).onClick as ()=>void;}
+it.each([["en","critique","offer","Repair a cloth bag","Repair a zip"],["te","discover","skill","బట్ట కుట్టడం","సంచి కుట్టడం"],["hi","critique","unit","बैग","थैला"]] as const)("reviews and applies only the chosen %s %s %s field",async(locale,mode,slot,words,edit)=>{
+ const network=vi.fn(),write=vi.spyOn(Storage.prototype,"setItem");vi.stubGlobal("fetch",network);enterFieldJourney(locale,mode);
+ if(slot==="unit")click("local-founder-step-next");
+ const d=await takeField(slot);finalWords(d,words)();const preview=await screen.findByTestId("field-voice-preview");expect(preview).toHaveValue(words);expect(b("local-founder-"+slot)).toHaveValue("");
+ fireEvent.change(preview,{target:{value:edit}});click("field-voice-use");expect(b("local-founder-"+slot)).toHaveValue(edit);expect(b("local-founder-"+slot)).toHaveFocus();
+ if(slot==="skill")expect(b("local-founder-offer")).toHaveValue("");if(slot==="unit")expect(b("local-founder-quantity")).toHaveValue("");
+ expect(q("field-voice-preview")).toBeNull();expect(network).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
+});
+it("only fills a blank open place role and cancels a take on disclosure closure, including close and reopen before the old Use",async()=>{
+ enterFieldJourney("te");click("local-founder-step-next");click("local-founder-step-next");const disclosure=b("local-founder-scope") as HTMLDetailsElement;
+ act(()=>{disclosure.open=true;});fireEvent.change(b("local-founder-work"),{target:{value:"కర్నూలు"}});click("local-founder-sell-not-applicable");
+ click("guided-field-voice-open");expect(q("guided-field-voice-work")).toBeNull();expect(q("guided-field-voice-sell")).toBeNull();click("guided-field-voice-close");
+ const active=await takeField("source"),late=finalWords(active,"మార్కెట్");await act(async()=>{disclosure.open=false;});expect(active.abort).toHaveBeenCalledOnce();late();expect(q("field-voice-preview")).toBeNull();
+ act(()=>{disclosure.open=true;});const d=await takeField("source");finalWords(d,"మార్కెట్")();await screen.findByTestId("field-voice-use");const stale=retained("field-voice-use");
+ await act(async()=>{disclosure.open=false;disclosure.open=true;stale();});expect(b("local-founder-source")).toHaveValue("");expect(q("field-voice-preview")).toBeNull();
+ finalWords(await takeField("source"),"మార్కెట్")();await screen.findByTestId("field-voice-use");click("field-voice-use");expect(b("local-founder-source")).toHaveValue("మార్కెట్");
+ expect(b("local-founder-work")).toHaveValue("కర్నూలు");expect(b("local-founder-deliver")).toHaveValue("");expect(q("local-founder-sell")).toBeNull();
+});
+it("rejects numeric/overlong unit text and an old field action after draft edits, retarget or navigation",async()=>{
+ enterFieldJourney();click("local-founder-step-next");const unit=b("local-founder-unit");finalWords(await takeField("unit"),"a".repeat(29))();const preview=await screen.findByTestId("field-voice-preview");
+ expect(q("field-voice-use")).toBeNull();fireEvent.change(preview,{target:{value:"₹200"}});expect(q("field-voice-use")).toBeNull();
+ fireEvent.change(preview,{target:{value:"bag"}});const old=retained("field-voice-use");
+ act(()=>{fireEvent.change(unit,{target:{value:"manual"}});fireEvent.change(unit,{target:{value:""}});old();});expect(unit).toHaveValue("");
+ const d=await takeField("unit"),after=finalWords(d,"bag");click("local-founder-step-back");after();expect(d.abort).toHaveBeenCalledOnce();expect(q("field-voice-preview")).toBeNull();expect(b("local-founder-offer")).toHaveValue("");
+});
+it("does not add field capture or capability probes with flag off; normal typed intake still works",()=>{
+ vi.stubEnv("VITE_ENABLE_LOCAL_OPENING_VOICE","false");enterFieldJourney();expect(q("guided-field-voice-open")).toBeNull();fireEvent.change(b("local-founder-offer"),{target:{value:"Fix bag"}});expect(b("local-founder-offer")).toHaveValue("Fix bag");expect(Device.available).not.toHaveBeenCalled();expect(Device.last).toBeNull();
+});
