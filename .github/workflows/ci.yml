@@ -131,6 +131,19 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps chromium
 
+      - name: Verify default offline cold lazy-route caching & synthetic evidence withdrawal proofs
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: http://127.0.0.1:48123
+          VITE_ENABLE_QA_INSPECTOR: "false"
+          VITE_ENABLE_LOCAL_OPENING_VOICE: "false"
+          VITE_ENABLE_LOCAL_DECISION_READ_ALOUD: "false"
+        run: |
+          npx vite build --manifest --outDir node_modules/.cache/ci-offline-check
+          node e2e/blueprint-route-cache.cjs node_modules/.cache/ci-offline-check
+          node e2e/local-evidence-browser.cjs
+          rm -rf node_modules/.cache/ci-offline-check test-results
+
       - name: Run Playwright responsive & theme matrix (320/375/1024/1440 x Light/Dark/High-Contrast)
         working-directory: frontend
         env:

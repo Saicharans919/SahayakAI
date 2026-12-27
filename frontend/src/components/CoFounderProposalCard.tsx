@@ -91,7 +91,7 @@ interface CoFounderProposalCardProps {
 }
 
 const ACTION_BUTTON = "inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-center text-sm font-bold text-primary disabled:opacity-60";
-const PIN_CHOICES = ["500020", "110001", "400001", "504293", "271831", "823001"] as const;
+const PIN_CHOICES = ["500020", "506001", "520001", "523316", "518001", "504293", "271831", "823001"] as const;
 const FSSAI_VERIFICATION_COPY = {
   ...betaFSSAI,
   en: { badge: "Needs verification", summary: "The registration or licence type and current fee are not verified for this activity. This is not permission to sell.", next: "Check the official FoSCoS portal before paying." },

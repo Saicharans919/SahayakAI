@@ -285,12 +285,56 @@ export class ApiError extends Error {
 export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8000";
 
+export const COOKIE_SESSION_SENTINEL = "__cookie_session__";
+
 const ARENA_STORAGE_KEY = "sahayak_arena_models";
 const MUTATING_HTTP_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 // Strictly in-memory security context (never persisted to localStorage/sessionStorage).
 let activeCsrfToken: string | null = null;
 let activeAudienceMode: "adult" | null = null;
+let cookieSessionModeOverride: boolean | null = null;
+
+export function isCookieSessionMode(): boolean {
+  return cookieSessionModeOverride ?? import.meta.env.VITE_USE_COOKIE_SESSION === "true";
+}
+
+export function setCookieSessionModeForTest(next: boolean | null): void {
+  cookieSessionModeOverride = next;
+}
+
+function effectiveCredentials(defaultMode: RequestCredentials): RequestCredentials {
+  return isCookieSessionMode() ? "include" : defaultMode;
+}
+
+function attachCookieSecurityHeaders(
+  headers: Record<string, string>,
+  token: string | undefined,
+  method: string,
+): Record<string, string> {
+  const out: Record<string, string> = { ...headers };
+  if (token && token !== COOKIE_SESSION_SENTINEL) {
+    out.Authorization = `Bearer ${token}`;
+  } else if (token === COOKIE_SESSION_SENTINEL) {
+    delete out.Authorization;
+  }
+  if (isCookieSessionMode()) {
+    if (
+      activeAudienceMode === "adult" &&
+      !hasHeaderCaseInsensitive(out, "X-Sahayak-Audience")
+    ) {
+      out["X-Sahayak-Audience"] = "adult";
+    }
+    if (
+      MUTATING_HTTP_METHODS.has(method.toUpperCase()) &&
+      !hasHeaderCaseInsensitive(out, "X-CSRF-Token")
+    ) {
+      const csrf = getActiveCsrfToken();
+      if (csrf) out["X-CSRF-Token"] = csrf;
+    }
+  }
+  return out;
+}
 
 export function setActiveCsrfToken(token: string | null): void {
   const clean = typeof token === "string" ? token.trim() : "";
@@ -473,13 +517,12 @@ async function requestJson<T>(
     ...(arenaOverrides?.vlmModel ? { "X-VLM-Model": arenaOverrides.vlmModel } : {}),
     ...extraHeaders,
   };
-  if (token) {
+  if (token && token !== COOKIE_SESSION_SENTINEL) {
     headers.Authorization = `Bearer ${token}`;
   }
 
   const useCookieCreds =
-    init?.credentials ??
-    (import.meta.env.VITE_USE_COOKIE_SESSION === "true" ? "include" : undefined);
+    init?.credentials ?? (isCookieSessionMode() ? "include" : undefined);
 
   const combined = createRequestSignal(signal ?? init?.signal, timeoutMs);
   let response: Response;
@@ -655,19 +698,18 @@ async function requestOfflineSyncBatch(body:OfflineSyncBatchRequest,token:string
   // Deliberately keep the existing request headers and non-OK error behavior;
   // only a successful offline batch response needs this exact raw decoder.
   const arena=getStoredArenaOverrides();
-  const headers:Record<string,string>={
+  const headers:Record<string,string>=attachCookieSecurityHeaders({
     "Accept-Language":getActiveAcceptLanguage(),"Content-Type":"application/json",
     ...(arena?.asrModel?{"X-ASR-Model":arena.asrModel}:{}),
     ...(arena?.llmModel?{"X-LLM-Model":arena.llmModel}:{}),
     ...(arena?.ttsModel?{"X-TTS-Model":arena.ttsModel}:{}),
     ...(arena?.vlmModel?{"X-VLM-Model":arena.vlmModel}:{}),
-    ...(token?{Authorization:"Bearer "+token}:{}),
-  };
+  }, token, "POST");
   const path="/v1/sync/batch";
   const combined=createRequestSignal(signal,15_000);
   try{
     combined.signal.throwIfAborted();
-    const response=await fetch(API_BASE_URL+path,{method:"POST",body:JSON.stringify(body),headers,signal:combined.signal});
+    const response=await fetch(API_BASE_URL+path,{method:"POST",body:JSON.stringify(body),headers,...(isCookieSessionMode()?{credentials:"include" as const}:{}),signal:combined.signal});
     combined.signal.throwIfAborted();
     if(!response.ok){
       let code="API_ERROR",msg="We couldn’t confirm the result. Check before trying again.";
@@ -706,9 +748,10 @@ async function requestFounderTurnInterpretation(token:string,body:FounderTurnInt
   const combined=createRequestSignal(signal,6500);
   try{
     combined.signal.throwIfAborted();
+    const reqMethod=body===undefined?"GET":"POST";
     const response=await fetch(API_BASE_URL+"/v1/cofounder/founder-turn/interpretation",{
-      method:body===undefined?"GET":"POST",headers:{"Authorization":"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},
-      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+      method:reqMethod,headers:attachCookieSecurityHeaders(body===undefined?{}:{"Content-Type":"application/json"},token,reqMethod),
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:effectiveCredentials("omit"),cache:"no-store"
     });
     combined.signal.throwIfAborted();
     if(response.status!==200||!response.body)throw fail();
@@ -791,10 +834,11 @@ async function requestVentureContext(path:VenturePath,body:unknown,token:string,
   const combined=createRequestSignal(signal,10000);
   try{
     combined.signal.throwIfAborted();
+    const reqMethod=body===undefined?"GET":"POST";
     const response=await fetch(API_BASE_URL+path,{
-      method:body===undefined?"GET":"POST",
-      headers:{"Authorization":"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},
-      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+      method:reqMethod,
+      headers:attachCookieSecurityHeaders(body===undefined?{}:{"Content-Type":"application/json"},token,reqMethod),
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:effectiveCredentials("omit"),cache:"no-store"
     });
     combined.signal.throwIfAborted();
     if(response.status!==200||!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")??""))throw ventureFailure();
@@ -922,10 +966,11 @@ async function requestVentureCreation(path:CreationPath,body:unknown,token:strin
   const combined=createRequestSignal(signal,10000);
   try{
     combined.signal.throwIfAborted();
+    const reqMethod=body===undefined?"GET":"POST";
     const response=await fetch(API_BASE_URL+path,{
-      method:body===undefined?"GET":"POST",
-      headers:{"Authorization":"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},
-      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+      method:reqMethod,
+      headers:attachCookieSecurityHeaders(body===undefined?{}:{"Content-Type":"application/json"},token,reqMethod),
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:combined.signal,redirect:"error",credentials:effectiveCredentials("omit"),cache:"no-store"
     });
     combined.signal.throwIfAborted();
     if(response.status!==200||!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")??"")||
@@ -1063,8 +1108,8 @@ async function requestVentureExpense(path:VentureExpensePath,body:unknown,token:
   try{
     combined.signal.throwIfAborted();
     const response=await fetch(API_BASE_URL+path,{
-      method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-      body:JSON.stringify(body),signal:combined.signal,redirect:"error",credentials:"omit",cache:"no-store"
+      method:"POST",headers:attachCookieSecurityHeaders({"Content-Type":"application/json"},token,"POST"),
+      body:JSON.stringify(body),signal:combined.signal,redirect:"error",credentials:effectiveCredentials("omit"),cache:"no-store"
     });
     combined.signal.throwIfAborted();
     if(response.status!==200||!response.body||!/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type")??"")||
@@ -1119,7 +1164,8 @@ async function requestOfflineExpenseStatus(body:OfflineExpenseRecoveryStatusRequ
     combined.signal.throwIfAborted();
     const response=await fetch(API_BASE_URL+"/v1/sync/operations/status-proof",{
       method:"POST",body:JSON.stringify(request),
-      headers:{"Accept-Language":getActiveAcceptLanguage(),"Content-Type":"application/json",Authorization:"Bearer "+token},
+      headers:attachCookieSecurityHeaders({"Accept-Language":getActiveAcceptLanguage(),"Content-Type":"application/json"},token,"POST"),
+      ...(isCookieSessionMode()?{credentials:"include" as const}:{}),
       signal:combined.signal,
     });
     combined.signal.throwIfAborted();
@@ -1290,10 +1336,10 @@ async function requestReviewedOnlyFrame(payload: ReviewedIntentRequest | Reviewe
   try {
     request.signal.throwIfAborted();
     const response = await fetch(API_BASE_URL + "/v1/cofounder/stream", {
-      method: "POST", signal: request.signal, cache: "no-store", credentials: "omit",
+      method: "POST", signal: request.signal, cache: "no-store", credentials: effectiveCredentials("omit"),
       redirect: "error", referrerPolicy: "no-referrer",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream",
-        Authorization: "Bearer " + token, "Accept-Language": language },
+      headers: attachCookieSecurityHeaders({ "Content-Type": "application/json", Accept: "text/event-stream",
+        "Accept-Language": language }, token, "POST"),
       body: JSON.stringify(payload),
     });
     request.signal.throwIfAborted();
@@ -1404,13 +1450,13 @@ async function streamCoFounder(body: CoFounderStreamRequest | FormData, onEvent:
   try {
     const response = await fetch(API_BASE_URL + (voice ? "/v1/cofounder/voice-stream" : "/v1/cofounder/stream"), {
       method: "POST", signal: request.signal, cache: "no-store",
-      headers: { ...(voice ? {} : {"Content-Type": "application/json"}), Accept: "text/event-stream", "Accept-Language": getActiveAcceptLanguage(),
-        ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(isCookieSessionMode() ? { credentials: "include" as const } : {}),
+      headers: attachCookieSecurityHeaders({ ...(voice ? {} : {"Content-Type": "application/json"}), Accept: "text/event-stream", "Accept-Language": getActiveAcceptLanguage(),
         ...(arena?.asrModel ? {"X-ASR-Model": arena.asrModel} : {}),
         ...(arena?.llmModel ? {"X-LLM-Model": arena.llmModel} : {}),
         ...(arena?.ttsModel ? {"X-TTS-Model": arena.ttsModel} : {}),
         ...(arena?.vlmModel ? {"X-VLM-Model": arena.vlmModel} : {}),
-      }, body: voice ? body as FormData : JSON.stringify(body),
+      }, token, "POST"), body: voice ? body as FormData : JSON.stringify(body),
     });
     if (!response.ok) throw new ApiError("Streaming is unavailable.", response.status, "STREAM_HTTP_ERROR");
     if (!response.body || response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/event-stream") return badFrame();
@@ -1799,8 +1845,8 @@ export const apiClient = {
     // Send the closed reviewed fields only (never a larger spread from the local view).
     const q={basis:body.basis,order_id:body.order_id,order_version:body.order_version,line_index:body.line_index,stock_id:body.stock_id,stock_version:body.stock_version,work_day:body.work_day,
       recipe:{output_quantity:body.recipe.output_quantity,output_unit:body.recipe.output_unit,material_quantity:body.recipe.material_quantity,material_unit:body.recipe.material_unit,confirmed_same_output_material_and_site:true}};
-    const a=createRequestSignal(signal,15000);try{const r=await fetch(API_BASE_URL+"/v1/ops/shopping-list",{method:"POST",body:JSON.stringify(q),cache:"no-store",redirect:"error",credentials:"omit",referrerPolicy:"no-referrer",
-      headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},signal:a.signal});
+    const a=createRequestSignal(signal,15000);try{const r=await fetch(API_BASE_URL+"/v1/ops/shopping-list",{method:"POST",body:JSON.stringify(q),cache:"no-store",redirect:"error",credentials:effectiveCredentials("omit"),referrerPolicy:"no-referrer",
+      headers:attachCookieSecurityHeaders({"Content-Type":"application/json"},token,"POST"),signal:a.signal});
     const cache=(r.headers.get("Cache-Control")??"").toLowerCase().split(",").map(x=>x.trim());if(!r.ok||!/^application\/json(?:\s*;|$)/i.test(r.headers.get("Content-Type")??"")||!cache.includes("private")||!cache.includes("no-store")||cache.includes("public"))throw Error("Material check unavailable");
     return await r.json() as unknown;}finally{a.cleanup()}
   },
@@ -1921,10 +1967,10 @@ export const apiClient = {
     try {
       const resp = await fetch(`${API_BASE_URL}/v1/documents/business-pack/pdf`, {
         cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${token}`,
+        ...(isCookieSessionMode() ? { credentials: "include" as const } : {}),
+        headers: attachCookieSecurityHeaders({
           "Accept-Language": getActiveAcceptLanguage(),
-        },
+        }, token, "GET"),
         signal: combined.signal,
       });
       if (!resp.ok) {
@@ -2001,10 +2047,10 @@ export const apiClient = {
     try {
       const response = await fetch(`${API_BASE_URL}/v1/cofounder/document-pdf`, {
         method: "POST", signal: request.signal, cache: "no-store",
-        headers: {
+        ...(isCookieSessionMode() ? { credentials: "include" as const } : {}),
+        headers: attachCookieSecurityHeaders({
           "Content-Type": "application/json", Accept: "application/pdf", "Accept-Language": getActiveAcceptLanguage(),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        }, token, "POST"),
         body: JSON.stringify(body),
       });
       if (!response.ok) throw new ApiError("PDF unavailable", response.status, "PDF_UNAVAILABLE");

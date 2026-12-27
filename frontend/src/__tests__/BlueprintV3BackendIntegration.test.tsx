@@ -2,10 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   apiClient,
+  COOKIE_SESSION_SENTINEL,
   clearActiveCsrfToken,
   setActiveCsrfToken,
   setClientAudienceMode,
+  setCookieSessionModeForTest,
 } from "../api/client";
+import { SessionProvider, useSession } from "../app/SessionProvider";
 import { formatApiError } from "../api/requestPolicy";
 import { CoFounderProposalCard } from "../components/CoFounderProposalCard";
 import OwnerVentureCasesPanel, {
@@ -28,6 +31,8 @@ afterEach(() => {
   cleanup();
   clearActiveCsrfToken();
   setClientAudienceMode(null);
+  setCookieSessionModeForTest(null);
+  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -141,6 +146,9 @@ describe("5-catchment PIN disambiguation UI notice", () => {
     expect(notice).toBeVisible();
     expect(notice).toHaveTextContent("Kurnool city ward");
     expect(notice).not.toHaveTextContent("CATCHMENT_DISAMBIGUATION_REQUIRED");
+    for (const pin of ["500020", "506001", "520001", "523316", "518001"]) {
+      expect(screen.getByRole("button", { name: pin })).toBeVisible();
+    }
   });
 
   it("masks catchment boundary note when hideAmounts is enabled", () => {
@@ -191,6 +199,89 @@ describe("CSRF token preservation during logout", () => {
     expect(fetchSpy).toHaveBeenCalledOnce();
     const headers = fetchSpy.mock.calls[0]?.[1]?.headers as Record<string, string>;
     expect(headers["X-CSRF-Token"]).toBe("csrf-logout-token");
+  });
+});
+
+function SessionProbe() {
+  const s = useSession();
+  return (
+    <div data-testid="session-probe">
+      <span data-testid="probe-phase">{s.phase}</span>
+      <span data-testid="probe-founder">{s.founderId ?? "none"}</span>
+      <span data-testid="probe-token">{s.authToken ?? "none"}</span>
+    </div>
+  );
+}
+
+describe("Cookie-only auth cutover (DATA-04)", () => {
+  it("sends credentials: include + X-CSRF-Token + X-Sahayak-Audience and omits Authorization sentinel", async () => {
+    setCookieSessionModeForTest(true);
+    setActiveCsrfToken("csrf-cookie-mode-1");
+    setClientAudienceMode("adult");
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ venture_id: "v-1" }))
+      .mockResolvedValueOnce(
+        new Response("%PDF-1.4", { status: 200, headers: { "Content-Type": "application/pdf" } }),
+      );
+
+    await apiClient.createVentureCase(
+      { label: "Cookie venture", entry_mode: "challenge_idea", business_category: "custom" },
+      COOKIE_SESSION_SENTINEL,
+    );
+    const init1 = fetchSpy.mock.calls[0]?.[1];
+    expect(init1?.credentials).toBe("include");
+    const h1 = init1?.headers as Record<string, string>;
+    expect(h1.Authorization).toBeUndefined();
+    expect(h1["X-CSRF-Token"]).toBe("csrf-cookie-mode-1");
+    expect(h1["X-Sahayak-Audience"]).toBe("adult");
+
+    await apiClient.downloadBusinessPackPdf(COOKIE_SESSION_SENTINEL);
+    const init2 = fetchSpy.mock.calls[1]?.[1];
+    expect(init2?.credentials).toBe("include");
+    const h2 = init2?.headers as Record<string, string>;
+    expect(h2.Authorization).toBeUndefined();
+    expect(h2["X-Sahayak-Audience"]).toBe("adult");
+  });
+
+  it("hydrates from GET /v1/auth/session without writing localStorage token, and skips probe on requireFreshAuth", async () => {
+    setCookieSessionModeForTest(true);
+    const sessionSpy = vi.spyOn(apiClient, "getAuthSession").mockResolvedValue({
+      authenticated: true,
+      founder_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      auth_mode: "cookie",
+      permission_epoch: 1,
+      csrf_token: "csrf-from-session",
+    });
+    vi.spyOn(apiClient, "getBootstrap").mockRejectedValue(new Error("offline"));
+    vi.spyOn(apiClient, "getMe").mockRejectedValue(new Error("skip"));
+
+    const { unmount } = render(
+      <SessionProvider initialLanguage="en" requireFreshAuth={false}>
+        <SessionProbe />
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(sessionSpy).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(screen.getByTestId("probe-phase")).toHaveTextContent("authenticated"),
+    );
+    expect(screen.getByTestId("probe-founder")).toHaveTextContent(
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    );
+    expect(screen.getByTestId("probe-token")).toHaveTextContent(COOKIE_SESSION_SENTINEL);
+    expect(window.localStorage.getItem("sahayak_auth_token")).toBeNull();
+    unmount();
+
+    sessionSpy.mockClear();
+    render(
+      <SessionProvider initialLanguage="en" requireFreshAuth={true}>
+        <SessionProbe />
+      </SessionProvider>,
+    );
+    await Promise.resolve();
+    expect(sessionSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId("probe-phase")).toHaveTextContent("guest");
   });
 });
 

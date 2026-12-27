@@ -1,10 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, request as playwrightRequest, test } from "@playwright/test";
 
 // Live integrated E2E against real FastAPI (127.0.0.1:8000) + PostgreSQL 16.
 // Gated behind RUN_LIVE_INTEGRATED_E2E=1 so standard offline/mock CI stays 100% isolated.
 declare const process: { env: Record<string, string | undefined> };
 
 const LIVE_ENABLED = process.env.RUN_LIVE_INTEGRATED_E2E === "1";
+const COOKIE_STRICT_ENABLED = process.env.RUN_LIVE_COOKIE_STRICT_E2E === "1";
 const API_BASE = process.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 test.use({ serviceWorkers: "block" });
@@ -192,9 +193,26 @@ test.describe("Blueprint-v3 live integrated E2E (Frontend + FastAPI + Postgres 1
     await page.getByTestId("venture-build-receipt-btn").click();
     await expect(page.getByTestId("venture-decision-receipt")).toBeVisible();
 
+    // 320px responsive & theme overflow check on Venture Cases panel
+    await page.setViewportSize({ width: 320, height: 700 });
+    for (const theme of ["light", "dark", "high-contrast"] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+
     // DPDP Erase disposable account so zero test residue remains in Postgres
     await page.getByTestId("header-settings-btn").click();
     await expect(page.getByTestId("dpdp-data-section")).toBeVisible();
+    for (const theme of ["light", "dark", "high-contrast"] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
     await page.getByTestId("dpdp-erase-toggle").click();
     await page.getByTestId("dpdp-erase-password").fill(password);
     await page.getByTestId("dpdp-erase-confirm").click();
@@ -207,6 +225,104 @@ test.describe("Blueprint-v3 live integrated E2E (Frontend + FastAPI + Postgres 1
           data: { phone, password },
         });
         return loginCheck.status();
+      })
+      .toBe(401);
+  });
+});
+
+test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", () => {
+  test.skip(
+    !COOKIE_STRICT_ENABLED,
+    "Set RUN_LIVE_COOKIE_STRICT_E2E=1 against server with REQUIRE_COOKIE_SESSION_AUTH=true & REQUIRE_EXPLICIT_AUDIENCE_GATE=true.",
+  );
+
+  test("rejects missing audience & Bearer-only auth, operates via HttpOnly cookie + CSRF with zero localStorage token, and erases cleanly", async ({
+    page,
+    request,
+  }) => {
+    const uniqueDigits = String(Date.now()).slice(-8);
+    const phone = `97${uniqueDigits}`;
+    const password = `StrictPass!${uniqueDigits}`;
+
+    // 1. Omitted X-Sahayak-Audience must fail closed with 403 AUDIENCE_RESTRICTED
+    const noAudResp = await request.post(`${API_BASE}/v1/decisions/receipt`, {
+      data: { language_code: "en", entry_mode: "challenge_idea" },
+    });
+    expect(noAudResp.status()).toBe(403);
+    expect((await noAudResp.json()).error?.code).toBe("AUDIENCE_RESTRICTED");
+
+    // 2. Register disposable founder via API to obtain a real Bearer JWT and prove Bearer-only is rejected
+    const regResp = await request.post(`${API_BASE}/v1/auth/register`, {
+      data: {
+        display_name: "Cookie Strict QA",
+        phone,
+        password,
+        preferred_language: "en-IN",
+      },
+    });
+    expect(regResp.status()).toBe(201);
+    const regBody = await regResp.json();
+    const bearerCtx = await playwrightRequest.newContext();
+    try {
+      const bearerResp = await bearerCtx.get(`${API_BASE}/v1/venture-cases`, {
+        headers: {
+          Authorization: `Bearer ${regBody.access_token}`,
+          "X-Sahayak-Audience": "adult",
+        },
+      });
+      expect(bearerResp.status()).toBe(401);
+      expect((await bearerResp.json()).error?.code).toBe("COOKIE_SESSION_REQUIRED");
+    } finally {
+      await bearerCtx.dispose();
+    }
+
+    // 3. Browser UI login uses HttpOnly cookie + CSRF with ZERO localStorage token
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    await page.getByTestId("start-select-en").click();
+    await page.getByTestId("audience-adult").click();
+    await page.getByTestId("blueprint-owner-entry").click();
+    await expect(page.getByTestId("auth-screen")).toBeVisible();
+
+    await page.getByTestId("auth-phone-input").fill(phone);
+    await page.getByTestId("auth-password-input").fill(password);
+    await page.getByTestId("auth-submit-btn").click();
+    await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
+
+    const storedToken = await page.evaluate(() => window.localStorage.getItem("sahayak_auth_token"));
+    expect(storedToken).toBeNull();
+
+    // Confirm browser session mode is cookie via /v1/auth/session
+    const sessionCheck = await page.evaluate(async (base) => {
+      const r = await fetch(`${base}/v1/auth/session`, { credentials: "include" });
+      return { status: r.status, body: await r.json() };
+    }, API_BASE);
+    expect(sessionCheck.status).toBe(200);
+    expect(sessionCheck.body.authenticated).toBe(true);
+    expect(sessionCheck.body.auth_mode).toBe("cookie");
+
+    // Create venture case & build DecisionReceiptV1 purely over cookie + CSRF
+    await page.getByTestId("nav-business").click();
+    await page.getByTestId("biz-venture-cases-toggle").click();
+    await page.getByTestId("venture-case-label-input").fill("Cookie mode repair");
+    await page.getByTestId("venture-case-create-btn").click();
+    await expect(page.getByTestId("venture-case-selected")).toBeVisible();
+    await page.getByTestId("venture-build-receipt-btn").click();
+    await expect(page.getByTestId("venture-decision-receipt")).toBeVisible();
+
+    // Erase disposable account over cookie + CSRF so zero residue stays in Postgres
+    await page.getByTestId("header-settings-btn").click();
+    await page.getByTestId("dpdp-erase-toggle").click();
+    await page.getByTestId("dpdp-erase-password").fill(password);
+    await page.getByTestId("dpdp-erase-confirm").click();
+    await page.getByTestId("dpdp-erase-submit").click();
+
+    await expect
+      .poll(async () => {
+        const check = await request.post(`${API_BASE}/v1/auth/login`, {
+          data: { phone, password },
+        });
+        return check.status();
       })
       .toBe(401);
   });
