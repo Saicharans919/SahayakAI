@@ -105,7 +105,6 @@ export function LanguageStart({
                 <button
                   type="button"
                   data-testid={`start-select-${code}`}
-                  aria-label={interpolate(bundle.languageStart.selectBtn, { language: meta.nativeLabel })}
                   onClick={() => onSelectLanguage(code)}
                   className="welcome-select"
                 >
