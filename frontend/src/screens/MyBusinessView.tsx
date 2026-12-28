@@ -9,7 +9,7 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { DomainPackConfig, VentureCreationProof, VentureExpenseRecoveryProof } from "../api/client";
 import {profitBelongsToPlan,type CoFounderSavedState} from "../app/coFounderStore";
@@ -23,6 +23,7 @@ import { ScreenLoading } from "../components/ScreenLoading";
 import { DecisionReadiness, ceilingLabel } from "../features/f01_understand/decision-readiness";
 import type { Language, TranslationBundle } from "../i18n";
 import {authTestTaskCopy,type AuthTestTask} from "../app/authTestTasks";
+import { AuthTestPlanContext } from "../app/AuthTestPlanContext";
 import { formatInr } from "../i18n/humanize";
 
 export type MyBusinessTabId = "plan" | "ledger" | "profit" | "schemes";
@@ -171,6 +172,9 @@ export function MyBusinessView({
   const plan = savedState.approvedPlan;
   const visibleProfitChecks=[...savedState.profitChecks.filter(row=>profitBelongsToPlan(row,plan)).slice(0,3),...savedState.profitChecks.filter(row=>!profitBelongsToPlan(row,plan)).slice(0,3)];
   const session = useSession();
+  const handoff=useContext(AuthTestPlanContext);
+  const selectedHandoff=handoff?.selected;
+  const initialHandoffCase=focused&&selectedHandoff&&selectedHandoff.owner===session.founderId&&selectedHandoff.generation===session.generation&&!session.hideAmounts?selectedHandoff.id:undefined;
   const eligible = session.phase === "authenticated" && Boolean(session.founderId) && Boolean(authToken) &&
     authToken === session.authToken && !practiceMode && !session.practiceMode && !session.hydrating &&
     session.effectiveLanguage === language;
@@ -215,6 +219,8 @@ export function MyBusinessView({
                       locale={language}
                       token={authToken}
                       hideAmounts={hideAmounts || session.hideAmounts}
+                      initialSelectedId={initialHandoffCase}
+                      onInitialSelected={initialHandoffCase?handoff?.consumeSelected:undefined}
                       onClose={focused?undefined:()=>setVentureCasesOpen(false)}
                     />
                   </Suspense>

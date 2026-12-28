@@ -413,8 +413,11 @@ export function currentCustomerScope(state: State): CustomerScope | null {
   if (state.amountsHidden || state.audience !== "adultPractice" || !plan || plan.packet.caseRevision !== state.revision ||
       !plan.packet.requested.unit) return null;
   const grade = firstCycleDecision(state);
-  const eligible = state.stage === "review" && (grade === null ? plan.binding === "cash" || plan.binding === "both"
-    : blockedCustomerCycle.some(reason => reason === grade)) ||
+  // Arithmetic fit is not proof of demand: allow the same bounded, no-spend
+  // customer check for a fitting reviewed plan. A retired/review-required
+  // itemized source still cannot supply a current customer check.
+  const eligible = state.stage === "review" && (grade === null ? plan.binding === "cash" || plan.binding === "both" || plan.binding === "neither"
+    : grade === "fitsThisCycle" || blockedCustomerCycle.some(reason => reason === grade)) ||
     state.stage === "practice" && firstCyclePaperOnly(state) && !state.firstCyclePaperPaused ||
     state.stage === "review" && state.mode === "critique" && state.cashChoice === "noSpend" &&
     state.familyPick !== null && state.familyPick.name === plan.packet.offer;

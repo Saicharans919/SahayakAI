@@ -20,6 +20,8 @@ interface OwnerVentureCasesPanelProps {
   token: string;
   hideAmounts: boolean;
   onClose?: () => void;
+  initialSelectedId?: string;
+  onInitialSelected?: () => void;
 }
 
 /**
@@ -140,7 +142,7 @@ export default function OwnerVentureCasesPanel({
   locale,
   token,
   hideAmounts,
-  onClose,
+  onClose, initialSelectedId, onInitialSelected,
 }: OwnerVentureCasesPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
   const abortRef = useRef<AbortController | null>(null);
@@ -150,7 +152,10 @@ export default function OwnerVentureCasesPanel({
   const authorText=(v:string)=>authTestRecords?v.trim().normalize("NFC"):v.trim();
   const quoteRetry=useRef<{basis:string;code:string}|null>(null);
   const [cases, setCases] = useState<VentureCaseResponse[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId??null);
+  const handoffSelection=useRef(initialSelectedId);
+  const consumeHandoff=useRef(onInitialSelected);
+  const [handoffMissing,setHandoffMissing]=useState(false);
   const [quotes, setQuotes] = useState<VentureQuoteResponse[]>([]);
   const [receipt, setReceipt] = useState<DecisionReceiptBuildResponse | null>(null);
   const [receiptStale, setReceiptStale] = useState(false);
@@ -206,6 +211,8 @@ export default function OwnerVentureCasesPanel({
   useEffect(() => {
     if (hideAmounts) {
       abortRef.current?.abort();
+      if(handoffSelection.current){handoffSelection.current=undefined;consumeHandoff.current?.();setSelectedId(null)}
+      setHandoffMissing(false);
       setReceipt(null);
     }
   }, [hideAmounts]);
@@ -218,6 +225,11 @@ export default function OwnerVentureCasesPanel({
       const res = await apiClient.listVentureCases(token, makeSignal());
       if (!mountedRef.current) return;
       setCases(res.cases);
+      if(handoffSelection.current){const id=handoffSelection.current;handoffSelection.current=undefined;
+        const present=res.cases.some(x=>x.venture_id===id);
+        setSelectedId(present?id:null);setHandoffMissing(!present);consumeHandoff.current?.();
+        return;
+      }
       setSelectedId((prev) => {
         if (prev && res.cases.some((x) => x.venture_id === prev)) return prev;
         return res.cases[0]?.venture_id ?? null;
@@ -725,6 +737,7 @@ export default function OwnerVentureCasesPanel({
       </div>
 
       {/* Selected case details, quotes, revocation & live DecisionReceiptV1 */}
+      {handoffMissing&&<p role="status" data-testid="handoff-case-unavailable">{({en:"The exact transferred plan is not in this account's current list. Choose a plan yourself; no other plan was selected as a substitute.",te:"తీసుకొచ్చిన ప్లాన్ ఇప్పుడు ఈ ఖాతా జాబితాలో లేదు. మీరే ఒక ప్లాన్ ఎంచుకోండి. బదులుగా వేరే ప్లాన్ ఎంచుకోలేదు.",hi:"जिस प्लान को लाए थे वह अभी इस खाते की सूची में नहीं है। खुद प्लान चुनें; उसकी जगह दूसरा प्लान नहीं चुना गया।"})[locale]}</p>}
       {selectedCase && (
         <div
           data-testid="venture-case-selected"

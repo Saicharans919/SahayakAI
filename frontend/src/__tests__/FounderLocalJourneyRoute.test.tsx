@@ -982,8 +982,8 @@ test("the optional seller check never resolves a named area or changes reviewed 
   expect(get("seller-check-panel")).toHaveAttribute("data-status", "noVerifiedPrice");
   expect(get("seller-check-panel")).toHaveAttribute("data-scope", "marketUnresolved");
   expect(get("seller-check-status")).toHaveFocus();
-  expect(get("seller-check-question")).toHaveTextContent("exact market and trading day");
-  expect(get("seller-check-basis")).toHaveTextContent("trading date, not the date it was posted");
+  expect(get("seller-check-question")).toHaveTextContent("same job or item");
+  expect(get("seller-check-basis")).toHaveTextContent("same area and on a relevant date");
   expect(get("seller-check-panel")).not.toHaveTextContent("Practice town B");
   expect(get("seller-check-panel")).not.toHaveTextContent(/₹|215.50/);
   expect(get("seller-check-panel").querySelectorAll("a,input,textarea")).toHaveLength(0);
@@ -1045,7 +1045,7 @@ test("Hindi seller eligibility distinguishes explicitly not applicable from an u
   click("review-offer");
   click("seller-check-open");
   expect(get("seller-check-status")).toHaveTextContent("यहाँ बेचने का कोई भाव पक्का नहीं है");
-  expect(get("seller-check-basis")).toHaveTextContent("सौदे की तारीख देखें, रिपोर्ट डालने की नहीं");
+  expect(get("seller-check-basis")).toHaveTextContent("उसी इलाके और सही तारीख़ में तुलना करें");
   expect(get("seller-check-panel")).not.toHaveTextContent("Selling practice area");
   click("seller-check-close");
   absent("seller-check-panel");

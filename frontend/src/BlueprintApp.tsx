@@ -11,6 +11,7 @@ import { ArrowLeft, BookOpen, BriefcaseBusiness, ChevronRight } from "lucide-rea
 import type { CanvasLocale } from "./features/founder_canvas/model";
 import type { Language } from "./i18n";
 import type {AuthTestTask} from "./app/authTestTasks";
+import { takeAuthTestPlanHandoff, type AuthTestPlanEnvelope } from "./features/founder_local_journey/auth-test-plan-handoff";
 import { acceptDemoTransfer, demoWords, demoLatestTransfer, type DemoTransfer } from "./demo/joinedDecision";
 
 // Only the explicitly chosen owner branch imports and mounts legacy services.
@@ -68,10 +69,13 @@ export function BlueprintApp() {
   const [frame, setFrame] = useState<Frame>({ step: "language", locale: "te", visit: 0 });
   const active = useRef(frame);
   const [theme, setTheme] = useState<Theme>("light");
-  const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask) => {
+  // The draft exists only in this live entry visit, never in a URL or storage.
+  const [planHandoff,setPlanHandoff]=useState<AuthTestPlanEnvelope|null>(null);
+  const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask, handoff?:AuthTestPlanEnvelope) => {
     if (active.current !== basis) return;
     const next: Frame = { step, locale, visit: basis.visit + 1, ...(ownerTask?{ownerTask}:{}) };
     active.current = next;
+    setPlanHandoff(authTestStage&&step==="owner"&&handoff?handoff:null);
     // Never use a hash as proof of adult intent. No private data in history.
     window.history.replaceState(null, "", window.location.pathname + window.location.search + (ownerRecords ? "#/business" : ""));
     setFrame(next);
@@ -98,7 +102,10 @@ export function BlueprintApp() {
     return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
       {fictionalStage && <StagePreviewNotice locale={frame.locale} owner />}
       {authTestStage && <TestNotice locale={frame.locale} owner/>}
-      <AdultOwnerEntry key={frame.visit} locale={frame.locale} initialTask={authTestStage?frame.ownerTask:undefined} onExit={fictionalStage ? () => window.location.replace("/") : back} />
+      <AdultOwnerEntry key={frame.visit} locale={frame.locale} initialTask={authTestStage?frame.ownerTask:undefined}
+        planHandoff={authTestStage?planHandoff:null}
+        onPlanHandoffRetired={authTestStage?()=>{if(active.current===frame)setPlanHandoff(null)}:undefined}
+        onExit={fictionalStage ? () => window.location.replace("/") : back} />
     </Suspense>;
   }
 
@@ -127,6 +134,9 @@ export function BlueprintApp() {
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation={authTestStage?"focused":"guided"} adultConfirmed
       onExit={back} onOpenOwner={() => move(frame, "owner")} onOpenOwnerTask={authTestStage?(target:AuthTestTask)=>move(frame,"owner",frame.locale,false,target):undefined}
       onOpenRecords={() => move(frame, "owner", frame.locale, true)}
+      onTestPlanHandoff={authTestStage?(handoff:AuthTestPlanEnvelope)=>{
+        if(active.current===frame&&takeAuthTestPlanHandoff(handoff))move(frame,"owner",handoff.locale,true,"plan",handoff);
+      }:undefined}
       onDemoTransfer={fictionalStage ? (t:DemoTransfer)=>{if(active.current===frame&&acceptDemoTransfer(t))move(frame,"owner",frame.locale,true)} : undefined} />}</Suspense>}
   </div>;
 }

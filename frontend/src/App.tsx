@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { setClientAudienceMode, type CapitalFirewallStatusResponse, type DomainPackConfig, type VentureCreationProof, type VentureExpenseRecoveryProof } from "./api/client";
+import { COOKIE_SESSION_SENTINEL, setClientAudienceMode, type CapitalFirewallStatusResponse, type DomainPackConfig, type VentureCreationProof, type VentureExpenseRecoveryProof } from "./api/client";
 import {
   EMPTY_COFOUNDER_STATE, currentPlanSummary, loadCoFounderState,
   saveCoFounderState,
@@ -22,6 +22,9 @@ import {
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
 import {AuthTestTaskContext,AuthTestTaskMenu,authTestTaskCopy,taskTab,type AuthTestTask} from "./app/authTestTasks";
+import { AuthTestPlanContext, type SelectedHandoffCase } from "./app/AuthTestPlanContext";
+import type { AuthTestPlanEnvelope } from "./features/founder_local_journey/auth-test-plan-handoff";
+const AuthTestPlanReview=import.meta.env.VITE_RENDER_AUTH_TEST==="true"?lazy(()=>import("./features/venture_cases/AuthTestPlanReview")):null;
 import {useSignedReceiptNavigation} from "./app/signedReceiptNavigation";
 import type { EntryKind } from "./app/taskReducer";
 import {
@@ -1137,6 +1140,22 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
       ventureOwnerSession.current.generation !== session.generation) {
     ventureOwnerSession.current = { owner: session.founderId, generation: session.generation, latch: { current: false }, creation: { current: null }, expense: { current: null } };
   }
+  const handoff = useContext(AuthTestPlanContext);
+  const pending = handoff?.pending??null;
+  const handoffLease = useRef<{id:string;owner:string;generation:number}|null>(null);
+  const handoffCurrent=useRef(false);
+  const testIdentity=session.founderId==="a1000000-0000-4000-8000-000000000001"||session.founderId==="a1000000-0000-4000-8000-000000000002";
+  const handoffScope=!!(pending&&AuthTestPlanReview&&testIdentity&&session.phase==="authenticated"&&session.authToken===COOKIE_SESSION_SENTINEL&&session.founderId&&!session.practiceMode&&!session.hideAmounts&&session.effectiveLanguage===pending.locale);
+  if(handoffScope&&pending&&session.founderId&&!handoffLease.current)handoffLease.current={id:pending.id,owner:session.founderId,generation:session.generation};
+  const handoffBound=handoffScope&&handoffLease.current?.id===pending?.id&&handoffLease.current?.owner===session.founderId&&handoffLease.current?.generation===session.generation;
+  handoffCurrent.current=!!handoffBound&&!session.hydrating;
+  useLayoutEffect(()=>{
+    // Once any owner has taken this draft, another identity, lock, hidden
+    // mode, logout or language/generation change retires it, never rebinds.
+    if(pending&&((handoffLease.current&&!handoffBound)||(session.phase==="authenticated"&&session.founderId&&!handoffScope)))handoff?.retire();
+    const selected=handoff?.selected;
+    if(selected&&(selected.owner!==session.founderId||selected.generation!==session.generation||session.phase!=="authenticated"||session.hideAmounts||session.practiceMode))handoff?.consumeSelected();
+  },[pending,handoffBound,handoff,session.phase,session.founderId,handoffScope,session.generation,session.hideAmounts,session.practiceMode]);
   const recordNavigation = useContext(LocalFounderRecordsNavigation);
   const recordAccountBoundary = useRef({ generation: session.generation, token: session.authToken });
   const recordAccountCurrent = recordAccountBoundary.current.generation === session.generation &&
@@ -1169,6 +1188,14 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
   if (onOwnerExit && !session.authToken) {
     if (ownerEnded) return null;
     return <OwnerSignIn onExit={onOwnerExit} />;
+  }
+  if(pending&&handoffBound&&AuthTestPlanReview&&session.founderId&&session.authToken&&handoff){
+    if(session.hydrating)return <ScreenLoading language={session.effectiveLanguage}/>;
+    return <Suspense fallback={<ScreenLoading language={session.effectiveLanguage}/>}><AuthTestPlanReview
+      key={pending.id+":"+session.generation} envelope={pending} owner={session.founderId} generation={session.generation}
+      token={session.authToken} isCurrent={()=>handoffCurrent.current}
+      onRetire={handoff.retire} onComplete={record=>{if(handoffCurrent.current&&record.owner===session.founderId&&record.generation===session.generation)handoff.complete(record)}}
+      onLogout={()=>{handoff.retire();void session.logoutAndPurge()}} /></Suspense>;
   }
   const scope = JSON.stringify([session.founderId, session.generation, session.practiceMode]);
   const profile = !locked && !session.practiceMode && hydrated?.owner === session.founderId &&
@@ -1321,10 +1348,17 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerEx
 }
 
 // The production bridge is the only caller of this explicit owner entry.
-export function AdultOwnerEntry({ locale, onExit, initialTask }: { locale: CanvasLanguage; onExit: () => void; initialTask?:AuthTestTask }) {
+export function AdultOwnerEntry({ locale, onExit, initialTask, planHandoff, onPlanHandoffRetired }: { locale: CanvasLanguage; onExit: () => void; initialTask?:AuthTestTask; planHandoff?:AuthTestPlanEnvelope|null;onPlanHandoffRetired?:()=>void }) {
+  const [selected,setSelected]=useState<SelectedHandoffCase|null>(null);
   useLayoutEffect(() => {
     setClientAudienceMode("adult");
     return () => setClientAudienceMode(null);
   }, []);
-  return <AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} /></AuthTestTaskContext.Provider>;
+  const handoffValue=import.meta.env.VITE_RENDER_AUTH_TEST==="true"?{
+    pending:planHandoff??null,selected,
+    retire:()=>{setSelected(null);onPlanHandoffRetired?.()},
+    complete:(record:SelectedHandoffCase)=>{setSelected(record);onPlanHandoffRetired?.()},
+    consumeSelected:()=>setSelected(null)
+  }:null;
+  return <AuthTestPlanContext.Provider value={handoffValue}><AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} /></AuthTestTaskContext.Provider></AuthTestPlanContext.Provider>;
 }

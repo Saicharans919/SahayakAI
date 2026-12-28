@@ -17,3 +17,13 @@ test.each(["en","te","hi"] as const)("a focused discovery begins with skill-base
 test("quantity reduction preserves reviewed inputs but takes a direct fresh cost review",()=>{
  const {fetcher}=mount();click("mode-critique");write("offer","repair shoes");click("step-next");write("unit","repair");write("quantity","10");write("availableMinutes","60");write("minutesPerUnit","10");click("step-next");write("work","Kurnool");expect(el("sell")).toHaveValue("");click("cash-estimate");click("sell-same-as-work");write("unitCost","80");write("fixedCost","100");write("businessCash","600");click("terms-complete");click("review-offer");expect(el("focused-decision")).toHaveTextContent("₹300.00");click("reduce");expect(el("reduced-review")).toBeVisible();expect(el("unitCost")).toHaveValue("80");expect(el("terms-partial")).toHaveAttribute("aria-pressed","true");expect(screen.queryByTestId(id("offer"))).toBeNull();click("terms-complete");click("review-offer");expect(el("focused-decision")).toHaveTextContent("₹580.00");expect(fetcher).not.toHaveBeenCalled();
 });
+
+test("a fitting trial still checks one buyer, with a fresh question after the offer changes",()=>{
+ const {fetcher}=mount();click("mode-critique");write("offer","Stitch shirts");click("step-next");write("unit","shirt");write("quantity","3");write("availableMinutes","120");write("minutesPerUnit","20");click("step-next");write("work","Kurnool");click("cash-estimate");click("sell-same-as-work");write("unitCost","50");write("fixedCost","25");write("businessCash","500");click("terms-complete");click("review-offer");
+ expect(el("customer-open")).toBeVisible();
+ click("seller-check-open");expect(el("seller-check-question")).toHaveTextContent("same job or item");expect(el("seller-check-panel")).not.toHaveTextContent("trading day");click("seller-check-close");
+ click("customer-open");click("customer-hypothesis-repeatNeed");write("customer-price","100");click("customer-review-question");click("customer-finding-observedWouldConsider");click("customer-review-finding");
+ expect(el("customer-result")).toHaveAttribute("data-evidence","noneAdmitted");
+ click("edit");click("jump-0");write("offer","Stitch trousers");click("jump-2");click("review-offer");
+ expect(screen.queryByTestId(id("customer-result"))).toBeNull();expect(fetcher).not.toHaveBeenCalled();
+});

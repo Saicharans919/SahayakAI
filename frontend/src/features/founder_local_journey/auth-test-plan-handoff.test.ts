@@ -1,0 +1,35 @@
+import {expect,it} from "vitest";
+import {advanceJourney,emptyJourney,type Action} from "./model";
+import {issueAuthTestPlanHandoff,takeAuthTestPlanHandoff,validPlanText,planBody,exactPlanReadback,locatePlanReadback} from "./auth-test-plan-handoff";
+import type { VentureCaseResponse } from "../../api/client";
+it.each(["en","te","hi"] as const)("carries only the reviewed authored trial fields (%s)",locale=>{
+ let state=emptyJourney();
+ const run=(a:Record<string,unknown>)=>{state=advanceJourney(state,{...a,caseRevision:state.revision,outcomeRevision:state.outcomeRevision,displayRevision:state.displayRevision} as Action)};
+ const offer=locale==="te"?"కుట్టు పని":locale==="hi"?"सिलाई":"Shirt tailoring";
+ run({type:"adult"});run({type:"mode",mode:"critique"});
+ for(const [field,value] of Object.entries({offer,unit:"shirt",work:"Fictional work",sell:"Fictional sell"}))run({type:"text",field,value});
+ for(const [field,text] of Object.entries({quantity:"3",availableMinutes:"60",minutesPerUnit:"20"}))run({type:"number",field,value:{text,locale:"en"}});
+ run({type:"cash",value:"noSpend"});run({type:"checkOffer"});
+ expect(issueAuthTestPlanHandoff(state,locale)).toBeNull();
+ run({type:"beginPractice"});run({type:"handover",value:"handedOver"});run({type:"payment",value:"unpaid"});run({type:"reviewResult"});
+ expect(issueAuthTestPlanHandoff(state,locale)).toBeNull();
+ run({type:"choice",value:"notYet"});
+ const t=issueAuthTestPlanHandoff(state,locale)!;expect(t.fields.authoredText).toBe("Test "+offer);
+ expect(takeAuthTestPlanHandoff(t)).toBe(true);expect(takeAuthTestPlanHandoff(t)).toBe(false);
+ expect(Object.keys(t)).toEqual(["id","locale","entryMode","fields"]);expect(Object.keys(t.fields)).toEqual(["label","authoredText","workPlace","sellPlace","channel","founderSkill"]);
+ const body=planBody(t.entryMode,t.fields)!;
+ expect(body).toEqual({label:"Test "+offer,entry_mode:"challenge_idea",business_category:"custom",authored_text:"Test "+offer,work_place:"Test Fictional work",sell_place:"Test Fictional sell",channel:null,confirmed_facts:{}});
+ expect(issueAuthTestPlanHandoff({...state,amountsHidden:true},locale)).toBeNull();
+ expect(issueAuthTestPlanHandoff({...state,revision:state.revision+1},locale)).toBeNull();
+ expect(issueAuthTestPlanHandoff({...state,outcomeRevision:state.outcomeRevision+1},locale)).toBeNull();
+ const record={...body,venture_id:"00000000-0000-4000-8000-000000000001",id:"00000000-0000-4000-8000-000000000002",status:"active",case_revision:1,created_at:"2026-12-28T00:00:00Z",updated_at:"2026-12-28T00:00:00Z",withdrawn_dependencies:[]} satisfies VentureCaseResponse;
+ expect(exactPlanReadback(body,record)).toBe(true);expect(locatePlanReadback(body,[record])).toEqual({state:"exact",id:record.venture_id});
+ expect(locatePlanReadback(body,[])).toEqual({state:"absent"});
+ expect(locatePlanReadback(body,[{...record,case_revision:2}])).toEqual({state:"conflict"});
+ expect(locatePlanReadback(body,[record,record])).toEqual({state:"conflict"});
+ expect(exactPlanReadback(body,{...record,confirmed_facts:{buyer_observation:"Test fabricated"}})).toBe(false);
+});
+it("matches strict Test text and refuses invented/unsafe prefixes, combining marks and length",()=>{
+ for(const text of ["Test కుట్టు పని","Test सिलाई","Test Shirts 2"])expect(validPlanText(text)).toBe(true);
+ for(const text of ["Test ","Test  ","Test plan ","Test https://example.invalid","Test www.example","Test 12345678","Test १२३४५६७","Test \u0c3f","Test x\u093f","Test \u200d","Ｔest X","Test e\u0301","Test "+"a".repeat(73)])expect(validPlanText(text),text).toBe(false);
+});
