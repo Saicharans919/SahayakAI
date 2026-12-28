@@ -293,7 +293,7 @@ class AppHarness:
             )
         return None
 
-    async def reserve(self, owner, session, case, purpose):
+    async def reserve(self, owner, session, case, purpose, current_cap_paise):
         key = (case, purpose)
         if not self.funded or key in self.slots:
             return False
@@ -597,22 +597,23 @@ def test_persistent_journal_one_charge_per_slot_across_connections_and_restart(t
     )
 
     def take(_):
-        return TrialJournal(path).reserve("run-1", "case-a", "asr")
+        return TrialJournal(path).reserve("run-1", "case-a", "asr", 26)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         assert sum(pool.map(take, range(4))) == 1
     restarted = TrialJournal(path)
-    assert not restarted.reserve("run-1", "case-a", "asr")
-    assert restarted.reserve("run-1", "case-b", "asr")
-    assert not restarted.reserve("run-1", "case-a", "tts")
-    assert not restarted.reserve("run-2", "case-a", "asr")
+    assert not restarted.reserve("run-1", "case-a", "asr", 26)
+    assert not restarted.reserve("run-1", "case-b", "asr", 25)
+    assert restarted.reserve("run-1", "case-b", "asr", 26)
+    assert not restarted.reserve("run-1", "case-a", "tts", 26)
+    assert not restarted.reserve("run-2", "case-a", "asr", 26)
     import sqlite3
 
     with pytest.raises(sqlite3.IntegrityError):
         restarted.approve("run-1", 30, {("case-a", "asr"): 13})
-    assert not restarted.reserve("run-1", "case-a", "asr")
+    assert not restarted.reserve("run-1", "case-a", "asr", 26)
     path.unlink()
-    assert not restarted.reserve("run-1", "case-a", "tts")
+    assert not restarted.reserve("run-1", "case-a", "tts", 26)
     assert not path.exists()
 
 
@@ -687,3 +688,78 @@ def test_offline_eval_separates_sources_locales_and_missing_denominators():
     assert "आज" not in json.dumps(result, ensure_ascii=False)
     with pytest.raises(ValueError):
         score([base, base])
+
+
+@pytest.mark.parametrize("action", ["transcribe", "playback"])
+@pytest.mark.asyncio
+async def test_new_request_during_older_budget_reservation_never_sends_stale_input(action):
+    async with AppHarness() as h:
+        first = (
+            {"fixture_id": h.probe.key, "purpose": ASR}
+            if action == "transcribe"
+            else h.confirm(await h.request())
+        )
+        started, release = asyncio.Event(), asyncio.Event()
+        initial_reserve = h.trial.gates.reserve
+
+        async def delayed(owner, session, case, purpose, cap):
+            if case == h.probe.key:
+                started.set()
+                await release.wait()
+            return await initial_reserve(owner, session, case, purpose, cap)
+
+        h.trial.gates = Gates(h.active, delayed)
+        old = asyncio.create_task(h.request(action, body=first))
+        await asyncio.wait_for(started.wait(), 2)
+        newer = await h.request(body={"fixture_id": h.second.key, "purpose": ASR})
+        assert newer.status_code == 200
+        release.set()
+        assert (await old).status_code == 409
+        assert h.calls == (
+            [wire.ASR_URL] if action == "transcribe" else [wire.ASR_URL, wire.ASR_URL]
+        )
+        assert (h.probe.key, "asr" if action == "transcribe" else "tts") in h.slots
+
+
+@pytest.mark.asyncio
+async def test_authorization_revoked_during_media_validation_never_sends(monkeypatch):
+    async with AppHarness() as h:
+        original = wire.media
+
+        async def revoke(raw, mime):
+            result = await original(raw, mime)
+            h.enabled = False
+            return result
+
+        monkeypatch.setattr(wire, "media", revoke)
+        assert (await h.request()).status_code == 403
+        assert not h.calls and not h.slots
+
+
+@pytest.mark.parametrize("locale", ["kn-IN", "ta-IN", "ml-IN"])
+@pytest.mark.asyncio
+async def test_normal_beta_wire_contract_remains_separate_from_priority_trial(locale):
+    from app.core.config import Settings
+    from app.services.gateways.factory import get_speech_adapter, get_tts_adapter
+
+    seen = []
+
+    def provider(request):
+        seen.append(str(request.url))
+        if str(request.url) == wire.ASR_URL:
+            return httpx.Response(200, json={"transcript": "Test word", "language_code": locale})
+        return httpx.Response(200, json={"audios": [encoded_audio()]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as c:
+        cfg = Settings(_env_file=None, app_env="test", sarvam_api_key=KEY)
+        transcript = await get_speech_adapter(
+            cfg, model_override="sarvam:saaras-v4-codemix", http_client=c
+        ).transcribe(wav(), language_hint=locale)
+        voice = await get_tts_adapter(
+            cfg, model_override="sarvam:bulbul-v4-flash", http_client=c
+        ).synthesize("Test word", language_code=locale)
+        assert transcript.language_code == voice.language_code == locale
+        assert seen == [wire.ASR_URL, wire.TTS_URL]
+        with pytest.raises(wire.SpeechRejected):
+            await wire.transcribe(c, KEY, wav(), locale, "audio/wav")
+        assert seen == [wire.ASR_URL, wire.TTS_URL]

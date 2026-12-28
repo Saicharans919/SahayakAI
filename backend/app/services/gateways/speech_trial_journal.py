@@ -62,9 +62,14 @@ class TrialJournal:
                 [(run, case, purpose, cost) for (case, purpose), cost in slots.items()],
             )
 
-    def reserve(self, run: str, fixture: str, purpose: str) -> bool:
+    def reserve(self, run: str, fixture: str, purpose: str, current_cap_paise: int) -> bool:
         """One bounded spend slot, globally deduplicated even on lost response/reboot."""
-        if not _label(run) or not _label(fixture) or purpose not in {"asr", "tts"}:
+        if (
+            not _label(run)
+            or not _label(fixture)
+            or purpose not in {"asr", "tts"}
+            or not _paise(current_cap_paise)
+        ):
             return False
         try:
             # mode=rw prohibits silently recreating a lost journal (restart must fail closed).
@@ -87,7 +92,7 @@ class TrialJournal:
                     not _paise(cost)
                     or not _paise(cap)
                     or type(held) is not int
-                    or not 0 <= held <= cap - cost
+                    or not 0 <= held <= min(cap, current_cap_paise) - cost
                 ):
                     return False
                 db.execute("UPDATE trial_runs SET held=held+? WHERE label=?", (cost, run))

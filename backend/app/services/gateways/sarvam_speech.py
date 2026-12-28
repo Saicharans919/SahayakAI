@@ -11,12 +11,14 @@ import base64
 import binascii
 import io
 import json
+import math
 import os
 import shutil
 import struct
 import subprocess
 import unicodedata
 import wave
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -30,6 +32,7 @@ VOICES = {
     "hi-IN": "roopa_hi_companion",
     "te-IN": "kavitha_te_conversation",
 }
+LEGACY_EXTRA_LANGUAGES = frozenset({"kn-IN", "ta-IN", "ml-IN"})
 MAX_CLIP_SECONDS = 15
 MAX_INPUT_BYTES = 3 * 1024 * 1024
 MAX_TRANSCRIPT = 600
@@ -209,7 +212,14 @@ def _object(pairs):
     return result
 
 
-async def _one_request(client, url, key, max_bytes, **body):
+def _finite_float(number):
+    result = float(number)
+    if not math.isfinite(result):
+        _reject("invalid_speech_response")
+    return result
+
+
+async def _one_request(client, url, key, max_bytes, *, before_send=None, **body):
     if not key:
         _reject("speech_credential_unavailable")
     headers = {
@@ -217,6 +227,10 @@ async def _one_request(client, url, key, max_bytes, **body):
         "Accept": "application/json",
         "Accept-Encoding": "identity",
     }
+    # Last asynchronous step before dispatch. A fixture lease can be withdrawn
+    # while a local decoder queues/runs; no network if that newer state won.
+    if before_send is not None:
+        await before_send()
     try:
         async with asyncio.timeout(16):
             async with client.stream(
@@ -253,6 +267,7 @@ async def _one_request(client, url, key, max_bytes, **body):
         payload = json.loads(
             chunks.decode("utf-8"),
             object_pairs_hook=_object,
+            parse_float=_finite_float,
             parse_constant=lambda _: _reject("invalid_speech_response"),
         )
         if not isinstance(payload, dict):
@@ -264,8 +279,19 @@ async def _one_request(client, url, key, max_bytes, **body):
         raise SpeechRejected("speech_service_unavailable") from None
 
 
-async def transcribe(client, key, raw, hint, mime, *, mode="codemix"):
-    if hint not in (*VOICES, "unknown") or mode not in {"codemix", "translate"}:
+async def transcribe(
+    client: httpx.AsyncClient,
+    key: str,
+    raw: bytes,
+    hint: str,
+    mime: str,
+    *,
+    mode: str = "codemix",
+    before_send: Callable[[], Awaitable[None]] | None = None,
+    priority_only: bool = True,
+) -> tuple[str, str, float]:
+    languages = set(VOICES) if priority_only else set(VOICES) | LEGACY_EXTRA_LANGUAGES
+    if hint not in (*languages, "unknown") or mode not in {"codemix", "translate"}:
         _reject("unsupported_speech_language")
     filename, wire_mime, seconds = await media(raw, mime)
     payload = await _one_request(
@@ -273,21 +299,41 @@ async def transcribe(client, key, raw, hint, mime, *, mode="codemix"):
         ASR_URL,
         key,
         24000,
+        before_send=before_send,
         files={"file": (filename, raw, wire_mime)},
         data={"model": ASR_MODEL, "mode": mode, "language_code": hint},
     )
     transcript = _utterance(payload.get("transcript"), MAX_TRANSCRIPT)
     detected = payload.get("language_code")
-    if not isinstance(detected, str) or detected not in VOICES or hint not in ("unknown", detected):
+    if (
+        not isinstance(detected, str)
+        or detected not in languages
+        or hint not in ("unknown", detected)
+    ):
         _reject("speech_language_unconfirmed")
     return transcript, detected, seconds
 
 
-async def synthesize(client, key, text, language, *, slow=False, model=TTS_MODEL):
+async def synthesize(
+    client: httpx.AsyncClient,
+    key: str,
+    text: str,
+    language: str,
+    *,
+    slow: bool = False,
+    model: str = TTS_MODEL,
+    before_send: Callable[[], Awaitable[None]] | None = None,
+    priority_only: bool = True,
+) -> str:
     text = _utterance(text, MAX_TTS_TEXT)
     if model == TTS_MODEL and language in VOICES:
         speaker = VOICES[language]
-    elif model == "bulbul:v3" and language in (*VOICES, "ml-IN"):
+    elif not priority_only and model == TTS_MODEL and language in LEGACY_EXTRA_LANGUAGES:
+        # Preserve documented v4 default for separately enabled beta languages.
+        speaker = None
+    elif model == "bulbul:v3" and (
+        language in VOICES or not priority_only and language in LEGACY_EXTRA_LANGUAGES
+    ):
         # Preserve previously registered explicit v3/beta routing. The pilot
         # selects v4 Flash only; this is never a retry/fallback from v4.
         speaker = "shubh"
@@ -298,11 +344,12 @@ async def synthesize(client, key, text, language, *, slow=False, model=TTS_MODEL
         TTS_URL,
         key,
         4 * ((MAX_TTS_BYTES + 2) // 3) + 1024,
+        before_send=before_send,
         json={
             "model": model,
             "text": text,
             "language_code": language,
-            "speaker": speaker,
+            **({"speaker": speaker} if speaker else {}),
             "pace": 0.75 if slow else 1.0,
             "output_audio_codec": "wav",
             "speech_sample_rate": 16000,

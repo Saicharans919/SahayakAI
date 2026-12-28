@@ -414,6 +414,7 @@ class ConfiguredSpeechAdapter:
                 self._http_client or get_shared_http_client(), key_val, audio_bytes,
                 language_hint, mime_type,
                 mode="translate" if "translate" in self.model_name.lower() else "codemix",
+                priority_only=False,
             )
             return SpeechTranscriptionResult(
                 transcript=text, language_code=lang, confidence=None,
@@ -567,7 +568,7 @@ class ConfiguredTTSAdapter:
             )
             audio = await sarvam_speech.synthesize(
                 self._http_client or get_shared_http_client(), key_val, text, language_code,
-                slow=slow_mode, model=active_model,
+                slow=slow_mode, model=active_model, priority_only=False,
             )
             return TTSSynthesisResult(
                 audio_base64=audio, mime_type="audio/wav", language_code=language_code,

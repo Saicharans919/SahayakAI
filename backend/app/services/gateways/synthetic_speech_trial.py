@@ -117,7 +117,7 @@ class Gates:
     # reserve() must durably consume exactly one approved run/fixture/purpose slot
     # BEFORE network, across all processes/restarts, including failed requests.
     active: Callable[[UUID, UUID], Awaitable[TrialApproval | None]]
-    reserve: Callable[[UUID, UUID, str, str], Awaitable[bool]]
+    reserve: Callable[[UUID, UUID, str, str, int], Awaitable[bool]]
 
 
 class Trial:
@@ -170,21 +170,32 @@ class Trial:
             self.pending.pop((owner, session), None)
             raise HTTPException(403, "speech_not_available")
 
-    async def reserve(self, owner, session, fixture, purpose):
+        return proof
+
+    async def last_check_and_claim(self, owner, session, fixture, generation, purpose):
+        who = (owner, session)
+        proof = await self.allowed(owner, session)
+        if not self.matches(who, fixture.key, generation):
+            raise HTTPException(409, "review_expired")
+        cap = min(proof.run_cap_paise, proof.free_credit_paise)
         try:
-            ok = await self.gates.reserve(owner, session, fixture, purpose)
+            ok = await self.gates.reserve(owner, session, fixture.key, purpose, cap)
         except Exception:
             ok = False
         if ok is not True:
             raise HTTPException(409, "trial_slot_unavailable")
+        current = await self.allowed(owner, session)
+        if (
+            not self.matches(who, fixture.key, generation)
+            or min(current.run_cap_paise, current.free_credit_paise) < cap
+        ):
+            # Reservation remains consumed. Never send stale material or silently refund.
+            raise HTTPException(409, "review_expired")
 
     async def transcribe(self, owner, session, body):
-        await self.allowed(owner, session)
         fixture = self.fixtures.get(body.fixture_id)
         if fixture is None:
             raise HTTPException(422, "unknown_fixture")
-        await self.reserve(owner, session, fixture.key, "asr")
-        await self.allowed(owner, session)
         # Replaces any previous decision/confirmation for this login. Old in-flight
         # results must also lose their generation, not merely old completed results.
         who = (owner, session)
@@ -193,12 +204,16 @@ class Trial:
         generation = secrets.token_urlsafe(24)
         self.pending[who] = (fixture.key, generation, now + 90)
         try:
+            await self.allowed(owner, session)
             text, locale, _ = await wire.transcribe(
                 self.client,
                 self.key,
                 fixture.content,
                 fixture.locale,
                 fixture.mime,
+                before_send=lambda: self.last_check_and_claim(
+                    owner, session, fixture, generation, "asr"
+                ),
             )
         except wire.SpeechRejected:
             if self.pending.get(who, (None, None, 0))[1] == generation:
@@ -247,14 +262,15 @@ class Trial:
         # Invalidate on use before the first await. Never replay a failed vendor call.
         generation = secrets.token_urlsafe(24)
         self.pending[who] = (fixture.key, generation, self.clock() + 90)
-        await self.reserve(owner, session, fixture.key, "tts")
-        await self.allowed(owner, session)
         try:
             encoded = await wire.synthesize(
                 self.client,
                 self.key,
                 fixture.approved_reply,
                 fixture.locale,
+                before_send=lambda: self.last_check_and_claim(
+                    owner, session, fixture, generation, "tts"
+                ),
             )
         except wire.SpeechRejected:
             raise HTTPException(503, "speech_not_available") from None
