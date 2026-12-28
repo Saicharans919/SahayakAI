@@ -119,13 +119,13 @@ const VERDICT_LABEL: Record<ReceiptVerdict, { en: string; te: string; hi: string
 };
 
 const STATUS_LABEL: Record<VentureCaseResponse["status"], { en: string; te: string; hi: string }> = {
-  active: { en: "Active", te: "ఇప్పటికీ వర్తిస్తుంది", hi: "अभी मान्य है" },
+  active: { en: "Plan open", te: "ప్లాన్ కొనసాగుతోంది", hi: "प्लान अभी खुला है" },
   paused: { en: "Paused", te: "ప్రస్తుతం ఆపాం", hi: "अभी रोका है" },
   revoked: { en: "Scope revoked", te: "ఈ వివరాలు ఇక వాడకూడదు", hi: "यह जानकारी अब इस्तेमाल न करें" },
 };
 
 const QUOTE_STATUS_LABEL: Record<VentureQuoteResponse["effective_status"], { en: string; te: string; hi: string }> = {
-  active: { en: "Active quote", te: "సక్రియ కోట్", hi: "सक्रिय कोट" },
+  active: { en: "Price still included", te: "ఈ ధరను ఇంకా లెక్కలో ఉంచాం", hi: "यह भाव अभी हिसाब में है" },
   withdrawn: { en: "Withdrawn", te: "ఈ ధర ఇక వాడొద్దు", hi: "यह भाव अब इस्तेमाल न करें" },
   expired: { en: "Expired", te: "ధర గడువు అయిపోయింది", hi: "भाव की तारीख़ बीत गई" },
 };
@@ -1057,7 +1057,6 @@ export default function OwnerVentureCasesPanel({
               <p className="rounded-lg bg-canvas p-2 text-xs font-semibold text-inkMuted">
                 {c(COPY.notTransaction)}
               </p>
-              {locale!=="en"&&<details className="rounded-xl border border-borderSubtle px-3"><summary className="min-h-[48px] font-semibold cursor-pointer">{locale==="te"?"అసలు నిర్ణయ సమాచారం":"मूल फैसले की जानकारी"}</summary><p>{receipt.receipt.summary}</p><p>{receipt.receipt.cheapest_safe_next_step}</p></details>}
 
               {(receipt.receipt.confirmed_facts?.length ?? 0) > 0 && (
                 <div>

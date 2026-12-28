@@ -59,6 +59,8 @@ export function receiptRiskText(locale:Locale,risk:string){
  const q=/^Quote '(.+)' \([^)]*\) is (withdrawn|expired); excluded from totals\.$/.exec(risk);
  if(q){if(locale==="en")return "Written price '"+q[1]+"' is no longer valid; it is excluded from totals.";
  return locale==="te"?q[1]+" ధర ఇక వర్తించదు. మొత్తం లెక్కలో చేర్చలేదు.":"‘"+q[1]+"’ का भाव अब मान्य नहीं। कुल हिसाब में नहीं जोड़ा।";}
+ if(risk==="Missing required facts block a 'go' recommendation until confirmed.")return locale==="en"?"Check the missing details before deciding to spend.":locale==="te"?"ఖర్చు పెట్టాలా వద్దా అనుకునే ముందు కింద అడిగిన వివరాలు నిర్ధారించండి.":"पैसे लगाने का फैसला करने से पहले नीचे माँगी गई जानकारी पक्की करें।";
+ if(risk==="One or more policy/market citations are unverified leads and must be confirmed at the official portal or desk before spending.")return locale==="en"?"Some market or government references are not verified. Check with the official website or office before spending.":locale==="te"?"మార్కెట్ లేదా ప్రభుత్వానికి సంబంధించిన కొంత సమాచారం ఇంకా నిర్ధారించలేదు. ఖర్చు పెట్టే ముందు సంబంధిత అధికారిక వెబ్‌సైట్‌లో లేదా కార్యాలయంలో అడిగి తెలుసుకోండి.":"बाज़ार या सरकारी नियमों से जुड़ी कुछ जानकारी की पुष्टि बाकी है। पैसे लगाने से पहले संबंधित सरकारी वेबसाइट या दफ़्तर में जाँचें।";
  if(locale==="en")return risk;
  if(/^Scope fields changed \(.+\); re-verify dependent quotes and rules\.$/.test(risk))return locale==="te"?"పని లేదా అమ్మే వివరాలు మారాయి. వాటిపై ఆధారపడిన ధరలు, నియమాలు మళ్లీ చూడండి.":"काम या बिक्री की जानकारी बदली। उससे जुड़े भाव और नियम फिर जाँचें।";
  const bill=/^Bill exceeds confirmed available cash by (₹[\d,.]+)\.$/.exec(risk);
@@ -73,7 +75,19 @@ export function receiptRiskText(locale:Locale,risk:string){
  return original(locale,risk);
 }
 export function receiptActionText(locale:Locale,receipt:Receipt,invalidated:boolean){
- if(locale==="en")return {summary:receipt.summary,next:receipt.cheapest_safe_next_step};
+ // The backend may tighten a verdict after constructing its prose. Render
+ // the final checked verdict, never earlier prose as current permission.
+ if(locale==="en"){
+   if(invalidated)return {summary:"A price you relied on is no longer valid. The total cost and cash gap are not known until a new price is checked.",next:"Get a new written price and review the costs and available money again."};
+   const words={
+     do_not_spend:{summary:"Do not spend yet. The money or costs need another check.",next:"Check the available money and reduce the cost or size of the trial."},
+     needs_more_facts:{summary:"Some required details are missing. We cannot decide to spend yet.",next:"Check the missing details below before making a decision."},
+     caution:{summary:"Some important details are not confirmed. Check them before any spending.",next:"Check the facts and costs that are still uncertain."},
+     hold:{summary:"Pause. These details are not enough to confirm the next step.",next:"Check the prices and facts, then review again."},
+     go:{summary:"These checked figures may fit the stated plan. This is not proof of demand or permission to spend.",next:"Start with a small no-spend customer check, then review what you learn."}
+   };
+   return words[receipt.verdict]??{summary:"We cannot confirm a decision with these details.",next:"Check the missing details before spending."};
+ }
  if(invalidated)return locale==="te"?{summary:"రాత ధరలలో కొన్ని ఇక వర్తించవు. వాటిపై ఆధారపడిన ఖర్చు, డబ్బు కొరత ఇంకా తెలియదు. మీ పని, కొనేవారి గురించి చూసినది మాత్రం అలాగే ఉంటుంది.",next:"ముందు కొత్త రాత ధర తీసుకోండి. అప్పటివరకు డబ్బు ఖర్చు చేయకుండా తెలుసుకోండి."}:{summary:"कुछ लिखित भाव अब मान्य नहीं हैं। उन पर निर्भर खर्च और पैसे की कमी पता नहीं। हुनर और ग्राहक के बारे में देखी बात नहीं बदली।",next:"नया मान्य लिखित भाव लें। तब तक बिना खर्च के पता करें।"};
  const words=locale==="te"?{
  do_not_spend:{summary:"ఇప్పుడే డబ్బు ఖర్చు చేయొద్దు. కింద లెక్కలో ఎక్కడ డబ్బు తక్కువగా ఉందో చూడండి.",next:"పరిమాణం తగ్గించండి లేదా ఆపండి. ముందు కొనేవారిని అడిగి తెలుసుకోండి."},

@@ -447,44 +447,44 @@ export default function OrderLedgerPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-ink">{testRecords?focusCopy.total:c(COPY.orderTotal)}</span>
-            <span className="font-extrabold tabular-nums" data-amount="true">
+            <span className="shrink-0 whitespace-nowrap font-extrabold tabular-nums" data-amount="true">
               {fmtPaise(projection.order_total_paise, hideAmounts)}
             </span>
           </div>
           <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{c(COPY.recognizedSales)}</dt>
-              <dd data-testid="ledger-recognized-sales" className="font-bold tabular-nums" data-amount="true">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-start gap-2">
+              <dt className="min-w-0 text-inkMuted">{c(COPY.recognizedSales)}</dt>
+              <dd data-testid="ledger-recognized-sales" className="whitespace-nowrap text-right font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.recognized_sales_paise, hideAmounts)}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{testRecords?focusCopy.advance:c(COPY.advanceLiability)}</dt>
-              <dd data-testid="ledger-advance" className="font-bold tabular-nums" data-amount="true">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-start gap-2">
+              <dt className="min-w-0 text-inkMuted">{testRecords?focusCopy.advance:c(COPY.advanceLiability)}</dt>
+              <dd data-testid="ledger-advance" className="whitespace-nowrap text-right font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.advance_liability_paise, hideAmounts)}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{testRecords?focusCopy.cash:c(COPY.cashReceived)}</dt>
-              <dd data-testid="ledger-cash" className="font-bold tabular-nums" data-amount="true">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-start gap-2">
+              <dt className="min-w-0 text-inkMuted">{testRecords?focusCopy.cash:c(COPY.cashReceived)}</dt>
+              <dd data-testid="ledger-cash" className="whitespace-nowrap text-right font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.physical_cash_received_paise, hideAmounts)}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{testRecords?focusCopy.digital:c(COPY.digitalReceived)}</dt>
-              <dd data-testid="ledger-digital" className="font-bold tabular-nums" data-amount="true">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-start gap-2">
+              <dt className="min-w-0 text-inkMuted">{testRecords?focusCopy.digital:c(COPY.digitalReceived)}</dt>
+              <dd data-testid="ledger-digital" className="whitespace-nowrap text-right font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.digital_received_paise, hideAmounts)}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{testRecords?focusCopy.due:c(COPY.outstandingCredit)}</dt>
-              <dd data-testid="ledger-credit" className="font-bold tabular-nums" data-amount="true">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-start gap-2">
+              <dt className="min-w-0 text-inkMuted">{testRecords?focusCopy.due:c(COPY.outstandingCredit)}</dt>
+              <dd data-testid="ledger-credit" className="whitespace-nowrap text-right font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.outstanding_credit_paise, hideAmounts)}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{c(COPY.netReturns)}</dt>
-              <dd data-testid="ledger-returns" className="font-bold tabular-nums" data-amount="true">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-start gap-2">
+              <dt className="min-w-0 text-inkMuted">{c(COPY.netReturns)}</dt>
+              <dd data-testid="ledger-returns" className="whitespace-nowrap text-right font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.net_returns_paise, hideAmounts)}
               </dd>
             </div>
@@ -515,6 +515,7 @@ export default function OrderLedgerPanel({
                 </option>
               ))}
             </select>
+            {testRecords&&<span className="block min-w-0 break-words text-sm font-normal text-inkMuted" data-testid="test-ledger-selected-action">{c(EVENT_LABELS[eventType])}</span>}
           </label>
           {eventType !== "handover_settlement" && eventType !== "credit_return" && (
             <label className="space-y-1 text-sm font-bold text-ink">
