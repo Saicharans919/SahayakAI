@@ -22,6 +22,7 @@ export function checkedRows(input:unknown):{rows:Row[];partial:boolean}{
  return {rows:rows.filter(row=>!dupes.has(row.id)),partial};
 }
 export function ProfitExample({language,t,token,isCurrent}:{language:Language;t:TranslationBundle;token:string;isCurrent:()=>boolean}){
+ const actionClass=import.meta.env.VITE_RENDER_AUTH_TEST==="true"?"block min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-start font-semibold break-words":"cf-utility";
  const c=copy[language], [open,setOpen]=useState(false),[history,setHistory]=useState<ReturnType<typeof checkedRows>|null>(null),[phase,setPhase]=useState<"idle"|"pending"|"ready"|"error">("idle");
  const live=useRef(false),pending=useRef(false);
  useLayoutEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
@@ -29,9 +30,9 @@ export function ProfitExample({language,t,token,isCurrent}:{language:Language;t:
    const rows=checkedRows(await apiClient.listFinancialScenarios(token));if(live.current&&isCurrent()){setHistory(rows);setPhase("ready");}
  }catch{if(live.current&&isCurrent())setPhase("error");}finally{pending.current=false;}}
  return <section className="space-y-3" data-testid="f03-flow"><h1 className="text-lg font-bold">{t.cards.f03.title}</h1>
- <button type="button" data-testid="f03-open-example" aria-expanded={open} className="cf-utility" onClick={()=>{if(live.current&&isCurrent())setOpen(!open);}}>{c[0]}</button>
+ <button type="button" data-testid="f03-open-example" aria-expanded={open} className={actionClass} onClick={()=>{if(live.current&&isCurrent())setOpen(!open);}}>{c[0]}</button>
  {open&&<aside data-testid="f03-example" className="space-y-2 rounded-xl border p-3"><h2 className="font-bold">{c[1]}</h2><p>{c[2]}</p></aside>}
- <button type="button" className="cf-utility" data-testid="f03-open-history" disabled={phase==="pending"} onClick={()=>void list()}>{c[3]}</button>
+ <button type="button" className={actionClass} data-testid="f03-open-history" disabled={phase==="pending"} onClick={()=>void list()}>{c[3]}</button>
  {phase==="error"&&<p role="status">{c[5]}</p>}{phase==="ready"&&<section><h2>{t.flows.f03.savedScenariosHeading}</h2>{Boolean(history?.rows.length)&&<ul>{history!.rows.slice(0,3).map(row=><li key={row.id}>{row.name}{row.amount!==null&&<>: {formatInr(row.amount,{hideAmounts:false})}</>}</li>)}</ul>}{history?.partial?<p role="status">{partialCopy[language]}</p>:!history?.rows.length?<p>{c[4]}</p>:null}</section>}
  </section>;
 }

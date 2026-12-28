@@ -437,11 +437,12 @@ export default function OrderLedgerPanel({
       <button type="button" disabled={busy} className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" data-testid="test-order-create-close" onClick={()=>{clearOrderReview();setCreateOpen(false)}}>{focusCopy.cancel}</button>
       </section>}
       {(!testRecords||!createOpen)&&<>
-      {/* Order selector */}
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-1 space-y-1 text-sm font-bold text-ink">
+      {/* The test selector needs the entire row; two refresh actions must
+          never compress the actual order label/select to a few pixels. */}
+      <div className={testRecords?"grid grid-cols-2 gap-2":"flex flex-wrap items-end gap-2"}>
+        <label className={testRecords?"col-span-2 block min-w-0 w-full space-y-1 text-sm font-bold text-ink":"min-w-0 flex-1 space-y-1 text-sm font-bold text-ink"}>
           <span>{testRecords?focusCopy.select:c(COPY.orderIdLabel)}</span>
-          {testRecords?<select data-testid="order-ledger-order-id" value={orderId} disabled={busy} onChange={e=>{selectOwnedOrder(e.target.value);if(e.target.value)void loadProjection(e.target.value)}} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base text-ink"><option value="">{testCopy.choose}</option>{ownedOrders.map(o=><option key={o.id} value={o.id}>{o.customer_label} · {o.scheduled_for}</option>)}</select>:<input
+          {testRecords?<select data-testid="order-ledger-order-id" value={orderId} disabled={busy} onChange={e=>{selectOwnedOrder(e.target.value);if(e.target.value)void loadProjection(e.target.value)}} className="min-h-[48px] min-w-0 w-full max-w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base text-ink"><option value="">{testCopy.choose}</option>{ownedOrders.map(o=><option key={o.id} value={o.id}>{o.customer_label} · {o.scheduled_for}</option>)}</select>:<input
             type="text"
             data-testid="order-ledger-order-id"
             value={orderId}
@@ -449,13 +450,13 @@ export default function OrderLedgerPanel({
             className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base text-ink"
           />}
         </label>
-        {testRecords&&<button type="button" disabled={busy} onClick={()=>void refreshOwnedOrders()} className="min-h-[48px] rounded-xl border px-3 font-bold">{testCopy.refresh}</button>}
+        {testRecords&&<button type="button" disabled={busy} onClick={()=>void refreshOwnedOrders()} className="min-h-[48px] min-w-0 max-w-full rounded-xl border px-2 font-bold break-words">{testCopy.refresh}</button>}
         <button
           type="button"
           disabled={busy || !orderId.trim()}
           data-testid="order-ledger-load-btn"
           onClick={() => void loadProjection(orderId)}
-          className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk disabled:opacity-60"
+          className={"min-h-[48px] rounded-xl bg-primary py-2 text-sm font-bold text-primaryInk disabled:opacity-60 "+(testRecords?"min-w-0 max-w-full px-2 break-words":"px-4")}
         >
           {testRecords?focusCopy.load:c(COPY.loadBtn)}
         </button>
