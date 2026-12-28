@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import desc, select
 
+from app.core.auth_test_records import authorized as auth_test_write
 from app.core.database import (
     ensure_founder_exists_in_tx,
     founder_rls_transaction,
@@ -14,9 +15,8 @@ from app.core.database import (
 )
 from app.core.exceptions import SahayakError
 from app.core.guardrails import require_adult_audience, require_writes_allowed
-from app.core.auth_test_records import authorized as auth_test_write
-from app.core.security import get_current_founder_id
 from app.core.ledger import lock_owner_ledger
+from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
 from app.models.venture_case import VentureCase, VentureCaseRevision, VentureWrittenQuote
 from app.schemas.decision_receipt import (
@@ -445,7 +445,8 @@ async def create_venture_quote(
 
     async with founder_venture_rls_transaction(founder_id, venture_id) as session:
         await ensure_founder_exists_in_tx(session, founder_id)
-        if auth_test_write(request,founder_id): await lock_owner_ledger(session,founder_id)
+        if auth_test_write(request, founder_id):
+            await lock_owner_ledger(session, founder_id)
         case = (
             await session.execute(
                 select(VentureCase).where(

@@ -11,6 +11,7 @@ from sqlalchemy import desc, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.context import get_active_business_profile_in_tx
+from app.core.auth_test_records import authorized as auth_test_write
 from app.core.database import (
     ensure_founder_exists_in_tx,
     founder_rls_transaction,
@@ -19,7 +20,6 @@ from app.core.database import (
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
 from app.core.guardrails import require_adult_audience, require_writes_allowed
-from app.core.auth_test_records import authorized as auth_test_write
 from app.core.ledger import lock_owner_ledger
 from app.core.reviewed_transport import (
     CREDIT_BASIS,
