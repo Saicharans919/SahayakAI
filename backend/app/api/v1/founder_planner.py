@@ -269,6 +269,8 @@ async def post_founder_planner_turn(
                 "requested_model": exc.requested_model,
                 "observed_model": exc.observed_model,
                 "finish_reason": exc.finish_reason,
+                "rejection_reason": exc.rejection_reason,
+                "diagnostics": exc.diagnostics,
                 "attempts": exc.attempts,
                 "budget_remaining": exc.budget_remaining,
                 "provider_status": exc.provider_status,

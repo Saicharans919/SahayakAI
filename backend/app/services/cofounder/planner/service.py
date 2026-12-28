@@ -859,6 +859,7 @@ async def run_planner_turn(
             requested_model=gw_res.requested_model,
             observed_model=gw_res.actual_model_id,
             finish_reason=gw_res.finish_reason,
+            rejection_reason="planner_output_validation_failed",
             attempts=1,
             budget_remaining=min(reservation.case_remaining, reservation.owner_hour_remaining),
             message_en=(

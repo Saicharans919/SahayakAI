@@ -62,6 +62,7 @@ class PostgresPlannerAttemptBudget:
                 requested_model=pinned_model,
                 attempts=0,
                 budget_remaining=0,
+                rejection_reason="attempt_budget_exhausted",
             )
 
         window_start = datetime.now(UTC) - timedelta(hours=1)
@@ -100,6 +101,7 @@ class PostgresPlannerAttemptBudget:
                     requested_model=pinned_model,
                     attempts=0,
                     budget_remaining=0,
+                    rejection_reason="attempt_budget_exhausted",
                     message_en=(
                         "The planning attempt budget for this case or hour is exhausted. "
                         "Nothing was sent or saved."
@@ -171,6 +173,7 @@ class InMemoryPlannerAttemptBudget:
                     requested_model=pinned_model,
                     attempts=0,
                     budget_remaining=0,
+                    rejection_reason="attempt_budget_exhausted",
                     message_en="The planning attempt budget is exhausted. Nothing was sent or saved.",
                 )
             self._case_counts[(founder_id, case_id)] = case_used + 1

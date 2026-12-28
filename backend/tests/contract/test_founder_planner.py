@@ -1224,7 +1224,16 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
     })
     assert hits == 1 and err is not None and err.code == "PLANNER_USAGE_UNVERIFIED"
 
-    # 7. Reject multiple candidates, tool/functionCall, non-text parts, and thought parts
+    # 7. Reject missing/multiple candidates, tool/code parts, non-text parts, visible thought parts, and invalid thoughtSignature placement
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [],
+    })
+    assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
+    assert err.rejection_reason == "candidates_missing_or_empty"
+    assert err.diagnostics is not None and err.diagnostics["candidate_completeness"] == "missing_or_empty"
+
     hits, err = await _run_case({
         "modelVersion": "gemini-3.5-flash-lite",
         "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
@@ -1234,54 +1243,216 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
         ],
     })
     assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
+    assert err.rejection_reason == "multiple_candidates_returned"
+    assert err.diagnostics is not None and err.diagnostics["candidate_completeness"] == "multiple_candidates"
 
-    hits, err = await _run_case({
-        "modelVersion": "gemini-3.5-flash-lite",
-        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
-        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"functionCall": {"name": "write_db", "args": {}}}]}}],
-    })
-    assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
-
-    for bad_part in (
-        {"executableCode": {"language": "PYTHON", "code": "print(1)"}},
-        {"inlineData": {"mimeType": "text/plain", "data": "abc"}},
-        {"text": good_text, "thought": True},
-        {"text": good_text, "thoughtSignature": "sig-abc"},
+    for tool_candidate in (
+        {"finishReason": "STOP", "content": {"parts": [{"functionCall": {"name": "write_db", "args": {}}}]}},
+        {"finishReason": "STOP", "content": {"parts": [{"executableCode": {"language": "PYTHON", "code": "print(1)"}}]}},
+        {"finishReason": "STOP", "functionCalls": [{"name": "write_db"}], "content": {"parts": [{"text": good_text}]}},
     ):
         hits, err = await _run_case({
             "modelVersion": "gemini-3.5-flash-lite",
             "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
-            "candidates": [{"finishReason": "STOP", "content": {"parts": [bad_part]}}],
+            "candidates": [tool_candidate],
         })
-        assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE", bad_part
+        assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE", tool_candidate
+        assert err.rejection_reason == "tool_call_part_disallowed"
+        assert err.diagnostics is not None and err.diagnostics["thought_or_tool_content"] == "tool_part_present"
 
-    # 8. Reject missing totalTokenCount, non-exact sum, out-of-bounds tokens, and non-zero thoughts/tool tokens
-    for bad_usage in (
-        {"promptTokenCount": 10, "candidatesTokenCount": 5},
-        {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 50},
-        {"promptTokenCount": 10, "candidatesTokenCount": 4097, "totalTokenCount": 4107},
-        {"promptTokenCount": 65537, "candidatesTokenCount": 5, "totalTokenCount": 65542},
-        {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, "thoughtsTokenCount": 3},
-        {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, "toolUsePromptTokenCount": 2},
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"inlineData": {"mimeType": "text/plain", "data": "abc"}}]}}],
+    })
+    assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
+    assert err.rejection_reason == "non_text_part_disallowed"
+    assert err.diagnostics is not None and err.diagnostics["thought_or_tool_content"] == "non_text_part_present"
+
+    for thought_parts in (
+        [{"text": "internal thought", "thought": True}],
+        [{"text": "internal thought", "thought": True}, {"text": good_text}],
     ):
         hits, err = await _run_case({
             "modelVersion": "gemini-3.5-flash-lite",
-            "usageMetadata": bad_usage,
-            "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+            "candidates": [{"finishReason": "STOP", "content": {"parts": thought_parts}}],
         })
-        assert hits == 1 and err is not None and err.code == "PLANNER_USAGE_UNVERIFIED", bad_usage
+        assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
+        assert err.rejection_reason == "thought_content_part_disallowed"
+        assert err.diagnostics is not None and err.diagnostics["thought_or_tool_content"] == "thought_part_present"
 
-    # 9. Valid single pure-text candidate with exact bounded usage succeeds
+    # thoughtSignature placement/metadata violations
     hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "{", "thoughtSignature": "sig-non-final"}, {"text": "}"}]}}],
+    })
+    assert hits == 1 and err is not None and err.rejection_reason == "thought_signature_non_final_part"
+    assert err.diagnostics is not None and err.diagnostics["final_text_thought_signature"] == "non_final_part"
+
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"thoughtSignature": "sig-only"}]}}],
+    })
+    assert hits == 1 and err is not None and err.rejection_reason == "thought_signature_without_text"
+    assert err.diagnostics is not None and err.diagnostics["final_text_thought_signature"] == "missing_text"
+
+    for bad_sig in ("", "   ", 123, "x" * 32_769):
+        hits, err = await _run_case({
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text, "thoughtSignature": bad_sig}]}}],
+        })
+        assert hits == 1 and err is not None and err.rejection_reason == "thought_signature_invalid_metadata"
+        assert err.diagnostics is not None and err.diagnostics["final_text_thought_signature"] == "invalid_metadata"
+
+    # 8. Reject missing usageMetadata, missing totalTokenCount, non-exact sum (with/without thoughts), out-of-bounds tokens, tool tokens, and cached > prompt
+    for bad_usage, expected_reason in (
+        (None, "usage_metadata_missing"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 5}, "total_tokens_missing_or_out_of_bounds"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 50}, "token_total_accounting_mismatch"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 40, "totalTokenCount": 15}, "token_total_accounting_mismatch"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 4097, "totalTokenCount": 4107}, "candidate_tokens_invalid_or_out_of_bounds"),
+        ({"promptTokenCount": 65537, "candidatesTokenCount": 5, "totalTokenCount": 65542}, "prompt_tokens_invalid_or_out_of_bounds"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 16385, "totalTokenCount": 16400}, "thought_tokens_invalid_or_out_of_bounds"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, "toolUsePromptTokenCount": 2}, "tool_use_tokens_disallowed"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, "cachedContentTokenCount": 11}, "cached_tokens_invalid_or_out_of_bounds"),
+    ):
+        env_payload: dict[str, Any] = {
+            "modelVersion": "gemini-3.5-flash-lite",
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
+        }
+        if bad_usage is not None:
+            env_payload["usageMetadata"] = bad_usage
+        hits, err = await _run_case(env_payload)
+        assert hits == 1 and err is not None and err.code == "PLANNER_USAGE_UNVERIFIED", bad_usage
+        assert err.rejection_reason == expected_reason, bad_usage
+
+    # 9. Valid Gemini 3+ offline fixtures succeed (final-text thoughtSignature, thoughtsTokenCount accounting, multi-part text, thought=False, cachedContentTokenCount)
+    async def _run_result(payload: dict[str, Any]) -> Any:
+        async def _handler(_req: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=payload)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http_client:
+            gw = PinnedGeminiPlannerGateway(cfg, http_client=http_client)
+            return await gw.generate_plan_turn(
+                system_prompt="sys",
+                user_payload={"a": 1},
+                response_schema={"type": "OBJECT"},
+                check_authorized=lambda: None,
+            )
+
+    res_plain = await _run_result({
         "modelVersion": "gemini-3.5-flash-lite",
         "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
         "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": good_text}]}}],
     })
-    assert hits == 1 and err is None
+    assert res_plain.thoughts_tokens == 0 and res_plain.final_text_thought_signature_present is False
+
+    opaque_sig = "OPAQUE_SIG_NEVER_STORED_123"
+    res_sig_thoughts = await _run_result({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {
+            "promptTokenCount": 10,
+            "candidatesTokenCount": 5,
+            "thoughtsTokenCount": 40,
+            "cachedContentTokenCount": 4,
+            "totalTokenCount": 55,
+        },
+        "candidates": [
+            {
+                "finishReason": "STOP",
+                "content": {
+                    "role": "model",
+                    "parts": [{"text": good_text, "thought": False, "thoughtSignature": opaque_sig}],
+                },
+            }
+        ],
+    })
+    assert res_sig_thoughts.thoughts_tokens == 40
+    assert res_sig_thoughts.final_text_thought_signature_present is True
+    assert opaque_sig not in json.dumps(res_sig_thoughts.raw_payload)
+
+    res_multipart = await _run_result({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [
+            {
+                "finishReason": "STOP",
+                "content": {
+                    "role": "model",
+                    "parts": [
+                        {"text": good_text[:8]},
+                        {"text": good_text[8:], "thoughtSignature": "FINAL_PART_SIG"},
+                    ],
+                },
+            }
+        ],
+    })
+    assert res_multipart.final_text_thought_signature_present is True
+    assert res_multipart.raw_payload == {"reply": "ok", "stage": "discover"}
 
     # 10. Upstream 503 -> EXACTLY 1 attempt
     hits, err = await _run_case({"error": {"message": "secret upstream detail"}}, status_code=503)
     assert hits == 1 and err is not None and err.status_code == 503 and "secret upstream detail" not in err.message_en
+
+
+@pytest.mark.asyncio
+async def test_boundary4_http_502_hold_exposes_enum_diagnostics_without_raw_provider_leaks() -> None:
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+
+    async def _handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "gemini-3.5-flash-lite",
+                "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+                "candidates": [
+                    {
+                        "finishReason": "CUSTOM_RAW_FINISH_REASON",
+                        "content": {
+                            "role": "model",
+                            "parts": [{"text": "SECRET_RAW_TEXT", "thoughtSignature": "SECRET_SIG_TOKEN"}],
+                        },
+                    }
+                ],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as mock_http:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+        client = _make_unit_client(gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+        _, headers = _auth_headers()
+        try:
+            r = await client.post(
+                "/v1/cofounder/planner/turn",
+                headers=headers,
+                json={
+                    "version": "founder-planner-ui-v1",
+                    "locale": "en",
+                    "case_ref": None,
+                    "action": {"kind": "start", "text": "Kirana shop"},
+                },
+            )
+            assert r.status_code == 502, r.text
+            body = r.json()
+            assert body["status"] == "hold"
+            assert body["error_code"] == "PLANNER_PROVIDER_INCOMPLETE"
+            assert body["finish_reason"] == "OTHER_UNKNOWN"
+            assert body["rejection_reason"] == "finish_reason_not_stop"
+            assert body["diagnostics"] == {
+                "candidate_completeness": "malformed_structure",
+                "finish_reason_status": "other_non_stop",
+                "thought_or_tool_content": "not_evaluated",
+                "final_text_thought_signature": "not_evaluated",
+                "token_accounting": "verified",
+            }
+            for secret in ("SECRET_RAW_TEXT", "SECRET_SIG_TOKEN", "CUSTOM_RAW_FINISH_REASON"):
+                assert secret not in r.text
+        finally:
+            await client.aclose()
 
 
 @pytest.mark.asyncio

@@ -15,8 +15,9 @@
    - Caller headers (`X-Sahayak-Audience`, `X-Sahayak-Purpose-Grant`) can only narrow/deny; `adult_audience_attested` cannot be self-granted via public `POST /v1/consents` (`422`).
 2. **Strict single textual candidate, zero tools/thoughts & bounded verifiable usage:**
    - Outbound `generationConfig` pins `candidateCount: 1` and `maxOutputTokens: 4096` with zero tools.
-   - Admits ONLY a single complete pure-text candidate (`len(candidates) == 1`, `finishReason == "STOP"`, no `functionCalls`/`toolCalls`, no `thought: true` or `thoughtSignature`, strict part keys `<= {"text", "thought"}`, bounded part count and text length).
-   - Rejects missing/mismatched `modelVersion`, `promptFeedback.blockReason`, missing `totalTokenCount`, `totalTokenCount != promptTokenCount + candidatesTokenCount`, out-of-bounds token counts (`prompt <= 65536`, `candidates <= 4096`), and non-zero `toolUsePromptTokenCount` / `thoughtsTokenCount`.
+   - Admits ONLY a single complete pure-text candidate (`len(candidates) == 1`, `finishReason == "STOP"`, no `functionCalls`/`toolCalls`, no `thought: true` content parts, strict part keys `<= {"text", "thought", "thoughtSignature"}`, bounded part count and text length).
+   - Per Google Gemini 3+ (`v1beta`) response format docs, opaque `thoughtSignature` metadata is permitted strictly as a bounded non-empty string on the **final** non-thought text part (never stored, logged, or echoed).
+   - Rejects missing/mismatched `modelVersion`, `promptFeedback.blockReason`, missing `totalTokenCount`, `totalTokenCount != promptTokenCount + candidatesTokenCount + thoughtsTokenCount`, out-of-bounds token counts (`prompt <= 65536`, `candidates <= 4096`, `thoughts <= 16384`), non-zero `toolUsePromptTokenCount`, and `cachedContentTokenCount > promptTokenCount`.
    - Rejects unsupported earnings/profit/income numbers, unverified local demand claims, and unverified scheme eligibility or license-exemption claims (EN/HI/TE).
    - Rejects duplicate option IDs (no silent rename), reused prior hypothesis IDs (`reused_option_id`), empty `evidence_refs`, omitted `unknowns` when no `reviewed_source` is cited, blocked tasks without `unknowns`, and roadmap phases lacking both `evidence_refs` and `unknowns`.
 3. **Exact `(case_id, revision, snapshot_id, as_of)` consistency, IST day & non-cacheable headers:**
@@ -246,6 +247,14 @@
   "requested_model": "gemini-3.5-flash-lite",
   "observed_model": "gemini-2.5-flash-lite",
   "finish_reason": null,
+  "rejection_reason": "model_version_mismatch",
+  "diagnostics": {
+    "candidate_completeness": "single_complete",
+    "finish_reason_status": "stop",
+    "thought_or_tool_content": "none",
+    "final_text_thought_signature": "absent",
+    "token_accounting": "verified"
+  },
   "attempts": 1,
   "budget_remaining": null,
   "provider_status": 200,
