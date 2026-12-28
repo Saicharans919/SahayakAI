@@ -51,6 +51,7 @@ import { RevisedTrialComparison } from "./revised-trial-comparison-view";
 import { AuthTestTaskMenu, type AuthTestTask } from "../../app/authTestTasks";
 import { focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
 import { issueDemoTransfer, demoWords, type DemoTransfer } from "../../demo/joinedDecision";
+import { issueAuthTestPlanHandoff, type AuthTestPlanEnvelope } from "./auth-test-plan-handoff";
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -75,12 +76,13 @@ const realRecordsCopy = {
 const noEvidenceSubscription = () => () => {};
 const noEvidenceRevision = () => 0;
 
-export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner, onDemoTransfer, onOpenOwnerTask, presentation = "worksheet" }: {
+export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner, onDemoTransfer, onOpenOwnerTask, onTestPlanHandoff, presentation = "worksheet" }: {
   initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void; adultConfirmed?: boolean;
   presentation?: "guided" | "worksheet" | "focused";
   onOpenOwnerTask?: (task:AuthTestTask)=>void; fixtureQuotes?: FixtureQuotePort;
   onOpenOwner?: () => void;
   onDemoTransfer?: (transfer:DemoTransfer)=>void;
+  onTestPlanHandoff?: (envelope:AuthTestPlanEnvelope)=>void;
 }) {
   // An injected lab snapshot is bound to this mount; swapping props cannot
   // revive old evidence. Production passes no fixture and admits no source.
@@ -915,6 +917,15 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
            if(t&&clearFromCurrentRender())onDemoTransfer(t);
          }}>{demoWords(locale).handoff}</button>
        </section>}
+      {import.meta.env.VITE_RENDER_AUTH_TEST==="true"&&onTestPlanHandoff&&state.receipt.chosen&&state.audience==="adultPractice"&&requestedLocale===null&&
+        <section className="rounded-xl border border-primary bg-primarySoft p-3 space-y-2" data-testid={name("test-plan-handoff")}>
+          <p>{({en:"Carry the name and written details of this first customer trial to a Test account. You will sign in and check exactly what to save. No practice money, quantity, price, order, customer result or launch approval transfers.",te:"ఈ మొదటి చిన్న పరీక్ష పేరు, రాసిన పని వివరాలు టెస్ట్ ఖాతాలోకి తీసుకెళ్లండి. సైన్ ఇన్ అయిన తర్వాత ఏమి సేవ్ చేయాలో చూస్తారు. అభ్యాసంలోని డబ్బు, సంఖ్యలు, ధర, ఆర్డర్, కొనేవారి స్పందన లేదా వ్యాపారం మొదలుపెట్టే అనుమతి వెళ్లవు.",hi:"इस पहले छोटे ग्राहक टेस्ट का नाम और लिखी बातें टेस्ट खाते में ले जाएँ। साइन इन के बाद ठीक क्या सेव करना है, जाँचेंगे। अभ्यास की रकम, मात्रा, भाव, ऑर्डर, ग्राहक की प्रतिक्रिया या कारोबार शुरू करने की मंज़ूरी नहीं जाएगी।"})[locale]}</p>
+          <button type="button" className={primary} data-testid={name("test-plan-carry")} onClick={()=>{
+            if(queuedJourney.current||queuedLanguageDecision.current||committedCommandRender.current!==commandRender||requestedLocale!==null)return;
+            const envelope=issueAuthTestPlanHandoff(state,locale);
+            if(envelope&&clearFromCurrentRender())onTestPlanHandoff(envelope);
+          }}>{({en:"Sign in and review this trial plan",te:"సైన్ ఇన్ చేసి ఈ చిన్న పరీక్ష ప్లాన్ చూడండి",hi:"साइन इन करें और इस छोटे टेस्ट का प्लान जाँचें"})[locale]}</button>
+        </section>}
       {onOpenRecords && state.audience === "adultPractice" && requestedLocale === null && <section className="rounded-xl border border-borderSubtle p-3 space-y-2">
         <p id={name("records-boundary")} data-testid={name("records-boundary")}>{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? ({en:"Open a separate fictional business; this rehearsal will not become a real record.",te:"ఇది వేరే నమూనా వ్యాపారం. అభ్యాసం నిజమైన రికార్డు కాదు.",hi:"अलग नमूना कारोबार खोलें। अभ्यास असली रिकॉर्ड नहीं बनेगा।"})[locale] : realRecordsCopy[locale].boundary}</p>
         <button type="button" className={btn} data-testid={name("open-records")}
@@ -925,7 +936,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
                 state.amountsHidden || state.stage !== "receipt" || !state.receipt ||
                 requestedLocale !== null || !clearFromCurrentRender()) return;
             onOpenRecords();
-          }}>{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? ({en:"Explore fictional business records",te:"నమూనా వ్యాపార రికార్డులు చూడండి",hi:"नमूना कारोबार के रिकॉर्ड देखें"})[locale] : focused?fc.owner:realRecordsCopy[locale].label}</button>
+          }}>{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? ({en:"Explore fictional business records",te:"నమూనా వ్యాపార రికార్డులు చూడండి",hi:"नमूना कारोबार के रिकॉर्ड देखें"})[locale] : import.meta.env.VITE_RENDER_AUTH_TEST==="true"&&onTestPlanHandoff?({en:"Open My Business without this trial",te:"ఈ చిన్న పరీక్ష లేకుండా నా వ్యాపారం తెరవండి",hi:"यह छोटा टेस्ट लिए बिना मेरा कारोबार खोलें"})[locale]:focused?fc.owner:realRecordsCopy[locale].label}</button>
       </section>}
       {canRecover && <section className="min-w-0 space-y-2">
         <button type="button" className={btn} data-testid={name("recovery-toggle")}

@@ -4,13 +4,24 @@ import { VitePWA } from "vite-plugin-pwa";
 
 const fictionalStage = process.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 const authTestStage = !fictionalStage && process.env.VITE_RENDER_AUTH_TEST === "true";
-export default defineConfig({
+export default defineConfig(({mode}) => {
+  const privateBase=authTestStage&&process.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API!=="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE!=="true"&&process.env.VITE_USE_COOKIE_SESSION==="true"&&process.env.VITE_API_BASE_URL==="";
+  const privateLive = mode==="private-planner-proof"&&privateBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE==="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION!=="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE!=="true";
+  const sessionBase=privateBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION==="true"&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE!=="true";
+  const privateVoice=mode==="private-planner-voice-proof"&&sessionBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE==="true";
+  const privateSession=(mode==="private-planner-session-proof"&&sessionBase&&process.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE!=="true")||privateVoice;
+  const privateProof=privateLive||privateSession;
+  if((mode==="private-planner-proof"||mode==="private-planner-session-proof"||mode==="private-planner-voice-proof")&&!privateProof)throw new Error("Private planner proof requires explicit isolated build flags.");
+  return {
   // One explicit process build flag controls both application mode and transport
   // aliases. A Vite env-file value alone cannot enable a fictional session
   // without its isolated storage/network boundary. Ordinary builds are false.
   define: {
     "import.meta.env.VITE_RENDER_READ_ONLY_STAGING": JSON.stringify(fictionalStage ? "true" : "false"),
     "import.meta.env.VITE_RENDER_AUTH_TEST": JSON.stringify(authTestStage ? "true" : "false"),
+    "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE": JSON.stringify(privateLive ? "true" : "false"),
+    "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION": JSON.stringify(privateSession ? "true" : "false"),
+    "import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE": JSON.stringify(privateVoice ? "true" : "false"),
     ...(fictionalStage ? {
     "window.localStorage": "globalThis.__sahayakDemoLocal",
     "window.sessionStorage": "globalThis.__sahayakDemoSession",
@@ -25,7 +36,7 @@ export default defineConfig({
   envDir: "..",
   plugins: [
     react(),
-    VitePWA({
+    ...(!privateProof ? [VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg"],
       manifest: {
@@ -57,10 +68,11 @@ export default defineConfig({
             handler: "NetworkOnly" as const, options:{precacheFallback:{fallbackURL:"/index.html"}}}],
         } : {}),
       },
-    }),
+    })] : []),
   ],
   server: {
     port: 5173,
-    host: true,
+    host: privateProof ? "127.0.0.1" : true,
   },
+  };
 });

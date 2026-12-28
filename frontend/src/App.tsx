@@ -6,13 +6,13 @@ import {
   EyeOff,
   ReceiptText,
   Settings,
-  Sparkles,
+  ListChecks,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { setClientAudienceMode, type CapitalFirewallStatusResponse, type DomainPackConfig, type VentureCreationProof, type VentureExpenseRecoveryProof } from "./api/client";
+import { COOKIE_SESSION_SENTINEL, setClientAudienceMode, type CapitalFirewallStatusResponse, type DomainPackConfig, type VentureCreationProof, type VentureExpenseRecoveryProof } from "./api/client";
 import {
   EMPTY_COFOUNDER_STATE, currentPlanSummary, loadCoFounderState,
   saveCoFounderState,
@@ -22,6 +22,11 @@ import {
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
 import {AuthTestTaskContext,AuthTestTaskMenu,authTestTaskCopy,taskTab,type AuthTestTask} from "./app/authTestTasks";
+import { AuthTestPlanContext, type SelectedHandoffCase } from "./app/AuthTestPlanContext";
+import {createLocalPlannerPort} from "./features/cofounder_context/planner-local-api";
+import type { AuthTestPlanEnvelope } from "./features/founder_local_journey/auth-test-plan-handoff";
+const PrivateLivePlanner=(import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE==="true"||import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION==="true")?lazy(()=>import("./features/cofounder_context/PlannerPrivateLiveEntry")):null;
+const AuthTestPlanReview=import.meta.env.VITE_RENDER_AUTH_TEST==="true"?lazy(()=>import("./features/venture_cases/AuthTestPlanReview")):null;
 import {useSignedReceiptNavigation} from "./app/signedReceiptNavigation";
 import type { EntryKind } from "./app/taskReducer";
 import {
@@ -342,6 +347,17 @@ function AppShell({
     }));
   }
 
+  const activeView = view === "founder-canvas" && !canvasAllowed ? "home" : view;
+  // Explicit developer build only: the normal and deployed test task menus stay unchanged.
+  const plannerHandoff=useContext(AuthTestPlanContext);
+  const plannerScope=useMemo(()=>import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API==="true"&&authTest&&session.language!==null&&activeView==="home"&&!moneyModalOpen&&session.phase==="authenticated"&&!session.hydrating&&!session.practiceMode&&session.authToken===COOKIE_SESSION_SENTINEL&&session.founderId&&isCanvasLanguage(language)?{}:null,
+    [authTest,activeView,moneyModalOpen,session.language,session.phase,session.hydrating,session.practiceMode,session.authToken,session.founderId,session.generation,language]);
+  const plannerAuthority=useRef<object|null>(null);
+  const [plannerReadyScope,setPlannerReadyScope]=useState<object|null>(null);
+  useLayoutEffect(()=>{plannerAuthority.current=plannerScope;setPlannerReadyScope(plannerScope);return()=>{plannerAuthority.current=null}},[plannerScope]);
+  const plannerPort=useMemo(()=>import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API==="true"&&plannerScope&&plannerReadyScope===plannerScope&&session.founderId&&session.authToken&&isCanvasLanguage(language)?createLocalPlannerPort({ownerId:session.founderId,sessionGeneration:session.generation,authToken:session.authToken,locale:language,isCurrent:()=>plannerAuthority.current===plannerScope,onOwnerMismatch:()=>{void session.retireMismatchedOwner?.()}}):null,
+    [plannerScope,plannerReadyScope,session.founderId,session.authToken,session.generation,language,session.retireMismatchedOwner]);
+
   // Strictly isolated developer layout for /qa route
   if (!locked && qaOpen && qaEnabled && QaInspectorShell) {
     return (
@@ -394,7 +410,6 @@ function AppShell({
     );
   }
 
-  const activeView = view === "founder-canvas" && !canvasAllowed ? "home" : view;
   const activeNavTab: "home" | "business" | "bill" =
     activeView === "bill"
       ? "bill"
@@ -418,7 +433,7 @@ function AppShell({
     {
       id: "home" as const,
       label: authTest?authTestTaskCopy(isCanvasLanguage(language)?language:"en").home:t.navCoFounder,
-      icon: Sparkles,
+      icon: ListChecks,
       active: activeView === "home",
     },
     {
@@ -463,7 +478,7 @@ function AppShell({
               data-testid="lang-pill"
               onClick={() => setLanguageSheetOpen(true)}
               aria-haspopup="dialog"
-              aria-label={t.chooseLanguage}
+              aria-label={`${activeLanguageMeta.nativeLabel} — ${t.chooseLanguage}`}
               className="inline-flex min-h-[48px] items-center gap-1 rounded-full border border-borderStrong bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink transition-colors hover:border-primary"
             >
               <span>{activeLanguageMeta.nativeLabel}</span>
@@ -671,10 +686,12 @@ function AppShell({
           )}
 
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
-          {authTest&&activeView==="home"&&!moneyModalOpen&&authenticated&&<AuthTestTaskMenu locale={isCanvasLanguage(language)?language:"en"} onChoose={openTestTask}/>}
-          {!authTest&&(activeView === "home" || activeView === "business") && !moneyModalOpen && (
+          {authTest&&!plannerPort&&activeView==="home"&&!moneyModalOpen&&authenticated&&<AuthTestTaskMenu locale={isCanvasLanguage(language)?language:"en"} onChoose={openTestTask}/>}
+          {(!authTest&&(activeView === "home" || activeView === "business")||!!plannerPort&&activeView==="home") && !moneyModalOpen && (
             <CoFounderWorkspace
               key={`${activeView}:${language}`}
+              plannerLocalApi={plannerPort??undefined}
+              onOpenPlannerSaved={plannerPort&&plannerHandoff?(id)=>{if(plannerAuthority.current===plannerScope&&plannerPort.isCurrent()&&session.founderId){plannerHandoff.complete({owner:session.founderId,generation:session.generation,id});openTestTask("plan")}}:undefined}
               compactVoiceOnly={activeView === "business"}
               registerLocalContextPrivacy={registerCustomerGoalPrivacy}
               onAnswerReady={() => { if (activeView === "business") task.resetHome(); }}
@@ -955,7 +972,7 @@ function AppShell({
               activeNavTab === "home" ? "bg-primarySoft text-primary" : "text-inkMuted"
             }`}
           >
-            <Sparkles className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+            <ListChecks className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
             <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{authTest?authTestTaskCopy(isCanvasLanguage(language)?language:"en").home:t.navCoFounder}</span>
           </button>
 
@@ -1137,6 +1154,22 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
       ventureOwnerSession.current.generation !== session.generation) {
     ventureOwnerSession.current = { owner: session.founderId, generation: session.generation, latch: { current: false }, creation: { current: null }, expense: { current: null } };
   }
+  const handoff = useContext(AuthTestPlanContext);
+  const pending = handoff?.pending??null;
+  const handoffLease = useRef<{id:string;owner:string;generation:number}|null>(null);
+  const handoffCurrent=useRef(false);
+  const testIdentity=session.founderId==="a1000000-0000-4000-8000-000000000001"||session.founderId==="a1000000-0000-4000-8000-000000000002";
+  const handoffScope=!!(pending&&AuthTestPlanReview&&testIdentity&&session.phase==="authenticated"&&session.authToken===COOKIE_SESSION_SENTINEL&&session.founderId&&!session.practiceMode&&!session.hideAmounts&&session.effectiveLanguage===pending.locale);
+  if(handoffScope&&pending&&session.founderId&&!handoffLease.current)handoffLease.current={id:pending.id,owner:session.founderId,generation:session.generation};
+  const handoffBound=handoffScope&&handoffLease.current?.id===pending?.id&&handoffLease.current?.owner===session.founderId&&handoffLease.current?.generation===session.generation;
+  handoffCurrent.current=!!handoffBound&&!session.hydrating;
+  useLayoutEffect(()=>{
+    // Once any owner has taken this draft, another identity, lock, hidden
+    // mode, logout or language/generation change retires it, never rebinds.
+    if(pending&&((handoffLease.current&&!handoffBound)||(session.phase==="authenticated"&&session.founderId&&!handoffScope)))handoff?.retire();
+    const selected=handoff?.selected;
+    if(selected&&(selected.owner!==session.founderId||selected.generation!==session.generation||session.phase!=="authenticated"||session.hideAmounts||session.practiceMode))handoff?.consumeSelected();
+  },[pending,handoffBound,handoff,session.phase,session.founderId,handoffScope,session.generation,session.hideAmounts,session.practiceMode]);
   const recordNavigation = useContext(LocalFounderRecordsNavigation);
   const recordAccountBoundary = useRef({ generation: session.generation, token: session.authToken });
   const recordAccountCurrent = recordAccountBoundary.current.generation === session.generation &&
@@ -1169,6 +1202,21 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
   if (onOwnerExit && !session.authToken) {
     if (ownerEnded) return null;
     return <OwnerSignIn onExit={onOwnerExit} />;
+  }
+  if(PrivateLivePlanner){
+    return <Suspense fallback={<ScreenLoading language={session.effectiveLanguage}/>}><PrivateLivePlanner onExit={onOwnerExit}/></Suspense>;
+  }
+  if(pending&&handoffBound&&AuthTestPlanReview&&session.founderId&&session.authToken&&handoff){
+    if(session.hydrating)return <ScreenLoading language={session.effectiveLanguage}/>;
+    return <Suspense fallback={<ScreenLoading language={session.effectiveLanguage}/>}><AuthTestPlanReview
+      key={pending.id+":"+session.generation} envelope={pending} owner={session.founderId} generation={session.generation}
+      token={session.authToken} isCurrent={()=>handoffCurrent.current}
+      onRetire={handoff.retire} onComplete={record=>{if(handoffCurrent.current&&record.owner===session.founderId&&record.generation===session.generation)handoff.complete(record)}}
+      onLogout={()=>{handoff.retire();void session.logoutAndPurge()}}
+      onMismatch={()=>{handoffCurrent.current=false;handoff.retire();
+        // Deliberately do not call server logout on the replacement cookie.
+        void session.retireMismatchedOwner?.();onOwnerExit?.();
+      }} /></Suspense>;
   }
   const scope = JSON.stringify([session.founderId, session.generation, session.practiceMode]);
   const profile = !locked && !session.practiceMode && hydrated?.owner === session.founderId &&
@@ -1321,10 +1369,17 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerEx
 }
 
 // The production bridge is the only caller of this explicit owner entry.
-export function AdultOwnerEntry({ locale, onExit, initialTask }: { locale: CanvasLanguage; onExit: () => void; initialTask?:AuthTestTask }) {
+export function AdultOwnerEntry({ locale, onExit, initialTask, planHandoff, onPlanHandoffRetired }: { locale: CanvasLanguage; onExit: () => void; initialTask?:AuthTestTask; planHandoff?:AuthTestPlanEnvelope|null;onPlanHandoffRetired?:()=>void }) {
+  const [selected,setSelected]=useState<SelectedHandoffCase|null>(null);
   useLayoutEffect(() => {
     setClientAudienceMode("adult");
     return () => setClientAudienceMode(null);
   }, []);
-  return <AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} /></AuthTestTaskContext.Provider>;
+  const handoffValue=import.meta.env.VITE_RENDER_AUTH_TEST==="true"?{
+    pending:planHandoff??null,selected,
+    retire:()=>{setSelected(null);onPlanHandoffRetired?.()},
+    complete:(record:SelectedHandoffCase)=>{setSelected(record);onPlanHandoffRetired?.()},
+    consumeSelected:()=>setSelected(null)
+  }:null;
+  return <AuthTestPlanContext.Provider value={handoffValue}><AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} /></AuthTestTaskContext.Provider></AuthTestPlanContext.Provider>;
 }

@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   apiClient,
   type DecisionReceiptBuildResponse,
   type VentureCaseResponse,
   type VentureQuoteResponse,
-  type ScenarioEstimateRequest,
 } from "../../api/client";
 import { formatApiError } from "../../api/requestPolicy";
 import { pickLocalized } from "../../i18n/localize";
 import { formatInr } from "../../i18n/humanize";
 import {receiptActionText,receiptCalculationLabel,receiptDisplayValue,receiptFactLabel,receiptMissingQuestion,receiptRiskText} from "./receipt-display-copy";
+import { emptyScenario, matchesReview, parseRupeesToPaise, reviewScenario } from "./receiptReview";
+import { VentureEvidence } from "./VentureEvidence";
 
 type SupportedLocale = "te" | "hi" | "en";
 type ReceiptVerdict = DecisionReceiptBuildResponse["receipt"]["verdict"];
@@ -20,23 +21,11 @@ interface OwnerVentureCasesPanelProps {
   token: string;
   hideAmounts: boolean;
   onClose?: () => void;
+  initialSelectedId?: string;
+  onInitialSelected?: () => void;
 }
 
-/**
- * Exact decimal rupees string -> integer paise converter.
- * Uses pure string/integer arithmetic (zero floating-point multiplication).
- */
-export function parseRupeesToPaise(raw: string): number | null {
-  const cleaned = raw.trim().replaceAll(",", "");
-  if (!/^\d+(?:\.\d{1,2})?$/u.test(cleaned)) return null;
-  const [rupeesPart, paisePart = ""] = cleaned.split(".");
-  const rupees = Number(rupeesPart);
-  const paise = Number(paisePart.padEnd(2, "0"));
-  if (!Number.isSafeInteger(rupees) || !Number.isSafeInteger(paise)) return null;
-  const total = rupees * 100 + paise;
-  if (!Number.isSafeInteger(total) || total < 0) return null;
-  return total;
-}
+export { parseRupeesToPaise } from "./receiptReview";
 
 function formatPaiseDisplay(paise: number, hidden: boolean): string {
   if (hidden) return "₹ ••••";
@@ -49,6 +38,16 @@ function formatPaiseDisplay(paise: number, hidden: boolean): string {
 }
 
 const COPY = {
+  handoff: {
+    en: "Your saved plan",
+    te: "మీరు సేవ్ చేసిన ప్లాన్",
+    hi: "आपका सेव किया हुआ प्लान",
+  },
+  handoffNote: {
+    en: "You can check a decision here. This plan doesn’t record a payment or order.",
+    te: "ఇక్కడ మీ నిర్ణయాన్ని సరిచూసుకోవచ్చు. ఈ ప్లాన్‌తో చెల్లింపు లేదా ఆర్డర్ నమోదు కాదు.",
+    hi: "यहाँ आप अपना फ़ैसला जाँच सकते हैं। इस प्लान से कोई भुगतान या ऑर्डर दर्ज नहीं होता।",
+  },
   heading: { en: "Business plans and decision checks", te: "వ్యాపార ఆలోచనలు, లెక్కలు", hi: "कारोबार के प्लान और फैसले" },
   sub: { en: "Record where you work, where you sell and the prices you have in writing. This does not record a payment or order.", te: "పని చేసే చోటు, అమ్మే చోటు, రాతపూర్వకంగా తెలిసిన ధరలు రాయండి. ఇక్కడ చెల్లింపు లేదా ఆర్డర్ నమోదు కాదు.", hi: "काम की जगह, बिक्री की जगह और लिखित भाव दर्ज करें। यहाँ भुगतान या ऑर्डर दर्ज नहीं होता।" },
   newCaseTitle: { en: "Start a business plan", te: "కొత్త వ్యాపార ప్లాన్", hi: "नया कारोबार प्लान" },
@@ -100,6 +99,33 @@ const COPY = {
   evidenceTitle: { en: "Sources and possible official help", te: "సమాచారం ఎక్కడి నుంచి? ప్రభుత్వ సహాయం గురించి", hi: "जानकारी के स्रोत और सरकारी मदद" },
   unverifiedLead: { en: "Not verified. Check with the official office or website before spending.", te: "ఇంకా నిర్ధారించలేదు. డబ్బు ఖర్చు చేసే ముందు అధికారిక కార్యాలయం లేదా వెబ్‌సైట్‌లో అడగండి.", hi: "पुष्टि नहीं हुई है। खर्च से पहले सरकारी दफ़्तर या वेबसाइट पर जाँचें।" },
   verifiedSource: { en: "Source checked", te: "చూసి నిర్ధారించిన సమాచారం", hi: "जाँचा गया स्रोत" },
+  checkRules: {
+    en: "Include policy checks for this business",
+    te: "ఈ వ్యాపారానికి వర్తించే నిబంధనలను కూడా తనిఖీ చేయండి",
+    hi: "इस कारोबार के नियमों की जाँच भी करें",
+  },
+  reviewedOn: { en: "Reviewed on", te: "సమీక్ష తేదీ", hi: "समीक्षा की तारीख" },
+  examples: { en: "Examples and assumptions", te: "ఉదాహరణలు, అంచనాలు", hi: "उदाहरण और अनुमान" },
+  invalidDay: {
+    en: "Enter a whole day from 0 to 366.",
+    te: "రోజును 0 నుంచి 366 మధ్య పూర్ణ సంఖ్యగా ఇవ్వండి.",
+    hi: "दिन 0 से 366 के बीच पूरी संख्या में लिखें।",
+  },
+  missingOpening: {
+    en: "Enter opening cash to check these payments. Use 0 if there is none.",
+    te: "ఈ చెల్లింపులు చూడటానికి ప్రారంభ నగదు ఇవ్వండి. లేకపోతే 0 ఇవ్వండి.",
+    hi: "इन भुगतानों की जाँच के लिए शुरुआती नकदी भरें। न हो तो 0 लिखें।",
+  },
+  invalidPack: {
+    en: "Check quantity, coverage, whole packs and price per pack together.",
+    te: "పరిమాణం, ప్యాక్‌లో మొత్తం, ప్యాక్‌ల పూర్ణ సంఖ్య, ఒక్కో ధర చూడండి.",
+    hi: "मात्रा, हर पैक की मात्रा, पैक की पूरी संख्या और प्रति पैक कीमत जाँचें।",
+  },
+  refreshReceipt: {
+    en: "This response doesn’t match the selected case. Refresh the case before reviewing again.",
+    te: "ఈ ఫలితం ఎంచుకున్న కేసుతో సరిపోలలేదు. మళ్లీ సమీక్షించే ముందు కేసును తిరిగి లోడ్ చేయండి.",
+    hi: "यह नतीजा चुने हुए केस से मेल नहीं खाता। दोबारा जाँचने से पहले केस को ताज़ा करें।",
+  },
   nextStepTitle: { en: "Next step with the least cost", te: "తక్కువ ఖర్చుతో తర్వాత ఏం చేయాలి?", hi: "कम खर्च में अगला कदम" },
   staleReceiptNotice: { en: "Your details or prices changed. Check the plan again before using this result.", te: "మీ వివరాలు లేదా ధరలు మారాయి. ఈ పాత లెక్క వాడకుండా మళ్లీ చూడండి.", hi: "जानकारी या भाव बदल गए हैं। पुराना हिसाब इस्तेमाल करने से पहले फिर जाँचें।" },
   invalidAmount: { en: "Enter rupees and up to two digits after the decimal.", te: "రూపాయలు, పైసలు రాయండి (దశాంశం తర్వాత రెండు అంకెల వరకు).", hi: "रुपये और पैसे सही लिखें (दशमलव के बाद अधिकतम दो अंक)।" },
@@ -136,11 +162,38 @@ const ENTRY_MODE_LABELS: Record<VentureEntryMode, { en: string; te: string; hi: 
   existing_operator: COPY.modeExisting,
 };
 
-export default function OwnerVentureCasesPanel({
+export default function OwnerVentureCasesPanel(props: OwnerVentureCasesPanelProps) {
+  // Unmount all private drafts and in-flight reads before displaying another session.
+  const [session, setSession] = useState(props.token);
+  useEffect(() => setSession(props.token), [props.token]);
+  // Retire the one-use selected handoff when masking or changing identity,
+  // even if a list response never arrived. C4's inner unmount aborts review/read.
+  const hiddenSelection = useRef<string | null>(null);
+  useEffect(() => {
+    const id = props.initialSelectedId;
+    if ((props.hideAmounts || !props.token || props.token !== session) && id && hiddenSelection.current !== id) {
+      hiddenSelection.current = id;
+      props.onInitialSelected?.();
+    }
+  }, [props.hideAmounts, props.token, session, props.initialSelectedId, props.onInitialSelected]);
+  if (props.hideAmounts || !props.token || props.token !== session) {
+    return (
+      <section
+        data-testid="venture-cases-panel-hidden"
+        className="rounded-2xl border border-borderSubtle bg-surfaceRaised p-4 text-sm text-inkMuted"
+      >
+        {pickLocalized(props.locale, COPY.hiddenNotice)}
+      </section>
+    );
+  }
+  return <OwnerCaseReview {...props} />;
+}
+
+function OwnerCaseReview({
   locale,
   token,
   hideAmounts,
-  onClose,
+  onClose, initialSelectedId, onInitialSelected,
 }: OwnerVentureCasesPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
   const abortRef = useRef<AbortController | null>(null);
@@ -150,10 +203,56 @@ export default function OwnerVentureCasesPanel({
   const authorText=(v:string)=>authTestRecords?v.trim().normalize("NFC"):v.trim();
   const quoteRetry=useRef<{basis:string;code:string}|null>(null);
   const [cases, setCases] = useState<VentureCaseResponse[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId??null);
+  const explicitSelection = useRef(initialSelectedId).current;
+  // A quote action belongs to one visible disclosure of one selected case.
+  // Closing or switching case synchronously retires retained submit/click handlers.
+  type QuoteLease = Readonly<{caseId:string|null;open:boolean}>;
+  const quoteLeaseRef = useRef<QuoteLease>({caseId:initialSelectedId??null,open:!explicitSelection});
+  const [quoteLease,setQuoteLease] = useState(quoteLeaseRef.current);
+  const quoteSectionRef = useRef<HTMLElement|null>(null);
+  const selectedQuoteCase = useRef<VentureCaseResponse|null>(null);
+  const quoteMutationPending = useRef(false);
+  const publishQuoteLease=useCallback((caseId:string|null,open:boolean,force=false)=>{
+    const previous=quoteLeaseRef.current;
+    if(!force&&previous.caseId===caseId&&previous.open===open)return;
+    const next={caseId,open};quoteLeaseRef.current=next;setQuoteLease(next);
+  },[]);
+  const selectCase=useCallback((id:string|null)=>{
+    if(id!==quoteLeaseRef.current.caseId){publishQuoteLease(id,!explicitSelection);setQuotesReady(false);}
+    setSelectedId(id);
+  },[explicitSelection,publishQuoteLease]);
+  const [showNewPlan,setShowNewPlan] = useState(!explicitSelection);
+  const createVisible = useRef(!explicitSelection);
+  const createVisibilityEpoch=useRef(0);
+  const createRenderEpoch=createVisibilityEpoch.current;
+  const selectedHeading = useRef<HTMLHeadingElement>(null);
+  const focusedHandoff = useRef(false);
+  function toggleNewPlan(){createVisibilityEpoch.current++;createVisible.current=!createVisible.current;setShowNewPlan(createVisible.current)}
+  const handoffSelection=useRef(initialSelectedId);
+  const consumeHandoff=useRef(onInitialSelected);
+  const [handoffMissing,setHandoffMissing]=useState(false);
   const [quotes, setQuotes] = useState<VentureQuoteResponse[]>([]);
   const [receipt, setReceipt] = useState<DecisionReceiptBuildResponse | null>(null);
-  const [receiptStale, setReceiptStale] = useState(false);
+  const [notice, setNotice] = useState<"staleReceiptNotice" | "refreshReceipt" | null>(null);
+  const [includeRules, setIncludeRules] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [quotesReady, setQuotesReady] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const reviewRef = useRef<AbortController | null>(null);
+
+  const invalidateReview = useCallback((message: typeof notice = null) => {
+    reviewRef.current?.abort();
+    reviewRef.current = null;
+    setReviewing(false);
+    setReceipt(null);
+    setNotice(message);
+  }, []);
+
+  function editReview() {
+    invalidateReview(notice ?? (receipt || reviewing ? "staleReceiptNotice" : null));
+    setErrorMsg(null);
+  }
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -175,18 +274,29 @@ export default function OwnerVentureCasesPanel({
 
   // Optional scenario inputs
   const [showScenario, setShowScenario] = useState(false);
-  const [openingCashRupees, setOpeningCashRupees] = useState("");
-  const [outflowDay, setOutflowDay] = useState("1");
-  const [outflowRupees, setOutflowRupees] = useState("");
-  const [emiDay, setEmiDay] = useState("1");
-  const [emiRupees, setEmiRupees] = useState("");
-  const [moqRequiredQty, setMoqRequiredQty] = useState("");
-  const [moqCoverage, setMoqCoverage] = useState("");
-  const [moqMinPacks, setMoqMinPacks] = useState("1");
-  const [moqPricePerPack, setMoqPricePerPack] = useState("");
+  const [draft, setDraft] = useState(emptyScenario);
+  function editDraft(key: keyof typeof emptyScenario, value: string) {
+    editReview();
+    setDraft(prev => ({ ...prev, [key]: value }));
+  }
 
   const quoteExpiryLabel=authTestRecords?({en:"Quote valid through (required for test)",te:"ఈ ధర ఏ తేదీ వరకు? (పరీక్షకు తప్పనిసరి)",hi:"भाव किस तारीख़ तक है? (टेस्ट में ज़रूरी)"})[locale]:c(COPY.quoteExpiry);
   const selectedCase = cases.find((item) => item.venture_id === selectedId) ?? null;
+  useLayoutEffect(()=>{
+    selectedQuoteCase.current=selectedCase;
+    return()=>{selectedQuoteCase.current=null};
+  },[selectedCase]);
+  function quoteActionCurrent(lease:QuoteLease,caseItem:VentureCaseResponse|null){
+    const node=quoteSectionRef.current;
+    return mountedRef.current&&!hideAmounts&&!!caseItem&&selectedQuoteCase.current===caseItem&&quoteLeaseRef.current===lease&&
+      lease.caseId===caseItem.venture_id&&lease.open&&!!node?.isConnected&&
+      (!explicitSelection||(node instanceof HTMLDetailsElement&&node.open))&&!busy&&quotesReady&&!quoteMutationPending.current;
+  }
+  useEffect(()=>{
+    if(explicitSelection&&selectedCase?.venture_id===explicitSelection&&!focusedHandoff.current&&!hideAmounts){
+      focusedHandoff.current=true;selectedHeading.current?.focus();
+    }
+  },[explicitSelection,selectedCase?.venture_id,hideAmounts]);
 
   const makeSignal = () => {
     abortRef.current?.abort();
@@ -199,71 +309,79 @@ export default function OwnerVentureCasesPanel({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      reviewRef.current?.abort();
       abortRef.current?.abort();
     };
   }, []);
 
-  useEffect(() => {
-    if (hideAmounts) {
-      abortRef.current?.abort();
-      setReceipt(null);
-    }
-  }, [hideAmounts]);
-
   const loadCases = useCallback(async () => {
-    if (hideAmounts || !token) return;
+    invalidateReview();
+    publishQuoteLease(quoteLeaseRef.current.caseId,quoteLeaseRef.current.open,true);
+    setQuotesReady(false);
+    const signal = makeSignal();
     setBusy(true);
     setErrorMsg(null);
     try {
-      const res = await apiClient.listVentureCases(token, makeSignal());
-      if (!mountedRef.current) return;
+      const res = await apiClient.listVentureCases(token, signal);
+      if (!mountedRef.current || signal.aborted) return;
+      setRefresh(value => value + 1);
       setCases(res.cases);
-      setSelectedId((prev) => {
-        if (prev && res.cases.some((x) => x.venture_id === prev)) return prev;
-        return res.cases[0]?.venture_id ?? null;
-      });
+      if(handoffSelection.current){const id=handoffSelection.current;handoffSelection.current=undefined;
+        const present=res.cases.some(x=>x.venture_id===id);
+        selectCase(present?id:null);setHandoffMissing(!present);consumeHandoff.current?.();
+        return;
+      }
+      const prev=quoteLeaseRef.current.caseId;
+      selectCase(prev&&res.cases.some(x=>x.venture_id===prev)?prev:res.cases[0]?.venture_id??null);
     } catch (err) {
-      if (mountedRef.current && !(err instanceof DOMException && err.name === "AbortError")) {
+      if (mountedRef.current && !signal.aborted) {
         setErrorMsg(formatApiError(err, locale));
       }
     } finally {
-      if (mountedRef.current) setBusy(false);
+      if (mountedRef.current && !signal.aborted) setBusy(false);
     }
-  }, [hideAmounts, token, locale]);
+  }, [invalidateReview, token, locale,publishQuoteLease,selectCase]);
 
   useEffect(() => {
     void loadCases();
   }, [loadCases]);
 
-  const loadQuotes = useCallback(
-    async (ventureId: string) => {
-      if (hideAmounts || !token) return;
-      try {
-        const res = await apiClient.listVentureQuotes(ventureId, token);
-        if (!mountedRef.current) return;
-        setQuotes(res.quotes);
-      } catch (err) {
-        if (mountedRef.current) {
-          setErrorMsg(formatApiError(err, locale));
-        }
-      }
-    },
-    [hideAmounts, token, locale],
-  );
+  useEffect(() => {
+    // Never carry one venture's quote or trial into another venture.
+    setDraft(emptyScenario);
+    setShowScenario(false);
+    setIncludeRules(false);
+    setQuoteLabel("");
+    setQuoteAmountRupees("");
+    setQuoteDistrict("");
+    setQuoteExpiresOn("");
+    quoteRetry.current = null;
+  }, [selectedId]);
 
   useEffect(() => {
-    setReceipt(null);
-    setReceiptStale(false);
-    if (selectedId && !hideAmounts) {
-      void loadQuotes(selectedId);
-    } else {
-      setQuotes([]);
-    }
-  }, [selectedId, hideAmounts, loadQuotes]);
+    invalidateReview();
+    setQuotes([]);
+    setQuotesReady(false);
+    if (!selectedId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void apiClient.listVentureQuotes(selectedId, token, signal).then(res => {
+      if (signal.aborted) return;
+      if (res.quotes.some(q => q.venture_id !== selectedId)) {
+        setNotice("refreshReceipt");
+        return;
+      }
+      setQuotes(res.quotes);
+      setQuotesReady(true);
+    }).catch(err => {
+      if (!signal.aborted) setErrorMsg(formatApiError(err, locale));
+    });
+    return () => controller.abort();
+  }, [selectedId, token, locale, refresh, invalidateReview]);
 
-  async function handleCreateCase(e: FormEvent) {
+  async function handleCreateCase(e: FormEvent, expectedVisibilityEpoch:number) {
     e.preventDefault();
-    if (!authorText(caseLabel) || hideAmounts) return;
+    if (!authorText(caseLabel) || hideAmounts || !createVisible.current || !mountedRef.current || expectedVisibilityEpoch!==createVisibilityEpoch.current) return;
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -285,8 +403,9 @@ export default function OwnerVentureCasesPanel({
         makeSignal(),
       );
       if (!mountedRef.current) return;
+      invalidateReview();
       setCases((prev) => [created, ...prev]);
-      setSelectedId(created.venture_id);
+      selectCase(created.venture_id);
       setCaseLabel("");
       setWorkPlace("");
       setSellPlace("");
@@ -301,15 +420,18 @@ export default function OwnerVentureCasesPanel({
     }
   }
 
-  async function handleAddQuote(e: FormEvent) {
+  async function handleAddQuote(e: FormEvent,lease:QuoteLease) {
     e.preventDefault();
-    if (!selectedCase || !authorText(quoteLabel) || hideAmounts) return;
+    if (!selectedCase || !authorText(quoteLabel) || !quoteActionCurrent(lease,selectedCase)) return;
     if(authTestRecords&&!quoteExpiresOn){setErrorMsg(({en:"Choose a fictional quote expiry date before recording.",te:"నమోదు చేసే ముందు పరీక్ష కోట్ గడువు తేదీని ఎంచుకోండి.",hi:"दर्ज करने से पहले परीक्षण भाव की समाप्ति तारीख चुनें।"} as const)[locale]);return;}
     const paise = parseRupeesToPaise(quoteAmountRupees);
     if (paise === null) {
       setErrorMsg(c(COPY.invalidAmount));
       return;
     }
+    quoteMutationPending.current=true;
+    editReview();
+    const signal=makeSignal();
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -327,25 +449,28 @@ export default function OwnerVentureCasesPanel({
           required: true,
         },
         token,
-        makeSignal(),
+        signal,
       );
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || signal.aborted || quoteLeaseRef.current.caseId!==selectedCase.venture_id || created.venture_id!==selectedCase.venture_id) return;
       setQuotes((prev) => [created, ...prev.filter(q=>q.id!==created.id)]);
       if(authTestRecords)quoteRetry.current=null;
       setQuoteLabel("");
       setQuoteAmountRupees("");
       setQuoteDistrict("");
       setQuoteExpiresOn("");
-      if (receipt) setReceiptStale(true);
     } catch (err) {
-      if (mountedRef.current) setErrorMsg(formatApiError(err, locale));
+      if (mountedRef.current&&!signal.aborted&&quoteLeaseRef.current.caseId===selectedCase.venture_id) setErrorMsg(formatApiError(err, locale));
     } finally {
-      if (mountedRef.current) setBusy(false);
+      quoteMutationPending.current=false;
+      if (mountedRef.current&&!signal.aborted) setBusy(false);
     }
   }
 
-  async function handleWithdrawQuote(quoteId: string) {
-    if (!selectedCase || hideAmounts) return;
+  async function handleWithdrawQuote(quoteId: string,lease:QuoteLease) {
+    if (!selectedCase || !quoteActionCurrent(lease,selectedCase)||!quotes.some(q=>q.id===quoteId&&q.venture_id===selectedCase.venture_id&&q.effective_status==="active")) return;
+    quoteMutationPending.current=true;
+    editReview();
+    const signal = makeSignal();
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -354,20 +479,31 @@ export default function OwnerVentureCasesPanel({
         quoteId,
         { reason: "owner_withdrawn" },
         token,
-        makeSignal(),
+        signal,
       );
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || signal.aborted || quoteLeaseRef.current.caseId!==selectedCase.venture_id || updated.venture_id!==selectedCase.venture_id || updated.id!==quoteId) return;
       setQuotes((prev) => prev.map((q) => (q.id === quoteId ? updated : q)));
-      if (receipt) setReceiptStale(true);
+      try {
+        const refreshedCase = await apiClient.getVentureCase(selectedCase.venture_id, token, signal);
+        if (mountedRef.current && !signal.aborted) {
+          setCases((prev) =>
+            prev.map((item) => (item.venture_id === refreshedCase.venture_id ? refreshedCase : item)),
+          );
+        }
+      } catch {
+        // Fail-closed: matchesReview still requires a matching case_revision if refresh fails.
+      }
     } catch (err) {
-      if (mountedRef.current) setErrorMsg(formatApiError(err, locale));
+      if (mountedRef.current && !signal.aborted) setErrorMsg(formatApiError(err, locale));
     } finally {
-      if (mountedRef.current) setBusy(false);
+      quoteMutationPending.current=false;
+      if (mountedRef.current && !signal.aborted) setBusy(false);
     }
   }
 
   async function handleRevokeScope() {
     if (!selectedCase || hideAmounts) return;
+    editReview();
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -386,7 +522,6 @@ export default function OwnerVentureCasesPanel({
       setCases((prev) =>
         prev.map((item) => (item.venture_id === updated.venture_id ? updated : item)),
       );
-      if (receipt) setReceiptStale(true);
     } catch (err) {
       if (mountedRef.current) setErrorMsg(formatApiError(err, locale));
     } finally {
@@ -395,114 +530,36 @@ export default function OwnerVentureCasesPanel({
   }
 
   async function handleBuildReceipt() {
-    if (!selectedCase || hideAmounts) return;
-    setBusy(true);
+    if (!selectedCase || selectedCase.status !== "active" || !quotesReady || busy || reviewing) return;
+    invalidateReview();
     setErrorMsg(null);
-    try {
-      let scenario: ScenarioEstimateRequest | null = null;
-      if (showScenario) {
-        const nextScenario: ScenarioEstimateRequest = {};
-        if (openingCashRupees.trim()) {
-          const openingPaise = parseRupeesToPaise(openingCashRupees);
-          if (openingPaise === null) {
-            setErrorMsg(c(COPY.invalidAmount));
-            setBusy(false);
-            return;
-          }
-          const events: NonNullable<ScenarioEstimateRequest["dated_cash"]>["events"] = [];
-          if (outflowRupees.trim()) {
-            const outPaise = parseRupeesToPaise(outflowRupees);
-            if (outPaise === null) {
-              setErrorMsg(c(COPY.invalidAmount));
-              setBusy(false);
-              return;
-            }
-            const dayNum = Math.max(0, Math.min(366, Number.parseInt(outflowDay, 10) || 1));
-            events.push({
-              day_index: dayNum,
-              label: "Stated outflow",
-              kind: "outflow",
-              amount_paise: outPaise,
-              sequence: 0,
-            });
-          }
-          if (emiRupees.trim()) {
-            const emiPaise = parseRupeesToPaise(emiRupees);
-            if (emiPaise === null) {
-              setErrorMsg(c(COPY.invalidAmount));
-              setBusy(false);
-              return;
-            }
-            const dayNum = Math.max(0, Math.min(366, Number.parseInt(emiDay, 10) || 1));
-            events.push({
-              day_index: dayNum,
-              label: "Stated EMI or commitment",
-              kind: "reserve_hold",
-              amount_paise: emiPaise,
-              sequence: 1,
-            });
-          }
-          nextScenario.dated_cash = {
-            opening_cash_paise: openingPaise,
-            events,
-            outflows_before_inflows: true,
-          };
-        }
-        if (moqRequiredQty.trim() && moqCoverage.trim() && moqPricePerPack.trim()) {
-          const packPaise = parseRupeesToPaise(moqPricePerPack);
-          if (packPaise === null) {
-            setErrorMsg(c(COPY.invalidAmount));
-            setBusy(false);
-            return;
-          }
-          const parsedMinPacks = Math.max(1, Number.parseInt(moqMinPacks, 10) || 1);
-          const openingPaiseForMoq = openingCashRupees.trim()
-            ? parseRupeesToPaise(openingCashRupees)
-            : null;
-          nextScenario.moq_purchase = {
-            required_quantity: moqRequiredQty.trim(),
-            required_unit: "unit",
-            coverage_per_pack: moqCoverage.trim(),
-            pack_unit: "unit",
-            price_per_pack_paise: packPaise,
-            moq_packs: parsedMinPacks,
-            pack_increment: 1,
-            available_cash_paise: openingPaiseForMoq,
-          };
-        }
-        if (nextScenario.dated_cash || nextScenario.moq_purchase) {
-          scenario = nextScenario;
-        }
-      }
-      const res = await apiClient.buildVentureDecisionReceipt(
-        selectedCase.venture_id,
-        {
-          language_code: locale,
-          include_category_rules: false,
-          scenario,
-        },
-        token,
-        makeSignal(),
-      );
-      if (!mountedRef.current) return;
-      setReceipt(res);
-      setReceiptStale(false);
-    } catch (err) {
-      if (mountedRef.current) setErrorMsg(formatApiError(err, locale));
-    } finally {
-      if (mountedRef.current) setBusy(false);
+    const scenario = showScenario ? reviewScenario(draft) : { scenario: null };
+    if ("error" in scenario) {
+      setErrorMsg(c(COPY[scenario.error]));
+      return;
     }
-  }
-
-  if (hideAmounts) {
-    return (
-      <section
-        data-testid="venture-cases-panel-hidden"
-        className="rounded-2xl border border-borderSubtle bg-surfaceRaised p-4 text-sm text-inkMuted"
-      >
-        {c(COPY.hiddenNotice)}
-      </section>
-    );
+    const controller = new AbortController();
+    reviewRef.current = controller;
+    const { signal } = controller;
+    setReviewing(true);
+    try {
+      const result = await apiClient.buildVentureDecisionReceipt(
+        selectedCase.venture_id,
+        { language_code: locale, include_category_rules: includeRules, scenario: scenario.scenario },
+        token,
+        signal,
+      );
+      if (signal.aborted) return;
+      if (matchesReview(result, selectedCase, quotes, locale)) setReceipt(result);
+      else setNotice("refreshReceipt");
+    } catch (err) {
+      if (!signal.aborted) setErrorMsg(formatApiError(err, locale));
+    } finally {
+      if (reviewRef.current === controller) {
+        reviewRef.current = null;
+        setReviewing(false);
+      }
+    }
   }
 
   const independentEntries = selectedCase
@@ -511,52 +568,11 @@ export default function OwnerVentureCasesPanel({
       )
     : [];
 
-  return (
-    <section
-      data-testid="venture-cases-panel"
-      className="space-y-4 rounded-2xl border border-borderStrong bg-surfaceRaised p-4"
-    >
-      {authTestRecords&&<p role="note" data-testid="test-venture-record-scope" className="rounded-xl bg-primarySoft/40 p-3 text-sm">{({en:"Use invented names and notes starting with Test. A test quote needs a valid-through date. If that plan name already exists, open it instead.",te:"Test తో మొదలయ్యే ఊహించిన పేర్లు, నోట్స్ రాయండి. ధర ఏ తేదీ వరకు వర్తిస్తుందో తప్పకుండా చెప్పండి. అదే పేరు ఉన్న ప్లాన్‌ను తెరవండి.",hi:"बनाए हुए नाम और नोट Test से शुरू करें। भाव किस तारीख़ तक है, ज़रूर लिखें। वही प्लान पहले से है तो उसे खोलें।"} as const)[locale]}</p>}
-
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-base font-extrabold text-ink">{c(COPY.heading)}</h3>
-          <p className="text-sm text-inkMuted">{c(COPY.sub)}</p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => void loadCases()}
-            disabled={busy}
-            className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink"
-          >
-            {c(COPY.refresh)}
-          </button>
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink"
-            >
-              {c(COPY.close)}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {errorMsg && (
-        <p
-          role="alert"
-          data-testid="venture-cases-error"
-          className="rounded-xl border border-danger bg-surfaceSubtle p-3 text-sm font-semibold text-danger"
-        >
-          {errorMsg}
-        </p>
-      )}
-
-      {/* Create isolated venture case */}
+  const testScope = authTestRecords&&<p role="note" data-testid="test-venture-record-scope" className="rounded-xl bg-primarySoft/40 p-3 text-sm">{({en:"Use invented names and notes starting with Test. A test quote needs a valid-through date. If that plan name already exists, open it instead.",te:"Test తో మొదలయ్యే ఊహించిన పేర్లు, నోట్స్ రాయండి. ధర ఏ తేదీ వరకు వర్తిస్తుందో తప్పకుండా చెప్పండి. అదే పేరు ఉన్న ప్లాన్‌ను తెరవండి.",hi:"बनाए हुए नाम और नोट Test से शुरू करें। भाव किस तारीख़ तक है, ज़रूर लिखें। वही प्लान पहले से है तो उसे खोलें।"} as const)[locale]}</p>;
+  const QuoteSection = explicitSelection ? "details" : "div";
+  const createForm = (
       <form
-        onSubmit={(e) => void handleCreateCase(e)}
+        onSubmit={(e) => void handleCreateCase(e,createRenderEpoch)}
         data-testid="venture-case-create-form"
         className="space-y-3 rounded-xl border border-borderSubtle bg-canvas p-3.5"
       >
@@ -681,8 +697,8 @@ export default function OwnerVentureCasesPanel({
           {c(COPY.createBtn)}
         </button>
       </form>
-
-      {/* Case list */}
+  );
+  const caseList = (
       <div className="space-y-2">
         <h4 className="text-sm font-extrabold text-ink">{c(COPY.existingCases)}</h4>
         {busy && cases.length === 0 ? (
@@ -699,7 +715,14 @@ export default function OwnerVentureCasesPanel({
                   type="button"
                   data-testid={`venture-case-item-${item.venture_id}`}
                   aria-pressed={isSelected}
-                  onClick={() => setSelectedId(item.venture_id)}
+                  disabled={busy}
+                  onClick={() => {
+                    if (!isSelected) {
+                      invalidateReview();
+                      setErrorMsg(null);
+                      selectCase(item.venture_id);
+                    }
+                  }}
                   className={`flex min-h-[48px] w-full flex-col items-start gap-1 rounded-xl border p-3 text-left text-sm ${
                     isSelected
                       ? "border-primary bg-primarySoft/40 text-ink"
@@ -723,17 +746,65 @@ export default function OwnerVentureCasesPanel({
           </div>
         )}
       </div>
+  );
+
+  return (
+    <section
+      data-testid="venture-cases-panel"
+      className={explicitSelection ? "min-w-0 space-y-4 [overflow-wrap:anywhere]" : "space-y-4 rounded-2xl border border-borderStrong bg-surfaceRaised p-4"}
+    >
+      {!explicitSelection && testScope}
+
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-base font-extrabold text-ink">{c(explicitSelection && selectedCase ? COPY.handoff : COPY.heading)}</h3>
+          <p className="text-sm text-inkMuted">{c(explicitSelection && selectedCase ? COPY.handoffNote : COPY.sub)}</p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void loadCases()}
+            disabled={busy}
+            className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink"
+          >
+            {c(COPY.refresh)}
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceSubtle px-3 py-2 text-sm font-bold text-ink"
+            >
+              {c(COPY.close)}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {errorMsg && (
+        <p
+          role="alert"
+          data-testid="venture-cases-error"
+          className="rounded-xl border border-danger bg-surfaceSubtle p-3 text-sm font-semibold text-danger"
+        >
+          {errorMsg}
+        </p>
+      )}
+
+      {!explicitSelection&&createForm}
+      {!explicitSelection&&caseList}
 
       {/* Selected case details, quotes, revocation & live DecisionReceiptV1 */}
+      {handoffMissing&&<p role="status" data-testid="handoff-case-unavailable">{({en:"The exact transferred plan is not in this account's current list. Choose a plan yourself; no other plan was selected as a substitute.",te:"తీసుకొచ్చిన ప్లాన్ ఇప్పుడు ఈ ఖాతా జాబితాలో లేదు. మీరే ఒక ప్లాన్ ఎంచుకోండి. బదులుగా వేరే ప్లాన్ ఎంచుకోలేదు.",hi:"जिस प्लान को लाए थे वह अभी इस खाते की सूची में नहीं है। खुद प्लान चुनें; उसकी जगह दूसरा प्लान नहीं चुना गया।"})[locale]}</p>}
       {selectedCase && (
         <div
           data-testid="venture-case-selected"
-          className="space-y-4 rounded-xl border border-primary/40 bg-canvas p-3.5"
+          className={explicitSelection ? "min-w-0 space-y-4 border-y border-borderSubtle py-4" : "space-y-4 rounded-xl border border-primary/40 bg-canvas p-3.5"}
         >
           <div className="space-y-1">
-            <h4 className="text-base font-extrabold text-ink">{selectedCase.label}</h4>
+            <h4 ref={selectedHeading} tabIndex={explicitSelection?-1:undefined} className="text-xl font-extrabold text-ink">{selectedCase.label}</h4>
             {selectedCase.authored_text && (
-              <p className="text-sm text-ink" data-testid="venture-case-authored-text">
+              <p className="text-base text-ink" data-testid="venture-case-authored-text">
                 {selectedCase.authored_text}
               </p>
             )}
@@ -758,10 +829,16 @@ export default function OwnerVentureCasesPanel({
             </div>
           )}
 
-          {/* Written quotes */}
-          <div className="space-y-2.5 border-t border-borderSubtle pt-3">
-            <h5 className="text-sm font-extrabold text-ink">{c(COPY.quotesTitle)}</h5>
-            <form onSubmit={(e) => void handleAddQuote(e)} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {explicitSelection && testScope}
+          {/* A transferred plan can be read before opening the optional quote form. */}
+          <QuoteSection key={selectedId} ref={(node:HTMLElement|null)=>{quoteSectionRef.current=node}} open={explicitSelection?quoteLease.open:undefined} onToggle={explicitSelection?event=>{const node=event.currentTarget;if(node===quoteSectionRef.current&&node instanceof HTMLDetailsElement&&quoteLeaseRef.current.caseId===selectedId)publishQuoteLease(selectedId,node.open)}:undefined} className="space-y-2.5 border-t border-borderSubtle pt-3">
+            {explicitSelection ? (
+              <summary className="min-h-[48px] cursor-pointer py-3 font-bold text-primary" onClick={e=>{e.preventDefault();if(quoteLeaseRef.current===quoteLease&&quoteLease.caseId===selectedId)publishQuoteLease(selectedId,!quoteLease.open)}}>
+                {c(COPY.quotesTitle)} {quotesReady && quotes.length > 0 && `(${quotes.length})`}
+              </summary>
+            ) : <h5 className="text-sm font-extrabold text-ink">{c(COPY.quotesTitle)}</h5>}
+            {quoteLease.open&&quoteLease.caseId===selectedId&&<>
+            <form onSubmit={(e) => void handleAddQuote(e,quoteLease)} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="block space-y-1 text-xs font-bold text-ink">
                 <span>{c(COPY.quoteLabel)}</span>
                 <input
@@ -816,7 +893,7 @@ export default function OwnerVentureCasesPanel({
               </label>
               <button
                 type="submit"
-                disabled={busy || !authorText(quoteLabel) || !quoteAmountRupees.trim()}
+                disabled={busy || !quotesReady || !authorText(quoteLabel) || !quoteAmountRupees.trim()}
                 data-testid="venture-quote-add-btn"
                 className="min-h-[48px] rounded-xl border border-primary bg-primarySoft px-4 py-2 text-sm font-bold text-primary sm:col-span-2 disabled:opacity-60"
               >
@@ -849,7 +926,7 @@ export default function OwnerVentureCasesPanel({
                         type="button"
                         disabled={busy}
                         data-testid={`venture-quote-withdraw-${q.quote_code}`}
-                        onClick={() => void handleWithdrawQuote(q.id)}
+                        onClick={() => void handleWithdrawQuote(q.id,quoteLease)}
                         className="min-h-[48px] rounded-xl border border-danger bg-surfaceSubtle px-3 py-2 text-xs font-bold text-danger"
                       >
                         {c(COPY.withdrawQuoteBtn)}
@@ -859,14 +936,15 @@ export default function OwnerVentureCasesPanel({
                 ))}
               </ul>
             )}
-          </div>
+            </>}
+          </QuoteSection>
 
           {/* Optional dated cash scenario */}
           <div className="space-y-2 border-t border-borderSubtle pt-3">
             <button
               type="button"
               aria-expanded={showScenario}
-              onClick={() => setShowScenario((v) => !v)}
+              onClick={() => { editReview(); setShowScenario((v) => !v); }}
               className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-left text-sm font-bold text-ink"
             >
               {c(COPY.scenarioToggle)}
@@ -884,8 +962,8 @@ export default function OwnerVentureCasesPanel({
                       inputMode="decimal"
                       aria-label={c(COPY.cashOpening)}
                       data-testid="venture-scenario-opening-cash"
-                      value={openingCashRupees}
-                      onChange={(e) => setOpeningCashRupees(e.target.value)}
+                      value={draft.opening}
+                      onChange={(e) => editDraft("opening", e.target.value)}
                       placeholder={c(COPY.cashOpening)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -898,8 +976,8 @@ export default function OwnerVentureCasesPanel({
                       max={366}
                       aria-label={c(COPY.cashOutflowDay)}
                       data-testid="venture-scenario-outflow-day"
-                      value={outflowDay}
-                      onChange={(e) => setOutflowDay(e.target.value)}
+                      value={draft.outflowDay}
+                      onChange={(e) => editDraft("outflowDay", e.target.value)}
                       placeholder={c(COPY.cashOutflowDay)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -911,8 +989,8 @@ export default function OwnerVentureCasesPanel({
                       inputMode="decimal"
                       aria-label={c(COPY.cashOutflowAmt)}
                       data-testid="venture-scenario-outflow-amount"
-                      value={outflowRupees}
-                      onChange={(e) => setOutflowRupees(e.target.value)}
+                      value={draft.outflow}
+                      onChange={(e) => editDraft("outflow", e.target.value)}
                       placeholder={c(COPY.cashOutflowAmt)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -927,8 +1005,8 @@ export default function OwnerVentureCasesPanel({
                       max={366}
                       aria-label={c(COPY.emiDay)}
                       data-testid="venture-scenario-emi-day"
-                      value={emiDay}
-                      onChange={(e) => setEmiDay(e.target.value)}
+                      value={draft.emiDay}
+                      onChange={(e) => editDraft("emiDay", e.target.value)}
                       placeholder={c(COPY.emiDay)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -940,8 +1018,8 @@ export default function OwnerVentureCasesPanel({
                       inputMode="decimal"
                       aria-label={c(COPY.emiAmt)}
                       data-testid="venture-scenario-emi-amount"
-                      value={emiRupees}
-                      onChange={(e) => setEmiRupees(e.target.value)}
+                      value={draft.emi}
+                      onChange={(e) => editDraft("emi", e.target.value)}
                       placeholder={c(COPY.emiAmt)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -955,8 +1033,8 @@ export default function OwnerVentureCasesPanel({
                       inputMode="decimal"
                       aria-label={c(COPY.moqRequiredQty)}
                       data-testid="venture-scenario-moq-qty"
-                      value={moqRequiredQty}
-                      onChange={(e) => setMoqRequiredQty(e.target.value)}
+                      value={draft.quantity}
+                      onChange={(e) => editDraft("quantity", e.target.value)}
                       placeholder={c(COPY.moqRequiredQty)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -968,8 +1046,8 @@ export default function OwnerVentureCasesPanel({
                       inputMode="decimal"
                       aria-label={c(COPY.moqCoverage)}
                       data-testid="venture-scenario-moq-coverage"
-                      value={moqCoverage}
-                      onChange={(e) => setMoqCoverage(e.target.value)}
+                      value={draft.coverage}
+                      onChange={(e) => editDraft("coverage", e.target.value)}
                       placeholder={c(COPY.moqCoverage)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -981,8 +1059,8 @@ export default function OwnerVentureCasesPanel({
                       min={1}
                       aria-label={c(COPY.moqPacks)}
                       data-testid="venture-scenario-moq-packs"
-                      value={moqMinPacks}
-                      onChange={(e) => setMoqMinPacks(e.target.value)}
+                      value={draft.minimum}
+                      onChange={(e) => editDraft("minimum", e.target.value)}
                       placeholder={c(COPY.moqPacks)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -994,8 +1072,8 @@ export default function OwnerVentureCasesPanel({
                       inputMode="decimal"
                       aria-label={c(COPY.moqPricePerPack)}
                       data-testid="venture-scenario-moq-price"
-                      value={moqPricePerPack}
-                      onChange={(e) => setMoqPricePerPack(e.target.value)}
+                      value={draft.price}
+                      onChange={(e) => editDraft("price", e.target.value)}
                       placeholder={c(COPY.moqPricePerPack)}
                       className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base tabular-nums text-ink"
                     />
@@ -1008,12 +1086,23 @@ export default function OwnerVentureCasesPanel({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy}
+              aria-pressed={includeRules}
+              data-testid="venture-policy-checks"
+              className="flex min-h-[48px] w-full items-center gap-2 rounded-xl border border-borderStrong p-3 text-left text-sm font-semibold text-ink aria-pressed:bg-primarySoft"
+              onClick={() => { editReview(); setIncludeRules((v) => !v); }}
+            >
+              <span aria-hidden="true" className="shrink-0 text-lg">{includeRules ? "☑" : "☐"}</span>
+              {c(COPY.checkRules)}
+            </button>
+            <button
+              type="button"
+              disabled={busy || reviewing || !quotesReady || selectedCase.status !== "active"}
+              aria-busy={reviewing}
               data-testid="venture-build-receipt-btn"
               onClick={() => void handleBuildReceipt()}
               className="min-h-[48px] flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk disabled:opacity-60"
             >
-              {c(COPY.buildReceiptBtn)}
+              {c(reviewing ? COPY.loading : COPY.buildReceiptBtn)}
             </button>
             <button
               type="button"
@@ -1027,22 +1116,22 @@ export default function OwnerVentureCasesPanel({
           </div>
 
           {/* DecisionReceiptV1 */}
-          {receipt && (
+          {notice && (
+            <p
+              role="status"
+              data-testid="venture-receipt-stale"
+              className="rounded-xl border border-accent bg-practiceBg p-2.5 font-bold text-practiceInk"
+            >
+              {c(COPY[notice])}
+            </p>
+          )}
+
+          {receipt && receipt.receipt.language_code === locale && (
             <div
               data-testid="venture-decision-receipt"
               data-verdict={receipt.receipt.verdict}
-              className="space-y-3 rounded-xl border border-primary bg-surfaceRaised p-4 text-sm"
+              className="space-y-3 rounded-xl border border-primary bg-surfaceRaised p-4 text-sm [overflow-wrap:anywhere]"
             >
-              {receiptStale && (
-                <p
-                  role="status"
-                  data-testid="venture-receipt-stale"
-                  className="rounded-xl border border-accent bg-practiceBg p-2.5 font-bold text-practiceInk"
-                >
-                  {c(COPY.staleReceiptNotice)}
-                </p>
-              )}
-
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h5 className="text-base font-extrabold text-ink">{c(COPY.receiptTitle)}</h5>
                 <span
@@ -1053,6 +1142,10 @@ export default function OwnerVentureCasesPanel({
                 </span>
               </div>
 
+              <p className="text-xs text-inkMuted">
+                {c(COPY.reviewedOn)} <time dateTime={receipt.dependency_pin.as_of}>{receipt.dependency_pin.as_of}</time>
+                {" · "}{c(COPY.revLabel)} {receipt.dependency_pin.case_revision}
+              </p>
               <p className="font-semibold text-ink">{receiptActionText(locale,receipt.receipt,(receipt.dependency_pin.withdrawn_or_expired_quote_ids?.length??0)>0&&receipt.receipt.calculations?.some(row=>row.display_value==="unknown (dependent quote invalidated)")===true).summary}</p>
               <p className="rounded-lg bg-canvas p-2 text-xs font-semibold text-inkMuted">
                 {c(COPY.notTransaction)}
@@ -1076,7 +1169,21 @@ export default function OwnerVentureCasesPanel({
                   <p className="font-bold text-ink">{c(COPY.missingTitle)}</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-inkMuted">
                     {receipt.receipt.missing_facts!.map((mf, idx) => (
-                      <li key={idx}>{receiptMissingQuestion(locale,mf)}</li>
+                      <li key={idx}>
+                        <p className="font-semibold text-ink">{receiptMissingQuestion(locale,mf)}</p>
+                        {mf.why_it_matters && <p>{mf.why_it_matters}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {!!receipt.receipt.assumptions_labeled_as_examples?.length && (
+                <div>
+                  <p className="font-bold text-ink">{c(COPY.examples)}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-inkMuted">
+                    {receipt.receipt.assumptions_labeled_as_examples.map((example, idx) => (
+                      <li key={idx}>{example}</li>
                     ))}
                   </ul>
                 </div>
@@ -1113,21 +1220,7 @@ export default function OwnerVentureCasesPanel({
                 </div>
               )}
 
-              {(receipt.receipt.evidence_citations?.length ?? 0) > 0 && (
-                <div>
-                  <p className="font-bold text-ink">{c(COPY.evidenceTitle)}</p>
-                  <ul className="mt-1 space-y-1.5">
-                    {receipt.receipt.evidence_citations!.map((cit, idx) => (
-                      <li key={idx} className="rounded-lg border border-borderSubtle p-2">
-                        <p className="font-bold text-ink">{cit.title}</p>
-                        <p className="text-xs text-inkMuted">
-                          {cit.provenance_verified ? c(COPY.verifiedSource) : c(COPY.unverifiedLead)}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              <VentureEvidence result={receipt} requested={includeRules} />
 
               <div className="border-t border-borderSubtle pt-2">
                 <p className="text-xs font-bold text-inkMuted">{c(COPY.nextStepTitle)}</p>
@@ -1137,6 +1230,15 @@ export default function OwnerVentureCasesPanel({
           )}
         </div>
       )}
+      {explicitSelection && !selectedCase && testScope}
+      {explicitSelection&&caseList}
+      {explicitSelection&&<div className="space-y-2">
+        <button type="button" data-testid="venture-create-toggle" aria-expanded={showNewPlan} onClick={toggleNewPlan}
+          className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold text-ink">
+          {showNewPlan?({en:"Hide new-plan form",te:"కొత్త ప్లాన్ ఫారం మూయండి",hi:"नया प्लान फ़ॉर्म बंद करें"})[locale]:c(COPY.newCaseTitle)}
+        </button>
+        {showNewPlan&&createForm}
+      </div>}
     </section>
   );
 }

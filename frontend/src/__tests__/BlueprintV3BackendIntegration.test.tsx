@@ -329,6 +329,7 @@ describe("OwnerVentureCasesPanel (live contract wiring)", () => {
     const withdrawSpy = vi
       .spyOn(apiClient, "withdrawVentureQuote")
       .mockResolvedValue({ ...quoteObj, status: "withdrawn", effective_status: "withdrawn" });
+    vi.spyOn(apiClient, "getVentureCase").mockResolvedValue({ ...caseObj, case_revision: 2 });
     vi.spyOn(apiClient, "buildVentureDecisionReceipt").mockResolvedValue({
       saved: false,
       dependency_pin: {

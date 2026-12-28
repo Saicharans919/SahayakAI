@@ -243,6 +243,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/planner/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read full server-owned planner case state, draft suggestions, roadmap, receipt, and telemetry */
+        get: operations["get_founder_planner_case_v1_cofounder_planner_cases__case_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/cases/{case_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply explicit founder confirmations, edits, or withdrawals with atomic CAS */
+        post: operations["post_founder_planner_edit_v1_cofounder_planner_cases__case_id__edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/cases/{case_id}/review-save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explicitly save a founder-reviewed plan with durable transactional idempotency */
+        post: operations["post_founder_planner_review_save_v1_cofounder_planner_cases__case_id__review_save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect founder planner activation gates, pinned model ID, and sanitized call counts */
+        get: operations["get_founder_planner_status_v1_cofounder_planner_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/synthetic-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open a server-bound synthetic multi-turn test session (explicit scenario, expiry & durable attempt cap) */
+        post: operations["post_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_post"];
+        /** Revoke the active server-bound synthetic test session for this owner/session/epoch */
+        delete: operations["delete_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/synthetic-session-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect server-bound synthetic test-session model route, authority, cap, allowed next turn, and verified usage */
+        get: operations["get_founder_planner_synthetic_session_status_v1_cofounder_planner_synthetic_session_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run one canonical single-attempt model-backed founder planning turn (exact founder-planner-ui-v1) */
+        post: operations["post_founder_planner_turn_v1_cofounder_planner_turn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/rehearse": {
         parameters: {
             query?: never;
@@ -3243,6 +3363,127 @@ export interface components {
              */
             withdrawn: boolean;
         };
+        /** CheckedCalculationSummary */
+        CheckedCalculationSummary: {
+            /** Available Business Cash Paise */
+            available_business_cash_paise?: number | null;
+            /** Confirmed At Case Revision */
+            confirmed_at_case_revision?: number | null;
+            /** Daily Steps */
+            daily_steps?: components["schemas"]["CheckedDatedCashStep"][];
+            /** Ending Balance Paise */
+            ending_balance_paise?: number | null;
+            /**
+             * Engine Source
+             * @enum {string}
+             */
+            engine_source: "blueprint_cash" | "dated_cash" | "moq_converter" | "finance_engine";
+            /**
+             * Expected Inflows Excluded Count
+             * @default 0
+             */
+            expected_inflows_excluded_count: number;
+            /**
+             * Expected Inflows Excluded Paise
+             * @default 0
+             */
+            expected_inflows_excluded_paise: number;
+            /** First Shortfall Date */
+            first_shortfall_date?: string | null;
+            /** First Shortfall Day */
+            first_shortfall_day?: number | null;
+            /** First Shortfall Event Label */
+            first_shortfall_event_label?: string | null;
+            /** First Shortfall Paise */
+            first_shortfall_paise?: number | null;
+            /**
+             * Has Cash Shortfall
+             * @default false
+             */
+            has_cash_shortfall: boolean;
+            /** Inflow Authority Policy */
+            inflow_authority_policy?: "confirmed_only_authoritative" | null;
+            /** Lowest Balance Date */
+            lowest_balance_date?: string | null;
+            /** Lowest Balance Day */
+            lowest_balance_day?: number | null;
+            /** Lowest Balance Paise */
+            lowest_balance_paise?: number | null;
+            /** Minimum Extra Cash Needed Paise */
+            minimum_extra_cash_needed_paise?: number | null;
+            /** Missing Facts */
+            missing_facts?: string[];
+            /** Notes */
+            notes?: string[];
+            /** Opening Cash Paise */
+            opening_cash_paise?: number | null;
+            /** Peak Shortfall Paise */
+            peak_shortfall_paise?: number | null;
+            projected_with_expected_inflows?: components["schemas"]["CheckedDatedCashProjection"] | null;
+            /** Schedule Revision */
+            schedule_revision?: number | null;
+            /** Start Date */
+            start_date?: string | null;
+            /**
+             * Zero Capital Mode
+             * @default false
+             */
+            zero_capital_mode: boolean;
+        };
+        /** CheckedDatedCashProjection */
+        CheckedDatedCashProjection: {
+            /** Daily Steps */
+            daily_steps?: components["schemas"]["CheckedDatedCashStep"][];
+            /** Ending Balance Paise */
+            ending_balance_paise: number;
+            /** First Shortfall Date */
+            first_shortfall_date?: string | null;
+            /** First Shortfall Day */
+            first_shortfall_day?: number | null;
+            /** First Shortfall Event Label */
+            first_shortfall_event_label?: string | null;
+            /** First Shortfall Paise */
+            first_shortfall_paise?: number | null;
+            /** Has Cash Shortfall */
+            has_cash_shortfall: boolean;
+            /** Lowest Balance Date */
+            lowest_balance_date?: string | null;
+            /** Lowest Balance Day */
+            lowest_balance_day?: number | null;
+            /** Lowest Balance Paise */
+            lowest_balance_paise: number;
+            /** Minimum Extra Cash Needed Paise */
+            minimum_extra_cash_needed_paise: number;
+            /** Peak Shortfall Paise */
+            peak_shortfall_paise?: number | null;
+        };
+        /** CheckedDatedCashStep */
+        CheckedDatedCashStep: {
+            /** Balance After Paise */
+            balance_after_paise: number;
+            /**
+             * Counted In Confirmed Balance
+             * @default true
+             */
+            counted_in_confirmed_balance: boolean;
+            /** Day Index */
+            day_index: number;
+            /** Delta Paise */
+            delta_paise: number;
+            /** Event Date */
+            event_date: string;
+            /** Inflow Authority */
+            inflow_authority?: ("confirmed" | "expected") | null;
+            /** Is Shortfall */
+            is_shortfall: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inflow" | "outflow" | "reserve_hold";
+            /** Label */
+            label: string;
+        };
         /** CivilWorkArea */
         CivilWorkArea: {
             /** Civil Area Key */
@@ -4793,6 +5034,26 @@ export interface components {
              */
             requires_fssai: boolean;
         };
+        /** ConfirmedDatedCashSchedule */
+        ConfirmedDatedCashSchedule: {
+            /** Confirmed As Of */
+            confirmed_as_of: string;
+            /** Confirmed At Case Revision */
+            confirmed_at_case_revision: number;
+            /** Events */
+            events: components["schemas"]["PlannerDatedCashEventInput"][];
+            /** Opening Cash Paise */
+            opening_cash_paise: number;
+            /**
+             * Outflows Before Inflows
+             * @default true
+             */
+            outflows_before_inflows: boolean;
+            /** Schedule Revision */
+            schedule_revision: number;
+            /** Start Date */
+            start_date: string;
+        };
         /** ConsentListResponse */
         ConsentListResponse: {
             /** Consents */
@@ -4843,7 +5104,7 @@ export interface components {
              * Purpose
              * @enum {string}
              */
-            purpose: "voice_transcription" | "business_analytics" | "referral_sharing" | "document_processing";
+            purpose: "voice_transcription" | "business_analytics" | "referral_sharing" | "document_processing" | "founder_planner_egress";
         };
         /** CritiqueClarificationV2 */
         CritiqueClarificationV2: {
@@ -5265,7 +5526,7 @@ export interface components {
             why_it_matters: string;
         };
         /** DecisionReceiptBuildRequest */
-        DecisionReceiptBuildRequest: {
+        "DecisionReceiptBuildRequest-Input": {
             /** As Of */
             as_of?: string | null;
             /** Authored Text */
@@ -5305,7 +5566,52 @@ export interface components {
             };
             /** Policy Rule Codes */
             policy_rule_codes?: string[];
-            scenario?: components["schemas"]["ScenarioEstimateRequest"] | null;
+            scenario?: components["schemas"]["ScenarioEstimateRequest-Input"] | null;
+            /** Written Quotes */
+            written_quotes?: components["schemas"]["WrittenQuoteLineInput"][];
+        };
+        /** DecisionReceiptBuildRequest */
+        "DecisionReceiptBuildRequest-Output": {
+            /** As Of */
+            as_of?: string | null;
+            /** Authored Text */
+            authored_text?: string | null;
+            /**
+             * Business Category
+             * @default custom
+             */
+            business_category: string;
+            /**
+             * Case Revision
+             * @default 1
+             */
+            case_revision: number;
+            /** Confirmed Facts */
+            confirmed_facts?: components["schemas"]["DecisionFactItem"][];
+            /**
+             * Entry Mode
+             * @default challenge_idea
+             * @enum {string}
+             */
+            entry_mode: "challenge_idea" | "discover_skill" | "existing_operator";
+            /**
+             * Include Category Rules
+             * @default false
+             */
+            include_category_rules: boolean;
+            /**
+             * Language Code
+             * @default te
+             * @enum {string}
+             */
+            language_code: "te" | "hi" | "en";
+            /** Policy Facts */
+            policy_facts?: {
+                [key: string]: unknown;
+            };
+            /** Policy Rule Codes */
+            policy_rule_codes?: string[];
+            scenario?: components["schemas"]["ScenarioEstimateRequest-Output"] | null;
             /** Written Quotes */
             written_quotes?: components["schemas"]["WrittenQuoteLineInput"][];
         };
@@ -5370,7 +5676,7 @@ export interface components {
         DecisionWithdrawalCheckRequest: {
             /** As Of */
             as_of?: string | null;
-            build_request: components["schemas"]["DecisionReceiptBuildRequest"];
+            build_request: components["schemas"]["DecisionReceiptBuildRequest-Input"];
             /** Scope Changed Fields */
             scope_changed_fields?: string[];
             /** Withdrawn Quote Ids */
@@ -6091,6 +6397,63 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * DraftFactSuggestion
+         * @description Unconfirmed model extraction awaiting explicit founder review/confirmation.
+         */
+        DraftFactSuggestion: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "set" | "withdraw" | "mark_unknown";
+            /** Dated Cash Events */
+            dated_cash_events?: components["schemas"]["DatedCashEventInputDTO"][];
+            /** Dated Cash Opening Paise */
+            dated_cash_opening_paise?: number | null;
+            /** Draft Id */
+            draft_id: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "authored_utterance" | "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
+            /**
+             * Is Unknown
+             * @default false
+             */
+            is_unknown: boolean;
+            /** Paise Value */
+            paise_value?: number | null;
+            /** Proposed At Revision */
+            proposed_at_revision: number;
+            /** Source Turn Id */
+            source_turn_id: string;
+            /**
+             * Status
+             * @default unconfirmed_model_suggestion
+             * @enum {string}
+             */
+            status: "unconfirmed_model_suggestion" | "confirmed" | "rejected" | "superseded";
+            /** Value */
+            value: string;
+        };
+        /** EstablishmentRoadmap */
+        EstablishmentRoadmap: {
+            /** Chosen Hypothesis Id */
+            chosen_hypothesis_id: string;
+            /** Chosen Model Title */
+            chosen_model_title: string;
+            /** Generated At Revision */
+            generated_at_revision: number;
+            /** Phases */
+            phases?: components["schemas"]["RoadmapPhaseItem"][];
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+        };
         /** ExpenseRecoveryStatusRequest */
         ExpenseRecoveryStatusRequest: {
             /** Expected Proof */
@@ -6263,6 +6626,25 @@ export interface components {
             /** Start */
             start: number;
         };
+        /** FactEditPatch */
+        FactEditPatch: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "set" | "withdraw" | "mark_unknown";
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "authored_utterance" | "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
+            /** Paise Value */
+            paise_value?: number | null;
+            /** Reason */
+            reason?: string | null;
+            /** Value */
+            value?: string | null;
+        };
         /** FinancialScenarioSummary */
         FinancialScenarioSummary: {
             /**
@@ -6421,6 +6803,245 @@ export interface components {
             /** Unit Label */
             unit_label?: string | null;
         };
+        /** FounderPlannerCaseDetail */
+        FounderPlannerCaseDetail: {
+            /** Business Category */
+            business_category: string;
+            case_ref: components["schemas"]["PlannerCaseRef"];
+            /** Checked Calculations */
+            checked_calculations?: components["schemas"]["CheckedCalculationSummary"][];
+            confirmed_dated_cash_schedule?: components["schemas"]["ConfirmedDatedCashSchedule"] | null;
+            decision_receipt?: components["schemas"]["DecisionReceiptV1"] | null;
+            /**
+             * Entry Mode
+             * @enum {string}
+             */
+            entry_mode: "discover_skill" | "challenge_idea" | "existing_operator";
+            establishment_roadmap?: components["schemas"]["EstablishmentRoadmap"] | null;
+            /** Founder Statements */
+            founder_statements?: components["schemas"]["FounderStatementRecord"][];
+            latest_turn: components["schemas"]["PlannerTurn"];
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            /** Model Hypotheses */
+            model_hypotheses?: components["schemas"]["ModelHypothesisRecord"][];
+            /** Persisted Venture Id */
+            persisted_venture_id?: string | null;
+            /** Proposed Fact Extractions */
+            proposed_fact_extractions?: components["schemas"]["DraftFactSuggestion"][];
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "discover" | "compare" | "establish" | "finance" | "first_customer" | "launch" | "operate";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "paused" | "revoked";
+            /** Suggested Category */
+            suggested_category?: string | null;
+            /** Suggested Entry Mode */
+            suggested_entry_mode?: ("discover_skill" | "challenge_idea" | "existing_operator") | null;
+            /** Telemetry */
+            telemetry?: components["schemas"]["PlannerTurnTelemetry"][];
+            /** Verified Evidence */
+            verified_evidence?: components["schemas"]["VerifiedEvidenceRecord"][];
+        };
+        /** FounderPlannerEditRequest */
+        FounderPlannerEditRequest: {
+            /**
+             * Clear Dated Cash
+             * @default false
+             */
+            clear_dated_cash: boolean;
+            /** Confirm Business Category */
+            confirm_business_category?: string | null;
+            /** Confirm Draft Ids */
+            confirm_draft_ids?: string[];
+            /** Confirm Entry Mode */
+            confirm_entry_mode?: ("discover_skill" | "challenge_idea" | "existing_operator") | null;
+            /** Confirm Financing Requested */
+            confirm_financing_requested?: boolean | null;
+            dated_cash_schedule?: components["schemas"]["PlannerDatedCashScheduleInput"] | null;
+            /** Expected As Of */
+            expected_as_of: string;
+            /** Expected Dated Cash Schedule Revision */
+            expected_dated_cash_schedule_revision?: number | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Expected Snapshot Id */
+            expected_snapshot_id: string;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            /** Next Status */
+            next_status?: ("active" | "paused" | "revoked") | null;
+            /** Reject Draft Ids */
+            reject_draft_ids?: string[];
+            /** Updates */
+            updates?: components["schemas"]["FactEditPatch"][];
+            /**
+             * Withdraw Chosen Plan
+             * @default false
+             */
+            withdraw_chosen_plan: boolean;
+        };
+        /** FounderPlannerReviewSaveRequest */
+        FounderPlannerReviewSaveRequest: {
+            /** Expected As Of */
+            expected_as_of: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Expected Snapshot Id */
+            expected_snapshot_id: string;
+            /**
+             * Founder Confirmed
+             * @constant
+             */
+            founder_confirmed: true;
+            /** Link Existing Venture Id */
+            link_existing_venture_id?: string | null;
+            /** Operation Id */
+            operation_id: string;
+            /** Plan Label */
+            plan_label: string;
+        };
+        /** FounderPlannerReviewSaveResponse */
+        FounderPlannerReviewSaveResponse: {
+            /**
+             * Already Saved
+             * @default false
+             */
+            already_saved: boolean;
+            case_ref: components["schemas"]["PlannerCaseRef"];
+            downstream_handoff: components["schemas"]["PlannerDownstreamHandoff"];
+            /**
+             * Saved
+             * @default true
+             * @constant
+             */
+            saved: true;
+            /** Venture Case Revision */
+            venture_case_revision: number;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+        };
+        /** FounderPlannerStatusResponse */
+        FounderPlannerStatusResponse: {
+            /** Emergency Stop Egress */
+            emergency_stop_egress: boolean;
+            /** Emergency Stop Writes */
+            emergency_stop_writes: boolean;
+            /** Failed Calls Observed */
+            failed_calls_observed: number;
+            /** Live Model Enabled */
+            live_model_enabled: boolean;
+            /** Mock Calls Observed */
+            mock_calls_observed: number;
+            /** Pinned Model */
+            pinned_model: string;
+            /** Planner Enabled */
+            planner_enabled: boolean;
+            /** Real Calls Observed */
+            real_calls_observed: number;
+            /** Real Founder Data Allowed */
+            real_founder_data_allowed: boolean;
+        };
+        /** FounderPlannerSyntheticSessionStatusResponse */
+        FounderPlannerSyntheticSessionStatusResponse: {
+            /**
+             * Active Model Route
+             * @enum {string}
+             */
+            active_model_route: "live_gemini_synthetic_only" | "live_gemini_real_data" | "mock_injected" | "live_model_disabled" | "blocked_by_environment" | "blocked_by_kill_switch";
+            /**
+             * Actual Live Gemini Verified
+             * @default false
+             */
+            actual_live_gemini_verified: boolean;
+            /**
+             * Adult Audience Verified
+             * @default true
+             * @constant
+             */
+            adult_audience_verified: true;
+            allowed_next_turn?: components["schemas"]["SyntheticAllowedNextTurn"];
+            /** Approved Synthetic Scenario Ids */
+            approved_synthetic_scenario_ids: string[];
+            /**
+             * Auth Mode
+             * @enum {string}
+             */
+            auth_mode: "cookie" | "bearer";
+            /**
+             * Case Bound
+             * @default false
+             */
+            case_bound: boolean;
+            case_ref?: components["schemas"]["PlannerCaseRef"] | null;
+            /** Egress Consent Granted */
+            egress_consent_granted: boolean;
+            last_turn?: components["schemas"]["SyntheticSessionTurnUsage"] | null;
+            /**
+             * Live Gemini Turns
+             * @default 0
+             */
+            live_gemini_turns: number;
+            /** Live Model Enabled */
+            live_model_enabled: boolean;
+            /**
+             * Mock Injected Turns
+             * @default 0
+             */
+            mock_injected_turns: number;
+            /** Permission Epoch */
+            permission_epoch: number;
+            /** Pinned Model */
+            pinned_model: string;
+            /** Real Founder Data Allowed */
+            real_founder_data_allowed: boolean;
+            /** Synthetic Approved */
+            synthetic_approved?: boolean | null;
+            /** Synthetic Only Enforced */
+            synthetic_only_enforced: boolean;
+            /** Synthetic Scenario Id */
+            synthetic_scenario_id?: string | null;
+            synthetic_session?: components["schemas"]["SyntheticTestSessionSummary"] | null;
+            /**
+             * Total Input Tokens
+             * @default 0
+             */
+            total_input_tokens: number;
+            /**
+             * Total Output Tokens
+             * @default 0
+             */
+            total_output_tokens: number;
+            /**
+             * Total Thoughts Tokens
+             * @default 0
+             */
+            total_thoughts_tokens: number;
+            /**
+             * Total Tokens
+             * @default 0
+             */
+            total_tokens: number;
+            /**
+             * Turns Recorded
+             * @default 0
+             */
+            turns_recorded: number;
+        };
         /** FounderPreferencesRequest */
         FounderPreferencesRequest: {
             /** Inactivity Timeout Sec */
@@ -6454,6 +7075,39 @@ export interface components {
              * @enum {string}
              */
             preferred_language: "te" | "en" | "hi" | "kn" | "ta" | "ml" | "te-IN" | "en-IN" | "hi-IN" | "kn-IN" | "ta-IN" | "ml-IN";
+        };
+        /** FounderStatementRecord */
+        FounderStatementRecord: {
+            /** Fact Id */
+            fact_id: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "authored_utterance" | "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
+            /**
+             * Is Unknown
+             * @default false
+             */
+            is_unknown: boolean;
+            /** Paise Value */
+            paise_value?: number | null;
+            /**
+             * Provenance
+             * @default founder_confirmed_edit
+             * @enum {string}
+             */
+            provenance: "founder_verbatim" | "founder_confirmed_edit";
+            /** Reported At Revision */
+            reported_at_revision: number;
+            /**
+             * Status
+             * @default current
+             * @enum {string}
+             */
+            status: "current" | "superseded" | "withdrawn";
+            /** Value */
+            value: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -6866,8 +7520,33 @@ export interface components {
             /** Units */
             units: number;
         };
+        /** ModelHypothesisRecord */
+        ModelHypothesisRecord: {
+            /** Business Model Type */
+            business_model_type: string;
+            /** Evidence Refs */
+            evidence_refs?: string[];
+            /** Id */
+            id: string;
+            /** Proposed At Revision */
+            proposed_at_revision: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @default proposed
+             * @enum {string}
+             */
+            status: "proposed" | "selected" | "rejected" | "stale";
+            /** Target Customers */
+            target_customers: string;
+            /** Title */
+            title: string;
+            /** Unknowns */
+            unknowns?: string[];
+        };
         /** MoqPurchaseInputDTO */
-        MoqPurchaseInputDTO: {
+        "MoqPurchaseInputDTO-Input": {
             /** Available Cash Paise */
             available_cash_paise?: number | null;
             /** Coverage Per Pack */
@@ -6888,6 +7567,31 @@ export interface components {
             price_per_pack_paise: number;
             /** Required Quantity */
             required_quantity: number | string;
+            /** Required Unit */
+            required_unit: string;
+        };
+        /** MoqPurchaseInputDTO */
+        "MoqPurchaseInputDTO-Output": {
+            /** Available Cash Paise */
+            available_cash_paise?: number | null;
+            /** Coverage Per Pack */
+            coverage_per_pack: string;
+            /**
+             * Moq Packs
+             * @default 1
+             */
+            moq_packs: number;
+            /**
+             * Pack Increment
+             * @default 1
+             */
+            pack_increment: number;
+            /** Pack Unit */
+            pack_unit: string;
+            /** Price Per Pack Paise */
+            price_per_pack_paise: number;
+            /** Required Quantity */
+            required_quantity: string;
             /** Required Unit */
             required_unit: string;
         };
@@ -7562,6 +8266,293 @@ export interface components {
              * @enum {string}
              */
             trigger_event: "order_cancellation_post_shop" | "order_cancellation_pre_shop" | "cost_shock_20" | "referral_unresolved";
+        };
+        /** PlannerAnswerAction */
+        PlannerAnswerAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "answer";
+            /** Question Id */
+            question_id: string;
+            /** Text */
+            text: string;
+        };
+        /** PlannerCaseRef */
+        PlannerCaseRef: {
+            /** As Of */
+            as_of: string;
+            /** Case Id */
+            case_id: string;
+            /** Revision */
+            revision: number;
+            /** Snapshot Id */
+            snapshot_id: string;
+        };
+        /** PlannerConsiderAction */
+        PlannerConsiderAction: {
+            /** Hypothesis Id */
+            hypothesis_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "consider";
+        };
+        /** PlannerDatedCashEventInput */
+        PlannerDatedCashEventInput: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Event Date */
+            event_date: string;
+            /** Inflow Authority */
+            inflow_authority?: ("confirmed" | "expected") | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inflow" | "outflow" | "reserve_hold";
+            /** Label */
+            label: string;
+            /**
+             * Sequence
+             * @default 0
+             */
+            sequence: number;
+        };
+        /** PlannerDatedCashScheduleInput */
+        PlannerDatedCashScheduleInput: {
+            /** Events */
+            events: components["schemas"]["PlannerDatedCashEventInput"][];
+            /** Opening Cash Paise */
+            opening_cash_paise: number;
+            /**
+             * Outflows Before Inflows
+             * @default true
+             */
+            outflows_before_inflows: boolean;
+            /** Start Date */
+            start_date: string;
+        };
+        /** PlannerDownstreamHandoff */
+        PlannerDownstreamHandoff: {
+            /**
+             * Committed Money Or Order
+             * @default false
+             * @constant
+             */
+            committed_money_or_order: false;
+            decision_receipt_request: components["schemas"]["DecisionReceiptBuildRequest-Output"];
+            /** Next Practical Action */
+            next_practical_action?: string | null;
+            /** Open Unknowns */
+            open_unknowns?: string[];
+            /** Policy Screen Category */
+            policy_screen_category: string;
+            /** Policy Screen Facts */
+            policy_screen_facts?: {
+                [key: string]: unknown;
+            };
+            /** Rehearsal Bridge Seed */
+            rehearsal_bridge_seed?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Requires Separate Approval
+             * @default true
+             * @constant
+             */
+            requires_separate_approval: true;
+            /** Rules To Verify */
+            rules_to_verify?: string[];
+            scenario_estimate_request?: components["schemas"]["ScenarioEstimateRequest-Output"] | null;
+            /** Venture Case Revision */
+            venture_case_revision: number;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+        };
+        /** PlannerEvidence */
+        PlannerEvidence: {
+            /** Checked On */
+            checked_on: string | null;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Source Ref */
+            source_ref: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "founder_reported" | "reviewed_source" | "unknown";
+        };
+        /** PlannerHypothesis */
+        PlannerHypothesis: {
+            /** Evidence Refs */
+            evidence_refs: string[];
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Title */
+            title: string;
+            /** Unknowns */
+            unknowns: string[];
+        };
+        /** PlannerOptionsInteraction */
+        PlannerOptionsInteraction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "options";
+            /** Options */
+            options: components["schemas"]["PlannerHypothesis"][];
+        };
+        /** PlannerQuestionInteraction */
+        PlannerQuestionInteraction: {
+            /** Id */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "question";
+            /** Text */
+            text: string;
+        };
+        /** PlannerRequest */
+        PlannerRequest: {
+            /** Action */
+            action: components["schemas"]["PlannerStartAction"] | components["schemas"]["PlannerAnswerAction"] | components["schemas"]["PlannerConsiderAction"] | components["schemas"]["PlannerReviewTaskAction"];
+            case_ref?: components["schemas"]["PlannerCaseRef"] | null;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            /**
+             * Version
+             * @default founder-planner-ui-v1
+             * @constant
+             */
+            version: "founder-planner-ui-v1";
+        };
+        /** PlannerReviewTaskAction */
+        PlannerReviewTaskAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "review_task";
+            /** Task Id */
+            task_id: string;
+        };
+        /** PlannerStartAction */
+        PlannerStartAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "start";
+            /** Text */
+            text: string;
+        };
+        /** PlannerTask */
+        PlannerTask: {
+            /** Evidence Refs */
+            evidence_refs: string[];
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready_to_review" | "blocked";
+            /** Title */
+            title: string;
+            /** Unknowns */
+            unknowns: string[];
+        };
+        /** PlannerTaskInteraction */
+        PlannerTaskInteraction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "task";
+            task: components["schemas"]["PlannerTask"];
+        };
+        /** PlannerTurn */
+        PlannerTurn: {
+            case_ref: components["schemas"]["PlannerCaseRef"];
+            /** Evidence */
+            evidence: components["schemas"]["PlannerEvidence"][];
+            /** Interaction */
+            interaction: components["schemas"]["PlannerQuestionInteraction"] | components["schemas"]["PlannerOptionsInteraction"] | components["schemas"]["PlannerTaskInteraction"];
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            /** Reply */
+            reply: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "discover" | "compare" | "establish" | "finance" | "first_customer" | "launch" | "operate";
+            /** Turn Id */
+            turn_id: string;
+            /** Unknowns */
+            unknowns: string[];
+            /**
+             * Version
+             * @default founder-planner-ui-v1
+             * @constant
+             */
+            version: "founder-planner-ui-v1";
+        };
+        /** PlannerTurnTelemetry */
+        PlannerTurnTelemetry: {
+            /** Actual Model Id */
+            actual_model_id: string;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Execution Mode
+             * @enum {string}
+             */
+            execution_mode: "live_gemini" | "mock_injected";
+            /**
+             * Finish Reason
+             * @default STOP
+             */
+            finish_reason: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Repair Attempted
+             * @default false
+             */
+            repair_attempted: boolean;
+            /** Requested Model Id */
+            requested_model_id: string;
+            /** Turn Id */
+            turn_id: string;
+            /** Validation Passed */
+            validation_passed: boolean;
         };
         /** PolicyEvaluateRequest */
         PolicyEvaluateRequest: {
@@ -8396,6 +9387,32 @@ export interface components {
              */
             work_day: string;
         };
+        /** RoadmapPhaseItem */
+        RoadmapPhaseItem: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "founder_reported" | "model_hypothesis" | "verified_evidence" | "checked_calculation" | "unknown";
+            /** Evidence Refs */
+            evidence_refs?: string[];
+            /** Guidance */
+            guidance: string;
+            /**
+             * Phase Key
+             * @enum {string}
+             */
+            phase_key: "target_customers" | "market_validation" | "premises" | "equipment" | "sourcing" | "startup_and_working_capital" | "pricing" | "financing" | "rules_to_verify" | "selling_strategy" | "staged_launch" | "next_practical_action";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "ready_to_review" | "blocked" | "reviewed" | "stale";
+            /** Title */
+            title: string;
+            /** Unknowns */
+            unknowns?: string[];
+        };
         /** SalesSummaryInputDTO */
         SalesSummaryInputDTO: {
             /** Cost Each Paise */
@@ -8441,11 +9458,19 @@ export interface components {
             variable_cost_paise: number;
         };
         /** ScenarioEstimateRequest */
-        ScenarioEstimateRequest: {
+        "ScenarioEstimateRequest-Input": {
             bill_preview?: components["schemas"]["BillPreviewInputDTO"] | null;
             cash_ceiling?: components["schemas"]["CashCeilingInputDTO"] | null;
             dated_cash?: components["schemas"]["DatedCashScheduleInputDTO"] | null;
-            moq_purchase?: components["schemas"]["MoqPurchaseInputDTO"] | null;
+            moq_purchase?: components["schemas"]["MoqPurchaseInputDTO-Input"] | null;
+            sales_summary?: components["schemas"]["SalesSummaryInputDTO"] | null;
+        };
+        /** ScenarioEstimateRequest */
+        "ScenarioEstimateRequest-Output": {
+            bill_preview?: components["schemas"]["BillPreviewInputDTO"] | null;
+            cash_ceiling?: components["schemas"]["CashCeilingInputDTO"] | null;
+            dated_cash?: components["schemas"]["DatedCashScheduleInputDTO"] | null;
+            moq_purchase?: components["schemas"]["MoqPurchaseInputDTO-Output"] | null;
             sales_summary?: components["schemas"]["SalesSummaryInputDTO"] | null;
         };
         /** ScenarioEstimateResponse */
@@ -8619,6 +9644,140 @@ export interface components {
             verified_at: string;
             /** Verified By */
             verified_by: string;
+        };
+        /** SyntheticAllowedAction */
+        SyntheticAllowedAction: {
+            /** Allowed Texts */
+            allowed_texts?: string[];
+            /** Hypothesis Id */
+            hypothesis_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "start" | "answer" | "consider" | "review_task";
+            /** Label */
+            label?: string | null;
+            /** Question Id */
+            question_id?: string | null;
+            /** Task Id */
+            task_id?: string | null;
+        };
+        /** SyntheticAllowedNextTurn */
+        SyntheticAllowedNextTurn: {
+            /** Allowed Actions */
+            allowed_actions?: components["schemas"]["SyntheticAllowedAction"][];
+            /**
+             * Allowed Confirmed Edits Available
+             * @default false
+             */
+            allowed_confirmed_edits_available: boolean;
+            /**
+             * Allowed Dated Cash Schedule Available
+             * @default false
+             */
+            allowed_dated_cash_schedule_available: boolean;
+            /**
+             * Blocked Reason
+             * @default none
+             * @enum {string}
+             */
+            blocked_reason: "none" | "live_model_disabled" | "kill_switch_active" | "environment_blocked" | "egress_consent_required" | "synthetic_session_required" | "synthetic_session_expired" | "synthetic_session_revoked" | "case_not_synthetic_approved" | "case_inactive" | "attempt_budget_exhausted" | "no_remaining_synthetic_utterances";
+            /** Can Advance */
+            can_advance: boolean;
+            expected_case_ref?: components["schemas"]["PlannerCaseRef"] | null;
+            /** Expected Locale */
+            expected_locale?: ("en" | "te" | "hi") | null;
+        };
+        /** SyntheticSessionTurnUsage */
+        SyntheticSessionTurnUsage: {
+            /** Actual Model Id */
+            actual_model_id: string;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Execution Mode
+             * @enum {string}
+             */
+            execution_mode: "live_gemini" | "mock_injected";
+            /** Final Text Thought Signature Present */
+            final_text_thought_signature_present: boolean;
+            /** Finish Reason */
+            finish_reason: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Requested Model Id */
+            requested_model_id: string;
+            /** Thoughts Tokens */
+            thoughts_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Turn Id */
+            turn_id: string;
+            /** Validation Passed */
+            validation_passed: boolean;
+        };
+        /** SyntheticTestSessionCreateRequest */
+        SyntheticTestSessionCreateRequest: {
+            /**
+             * Max Attempts
+             * @default 6
+             */
+            max_attempts: number;
+            /**
+             * Scenario Id
+             * @enum {string}
+             */
+            scenario_id: "tailor_te_roman" | "kirana_hi_hinglish" | "dairy_en_operating" | "zero_capital_hi";
+            /**
+             * Ttl Seconds
+             * @default 900
+             */
+            ttl_seconds: number;
+        };
+        /** SyntheticTestSessionSummary */
+        SyntheticTestSessionSummary: {
+            /** Attempts Remaining */
+            attempts_remaining: number;
+            /** Attempts Used */
+            attempts_used: number;
+            /** Bound As Of */
+            bound_as_of?: string | null;
+            /** Bound Case Id */
+            bound_case_id?: string | null;
+            /** Bound Case Revision */
+            bound_case_revision?: number | null;
+            /** Bound Snapshot Id */
+            bound_snapshot_id?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Expires At */
+            expires_at: string;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            /** Max Attempts */
+            max_attempts: number;
+            /** Remaining Seconds */
+            remaining_seconds: number;
+            /**
+             * Scenario Id
+             * @enum {string}
+             */
+            scenario_id: "tailor_te_roman" | "kirana_hi_hinglish" | "dairy_en_operating" | "zero_capital_hi";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "expired" | "revoked" | "budget_exhausted";
+            /** Synthetic Session Id */
+            synthetic_session_id: string;
         };
         /** TTSSynthesizeRequest */
         TTSSynthesizeRequest: {
@@ -9044,7 +10203,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Entry Mode */
-            entry_mode?: ("challenge_idea" | "discover_skill" | "existing_operator") | null;
+            entry_mode?: ("discover_skill" | "challenge_idea" | "existing_operator") | null;
             /** Expected Case Revision */
             expected_case_revision: number;
             /** Label */
@@ -9201,7 +10360,7 @@ export interface components {
             };
             /** Policy Rule Codes */
             policy_rule_codes?: string[];
-            scenario?: components["schemas"]["ScenarioEstimateRequest"] | null;
+            scenario?: components["schemas"]["ScenarioEstimateRequest-Input"] | null;
         };
         /** VentureExpenseCommitRequest */
         VentureExpenseCommitRequest: {
@@ -9492,6 +10651,33 @@ export interface components {
              * @constant
              */
             status: "unknown_completion";
+        };
+        /** VerifiedEvidenceRecord */
+        VerifiedEvidenceRecord: {
+            /** Checked On */
+            checked_on?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Provenance Status
+             * @enum {string}
+             */
+            provenance_status: "reviewed_source" | "unverified_lead" | "stale_or_paused" | "withdrawn" | "missing";
+            /** Scope Note */
+            scope_note?: string | null;
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "reviewed_guidance" | "policy_rule_lead" | "location_boundary" | "written_quote";
+            /** Source Ref */
+            source_ref?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
         };
         /** VoiceTurnResponse */
         VoiceTurnResponse: {
@@ -10381,6 +11567,256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FTProposal"] | components["schemas"]["FTManual"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_founder_planner_case_v1_cofounder_planner_cases__case_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description When supplied, the exact current private synthetic session bound to this case is required. */
+                "X-Sahayak-Synthetic-Session-Id"?: string;
+            };
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerCaseDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_founder_planner_edit_v1_cofounder_planner_cases__case_id__edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FounderPlannerEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerCaseDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_founder_planner_review_save_v1_cofounder_planner_cases__case_id__review_save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FounderPlannerReviewSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerReviewSaveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_founder_planner_status_v1_cofounder_planner_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerStatusResponse"];
+                };
+            };
+        };
+    };
+    post_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyntheticTestSessionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerSyntheticSessionStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Exact current synthetic session ID; required for a private synthetic turn, scoped close, or case-bound status. */
+                "X-Sahayak-Synthetic-Session-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerSyntheticSessionStatusResponse"];
+                };
+            };
+        };
+    };
+    get_founder_planner_synthetic_session_status_v1_cofounder_planner_synthetic_session_status_get: {
+        parameters: {
+            query?: {
+                case_id?: string | null;
+            };
+            header?: {
+                /** @description Exact current synthetic session ID; required for a private synthetic turn, scoped close, or case-bound status. */
+                "X-Sahayak-Synthetic-Session-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerSyntheticSessionStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_founder_planner_turn_v1_cofounder_planner_turn_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Exact current synthetic session ID; required for a private synthetic turn, scoped close, or case-bound status. */
+                "X-Sahayak-Synthetic-Session-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerTurn"];
                 };
             };
             /** @description Validation Error */
@@ -11557,7 +12993,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DecisionReceiptBuildRequest"];
+                "application/json": components["schemas"]["DecisionReceiptBuildRequest-Input"];
             };
         };
         responses: {
@@ -11900,7 +13336,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ScenarioEstimateRequest"];
+                "application/json": components["schemas"]["ScenarioEstimateRequest-Input"];
             };
         };
         responses: {

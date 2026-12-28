@@ -11,6 +11,7 @@ import { ArrowLeft, BookOpen, BriefcaseBusiness, ChevronRight } from "lucide-rea
 import type { CanvasLocale } from "./features/founder_canvas/model";
 import type { Language } from "./i18n";
 import type {AuthTestTask} from "./app/authTestTasks";
+import { takeAuthTestPlanHandoff, type AuthTestPlanEnvelope } from "./features/founder_local_journey/auth-test-plan-handoff";
 import { acceptDemoTransfer, demoWords, demoLatestTransfer, type DemoTransfer } from "./demo/joinedDecision";
 
 // Only the explicitly chosen owner branch imports and mounts legacy services.
@@ -19,9 +20,13 @@ type Theme = "light" | "dark" | "high-contrast";
 // Build-time containment for the public, fictional Render staging artifact.
 const fictionalStage = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 const authTestStage = import.meta.env.VITE_RENDER_AUTH_TEST === "true";
+const privateSession = import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION === "true";
+const privatePlanner = import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE === "true";
 const testNotice={"en":"Test accounts only. Reviewed test records really save to the isolated test database. Start invented labels and notes with Test; never use real personal, customer or business details. No live AI, uploads, money transfer or outreach.","te":"పరీక్ష ఖాతాలు మాత్రమే. పరిశీలించిన పరీక్ష రికార్డులు ప్రత్యేక పరీక్ష డేటాబేస్‌లో సేవ్ అవుతాయి. కల్పిత పేర్లు, గమనికలు Test తో ప్రారంభించండి. నిజమైన వ్యక్తిగత, కస్టమర్ లేదా వ్యాపార వివరాలు వద్దు. ప్రత్యక్ష AI, ఫైళ్లు, డబ్బు పంపడం లేదా సందేశాలు లేవు.","hi":"केवल परीक्षण खाते। समीक्षा किए गए परीक्षण रिकॉर्ड अलग परीक्षण डेटाबेस में सच में सहेजे जाते हैं। काल्पनिक नाम और नोट Test से शुरू करें; वास्तविक निजी, ग्राहक या कारोबार के विवरण न दें। लाइव AI, फ़ाइल, पैसे भेजना या संदेश नहीं।"} as const;
 function TestNotice({locale,owner=false}:{locale:CanvasLocale;owner?:boolean}) {
  const compact=({en:{owner:"Test account records are saved. Use invented Test labels only. No real identities, payments, uploads or outreach.",guest:"Use invented examples. Private practice does not save.",details:"Test account details"},te:{owner:"పరీక్ష ఖాతాలో మీరు రాసిన లెక్కలు సేవ్ అవుతాయి. Test తో మొదలయ్యే కల్పిత వివరాలే వాడండి. నిజమైన వివరాలు, డబ్బు, ఫైళ్లు వద్దు.",guest:"కల్పిత ఉదాహరణలే వాడండి. ఇక్కడ మీరు చెప్పినవి సేవ్ చేయం.",details:"పరీక్ష ఖాతా గురించి"},hi:{owner:"टेस्ट खाते का हिसाब सेव होता है। Test से शुरू होने वाली बनाई हुई जानकारी दें। असली पहचान, पैसा या फ़ाइल न भेजें।",guest:"बनाए हुए उदाहरण लें। यहाँ आपके जवाब सेव नहीं होते।",details:"टेस्ट खाते की जानकारी"}} as const)[locale];
+ if(privateSession)return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note" lang={locale}>{locale==="hi"?"निजी जाँच: तय काल्पनिक किराना उदाहरण। असली जानकारी या व्यापार रिकॉर्ड नहीं।":locale==="te"?"వ్యక్తిగత పరీక్ష: కల్పిత కిరాణా ఉదాహరణపై గరిష్ఠంగా మూడు AI జవాబులు. నిర్ణయించిన ఎంపికలే పంపండి. నిజమైన వివరాలు లేదా వ్యాపార రికార్డులు వద్దు.":"Private synthetic test: at most three AI turns for one approved Hindi shop example. No real details or business records."}</aside>;
+ if(privatePlanner)return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note" lang={locale}>{locale==="hi"?"केवल निजी जाँच। पहले से तय काल्पनिक किराना उदाहरण पर AI का एक जवाब जाँचेंगे। असली जानकारी न दें; कोई व्यापार रिकॉर्ड नहीं बनेगा।":locale==="te"?"ఇది వ్యక్తిగత పరీక్ష మాత్రమే. ముందే నిర్ణయించిన కల్పిత కిరాణా వివరాలతో ఒక AI జవాబు పరీక్షిస్తాం. నిజమైన వివరాలు వద్దు; వ్యాపార రికార్డు సేవ్ కాదు.":"Private test only. One approved invented shop example may be sent to AI. No real details or business records."}</aside>;
  return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note auth-test-notice" lang={locale}><p>{owner?compact.owner:compact.guest}</p><details className="stage-preview-details"><summary>{compact.details}</summary><p>{testNotice[locale]}</p></details></aside>;
 }
 const stageNotice = {
@@ -68,10 +73,13 @@ export function BlueprintApp() {
   const [frame, setFrame] = useState<Frame>({ step: "language", locale: "te", visit: 0 });
   const active = useRef(frame);
   const [theme, setTheme] = useState<Theme>("light");
-  const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask) => {
+  // The draft exists only in this live entry visit, never in a URL or storage.
+  const [planHandoff,setPlanHandoff]=useState<AuthTestPlanEnvelope|null>(null);
+  const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask, handoff?:AuthTestPlanEnvelope) => {
     if (active.current !== basis) return;
     const next: Frame = { step, locale, visit: basis.visit + 1, ...(ownerTask?{ownerTask}:{}) };
     active.current = next;
+    setPlanHandoff(authTestStage&&step==="owner"&&handoff?handoff:null);
     // Never use a hash as proof of adult intent. No private data in history.
     window.history.replaceState(null, "", window.location.pathname + window.location.search + (ownerRecords ? "#/business" : ""));
     setFrame(next);
@@ -98,7 +106,10 @@ export function BlueprintApp() {
     return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
       {fictionalStage && <StagePreviewNotice locale={frame.locale} owner />}
       {authTestStage && <TestNotice locale={frame.locale} owner/>}
-      <AdultOwnerEntry key={frame.visit} locale={frame.locale} initialTask={authTestStage?frame.ownerTask:undefined} onExit={fictionalStage ? () => window.location.replace("/") : back} />
+      <AdultOwnerEntry key={frame.visit} locale={frame.locale} initialTask={authTestStage?frame.ownerTask:undefined}
+        planHandoff={authTestStage?planHandoff:null}
+        onPlanHandoffRetired={authTestStage?()=>{if(active.current===frame)setPlanHandoff(null)}:undefined}
+        onExit={fictionalStage ? () => window.location.replace("/") : back} />
     </Suspense>;
   }
 
@@ -127,6 +138,9 @@ export function BlueprintApp() {
     {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation={authTestStage?"focused":"guided"} adultConfirmed
       onExit={back} onOpenOwner={() => move(frame, "owner")} onOpenOwnerTask={authTestStage?(target:AuthTestTask)=>move(frame,"owner",frame.locale,false,target):undefined}
       onOpenRecords={() => move(frame, "owner", frame.locale, true)}
+      onTestPlanHandoff={authTestStage?(handoff:AuthTestPlanEnvelope)=>{
+        if(active.current===frame&&takeAuthTestPlanHandoff(handoff))move(frame,"owner",handoff.locale,true,"plan",handoff);
+      }:undefined}
       onDemoTransfer={fictionalStage ? (t:DemoTransfer)=>{if(active.current===frame&&acceptDemoTransfer(t))move(frame,"owner",frame.locale,true)} : undefined} />}</Suspense>}
   </div>;
 }

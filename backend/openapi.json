@@ -2855,6 +2855,437 @@
         "title": "ChannelClaimInput",
         "type": "object"
       },
+      "CheckedCalculationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "available_business_cash_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Business Cash Paise"
+          },
+          "confirmed_at_case_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At Case Revision"
+          },
+          "daily_steps": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedDatedCashStep"
+            },
+            "title": "Daily Steps",
+            "type": "array"
+          },
+          "ending_balance_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ending Balance Paise"
+          },
+          "engine_source": {
+            "enum": [
+              "blueprint_cash",
+              "dated_cash",
+              "moq_converter",
+              "finance_engine"
+            ],
+            "title": "Engine Source",
+            "type": "string"
+          },
+          "expected_inflows_excluded_count": {
+            "default": 0,
+            "title": "Expected Inflows Excluded Count",
+            "type": "integer"
+          },
+          "expected_inflows_excluded_paise": {
+            "default": 0,
+            "title": "Expected Inflows Excluded Paise",
+            "type": "integer"
+          },
+          "first_shortfall_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Date"
+          },
+          "first_shortfall_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Day"
+          },
+          "first_shortfall_event_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Event Label"
+          },
+          "first_shortfall_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Paise"
+          },
+          "has_cash_shortfall": {
+            "default": false,
+            "title": "Has Cash Shortfall",
+            "type": "boolean"
+          },
+          "inflow_authority_policy": {
+            "anyOf": [
+              {
+                "const": "confirmed_only_authoritative",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inflow Authority Policy"
+          },
+          "lowest_balance_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Date"
+          },
+          "lowest_balance_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Day"
+          },
+          "lowest_balance_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Paise"
+          },
+          "minimum_extra_cash_needed_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Extra Cash Needed Paise"
+          },
+          "missing_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Facts",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "opening_cash_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Cash Paise"
+          },
+          "peak_shortfall_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Shortfall Paise"
+          },
+          "projected_with_expected_inflows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckedDatedCashProjection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Revision"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "zero_capital_mode": {
+            "default": false,
+            "title": "Zero Capital Mode",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "engine_source"
+        ],
+        "title": "CheckedCalculationSummary",
+        "type": "object"
+      },
+      "CheckedDatedCashProjection": {
+        "additionalProperties": false,
+        "properties": {
+          "daily_steps": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedDatedCashStep"
+            },
+            "title": "Daily Steps",
+            "type": "array"
+          },
+          "ending_balance_paise": {
+            "title": "Ending Balance Paise",
+            "type": "integer"
+          },
+          "first_shortfall_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Date"
+          },
+          "first_shortfall_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Day"
+          },
+          "first_shortfall_event_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Event Label"
+          },
+          "first_shortfall_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Paise"
+          },
+          "has_cash_shortfall": {
+            "title": "Has Cash Shortfall",
+            "type": "boolean"
+          },
+          "lowest_balance_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Date"
+          },
+          "lowest_balance_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Day"
+          },
+          "lowest_balance_paise": {
+            "title": "Lowest Balance Paise",
+            "type": "integer"
+          },
+          "minimum_extra_cash_needed_paise": {
+            "title": "Minimum Extra Cash Needed Paise",
+            "type": "integer"
+          },
+          "peak_shortfall_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Shortfall Paise"
+          }
+        },
+        "required": [
+          "ending_balance_paise",
+          "lowest_balance_paise",
+          "has_cash_shortfall",
+          "minimum_extra_cash_needed_paise"
+        ],
+        "title": "CheckedDatedCashProjection",
+        "type": "object"
+      },
+      "CheckedDatedCashStep": {
+        "additionalProperties": false,
+        "properties": {
+          "balance_after_paise": {
+            "title": "Balance After Paise",
+            "type": "integer"
+          },
+          "counted_in_confirmed_balance": {
+            "default": true,
+            "title": "Counted In Confirmed Balance",
+            "type": "boolean"
+          },
+          "day_index": {
+            "minimum": 0.0,
+            "title": "Day Index",
+            "type": "integer"
+          },
+          "delta_paise": {
+            "title": "Delta Paise",
+            "type": "integer"
+          },
+          "event_date": {
+            "title": "Event Date",
+            "type": "string"
+          },
+          "inflow_authority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "expected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inflow Authority"
+          },
+          "is_shortfall": {
+            "title": "Is Shortfall",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "inflow",
+              "outflow",
+              "reserve_hold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day_index",
+          "event_date",
+          "label",
+          "kind",
+          "delta_paise",
+          "balance_after_paise",
+          "is_shortfall"
+        ],
+        "title": "CheckedDatedCashStep",
+        "type": "object"
+      },
       "CivilWorkArea": {
         "additionalProperties": false,
         "properties": {
@@ -6956,6 +7387,59 @@
         "title": "ComplianceCheckResponse",
         "type": "object"
       },
+      "ConfirmedDatedCashSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed_as_of": {
+            "title": "Confirmed As Of",
+            "type": "string"
+          },
+          "confirmed_at_case_revision": {
+            "minimum": 1.0,
+            "title": "Confirmed At Case Revision",
+            "type": "integer"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PlannerDatedCashEventInput"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "opening_cash_paise": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Cash Paise",
+            "type": "integer"
+          },
+          "outflows_before_inflows": {
+            "default": true,
+            "title": "Outflows Before Inflows",
+            "type": "boolean"
+          },
+          "schedule_revision": {
+            "minimum": 1.0,
+            "title": "Schedule Revision",
+            "type": "integer"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_revision",
+          "confirmed_at_case_revision",
+          "confirmed_as_of",
+          "start_date",
+          "opening_cash_paise",
+          "events"
+        ],
+        "title": "ConfirmedDatedCashSchedule",
+        "type": "object"
+      },
       "ConsentListResponse": {
         "properties": {
           "consents": {
@@ -7052,7 +7536,8 @@
               "voice_transcription",
               "business_analytics",
               "referral_sharing",
-              "document_processing"
+              "document_processing",
+              "founder_planner_egress"
             ],
             "title": "Purpose",
             "type": "string"
@@ -7962,7 +8447,7 @@
         "title": "DecisionMissingFact",
         "type": "object"
       },
-      "DecisionReceiptBuildRequest": {
+      "DecisionReceiptBuildRequest-Input": {
         "properties": {
           "as_of": {
             "anyOf": [
@@ -8050,7 +8535,114 @@
           "scenario": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ScenarioEstimateRequest"
+                "$ref": "#/components/schemas/ScenarioEstimateRequest-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "written_quotes": {
+            "items": {
+              "$ref": "#/components/schemas/WrittenQuoteLineInput"
+            },
+            "maxItems": 40,
+            "title": "Written Quotes",
+            "type": "array"
+          }
+        },
+        "title": "DecisionReceiptBuildRequest",
+        "type": "object"
+      },
+      "DecisionReceiptBuildRequest-Output": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "authored_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authored Text"
+          },
+          "business_category": {
+            "default": "custom",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Business Category",
+            "type": "string"
+          },
+          "case_revision": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Case Revision",
+            "type": "integer"
+          },
+          "confirmed_facts": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionFactItem"
+            },
+            "maxItems": 50,
+            "title": "Confirmed Facts",
+            "type": "array"
+          },
+          "entry_mode": {
+            "default": "challenge_idea",
+            "enum": [
+              "challenge_idea",
+              "discover_skill",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "include_category_rules": {
+            "default": false,
+            "title": "Include Category Rules",
+            "type": "boolean"
+          },
+          "language_code": {
+            "default": "te",
+            "enum": [
+              "te",
+              "hi",
+              "en"
+            ],
+            "title": "Language Code",
+            "type": "string"
+          },
+          "policy_facts": {
+            "additionalProperties": true,
+            "title": "Policy Facts",
+            "type": "object"
+          },
+          "policy_rule_codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 25,
+            "title": "Policy Rule Codes",
+            "type": "array"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioEstimateRequest-Output"
               },
               {
                 "type": "null"
@@ -8223,7 +8815,7 @@
             "title": "As Of"
           },
           "build_request": {
-            "$ref": "#/components/schemas/DecisionReceiptBuildRequest"
+            "$ref": "#/components/schemas/DecisionReceiptBuildRequest-Input"
           },
           "scope_changed_fields": {
             "items": {
@@ -9855,6 +10447,159 @@
         "title": "DpdpExportResponse",
         "type": "object"
       },
+      "DraftFactSuggestion": {
+        "additionalProperties": false,
+        "description": "Unconfirmed model extraction awaiting explicit founder review/confirmation.",
+        "properties": {
+          "action": {
+            "enum": [
+              "set",
+              "withdraw",
+              "mark_unknown"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "dated_cash_events": {
+            "items": {
+              "$ref": "#/components/schemas/DatedCashEventInputDTO"
+            },
+            "title": "Dated Cash Events",
+            "type": "array"
+          },
+          "dated_cash_opening_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dated Cash Opening Paise"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "authored_utterance",
+              "skills",
+              "education",
+              "experience",
+              "work_place",
+              "sell_place",
+              "channel",
+              "resources_equipment",
+              "help_available",
+              "available_time",
+              "available_capital",
+              "cash_pool",
+              "household_reserve",
+              "potential_customers",
+              "buyer_observations",
+              "business_idea",
+              "premises",
+              "sourcing_notes",
+              "pricing_notes",
+              "financing_requested",
+              "dated_cash_event",
+              "constraint",
+              "other"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "is_unknown": {
+            "default": false,
+            "title": "Is Unknown",
+            "type": "boolean"
+          },
+          "paise_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paise Value"
+          },
+          "proposed_at_revision": {
+            "minimum": 1.0,
+            "title": "Proposed At Revision",
+            "type": "integer"
+          },
+          "source_turn_id": {
+            "title": "Source Turn Id",
+            "type": "string"
+          },
+          "status": {
+            "default": "unconfirmed_model_suggestion",
+            "enum": [
+              "unconfirmed_model_suggestion",
+              "confirmed",
+              "rejected",
+              "superseded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id",
+          "field",
+          "action",
+          "value",
+          "proposed_at_revision",
+          "source_turn_id"
+        ],
+        "title": "DraftFactSuggestion",
+        "type": "object"
+      },
+      "EstablishmentRoadmap": {
+        "additionalProperties": false,
+        "properties": {
+          "chosen_hypothesis_id": {
+            "title": "Chosen Hypothesis Id",
+            "type": "string"
+          },
+          "chosen_model_title": {
+            "title": "Chosen Model Title",
+            "type": "string"
+          },
+          "generated_at_revision": {
+            "minimum": 1.0,
+            "title": "Generated At Revision",
+            "type": "integer"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/RoadmapPhaseItem"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chosen_hypothesis_id",
+          "chosen_model_title",
+          "generated_at_revision"
+        ],
+        "title": "EstablishmentRoadmap",
+        "type": "object"
+      },
       "ExpenseRecoveryStatusRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10307,6 +11052,91 @@
         "title": "FTSpan",
         "type": "object"
       },
+      "FactEditPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "set",
+              "withdraw",
+              "mark_unknown"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "authored_utterance",
+              "skills",
+              "education",
+              "experience",
+              "work_place",
+              "sell_place",
+              "channel",
+              "resources_equipment",
+              "help_available",
+              "available_time",
+              "available_capital",
+              "cash_pool",
+              "household_reserve",
+              "potential_customers",
+              "buyer_observations",
+              "business_idea",
+              "premises",
+              "sourcing_notes",
+              "pricing_notes",
+              "financing_requested",
+              "dated_cash_event",
+              "constraint",
+              "other"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "paise_value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paise Value"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field",
+          "action"
+        ],
+        "title": "FactEditPatch",
+        "type": "object"
+      },
       "FinancialScenarioSummary": {
         "properties": {
           "business_category": {
@@ -10717,6 +11547,666 @@
         "title": "FounderContextUpsertRequest",
         "type": "object"
       },
+      "FounderPlannerCaseDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "business_category": {
+            "title": "Business Category",
+            "type": "string"
+          },
+          "case_ref": {
+            "$ref": "#/components/schemas/PlannerCaseRef"
+          },
+          "checked_calculations": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedCalculationSummary"
+            },
+            "title": "Checked Calculations",
+            "type": "array"
+          },
+          "confirmed_dated_cash_schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmedDatedCashSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision_receipt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionReceiptV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry_mode": {
+            "enum": [
+              "discover_skill",
+              "challenge_idea",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "establishment_roadmap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstablishmentRoadmap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "founder_statements": {
+            "items": {
+              "$ref": "#/components/schemas/FounderStatementRecord"
+            },
+            "title": "Founder Statements",
+            "type": "array"
+          },
+          "latest_turn": {
+            "$ref": "#/components/schemas/PlannerTurn"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "model_hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/ModelHypothesisRecord"
+            },
+            "title": "Model Hypotheses",
+            "type": "array"
+          },
+          "persisted_venture_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persisted Venture Id"
+          },
+          "proposed_fact_extractions": {
+            "items": {
+              "$ref": "#/components/schemas/DraftFactSuggestion"
+            },
+            "title": "Proposed Fact Extractions",
+            "type": "array"
+          },
+          "stage": {
+            "enum": [
+              "discover",
+              "compare",
+              "establish",
+              "finance",
+              "first_customer",
+              "launch",
+              "operate"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "suggested_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Category"
+          },
+          "suggested_entry_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discover_skill",
+                  "challenge_idea",
+                  "existing_operator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Entry Mode"
+          },
+          "telemetry": {
+            "items": {
+              "$ref": "#/components/schemas/PlannerTurnTelemetry"
+            },
+            "title": "Telemetry",
+            "type": "array"
+          },
+          "verified_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedEvidenceRecord"
+            },
+            "title": "Verified Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "case_ref",
+          "entry_mode",
+          "business_category",
+          "locale",
+          "stage",
+          "status",
+          "latest_turn"
+        ],
+        "title": "FounderPlannerCaseDetail",
+        "type": "object"
+      },
+      "FounderPlannerEditRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "clear_dated_cash": {
+            "default": false,
+            "title": "Clear Dated Cash",
+            "type": "boolean"
+          },
+          "confirm_business_category": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Business Category"
+          },
+          "confirm_draft_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Confirm Draft Ids",
+            "type": "array"
+          },
+          "confirm_entry_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discover_skill",
+                  "challenge_idea",
+                  "existing_operator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Entry Mode"
+          },
+          "confirm_financing_requested": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Financing Requested"
+          },
+          "dated_cash_schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannerDatedCashScheduleInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected_as_of": {
+            "title": "Expected As Of",
+            "type": "string"
+          },
+          "expected_dated_cash_schedule_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Dated Cash Schedule Revision"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "expected_snapshot_id": {
+            "title": "Expected Snapshot Id",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "next_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "paused",
+                  "revoked"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Status"
+          },
+          "reject_draft_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Reject Draft Ids",
+            "type": "array"
+          },
+          "updates": {
+            "items": {
+              "$ref": "#/components/schemas/FactEditPatch"
+            },
+            "maxItems": 20,
+            "title": "Updates",
+            "type": "array"
+          },
+          "withdraw_chosen_plan": {
+            "default": false,
+            "title": "Withdraw Chosen Plan",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "expected_snapshot_id",
+          "expected_as_of",
+          "locale"
+        ],
+        "title": "FounderPlannerEditRequest",
+        "type": "object"
+      },
+      "FounderPlannerReviewSaveRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_as_of": {
+            "title": "Expected As Of",
+            "type": "string"
+          },
+          "expected_revision": {
+            "minimum": 1.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "expected_snapshot_id": {
+            "title": "Expected Snapshot Id",
+            "type": "string"
+          },
+          "founder_confirmed": {
+            "const": true,
+            "title": "Founder Confirmed",
+            "type": "boolean"
+          },
+          "link_existing_venture_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Existing Venture Id"
+          },
+          "operation_id": {
+            "maxLength": 80,
+            "minLength": 4,
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "plan_label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Plan Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "expected_snapshot_id",
+          "expected_as_of",
+          "founder_confirmed",
+          "plan_label",
+          "operation_id"
+        ],
+        "title": "FounderPlannerReviewSaveRequest",
+        "type": "object"
+      },
+      "FounderPlannerReviewSaveResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "already_saved": {
+            "default": false,
+            "title": "Already Saved",
+            "type": "boolean"
+          },
+          "case_ref": {
+            "$ref": "#/components/schemas/PlannerCaseRef"
+          },
+          "downstream_handoff": {
+            "$ref": "#/components/schemas/PlannerDownstreamHandoff"
+          },
+          "saved": {
+            "const": true,
+            "default": true,
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "venture_case_revision": {
+            "minimum": 1.0,
+            "title": "Venture Case Revision",
+            "type": "integer"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "venture_case_revision",
+          "case_ref",
+          "downstream_handoff"
+        ],
+        "title": "FounderPlannerReviewSaveResponse",
+        "type": "object"
+      },
+      "FounderPlannerStatusResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "emergency_stop_egress": {
+            "title": "Emergency Stop Egress",
+            "type": "boolean"
+          },
+          "emergency_stop_writes": {
+            "title": "Emergency Stop Writes",
+            "type": "boolean"
+          },
+          "failed_calls_observed": {
+            "minimum": 0.0,
+            "title": "Failed Calls Observed",
+            "type": "integer"
+          },
+          "live_model_enabled": {
+            "title": "Live Model Enabled",
+            "type": "boolean"
+          },
+          "mock_calls_observed": {
+            "minimum": 0.0,
+            "title": "Mock Calls Observed",
+            "type": "integer"
+          },
+          "pinned_model": {
+            "title": "Pinned Model",
+            "type": "string"
+          },
+          "planner_enabled": {
+            "title": "Planner Enabled",
+            "type": "boolean"
+          },
+          "real_calls_observed": {
+            "minimum": 0.0,
+            "title": "Real Calls Observed",
+            "type": "integer"
+          },
+          "real_founder_data_allowed": {
+            "title": "Real Founder Data Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "planner_enabled",
+          "live_model_enabled",
+          "pinned_model",
+          "real_founder_data_allowed",
+          "emergency_stop_egress",
+          "emergency_stop_writes",
+          "real_calls_observed",
+          "mock_calls_observed",
+          "failed_calls_observed"
+        ],
+        "title": "FounderPlannerStatusResponse",
+        "type": "object"
+      },
+      "FounderPlannerSyntheticSessionStatusResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "active_model_route": {
+            "enum": [
+              "live_gemini_synthetic_only",
+              "live_gemini_real_data",
+              "mock_injected",
+              "live_model_disabled",
+              "blocked_by_environment",
+              "blocked_by_kill_switch"
+            ],
+            "title": "Active Model Route",
+            "type": "string"
+          },
+          "actual_live_gemini_verified": {
+            "default": false,
+            "title": "Actual Live Gemini Verified",
+            "type": "boolean"
+          },
+          "adult_audience_verified": {
+            "const": true,
+            "default": true,
+            "title": "Adult Audience Verified",
+            "type": "boolean"
+          },
+          "allowed_next_turn": {
+            "$ref": "#/components/schemas/SyntheticAllowedNextTurn"
+          },
+          "approved_synthetic_scenario_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Approved Synthetic Scenario Ids",
+            "type": "array"
+          },
+          "auth_mode": {
+            "enum": [
+              "cookie",
+              "bearer"
+            ],
+            "title": "Auth Mode",
+            "type": "string"
+          },
+          "case_bound": {
+            "default": false,
+            "title": "Case Bound",
+            "type": "boolean"
+          },
+          "case_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannerCaseRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "egress_consent_granted": {
+            "title": "Egress Consent Granted",
+            "type": "boolean"
+          },
+          "last_turn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyntheticSessionTurnUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "live_gemini_turns": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Live Gemini Turns",
+            "type": "integer"
+          },
+          "live_model_enabled": {
+            "title": "Live Model Enabled",
+            "type": "boolean"
+          },
+          "mock_injected_turns": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Mock Injected Turns",
+            "type": "integer"
+          },
+          "permission_epoch": {
+            "minimum": 1.0,
+            "title": "Permission Epoch",
+            "type": "integer"
+          },
+          "pinned_model": {
+            "title": "Pinned Model",
+            "type": "string"
+          },
+          "real_founder_data_allowed": {
+            "title": "Real Founder Data Allowed",
+            "type": "boolean"
+          },
+          "synthetic_approved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic Approved"
+          },
+          "synthetic_only_enforced": {
+            "title": "Synthetic Only Enforced",
+            "type": "boolean"
+          },
+          "synthetic_scenario_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic Scenario Id"
+          },
+          "synthetic_session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyntheticTestSessionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_input_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Total Input Tokens",
+            "type": "integer"
+          },
+          "total_output_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Total Output Tokens",
+            "type": "integer"
+          },
+          "total_thoughts_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Total Thoughts Tokens",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Total Tokens",
+            "type": "integer"
+          },
+          "turns_recorded": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Turns Recorded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "auth_mode",
+          "permission_epoch",
+          "pinned_model",
+          "active_model_route",
+          "live_model_enabled",
+          "real_founder_data_allowed",
+          "synthetic_only_enforced",
+          "egress_consent_granted",
+          "approved_synthetic_scenario_ids"
+        ],
+        "title": "FounderPlannerSyntheticSessionStatusResponse",
+        "type": "object"
+      },
       "FounderPreferencesRequest": {
         "properties": {
           "inactivity_timeout_sec": {
@@ -10840,6 +12330,96 @@
           "practice_mode_enabled"
         ],
         "title": "FounderProfileResponse",
+        "type": "object"
+      },
+      "FounderStatementRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "authored_utterance",
+              "skills",
+              "education",
+              "experience",
+              "work_place",
+              "sell_place",
+              "channel",
+              "resources_equipment",
+              "help_available",
+              "available_time",
+              "available_capital",
+              "cash_pool",
+              "household_reserve",
+              "potential_customers",
+              "buyer_observations",
+              "business_idea",
+              "premises",
+              "sourcing_notes",
+              "pricing_notes",
+              "financing_requested",
+              "dated_cash_event",
+              "constraint",
+              "other"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "is_unknown": {
+            "default": false,
+            "title": "Is Unknown",
+            "type": "boolean"
+          },
+          "paise_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paise Value"
+          },
+          "provenance": {
+            "default": "founder_confirmed_edit",
+            "enum": [
+              "founder_verbatim",
+              "founder_confirmed_edit"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "reported_at_revision": {
+            "minimum": 1.0,
+            "title": "Reported At Revision",
+            "type": "integer"
+          },
+          "status": {
+            "default": "current",
+            "enum": [
+              "current",
+              "superseded",
+              "withdrawn"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "field",
+          "value",
+          "reported_at_revision"
+        ],
+        "title": "FounderStatementRecord",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -11911,7 +13491,72 @@
         "title": "LotSmallerReport",
         "type": "object"
       },
-      "MoqPurchaseInputDTO": {
+      "ModelHypothesisRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "business_model_type": {
+            "title": "Business Model Type",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "proposed_at_revision": {
+            "minimum": 1.0,
+            "title": "Proposed At Revision",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "default": "proposed",
+            "enum": [
+              "proposed",
+              "selected",
+              "rejected",
+              "stale"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_customers": {
+            "title": "Target Customers",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknowns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "business_model_type",
+          "reason",
+          "target_customers",
+          "proposed_at_revision"
+        ],
+        "title": "ModelHypothesisRecord",
+        "type": "object"
+      },
+      "MoqPurchaseInputDTO-Input": {
         "properties": {
           "available_cash_paise": {
             "anyOf": [
@@ -11971,6 +13616,68 @@
               }
             ],
             "title": "Required Quantity"
+          },
+          "required_unit": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Required Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "required_quantity",
+          "required_unit",
+          "coverage_per_pack",
+          "pack_unit",
+          "price_per_pack_paise"
+        ],
+        "title": "MoqPurchaseInputDTO",
+        "type": "object"
+      },
+      "MoqPurchaseInputDTO-Output": {
+        "properties": {
+          "available_cash_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Cash Paise"
+          },
+          "coverage_per_pack": {
+            "title": "Coverage Per Pack",
+            "type": "string"
+          },
+          "moq_packs": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Moq Packs",
+            "type": "integer"
+          },
+          "pack_increment": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Pack Increment",
+            "type": "integer"
+          },
+          "pack_unit": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Pack Unit",
+            "type": "string"
+          },
+          "price_per_pack_paise": {
+            "minimum": 0.0,
+            "title": "Price Per Pack Paise",
+            "type": "integer"
+          },
+          "required_quantity": {
+            "title": "Required Quantity",
+            "type": "string"
           },
           "required_unit": {
             "maxLength": 32,
@@ -13717,6 +15424,737 @@
           "trigger_event"
         ],
         "title": "PlanRepairRequest",
+        "type": "object"
+      },
+      "PlannerAnswerAction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "answer",
+            "title": "Kind",
+            "type": "string"
+          },
+          "question_id": {
+            "title": "Question Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "question_id",
+          "text"
+        ],
+        "title": "PlannerAnswerAction",
+        "type": "object"
+      },
+      "PlannerCaseRef": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "snapshot_id",
+          "revision",
+          "as_of"
+        ],
+        "title": "PlannerCaseRef",
+        "type": "object"
+      },
+      "PlannerConsiderAction": {
+        "additionalProperties": false,
+        "properties": {
+          "hypothesis_id": {
+            "title": "Hypothesis Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "consider",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "hypothesis_id"
+        ],
+        "title": "PlannerConsiderAction",
+        "type": "object"
+      },
+      "PlannerDatedCashEventInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_paise": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "event_date": {
+            "title": "Event Date",
+            "type": "string"
+          },
+          "inflow_authority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "expected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inflow Authority"
+          },
+          "kind": {
+            "enum": [
+              "inflow",
+              "outflow",
+              "reserve_hold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sequence": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_date",
+          "label",
+          "kind",
+          "amount_paise"
+        ],
+        "title": "PlannerDatedCashEventInput",
+        "type": "object"
+      },
+      "PlannerDatedCashScheduleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PlannerDatedCashEventInput"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "opening_cash_paise": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Cash Paise",
+            "type": "integer"
+          },
+          "outflows_before_inflows": {
+            "default": true,
+            "title": "Outflows Before Inflows",
+            "type": "boolean"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_date",
+          "opening_cash_paise",
+          "events"
+        ],
+        "title": "PlannerDatedCashScheduleInput",
+        "type": "object"
+      },
+      "PlannerDownstreamHandoff": {
+        "additionalProperties": false,
+        "properties": {
+          "committed_money_or_order": {
+            "const": false,
+            "default": false,
+            "title": "Committed Money Or Order",
+            "type": "boolean"
+          },
+          "decision_receipt_request": {
+            "$ref": "#/components/schemas/DecisionReceiptBuildRequest-Output"
+          },
+          "next_practical_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Practical Action"
+          },
+          "open_unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Open Unknowns",
+            "type": "array"
+          },
+          "policy_screen_category": {
+            "title": "Policy Screen Category",
+            "type": "string"
+          },
+          "policy_screen_facts": {
+            "additionalProperties": true,
+            "title": "Policy Screen Facts",
+            "type": "object"
+          },
+          "rehearsal_bridge_seed": {
+            "additionalProperties": true,
+            "title": "Rehearsal Bridge Seed",
+            "type": "object"
+          },
+          "requires_separate_approval": {
+            "const": true,
+            "default": true,
+            "title": "Requires Separate Approval",
+            "type": "boolean"
+          },
+          "rules_to_verify": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rules To Verify",
+            "type": "array"
+          },
+          "scenario_estimate_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenarioEstimateRequest-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "venture_case_revision": {
+            "minimum": 1.0,
+            "title": "Venture Case Revision",
+            "type": "integer"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "venture_case_revision",
+          "decision_receipt_request",
+          "policy_screen_category"
+        ],
+        "title": "PlannerDownstreamHandoff",
+        "type": "object"
+      },
+      "PlannerEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked On"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ref"
+          },
+          "status": {
+            "enum": [
+              "founder_reported",
+              "reviewed_source",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "label",
+          "source_ref",
+          "checked_on"
+        ],
+        "title": "PlannerEvidence",
+        "type": "object"
+      },
+      "PlannerHypothesis": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknowns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "reason",
+          "evidence_refs",
+          "unknowns"
+        ],
+        "title": "PlannerHypothesis",
+        "type": "object"
+      },
+      "PlannerOptionsInteraction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "options",
+            "title": "Kind",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/PlannerHypothesis"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "options"
+        ],
+        "title": "PlannerOptionsInteraction",
+        "type": "object"
+      },
+      "PlannerQuestionInteraction": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "question",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "text"
+        ],
+        "title": "PlannerQuestionInteraction",
+        "type": "object"
+      },
+      "PlannerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "discriminator": {
+              "mapping": {
+                "answer": "#/components/schemas/PlannerAnswerAction",
+                "consider": "#/components/schemas/PlannerConsiderAction",
+                "review_task": "#/components/schemas/PlannerReviewTaskAction",
+                "start": "#/components/schemas/PlannerStartAction"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlannerStartAction"
+              },
+              {
+                "$ref": "#/components/schemas/PlannerAnswerAction"
+              },
+              {
+                "$ref": "#/components/schemas/PlannerConsiderAction"
+              },
+              {
+                "$ref": "#/components/schemas/PlannerReviewTaskAction"
+              }
+            ],
+            "title": "Action"
+          },
+          "case_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannerCaseRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "version": {
+            "const": "founder-planner-ui-v1",
+            "default": "founder-planner-ui-v1",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "locale",
+          "action"
+        ],
+        "title": "PlannerRequest",
+        "type": "object"
+      },
+      "PlannerReviewTaskAction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "review_task",
+            "title": "Kind",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "task_id"
+        ],
+        "title": "PlannerReviewTaskAction",
+        "type": "object"
+      },
+      "PlannerStartAction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "start",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "PlannerStartAction",
+        "type": "object"
+      },
+      "PlannerTask": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready_to_review",
+              "blocked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknowns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "reason",
+          "status",
+          "evidence_refs",
+          "unknowns"
+        ],
+        "title": "PlannerTask",
+        "type": "object"
+      },
+      "PlannerTaskInteraction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "task",
+            "title": "Kind",
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/PlannerTask"
+          }
+        },
+        "required": [
+          "kind",
+          "task"
+        ],
+        "title": "PlannerTaskInteraction",
+        "type": "object"
+      },
+      "PlannerTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "case_ref": {
+            "$ref": "#/components/schemas/PlannerCaseRef"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/PlannerEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "interaction": {
+            "discriminator": {
+              "mapping": {
+                "options": "#/components/schemas/PlannerOptionsInteraction",
+                "question": "#/components/schemas/PlannerQuestionInteraction",
+                "task": "#/components/schemas/PlannerTaskInteraction"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlannerQuestionInteraction"
+              },
+              {
+                "$ref": "#/components/schemas/PlannerOptionsInteraction"
+              },
+              {
+                "$ref": "#/components/schemas/PlannerTaskInteraction"
+              }
+            ],
+            "title": "Interaction"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "discover",
+              "compare",
+              "establish",
+              "finance",
+              "first_customer",
+              "launch",
+              "operate"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknowns",
+            "type": "array"
+          },
+          "version": {
+            "const": "founder-planner-ui-v1",
+            "default": "founder-planner-ui-v1",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "case_ref",
+          "locale",
+          "stage",
+          "reply",
+          "evidence",
+          "unknowns",
+          "interaction"
+        ],
+        "title": "PlannerTurn",
+        "type": "object"
+      },
+      "PlannerTurnTelemetry": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_model_id": {
+            "title": "Actual Model Id",
+            "type": "string"
+          },
+          "attempts": {
+            "minimum": 1.0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "execution_mode": {
+            "enum": [
+              "live_gemini",
+              "mock_injected"
+            ],
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "finish_reason": {
+            "default": "STOP",
+            "title": "Finish Reason",
+            "type": "string"
+          },
+          "input_tokens": {
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "repair_attempted": {
+            "default": false,
+            "title": "Repair Attempted",
+            "type": "boolean"
+          },
+          "requested_model_id": {
+            "title": "Requested Model Id",
+            "type": "string"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "validation_passed": {
+            "title": "Validation Passed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "turn_id",
+          "actual_model_id",
+          "requested_model_id",
+          "execution_mode",
+          "attempts",
+          "input_tokens",
+          "output_tokens",
+          "latency_ms",
+          "validation_passed"
+        ],
+        "title": "PlannerTurnTelemetry",
         "type": "object"
       },
       "PolicyEvaluateRequest": {
@@ -15745,6 +18183,82 @@
         "title": "ReviewedMaterialResponse",
         "type": "object"
       },
+      "RoadmapPhaseItem": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "enum": [
+              "founder_reported",
+              "model_hypothesis",
+              "verified_evidence",
+              "checked_calculation",
+              "unknown"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "guidance": {
+            "title": "Guidance",
+            "type": "string"
+          },
+          "phase_key": {
+            "enum": [
+              "target_customers",
+              "market_validation",
+              "premises",
+              "equipment",
+              "sourcing",
+              "startup_and_working_capital",
+              "pricing",
+              "financing",
+              "rules_to_verify",
+              "selling_strategy",
+              "staged_launch",
+              "next_practical_action"
+            ],
+            "title": "Phase Key",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready_to_review",
+              "blocked",
+              "reviewed",
+              "stale"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknowns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "phase_key",
+          "title",
+          "guidance",
+          "basis",
+          "status"
+        ],
+        "title": "RoadmapPhaseItem",
+        "type": "object"
+      },
       "SalesSummaryInputDTO": {
         "properties": {
           "cost_each_paise": {
@@ -15889,7 +18403,7 @@
         "title": "SalesSummaryResultDTO",
         "type": "object"
       },
-      "ScenarioEstimateRequest": {
+      "ScenarioEstimateRequest-Input": {
         "properties": {
           "bill_preview": {
             "anyOf": [
@@ -15924,7 +18438,63 @@
           "moq_purchase": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MoqPurchaseInputDTO"
+                "$ref": "#/components/schemas/MoqPurchaseInputDTO-Input"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sales_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesSummaryInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ScenarioEstimateRequest",
+        "type": "object"
+      },
+      "ScenarioEstimateRequest-Output": {
+        "properties": {
+          "bill_preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPreviewInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cash_ceiling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CashCeilingInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dated_cash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatedCashScheduleInputDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "moq_purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoqPurchaseInputDTO-Output"
               },
               {
                 "type": "null"
@@ -16370,6 +18940,395 @@
           "is_active"
         ],
         "title": "SupportResourceResponse",
+        "type": "object"
+      },
+      "SyntheticAllowedAction": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_texts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Texts",
+            "type": "array"
+          },
+          "hypothesis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis Id"
+          },
+          "kind": {
+            "enum": [
+              "start",
+              "answer",
+              "consider",
+              "review_task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SyntheticAllowedAction",
+        "type": "object"
+      },
+      "SyntheticAllowedNextTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_actions": {
+            "items": {
+              "$ref": "#/components/schemas/SyntheticAllowedAction"
+            },
+            "title": "Allowed Actions",
+            "type": "array"
+          },
+          "allowed_confirmed_edits_available": {
+            "default": false,
+            "title": "Allowed Confirmed Edits Available",
+            "type": "boolean"
+          },
+          "allowed_dated_cash_schedule_available": {
+            "default": false,
+            "title": "Allowed Dated Cash Schedule Available",
+            "type": "boolean"
+          },
+          "blocked_reason": {
+            "default": "none",
+            "enum": [
+              "none",
+              "live_model_disabled",
+              "kill_switch_active",
+              "environment_blocked",
+              "egress_consent_required",
+              "synthetic_session_required",
+              "synthetic_session_expired",
+              "synthetic_session_revoked",
+              "case_not_synthetic_approved",
+              "case_inactive",
+              "attempt_budget_exhausted",
+              "no_remaining_synthetic_utterances"
+            ],
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "can_advance": {
+            "title": "Can Advance",
+            "type": "boolean"
+          },
+          "expected_case_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannerCaseRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected_locale": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "te",
+                  "hi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Locale"
+          }
+        },
+        "required": [
+          "can_advance"
+        ],
+        "title": "SyntheticAllowedNextTurn",
+        "type": "object"
+      },
+      "SyntheticSessionTurnUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_model_id": {
+            "title": "Actual Model Id",
+            "type": "string"
+          },
+          "attempts": {
+            "minimum": 1.0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "execution_mode": {
+            "enum": [
+              "live_gemini",
+              "mock_injected"
+            ],
+            "title": "Execution Mode",
+            "type": "string"
+          },
+          "final_text_thought_signature_present": {
+            "title": "Final Text Thought Signature Present",
+            "type": "boolean"
+          },
+          "finish_reason": {
+            "title": "Finish Reason",
+            "type": "string"
+          },
+          "input_tokens": {
+            "minimum": 0.0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "latency_ms": {
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "minimum": 0.0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "requested_model_id": {
+            "title": "Requested Model Id",
+            "type": "string"
+          },
+          "thoughts_tokens": {
+            "minimum": 0.0,
+            "title": "Thoughts Tokens",
+            "type": "integer"
+          },
+          "total_tokens": {
+            "minimum": 0.0,
+            "title": "Total Tokens",
+            "type": "integer"
+          },
+          "turn_id": {
+            "title": "Turn Id",
+            "type": "string"
+          },
+          "validation_passed": {
+            "title": "Validation Passed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "turn_id",
+          "requested_model_id",
+          "actual_model_id",
+          "execution_mode",
+          "finish_reason",
+          "attempts",
+          "input_tokens",
+          "output_tokens",
+          "thoughts_tokens",
+          "total_tokens",
+          "latency_ms",
+          "final_text_thought_signature_present",
+          "validation_passed"
+        ],
+        "title": "SyntheticSessionTurnUsage",
+        "type": "object"
+      },
+      "SyntheticTestSessionCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "max_attempts": {
+            "default": 6,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "scenario_id": {
+            "enum": [
+              "tailor_te_roman",
+              "kirana_hi_hinglish",
+              "dairy_en_operating",
+              "zero_capital_hi"
+            ],
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "default": 900,
+            "maximum": 3600.0,
+            "minimum": 60.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "SyntheticTestSessionCreateRequest",
+        "type": "object"
+      },
+      "SyntheticTestSessionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts_remaining": {
+            "minimum": 0.0,
+            "title": "Attempts Remaining",
+            "type": "integer"
+          },
+          "attempts_used": {
+            "minimum": 0.0,
+            "title": "Attempts Used",
+            "type": "integer"
+          },
+          "bound_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound As Of"
+          },
+          "bound_case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Case Id"
+          },
+          "bound_case_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Case Revision"
+          },
+          "bound_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Snapshot Id"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "max_attempts": {
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "remaining_seconds": {
+            "minimum": 0.0,
+            "title": "Remaining Seconds",
+            "type": "integer"
+          },
+          "scenario_id": {
+            "enum": [
+              "tailor_te_roman",
+              "kirana_hi_hinglish",
+              "dairy_en_operating",
+              "zero_capital_hi"
+            ],
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked",
+              "budget_exhausted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "synthetic_session_id": {
+            "title": "Synthetic Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "synthetic_session_id",
+          "scenario_id",
+          "locale",
+          "status",
+          "created_at",
+          "expires_at",
+          "remaining_seconds",
+          "max_attempts",
+          "attempts_used",
+          "attempts_remaining"
+        ],
+        "title": "SyntheticTestSessionSummary",
         "type": "object"
       },
       "TTSSynthesizeRequest": {
@@ -17412,8 +20371,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "challenge_idea",
                   "discover_skill",
+                  "challenge_idea",
                   "existing_operator"
                 ],
                 "type": "string"
@@ -17866,7 +20825,7 @@
           "scenario": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ScenarioEstimateRequest"
+                "$ref": "#/components/schemas/ScenarioEstimateRequest-Input"
               },
               {
                 "type": "null"
@@ -18638,6 +21597,97 @@
           }
         },
         "title": "VentureUnknown",
+        "type": "object"
+      },
+      "VerifiedEvidenceRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked On"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "provenance_status": {
+            "enum": [
+              "reviewed_source",
+              "unverified_lead",
+              "stale_or_paused",
+              "withdrawn",
+              "missing"
+            ],
+            "title": "Provenance Status",
+            "type": "string"
+          },
+          "scope_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Note"
+          },
+          "source_kind": {
+            "enum": [
+              "reviewed_guidance",
+              "policy_rule_lead",
+              "location_boundary",
+              "written_quote"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ref"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source_kind",
+          "provenance_status",
+          "title",
+          "summary"
+        ],
+        "title": "VerifiedEvidenceRecord",
         "type": "object"
       },
       "VoiceTurnResponse": {
@@ -20485,6 +23535,402 @@
         "summary": "Founder Turn Interpretation",
         "tags": [
           "cofounder"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/cases/{case_id}": {
+      "get": {
+        "operationId": "get_founder_planner_case_v1_cofounder_planner_cases__case_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "When supplied, the exact current private synthetic session bound to this case is required.",
+            "in": "header",
+            "name": "X-Sahayak-Synthetic-Session-Id",
+            "required": false,
+            "schema": {
+              "pattern": "^synth-[a-f0-9]{16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read full server-owned planner case state, draft suggestions, roadmap, receipt, and telemetry",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/cases/{case_id}/edit": {
+      "post": {
+        "operationId": "post_founder_planner_edit_v1_cofounder_planner_cases__case_id__edit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FounderPlannerEditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerCaseDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply explicit founder confirmations, edits, or withdrawals with atomic CAS",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/cases/{case_id}/review-save": {
+      "post": {
+        "operationId": "post_founder_planner_review_save_v1_cofounder_planner_cases__case_id__review_save_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FounderPlannerReviewSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerReviewSaveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Explicitly save a founder-reviewed plan with durable transactional idempotency",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/status": {
+      "get": {
+        "operationId": "get_founder_planner_status_v1_cofounder_planner_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Inspect founder planner activation gates, pinned model ID, and sanitized call counts",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/synthetic-session": {
+      "delete": {
+        "operationId": "delete_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_delete",
+        "parameters": [
+          {
+            "description": "Exact current synthetic session ID; required for a private synthetic turn, scoped close, or case-bound status.",
+            "in": "header",
+            "name": "X-Sahayak-Synthetic-Session-Id",
+            "required": false,
+            "schema": {
+              "pattern": "^synth-[a-f0-9]{16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerSyntheticSessionStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke the active server-bound synthetic test session for this owner/session/epoch",
+        "tags": [
+          "cofounder-planner"
+        ]
+      },
+      "post": {
+        "operationId": "post_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyntheticTestSessionCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerSyntheticSessionStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open a server-bound synthetic multi-turn test session (explicit scenario, expiry & durable attempt cap)",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/synthetic-session-status": {
+      "get": {
+        "operationId": "get_founder_planner_synthetic_session_status_v1_cofounder_planner_synthetic_session_status_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Case Id"
+            }
+          },
+          {
+            "description": "Exact current synthetic session ID; required for a private synthetic turn, scoped close, or case-bound status.",
+            "in": "header",
+            "name": "X-Sahayak-Synthetic-Session-Id",
+            "required": false,
+            "schema": {
+              "pattern": "^synth-[a-f0-9]{16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerSyntheticSessionStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inspect server-bound synthetic test-session model route, authority, cap, allowed next turn, and verified usage",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/turn": {
+      "post": {
+        "operationId": "post_founder_planner_turn_v1_cofounder_planner_turn_post",
+        "parameters": [
+          {
+            "description": "Exact current synthetic session ID; required for a private synthetic turn, scoped close, or case-bound status.",
+            "in": "header",
+            "name": "X-Sahayak-Synthetic-Session-Id",
+            "required": false,
+            "schema": {
+              "pattern": "^synth-[a-f0-9]{16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerTurn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run one canonical single-attempt model-backed founder planning turn (exact founder-planner-ui-v1)",
+        "tags": [
+          "cofounder-planner"
         ]
       }
     },
@@ -22881,7 +26327,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionReceiptBuildRequest"
+                "$ref": "#/components/schemas/DecisionReceiptBuildRequest-Input"
               }
             }
           },
@@ -23541,7 +26987,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ScenarioEstimateRequest"
+                "$ref": "#/components/schemas/ScenarioEstimateRequest-Input"
               }
             }
           },

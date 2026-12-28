@@ -130,7 +130,7 @@ export function makeDemoApi<T extends object>():T {
    receipt:{schema_version:"decision_receipt.v1",...evaluated,confirmed_facts:facts,assumptions_labeled_as_examples:[w.basis],calculations:[...(evaluated.calculations??[]),...quoteLines],evidence_citations:[],approval_required:true,language_code:l},scenario_result:scenarioResult};
 
  }
- function scenario(b:S["ScenarioEstimateRequest"]):S["ScenarioEstimateResponse"] {
+ function scenario(b:S["ScenarioEstimateRequest-Input"]):S["ScenarioEstimateResponse"] {
   // No market or policy inference. The preview only calculates entered same-unit
   // MOQ and ordered cash dates, never treats future cash as available now.
   const result:S["ScenarioEstimateResponse"]={saved:false,missing_facts:[]};

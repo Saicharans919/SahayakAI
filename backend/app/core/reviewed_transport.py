@@ -1,4 +1,4 @@
-"""Keep sensitive catalogue lookups non-cacheable through error handling too."""
+"""Keep sensitive catalogue, auth, consent, venture-case, and planner responses non-cacheable."""
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import MutableHeaders
 
@@ -10,6 +10,27 @@ CREDIT_BASIS = "owner-linked-reversals-v1"
 _CREDIT = "/v1/ops/udhaar"
 _DAILY = "/v1/ops/daily-actions"
 _PATHS = {"/v1/policy/work-area/catalogue", "/v1/policy/work-area/catalogue/desk-preview"}
+_PRIVATE_PREFIXES = (
+    "/v1/auth",
+    "/v1/cofounder/planner",
+    "/v1/venture-cases",
+    "/v1/consents",
+)
+
+
+def _is_private_prefix(path: str) -> bool:
+    return any(path == p or path.startswith(p + "/") for p in _PRIVATE_PREFIXES)
+
+
+def _merge_vary(headers: MutableHeaders, required: tuple[str, ...]) -> None:
+    existing = [v.strip() for v in headers.get("Vary", "").split(",") if v.strip()]
+    seen = {v.lower() for v in existing}
+    for token in required:
+        if token.lower() not in seen:
+            existing.append(token)
+            seen.add(token.lower())
+    if existing:
+        headers["Vary"] = ", ".join(existing)
 
 
 class _PrivateDeskReads:
@@ -17,18 +38,26 @@ class _PrivateDeskReads:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope.get("path") not in (_PATHS | {_DAILY, _CREDIT, "/v1/ops/shopping-list"}):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path") or ""
+        is_desk_path = path in (_PATHS | {_DAILY, _CREDIT, "/v1/ops/shopping-list"})
+        is_private = _is_private_prefix(path)
+        if not is_desk_path and not is_private:
             return await self.app(scope, receive, send)
 
         async def mark(message):
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers["Cache-Control"] = "private, no-store"
+                if is_private:
+                    headers["Pragma"] = "no-cache"
+                    _merge_vary(headers, ("Cookie", "Authorization"))
                 # CORS has already applied the configured origin check. Advertise
                 # only this route's optional marker, only when that result exists.
                 markers = {_DAILY: (DAILY_ACTION_BASIS_HEADER, DAILY_ACTION_BASIS),
                            _CREDIT: (CREDIT_BASIS_HEADER, CREDIT_BASIS)}
-                marker = markers.get(scope.get("path"))
+                marker = markers.get(path)
                 if marker and headers.get(marker[0]) == marker[1] and headers.get("Access-Control-Allow-Origin"):
                     enabled = [v.strip() for v in headers.get("Access-Control-Expose-Headers", "").split(",") if v.strip()]
                     if marker[0].lower() not in {h.lower() for h in enabled}:

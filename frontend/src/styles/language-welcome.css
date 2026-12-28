@@ -1,5 +1,5 @@
 /* The entry chunk owns its layout. No dependence on the lazy signed-in App. */
-.welcome-page { min-width:0; overflow-wrap:anywhere; }
+.welcome-page { min-width:0; overflow-wrap:anywhere; container-type:inline-size; }
 .welcome-shell { width:100%; max-width:69rem; margin-inline:auto; padding:clamp(16px,4vw,44px); display:grid; gap:18px; align-content:start; }
 .welcome-brand { display:flex; align-items:center; gap:12px; min-width:0; padding-block:4px 12px; border-bottom:1px solid var(--border); }
 .welcome-brand-name { color:var(--ink); font-size:1.2rem; line-height:1.25; font-weight:780; letter-spacing:-.025em; }
@@ -8,8 +8,9 @@
 .welcome-title { display:flex; align-items:baseline; gap:10px; color:var(--ink); font-weight:790; font-size:clamp(1.65rem,4vw,2.75rem); line-height:1.2; letter-spacing:-.025em; }
 .welcome-language-icon { width:24px; height:24px; color:var(--primary); flex:none; }
 .welcome-description { color:var(--ink-muted); font-size:1rem; line-height:1.45; margin-block-start:8px; }
-.welcome-language-list { display:grid; min-width:0; border-top:1px solid var(--border-strong); border-bottom:1px solid var(--border-strong); background:var(--surface); border-radius:12px; padding:0 12px; }
+.welcome-language-list { display:grid; min-width:0; border-block:1px solid var(--border-strong); background:var(--surface); padding:0 12px; }
 .welcome-language-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(84px,37%); align-items:stretch; min-width:0; gap:6px; padding-block:6px; }
+.welcome-title > span { text-wrap:balance; }
 .welcome-language-row + .welcome-language-row { border-top:1px solid var(--border); }
 .welcome-select,.welcome-listen { min-width:48px; min-height:64px; color:var(--ink); text-align:start; border-radius:8px; overflow-wrap:anywhere; }
 .welcome-select { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; }
@@ -17,7 +18,7 @@
 .welcome-native { font-size:1.38rem; line-height:1.35; font-weight:760; color:var(--ink); }
 .welcome-select-hint { color:var(--primary); font-size:.86rem; font-weight:700; line-height:1.4; }
 .welcome-select>svg { width:20px; height:20px; flex:none; color:var(--primary); }
-.welcome-listen { display:flex; align-items:center; justify-content:center; gap:6px; color:var(--primary); padding:6px; font-size:.82rem; font-weight:700; line-height:1.35; border-inline-start:1px solid var(--border); }
+.welcome-listen { display:flex; align-items:center; justify-content:center; gap:6px; color:var(--primary); padding:6px; font-size:.9375rem; font-weight:600; line-height:1.4; border-inline-start:1px solid var(--border); }
 .welcome-listen>svg { width:19px; height:19px; flex:none; }
 .welcome-listen[aria-busy=true] { background:var(--primary-soft); }
 .welcome-caption { background:var(--primary-soft); color:var(--ink); border-inline-start:4px solid var(--primary); padding:12px; font-size:.95rem; line-height:1.5; }
@@ -32,4 +33,15 @@
   .welcome-caption { grid-column:1; }
   .welcome-shell>[data-testid=language-start-beta-section] { grid-column:2; }
 }
+@media (max-width:480px) {
+  .welcome-language-icon { display:none; }
+  .welcome-listen { flex-direction:column; text-align:center; }
+  .welcome-select > svg { display:none; }
+  .welcome-title { font-size:1.5rem; }
+}
 @media (max-width:359px) { .welcome-shell { padding:16px; gap:12px; } .welcome-language-list { padding-inline:7px; } .welcome-language-row { grid-template-columns:minmax(0,1fr) minmax(82px,38%); } .welcome-select { padding-inline:6px; } .welcome-listen { flex-wrap:wrap; justify-content:center; text-align:center; gap:3px; } }
+@container (max-width: 17rem) {
+  .welcome-brand > [aria-hidden] { display:none; }
+  .welcome-language-row { grid-template-columns:minmax(0,1fr); }
+  .welcome-listen { flex-direction:row; justify-content:start; text-align:start; border:0; }
+}

@@ -12,7 +12,7 @@ import { interpolate } from "../i18n/localize";
 const PRIMARY_LANGS: ReadonlyArray<Language> = ["te", "hi", "en"];
 const fictionalStage=import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true" || import.meta.env.VITE_RENDER_AUTH_TEST==="true";
 const demoTextPreview={en:"Read example",te:"ఉదాహరణ చదవండి",hi:"उदाहरण पढ़ें"} as const;
-const demoSubtitle={en:"Choose a language. Read an example first if you like.",te:"మీ భాషను ఎంచుకోండి. కావాలంటే ముందుగా ఉదాహరణ చదవండి.",hi:"अपनी भाषा चुनें। चाहें तो पहले एक उदाहरण पढ़ें।"} as const;
+const demoSubtitle={en:"You can read an example before you choose.",te:"ఎంచుకునే ముందు ఒక ఉదాహరణ చదవొచ్చు.",hi:"चुनने से पहले आप एक उदाहरण पढ़ सकते हैं।"} as const;
 const BETA_LANGS: ReadonlyArray<Language> = ["kn", "ta", "ml"];
 
 interface LanguageStartProps {
@@ -65,7 +65,7 @@ export function LanguageStart({
       lang={previewLang}
       className="welcome-page min-h-dvh w-full bg-canvas text-ink"
     >
-      <div className="welcome-shell">
+      <main className="welcome-shell">
         {/* Brand mark */}
         <header className="welcome-brand">
           <BrandMark size="md" />
@@ -161,7 +161,7 @@ export function LanguageStart({
             </div>
           </section>
         )}
-      </div>
+      </main>
     </div>
   );
 }

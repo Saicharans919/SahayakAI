@@ -43,18 +43,41 @@ export function AudienceGate({ locale, onAdult, onLearning, onLanguage, onSignIn
   const c = copy[locale];
   const direct={en:{title:"What would you like to do?",note:"Adults can sign in or check an idea privately. Under 18 or unsure? Choose learning.",owner:"I run a business — sign in (18+)",guide:"I want to start or check a business (adult)",learning:"Learn about business (under 18 or unsure)"},te:{title:"మీరు ఏం చేయాలనుకుంటున్నారు?",note:"18 ఏళ్లు నిండితే ఖాతాలోకి వెళ్లండి లేదా వ్యాపార ఆలోచనను ఇక్కడ చూసుకుందాం. 18 లోపు ఉంటే లేదా వయసు గురించి సందేహముంటే నేర్చుకునే భాగాన్ని ఎంచుకోండి.",owner:"నాకు వ్యాపారం ఉంది — సైన్ ఇన్ (18+)",guide:"వ్యాపార ఆలోచనను చూద్దాం (18+)",learning:"వ్యాపారం గురించి నేర్చుకోవాలి (18 లోపు / తెలియదు)"},hi:{title:"आप क्या करना चाहते हैं?",note:"18 साल या उससे ज़्यादा उम्र है तो साइन इन करें या अपने विचार पर बात करें। कम उम्र या तय नहीं? सीखने वाला विकल्प चुनें।",owner:"मेरा कारोबार है — साइन इन (18+)",guide:"कारोबार शुरू करना है या विचार जाँचना है (18+)",learning:"कारोबार के बारे में सीखें (18 से कम / पता नहीं)"}} as const;
   const d=direct[locale];
+  // Copy only: the existing adult auth-test entry opens either a new or an
+  // existing founder's synthetic planner. Never imply a real guest planner.
+  const testLoopback=import.meta.env.VITE_RENDER_AUTH_TEST==="true"&&typeof window!=="undefined"&&window.location.hostname==="127.0.0.1"&&window.location.protocol==="http:";
+  const localPlannerEntry=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API==="true"&&testLoopback;
+  const privatePlannerEntry=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE==="true"&&testLoopback;
+  const privateSessionEntry=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION==="true"&&testLoopback;
+  const testOwner={en:"Open a test account (18+)",te:"టెస్ట్ ఖాతాలోకి వెళ్లండి (18+)",hi:"टेस्ट खाते में जाएँ (18+)"} as const;
+  const plannerEntry = {
+    en: {note:"Use invented details. If you're under 18 or unsure, choose learning.", plan:"Plan a business with sample replies", practice:"Try an idea privately (18+)", learn:"Learn with examples (under 18 or unsure)"},
+    te: {note:"ఊహించిన వివరాలే వాడండి. 18 ఏళ్లు నిండకపోతే లేదా సందేహం ఉంటే నేర్చుకునే భాగాన్ని ఎంచుకోండి.", plan:"నమూనా జవాబులతో వ్యాపార ప్లాన్ చేసుకోండి", practice:"నా ఆలోచనను విడిగా చూసుకుంటాను (18+)", learn:"ఉదాహరణలతో నేర్చుకుంటాను (18 లోపు లేదా సందేహం ఉంటే)"},
+    hi: {note:"बनाई हुई जानकारी ही दें। उम्र 18 से कम है या पक्का नहीं पता तो सीखने का विकल्प चुनें।", plan:"नमूना जवाबों के साथ कारोबार की योजना बनाएँ", practice:"अपने विचार को निजी तौर पर परखें (18+)", learn:"उदाहरणों से सीखें (18 से कम या उम्र पक्की नहीं)"}
+  }[locale];
+  const privateEntry = {
+    en:{plan:"Private check of one approved Hindi example",note:"Only the fixed invented example may be sent. No real details. Under 18 or unsure? Choose learning."},
+    te:{plan:"ముందే నిర్ణయించిన హిందీ ఉదాహరణపై ఒక్క ప్రైవేట్ పరీక్ష",note:"ముందే నిర్ణయించిన కల్పిత ఉదాహరణ మాత్రమే పంపుతాం. నిజమైన వివరాలు వద్దు. 18 లోపు లేదా సందేహం ఉంటే నేర్చుకునే భాగం ఎంచుకోండి."},
+    hi:{plan:"पहले से तय उदाहरण पर एक निजी AI जाँच",note:"सिर्फ तय काल्पनिक उदाहरण भेजेंगे। असली जानकारी न दें। उम्र 18 से कम है या पक्का नहीं पता तो सीखने का विकल्प चुनें।"}
+  }[locale];
+  const sessionEntry={
+    en:{plan:"Private test of a Hindi shop conversation",note:"One invented shop example, at most three AI requests. No real details. Under 18 or unsure? Choose learning."},
+    te:{plan:"హిందీలో ఒక కల్పిత దుకాణం గురించి సంభాషణ పరీక్ష",note:"ఒక కల్పిత దుకాణం, గరిష్ఠంగా మూడు AI ప్రశ్నలు. నిజమైన వివరాలు వద్దు. 18 లోపు లేదా తెలియకపోతే నేర్చుకునే భాగం ఎంచుకోండి."},
+    hi:{plan:"काल्पनिक किराना बातचीत की निजी जाँच",note:"एक तय उदाहरण, अधिकतम तीन AI अनुरोध। असली जानकारी न दें। 18 से कम या उम्र पक्की नहीं? सीखने का विकल्प चुनें।"}
+  }[locale];
+  const planner = onSignIn ? privateSessionEntry ? {...plannerEntry,...sessionEntry} : privatePlannerEntry ? {...plannerEntry,...privateEntry} : localPlannerEntry ? plannerEntry : null : null;
   return <main data-testid="audience-gate" lang={locale} className="practice-page">
     <header className="practice-heading">
       <h1>{onSignIn?d.title:c.title}</h1>
-      <p>{onSignIn?d.note:c.note}</p>
+      <p>{planner?.note ?? (onSignIn?d.note:c.note)}</p>
     </header>
     <div className="practice-choices">
-      {onSignIn&&<button type="button" data-testid="auth-test-sign-in" className={audienceButton} onClick={onSignIn}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{d.owner}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false"/></button>}
+      {onSignIn&&<button type="button" data-testid="auth-test-sign-in" className={audienceButton} onClick={onSignIn}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{planner?<>{planner.plan}<span className="block text-sm font-medium text-inkMuted">{testOwner[locale]}</span></>:d.owner}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false"/></button>}
       <button type="button" data-testid="audience-adult" className={audienceButton} onClick={onAdult}>
-        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{onSignIn?d.guide:c.adult}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
+        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{planner?.practice ?? (onSignIn?d.guide:c.adult)}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
       <button type="button" data-testid="audience-learning" className={audienceButton} onClick={onLearning}>
-        <BookOpen aria-hidden="true" focusable="false" /><span>{onSignIn?d.learning:c.learning}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
+        <BookOpen aria-hidden="true" focusable="false" /><span>{planner?.learn ?? (onSignIn?d.learning:c.learning)}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
     </div>
     <button type="button" data-testid="audience-language" className="practice-back" onClick={onLanguage}>
