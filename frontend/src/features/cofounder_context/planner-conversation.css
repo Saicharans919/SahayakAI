@@ -13,3 +13,8 @@
 .cf-planner .planner-error{display:grid;gap:8px}
 .cf-planner :is(summary,button){min-height:48px}
 .cf-planner summary{padding:10px 4px;overflow-wrap:anywhere}
+
+/* The current question and its answer are one task. Later checks and source
+   details follow that action; checked option/task uncertainty stays visible. */
+.cf-planner .planner-current-question{display:grid;min-width:0;gap:8px}
+.cf-planner .planner-current-question .planner-composer{padding:0;border:0;background:transparent}

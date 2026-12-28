@@ -11,6 +11,11 @@ const copies = {
  hi:{title:"आपका कारोबार, एक कदम करके",fixture:"सिर्फ़ बातचीत की नमूना जाँच। ये बनाए हुए जाँच के जवाब हैं, असली AI सलाह नहीं। कोई कारोबार रिकॉर्ड या काम दर्ज नहीं होगा.",
  start:"आपको कौन-सा काम आता है? या आप कौन-सा कारोबार शुरू करना चाहते हैं?",input:"अपना जवाब लिखें",send:"भेजें",waiting:"अगला कदम जाँच रहे हैं…",failed:"नया जवाब पक्का नहीं हुआ। कुछ सेव नहीं हुआ। यही बात फिर पूछ सकते हैं।",retry:"यही बात फिर पूछें",stop:"रोकें",noEvidence:"इस विकल्प का कोई जाँचा हुआ स्रोत नहीं है",privacy:"पहले निजी जानकारी हटा दें।",hidden:"आपकी बातचीत छिपी है। पुराना जवाब या नई बात आगे नहीं जाएगी।",unknown:"जो अभी पता करना है",options:"कारोबार की संभावनाएँ, माँग का सबूत नहीं",consider:"इस विकल्प को देखें",next:"अगली जाँच, कोई कार्रवाई या मंज़ूरी नहीं",review:"अगली जाँच देखें",blocked:"आगे बढ़ने से पहले इसकी जाँच करें",evidence:"जानकारी और जिन बातों की पुष्टि बाकी है",ref:"संदर्भ",date:"जाँच की तारीख़",st:{discover:"कारोबार का विचार",compare:"विकल्पों की तुलना",establish:"कारोबार की तैयारी",finance:"पैसे का हिसाब",first_customer:"पहले ग्राहक",launch:"शुरू करने की तैयारी",operate:"कारोबार चलाना"},source:{founder_reported:"आपने बताया",reviewed_source:"स्रोत जाँचा गया",unknown:"पुष्टि बाकी है"}}
 } as const;
+const questionChecks={
+ en:{later:"Things we will check later",note:"No recommendation yet. These checks still matter before deciding."},
+ te:{later:"తర్వాత తెలుసుకోవాల్సిన విషయాలు",note:"ఇంకా వ్యాపార సలహా ఇవ్వలేదు. నిర్ణయం తీసుకునే ముందు ఇవి తెలుసుకోవాలి."},
+ hi:{later:"आगे जाँचने वाली बातें",note:"अभी कोई सुझाव तय नहीं है। फैसला लेने से पहले इन बातों की जाँच ज़रूरी है।"}
+} as const;
 const button="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-3 text-start font-semibold whitespace-normal break-words";
 type Attempt = Readonly<{previous:PlannerTurn|null;action:PlannerAction}>;
 const stringsIn = (turn:PlannerTurn):readonly string[] => [
@@ -65,6 +70,12 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
  const checked=turn&&!busy&&!error&&live()?turn:null;
  const sharedUnknowns=checked?.interaction.kind==="options"?checked.interaction.options[0].unknowns.filter(s=>checked.interaction.kind==="options"&&checked.interaction.options.every(o=>o.unknowns.includes(s))):[];
  const currentUnknowns=checked?[...new Set([...checked.unknowns.filter(s=>checked.interaction.kind==="question"||!(checked.interaction.kind==="options"?checked.interaction.options.some(o=>o.unknowns.includes(s)):checked.interaction.task.unknowns.includes(s))),...sharedUnknowns])]:[];
+ const composer=!busy&&!error&&(!turn||checked?.interaction.kind==="question")?<section className="cf-composer planner-composer" data-testid="cofounder-composer" data-voice-available="false">
+        {!turn&&<p>{w.start}</p>}
+        <form className="cf-type" onSubmit={submit}><input data-testid="cofounder-text-input" type="text" autoComplete="off" value={draft} maxLength={600} aria-label={w.input} placeholder={w.input} onChange={e=>update(e.target.value)}/><button type="submit" className="cf-icon min-h-[48px] min-w-[48px]" aria-label={w.send} data-testid="cofounder-send-btn" disabled={!draft.trim()}><Send size={20} aria-hidden="true"/></button></form>
+        {privacy&&<p role="alert">{w.privacy}</p>}
+      </section>:null;
+ const visibleUnknowns=currentUnknowns.length>0?<section data-testid="planner-unknowns"><p className="font-semibold">{w.unknown}</p><ul>{currentUnknowns.map(s=><li key={s}>{s}</li>)}</ul></section>:null;
  const evidenceGroups=checked?
   checked.interaction.kind==="options"?checked.interaction.options.map(o=>({label:o.title,refs:o.evidence_refs})):
   checked.interaction.kind==="task"?[{label:checked.interaction.task.title,refs:checked.interaction.task.evidence_refs}]:
@@ -78,7 +89,8 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
       {checked&&<section className="cf-panel cf-turn planner-turn" data-testid="planner-current-turn">
         <p className="cf-muted" data-testid="planner-stage">{w.st[checked.stage]}</p>
         {!(checked.interaction.kind==="question"&&checked.reply===checked.interaction.text)&&<p data-testid="planner-reply" className="break-words [overflow-wrap:anywhere]">{checked.reply}</p>}
-        {checked.interaction.kind==="question"&&<h2 className="font-bold" data-testid="planner-question">{checked.interaction.text}</h2>}
+        {checked.interaction.kind==="question"&&<div className="planner-current-question" data-testid="planner-question-group"><h2 className="font-bold" data-testid="planner-question">{checked.interaction.text}</h2>{composer}</div>}
+        {checked.interaction.kind!=="question"&&visibleUnknowns}
         {checked.interaction.kind==="options"&&<section className="space-y-2" data-testid="planner-options"><h2 className="font-semibold">{w.options}</h2>
           {checked.interaction.options.map(option=><article key={option.id} className="rounded-xl border border-borderSubtle p-3 space-y-2" data-testid="planner-hypothesis">
             <h3 className="font-bold">{option.title}</h3><p>{option.reason}</p>{option.unknowns.some(s=>!sharedUnknowns.includes(s))&&<p className="text-sm"><strong>{w.unknown}:</strong> {option.unknowns.filter(s=>!sharedUnknowns.includes(s)).join(" · ")}</p>}
@@ -90,16 +102,12 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
           {checked.interaction.task.unknowns.length>0&&<p><strong>{w.unknown}:</strong> {checked.interaction.task.unknowns.join(" · ")}</p>}
           <button type="button" className={button} data-testid="planner-review-task" onClick={()=>{if(currentTurn.current===checked&&live()&&checked.interaction.kind==="task")void send({previous:checked,action:{kind:"review_task",task_id:checked.interaction.task.id}})}}>{w.review}</button>
         </section>}
-        {currentUnknowns.length>0&&<section data-testid="planner-unknowns"><p className="font-semibold">{w.unknown}</p><ul>{currentUnknowns.map(s=><li key={s}>{s}</li>)}</ul></section>}
+        {checked.interaction.kind==="question"&&visibleUnknowns&&<details className="rounded-xl border border-borderSubtle p-2"><summary className="min-h-[48px] cursor-pointer" data-testid="planner-later-checks">{questionChecks[locale].later} ({currentUnknowns.length})</summary><p>{questionChecks[locale].note}</p>{visibleUnknowns}</details>}
         {(checked.evidence.length>0||checked.interaction.kind!=="question")&&<details className="rounded-xl border border-borderSubtle p-2"><summary className="min-h-[48px] cursor-pointer" data-testid="planner-evidence-details">{w.evidence}</summary>
           {evidenceGroups.map((group,i)=><section key={i} className="space-y-1">{group.label&&<h3 className="font-semibold">{group.label}</h3>}{group.refs.length===0?<p>{w.noEvidence}</p>:<ul className="space-y-2">{group.refs.map(id=>{const e=checked.evidence.find(item=>item.id===id)!;return <li key={id}><strong>{w.source[e.status]}:</strong> {e.label}{e.source_ref&&<span className="block">{w.ref}: {e.source_ref}</span>}{e.checked_on&&<span className="block">{w.date}: {e.checked_on}</span>}</li>})}</ul>}</section>)}
         </details>}
       </section>}
-      {!busy&&!error&&(!turn||checked?.interaction.kind==="question")&&<section className="cf-composer planner-composer" data-testid="cofounder-composer" data-voice-available="false">
-        {!turn&&<p>{w.start}</p>}
-        <form className="cf-type" onSubmit={submit}><input data-testid="cofounder-text-input" type="text" autoComplete="off" value={draft} maxLength={600} aria-label={w.input} placeholder={w.input} onChange={e=>update(e.target.value)}/><button type="submit" className="cf-icon min-h-[48px] min-w-[48px]" aria-label={w.send} data-testid="cofounder-send-btn" disabled={!draft.trim()}><Send size={20} aria-hidden="true"/></button></form>
-        {privacy&&<p role="alert">{w.privacy}</p>}
-      </section>}
+      {!turn&&composer}
     </>}
   </section>
  </div>;
