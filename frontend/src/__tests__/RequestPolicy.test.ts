@@ -90,7 +90,15 @@ describe("Request Policy & Live Gemini Header Guard (M1)", () => {
     const pdf = await apiClient.downloadBusinessPackPdf("synthetic-token");
     expect(pdf.type).toBe("application/pdf");
     expect(pdf.size).toBe(11);
-    expect(await pdf.text()).toBe("fixture PDF");
+    // JSDOM Blob exposes FileReader instead of the native async text method.
+    const content = typeof pdf.text === "function" ? await pdf.text() :
+      await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(pdf);
+      });
+    expect(content).toBe("fixture PDF");
     expect(fetchSpy).toHaveBeenCalledOnce();
     expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({
       cache: "no-store",

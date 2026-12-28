@@ -416,7 +416,7 @@ describe("OwnerVentureCasesPanel (live contract wiring)", () => {
     const receiptEl = await screen.findByTestId("venture-decision-receipt");
     expect(receiptEl).toHaveAttribute("data-verdict", "needs_more_facts");
     expect(receiptEl).toHaveTextContent("More facts needed");
-    expect(receiptEl).toHaveTextContent("Unverified lead");
+    expect(receiptEl).toHaveTextContent("Not verified. Check with the official office or website before spending.");
     expect(receiptEl.textContent).not.toMatch(RAW_ENUM_RE);
 
     // Withdraw quote -> marks receipt stale while keeping preserved facts
