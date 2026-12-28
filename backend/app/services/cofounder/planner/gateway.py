@@ -19,6 +19,12 @@ from app.schemas.founder_planner import PlannerLocale
 
 _PINNED_MODEL_RE = re.compile(r"^gemini-[0-9]+(?:\.[0-9]+)*-[a-z0-9-]+$")
 _DEFAULT_TIMEOUT_SEC = 35.0
+MAX_OUTPUT_TOKENS = 4096
+MAX_PROMPT_TOKENS = 65_536
+MAX_TOTAL_TOKENS = MAX_PROMPT_TOKENS + MAX_OUTPUT_TOKENS
+MAX_CANDIDATE_PARTS = 32
+MAX_CANDIDATE_TEXT_CHARS = 131_072
+_ALLOWED_PART_KEYS = frozenset({"text", "thought"})
 
 _counter_lock = Lock()
 _counters = {"real_calls": 0, "mock_calls": 0, "failed_calls": 0}
@@ -147,30 +153,52 @@ async def run_check_authorized(check_authorized: Callable[[], Awaitable[None] | 
         await res
 
 
-def _extract_candidate(payload: dict[str, Any]) -> tuple[str, str | None]:
+def _extract_single_textual_candidate(payload: dict[str, Any]) -> tuple[str, str | None, str | None]:
+    """Admit ONLY a single complete pure-text candidate with zero tools or thought parts."""
     candidates = payload.get("candidates")
-    if not isinstance(candidates, list) or not candidates:
-        return "", None
+    if not isinstance(candidates, list) or len(candidates) != 1:
+        return "", None, "candidate_count_not_one"
     first = candidates[0]
     if not isinstance(first, dict):
-        return "", None
+        return "", None, "candidate_not_object"
     finish_raw = first.get("finishReason")
     finish_reason = finish_raw.strip() if isinstance(finish_raw, str) and finish_raw.strip() else None
+    if finish_reason != "STOP":
+        return "", finish_reason, "finish_reason_not_stop"
+    if "functionCalls" in first or "toolCalls" in first:
+        return "", finish_reason, "tool_calls_disallowed"
     content = first.get("content")
     if not isinstance(content, dict):
-        return "", finish_reason
+        return "", finish_reason, "content_missing"
+    role = content.get("role")
+    if role is not None and role != "model":
+        return "", finish_reason, "unexpected_content_role"
     parts = content.get("parts")
-    if not isinstance(parts, list):
-        return "", finish_reason
+    if not isinstance(parts, list) or not 1 <= len(parts) <= MAX_CANDIDATE_PARTS:
+        return "", finish_reason, "parts_missing_or_unbounded"
     chunks: list[str] = []
     for part in parts:
-        if isinstance(part, dict) and isinstance(part.get("text"), str):
-            chunks.append(part["text"])
-    return "".join(chunks).strip(), finish_reason
+        if not isinstance(part, dict):
+            return "", finish_reason, "part_not_object"
+        if "thoughtSignature" in part or part.get("thought") is True:
+            return "", finish_reason, "thought_part_disallowed"
+        if not (set(part.keys()) <= _ALLOWED_PART_KEYS) or "text" not in part:
+            return "", finish_reason, "non_text_part_disallowed"
+        if part.get("thought", False) is not False or not isinstance(part["text"], str):
+            return "", finish_reason, "invalid_text_part"
+        chunks.append(part["text"])
+    joined = "".join(chunks).strip()
+    if not joined or len(joined) > MAX_CANDIDATE_TEXT_CHARS:
+        return "", finish_reason, "text_empty_or_unbounded"
+    return joined, finish_reason, None
 
 
-def _is_positive_int(val: Any) -> bool:
-    return type(val) is int and val >= 1
+def _is_exact_int(val: Any) -> bool:
+    return type(val) is int
+
+
+def _is_bounded_positive_int(val: Any, maximum: int) -> bool:
+    return type(val) is int and 1 <= val <= maximum
 
 
 def _parse_json_object(raw_text: str) -> dict[str, Any] | None:
@@ -264,8 +292,9 @@ class PinnedGeminiPlannerGateway:
                 }
             ],
             "generationConfig": {
+                "candidateCount": 1,
                 "temperature": 0.2,
-                "maxOutputTokens": 4096,
+                "maxOutputTokens": MAX_OUTPUT_TOKENS,
                 "responseMimeType": "application/json",
                 "responseSchema": response_schema,
             },
@@ -399,8 +428,8 @@ class PinnedGeminiPlannerGateway:
                     finish_reason=str(prompt_fb.get("blockReason")),
                 )
 
-            raw_text, finish_reason = _extract_candidate(envelope)
-            if finish_reason != "STOP" or not raw_text:
+            raw_text, finish_reason, reject_reason = _extract_single_textual_candidate(envelope)
+            if reject_reason is not None or finish_reason != "STOP" or not raw_text:
                 record_planner_call(execution_mode="live_gemini", failed=True)
                 raise PlannerProviderError(
                     code="PLANNER_PROVIDER_INCOMPLETE",
@@ -413,19 +442,37 @@ class PinnedGeminiPlannerGateway:
                     finish_reason=finish_reason,
                 )
 
-            # 3. Strict usageMetadata attestation (including totalTokenCount consistency)
+            # 3. Strict bounded verifiable usageMetadata attestation
             usage = envelope.get("usageMetadata")
-            prompt_tokens = usage.get("promptTokenCount") if isinstance(usage, dict) else None
-            candidate_tokens = usage.get("candidatesTokenCount") if isinstance(usage, dict) else None
-            total_tokens = usage.get("totalTokenCount") if isinstance(usage, dict) else None
-            total_invalid = (
-                total_tokens is not None
-                and (
-                    not _is_positive_int(total_tokens)
-                    or total_tokens < int(prompt_tokens or 0) + int(candidate_tokens or 0)
+            if not isinstance(usage, dict):
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_USAGE_UNVERIFIED",
+                    status_code=502,
+                    retryable=False,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    observed_model=observed_model,
+                    finish_reason=finish_reason,
                 )
+            prompt_tokens = usage.get("promptTokenCount")
+            candidate_tokens = usage.get("candidatesTokenCount")
+            total_tokens = usage.get("totalTokenCount")
+            tool_use_tokens = usage.get("toolUsePromptTokenCount")
+            thoughts_tokens = usage.get("thoughtsTokenCount")
+            cached_tokens = usage.get("cachedContentTokenCount")
+
+            usage_ok = (
+                _is_bounded_positive_int(prompt_tokens, MAX_PROMPT_TOKENS)
+                and _is_bounded_positive_int(candidate_tokens, MAX_OUTPUT_TOKENS)
+                and _is_bounded_positive_int(total_tokens, MAX_TOTAL_TOKENS)
+                and total_tokens == prompt_tokens + candidate_tokens
+                and (tool_use_tokens is None or (_is_exact_int(tool_use_tokens) and tool_use_tokens == 0))
+                and (thoughts_tokens is None or (_is_exact_int(thoughts_tokens) and thoughts_tokens == 0))
+                and (cached_tokens is None or (_is_exact_int(cached_tokens) and 0 <= cached_tokens <= prompt_tokens))
             )
-            if not _is_positive_int(prompt_tokens) or not _is_positive_int(candidate_tokens) or total_invalid:
+            if not usage_ok:
                 record_planner_call(execution_mode="live_gemini", failed=True)
                 raise PlannerProviderError(
                     code="PLANNER_USAGE_UNVERIFIED",

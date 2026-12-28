@@ -60,7 +60,7 @@ from app.services.cofounder.planner.store import (
     trusted_ist_today,
 )
 from app.services.cofounder.planner.synthetic_corpus import (
-    is_permitted_synthetic_edit_value,
+    resolve_approved_synthetic_scenario,
     validate_synthetic_case_context,
 )
 from app.services.cofounder.planner.validator import (
@@ -590,6 +590,10 @@ async def run_planner_turn(
                 message_hi="नई बातचीत शुरू करते समय पुराना case_ref नहीं भेजना चाहिए।",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+        matched_scenario = resolve_approved_synthetic_scenario(
+            locale=payload.locale,
+            start_text=action.text,
+        )
         base_state = PlannerCaseState(
             owner_id=authority.founder_id,
             session_id=authority.session_id,
@@ -603,9 +607,12 @@ async def run_planner_turn(
             status="active",
             revision=1,
             current_snapshot_id=_new_snapshot_id(1),
+            synthetic_approved=(matched_scenario is not None),
+            synthetic_scenario_id=(matched_scenario.scenario_id if matched_scenario else None),
         )
         expected_rev = 1
         expected_snap = base_state.current_snapshot_id
+        expected_as_of = today_iso
         working = base_state.clone()
         working.founder_statements.append(
             FounderStatementRecord(
@@ -714,9 +721,9 @@ async def run_planner_turn(
         working.locale = payload.locale
         working.as_of = today_iso
 
-    # Complete case-context synthetic gate (ALL action kinds, ALL edited facts, dated cash & history)
+    # Complete scenario-bound synthetic gate (ALL action kinds, dates, amounts, inflow authority & history)
     if enforce_synthetic_only and not validate_synthetic_case_context(
-        state=working, action_text=action_text
+        state=working, action_text=action_text, is_start=is_start
     ):
         raise SahayakError(
             code="REAL_FOUNDER_DATA_BLOCKED",
@@ -757,6 +764,30 @@ async def run_planner_turn(
             session_token_hash=authority.session_token_hash,
             require_egress_grant=True,
         )
+        if not is_start and not store.matches_expected_state(
+            expected_owner_id=authority.founder_id,
+            expected_session_id=authority.session_id,
+            expected_permission_epoch=authority.permission_epoch,
+            case_id=working.case_id,
+            expected_revision=expected_rev,
+            expected_snapshot_id=expected_snap,
+            expected_as_of=expected_as_of,
+            require_active=True,
+        ):
+            raise _concurrent_modification_error()
+        if enforce_synthetic_only and not validate_synthetic_case_context(
+            state=working, action_text=action_text, is_start=is_start
+        ):
+            raise SahayakError(
+                code="REAL_FOUNDER_DATA_BLOCKED",
+                message_en=(
+                    "Real founder data egress is gated off. The complete current case context "
+                    "must match server-allowlisted synthetic developer-only inputs."
+                ),
+                message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
+                message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
 
     t_start = time.perf_counter()
     # Single gateway call strictly — NO hidden automatic retry or repair multiplication!
@@ -1060,8 +1091,6 @@ async def edit_planner_case(
                 state.dated_cash_opening_paise = None
                 state.dated_cash_events = []
             text_val = sanitize_planner_text(val or "Withdrawn by founder", 200)
-            if not is_permitted_synthetic_edit_value(text_val):
-                state.synthetic_approved = False
             state.founder_statements.append(
                 FounderStatementRecord(
                     fact_id=f"fact-{uuid4().hex[:10]}",
@@ -1075,8 +1104,6 @@ async def edit_planner_case(
             )
         elif action_kind == "mark_unknown":
             text_val = sanitize_planner_text(val or "Unknown", 200)
-            if not is_permitted_synthetic_edit_value(text_val):
-                state.synthetic_approved = False
             state.founder_statements.append(
                 FounderStatementRecord(
                     fact_id=f"fact-{uuid4().hex[:10]}",
@@ -1091,8 +1118,6 @@ async def edit_planner_case(
         else:
             clean_v = sanitize_planner_text(val, 240)
             if clean_v:
-                if not is_permitted_synthetic_edit_value(clean_v):
-                    state.synthetic_approved = False
                 state.founder_statements.append(
                     FounderStatementRecord(
                         fact_id=f"fact-{uuid4().hex[:10]}",
@@ -1132,9 +1157,6 @@ async def edit_planner_case(
                 if ev.amount_paise >= 1
             ]
             if converted_events:
-                for ce in converted_events:
-                    if not is_permitted_synthetic_edit_value(ce.label):
-                        state.synthetic_approved = False
                 state.dated_cash_schedule_revision_counter += 1
                 state.confirmed_dated_cash_schedule = ConfirmedDatedCashSchedule(
                     schedule_revision=state.dated_cash_schedule_revision_counter,
@@ -1175,9 +1197,6 @@ async def edit_planner_case(
         state.dated_cash_events = []
         invalidated_fields.append("dated_cash_event")
     if payload.dated_cash_schedule is not None:
-        for ev in payload.dated_cash_schedule.events:
-            if not is_permitted_synthetic_edit_value(ev.label):
-                state.synthetic_approved = False
         state.dated_cash_schedule_revision_counter += 1
         state.confirmed_dated_cash_schedule = ConfirmedDatedCashSchedule(
             schedule_revision=state.dated_cash_schedule_revision_counter,
@@ -1231,6 +1250,14 @@ async def edit_planner_case(
 
     if payload.next_status is not None:
         state.status = payload.next_status
+
+    # Sticky scenario-bound taint: ANY edit deviating from the bound synthetic scenario
+    # (dates, amounts, paise_value, inflow_authority, category, entry_mode, financing, locale)
+    # permanently disqualifies this case from synthetic-only provider egress.
+    if state.synthetic_approved and not validate_synthetic_case_context(
+        state=state, action_text=None
+    ):
+        state.synthetic_approved = False
 
     grounding = build_grounding_packet(state, as_of=eval_date)
     state.verified_evidence = grounding.verified_evidence

@@ -9,12 +9,14 @@
 
 ## 1. Release-Gate Hardening Summary
 
-1. **Full-context synthetic approval & pre-dispatch revalidation:**
-   - When `FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA=false`, synthetic-only approval covers the **entire current case context** — active `action_text`, every `founder_statements` entry (verbatim utterances + confirmed edits), every `confirmed_dated_cash_schedule` event label, every `"founder"` turn in `conversation_history`, and sticky `synthetic_approved` taint across **all** action kinds (`start`, `answer`, `consider`, `review_task`). Any non-synthetic `/edit` flips `synthetic_approved=False` and subsequent turns fail closed with `403 REAL_FOUNDER_DATA_BLOCKED` before budget reservation.
-   - `PinnedGeminiPlannerGateway` accepts sync or async `check_authorized` and revalidates current DB authority, consents, session, and cancellation **immediately before `client.post(...)`**, then again after response before CAS.
+1. **Scenario-bound synthetic approval & pre-dispatch revalidation:**
+   - When `FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA=false`, synthetic-only approval is bound to **one single approved synthetic scenario** (`synthetic_scenario_id`) — verifying exact `locale`, `business_category`, `entry_mode`, `financing_requested`, utterances (no cross-scenario mixing), confirmed edit `(field, value, paise_value, is_unknown, status)`, and exact `confirmed_dated_cash_schedule` (`start_date`, `confirmed_as_of`, `opening_cash_paise`, `outflows_before_inflows`, and every event's `event_date`, `label`, `kind`, `amount_paise`, `sequence`, and `inflow_authority`). Any deviation permanently taints `synthetic_approved=False` (even if later cleared) and fails closed with `403 REAL_FOUNDER_DATA_BLOCKED` before budget reservation.
+   - `PinnedGeminiPlannerGateway` accepts sync or async `check_authorized` and revalidates current DB authority, consents, session, **live case `(owner, session, epoch, revision, snapshot_id, as_of, active)`**, and scenario-bound synthetic approval **immediately before `client.post(...)`** (`409 PLANNER_CONCURRENT_MODIFICATION` with `0` outbound HTTP hits on concurrent edit), then again after response before CAS.
    - Caller headers (`X-Sahayak-Audience`, `X-Sahayak-Purpose-Grant`) can only narrow/deny; `adult_audience_attested` cannot be self-granted via public `POST /v1/consents` (`422`).
-2. **Strict response completeness, provenance & claim rejection:**
-   - Rejects missing/mismatched `modelVersion`, `promptFeedback.blockReason`, non-`STOP` `finishReason`, empty candidate text, zero/missing `usageMetadata`, and inconsistent `totalTokenCount < promptTokenCount + candidatesTokenCount`.
+2. **Strict single textual candidate, zero tools/thoughts & bounded verifiable usage:**
+   - Outbound `generationConfig` pins `candidateCount: 1` and `maxOutputTokens: 4096` with zero tools.
+   - Admits ONLY a single complete pure-text candidate (`len(candidates) == 1`, `finishReason == "STOP"`, no `functionCalls`/`toolCalls`, no `thought: true` or `thoughtSignature`, strict part keys `<= {"text", "thought"}`, bounded part count and text length).
+   - Rejects missing/mismatched `modelVersion`, `promptFeedback.blockReason`, missing `totalTokenCount`, `totalTokenCount != promptTokenCount + candidatesTokenCount`, out-of-bounds token counts (`prompt <= 65536`, `candidates <= 4096`), and non-zero `toolUsePromptTokenCount` / `thoughtsTokenCount`.
    - Rejects unsupported earnings/profit/income numbers, unverified local demand claims, and unverified scheme eligibility or license-exemption claims (EN/HI/TE).
    - Rejects duplicate option IDs (no silent rename), reused prior hypothesis IDs (`reused_option_id`), empty `evidence_refs`, omitted `unknowns` when no `reviewed_source` is cited, blocked tasks without `unknowns`, and roadmap phases lacking both `evidence_refs` and `unknowns`.
 3. **Exact `(case_id, revision, snapshot_id, as_of)` consistency, IST day & non-cacheable headers:**

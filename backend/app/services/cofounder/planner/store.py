@@ -76,6 +76,7 @@ class PlannerCaseState:
     suggested_entry_mode: PlannerEntryMode | None = None
     suggested_category: str | None = None
     synthetic_approved: bool = True
+    synthetic_scenario_id: str | None = None
     seen_turn_ids: set[str] = field(default_factory=set)
     seen_snapshot_ids: set[str] = field(default_factory=set)
     founder_statements: list[FounderStatementRecord] = field(default_factory=list)
@@ -138,6 +139,7 @@ class PlannerCaseState:
             suggested_entry_mode=self.suggested_entry_mode,
             suggested_category=self.suggested_category,
             synthetic_approved=self.synthetic_approved,
+            synthetic_scenario_id=self.synthetic_scenario_id,
             seen_turn_ids=set(self.seen_turn_ids),
             seen_snapshot_ids=set(self.seen_snapshot_ids),
             founder_statements=[s.model_copy(deep=True) for s in self.founder_statements],
@@ -226,6 +228,37 @@ class PlannerSessionStore:
             self._items.move_to_end(key)
             while len(self._items) > self._max:
                 self._items.popitem(last=False)
+            return True
+
+    def matches_expected_state(
+        self,
+        *,
+        expected_owner_id: UUID,
+        expected_session_id: str,
+        expected_permission_epoch: int,
+        case_id: str,
+        expected_revision: int,
+        expected_snapshot_id: str,
+        expected_as_of: str | None = None,
+        require_active: bool = True,
+    ) -> bool:
+        key = (expected_owner_id, case_id)
+        with self._lock:
+            current = self._items.get(key)
+            if current is None:
+                return False
+            if (
+                current.owner_id != expected_owner_id
+                or current.session_id != expected_session_id
+                or current.permission_epoch != expected_permission_epoch
+                or current.revision != expected_revision
+                or current.current_snapshot_id != expected_snapshot_id
+            ):
+                return False
+            if expected_as_of is not None and current.as_of != expected_as_of:
+                return False
+            if require_active and current.status != "active":
+                return False
             return True
 
     def compare_and_set(

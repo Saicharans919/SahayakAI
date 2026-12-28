@@ -371,8 +371,8 @@ async def test_gate1_non_synthetic_edit_taints_case_and_blocks_subsequent_consid
             "interaction_kind": "options",
             "options": [
                 {
-                    "id": "opt-kirana-1",
-                    "title": "Essentials counter",
+                    "id": f"opt-kirana-{http_hits}",
+                    "title": f"Essentials counter {http_hits}",
                     "business_model_type": "buy_resell",
                     "reason": "Starts with small fast-moving goods.",
                     "target_customers": "Nearby families",
@@ -400,16 +400,232 @@ async def test_gate1_non_synthetic_edit_taints_case_and_blocks_subsequent_consid
         app.dependency_overrides[get_planner_authority_verifier] = lambda: _FakeAuthorityVerifier()
         app.dependency_overrides[get_planner_budget] = lambda: budget
 
-        # Run full-context synthetic gate directly via service API (router uses enforce_synthetic_only when gw is real)
+        # Run scenario-bound synthetic gate directly via service API (router uses enforce_synthetic_only when gw is real)
         from app.schemas.founder_planner import FounderPlannerEditRequest, PlannerRequest
         from app.services.cofounder.planner.authority import PlannerAuthorityContext
         from app.services.cofounder.planner.service import edit_planner_case, run_planner_turn
 
-        fid = uuid4()
+        dairy_start = (
+            "I already run a small dairy resale route in Warangal with Rs 600 opening cash "
+            "and Rs 300 daily milk purchase due on days 1, 2, and 3. A conditional Rs 900 collection is expected on day 4."
+        )
+        dairy_followup = (
+            "I deliver to nearby households for 4 hours daily. Spoilage rate and exact ward jurisdiction are unknown. "
+            "I do not want a loan."
+        )
+        kirana_followup = (
+            "Day 1 ko Rs 1800 stock dena hai, Day 2 ko Rs 700 bill dena hai, aur Day 4 ko Rs 900 mil sakta hai. "
+            "Loan nahi chahiye."
+        )
+
+        async def _start_dairy(sess_id: str) -> tuple[PlannerAuthorityContext, Any]:
+            auth_ctx = PlannerAuthorityContext(
+                founder_id=uuid4(),
+                permission_epoch=1,
+                session_id=sess_id,
+                auth_mode="bearer",
+                session_token_hash=None,
+            )
+            turn = await run_planner_turn(
+                payload=PlannerRequest(
+                    version="founder-planner-ui-v1",
+                    locale="en",
+                    case_ref=None,
+                    action={"kind": "start", "text": dairy_start},
+                ),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=10,
+                max_attempts_per_owner_hour=20,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+            )
+            return auth_ctx, turn
+
+        def _dairy_sched_dict(base_day: date, *, opening: int = 60000, day1_amt: int = 30000, inflow_day: int = 4, inflow_auth: str = "expected") -> dict[str, Any]:
+            return {
+                "start_date": base_day.isoformat(),
+                "opening_cash_paise": opening,
+                "outflows_before_inflows": True,
+                "events": [
+                    {"event_date": (base_day + timedelta(days=1)).isoformat(), "label": "Day 1 milk purchase", "kind": "outflow", "amount_paise": day1_amt},
+                    {"event_date": (base_day + timedelta(days=2)).isoformat(), "label": "Day 2 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                    {"event_date": (base_day + timedelta(days=3)).isoformat(), "label": "Day 3 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                    {"event_date": (base_day + timedelta(days=inflow_day)).isoformat(), "label": "Conditional collection", "kind": "inflow", "amount_paise": 90000, "inflow_authority": inflow_auth},
+                ],
+            }
+
+        # Exact approved Dairy schedule stays approved and allows follow-up turn
+        auth_ok, t1 = await _start_dairy("sess-dairy-ok")
+        assert http_hits == 1
+        d_as_of = date.fromisoformat(t1.case_ref.as_of)
+        approved_edit = await edit_planner_case(
+            case_id=t1.case_ref.case_id,
+            payload=FounderPlannerEditRequest(
+                expected_revision=t1.case_ref.revision,
+                expected_snapshot_id=t1.case_ref.snapshot_id,
+                expected_as_of=t1.case_ref.as_of,
+                locale="en",
+                confirm_business_category="food",
+                confirm_entry_mode="existing_operator",
+                dated_cash_schedule=_dairy_sched_dict(d_as_of),
+            ),
+            authority=auth_ok,
+            authority_verifier=_FakeAuthorityVerifier(),
+        )
+        t_ok = await run_planner_turn(
+            payload=PlannerRequest(
+                version="founder-planner-ui-v1",
+                locale="en",
+                case_ref=approved_edit.case_ref,
+                action={"kind": "review_task", "task_id": approved_edit.latest_turn.interaction.task.id},
+            ),
+            authority=auth_ok,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=budget,
+            pinned_model="gemini-3.5-flash-lite",
+            max_attempts_per_case=10,
+            max_attempts_per_owner_hour=20,
+            gateway=gw,
+            check_authorized=lambda: None,
+            enforce_synthetic_only=True,
+        )
+        assert http_hits == 2 and t_ok.case_ref.revision == approved_edit.case_ref.revision + 1
+
+        # Each mutation must fail 403 REAL_FOUNDER_DATA_BLOCKED with 0 extra HTTP hits:
+        # (a) shifted event_date, (b) mutated amount_paise, (c) inflow_authority promoted, (d) mutated paise_value, (e) cross-scenario mixing
+        mutations: list[tuple[str, dict[str, Any]]] = [
+            ("shifted_date", {"dated_cash_schedule": _dairy_sched_dict(d_as_of, inflow_day=5)}),
+            ("mutated_amount", {"dated_cash_schedule": _dairy_sched_dict(d_as_of, day1_amt=30001)}),
+            ("mutated_opening", {"dated_cash_schedule": _dairy_sched_dict(d_as_of, opening=60001)}),
+            ("inflow_authority_confirmed", {"dated_cash_schedule": _dairy_sched_dict(d_as_of, inflow_auth="confirmed")}),
+            ("mutated_paise_value", {"updates": [{"field": "available_capital", "action": "set", "value": "₹600 business only", "paise_value": 60001}]}),
+        ]
+        for label, edit_kwargs in mutations:
+            hits_before = http_hits
+            a_ctx, start_t = await _start_dairy(f"sess-mut-{label}")
+            assert http_hits == hits_before + 1
+            bad_edited = await edit_planner_case(
+                case_id=start_t.case_ref.case_id,
+                payload=FounderPlannerEditRequest(
+                    expected_revision=start_t.case_ref.revision,
+                    expected_snapshot_id=start_t.case_ref.snapshot_id,
+                    expected_as_of=start_t.case_ref.as_of,
+                    locale="en",
+                    **edit_kwargs,
+                ),
+                authority=a_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+            )
+            # Clearing dated cash after a taint MUST NOT un-taint the case!
+            if "dated_cash_schedule" in edit_kwargs:
+                bad_edited = await edit_planner_case(
+                    case_id=bad_edited.case_ref.case_id,
+                    payload=FounderPlannerEditRequest(
+                        expected_revision=bad_edited.case_ref.revision,
+                        expected_snapshot_id=bad_edited.case_ref.snapshot_id,
+                        expected_as_of=bad_edited.case_ref.as_of,
+                        locale="en",
+                        clear_dated_cash=True,
+                    ),
+                    authority=a_ctx,
+                    authority_verifier=_FakeAuthorityVerifier(),
+                )
+            with pytest.raises(SahayakError) as exc_info:
+                await run_planner_turn(
+                    payload=PlannerRequest(
+                        version="founder-planner-ui-v1",
+                        locale="en",
+                        case_ref=bad_edited.case_ref,
+                        action={"kind": "review_task", "task_id": bad_edited.latest_turn.interaction.task.id},
+                    ),
+                    authority=a_ctx,
+                    authority_verifier=_FakeAuthorityVerifier(),
+                    budget=budget,
+                    pinned_model="gemini-3.5-flash-lite",
+                    max_attempts_per_case=10,
+                    max_attempts_per_owner_hour=20,
+                    gateway=gw,
+                    check_authorized=lambda: None,
+                    enforce_synthetic_only=True,
+                )
+            assert exc_info.value.status_code == 403 and exc_info.value.code == "REAL_FOUNDER_DATA_BLOCKED", label
+            assert http_hits == hits_before + 1, label
+
+        # (e) Cross-scenario mixing: Dairy start + Kirana follow-up text -> 403 before dispatch
+        hits_before_mix = http_hits
+        a_mix, start_mix = await _start_dairy("sess-cross-mix")
+        assert http_hits == hits_before_mix + 1
+        st_mix = planner_session_store.get(a_mix.founder_id, start_mix.case_ref.case_id, session_id="sess-cross-mix", permission_epoch=1)
+        assert st_mix is not None
+        st_mix.conversation_history.append({"role": "founder", "text": kirana_followup})
+        planner_session_store.put(st_mix)
+        with pytest.raises(SahayakError) as exc_mix:
+            await run_planner_turn(
+                payload=PlannerRequest(
+                    version="founder-planner-ui-v1",
+                    locale="en",
+                    case_ref=start_mix.case_ref,
+                    action={"kind": "consider", "hypothesis_id": start_mix.interaction.options[0].id},
+                ),
+                authority=a_mix,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=10,
+                max_attempts_per_owner_hour=20,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+            )
+        assert exc_mix.value.status_code == 403 and exc_mix.value.code == "REAL_FOUNDER_DATA_BLOCKED"
+        assert http_hits == hits_before_mix + 1
+        # Keep dairy_followup referenced to confirm scenario contract stays clean
+        assert dairy_followup
+
+
+@pytest.mark.asyncio
+async def test_gate1_predispatch_revision_recheck_blocks_concurrent_edit_with_zero_http_hits() -> None:
+    """If a concurrent /edit advances revision before HTTP dispatch, fail 409 with 0 outbound hits."""
+    from app.schemas.founder_planner import FounderPlannerEditRequest, PlannerRequest
+    from app.services.cofounder.planner.authority import PlannerAuthorityContext
+    from app.services.cofounder.planner.service import edit_planner_case, run_planner_turn
+
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+    http_hits = 0
+
+    async def _handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal http_hits
+        http_hits += 1
+        model_json = {
+            "entry_mode": "discover_skill",
+            "business_category": "tailoring",
+            "stage": "discover",
+            "reply": "Do you own a sewing machine?",
+            "interaction_kind": "question",
+            "question": {"id": "q-1", "text": "Do you own a sewing machine?"},
+            "unknowns": ["Local demand unknown"],
+            "fact_updates": [],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "gemini-3.5-flash-lite",
+                "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 40, "totalTokenCount": 70},
+                "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(model_json)}]}}],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as mock_http:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+        budget = InMemoryPlannerAttemptBudget()
         auth_ctx = PlannerAuthorityContext(
-            founder_id=fid,
+            founder_id=uuid4(),
             permission_epoch=1,
-            session_id="sess-synth-test",
+            session_id="sess-predispatch",
             auth_mode="bearer",
             session_token_hash=None,
         )
@@ -418,7 +634,7 @@ async def test_gate1_non_synthetic_edit_taints_case_and_blocks_subsequent_consid
                 version="founder-planner-ui-v1",
                 locale="en",
                 case_ref=None,
-                action={"kind": "start", "text": "Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown."},
+                action={"kind": "start", "text": "I know sewing"},
             ),
             authority=auth_ctx,
             authority_verifier=_FakeAuthorityVerifier(),
@@ -428,44 +644,55 @@ async def test_gate1_non_synthetic_edit_taints_case_and_blocks_subsequent_consid
             max_attempts_per_owner_hour=10,
             gateway=gw,
             check_authorized=lambda: None,
-            enforce_synthetic_only=True,
+            enforce_synthetic_only=False,
         )
         assert http_hits == 1
 
-        # Apply a NON-synthetic edit label -> must flip state.synthetic_approved = False
-        edited = await edit_planner_case(
-            case_id=t1.case_ref.case_id,
-            payload=FounderPlannerEditRequest(
-                expected_revision=t1.case_ref.revision,
-                expected_snapshot_id=t1.case_ref.snapshot_id,
-                expected_as_of=t1.case_ref.as_of,
-                locale="en",
-                updates=[{"field": "premises", "action": "set", "value": "My real rented shop near Gandhi Road"}],
-            ),
-            authority=auth_ctx,
-            authority_verifier=_FakeAuthorityVerifier(),
-        )
-        # Re-open/set task? Even `consider` or `review_task` MUST be blocked with 403 and 0 extra HTTP hits!
+        # Intercept the pre-dispatch authority check inside gateway to simulate a concurrent /edit
+        class _RacyAuthorityVerifier(_FakeAuthorityVerifier):
+            def __init__(self) -> None:
+                super().__init__()
+                self.raced = False
+
+            async def verify_planner_access(self, **kwargs: Any) -> None:
+                await super().verify_planner_access(**kwargs)
+                # 1st call is pre-flight; 2nd call is inside _revalidate_before_dispatch right before client.post
+                if self.calls == 2 and not self.raced:
+                    self.raced = True
+                    await edit_planner_case(
+                        case_id=t1.case_ref.case_id,
+                        payload=FounderPlannerEditRequest(
+                            expected_revision=t1.case_ref.revision,
+                            expected_snapshot_id=t1.case_ref.snapshot_id,
+                            expected_as_of=t1.case_ref.as_of,
+                            locale="en",
+                            updates=[{"field": "resources_equipment", "action": "withdraw", "reason": "Returned machine"}],
+                        ),
+                        authority=auth_ctx,
+                        authority_verifier=_FakeAuthorityVerifier(),
+                    )
+
         with pytest.raises(SahayakError) as exc_info:
             await run_planner_turn(
                 payload=PlannerRequest(
                     version="founder-planner-ui-v1",
                     locale="en",
-                    case_ref=edited.case_ref,
-                    action={"kind": "review_task", "task_id": edited.latest_turn.interaction.task.id},
+                    case_ref=t1.case_ref,
+                    action={"kind": "answer", "question_id": "q-1", "text": "Yes borrowed"},
                 ),
                 authority=auth_ctx,
-                authority_verifier=_FakeAuthorityVerifier(),
+                authority_verifier=_RacyAuthorityVerifier(),
                 budget=budget,
                 pinned_model="gemini-3.5-flash-lite",
                 max_attempts_per_case=5,
                 max_attempts_per_owner_hour=10,
                 gateway=gw,
                 check_authorized=lambda: None,
-                enforce_synthetic_only=True,
+                enforce_synthetic_only=False,
             )
-        assert exc_info.value.status_code == 403
-        assert exc_info.value.code == "REAL_FOUNDER_DATA_BLOCKED"
+        assert exc_info.value.status_code == 409
+        assert exc_info.value.code == "PLANNER_CONCURRENT_MODIFICATION"
+        # ZERO outbound HTTP hit for the stale turn!
         assert http_hits == 1
 
 
@@ -997,7 +1224,62 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
     })
     assert hits == 1 and err is not None and err.code == "PLANNER_USAGE_UNVERIFIED"
 
-    # 7. Upstream 503 -> EXACTLY 1 attempt
+    # 7. Reject multiple candidates, tool/functionCall, non-text parts, and thought parts
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [
+            {"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}},
+            {"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}},
+        ],
+    })
+    assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
+
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"functionCall": {"name": "write_db", "args": {}}}]}}],
+    })
+    assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
+
+    for bad_part in (
+        {"executableCode": {"language": "PYTHON", "code": "print(1)"}},
+        {"inlineData": {"mimeType": "text/plain", "data": "abc"}},
+        {"text": good_text, "thought": True},
+        {"text": good_text, "thoughtSignature": "sig-abc"},
+    ):
+        hits, err = await _run_case({
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [bad_part]}}],
+        })
+        assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE", bad_part
+
+    # 8. Reject missing totalTokenCount, non-exact sum, out-of-bounds tokens, and non-zero thoughts/tool tokens
+    for bad_usage in (
+        {"promptTokenCount": 10, "candidatesTokenCount": 5},
+        {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 50},
+        {"promptTokenCount": 10, "candidatesTokenCount": 4097, "totalTokenCount": 4107},
+        {"promptTokenCount": 65537, "candidatesTokenCount": 5, "totalTokenCount": 65542},
+        {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, "thoughtsTokenCount": 3},
+        {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, "toolUsePromptTokenCount": 2},
+    ):
+        hits, err = await _run_case({
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": bad_usage,
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
+        })
+        assert hits == 1 and err is not None and err.code == "PLANNER_USAGE_UNVERIFIED", bad_usage
+
+    # 9. Valid single pure-text candidate with exact bounded usage succeeds
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": good_text}]}}],
+    })
+    assert hits == 1 and err is None
+
+    # 10. Upstream 503 -> EXACTLY 1 attempt
     hits, err = await _run_case({"error": {"message": "secret upstream detail"}}, status_code=503)
     assert hits == 1 and err is not None and err.status_code == 503 and "secret upstream detail" not in err.message_en
 
