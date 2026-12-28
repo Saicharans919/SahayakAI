@@ -37,18 +37,21 @@ const copy = {
 
 export const audienceCopy = copy;
 export const audienceButton = "practice-choice";
-export function AudienceGate({ locale, onAdult, onLearning, onLanguage }: {
-  locale: CanvasLocale; onAdult: () => void; onLearning: () => void; onLanguage: () => void;
+export function AudienceGate({ locale, onAdult, onLearning, onLanguage, onSignIn }: {
+  locale: CanvasLocale; onAdult: () => void; onLearning: () => void; onLanguage: () => void; onSignIn?:()=>void;
 }) {
   const c = copy[locale];
+  const direct={en:{title:"What do you want to do?",note:"Adults can sign in or think through an idea privately. Under 18 or unsure? Choose learning.",owner:"I run a business — sign in",guide:"I want to start or check an idea (adult)"},te:{title:"మీరు ఏం చేయాలనుకుంటున్నారు?",note:"పెద్దవారు సైన్ ఇన్ చేయవచ్చు లేదా ఆలోచనను చిన్నగా చూసుకోవచ్చు. 18 ఏళ్లు నిండలేదా? నేర్చుకునే భాగం ఎంచుకోండి.",owner:"నాకు వ్యాపారం ఉంది — సైన్ ఇన్",guide:"కొత్త వ్యాపారం మొదలుపెట్టాలి (పెద్దవారు)"},hi:{title:"आप क्या करना चाहते हैं?",note:"वयस्क साइन इन कर सकते हैं या निजी तौर पर कारोबार का विचार देख सकते हैं। 18 से कम या पक्का नहीं? सीखना चुनें।",owner:"मेरा कारोबार है — साइन इन",guide:"नया कारोबार शुरू करना है (वयस्क)"}} as const;
+  const d=direct[locale];
   return <main data-testid="audience-gate" lang={locale} className="practice-page">
     <header className="practice-heading">
-      <h1>{c.title}</h1>
-      <p>{c.note}</p>
+      <h1>{onSignIn?d.title:c.title}</h1>
+      <p>{onSignIn?d.note:c.note}</p>
     </header>
     <div className="practice-choices">
+      {onSignIn&&<button type="button" data-testid="auth-test-sign-in" className={audienceButton} onClick={onSignIn}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{d.owner}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false"/></button>}
       <button type="button" data-testid="audience-adult" className={audienceButton} onClick={onAdult}>
-        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{c.adult}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
+        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{onSignIn?d.guide:c.adult}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
       <button type="button" data-testid="audience-learning" className={audienceButton} onClick={onLearning}>
         <BookOpen aria-hidden="true" focusable="false" /><span>{c.learning}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />

@@ -123,3 +123,17 @@
 @media(min-width:1024px){
  .daybook-business-layout { grid-template-areas:"folio tabs" "folio content"; grid-template-rows:auto 1fr; }
 }
+
+/* Test-auth task view: exactly one task, no repeated sidebar amount strip. */
+.focused-business .daybook-business-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"tabs" "folio" "content";gap:.7rem}.focused-business .daybook-folio{position:static}.focused-business .daybook-mast{margin-bottom:.3rem}.auth-task-menu{max-width:54rem;margin-inline:auto}.focused-business .daybook-panel{min-width:0}.focused-business .daybook-tabs button{font-size:.9rem}
+
+/* Authenticated test's focused private guide: hierarchy is task, then action, then optional details. */
+.focused-trial { max-inline-size: 48rem; }
+.focused-trial .trial-heading { margin-block-start: 0; }
+.focused-trial .trial-entry { display: block; margin-block-start: 0; }
+.focused-trial .trial-intent-grid { display: grid; grid-template-columns: 1fr; }
+.focused-trial .trial-intent-grid > button { grid-template-columns: 40px minmax(0,1fr); align-items: center; min-height: 64px; padding: 10px 14px; box-shadow: none; }
+.focused-trial .trial-heading h1 { font-size: clamp(1.5rem, 3.5vw, 2.2rem); }
+.focused-trial .trial-review-details:not([open]) { padding: 0; }
+.focused-trial .trial-decision-actions { padding: 0; }
+.focused-trial .trial-privacy p { max-inline-size: 100%; }

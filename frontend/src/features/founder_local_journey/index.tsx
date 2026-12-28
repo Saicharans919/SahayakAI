@@ -46,6 +46,8 @@ import { fixtureEvidenceDisclosure } from "./decision-basis";
 import { cycleSalesCopy } from "./first-cycle-sales-view";
 import { customerCheckCopy, revisedTrialCopy } from "./customer-check-copy";
 import { RevisedTrialComparison } from "./revised-trial-comparison-view";
+import { AuthTestTaskMenu, type AuthTestTask } from "../../app/authTestTasks";
+import { focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
 import { issueDemoTransfer, demoWords, type DemoTransfer } from "../../demo/joinedDecision";
 
 const name = (field: string) => "local-founder-" + field;
@@ -71,9 +73,10 @@ const realRecordsCopy = {
 const noEvidenceSubscription = () => () => {};
 const noEvidenceRevision = () => 0;
 
-export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner, onDemoTransfer, presentation = "worksheet" }: {
+export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecords, adultConfirmed, fixtureQuotes, onOpenOwner, onDemoTransfer, onOpenOwnerTask, presentation = "worksheet" }: {
   initialLocale?: CanvasLocale; onExit: () => void; onOpenRecords?: () => void; adultConfirmed?: boolean;
-  presentation?: "guided" | "worksheet"; fixtureQuotes?: FixtureQuotePort;
+  presentation?: "guided" | "worksheet" | "focused";
+  onOpenOwnerTask?: (task:AuthTestTask)=>void; fixtureQuotes?: FixtureQuotePort;
   onOpenOwner?: () => void;
   onDemoTransfer?: (transfer:DemoTransfer)=>void;
 }) {
@@ -89,7 +92,11 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   });
   const { locale, journey: state, requestedLocale } = frame;
   const [stockGap, setStockGap] = useState<StockQuoteSeed | null>(null);
-  const guided = presentation === "guided";
+  const focused = presentation === "focused", guided = presentation === "guided" || focused;
+  const fc=focusedGuideCopy(locale), fo=focusedOutcomeCopy(locale);
+  const [operatorPractice,setOperatorPractice]=useState(false), [customSkill,setCustomSkill]=useState(false), [differentSell,setDifferentSell]=useState(false);
+  const pendingFocusStep=useRef<IntakeStep|null>(null);
+  const [reducedReview,setReducedReview]=useState(false);
   const [step,setStep]=useState<IntakeStep>(0), [reviewAttempt,setReviewAttempt]=useState(0);
   const lastIssue=useRef(""), pendingIssueFocus=useRef<IntakeStep|null>(null);
   const stepLease=useRef(0),renderLease=stepLease.current,stepHeading=useRef<HTMLHeadingElement>(null);
@@ -178,6 +185,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     if (nextJourney !== basis) {
       voiceGeneration.current++;
       queuedJourney.current = nextJourney;
+      if(focused && (next.type==="reduce"||next.type==="switchToNoSpend"||next.type==="sellerCheckNoSpend") && nextJourney.stage==="offer"){pendingFocusStep.current=2;setReducedReview(next.type==="reduce");}
+      if(focused && next.type==="clear"){setReducedReview(false);setOperatorPractice(false);setCustomSkill(false);setDifferentSell(false);}
       if (next.type === "nextBatch" && nextJourney.stage === "offer") committedCommandRender.current = null;
     }
     dispatch({ type: "journey", action: stamped });
@@ -249,7 +258,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const placesDisclosure = useRef<HTMLDetailsElement>(null);
   const intakeVoiceAnchor=useRef<HTMLDivElement>(null);
   const dayField = useRef<HTMLInputElement>(null);
-  const placeLabels: Record<PlaceRole,string> = { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
+  const placeLabels: Record<PlaceRole,string> = focused ? {work:fc.work,sell:fc.sell,source:fc.source,deliver:fc.deliver} : { work: c.work, sell: c.sell, source: pc.sourcing, deliver: pc.delivery };
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision,
     outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision, customerRevision: state.customerRevision,
     timingRevision: state.timingRevision, firstHandoverRevision: state.firstHandover?.revision });
@@ -302,7 +311,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
        queuedJourney.current||queuedLanguageDecision.current||state.amountsHidden||state.stage!=="offer")return;
     if(next!==step){stepLease.current++;setStep(next);}
   };
-  useLayoutEffect(()=>{setStep(0);},[state.stage,state.amountsHidden,locale]);
+  useLayoutEffect(()=>{const next=focused&&state.stage==="offer"?pendingFocusStep.current??0:0;pendingFocusStep.current=null;setStep(next);if(state.stage==="mode"){setOperatorPractice(false);setCustomSkill(false);setReducedReview(false);setDifferentSell(false);}},[state.stage,state.amountsHidden,locale,focused]);
   useLayoutEffect(()=>{if(guided&&state.stage==="offer"&&!state.amountsHidden)stepHeading.current?.focus();},[guided,step,state.stage,state.amountsHidden]);
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage, locale]);
   useLayoutEffect(() => { if (requestedLocale !== null) stayInLanguage.current?.focus(); }, [requestedLocale]);
@@ -394,7 +403,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   }
   function numeric(which: NumericField, decimal = false) {
     return <div className="w-full min-w-0 space-y-1">
-      <label className="block font-semibold" htmlFor={name(which)}>{sc.fields[which]}</label>
+      <label className="block font-semibold" htmlFor={name(which)}>{focused?fc.numbers[which]:sc.fields[which]}</label>
       <input className={input} type="text" inputMode={decimal ? "decimal" : "numeric"} maxLength={10}
         id={name(which)} data-testid={name(which)} aria-invalid={state.issueField === which || undefined}
         autoComplete="off" spellCheck={false} value={state.numbers[which]?.text ?? ""}
@@ -476,10 +485,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const discovery = discoveryTrialCopy[locale];
   const entry = openingLineCopy[locale];
   const reuseTargets = availableOpeningReuseTargets(state), reuse = currentOpeningReuse(state);
-  const stageTitle = {
+  const stageTitle = focused ? ({adult:fc.modeTitle,mode:fc.modeTitle,offer:state.mode==="operate"?fc.existing:state.mode==="discover"?fc.skill:fc.offer,observation:observationCopy.title,review:fc.reviewHeading,practice:fc.practiceHeading,receipt:fc.receiptHeading})[state.stage] : {
     adult: c.title, mode: c.modeTitle, offer: c.offer, observation: observationCopy.title, review: c.review, practice: c.handover, receipt: c.receipt,
   }[state.stage];
   const showOptions = hypotheses(state);
+  const localityCopy=({en:{same:"I will sell at my work place",different:"I sell somewhere else",question:"Where will you sell this?",scopeMissing:"Confirm where you work and sell before relying on cost estimates.",termsMissing:"Some costs are still missing; check them before relying on the total.",moneyMissing:"We need the cost and money available before deciding whether the batch is affordable."},te:{same:"పని చేసే చోటే అమ్ముతాను",different:"వేరే చోట అమ్ముతాను",question:"ఇది ఎక్కడ అమ్ముతారు?",scopeMissing:"ఖర్చు లెక్క చూసే ముందు పని చేసే చోటు, అమ్మే చోటు చెప్పండి.",termsMissing:"కొన్ని ఖర్చులు ఇంకా తెలియవు. మొత్తం ఖర్చు అనుకునే ముందు అవి చూడండి.",moneyMissing:"ఈ పని ఖర్చు, చేతిలో ఉన్న డబ్బు తెలిసిన తర్వాతే నిర్ణయిద్దాం."},hi:{same:"जहाँ काम करूँगा, वहीं बेचूँगा",different:"कहीं और बेचूँगा",question:"इसे कहाँ बेचेंगे?",scopeMissing:"खर्च के हिसाब से पहले काम और बिक्री की जगह बताएं।",termsMissing:"कुछ खर्च अभी छूटे हैं। कुल खर्च मानने से पहले उन्हें जाँचें।",moneyMissing:"खर्च और पास में रखे पैसे पता हों, तभी तय करें कि इतना बना सकते हैं या नहीं।"}} as const)[locale];
+  const focusedSkill=focusedSkills.find(x=>x!=="other"&&state.fields.skill===skillLabel(locale,x))??"other";
   const basis = currentDecisionBasis(state);
   const preSpend = state.audience === "adultPractice" && basis?.phase === "review" ? currentTrialCostBasis(state) : null;
   if (stockGap && (!preSpend || stockGap.reviewIdentity !== preSpend.reviewIdentity ||
@@ -500,13 +511,37 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const rationale = trialReview ? deterministicTrialRationale(trialReview) : null;
   const why = privateTrialCopy[locale];
   const isOfflineOnly = state.audience === "offlineOnly";
+  const reviewActions=state.plan&&<div className={guided ? "trial-decision-actions" : "flex flex-wrap gap-2"}>
+        {!itemized && state.plan!.reducedQuantity !== null && !resourceNeedsCheck(state.plan!.resource) && action("reduce", (focused?fo.reduce:sc.reduce) + ": " + count(state.plan!.reducedQuantity, state.plan!.packet.requested.unit ?? ""),
+          current({ type: "reduce" }), undefined, true)}
+        {canBeginCurrentPractice(state) && action("begin-practice", paperOnly ? cycleCopy.startPaper : focused?fo.begin:c.start,
+          current({ type: "beginPractice" }), undefined, true)}
+        {canChooseNoSpendReview(state) && (handoverHold || itemized || !state.sellerCheck.open) &&
+          action("no-spend", itemized ? cycleCopy.switchToPaper : focused?fo.noSpend:sc.noSpend, current({ type: "switchToNoSpend" }))}
+        {!itemized && canDeclineReview(state.plan!) && action("decline-review", focused?fo.decline:sc.decline, current({ type: "declineReview" }))}
+        {action("edit", itemized ? cycleCopy.revise : focused?fo.edit:c.edit, current({ type: "editOffer" }))}
+      </div>;
+  const focusedDecision=state.plan&&(()=>{
+    const p=state.plan,requested=p.packet.requested;
+    const headline=resourceNeedsCheck(p.resource)?fc.resourceCheck:cycleHold||handoverHold?fc.unknown:
+      p.cash.state==="noSpend"?fc.noSpend:p.binding==="time"||p.binding==="cash"||p.binding==="both"?fc.reduceHeadline:
+      canBeginCurrentPractice(state)?fc.fit:fc.unknown;
+    return <section data-testid={name("focused-decision")} className="rounded-xl border border-borderStrong bg-surfaceRaised p-4 space-y-2"><h2 className="font-extrabold text-lg">{headline}</h2>
+      {requested.state==="founderStated"&&p.capacity!==null&&<p>{fc.capacity}: {count(p.capacity,requested.unit)}. {fc.requested}: {count(requested.count,requested.unit)}.</p>}
+      {!itemized&&p.cash.state==="assumption"&&<><p>{fc.need}: {formatPaise(p.cash.paise,locale)}.</p><p>{fc.cashKnown}: {p.cash.businessCash===null?fc.notKnown:formatPaise(p.cash.businessCash,locale)}.</p>{p.cash.shortfall!==null&&p.cash.shortfall>0&&<p className="font-semibold">{fc.short}: {formatPaise(p.cash.shortfall,locale)}.</p>}</>}
+      {!itemized&&p.cash.state==="unknown"&&<p>{p.cash.reason==="scopeNotKnown"?localityCopy.scopeMissing:p.cash.reason==="incompleteTerms"?localityCopy.termsMissing:localityCopy.moneyMissing}</p>}
+      {itemized&&cycleNote&&<p>{cycleNote}</p>}
+      {handoverNote&&<p>{handoverNote}</p>}{resourceNeedsCheck(p.resource)&&<p>{p.resource==="unavailable"?resources.unavailableNext:resources.unsureNext}</p>}
+      <p className="text-sm text-inkMuted">{fc.conditional}</p>
+    </section>
+  })();
 
   return <main lang={locale} data-testid={name("route")} data-stage={state.stage} onClickCapture={continuedEditing}
     onChangeCapture={continuedEditing} onSubmitCapture={continuedEditing}
-    className={(guided?"trial-page trial-shell":"mx-auto max-w-2xl rounded-2xl border border-borderSubtle p-4 sm:p-6")+" min-w-0 space-y-4 break-words bg-canvas text-ink [&_summary]:min-h-[48px] [&_label:has(input[type=checkbox])]:min-h-[48px] [&_label:has(input[type=checkbox])]:cursor-pointer"}>
+    className={(focused?"trial-page trial-shell focused-trial":guided?"trial-page trial-shell":"mx-auto max-w-2xl rounded-2xl border border-borderSubtle p-4 sm:p-6")+" min-w-0 space-y-4 break-words bg-canvas text-ink [&_summary]:min-h-[48px] [&_label:has(input[type=checkbox])]:min-h-[48px] [&_label:has(input[type=checkbox])]:cursor-pointer"}>
     <div className={guided ? "trial-heading" : "space-y-2"}>
     <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
-    <p className="text-sm text-inkMuted">{c.privatePractice}</p>
+    <p className="text-sm text-inkMuted">{focused?fc.private:c.privatePractice}</p>
     </div>
     <div className={guided ? "trial-controls" : "space-y-2"}>
     <details open={!guided||undefined} data-testid={name("language-menu")} data-language-control=""><summary className="max-w-fit font-semibold">{words.language}: {languageNames[locale]}</summary><div className="flex flex-wrap gap-2" data-language-control="">
@@ -552,9 +587,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
     {state.stage === "mode" && <section className={guided ? "trial-entry space-y-3" : "space-y-3"}>
-      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,c.modes[mode],current({type:"mode",mode}),
+      {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,focused?fc.modes[mode]:c.modes[mode],current({type:"mode",mode}),
         state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
-      <div className={guided ? "trial-opening space-y-1" : "space-y-1"}>
+      {!focused&&<><div className={guided ? "trial-opening space-y-1" : "space-y-1"}>
         <label htmlFor={name("opening-line")} className="block font-semibold">{entry.label}</label>
         <p id={name("opening-line-help")} className="text-sm text-inkMuted">{entry.help}</p>
         <textarea id={name("opening-line")} data-testid={name("opening-line")} ref={openingInput}
@@ -605,21 +640,33 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           </div>
         </div>}
       </div>}
+      </>}
+    </section>}
+    {focused&&state.stage==="offer"&&state.mode==="operate"&&!operatorPractice&&<section className="space-y-3">
+      <p>{fc.existingNote}</p><AuthTestTaskMenu locale={locale} compact onChoose={target=>{if(!queuedJourney.current&&!queuedLanguageDecision.current&&clearFromCurrentRender())onOpenOwnerTask?.(target)}}/>
+      <button type="button" className={btn} data-testid={name("private-one-order")} onClick={()=>{if(committedCommandRender.current===commandRender)setOperatorPractice(true)}}>{fc.privateOrder}</button>
     </section>}
     {state.stage === "offer" && state.mode==="discover"&&state.familyChoices&&<FamilyComparison draft={state.familyChoices} locale={locale}
           onEdit={e=>send(current(e))} onChoose={family=>send(current({type:"familyPick",family,locale}))} onClose={()=>send(current({type:"familyClose"}))}/>}
-    {state.stage === "offer" && !(state.mode==="discover"&&state.familyChoices) && <form noValidate className={guided?"trial-intake":"space-y-4"} onSubmit={event => {
+    {state.stage === "offer" && !(state.mode==="discover"&&state.familyChoices) && !(focused&&state.mode==="operate"&&!operatorPractice) && <form noValidate className={guided?"trial-intake":"space-y-4"} onSubmit={event => {
       event.preventDefault(); if(guided&&step<2){moveStep(step===0?1:2);return;}
       if(guided){if(committedCommandRender.current!==commandRender||renderLease!==stepLease.current||queuedJourney.current)return;setReviewAttempt(n=>n+1);}
       send(current({ type: "checkOffer" }));
     }}>
       {guided&&<IntakeProgress locale={locale} step={step} onMove={moveStep}/>}
       <div className="trial-step space-y-4">
-      {guided&&<header><h2 tabIndex={-1} ref={stepHeading}>{words.questions[step]}</h2><p className="text-inkMuted">{words.hints[step]}</p></header>}
+      {guided&&<header><h2 tabIndex={-1} ref={stepHeading}>{focused?(step===0?(state.mode==="discover"?fc.skill:state.mode==="operate"?fc.operator:fc.offer):step===1?fc.time:fc.cost):words.questions[step]}</h2>{!focused&&<p className="text-inkMuted">{words.hints[step]}</p>}{focused&&step===2&&reducedReview&&<p className="text-sm" data-testid={name("reduced-review")}>{fc.smaller}</p>}</header>}
       {(!guided||step===0)&&<>
       {batchHistory}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
-      {state.mode === "discover" && <>
+      {state.mode === "discover" && focused && <section className="space-y-3">
+        <div className="grid gap-2 sm:grid-cols-2">{focusedSkills.map(skill=><button type="button" className={btn} key={skill} data-testid={name("skill-"+skill)} aria-pressed={skill==="other"?customSkill:state.fields.skill===skillLabel(locale,skill)} onClick={()=>{if(committedCommandRender.current!==commandRender)return;setCustomSkill(skill==="other");send(current({type:"text",field:"skill",value:skill==="other"?"":skillLabel(locale,skill)}))}}>{skillLabel(locale,skill)}</button>)}</div>
+        {(customSkill||state.fields.skill&&focusedSkill==="other")&&field("skill",fc.otherSkill)}
+        {!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current({type:"text",field:"offer",value:option}),state.fields.offer===option))}</div></section>}
+        {state.fields.offer&&group(fc.tools, resourceAvailabilities.map(value=>action("resource-"+value,fc.resource[value],current({type:"resource",value}),state.resource===value)))}
+        <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}{canReviewNoNamedSkillObservation(state)&&action("no-skill-observation-open",observationCopy.noSkillOpen,skillAction({type:"reviewNoNamedSkillObservation"}))}{canReviewSkillObservation(state)&&action("skill-observation-open",observationCopy.open,skillAction({type:"reviewSkillObservation"}))}</details>
+      </section>}
+      {state.mode === "discover" && !focused && <>
         {action("families-open",familyText("open",locale),current({type:"familyOpen"}))}
         {canReviewNoNamedSkillObservation(state) && action("no-skill-observation-open", observationCopy.noSkillOpen,
           skillAction({ type: "reviewNoNamedSkillObservation" }))}
@@ -639,25 +686,27 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {state.revisedTrialPrice && <p data-testid={name("revised-trial-price")}>
         <strong>{revisionCopy.authoredPrice}:</strong> {state.revisedTrialPrice.text}
       </p>}
-      {field("offer", c.offer)}
+      {field("offer", focused?(state.mode==="discover"?fc.editIdea:state.mode==="operate"?fc.operator:fc.offer):c.offer)}
       {spokenFields(state.mode==="discover"?[{id:"skill",label:c.skill},{id:"offer",label:c.offer}]:[{id:"offer",label:c.offer}])}
-      {state.buyerBasis
+      {focused?<details><summary>{fc.preSpend}</summary>{state.buyerBasis
+        ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} onAction={buyerAction}/>
+        : <button type="button" className={btn} data-testid={name("buyer-open")} aria-expanded={false} onClick={()=>buyerAction({type:"openBuyer"})}>{bc.title}</button>}</details>:state.buyerBasis
         ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale}
             basis={state.buyerBasis} check={state.buyerCheck} onAction={buyerAction} />
         : <button type="button" className={btn} data-testid={name("buyer-open")} aria-expanded={false}
             onClick={() => buyerAction({ type: "openBuyer" })}>{bc.title}</button>}
       </>}
       {(!guided||step===1)&&<fieldset className="max-w-full min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
-        <legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{sc.size}</legend>
-        <p className="text-sm">{sc.sizeHelp}</p>
-        {field("unit", sc.unit)}
+        {!focused&&<><legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{sc.size}</legend>
+        <p className="text-sm">{sc.sizeHelp}</p></>}
+        {field("unit", focused?fc.unit:sc.unit)}
       {spokenFields([{id:"unit",label:sc.unit}])}
         {numeric("quantity")}{numeric("availableMinutes")}{numeric("minutesPerUnit")}
       </fieldset>}
-      {(!guided||step===2)&&<><details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
-        <summary className="min-h-[48px] cursor-pointer font-semibold">{channels.scope}</summary>
-        <p className="text-sm">{pc.scopeHelp}</p>
-        {placeRoles.map(role => <div key={role}>{placeField(role)}</div>)}
+      {(!guided||step===2)&&<>{focused&&placeField("work")}<details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
+        <summary className="min-h-[48px] cursor-pointer font-semibold">{focused?fc.places:channels.scope}</summary>
+        <p className="text-sm">{focused?fc.unknownOther:pc.scopeHelp}</p>
+        {placeRoles.filter(role=>!focused||role!=="work"&&(role!=="sell"||state.cashChoice!=="estimate")).map(role => <div key={role}>{placeField(role)}{focused&&state.places.work.state==="founderStated"&&action(role+"-same-as-work",fc.same,current({type:"text",field:role,value:state.places.work.label}))}</div>)}
         {spokenFields(placeRoles.map(id=>({id,label:placeLabels[id]})))}
         <p className="text-sm">{channels.help}</p>
         {group(channels.prompt, <>
@@ -679,21 +728,26 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           current({ type: "resource", value }), state.resource === value)))}
         {action("resource-skip", resources.skip, current({ type: "resource", value: null }))}
       </details>
-      {group(c.cash, cashOptions.map(value => action("cash-" + value, c.choices[value], current({ type: "cash", value }), state.cashChoice === value)))}
+      {group(focused?fc.cash:c.cash, cashOptions.map(value => action("cash-" + value, focused?fc.cashChoices[value]:c.choices[value], current({ type: "cash", value }), state.cashChoice === value)))}
       {state.cashChoice === "estimate" && <div className="space-y-2 rounded-xl border border-borderSubtle p-3">
-        <p className="text-sm">{sc.moneyHelp}</p>
+        {focused&&<section className="space-y-2"><h3 className="font-semibold">{localityCopy.question}</h3>
+          {state.places.work.state==="founderStated"&&<button type="button" className={btn} data-testid={name("sell-same-as-work")} aria-pressed={state.places.sell.state==="founderStated"&&state.places.sell.label===state.places.work.label} onClick={()=>{if(committedCommandRender.current===commandRender&&state.places.work.state==="founderStated"){setDifferentSell(false);send(current({type:"text",field:"sell",value:state.places.work.label}))}}}>{localityCopy.same}</button>}
+          <button type="button" className={btn} data-testid={name("sell-different")} onClick={()=>{if(committedCommandRender.current===commandRender){setDifferentSell(true);send(current({type:"text",field:"sell",value:""}))}}}>{localityCopy.different}</button>
+          {(differentSell||state.places.work.state!=="founderStated"||state.places.sell.state==="founderStated"&&state.places.sell.label!==state.places.work.label)&&placeField("sell")}
+        </section>}
+        {!focused&&<p className="text-sm">{sc.moneyHelp}</p>}
         {numeric("unitCost", true)}
-        {group(sc.terms, allTerms.map(value => action("terms-" + value, sc.costTerms[value], current({ type: "terms", value }), state.costTerms === value)))}
+        {group(focused?fc.terms:sc.terms, allTerms.map(value => action("terms-" + value, focused?fc.termsChoices[value]:sc.costTerms[value], current({ type: "terms", value }), state.costTerms === value)))}
         {state.costTerms !== "noOther" && numeric("fixedCost", true)}
         {numeric("businessCash", true)}
-        {state.costTerms === "partial" && <p className="text-sm">{sc.afterReduce}</p>}
+        {!focused&&state.costTerms === "partial" && <p className="text-sm">{sc.afterReduce}</p>}
       </div>}
       </>}
       {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&guided&&adultConfirmed&&<div ref={intakeVoiceAnchor} data-testid="intake-voice-tools"/>}
       <div className="flex flex-wrap justify-end gap-2">
       {guided && step>0&&<button type="button" className={btn} data-testid={name("step-back")} onClick={()=>moveStep(step===2?1:0)}>{words.back}</button>}
-      {guided&&step<2?<button key="continue" type="button" className={primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{words.next}</button>:
-        <button key="review" type="submit" className={primary} data-testid={name("review-offer")}>{c.check}</button>}
+      {guided&&step<2?<button key="continue" type="button" className={primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{focused?fc.next:words.next}</button>:
+        <button key="review" type="submit" className={primary} data-testid={name("review-offer")}>{focused?fc.review:c.check}</button>}
       </div></div>
     </form>}
     {observation && <section className="space-y-3 rounded-xl border border-borderSubtle p-4"
@@ -720,10 +774,13 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
+      {focused&&focusedDecision}
       {guided && state.customerCheck && <div ref={customerTaskRef} tabIndex={-1} className="trial-active-task">{customerStep}</div>}
-      {guided && !state.customerCheck && customerStep}
-      <ReviewDetails className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !customerTaskOpen } : {})}>
-        {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
+      {guided && !state.customerCheck && !focused&&customerStep}
+      {focused&&reviewActions}
+      {focused&&!state.customerCheck&&customerStep}
+      <ReviewDetails className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !focused&&!customerTaskOpen } : {})}>
+        {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{focused?fc.detail:({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}
       {priorTrial}
@@ -784,19 +841,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             if (committedCommandRender.current === commandRender)
               send(current({ type, epoch: state.deliveryCheck.epoch }));
           }} />}
-      <div className={guided ? "trial-decision-actions" : "flex flex-wrap gap-2"}>
-        {!itemized && state.plan.reducedQuantity !== null && !resourceNeedsCheck(state.plan.resource) && action("reduce", sc.reduce + ": " + count(state.plan.reducedQuantity, state.plan.packet.requested.unit ?? ""),
-          current({ type: "reduce" }), undefined, true)}
-        {canBeginCurrentPractice(state) && action("begin-practice", paperOnly ? cycleCopy.startPaper : c.start,
-          current({ type: "beginPractice" }), undefined, true)}
-        {canChooseNoSpendReview(state) && (handoverHold || itemized || !state.sellerCheck.open) &&
-          action("no-spend", itemized ? cycleCopy.switchToPaper : sc.noSpend, current({ type: "switchToNoSpend" }))}
-        {!itemized && canDeclineReview(state.plan) && action("decline-review", sc.decline, current({ type: "declineReview" }))}
-        {action("edit", itemized ? cycleCopy.revise : c.edit, current({ type: "editOffer" }))}
-      </div>
+      {!focused&&reviewActions}
     </>}
     {state.stage === "practice" && <>
-      {planSummary()}
+      {!focused&&planSummary()}
       {handoverNote && <p data-testid={name("first-handover-hold")} data-state={handoverHold} role="status">{handoverNote}</p>}
       {paperOnly ? <>
         <div data-testid={name("cycle-paper-step")}>
@@ -808,24 +856,25 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {state.retryCue && <p className="rounded-xl bg-surfaceSubtle p-3" data-testid={name("recovery-practice")}>
           <strong>{rc.practice}</strong> {rc.steps[state.retryCue]}
         </p>}
-        {group(c.handover, (state.mode === "operate" ? handoverOutcomes : nonOperatorHandovers).map(value =>
-          action("handover-" + value, c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
-        {state.handover === "handedOver" && group(c.payment,
-          payments.map(value => action("payment-" + value, c.payments[value], current({ type: "payment", value }), state.payment === value)))}
+        {group(focused?fc.handover:c.handover, (state.mode === "operate" ? handoverOutcomes : nonOperatorHandovers).map(value =>
+          action("handover-" + value, focused?fo.handover[value]:c.handovers[value], current({ type: "handover", value }), state.handover === value)))}
+        {state.handover === "handedOver" && group(focused?fc.payment:c.payment,
+          payments.map(value => action("payment-" + value, focused?fo.payment[value]:c.payments[value], current({ type: "payment", value }), state.payment === value)))}
       </>}
       <div className={guided ? "trial-decision-actions" : "flex flex-wrap gap-2"}>
-        {canContinueCurrentPractice(state) && action("next-receipt", c.result, current({ type: "reviewResult" }), undefined, true)}
-        {action("edit", itemized ? cycleCopy.revise : c.edit, current({ type: "editOffer" }))}
+        {canContinueCurrentPractice(state) && (!focused||paperOnly||state.handover!==null&&(state.handover!=="handedOver"||state.payment!==null)) && action("next-receipt", focused?fc.nextDecision:c.result, current({ type: "reviewResult" }), undefined, true)}
+        {action("edit", itemized ? cycleCopy.revise : focused?fo.edit:c.edit, current({ type: "editOffer" }))}
       </div>
+      {focused&&<details><summary>{fc.math}</summary>{planSummary()}</details>}
     </>}
     {state.stage === "receipt" && state.receipt && <>
-      {state.receipt.reason !== "buyerCancelled" && planSummary()}
+      {!focused&&state.receipt.reason !== "buyerCancelled" && planSummary()}
       <div ref={receiptSummary} tabIndex={-1} className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
         data-outcome-revision={state.receipt.outcomeRevision}
         data-reason={receiptHandoverHold ? "firstHandoverReviewRequired" : cycleHold ? "firstCycleReviewRequired"
           : state.timingReviewRequired ? "cashTimingReviewRequired" : nextBatchShort ? "nextBatchCashShort" : state.receipt.reason}
         data-suggested={receiptHandoverHold || holdForCash || cycleHold ? "revise" : state.receipt.suggested} data-chosen={state.receipt.chosen ?? undefined}>
-        <p className="font-semibold">{c.decisions[receiptHandoverHold || holdForCash || cycleHold ? "revise" : state.receipt.suggested]}</p>
+        <p className="font-semibold">{(focused?fo.decision:c.decisions)[receiptHandoverHold || holdForCash || cycleHold ? "revise" : state.receipt.suggested]}</p>
         <p><strong>{c.binding}:</strong> {receiptHandoverHold ? handoverNote : cycleHold ? cycleNote : state.timingReviewRequired
           ? privacy.cashRecheck : nextBatchShort ? (itemized ? datedCopy.short : tc.shorter) : c.reasons[state.receipt.reason]}</p>
         <p data-testid={name("rehearsal-outcome")}>{state.receipt.handover
@@ -834,12 +883,13 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <p><strong>{c.next}:</strong> {receiptHandoverHold ? c.decisions.revise : cycleHold ? cycleCopy.revise : state.timingReviewRequired ? privacy.cashNext
           : nextBatchShort && itemized ? datedCopy.short : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
-      {basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />}
+      {!focused&&basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />}
       <div className="flex flex-wrap gap-2">
         {choices.filter(value => journeyAllowsReceiptChoice(state, value))
-          .map(value => action("choose-" + value, c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
+          .map(value => action("choose-" + value, focused?fo.decision[value]:c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
-      {state.receipt.chosen && <p role="status">{c.decisions[state.receipt.chosen]}. {c.selected}</p>}
+      {focused&&<details><summary>{fc.math}</summary>{state.receipt.reason!=="buyerCancelled"&&planSummary()}{basis?.phase==="receipt"&&<DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus}/>}</details>}
+      {state.receipt.chosen && <p role="status">{focused?fo.decision[state.receipt.chosen]:c.decisions[state.receipt.chosen]}. {c.selected}</p>}
       {import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && onDemoTransfer && state.receipt.chosen && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
        <section className="rounded-xl border border-primary bg-primarySoft p-4 space-y-3" data-testid={name("demo-handoff-review")}>
          <p>{demoWords(locale).handoffNote}</p>
@@ -859,7 +909,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
                 state.amountsHidden || state.stage !== "receipt" || !state.receipt ||
                 requestedLocale !== null || !clearFromCurrentRender()) return;
             onOpenRecords();
-          }}>{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? ({en:"Explore fictional business records",te:"నమూనా వ్యాపార రికార్డులు చూడండి",hi:"नमूना कारोबार के रिकॉर्ड देखें"})[locale] : realRecordsCopy[locale].label}</button>
+          }}>{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? ({en:"Explore fictional business records",te:"నమూనా వ్యాపార రికార్డులు చూడండి",hi:"नमूना कारोबार के रिकॉर्ड देखें"})[locale] : focused?fc.owner:realRecordsCopy[locale].label}</button>
       </section>}
       {canRecover && <section className="min-w-0 space-y-2">
         <button type="button" className={btn} data-testid={name("recovery-toggle")}

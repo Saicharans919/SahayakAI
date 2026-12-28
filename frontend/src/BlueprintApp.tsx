@@ -10,6 +10,7 @@ import { BrandMark } from "./components/BrandMark";
 import { ArrowLeft, BookOpen, BriefcaseBusiness, ChevronRight } from "lucide-react";
 import type { CanvasLocale } from "./features/founder_canvas/model";
 import type { Language } from "./i18n";
+import type {AuthTestTask} from "./app/authTestTasks";
 import { acceptDemoTransfer, demoWords, demoLatestTransfer, type DemoTransfer } from "./demo/joinedDecision";
 
 // Only the explicitly chosen owner branch imports and mounts legacy services.
@@ -19,7 +20,10 @@ type Theme = "light" | "dark" | "high-contrast";
 const fictionalStage = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 const authTestStage = import.meta.env.VITE_RENDER_AUTH_TEST === "true";
 const testNotice={"en":"Test accounts only. Reviewed test records really save to the isolated test database. Start invented labels and notes with Test; never use real personal, customer or business details. No live AI, uploads, money transfer or outreach.","te":"పరీక్ష ఖాతాలు మాత్రమే. పరిశీలించిన పరీక్ష రికార్డులు ప్రత్యేక పరీక్ష డేటాబేస్‌లో సేవ్ అవుతాయి. కల్పిత పేర్లు, గమనికలు Test తో ప్రారంభించండి. నిజమైన వ్యక్తిగత, కస్టమర్ లేదా వ్యాపార వివరాలు వద్దు. ప్రత్యక్ష AI, ఫైళ్లు, డబ్బు పంపడం లేదా సందేశాలు లేవు.","hi":"केवल परीक्षण खाते। समीक्षा किए गए परीक्षण रिकॉर्ड अलग परीक्षण डेटाबेस में सच में सहेजे जाते हैं। काल्पनिक नाम और नोट Test से शुरू करें; वास्तविक निजी, ग्राहक या कारोबार के विवरण न दें। लाइव AI, फ़ाइल, पैसे भेजना या संदेश नहीं।"} as const;
-function TestNotice({locale}:{locale:CanvasLocale}) {return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note" lang={locale}><p>{testNotice[locale]}</p></aside>;}
+function TestNotice({locale,owner=false}:{locale:CanvasLocale;owner?:boolean}) {
+ const compact=({en:{owner:"Test database. Reviewed records really save. Use invented Test labels only. No real details, payments, uploads or outreach.",guest:"Use invented examples. Private practice does not save.",details:"Test account details"},te:{owner:"ఇవి పరీక్ష ఖాతాలు. నమోదు చేసిన వివరాలు దాచబడతాయి. Test తో మొదలయ్యే కల్పిత వివరాలే రాయండి. నిజమైన వివరాలు, డబ్బు పంపడం, ఫైళ్లు పంపడం వద్దు.",guest:"కల్పిత ఉదాహరణలే వాడండి. అభ్యాసం దాచబడదు.",details:"పరీక్ష ఖాతా వివరాలు"},hi:{owner:"ये टेस्ट खाते हैं। जाँचे हुए रिकॉर्ड सहेजे जाते हैं। Test से शुरू होने वाली काल्पनिक जानकारी ही लिखें। असली जानकारी, भुगतान या फ़ाइल न भेजें।",guest:"काल्पनिक उदाहरण लें। निजी अभ्यास सहेजा नहीं जाता।",details:"टेस्ट खाते की जानकारी"}} as const)[locale];
+ return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note auth-test-notice" lang={locale}><p>{owner?compact.owner:compact.guest}</p><details className="stage-preview-details"><summary>{compact.details}</summary><p>{testNotice[locale]}</p></details></aside>;
+}
 const stageNotice = {
   en: "Fictional demo. Explore the full app using invented details. Changes reset when you leave or reload. No real accounts, money, uploads or live advice.",
   te: "నమూనా మాత్రమే. ఊహాత్మక వివరాలతో యాప్ చూడండి. బయటకు వెళితే లేదా పేజీ తెరిస్తే వివరాలు తొలగుతాయి. నిజమైన ఖాతాలు, చెల్లింపులు, ఫైళ్లు, ప్రస్తుత సలహాలు లేవు.",
@@ -53,7 +57,7 @@ function DisplayChoice({c,theme,choose}:{c:typeof audienceCopy[CanvasLocale];the
  </div>;
 }
 type Step = "language" | "audience" | "learning" | "adultChoice" | "journey" | "owner";
-type Frame = Readonly<{ step: Step; locale: CanvasLocale; visit: number }>;
+type Frame = Readonly<{ step: Step; locale: CanvasLocale; visit: number; ownerTask?:AuthTestTask }>;
 
 const isPilot = (v: Language): v is CanvasLocale => v === "te" || v === "hi" || v === "en";
 
@@ -64,9 +68,9 @@ export function BlueprintApp() {
   const [frame, setFrame] = useState<Frame>({ step: "language", locale: "te", visit: 0 });
   const active = useRef(frame);
   const [theme, setTheme] = useState<Theme>("light");
-  const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false) => {
+  const move = useCallback((basis: Frame, step: Step, locale = basis.locale, ownerRecords = false, ownerTask?:AuthTestTask) => {
     if (active.current !== basis) return;
-    const next: Frame = { step, locale, visit: basis.visit + 1 };
+    const next: Frame = { step, locale, visit: basis.visit + 1, ...(ownerTask?{ownerTask}:{}) };
     active.current = next;
     // Never use a hash as proof of adult intent. No private data in history.
     window.history.replaceState(null, "", window.location.pathname + window.location.search + (ownerRecords ? "#/business" : ""));
@@ -93,8 +97,8 @@ export function BlueprintApp() {
   if (frame.step === "owner") {
     return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
       {fictionalStage && <StagePreviewNotice locale={frame.locale} owner />}
-      {authTestStage && <TestNotice locale={frame.locale}/>}
-      <AdultOwnerEntry key={frame.visit} locale={frame.locale} onExit={fictionalStage ? () => window.location.replace("/") : back} />
+      {authTestStage && <TestNotice locale={frame.locale} owner/>}
+      <AdultOwnerEntry key={frame.visit} locale={frame.locale} initialTask={authTestStage?frame.ownerTask:undefined} onExit={fictionalStage ? () => window.location.replace("/") : back} />
     </Suspense>;
   }
 
@@ -108,15 +112,7 @@ export function BlueprintApp() {
       if (isPilot(language)) move(frame, "audience", language);
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
-      onAdult={() => move(frame, authTestStage || fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
-    {authTestStage && frame.step==="adultChoice" && <main data-testid="authenticated-test-choice" lang={frame.locale} className="practice-page">
-      <header className="practice-heading"><h1>{({en:"Sign in or explore a business idea",te:"ప్రవేశించండి లేదా వ్యాపార ఆలోచనను పరిశీలించండి",hi:"प्रवेश करें या कारोबार का विचार देखें"})[frame.locale]}</h1><p>{testNotice[frame.locale]}</p></header>
-      <div className="practice-choices">
-        <button type="button" className="practice-choice" data-testid="auth-test-sign-in" onClick={()=>move(frame,"owner")}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{({en:"Sign in with your test account",te:"పరీక్ష ఖాతాతో ప్రవేశించండి",hi:"परीक्षण खाते से प्रवेश करें"})[frame.locale]}</span><ChevronRight className="practice-arrow" aria-hidden="true"/></button>
-        <button type="button" className="practice-choice" data-testid="auth-test-guided" onClick={()=>move(frame,"journey")}><BookOpen aria-hidden="true" focusable="false"/><span>{demoWords(frame.locale).guided}</span><ChevronRight className="practice-arrow" aria-hidden="true"/></button>
-      </div>
-      <button type="button" className="practice-back" onClick={back}><ArrowLeft aria-hidden="true"/>{stageCompact[frame.locale].back}</button>
-    </main>}
+      onSignIn={authTestStage?()=>move(frame,"owner"):undefined} onAdult={() => move(frame, fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
     {fictionalStage && frame.step === "adultChoice" && <main data-testid="demo-adult-choice" lang={frame.locale} className="practice-page">
       <header className="practice-heading"><h1>{stageCompact[frame.locale].title}</h1><p>{stageCompact[frame.locale].intro}</p></header>
       <div className="practice-choices">
@@ -128,8 +124,8 @@ export function BlueprintApp() {
 
     {(frame.step === "learning" || frame.step === "journey") && <Suspense key={"practice-" + frame.visit} fallback={<ScreenLoading language={frame.locale} />}>
     {frame.step === "learning" && <OfflineLearningPractice key={frame.visit} locale={frame.locale} onExit={back} />}
-    {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation="guided" adultConfirmed
-      onExit={back} onOpenOwner={() => move(frame, "owner")}
+    {frame.step === "journey" && <FounderLocalJourney key={frame.visit} initialLocale={frame.locale} presentation={authTestStage?"focused":"guided"} adultConfirmed
+      onExit={back} onOpenOwner={() => move(frame, "owner")} onOpenOwnerTask={authTestStage?(target:AuthTestTask)=>move(frame,"owner",frame.locale,false,target):undefined}
       onOpenRecords={() => move(frame, "owner", frame.locale, true)}
       onDemoTransfer={fictionalStage ? (t:DemoTransfer)=>{if(active.current===frame&&acceptDemoTransfer(t))move(frame,"owner",frame.locale,true)} : undefined} />}</Suspense>}
   </div>;

@@ -21,6 +21,7 @@ import { F01UnderstandShell, F02StartShell, F03MoneyShell, F04OperateShell, F05S
 import { ScreenLoading } from "../components/ScreenLoading";
 import { DecisionReadiness, ceilingLabel } from "../features/f01_understand/decision-readiness";
 import type { Language, TranslationBundle } from "../i18n";
+import {authTestTaskCopy,type AuthTestTask} from "../app/authTestTasks";
 import { formatInr } from "../i18n/humanize";
 
 export type MyBusinessTabId = "plan" | "ledger" | "profit" | "schemes";
@@ -78,6 +79,7 @@ interface MyBusinessViewProps {
   receiptScope?:object|null;
   initialReceipt?:()=>ReceiptDestination|null;
   initialTab?: MyBusinessTabId | (() => MyBusinessTabId);
+  focusedTask?:AuthTestTask;
   onInitialTabMounted?: () => void;
   ventureContextUnknown?: { current: boolean };
   ventureCreationUnknown?: { current: VentureCreationProof | null };
@@ -110,6 +112,7 @@ export function MyBusinessView({
   effectiveBusinessLimit,
   savedState,
   initialTab = "plan",
+  focusedTask,
   initialReceipt,
   receiptScope,
   onInitialTabMounted,
@@ -129,6 +132,11 @@ export function MyBusinessView({
   const mb = t.myBusiness;
   const [arrival]=useState(()=>({destination:initialReceipt?.()??null,scope:receiptScope}));
   const receipt=arrival.scope===receiptScope?arrival.destination:null;
+  const focused=focusedTask!==undefined;
+  const w=authTestTaskCopy(language==="te"||language==="hi"?language:"en");
+  const [testTask,setTestTask]=useState<AuthTestTask>(focusedTask??"plan");
+  const [otherChecks,setOtherChecks]=useState(false);
+  const [budgetOpen,setBudgetOpen]=useState(false);
   const [activeTab, setActiveTab] = useState<MyBusinessTabId>(()=>receipt?.tab??(typeof initialTab==="function"?initialTab():initialTab));
   const currentTab = useRef(activeTab);
   // Consume the route-only handoff only when this real view mounts. No
@@ -144,18 +152,19 @@ export function MyBusinessView({
       setTabVisit(previous => previous + 1);
     }
     currentTab.current = tab;
+    if(focused){setTestTask(tab==="ledger"?"orders":tab);setOtherChecks(false);setOrderLedgerOpen(tab==="ledger");if(tab==="plan")setVentureCasesOpen(true);}
     setActiveTab(tab);
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
-  const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer());
-  const [orderLedgerOpen, setOrderLedgerOpen] = useState(false);
+  const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>focusedTask==="plan"||(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer()));
+  const [orderLedgerOpen, setOrderLedgerOpen] = useState(()=>focusedTask==="orders"||focusedTask==="cash");
   useLayoutEffect(()=>{if(arrival.destination&&receiptScope!==arrival.scope){currentTab.current="plan";setActiveTab("plan");setManualPlanOpen(false);}},[arrival,receiptScope]);
 
   const tabs: Array<{ id: MyBusinessTabId; label: string; icon: typeof ShieldCheck }> = [
-    { id: "plan", label: mb.tabPlan, icon: ShieldCheck },
-    { id: "ledger", label: mb.tabLedger, icon: ReceiptText },
-    { id: "profit", label: mb.tabProfit, icon: TrendingUp },
-    { id: "schemes", label: mb.tabSchemes, icon: Compass },
+    { id: "plan", label: focused?w.labels.plan[0]:mb.tabPlan, icon: ShieldCheck },
+    { id: "ledger", label: focused?w.labels.orders[0]:mb.tabLedger, icon: ReceiptText },
+    { id: "profit", label: focused?w.labels.profit[0]:mb.tabProfit, icon: TrendingUp },
+    { id: "schemes", label: focused?w.labels.schemes[0]:mb.tabSchemes, icon: Compass },
   ];
 
   const plan = savedState.approvedPlan;
@@ -179,11 +188,43 @@ export function MyBusinessView({
   const hiddenPanel = <p className="daybook-private-note">{t.home.summaryVoiceMasked}</p>;
   const fmt = (val?: number) => hideAmounts || session.hideAmounts ? "••••" : val == null ? notSet : formatInr(val, { showDecimals: !Number.isInteger(val) });
 
+  const ventureBlock=(eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
+            (language === "en" || language === "te" || language === "hi") && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  data-testid="biz-venture-cases-toggle"
+                  aria-expanded={ventureCasesOpen}
+                  onClick={() => setVentureCasesOpen((v) => !v)}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
+                >
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    {focused?w.labels.plan[0]:language === "te"
+                      ? ventureCasesOpen ? "వ్యాపార కేసులు దాచండి" : "వ్యాపార కేసులు, నిర్ణయ రసీదులు"
+                      : language === "hi"
+                        ? ventureCasesOpen ? "कारोबार केस छिपाएं" : "कारोबार केस व निर्णय रसीदें"
+                        : ventureCasesOpen ? "Hide venture cases & receipts" : "Venture cases & decision receipts"}
+                  </span>
+                </button>
+                {ventureCasesOpen && (
+                  <Suspense fallback={<ScreenLoading language={language} />}>
+                    <OwnerVentureCasesPanel
+                      key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
+                      locale={language}
+                      token={authToken}
+                      hideAmounts={hideAmounts || session.hideAmounts}
+                      onClose={() => setVentureCasesOpen(false)}
+                    />
+                  </Suspense>
+                )}
+              </div>
+            ));
   return (
-    <div data-testid="my-business-view" className="daybook-business">
+    <div data-testid="my-business-view" className={"daybook-business"+(focused?" focused-business":"")}>
       <header className="daybook-mast">
         <span className="daybook-symbol" aria-hidden="true"><BookOpen /></span>
-        <div><h1>{mb.title}</h1><p>{mb.subtitle}</p></div>
+        <div><h1>{focused?w.business:mb.title}</h1>{!focused&&<p>{mb.subtitle}</p>}</div>
       </header>
       <div className="daybook-business-layout">
       {/* 4 Clean Sub-Tabs (all >= 48px) */}
@@ -229,7 +270,7 @@ export function MyBusinessView({
         })}
       </div>
 
-        <aside className="daybook-folio" data-testid="home-money-summary" aria-label={t.homeSavingsLabel}>
+        {(!focused||activeTab==="plan"&&budgetOpen)&&<aside className="daybook-folio" data-testid="home-money-summary" aria-label={t.homeSavingsLabel}>
           <p className="daybook-eyebrow">{confirmed ? ceilingLabel[language] : plannedLabel}</p>
           <p data-testid="home-business-budget" data-amount="true" className="daybook-total">{fmt(businessBudgetValue)}</p>
           <div className="daybook-reserve" data-testid="home-savings-shield">
@@ -238,16 +279,19 @@ export function MyBusinessView({
           <button type="button" className="daybook-ask" onClick={onAskCoFounder}>
             <Sparkles aria-hidden="true" />{mb.askCoFounderBtn}
           </button>
-        </aside>
+        </aside>}
         <div className="daybook-content">
       <div role="tabpanel" id={`business-panel-${activeTab}`} aria-labelledby={`business-tab-${activeTab}`} className="daybook-panel">
-      <h2 className="daybook-section-heading">{selectedTitle}</h2>
+      <h2 className="daybook-section-heading">{focused?w.labels[testTask][0]:selectedTitle}</h2>
       {/* A slow tab must not retain a previous visit’s private draft on quick return. */}
       <Suspense key={tabVisit + ":" + language} fallback={<ScreenLoading language={language} />}>
       {receipt?.status==="unknown"?<ReceiptReviewOnly tab={receipt.tab} state={savedState} t={t} language={language} hidden={hideAmounts||session.hideAmounts}/>:<>
       {/* TAB 1: MY PLAN & SAFE CASH */}
       {activeTab === "plan" && (
         <div className="space-y-4">
+          {focused&&ventureBlock}
+          {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" onClick={()=>setBudgetOpen(v=>!v)}>{budgetOpen?({en:"Hide budget",te:"డబ్బు వివరాలు దాచండి",hi:"बजट छिपाएँ"})[language==="te"||language==="hi"?language:"en"]:({en:"Budget and household money",te:"వ్యాపారానికి, ఇంటి ఖర్చులకు ఉన్న డబ్బు",hi:"कारोबार और घर के लिए रखा पैसा"})[language==="te"||language==="hi"?language:"en"]}</button>}
+          {(!focused||otherChecks)&&<>
           <section className="daybook-paper space-y-3">
             {plan ? (
               <div
@@ -296,38 +340,7 @@ export function MyBusinessView({
                 openPlan={() => { retirePlanVisit(); setManualPlanOpen(true); }}
                 focusProfit={() => document.getElementById("business-tab-profit")?.focus()} />
             )}
-          {eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
-            (language === "en" || language === "te" || language === "hi") && (
-              <div className="space-y-3">
-                <button
-                  type="button"
-                  data-testid="biz-venture-cases-toggle"
-                  aria-expanded={ventureCasesOpen}
-                  onClick={() => setVentureCasesOpen((v) => !v)}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
-                >
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  <span>
-                    {language === "te"
-                      ? ventureCasesOpen ? "వ్యాపార కేసులు దాచండి" : "వ్యాపార కేసులు, నిర్ణయ రసీదులు"
-                      : language === "hi"
-                        ? ventureCasesOpen ? "कारोबार केस छिपाएं" : "कारोबार केस व निर्णय रसीदें"
-                        : ventureCasesOpen ? "Hide venture cases & receipts" : "Venture cases & decision receipts"}
-                  </span>
-                </button>
-                {ventureCasesOpen && (
-                  <Suspense fallback={<ScreenLoading language={language} />}>
-                    <OwnerVentureCasesPanel
-                      key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
-                      locale={language}
-                      token={authToken}
-                      hideAmounts={hideAmounts || session.hideAmounts}
-                      onClose={() => setVentureCasesOpen(false)}
-                    />
-                  </Suspense>
-                )}
-              </div>
-            )}
+          {!focused&&ventureBlock}
           {VentureContext !== null && eligible && authToken && !manualPlanOpen &&
             !hideAmounts && !session.hideAmounts && ventureContextUnknown && ventureContextRoute && registerVentureContextPrivacy &&
             (language === "en" || language === "te" || language === "hi") && (
@@ -370,12 +383,16 @@ export function MyBusinessView({
             </div>
             </Suspense>
           )}
+          </>}
+          {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" onClick={()=>setOtherChecks(v=>!v)}>{w.more}</button>}
         </div>
       )}
 
       {/* TAB 2: DAILY LEDGER & CREDIT */}
       {activeTab === "ledger" && (
         <div className="space-y-4">
+          {focused&&<div className="flex flex-wrap gap-2">{(["orders","cash","stock"] as const).map(next=><button type="button" data-testid={"biz-task-"+next} key={next} aria-pressed={testTask===next} className={"min-h-[48px] rounded-xl border px-3 "+(testTask===next?"bg-primarySoft border-primary font-bold":"")} onClick={()=>{setTestTask(next);setOtherChecks(false);setOrderLedgerOpen(next!=="stock");}}>{w.labels[next][0]}</button>)}</div>}
+          {!focused&&<>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
             <h2 className="text-base font-extrabold text-ink">{mb.recentEntriesHeading}</h2>
             <button
@@ -409,7 +426,8 @@ export function MyBusinessView({
             </section>
           )}
 
-          {OrderLedgerPanel !== null && eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
+          </>}
+          {(!focused||testTask!=="stock")&&OrderLedgerPanel !== null && eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
             (language === "te" || language === "hi" || language === "en") && (
               <div className="space-y-3">
                 <button
@@ -421,7 +439,7 @@ export function MyBusinessView({
                 >
                   <ReceiptText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                   <span>
-                    {language === "te"
+                    {focused?w.labels.orders[0]:language === "te"
                       ? orderLedgerOpen ? "ఆర్డర్ లెడ్జర్ దాచండి" : "ఆర్డర్ లెడ్జర్ & సరిపోలిక"
                       : language === "hi"
                         ? orderLedgerOpen ? "ऑर्डर लेज़र छिपाएं" : "ऑर्डर लेज़र व मिलान"
@@ -443,17 +461,21 @@ export function MyBusinessView({
               </div>
             )}
 
-          {LedgerCashClose !== null && cashCloseOwnerAllowed && authToken && !practiceMode && !hideAmounts &&
+          {(!focused||otherChecks)&&LedgerCashClose !== null && cashCloseOwnerAllowed && authToken && !practiceMode && !hideAmounts &&
             (language === "te" || language === "hi" || language === "en") && (
             <Suspense fallback={null}>
               <LedgerCashClose locale={language} hideAmounts={hideAmounts} />
             </Suspense>
           )}
 
-          {hideAmounts ? hiddenPanel : (
+          {focused&&testTask==="stock"&&<p className="text-sm text-inkMuted" role="note">{({en:"Recorded test stock and materials only. Stock is not changed by this check.",te:"నమోదైన పరీక్ష సరుకు మాత్రమే. ఈ లెక్కతో స్టాక్ మారదు.",hi:"सिर्फ दर्ज परीक्षण स्टॉक और सामान। इस जाँच से स्टॉक नहीं बदलता।"})[language==="te"||language==="hi"?language:"en"]}</p>}
+          {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" onClick={()=>setOtherChecks(v=>!v)}>{w.more}</button>}
+          {(!focused||testTask==="stock"||otherChecks)&&(hideAmounts ? hiddenPanel : (
           <F04OperateShell
             privateCustomerOfferSlot
             privateRepeatCustomerReviewSlot
+            authTestRecords={focused}
+            stockOnly={focused&&testTask==="stock"&&!otherChecks}
             t={t}
             language={language}
             silentMode={silentMode}
@@ -466,7 +488,7 @@ export function MyBusinessView({
             onOpenEntryModal={onOpenMoneySafety}
             onCaptionUpdate={onCaptionUpdate}
           />
-          )}
+          ))}
         </div>
       )}
 

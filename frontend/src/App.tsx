@@ -21,6 +21,7 @@ import {
 } from "./app/coFounderStore";
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
+import {AuthTestTaskContext,AuthTestTaskMenu,authTestTaskCopy,taskTab,type AuthTestTask} from "./app/authTestTasks";
 import {useSignedReceiptNavigation} from "./app/signedReceiptNavigation";
 import type { EntryKind } from "./app/taskReducer";
 import {
@@ -139,6 +140,12 @@ function AppShell({
   const session = useSession();
   const task = useTask();
   const voice = useVoice();
+  const authTest=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+  const incomingTask=useContext(AuthTestTaskContext);
+  const [focusedTask,setFocusedTask]=useState<AuthTestTask>(incomingTask??"plan");
+  const consumedTask=useRef(false);
+  function openTestTask(next:AuthTestTask){setFocusedTask(next);task.navigate("business");}
+  useEffect(()=>{if(authTest&&incomingTask&&!consumedTask.current&&session.phase==="authenticated"&&session.founderId&&!session.hydrating){consumedTask.current=true;openTestTask(incomingTask);}},[authTest,incomingTask,session.phase,session.founderId,session.hydrating]);
   const audioState = useAudioState();
 
   const alive = useRef(false);
@@ -410,13 +417,13 @@ function AppShell({
   const desktopLinks = [
     {
       id: "home" as const,
-      label: t.navCoFounder,
+      label: authTest?authTestTaskCopy(isCanvasLanguage(language)?language:"en").home:t.navCoFounder,
       icon: Sparkles,
       active: activeView === "home",
     },
     {
       id: "business" as const,
-      label: t.navMyBusiness,
+      label: authTest?authTestTaskCopy(isCanvasLanguage(language)?language:"en").business:t.navMyBusiness,
       icon: BriefcaseBusiness,
       active: activeNavTab === "business",
     },
@@ -508,7 +515,7 @@ function AppShell({
           aria-label={t.a11y.mainNav}
           className="daybook-rail hidden lg:sticky lg:top-[80px] lg:flex lg:h-fit lg:flex-col lg:gap-2 lg:rounded-2xl lg:border lg:border-borderSubtle lg:bg-surfaceRaised lg:p-3"
         >
-          {desktopLinks.map(({ id, label, icon: Icon, active }) => (
+          {desktopLinks.filter(link=>!authTest||link.id!=="bill").map(({ id, label, icon: Icon, active }) => (
             <button
               key={id}
               type="button"
@@ -620,7 +627,8 @@ function AppShell({
             <MyBusinessView
               receiptScope={receiptOwner}
               initialReceipt={signedReceipt.peek}
-              initialTab={() => signedReceipt.arrivesInLedger() ? "ledger" : openRecordsTab && recordNavigation?.current === "ledger" &&
+              focusedTask={authTest?focusedTask:undefined}
+              initialTab={() => signedReceipt.arrivesInLedger() ? "ledger" : authTest?taskTab(focusedTask):openRecordsTab && recordNavigation?.current === "ledger" &&
                 localFounderOriginPath() && window.location.hash === recordsHash ? "ledger" : "plan"}
               onInitialTabMounted={consumeRecordsTab}
               ventureContextUnknown={ventureContextUnknown}
@@ -663,7 +671,8 @@ function AppShell({
           )}
 
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
-          {(activeView === "home" || activeView === "business") && !moneyModalOpen && (
+          {authTest&&activeView==="home"&&!moneyModalOpen&&authenticated&&<AuthTestTaskMenu locale={isCanvasLanguage(language)?language:"en"} onChoose={openTestTask}/>}
+          {!authTest&&(activeView === "home" || activeView === "business") && !moneyModalOpen && (
             <CoFounderWorkspace
               key={`${activeView}:${language}`}
               compactVoiceOnly={activeView === "business"}
@@ -936,7 +945,7 @@ function AppShell({
         data-testid="bottom-nav"
         className={`daybook-dock border-t border-borderStrong bg-surfaceRaised px-2 pb-2 pt-1.5 lg:hidden ${canvasActive ? "static" : "fixed bottom-0 left-0 right-0 z-30"}`}
       >
-        <div className="mx-auto grid max-w-[520px] grid-cols-3 items-stretch gap-1.5">
+        <div className={"mx-auto grid max-w-[520px] items-stretch gap-1.5 "+(authTest?"grid-cols-2":"grid-cols-3")}>
           <button
             type="button"
             data-testid="nav-cofounder"
@@ -947,7 +956,7 @@ function AppShell({
             }`}
           >
             <Sparkles className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{t.navCoFounder}</span>
+            <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{authTest?authTestTaskCopy(isCanvasLanguage(language)?language:"en").home:t.navCoFounder}</span>
           </button>
 
           <button
@@ -960,10 +969,10 @@ function AppShell({
             }`}
           >
             <BriefcaseBusiness className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{t.navMyBusiness}</span>
+            <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{authTest?authTestTaskCopy(isCanvasLanguage(language)?language:"en").business:t.navMyBusiness}</span>
           </button>
 
-          <button
+          {!authTest&&<button
             type="button"
             data-testid="nav-bill"
             aria-current={activeNavTab === "bill" ? "page" : undefined}
@@ -974,7 +983,7 @@ function AppShell({
           >
             <ReceiptText className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
             <span className="max-w-full whitespace-normal text-center leading-tight [overflow-wrap:anywhere]">{t.navReadBill}</span>
-          </button>
+          </button>}
         </div>
       </nav>
 
@@ -1312,10 +1321,10 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerEx
 }
 
 // The production bridge is the only caller of this explicit owner entry.
-export function AdultOwnerEntry({ locale, onExit }: { locale: CanvasLanguage; onExit: () => void }) {
+export function AdultOwnerEntry({ locale, onExit, initialTask }: { locale: CanvasLanguage; onExit: () => void; initialTask?:AuthTestTask }) {
   useLayoutEffect(() => {
     setClientAudienceMode("adult");
     return () => setClientAudienceMode(null);
   }, []);
-  return <AccountApp initialLanguage={locale} onOwnerExit={onExit} />;
+  return <AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} /></AuthTestTaskContext.Provider>;
 }

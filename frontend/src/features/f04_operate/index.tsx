@@ -45,6 +45,8 @@ interface F04OperateProps {
   hideAmounts?: boolean;
   privateCustomerOfferSlot?: boolean;
   privateRepeatCustomerReviewSlot?: boolean;
+  authTestRecords?: boolean;
+  stockOnly?: boolean;
   authToken: string | null;
   founderName?: string;
   domainPack: DomainPackConfig;
@@ -537,6 +539,7 @@ function OperatingSession({
   hideAmounts = false,
   privateCustomerOfferSlot = false,
   privateRepeatCustomerReviewSlot = false,
+  authTestRecords=false, stockOnly=false,
   authToken,
   founderName = "",
   domainPack,
@@ -630,13 +633,12 @@ function OperatingSession({
   ]);
 
   useEffect(()=>{
-    const authTest=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
-    if((import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"&&!authTest)||!ownerToken)return;
+    if((import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"&&!authTestRecords)||!ownerToken)return;
     const changed=()=>{void refreshOrders()};
-    const event=authTest?"sahayak:auth-test-records-changed":"sahayak:fictional-ledger-changed";
+    const event=authTestRecords?"sahayak:auth-test-records-changed":"sahayak:fictional-ledger-changed";
     window.addEventListener(event,changed);
     return ()=>window.removeEventListener(event,changed);
-  },[ownerToken,refreshOrders]);
+  },[ownerToken,refreshOrders,authTestRecords]);
   // A rehearsal is advice about what to check, not a guessed order or loss.
   const guestTomorrowActions = (cancelledPostShop ? [
     { en: "Check which order was cancelled and whether materials have already been bought.", te: "ఏ ఆర్డర్ రద్దయిందో, దానికి సరుకు ఇప్పటికే కొనుగోలు చేశారో చూసుకోండి.", hi: "कौन-सा ऑर्डर रद्द हुआ और उसके लिए सामान खरीदा जा चुका है या नहीं, जाँचें।" },
@@ -683,12 +685,13 @@ function OperatingSession({
 
   return (
     <div className="space-y-4" data-testid="f04-flow">
+      {!stockOnly&&<>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
         <div className="min-w-0">
           <h1 className="text-lg font-extrabold text-ink">{t.cards.f04.title}</h1>
           <p className="text-sm text-inkMuted">{t.cards.f04.desc}</p>
         </div>
-        {storefrontEnabled && (
+        {storefrontEnabled && !authTestRecords && (
           <button
             type="button"
             data-testid="toggle-storefront-preview"
@@ -703,7 +706,7 @@ function OperatingSession({
         )}
       </div>
 
-      {storefrontEnabled && showStorefront && (
+      {storefrontEnabled && !authTestRecords && showStorefront && (
         <PublicStorefrontShell
           t={t}
           language={language}
@@ -714,7 +717,7 @@ function OperatingSession({
       )}
 
       {/* 1. Private money check and separate ordinary EntryEditor action. */}
-      <section className="space-y-3 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
+      {!authTestRecords&&<section className="space-y-3 rounded-2xl border-2 border-primary bg-surfaceRaised p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
@@ -768,7 +771,7 @@ function OperatingSession({
             {syncFlushStatus}
           </div>
         )}
-      </section>
+      </section>}
 
       {/* 2. Customer Orders + Cancel (with visible <label>s on every input) */}
       {authToken && (
@@ -850,11 +853,12 @@ function OperatingSession({
           {hideAmounts || session.hideAmounts
             ? <p data-testid="f04-due-masked" role="status">{pickLocalized(language, debtCopy.masked)}</p>
             : reviewVisible && ownerToken
-              ? <>{import.meta.env.VITE_RENDER_AUTH_TEST==="true"&&<p role="note" data-testid="test-order-credit-separated" className="text-sm text-inkMuted">{pickLocalized(language,{en:"This separate older credit-sales view does not include order ledger events. Review outstanding order credit in the Order ledger above; never enter it twice.",te:"ఈ పాత క్రెడిట్ అమ్మకాల జాబితాలో ఆర్డర్ లెడ్జర్ నమోదులు లేవు. పై ఆర్డర్ లెడ్జర్‌లో బకాయిని చూడండి; రెండుసార్లు నమోదు చేయకండి.",hi:"इस पुराने उधार बिक्री दृश्य में ऑर्डर खाते की प्रविष्टियाँ नहीं हैं। ऊपर ऑर्डर खाते में बकाया देखें; दोबारा दर्ज न करें।"})}</p>}<PrivateReceiptCheck token={ownerToken} language={language} allowWrite={import.meta.env.VITE_RENDER_AUTH_TEST!=="true"} /></>
+              ? <>{authTestRecords&&<p role="note" data-testid="test-order-credit-separated" className="text-sm text-inkMuted">{pickLocalized(language,{en:"These older credit sales are separate from order balances. For an order, use its payment history; do not record the same money twice.",te:"ఇవి పాత అరువు అమ్మకాలు. ఆర్డర్ బాకీ కోసం ఆ ఆర్డర్ చెల్లింపులు చూడండి. ఒకే డబ్బు రెండుసార్లు నమోదు చేయకండి.",hi:"ये पुराने उधार की बिक्री के रिकॉर्ड हैं। ऑर्डर का बकाया उसके भुगतान में देखें। एक ही पैसा दो बार दर्ज न करें।"})}</p>}<PrivateReceiptCheck token={ownerToken} language={language} allowWrite={!authTestRecords} /></>
               : <p role="status">{pickLocalized(language, debtCopy[practice ? "practice" : "unavailable"])}</p>}
         </section>
       )}
 
+      </>}
       <section data-testid="f04-stock-check" className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4">
         <h2 className="flex items-center gap-2.5 text-base font-bold text-ink">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primarySoft text-primary">
@@ -870,7 +874,7 @@ function OperatingSession({
       </section>
 
       {/* 5. Tomorrow's 3 Steps (Plan Repair) */}
-      <section
+      {!stockOnly&&<section
         data-testid="plan-repair-card"
         className="space-y-3 rounded-2xl border border-accent bg-surfaceRaised p-4"
       >
@@ -916,7 +920,7 @@ function OperatingSession({
             ))}
           </ul>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

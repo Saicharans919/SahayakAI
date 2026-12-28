@@ -131,9 +131,11 @@ export default function OrderLedgerPanel({
 }: OrderLedgerPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
   const testRecords=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+  const focusCopy=({en:{heading:"Order and payment",hint:"Choose an order or add a test order. Review before saving.",select:"Which order?",load:"Refresh amounts",cancel:"Back to orders",history:"Check a saved reference or earlier payment",review:"Check this entry",confirm:"Save reviewed entry",cash:"Cash received",digital:"Online payments",due:"Still owed",advance:"Advance held",total:"Order value",action:"What happened?"},te:{heading:"ఆర్డర్, చెల్లింపులు",hint:"ఒక ఆర్డర్ ఎంచుకోండి లేదా కొత్త పరీక్ష ఆర్డర్ రాయండి. దాచే ముందు లెక్క చూడండి.",select:"ఏ ఆర్డర్?",load:"లెక్క మళ్లీ చూడండి",cancel:"ఆర్డర్ల దగ్గరకు",history:"పాత చెల్లింపు వివరాలు, నమోదు అయ్యిందా చూడండి",review:"ఈ వివరాలు చూడండి",confirm:"చూసిన వివరాలు దాచండి",cash:"చేతికి వచ్చిన డబ్బు",digital:"ఫోన్ ద్వారా వచ్చిన డబ్బు",due:"ఇంకా రావాల్సిన డబ్బు",advance:"ముందుగా తీసుకున్న మొత్తం",total:"ఆర్డర్ మొత్తం",action:"ఏం జరిగింది?"},hi:{heading:"ऑर्डर और भुगतान",hint:"ऑर्डर चुनें या नया नमूना ऑर्डर लिखें। सहेजने से पहले जाँचें।",select:"कौन सा ऑर्डर?",load:"हिसाब फिर देखें",cancel:"ऑर्डर पर लौटें",history:"पुराना भुगतान या सहेजी गई एंट्री देखें",review:"ये विवरण जाँचें",confirm:"जाँचे हुए विवरण सहेजें",cash:"नकद मिला",digital:"ऑनलाइन मिला",due:"अब भी बाकी",advance:"अग्रिम मिला",total:"ऑर्डर का मूल्य",action:"क्या हुआ?"}} as const)[locale];
   const testCopy=({en:{choose:"Choose an owned test order",newOrder:"Record a new test order",customer:"Invented customer label (start with Test Customer)",qty:"Test packs (1–100)",total:"Reviewed order total (₹)",day:"Planned date",review:"Review test order",confirm:"Confirm test order",edit:"Edit/clear review",scope:"This records only a test order; no payment, stock movement or link to the venture case. Record simulated advance and handover separately.",invalid:"Enter Test Customer label, 1–100 packs, a date and a valid amount up to ₹10,000.",reviewTarget:"Reviewed order",refresh:"Refresh test orders"},
     te:{choose:"మీ పరీక్ష ఆర్డర్‌ను ఎంచుకోండి",newOrder:"కొత్త పరీక్ష ఆర్డర్ నమోదు",customer:"కల్పిత పేరు (Test Customer తో మొదలు)",qty:"పరీక్ష ప్యాక్‌లు (1–100)",total:"ఆర్డర్ మొత్తం (₹)",day:"పని తేదీ",review:"పరీక్ష ఆర్డర్ పరిశీలించండి",confirm:"పరీక్ష ఆర్డర్ నిర్ధారించండి",edit:"మార్చండి",scope:"ఇది పరీక్ష ఆర్డర్ మాత్రమే. చెల్లింపు, స్టాక్ మార్పు లేదా వ్యాపార కేసుకు లింక్ కాదు. ముందస్తు మరియు అందజేతను విడిగా నమోదు చేయండి.",invalid:"Test Customer పేరు, 1–100 ప్యాక్‌లు, తేదీ, ₹10,000 లోపు మొత్తం ఇవ్వండి.",reviewTarget:"పరిశీలించిన ఆర్డర్",refresh:"పరీక్ష ఆర్డర్లు తిరిగి చూడండి"},
     hi:{choose:"अपना परीक्षण ऑर्डर चुनें",newOrder:"नया परीक्षण ऑर्डर दर्ज करें",customer:"काल्पनिक नाम (Test Customer से शुरू)",qty:"परीक्षण पैक (1–100)",total:"ऑर्डर कुल (₹)",day:"तय तारीख",review:"परीक्षण ऑर्डर की समीक्षा",confirm:"परीक्षण ऑर्डर की पुष्टि",edit:"बदलें",scope:"केवल परीक्षण ऑर्डर दर्ज होगा। भुगतान, स्टॉक बदलाव या कारोबार मामले से लिंक नहीं। अग्रिम और सुपुर्दगी अलग दर्ज करें।",invalid:"Test Customer नाम, 1–100 पैक, तारीख और ₹10,000 तक की राशि दें।",reviewTarget:"समीक्षित ऑर्डर",refresh:"परीक्षण ऑर्डर फिर देखें"}} as const)[locale];
+  const [createOpen,setCreateOpen]=useState(false);
   const [ownedOrders,setOwnedOrders]=useState<OrderResponse[]>([]);
   const [newCustomer,setNewCustomer]=useState("");
   const [newQty,setNewQty]=useState("");
@@ -194,7 +196,7 @@ export default function OrderLedgerPanel({
       const result=await apiClient.createOrder(orderDraft,token);
       if(!mountedRef.current)return;
       setOwnedOrders(rows=>[result,...rows.filter(r=>r.id!==result.id)]);
-      selectOwnedOrder(result.id);clearOrderReview();setNewCustomer("");setNewQty("");setNewTotal("");
+      selectOwnedOrder(result.id);setCreateOpen(false);clearOrderReview();setNewCustomer("");setNewQty("");setNewTotal("");
       window.dispatchEvent(new Event("sahayak:auth-test-records-changed"));
     }catch(err){if(mountedRef.current)setErrorMsg(formatApiError(err,locale));}
     finally{orderWriteInFlight.current=false;if(mountedRef.current)setBusy(false);}
@@ -215,6 +217,7 @@ export default function OrderLedgerPanel({
       eventLease.current=null;orderDraftLease.current=null;
       setPendingRequest(null);
       setOrderDraft(null);
+      setCreateOpen(false);
       setProjection(null);
     }
   }, [hideAmounts]);
@@ -393,8 +396,8 @@ export default function OrderLedgerPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-base font-extrabold text-ink">{c(COPY.heading)}</h3>
-          <p className="text-sm text-inkMuted">{c(COPY.sub)}</p>
+          <h3 className="text-base font-extrabold text-ink">{testRecords?focusCopy.heading:c(COPY.heading)}</h3>
+          <p className="text-sm text-inkMuted">{testRecords?focusCopy.hint:c(COPY.sub)}</p>
         </div>
         {onClose && (
           <button
@@ -418,7 +421,8 @@ export default function OrderLedgerPanel({
         </p>
       )}
 
-      {testRecords&&<section data-testid="test-order-create" className="space-y-3 rounded-xl border border-borderStrong bg-canvas p-3">
+      {testRecords&&!createOpen&&<button type="button" data-testid="test-order-create-open" disabled={busy} className="min-h-[48px] w-full rounded-xl bg-primary text-primaryInk font-bold" onClick={()=>{clearEventReview();clearOrderReview();setCreateOpen(true)}}>{testCopy.newOrder}</button>}
+      {testRecords&&createOpen&&<section data-testid="test-order-create" className="space-y-3 rounded-xl border border-borderStrong bg-canvas p-3">
         <h4 className="font-bold">{testCopy.newOrder}</h4><p className="text-sm text-inkMuted">{testCopy.scope}</p>
         <label className="block space-y-1 text-sm font-bold"><span>{testCopy.customer}</span><input data-testid="test-order-customer" type="text" maxLength={72} value={newCustomer} disabled={busy} onChange={e=>{clearOrderReview();setNewCustomer(e.target.value);}} className="min-h-[48px] w-full rounded-xl border bg-surfaceRaised px-3"/></label>
         <label className="block space-y-1 text-sm font-bold"><span>{testCopy.qty}</span><input data-testid="test-order-qty" type="text" inputMode="numeric" value={newQty} disabled={busy} onChange={e=>{clearOrderReview();setNewQty(e.target.value);}} className="min-h-[48px] w-full rounded-xl border bg-surfaceRaised px-3"/></label>
@@ -430,12 +434,14 @@ export default function OrderLedgerPanel({
           <button type="button" data-testid="test-order-confirm" disabled={busy} onClick={()=>void confirmTestOrder()} className="min-h-[48px] w-full rounded-xl bg-primary text-primaryInk font-bold">{testCopy.confirm}</button>
           <button type="button" disabled={busy} onClick={clearOrderReview} className="min-h-[48px] w-full rounded-xl border font-bold">{testCopy.edit}</button>
         </div>:<button type="button" data-testid="test-order-review-btn" disabled={busy} onClick={prepareTestOrder} className="min-h-[48px] w-full rounded-xl border border-primary bg-primarySoft font-bold text-primary">{testCopy.review}</button>}
+      <button type="button" disabled={busy} className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" data-testid="test-order-create-close" onClick={()=>{clearOrderReview();setCreateOpen(false)}}>{focusCopy.cancel}</button>
       </section>}
+      {(!testRecords||!createOpen)&&<>
       {/* Order selector */}
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1 space-y-1 text-sm font-bold text-ink">
-          <span>{c(COPY.orderIdLabel)}</span>
-          {testRecords?<select data-testid="order-ledger-order-id" value={orderId} disabled={busy} onChange={e=>selectOwnedOrder(e.target.value)} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base text-ink"><option value="">{testCopy.choose}</option>{ownedOrders.map(o=><option key={o.id} value={o.id}>{o.customer_label} · {o.scheduled_for}</option>)}</select>:<input
+          <span>{testRecords?focusCopy.select:c(COPY.orderIdLabel)}</span>
+          {testRecords?<select data-testid="order-ledger-order-id" value={orderId} disabled={busy} onChange={e=>{selectOwnedOrder(e.target.value);if(e.target.value)void loadProjection(e.target.value)}} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base text-ink"><option value="">{testCopy.choose}</option>{ownedOrders.map(o=><option key={o.id} value={o.id}>{o.customer_label} · {o.scheduled_for}</option>)}</select>:<input
             type="text"
             data-testid="order-ledger-order-id"
             value={orderId}
@@ -451,7 +457,7 @@ export default function OrderLedgerPanel({
           onClick={() => void loadProjection(orderId)}
           className="min-h-[48px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primaryInk disabled:opacity-60"
         >
-          {c(COPY.loadBtn)}
+          {testRecords?focusCopy.load:c(COPY.loadBtn)}
         </button>
       </div>
 
@@ -463,7 +469,7 @@ export default function OrderLedgerPanel({
           className="space-y-3 rounded-xl border border-primary/40 bg-canvas p-3.5 text-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold text-ink">{c(COPY.orderTotal)}</span>
+            <span className="font-bold text-ink">{testRecords?focusCopy.total:c(COPY.orderTotal)}</span>
             <span className="font-extrabold tabular-nums" data-amount="true">
               {fmtPaise(projection.order_total_paise, hideAmounts)}
             </span>
@@ -476,25 +482,25 @@ export default function OrderLedgerPanel({
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{c(COPY.advanceLiability)}</dt>
+              <dt className="text-inkMuted">{testRecords?focusCopy.advance:c(COPY.advanceLiability)}</dt>
               <dd data-testid="ledger-advance" className="font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.advance_liability_paise, hideAmounts)}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{c(COPY.cashReceived)}</dt>
+              <dt className="text-inkMuted">{testRecords?focusCopy.cash:c(COPY.cashReceived)}</dt>
               <dd data-testid="ledger-cash" className="font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.physical_cash_received_paise, hideAmounts)}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{c(COPY.digitalReceived)}</dt>
+              <dt className="text-inkMuted">{testRecords?focusCopy.digital:c(COPY.digitalReceived)}</dt>
               <dd data-testid="ledger-digital" className="font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.digital_received_paise, hideAmounts)}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-inkMuted">{c(COPY.outstandingCredit)}</dt>
+              <dt className="text-inkMuted">{testRecords?focusCopy.due:c(COPY.outstandingCredit)}</dt>
               <dd data-testid="ledger-credit" className="font-bold tabular-nums" data-amount="true">
                 {fmtPaise(projection.outstanding_credit_paise, hideAmounts)}
               </dd>
@@ -516,10 +522,10 @@ export default function OrderLedgerPanel({
       )}
 
       {/* Event entry + 2-step explicit review */}
-      <div className="space-y-3 rounded-xl border border-borderSubtle bg-canvas p-3.5">
+      {(!testRecords||!!projection)&&<div className="space-y-3 rounded-xl border border-borderSubtle bg-canvas p-3.5">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="space-y-1 text-sm font-bold text-ink">
-            <span>{c(COPY.eventTypeLabel)}</span>
+            <span>{testRecords?focusCopy.action:c(COPY.eventTypeLabel)}</span>
             <select
               data-testid="order-ledger-event-type"
               value={eventType}
@@ -609,7 +615,7 @@ export default function OrderLedgerPanel({
             onClick={handleStageReview}
             className="min-h-[48px] w-full rounded-xl border border-primary bg-primarySoft px-4 py-2.5 text-sm font-bold text-primary disabled:opacity-60"
           >
-            {c(COPY.reviewBtn)}
+            {testRecords?focusCopy.review:c(COPY.reviewBtn)}
           </button>
         ) : (
           <div data-testid="order-ledger-review-box" className="space-y-2 rounded-xl border border-accent bg-practiceBg p-3 text-sm text-practiceInk">
@@ -630,7 +636,7 @@ export default function OrderLedgerPanel({
                 onClick={() => void handleConfirmRecord()}
                 className="min-h-[48px] flex-1 rounded-xl bg-primary px-4 py-2 font-bold text-primaryInk disabled:opacity-60"
               >
-                {c(COPY.confirmBtn)}
+                {testRecords?focusCopy.confirm:c(COPY.confirmBtn)}
               </button>
               <button
                 type="button"
@@ -643,9 +649,10 @@ export default function OrderLedgerPanel({
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Lost-reply reconciliation */}
+      {(!testRecords||!!projection)&&(() => {const Details=testRecords?"details":"div";return <Details className="space-y-2">{testRecords&&<summary data-testid="test-ledger-history" className="min-h-[48px] cursor-pointer font-bold">{focusCopy.history}</summary>}
       <div className="space-y-2 border-t border-borderSubtle pt-3">
         <p className="text-sm font-extrabold text-ink">{c(COPY.reconcileTitle)}</p>
         <div className="flex flex-wrap gap-2">
@@ -695,6 +702,8 @@ export default function OrderLedgerPanel({
           </ul>
         </div>
       )}
+      </Details>})()}
+      </>}
     </section>
   );
 }
