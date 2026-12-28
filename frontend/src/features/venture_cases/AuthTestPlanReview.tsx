@@ -14,9 +14,9 @@ const modes = ["challenge_idea","discover_skill","existing_operator"] as const;
 const actionClass = "min-h-[48px] rounded-xl border border-borderStrong px-4 py-3 text-left font-semibold break-words";
 type Status = "edit"|"review"|"checking"|"uncertain"|"conflict"|"saved"|"existing"|"mismatch";
 
-export default function AuthTestPlanReview({envelope,owner,generation,token,isCurrent,onRetire,onComplete,onLogout}:{
+export default function AuthTestPlanReview({envelope,owner,generation,token,isCurrent,onRetire,onComplete,onLogout,onMismatch}:{
  envelope:AuthTestPlanEnvelope; owner:string; generation:number; token:string;
- isCurrent:()=>boolean; onRetire:()=>void; onComplete:(record:SelectedHandoffCase)=>void; onLogout:()=>void;
+ isCurrent:()=>boolean; onRetire:()=>void; onComplete:(record:SelectedHandoffCase)=>void; onLogout:()=>void; onMismatch:()=>void;
 }) {
   const w=words[envelope.locale];
   const name=owner==="a1000000-0000-4000-8000-000000000001"?"Test A":"Test B";
@@ -71,7 +71,14 @@ export default function AuthTestPlanReview({envelope,owner,generation,token,isCu
       if(!current())return false;
       const me=await apiClient.getMe(token,ctrl.signal);
       if(!current())return false;
-      if(me.id!==owner){reviewedRef.current=null;resultRef.current=null;setDraft({label:"",authoredText:"",workPlace:"",sellPlace:"",channel:"",founderSkill:""});setReviewed(null);setStatus("mismatch");return false;}
+      if(me.id!==owner){
+        // A different current cookie owner is not a recoverable case error.
+        // Immediately abandon the plan and old authenticated scope.
+        lease.current.alive=false;ctrl.abort();reviewedRef.current=null;resultRef.current=null;
+        const blank={label:"",authoredText:"",workPlace:"",sellPlace:"",channel:"",founderSkill:""};
+        draftRef.current=blank;setDraft(blank);setReviewed(null);setStatus("mismatch");
+        onMismatch();return false;
+      }
       return true;
     };
     function found(id:string,already:boolean){if(current()){resultRef.current=id;setResult(id);setStatus(already?"existing":"saved");}}
@@ -105,7 +112,7 @@ export default function AuthTestPlanReview({envelope,owner,generation,token,isCu
   const displayed=reviewed?{label:reviewed.label,authoredText:reviewed.authored_text??"",workPlace:reviewed.work_place??"",sellPlace:reviewed.sell_place??"",channel:reviewed.channel??"",founderSkill:String(reviewed.confirmed_facts?.founder_skill??"")}:draft;
   const required=(key:typeof keys[number])=>key==="label"||key==="authoredText";
   return <main className="mx-auto max-w-xl min-w-0 space-y-4 p-4" lang={envelope.locale} data-testid="auth-test-plan-handoff">
-    <header><h1 className="text-xl font-bold">{w.title}</h1><p data-testid="handoff-owner" className="font-semibold">{w.account} {name}</p></header>
+    <header><h1 className="text-xl font-bold">{w.title}</h1>{status!=="mismatch"&&<p data-testid="handoff-owner" className="font-semibold">{w.account} {name}</p>}</header>
     <p className="rounded-xl bg-surfaceSubtle p-3" data-testid="handoff-boundary">{w.boundary}</p>
     {status!=="mismatch"&&<p><strong>{w.modeLabel}:</strong> {w.mode[modes.indexOf(envelope.entryMode)]}</p>}
     {status==="edit"&&<><p className="text-sm">{w.help}</p><form className="space-y-3" onSubmit={e=>{e.preventDefault();preview();}}>
@@ -121,7 +128,7 @@ export default function AuthTestPlanReview({envelope,owner,generation,token,isCu
     {status==="uncertain"&&<><p role="alert">{w.uncertain}</p><div className="grid gap-2"><button type="button" data-testid="handoff-reconcile" className={actionClass} onClick={()=>void resolve(false)}>{w.check}</button><button type="button" data-testid="handoff-retry" className={actionClass} onClick={()=>void resolve(true)}>{w.retry}</button></div></>}
     {(status==="existing"||status==="saved")&&<><p role="status" data-testid="handoff-saved">{status==="saved"?w.saved:w.existing} {name}. {w.noCopy}</p><button type="button" data-testid="handoff-open-saved" className={actionClass+" bg-primarySoft"} onClick={complete}>{w.open}</button></>}
     {status==="mismatch"&&<p role="alert">{w.mismatch}</p>}
-    <div className="grid gap-2"><button type="button" data-testid="handoff-cancel" disabled={status==="checking"} className={actionClass} onClick={retire}>{status==="existing"||status==="saved"||status==="mismatch"?w.exitAfter:w.cancel}</button>
-      <button type="button" className={actionClass} data-testid="handoff-logout" onClick={()=>{if(live()){lease.current.alive=false;lease.current.controller?.abort();reviewedRef.current=null;resultRef.current=null;onLogout();}}}>{w.signOut}</button></div>
+    {status!=="mismatch"&&<div className="grid gap-2"><button type="button" data-testid="handoff-cancel" disabled={status==="checking"} className={actionClass} onClick={retire}>{status==="existing"||status==="saved"?w.exitAfter:w.cancel}</button>
+      <button type="button" className={actionClass} data-testid="handoff-logout" onClick={()=>{if(live()){lease.current.alive=false;lease.current.controller?.abort();reviewedRef.current=null;resultRef.current=null;onLogout();}}}>{w.signOut}</button></div>}
   </main>;
 }

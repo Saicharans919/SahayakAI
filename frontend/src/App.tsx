@@ -1195,7 +1195,11 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
       key={pending.id+":"+session.generation} envelope={pending} owner={session.founderId} generation={session.generation}
       token={session.authToken} isCurrent={()=>handoffCurrent.current}
       onRetire={handoff.retire} onComplete={record=>{if(handoffCurrent.current&&record.owner===session.founderId&&record.generation===session.generation)handoff.complete(record)}}
-      onLogout={()=>{handoff.retire();void session.logoutAndPurge()}} /></Suspense>;
+      onLogout={()=>{handoff.retire();void session.logoutAndPurge()}}
+      onMismatch={()=>{handoffCurrent.current=false;handoff.retire();
+        // Deliberately do not call server logout on the replacement cookie.
+        void session.retireMismatchedOwner?.();onOwnerExit?.();
+      }} /></Suspense>;
   }
   const scope = JSON.stringify([session.founderId, session.generation, session.practiceMode]);
   const profile = !locked && !session.practiceMode && hydrated?.owner === session.founderId &&

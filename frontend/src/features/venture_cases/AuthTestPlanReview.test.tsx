@@ -9,7 +9,7 @@ const envelope:AuthTestPlanEnvelope={id:"fixture",locale:"en",entryMode:"challen
 const id="a2000000-0000-4000-8000-000000000001";
 const record=(body:VentureCaseCreateRequest):VentureCaseResponse=>({...body,id,venture_id:id,status:"active",case_revision:1,created_at:"2026-12-28T00:00:00Z",updated_at:"2026-12-28T00:00:00Z",withdrawn_dependencies:[]});
 afterEach(()=>{cleanup();vi.restoreAllMocks()});
-function mount(){let current=true;const complete=vi.fn(),retire=vi.fn(),exit=vi.fn();const me=vi.spyOn(apiClient,"getMe").mockResolvedValue({id:owner} as FounderProfileResponse);const list=vi.spyOn(apiClient,"listVentureCases").mockResolvedValue({cases:[]});const create=vi.spyOn(apiClient,"createVentureCase").mockImplementation(async body=>record(body));const view=render(<AuthTestPlanReview envelope={envelope} owner={owner} generation={2} token="__cookie_session__" isCurrent={()=>current} onRetire={retire} onComplete={complete} onLogout={exit}/>);return {view,complete,retire,exit,me,list,create,revoke:()=>{current=false}}}
+function mount(){let current=true;const complete=vi.fn(),retire=vi.fn(),exit=vi.fn(),mismatch=vi.fn();const me=vi.spyOn(apiClient,"getMe").mockResolvedValue({id:owner} as FounderProfileResponse);const list=vi.spyOn(apiClient,"listVentureCases").mockResolvedValue({cases:[]});const create=vi.spyOn(apiClient,"createVentureCase").mockImplementation(async body=>record(body));const view=render(<AuthTestPlanReview envelope={envelope} owner={owner} generation={2} token="__cookie_session__" isCurrent={()=>current} onRetire={retire} onComplete={complete} onLogout={exit} onMismatch={mismatch}/>);return {view,complete,retire,exit,mismatch,me,list,create,revoke:()=>{current=false}}}
 const click=(id:string)=>fireEvent.click(screen.getByTestId(id));
 it("no request before exact review; one explicit save and exact selected-case transfer",async()=>{
  const f=mount();expect(f.create).not.toHaveBeenCalled();expect(f.me).not.toHaveBeenCalled();
@@ -27,7 +27,7 @@ it("a lost response reconciles exact matching case only and never submits a seco
  click("handoff-open-saved");expect(f.complete).toHaveBeenCalledTimes(1);
 });
 it("identity mismatch holds without a write or read of a different owner's plan list",async()=>{
- const f=mount();f.me.mockResolvedValue({id:other} as FounderProfileResponse);click("handoff-review");click("handoff-confirm");await waitFor(()=>expect(screen.getByRole("alert")).toHaveTextContent("account changed"));expect(f.create).not.toHaveBeenCalled();expect(f.list).not.toHaveBeenCalled();expect(screen.queryByText("Test Shirt tailoring")).toBeNull();
+ const f=mount();f.me.mockResolvedValue({id:other} as FounderProfileResponse);click("handoff-review");click("handoff-confirm");await waitFor(()=>expect(screen.getByRole("alert")).toHaveTextContent("account changed"));expect(f.create).not.toHaveBeenCalled();expect(f.list).not.toHaveBeenCalled();expect(screen.queryByText("Test Shirt tailoring")).toBeNull();expect(screen.queryByTestId("handoff-owner")).toBeNull();expect(screen.queryByTestId("handoff-cancel")).toBeNull();expect(f.mismatch).toHaveBeenCalledTimes(1);
 });
 it("a stale confirm after scope retirement and a cancelled edit are inert",()=>{
  const f=mount();click("handoff-review");const button=screen.getByTestId("handoff-confirm");f.revoke();fireEvent.click(button);expect(f.create).not.toHaveBeenCalled();expect(f.me).not.toHaveBeenCalled();

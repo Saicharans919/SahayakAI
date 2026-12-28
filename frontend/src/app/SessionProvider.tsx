@@ -95,6 +95,8 @@ export interface SessionContextValue {
   refreshCapitalFirewall: () => Promise<CapitalFirewallStatusResponse | null>;
   refreshConsents: () => Promise<void>;
   logoutAndPurge: () => Promise<void>;
+  /** Test-only local retirement when an exact server read shows a different cookie owner. */
+  retireMismatchedOwner?: () => Promise<void>;
   setHasPin: (next: boolean) => void;
   setInactivityTimeoutSec: (sec: number) => void;
   setSliceFlags: (flags: Record<string, boolean>) => void;
@@ -729,6 +731,25 @@ function LiveSessionProvider({
     [bumpGeneration, requireFreshAuth, generation],
   );
 
+  const retireMismatchedOwner = useCallback(async () => {
+    // Only the isolated fresh-entry Test surface may use this boundary. The
+    // browser cookie might now belong to another owner: never send logout
+    // against that cookie. Locally abandon stale identity and owner records.
+    if(import.meta.env.VITE_RENDER_AUTH_TEST!=="true"||!requireFreshAuth||!founderId)return;
+    const staleOwner=founderId, staleToken=authToken;
+    clearActiveCsrfToken();
+    flushSync(()=>{deactivateSession();setPhase("guest");});
+    try{
+      // Clear only the stale owner's cached records and this tab's credential.
+      const key=ownerPrivacyKey(COFOUNDER_STORAGE_KEY,staleOwner);
+      window.localStorage.removeItem(key);
+      window.localStorage.removeItem(ownerPrivacyKey(COFOUNDER_STORAGE_KEY,`@practice:${staleOwner}`));
+      if(readStoredToken()===staleToken)window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+      clearTabLock();
+    }catch{/* Local authorization has already been retired. */}
+    await Promise.allSettled([purgeOwnerRecords(staleOwner)]);
+  },[requireFreshAuth,founderId,authToken,deactivateSession]);
+
   const logoutAndPurge = useCallback(async () => {
     if (signingOut.current) return;
     signingOut.current = true;
@@ -859,6 +880,7 @@ function LiveSessionProvider({
         refreshCapitalFirewall,
         refreshConsents,
         logoutAndPurge,
+        retireMismatchedOwner,
         setHasPin,
         setInactivityTimeoutSec,
         setSliceFlags,
