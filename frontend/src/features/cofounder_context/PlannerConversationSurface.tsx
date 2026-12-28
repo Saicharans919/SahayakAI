@@ -27,14 +27,15 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
  const [turn,setTurn]=useState<PlannerTurn|null>(null),[draft,setDraft]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(false),[privacy,setPrivacy]=useState(false);
  const currentTurn=useRef<PlannerTurn|null>(null),currentDraft=useRef(""),attempt=useRef<Attempt|null>(null);
- const active=useRef<object|null>(null),scope=useMemo(()=>({}),[port,port.owner_id,port.session_generation,locale,hideAmounts]);
+ const currentScope=port.isCurrent();
+ const active=useRef<object|null>(null),scope=useMemo(()=>({}),[port,port.owner_id,port.session_generation,port.snapshot_day,locale,hideAmounts,currentScope]);
  const request=useRef<AbortController|null>(null),seen=useRef(new Set<string>());
  useLayoutEffect(()=>{
    active.current=scope;currentTurn.current=null;currentDraft.current="";attempt.current=null;seen.current.clear();setTurn(null);setDraft("");setBusy(false);setError(false);setPrivacy(false);
    return()=>{active.current=null;request.current?.abort();request.current=null;currentTurn.current=null;currentDraft.current="";attempt.current=null;seen.current.clear();};
  },[scope]);
  const live=()=>active.current===scope&&!hideAmounts&&port.isCurrent();
- function update(v:string){if(!live()||request.current)return;currentDraft.current=v;setDraft(v);setPrivacy(false);}
+ function update(v:string){if(!live()||request.current||currentTurn.current!==turn)return;currentDraft.current=v;setDraft(v);setPrivacy(false);}
  async function send(a:Attempt){
    if(!live()||request.current||currentTurn.current!==a.previous)return;
    const c=new AbortController();request.current=c;attempt.current=a;setBusy(true);setError(false);setPrivacy(false);
@@ -43,7 +44,7 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
    try{
      const raw=await port.request(body,c.signal);
      if(!valid())return;
-     const next=admitPlannerTurn(raw,locale,a.previous,seen.current);
+     const next=admitPlannerTurn(raw,locale,a.previous,seen.current,port.snapshot_day);
      if(!next||stringsIn(next).some(s=>sanitizeText(s)!==s))throw new Error("Unadmitted fixture turn");
      seen.current.add(next.turn_id);seen.current.add("snapshot:"+next.case_ref.snapshot_id);currentTurn.current=next;setTurn(next);attempt.current=null;currentDraft.current="";setDraft("");
    }catch{if(valid())setError(true);}
@@ -56,12 +57,14 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
    if(turn&&turn.interaction.kind!=="question")return;
    void send({previous:turn,action:turn?{kind:"answer",question_id:turn.interaction.kind==="question"?turn.interaction.id:"",text:value}:{kind:"start",text:value}});
  }
+ const displayedRequest=request.current, displayedAttempt=attempt.current;
  function stop(){
-   if(!live()||!request.current)return;
+   if(!live()||!displayedRequest||request.current!==displayedRequest)return;
    request.current.abort();request.current=null;setBusy(false);setError(true);
  }
  const checked=turn&&!busy&&!error&&live()?turn:null;
- const currentUnknowns=checked?.unknowns.filter(s=>checked.interaction.kind==="question"||!(checked.interaction.kind==="options"?checked.interaction.options.some(o=>o.unknowns.includes(s)):checked.interaction.task.unknowns.includes(s)))??[];
+ const sharedUnknowns=checked?.interaction.kind==="options"?checked.interaction.options[0].unknowns.filter(s=>checked.interaction.kind==="options"&&checked.interaction.options.every(o=>o.unknowns.includes(s))):[];
+ const currentUnknowns=checked?[...new Set([...checked.unknowns.filter(s=>checked.interaction.kind==="question"||!(checked.interaction.kind==="options"?checked.interaction.options.some(o=>o.unknowns.includes(s)):checked.interaction.task.unknowns.includes(s))),...sharedUnknowns])]:[];
  const evidenceGroups=checked?
   checked.interaction.kind==="options"?checked.interaction.options.map(o=>({label:o.title,refs:o.evidence_refs})):
   checked.interaction.kind==="task"?[{label:checked.interaction.task.title,refs:checked.interaction.task.evidence_refs}]:
@@ -71,15 +74,14 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
     <header className="cf-hero"><h1>{w.title}</h1><p data-testid="planner-fixture-notice">{w.fixture}</p></header>
     {hideAmounts||!port.isCurrent()?<p role="status" data-testid="planner-hidden">{w.hidden}</p>:<>
       {busy&&<section><p role="status" data-testid="planner-waiting">{w.waiting}</p><button type="button" data-testid="planner-stop" className={button} onClick={stop}>{w.stop}</button></section>}
-      {error&&!busy&&<section className="cf-panel planner-error"><p role="alert">{w.failed}</p>{attempt.current&&<button className={button} type="button" data-testid="planner-retry" onClick={()=>{if(attempt.current&&live())void send(attempt.current)}}>{w.retry}</button>}</section>}
+      {error&&!busy&&<section className="cf-panel planner-error"><p role="alert">{w.failed}</p>{displayedAttempt&&<button className={button} type="button" data-testid="planner-retry" onClick={()=>{if(attempt.current===displayedAttempt&&live())void send(displayedAttempt)}}>{w.retry}</button>}</section>}
       {checked&&<section className="cf-panel cf-turn planner-turn" data-testid="planner-current-turn">
         <p className="cf-muted" data-testid="planner-stage">{w.st[checked.stage]}</p>
         {!(checked.interaction.kind==="question"&&checked.reply===checked.interaction.text)&&<p data-testid="planner-reply" className="break-words [overflow-wrap:anywhere]">{checked.reply}</p>}
-        {currentUnknowns.length>0&&<section data-testid="planner-unknowns"><p className="font-semibold">{w.unknown}</p><ul>{currentUnknowns.map(s=><li key={s}>{s}</li>)}</ul></section>}
         {checked.interaction.kind==="question"&&<h2 className="font-bold" data-testid="planner-question">{checked.interaction.text}</h2>}
         {checked.interaction.kind==="options"&&<section className="space-y-2" data-testid="planner-options"><h2 className="font-semibold">{w.options}</h2>
           {checked.interaction.options.map(option=><article key={option.id} className="rounded-xl border border-borderSubtle p-3 space-y-2" data-testid="planner-hypothesis">
-            <h3 className="font-bold">{option.title}</h3><p>{option.reason}</p>{option.unknowns.length>0&&<p className="text-sm"><strong>{w.unknown}:</strong> {option.unknowns.join(" · ")}</p>}
+            <h3 className="font-bold">{option.title}</h3><p>{option.reason}</p>{option.unknowns.some(s=>!sharedUnknowns.includes(s))&&<p className="text-sm"><strong>{w.unknown}:</strong> {option.unknowns.filter(s=>!sharedUnknowns.includes(s)).join(" · ")}</p>}
             <button type="button" className={button} data-testid={"planner-consider-"+option.id} aria-label={w.consider+": "+option.title} onClick={()=>{if(currentTurn.current===checked&&live())void send({previous:checked,action:{kind:"consider",hypothesis_id:option.id}})}}>{w.consider}</button>
           </article>)}
         </section>}
@@ -88,6 +90,7 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
           {checked.interaction.task.unknowns.length>0&&<p><strong>{w.unknown}:</strong> {checked.interaction.task.unknowns.join(" · ")}</p>}
           <button type="button" className={button} data-testid="planner-review-task" onClick={()=>{if(currentTurn.current===checked&&live()&&checked.interaction.kind==="task")void send({previous:checked,action:{kind:"review_task",task_id:checked.interaction.task.id}})}}>{w.review}</button>
         </section>}
+        {currentUnknowns.length>0&&<section data-testid="planner-unknowns"><p className="font-semibold">{w.unknown}</p><ul>{currentUnknowns.map(s=><li key={s}>{s}</li>)}</ul></section>}
         {(checked.evidence.length>0||checked.interaction.kind!=="question")&&<details className="rounded-xl border border-borderSubtle p-2"><summary className="min-h-[48px] cursor-pointer" data-testid="planner-evidence-details">{w.evidence}</summary>
           {evidenceGroups.map((group,i)=><section key={i} className="space-y-1">{group.label&&<h3 className="font-semibold">{group.label}</h3>}{group.refs.length===0?<p>{w.noEvidence}</p>:<ul className="space-y-2">{group.refs.map(id=>{const e=checked.evidence.find(item=>item.id===id)!;return <li key={id}><strong>{w.source[e.status]}:</strong> {e.label}{e.source_ref&&<span className="block">{w.ref}: {e.source_ref}</span>}{e.checked_on&&<span className="block">{w.date}: {e.checked_on}</span>}</li>})}</ul>}</section>)}
         </details>}

@@ -11,9 +11,9 @@ import type {PlannerFixturePort,PlannerLocale,PlannerRequest} from "./planner-ui
 const owner="a1000000-0000-4000-8000-000000000001";
 const noop=()=>{};
 const label={en:{reply:"I understand your skill.",q:"What kind of work can you do?",answer:"Sewing",unknown:"Local demand unknown"},te:{reply:"మీ పని గురించి అర్థమైంది.",q:"మీకు ఏ పని బాగా వచ్చు?",answer:"కుట్టు పని",unknown:"కొనేవారు ఉన్నారో తెలియదు"},hi:{reply:"आपकी बात समझी।",q:"आपको कौन सा काम आता है?",answer:"सिलाई",unknown:"माँग अभी नहीं जाँची"}} as const;
-const makeTurn=(locale:PlannerLocale,i:number,interaction:unknown,evidence:unknown[]=[])=>({version:"founder-planner-ui-v1",turn_id:"turn-"+i,case_ref:{case_id:"case-a",snapshot_id:"snap-"+i,revision:i},locale,stage:i===1?"discover":i===2?"compare":"establish",reply:label[locale].reply,evidence,unknowns:[label[locale].unknown],interaction});
+const makeTurn=(locale:PlannerLocale,i:number,interaction:unknown,evidence:unknown[]=[])=>({version:"founder-planner-ui-v1",turn_id:"turn-"+i,case_ref:{case_id:"case-a",snapshot_id:"snap-"+i,revision:i,as_of:"2026-12-28"},locale,stage:i===1?"discover":i===2?"compare":"establish",reply:label[locale].reply,evidence,unknowns:[label[locale].unknown],interaction});
 function Host({locale="en",...props}:Partial<ComponentProps<typeof CoFounderWorkspace>>&{locale?:PlannerLocale}){const [turns,setTurns]=useState<CoFounderTurnEntry[]>([]);return <CoFounderWorkspace t={getTranslations(locale)} language={locale} silentMode slowVoice={false} hideAmounts={false} authToken="__cookie_session__" practiceMode={false} authenticated businessCategory="custom" offeringName="" dailyHours={null} capitalFirewall={null} fallbackBusinessLimitInr={0} fallbackHouseholdReserveInr={0} savedState={EMPTY_COFOUNDER_STATE} turns={turns} onTurnsChange={setTurns} onBusinessApproved={noop} onProfitApproved={noop} onMoneyApproved={noop} onSchemesChecked={noop} onOpenAuth={noop} onOpenBillScanner={noop} onOpenMyBusiness={noop} onCaptionUpdate={noop} {...props}/>;}
-function fixture(request:PlannerFixturePort["request"],generation=1):PlannerFixturePort{return {mode:"synthetic_fixture",owner_id:owner,session_generation:generation,isCurrent:()=>true,request}}
+function fixture(request:PlannerFixturePort["request"],generation=1):PlannerFixturePort{return {mode:"synthetic_fixture",owner_id:owner,session_generation:generation,snapshot_day:"2026-12-28",isCurrent:()=>true,request}}
 const input=(s:string)=>fireEvent.change(screen.getByTestId("cofounder-text-input"),{target:{value:s}});
 const click=(id:string)=>fireEvent.click(screen.getByTestId(id));
 afterEach(()=>{cleanup();vi.restoreAllMocks()});
@@ -40,7 +40,7 @@ it("only presents two grounded alternatives, one read-only next task, and correc
 });
 it("rejects stale or switched-case response; no previous interaction displayed as current",async()=>{
  const q=makeTurn("en",1,{kind:"question",id:"q",text:"What can you do?"});
- const changed={...q,turn_id:"turn-2",case_ref:{case_id:"different",snapshot_id:"snap-2",revision:2}};
+ const changed={...q,turn_id:"turn-2",case_ref:{case_id:"different",snapshot_id:"snap-2",revision:2,as_of:"2026-12-28"}};
  const request=vi.fn().mockResolvedValueOnce(q).mockResolvedValueOnce(changed);
  render(<Host plannerFixture={fixture(request)}/>);await screen.findByTestId("planner-fixture-notice");input("Start");click("cofounder-send-btn");await screen.findByTestId("planner-question");input("Cooking");click("cofounder-send-btn");
  await screen.findByRole("alert");expect(screen.queryByTestId("planner-question")).toBeNull();expect(screen.getByTestId("planner-retry")).toBeVisible();expect(request).toHaveBeenCalledTimes(2);
@@ -54,4 +54,17 @@ it("hide aborts a pending turn and reveal does not revive the response or draft"
 });
 it("no injected fixture port keeps the original workspace, even if the fixture flag exists",async()=>{
  render(<Host/>);expect(await screen.findByTestId("cofounder-context-strip")).toBeVisible();expect(screen.queryByTestId("planner-fixture-notice")).toBeNull();
+});
+
+it("invalid injected fixture never falls through to live legacy workspace",()=>{
+ const legacy=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("legacy forbidden"));
+ const p=fixture(vi.fn(),0);render(<Host plannerFixture={p}/>);
+ expect(screen.queryByTestId("cofounder-context-strip")).toBeNull();expect(screen.queryByTestId("planner-fixture-notice")).toBeNull();expect(screen.getByTestId("planner-fixture-disabled")).toBeVisible();expect(legacy).not.toHaveBeenCalled();
+});
+it("retiring then reactivating a fixture scope never reveals its old answer",async()=>{
+ let current=true;const q=makeTurn("en",1,{kind:"question",id:"q",text:"Old question"});
+ const port={...fixture(vi.fn().mockResolvedValue(q)),isCurrent:()=>current};
+ const view=render(<Host plannerFixture={port}/>);await screen.findByTestId("planner-fixture-notice");input("Start");click("cofounder-send-btn");await screen.findByText("Old question");
+ current=false;view.rerender(<Host plannerFixture={port}/>);await screen.findByTestId("planner-hidden");
+ current=true;view.rerender(<Host plannerFixture={port}/>);expect(screen.queryByText("Old question")).toBeNull();expect(await screen.findByTestId("cofounder-text-input")).toHaveValue("");
 });

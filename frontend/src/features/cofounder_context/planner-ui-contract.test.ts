@@ -1,6 +1,8 @@
 import {expect,it} from "vitest";
-import {admitPlannerTurn} from "./planner-ui-contract";
-const base={version:"founder-planner-ui-v1",turn_id:"turn-1",case_ref:{case_id:"case-a",snapshot_id:"snap-1",revision:1},locale:"en",stage:"discover",reply:"I understand the type of work.",evidence:[],unknowns:["Local demand is not checked"],interaction:{kind:"question",id:"q-1",text:"What work can you do?"}};
+import {admitPlannerTurn as admit} from "./planner-ui-contract";
+const day="2026-12-28";
+const admitPlannerTurn=(raw:unknown,locale:Parameters<typeof admit>[1],previous:Parameters<typeof admit>[2],seen:ReadonlySet<string>)=>admit(raw,locale,previous,seen,day);
+const base={version:"founder-planner-ui-v1",turn_id:"turn-1",case_ref:{case_id:"case-a",snapshot_id:"snap-1",revision:1,as_of:day},locale:"en",stage:"discover",reply:"I understand the type of work.",evidence:[],unknowns:["Local demand is not checked"],interaction:{kind:"question",id:"q-1",text:"What work can you do?"}};
 const hold=(raw:unknown)=>expect(admitPlannerTurn(raw,"en",null,new Set())).toBeNull();
 it("requires one exact versioned interaction; rejects unrecognized and unbounded data",()=>{
  const admitted=admitPlannerTurn(base,"en",null,new Set())!;expect(admitted.interaction.kind).toBe("question");
@@ -9,6 +11,9 @@ it("requires one exact versioned interaction; rejects unrecognized and unbounded
  hold({...base,reply:"Bad\u202e text"});hold({...base,unknowns:new Array(2)});
  const option={id:"h-1",title:"Alter clothes",reason:"Uses skill",evidence_refs:[],unknowns:["Local demand unknown"]};
  hold({...base,interaction:{kind:"options",options:[option,option,{...option,id:"h-2"}]}});
+ hold({...base,interaction:{kind:"options",options:[option,{...option,id:"h-2",title:"ALTER  CLOTHES"}]}});
+ hold({...base,case_ref:{...base.case_ref,as_of:"2099-01-01"}});
+ hold({...base,evidence:[{id:"e-1",status:"reviewed_source",label:"Future source",source_ref:"source-1",checked_on:"2099-01-01"}]});
  hold({...base,interaction:{kind:"options",options:[{...option,evidence_refs:["missing"]}]}});
  hold({...base,interaction:{kind:"options",options:[{...option,unknowns:[]}]}});
  hold({...base,evidence:[{id:"e-1",status:"reviewed_source",label:"Source",source_ref:"source-1",checked_on:null}]});

@@ -173,6 +173,8 @@ export function CoFounderWorkspace(props: CoFounderWorkspaceProps) {
     return <Suspense fallback={null}><PlannerConversationSurface key={fixture.owner_id+":"+fixture.session_generation+":"+locale}
       locale={locale} port={fixture} hideAmounts={props.hideAmounts} sanitizeText={redactFounderText}/></Suspense>;
   }
+  // An explicit invalid fixture must never dispatch through live legacy transport.
+  if(PlannerConversationSurface&&fixture!==undefined)return <p role="status" data-testid="planner-fixture-disabled">{locale==="te"?"నమూనా సంభాషణ అందుబాటులో లేదు. ఏ సమాచారమూ పంపలేదు.":locale==="hi"?"नमूना बातचीत उपलब्ध नहीं है। कोई जानकारी नहीं भेजी गई है।":"Synthetic conversation fixture unavailable. No request was made."}</p>;
   return <LegacyCoFounderWorkspace {...props}/>;
 }
 

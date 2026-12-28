@@ -4,7 +4,7 @@
 export type PlannerLocale = "en"|"te"|"hi";
 export const plannerStages = ["discover","compare","establish","finance","first_customer","launch","operate"] as const;
 export type PlannerStage = typeof plannerStages[number];
-export type PlannerCaseRef = Readonly<{case_id:string;snapshot_id:string;revision:number}>;
+export type PlannerCaseRef = Readonly<{case_id:string;snapshot_id:string;revision:number;as_of:string}>;
 export type PlannerEvidence = Readonly<{id:string;status:"founder_reported"|"reviewed_source"|"unknown";label:string;source_ref:string|null;checked_on:string|null}>;
 export type PlannerHypothesis = Readonly<{id:string;title:string;reason:string;evidence_refs:readonly string[];unknowns:readonly string[]}>;
 export type PlannerTask = Readonly<{id:string;title:string;reason:string;status:"ready_to_review"|"blocked";evidence_refs:readonly string[];unknowns:readonly string[]}>;
@@ -26,6 +26,8 @@ export interface PlannerFixturePort {
  readonly mode:"synthetic_fixture";
  readonly owner_id:string;
  readonly session_generation:number;
+ /** Trusted fixture clock, supplied independently of the returned narrative. */
+ readonly snapshot_day:string;
  isCurrent:()=>boolean;
  request:(body:PlannerRequest,signal:AbortSignal)=>Promise<unknown>;
 }
@@ -51,11 +53,11 @@ function day(v:unknown):v is string {
  return Number.isFinite(d.valueOf())&&d.toISOString().slice(0,10)===v;
 }
 function caseRef(v:unknown):PlannerCaseRef|null{
- const r=obj(v,["case_id","snapshot_id","revision"]);
- return r&&token(r.case_id)&&token(r.snapshot_id)&&typeof r.revision==="number"&&Number.isSafeInteger(r.revision)&&r.revision>=1?
-  Object.freeze({case_id:r.case_id,snapshot_id:r.snapshot_id,revision:r.revision}):null;
+ const r=obj(v,["case_id","snapshot_id","revision","as_of"]);
+ return r&&token(r.case_id)&&token(r.snapshot_id)&&typeof r.revision==="number"&&Number.isSafeInteger(r.revision)&&r.revision>=1&&day(r.as_of)?
+  Object.freeze({case_id:r.case_id,snapshot_id:r.snapshot_id,revision:r.revision,as_of:r.as_of}):null;
 }
-function evidenceList(v:unknown):PlannerEvidence[]|null{
+function evidenceList(v:unknown,asOf:string):PlannerEvidence[]|null{
  if(!Array.isArray(v)||v.length>12)return null;
  const out:PlannerEvidence[]=[];
  for(const x of v){
@@ -64,9 +66,9 @@ function evidenceList(v:unknown):PlannerEvidence[]|null{
   const status=e.status;
   if(status!=="founder_reported"&&status!=="reviewed_source"&&status!=="unknown")return null;
   if(status==="reviewed_source"){
-   if(!token(e.source_ref)||!day(e.checked_on))return null;
+   if(!token(e.source_ref)||!day(e.checked_on)||e.checked_on>asOf)return null;
   }else if(status==="unknown"){if(e.source_ref!==null||e.checked_on!==null)return null}
-  else if((e.source_ref!==null&&!token(e.source_ref))||(e.checked_on!==null&&!day(e.checked_on)))return null;
+  else if(e.source_ref!==null||(e.checked_on!==null&&(!day(e.checked_on)||e.checked_on>asOf)))return null;
   out.push(Object.freeze({id:e.id,status,label:e.label,source_ref:e.source_ref as string|null,checked_on:e.checked_on as string|null}));
  }
  return out;
@@ -90,7 +92,7 @@ function task(v:unknown,evidence:readonly PlannerEvidence[]):PlannerTask|null{
  if(!basis||t.status==="blocked"&&!basis.unknowns.length)return null;
  return Object.freeze({id:t.id,title:t.title,reason:t.reason,status:t.status,...basis});
 }
-function interaction(v:unknown,evidence:readonly PlannerEvidence[]):PlannerInteraction|null{
+function interaction(v:unknown,evidence:readonly PlannerEvidence[],locale:PlannerLocale):PlannerInteraction|null{
  if(!v||typeof v!=="object"||Array.isArray(v))return null;
  const k=Object.getOwnPropertyDescriptor(v,"kind");
  if(!k||!Object.hasOwn(k,"value"))return null;
@@ -100,7 +102,8 @@ function interaction(v:unknown,evidence:readonly PlannerEvidence[]):PlannerInter
  if(k.value==="options"){
   const d=obj(v,["kind","options"]);if(!d||!Array.isArray(d.options)||d.options.length<1||d.options.length>2)return null;
   const options:PlannerHypothesis[]=[];
-  for(const raw of d.options){const p=hypothesis(raw,evidence);if(!p||options.some(o=>o.id===p.id))return null;options.push(p)}
+  const normalized=(s:string)=>s.normalize("NFC").replace(/\s+/gu," ").trim().toLocaleLowerCase(locale);
+  for(const raw of d.options){const p=hypothesis(raw,evidence);if(!p||options.some(o=>o.id===p.id||normalized(o.title)===normalized(p.title)))return null;options.push(p)}
   return Object.freeze({kind:"options",options:Object.freeze(options)});
  }
  if(k.value==="task"){const d=obj(v,["kind","task"]),t=d?task(d.task,evidence):null;return t?Object.freeze({kind:"task",task:t}):null}
@@ -108,16 +111,20 @@ function interaction(v:unknown,evidence:readonly PlannerEvidence[]):PlannerInter
 }
 
 /** Reject unknown shapes, stale revisions, case switches, dangling evidence,
- * duplicate props and unbounded outputs. Never infer facts from narrative. */
-export function admitPlannerTurn(raw:unknown,locale:PlannerLocale,previous:PlannerTurn|null,seen:ReadonlySet<string>):PlannerTurn|null {
+ * duplicate props and unbounded outputs. Never infer facts from narrative.
+ * This is structural decoding only: an authenticated server must still bind
+ * every factual/numerical claim, permission and recommendation to verified
+ * evidence/current case, and enforce a single semantic question before this
+ * proposed adapter can be mounted with actual model output. */
+export function admitPlannerTurn(raw:unknown,locale:PlannerLocale,previous:PlannerTurn|null,seen:ReadonlySet<string>,snapshotDay:string):PlannerTurn|null {
  const r=obj(raw,["version","turn_id","case_ref","locale","stage","reply","evidence","unknowns","interaction"]);
  if(!r||r.version!=="founder-planner-ui-v1"||r.locale!==locale||!token(r.turn_id)||seen.has(r.turn_id)||
   typeof r.stage!=="string"||!(plannerStages as readonly string[]).includes(r.stage)||!text(r.reply,500))return null;
  const ref=caseRef(r.case_ref);
- if(!ref||seen.has("snapshot:"+ref.snapshot_id)||previous&&(ref.case_id!==previous.case_ref.case_id||ref.revision<previous.case_ref.revision||ref.snapshot_id===previous.case_ref.snapshot_id))return null;
- const evidence=evidenceList(r.evidence),unknowns=uniqueList(r.unknowns,8,(v):v is string=>text(v,240));
+ if(!day(snapshotDay)||!ref||ref.as_of!==snapshotDay||seen.has("snapshot:"+ref.snapshot_id)||previous&&(ref.case_id!==previous.case_ref.case_id||ref.revision<previous.case_ref.revision||ref.snapshot_id===previous.case_ref.snapshot_id))return null;
+ const evidence=evidenceList(r.evidence,snapshotDay),unknowns=uniqueList(r.unknowns,8,(v):v is string=>text(v,240));
  if(!evidence||!unknowns)return null;
- const act=interaction(r.interaction,evidence);if(!act)return null;
+ const act=interaction(r.interaction,evidence,locale);if(!act)return null;
  return Object.freeze({version:"founder-planner-ui-v1",turn_id:r.turn_id,case_ref:ref,locale,
    stage:r.stage as PlannerStage,reply:r.reply,evidence:Object.freeze(evidence),unknowns:Object.freeze(unknowns),interaction:act});
 }
