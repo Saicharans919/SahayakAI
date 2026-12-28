@@ -12,6 +12,10 @@ const FounderTools = lazy(() => import("../components/FounderTools").then(m => (
 import type { LocalComposerReviewScope } from "../features/cofounder_context/LocalContextReview";
 import { demoSamples,demoWords,demoPrompt,parseDemoRequest } from "../demo/joinedDecision";
 import type { FinalVoiceCandidate } from "../features/cofounder_context/finalVoiceTranscript";
+import type { PlannerFixturePort } from "../features/cofounder_context/planner-ui-contract";
+const PlannerConversationSurface=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE==="true"
+  ? lazy(()=>import("../features/cofounder_context/PlannerConversationSurface")) : null;
+
 
 const localContextReviewEnabled = import.meta.env.VITE_ENABLE_COFOUNDER_LOCAL_CONTEXT_REVIEW === "true";
 const LocalContextReview = localContextReviewEnabled ? lazy(() => import("../features/cofounder_context/LocalContextReview")) : null;
@@ -22,7 +26,7 @@ const FinalVoiceTextReview = finalVoiceTextReviewEnabled ? lazy(()=>import("../f
 type CurrentVoiceReview = Readonly<{scope:{live:boolean};generation:number;candidate:FinalVoiceCandidate}>;
 
 import {
-  apiClient, ApiError,
+  apiClient, ApiError, COOKIE_SESSION_SENTINEL,
   type CoFounderActiveBusinessInput,
   type CoFounderHistoryTurn,
   type CoFounderContextInput,
@@ -72,6 +76,9 @@ export interface CoFounderTurnEntry {
 }
 
 interface CoFounderWorkspaceProps {
+  // Only a test harness may inject this proposed port; no production API or
+  // Render wiring until the actual server planner contract is reviewed.
+  plannerFixture?: PlannerFixturePort;
   compactVoiceOnly?: boolean;
   voiceAllowed?: boolean;
   onAnswerReady?: () => void;
@@ -157,7 +164,19 @@ export function coFounderHistory(turns: CoFounderTurnEntry[]): CoFounderHistoryT
     ...(hasProfitProposal(turn,extraProposals)&&!savedMessage?[]:[{role:"assistant" as const,text:redactFounderText(hasProfitProposal(turn,extraProposals)?savedMessage!:turn.assistant_reply).slice(0,1000),intent:turn.intent,stage:turn.workflow_stage}]),
   ]).slice(-6);
 }
-export function CoFounderWorkspace({
+export function CoFounderWorkspace(props: CoFounderWorkspaceProps) {
+  const fixture=props.plannerFixture;
+  const locale=props.language;
+  if(PlannerConversationSurface&&fixture?.mode==="synthetic_fixture"&&props.authenticated&&props.authToken===COOKIE_SESSION_SENTINEL&&
+      (fixture.owner_id==="a1000000-0000-4000-8000-000000000001"||fixture.owner_id==="a1000000-0000-4000-8000-000000000002")&&Number.isSafeInteger(fixture.session_generation)&&fixture.session_generation>=1&&!props.practiceMode&&
+      !props.compactVoiceOnly&&(locale==="en"||locale==="te"||locale==="hi")){
+    return <Suspense fallback={null}><PlannerConversationSurface key={fixture.owner_id+":"+fixture.session_generation+":"+locale}
+      locale={locale} port={fixture} hideAmounts={props.hideAmounts} sanitizeText={redactFounderText}/></Suspense>;
+  }
+  return <LegacyCoFounderWorkspace {...props}/>;
+}
+
+function LegacyCoFounderWorkspace({
   compactVoiceOnly = false, voiceAllowed = true, onAnswerReady, onResolvedContext,
   t,
   language,

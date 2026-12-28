@@ -1,0 +1,30 @@
+import {expect,it} from "vitest";
+import {admitPlannerTurn} from "./planner-ui-contract";
+const base={version:"founder-planner-ui-v1",turn_id:"turn-1",case_ref:{case_id:"case-a",snapshot_id:"snap-1",revision:1},locale:"en",stage:"discover",reply:"I understand the type of work.",evidence:[],unknowns:["Local demand is not checked"],interaction:{kind:"question",id:"q-1",text:"What work can you do?"}};
+const hold=(raw:unknown)=>expect(admitPlannerTurn(raw,"en",null,new Set())).toBeNull();
+it("requires one exact versioned interaction; rejects unrecognized and unbounded data",()=>{
+ const admitted=admitPlannerTurn(base,"en",null,new Set())!;expect(admitted.interaction.kind).toBe("question");
+ hold({...base,version:"other"});hold({...base,extra:[]});
+ hold({...base,interaction:{kind:"question",id:"q-1",text:"Question 1",questions:["Question 2"]}});
+ hold({...base,reply:"Bad\u202e text"});hold({...base,unknowns:new Array(2)});
+ const option={id:"h-1",title:"Alter clothes",reason:"Uses skill",evidence_refs:[],unknowns:["Local demand unknown"]};
+ hold({...base,interaction:{kind:"options",options:[option,option,{...option,id:"h-2"}]}});
+ hold({...base,interaction:{kind:"options",options:[{...option,evidence_refs:["missing"]}]}});
+ hold({...base,interaction:{kind:"options",options:[{...option,unknowns:[]}]}});
+ hold({...base,evidence:[{id:"e-1",status:"reviewed_source",label:"Source",source_ref:"source-1",checked_on:null}]});
+ hold({...base,evidence:[{id:"e-1",status:"unknown",label:"Not checked",source_ref:"source-1",checked_on:null}]});
+ expect(admitPlannerTurn({...base,turn_id:"turn-2",case_ref:{...base.case_ref,snapshot_id:"snap-2",revision:1}}, "en",admitted,new Set(["turn-1"]))).not.toBeNull();
+ expect(admitPlannerTurn({...base,turn_id:"turn-2",case_ref:{...base.case_ref,case_id:"case-b",snapshot_id:"snap-2",revision:2}}, "en",admitted,new Set())).toBeNull();
+ expect(admitPlannerTurn({...base,turn_id:"turn-2",case_ref:{...base.case_ref,revision:2}}, "en",admitted,new Set())).toBeNull();
+ expect(admitPlannerTurn({...base,turn_id:"turn-2",case_ref:{...base.case_ref,snapshot_id:"snap-2",revision:0}}, "en",admitted,new Set())).toBeNull();
+ expect(admitPlannerTurn({...base,turn_id:"turn-2",case_ref:{...base.case_ref,snapshot_id:"snap-2",revision:2}}, "en",admitted,new Set(["turn-2"]))).toBeNull();
+ expect(admitPlannerTurn({...base,turn_id:"turn-3",case_ref:{...base.case_ref,snapshot_id:"snap-old",revision:3}}, "en",admitted,new Set(["snapshot:snap-old"]))).toBeNull();
+});
+it("accepts grounded option comparison and one checked task without invented numeric requirements",()=>{
+ const evidence=[{id:"f-1",status:"founder_reported",label:"Founder says they can sew",source_ref:null,checked_on:null},{id:"e-1",status:"reviewed_source",label:"Test source",source_ref:"synthetic-ref",checked_on:"2026-12-28"}];
+ const options=[{id:"h-1",title:"Repair clothes",reason:"Uses stated skill",evidence_refs:["f-1"],unknowns:["Demand unknown"]},{id:"h-2",title:"Teach sewing",reason:"Possible alternative",evidence_refs:["e-1"],unknowns:["Local willingness to pay unknown"]}];
+ const v={...base,evidence,interaction:{kind:"options",options}};
+ expect(admitPlannerTurn(v,"en",null,new Set())?.interaction.kind).toBe("options");
+ expect(admitPlannerTurn({...v,interaction:{kind:"task",task:{id:"t-1",title:"Check space and equipment",reason:"Before a cost estimate",status:"blocked",evidence_refs:["f-1"],unknowns:["Space not known"]}}},"en",null,new Set())?.interaction.kind).toBe("task");
+ hold({...v,interaction:{kind:"options",options:[{...options[0],unknowns:[]}]}});hold({...v,interaction:{kind:"task",task:{id:"t-1",title:"Do it",reason:"Unknown",status:"blocked",evidence_refs:["e-1"],unknowns:[]}}});
+});

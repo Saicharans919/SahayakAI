@@ -1,0 +1,15 @@
+/* This stylesheet is imported only by the compile-gated fixture surface. */
+.cf-planner{grid-template-columns:minmax(0,1fr);width:100%;max-width:42rem;padding:12px 12px 1rem;gap:12px}
+.cf-planner .cf-main{min-width:0;gap:12px}
+.cf-planner .cf-hero h1{font-size:1.35rem}
+.cf-planner .cf-hero p{font-size:.87rem}
+.cf-planner .planner-turn{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px;padding:12px;line-height:1.55}
+.cf-planner .planner-turn>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.cf-planner .planner-turn h2{font-size:1.1rem;line-height:1.4;margin:0}
+.cf-planner .planner-turn h3{font-size:1rem;line-height:1.4;margin:0}
+.cf-planner .planner-turn [data-testid=planner-stage]{color:var(--primary);font-weight:650;font-size:.85rem}
+.cf-planner .planner-turn [data-testid=planner-hypothesis]{margin-top:8px;min-width:0}
+.cf-planner .planner-composer .cf-type{grid-template-columns:minmax(0,1fr) 48px}
+.cf-planner .planner-error{display:grid;gap:8px}
+.cf-planner :is(summary,button){min-height:48px}
+.cf-planner summary{padding:10px 4px;overflow-wrap:anywhere}
