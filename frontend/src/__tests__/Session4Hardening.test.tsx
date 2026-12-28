@@ -250,7 +250,7 @@ describe("Session 4 Hardening (M7-M11)", () => {
     fireEvent.click(screen.getByTestId("f03-retry-btn"));
     expect(await screen.findByTestId("f03-actual-profit")).toHaveTextContent("₹312.50");
     // The decimal projection comes from the server; unverified narrative is not a fact about cash.
-    expect(screen.getByTestId("f03-server-explanation")).toHaveTextContent("यह ऊपर भरी जानकारी का अनुमान है, असली बिक्री, मुनाफ़ा या हाथ में मौजूद रकम नहीं।");
+    expect(screen.getByTestId("f03-server-explanation")).toHaveTextContent("ऊपर दिए आँकड़ों का अनुमान है। यह असली बिक्री, मुनाफ़ा या पास में मौजूद पैसा नहीं।");
     expect(screen.queryByText("सर्वर से सत्यापित मुनाफा ₹312.50 है।")).toBeNull();
     expect(personalPreview).toHaveBeenCalledTimes(2);
   });

@@ -101,8 +101,8 @@ describe("Multi-Domain Routing (A21), Feature Flag Isolation (A22), 5 Languages 
     expect(screen.queryByTestId("scheme-PM_VISHWAKARMA_2023")).not.toBeInTheDocument();
     expect(screen.queryAllByTestId(/^scheme-/)).toHaveLength(0);
     expect(screen.getByTestId("f05-scheme-preparation")).not.toHaveTextContent(/విశ్వకర్మ|Vishwakarma/i);
-    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("నియమాలు ఏవో పరిశీలించలేదు");
-    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("మీకు అర్హత ఉందో చెప్పలేం");
+    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("మీ పని చేసే చోటుకు ఇప్పటి ప్రభుత్వ నియమాలు ఇంకా చూడలేదు");
+    expect(screen.getByTestId("f05-scheme-not-checked")).toHaveTextContent("ఏ అనుమతి కావాలి, మీకు ఏ పథకం వస్తుందో ఇప్పుడే చెప్పలేం");
     expect(screen.getByTestId("f05-scheme-question")).toBeVisible();
   });
 

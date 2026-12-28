@@ -177,7 +177,7 @@ test("delivered but owed is not received; task-owned existing draft and its amou
   expect(get("reviewed-direction")).toHaveTextContent("I delivered, but the customer still owes me");
   expect(get("readback")).toHaveTextContent("not money received");
   expect(get("reviewed-amount")).toHaveTextContent("₹314.00");
-  expect(get("ledger-direction")).toHaveTextContent("My Business → Daily Ledger & Credit");
+  expect(get("ledger-direction")).toHaveTextContent("My Business → Orders, payments and credit");
   expect(fx.task?.state.draft).toBe(earlier);
   expect(fx.task?.state.draft).toMatchObject({ draftId: "fixture-existing", amountInr: "21.30", revision: 8 });
   expect(fx.task?.state.draftQueue).toEqual([]);
