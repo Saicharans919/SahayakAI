@@ -33,9 +33,12 @@
    - `FounderPlannerCaseDetail` returns the exact confirmed readback `confirmed_dated_cash_schedule: ConfirmedDatedCashSchedule | None` with monotonic `schedule_revision` (never resets after `clear_dated_cash` + re-add), `confirmed_at_case_revision`, and `confirmed_as_of`. `review-save` binds `dated_cash_schedule_revision` into the durable idempotency `save_digest`.
    - `checked_calculations[]` (`engine_source: "dated_cash"`) runs with `inflow_authority_policy: "confirmed_only_authoritative"`: ONLY `outflow`, `reserve_hold`, and `inflow_authority: "confirmed"` inflows enter the authoritative balance, shortfall check, `daily_steps`, and downstream `scenario_estimate_request`. Excluded `"expected"` inflows are counted in `expected_inflows_excluded_count` / `expected_inflows_excluded_paise` and surfaced separately in the non-authoritative memo `projected_with_expected_inflows` (with `counted_in_confirmed_balance: false` on expected steps).
    - Existing `POST /v1/finance/scenario-estimate` and its `DatedCashScheduleInputDTO` / `DatedCashScheduleResultDTO` contract remain **unchanged** so C2 can run its separate unsaved preview without waiting on planner edits.
-5. **Cash-source vs amount separation & server-bound synthetic test-session status:**
-   - `cash_pool` accepts ONLY `"business_only"` or `"includes_household"` with `paise_value: null` (`422` otherwise); `available_capital` and `household_reserve` reject cash-pool keywords (`422`). `blueprint_cash` fails closed (`available_business_cash_paise: null`, `"pool"` in `missing_facts`) whenever `cash_pool` is not explicitly confirmed — never defaulting from free text.
-   - `GET /v1/cofounder/planner/synthetic-session-status?case_id=...` returns owner/session/epoch-bound model route, server-verified consent status, synthetic scenario binding, and verified token totals (including `thoughts_tokens` and `final_text_thought_signature_present` boolean metadata) so C2 can confirm genuine `live_gemini` execution instead of relying on a mock indicator.
+5. **Cash-source vs amount separation, exponent-overflow JSON & server-bound synthetic multi-turn test session:**
+   - Outer provider envelope and inner candidate JSON reject non-finite constants (`NaN`, `Infinity`, `-Infinity`) AND exponent-overflow floats (`1e500`, `-1e500`).
+   - `cash_pool` accepts ONLY `"business_only"` or `"includes_household"` with `paise_value: null` (`422` otherwise). Symmetrically, `available_capital` and `household_reserve` reject cash-pool keywords (`422`), require exact integer `paise_value` on `action="set"` (`422` otherwise), and forbid `paise_value` on `withdraw`/`mark_unknown`. Draft confirmations via `confirm_draft_ids` pass through the same `FactEditPatch` validator (`422 PLANNER_INVALID_DRAFT_CONFIRMATION`). `blueprint_cash` fails closed whenever `cash_pool` is not explicitly confirmed.
+   - Follow-up questions must progress: repeating a prior `question.id`, near-duplicate `question.text`, or asking again for an already-known fact (`target_field` or EN/HI/TE topic cues, while still allowing distinct `cash_pool` clarification and confirmation checks) is rejected (`502 PLANNER_OUTPUT_REJECTED`).
+   - Live synthetic-only turns (`enforce_synthetic_only=True`) require an active **server-bound synthetic test session** opened via `POST /v1/cofounder/planner/synthetic-session` (explicit `scenario_id`, bound to `(owner_id, session_id, permission_epoch)`, expiry `ttl_seconds`, durable Postgres `audit_events` attempt cap `max_attempts`, and exact `bound_case_id` / `bound_case_revision` / `bound_snapshot_id` / `bound_as_of` checks re-verified pre-dispatch and updated on every `/turn` and `/edit`).
+   - `GET /v1/cofounder/planner/synthetic-session-status?case_id=...` returns owner/session/epoch-bound route, consent, `synthetic_session`, **`allowed_next_turn`** (exact `can_advance`, `blocked_reason`, `expected_locale`, `expected_case_ref`, unused `allowed_actions`), and verified token totals (including `thoughts_tokens` and `final_text_thought_signature_present`).
 
 ---
 
@@ -44,13 +47,20 @@
 | Method | Path | Request | Response |
 |---|---|---|---|
 | `GET` | `/v1/cofounder/planner/status` | — | `FounderPlannerStatusResponse` |
+| `POST` | `/v1/cofounder/planner/synthetic-session` | `SyntheticTestSessionCreateRequest` | `FounderPlannerSyntheticSessionStatusResponse` (`201`) |
+| `DELETE` | `/v1/cofounder/planner/synthetic-session` | — | `FounderPlannerSyntheticSessionStatusResponse` |
 | `GET` | `/v1/cofounder/planner/synthetic-session-status` | optional `?case_id=` | `FounderPlannerSyntheticSessionStatusResponse` |
 | `POST` | `/v1/cofounder/planner/turn` | `PlannerRequest` | `PlannerTurn` (exact 9-key `founder-planner-ui-v1`) |
 | `GET` | `/v1/cofounder/planner/cases/{case_id}` | — | `FounderPlannerCaseDetail` |
 | `POST` | `/v1/cofounder/planner/cases/{case_id}/edit` | `FounderPlannerEditRequest` (`expected_as_of` required) | `FounderPlannerCaseDetail` |
 | `POST` | `/v1/cofounder/planner/cases/{case_id}/review-save` | `FounderPlannerReviewSaveRequest` (`expected_as_of` + `operation_id` required) | `FounderPlannerReviewSaveResponse` |
 
-### Server-Bound Synthetic Test-Session Status Example (`GET /v1/cofounder/planner/synthetic-session-status?case_id=plan-...`)
+### Server-Bound Synthetic Test-Session Lifecycle & `allowed_next_turn` Contract (C2)
+
+1. Open session: `POST /v1/cofounder/planner/synthetic-session` with `{"scenario_id": "dairy_en_operating", "ttl_seconds": 900, "max_attempts": 6}`.
+2. Drive turns strictly from `allowed_next_turn.allowed_actions` using `expected_locale` and `expected_case_ref` while `allowed_next_turn.can_advance === true`.
+3. Poll `GET /v1/cofounder/planner/synthetic-session-status` after each `/turn` or `/edit` (automatically tracks the session's `bound_case_id` when `?case_id=` is omitted).
+4. Close/revoke session when finished: `DELETE /v1/cofounder/planner/synthetic-session`.
 
 ```json
 {
@@ -69,12 +79,54 @@
     "dairy_en_operating",
     "zero_capital_hi"
   ],
+  "synthetic_session": {
+    "synthetic_session_id": "synth-0123456789abcdef",
+    "scenario_id": "dairy_en_operating",
+    "locale": "en",
+    "status": "active",
+    "created_at": "2026-12-28T21:30:00+00:00",
+    "expires_at": "2026-12-28T21:45:00+00:00",
+    "remaining_seconds": 892,
+    "max_attempts": 6,
+    "attempts_used": 1,
+    "attempts_remaining": 5,
+    "bound_case_id": "plan-592e521fb7c7448f",
+    "bound_case_revision": 1,
+    "bound_snapshot_id": "snap-1-abc123def456",
+    "bound_as_of": "2026-12-29"
+  },
+  "allowed_next_turn": {
+    "can_advance": true,
+    "blocked_reason": "none",
+    "expected_locale": "en",
+    "expected_case_ref": {
+      "case_id": "plan-592e521fb7c7448f",
+      "snapshot_id": "snap-1-abc123def456",
+      "revision": 1,
+      "as_of": "2026-12-29"
+    },
+    "allowed_actions": [
+      {
+        "kind": "answer",
+        "question_id": "q-d1",
+        "hypothesis_id": null,
+        "task_id": null,
+        "allowed_texts": [
+          "Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown.",
+          "I deliver to nearby households for 4 hours daily. Spoilage rate and exact ward jurisdiction are unknown. I do not want a loan."
+        ],
+        "label": null
+      }
+    ],
+    "allowed_confirmed_edits_available": true,
+    "allowed_dated_cash_schedule_available": true
+  },
   "case_bound": true,
   "case_ref": {
     "case_id": "plan-592e521fb7c7448f",
     "snapshot_id": "snap-1-abc123def456",
     "revision": 1,
-    "as_of": "2026-12-28"
+    "as_of": "2026-12-29"
   },
   "synthetic_approved": true,
   "synthetic_scenario_id": "dairy_en_operating",

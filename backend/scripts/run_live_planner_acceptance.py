@@ -116,6 +116,13 @@ async def _run_scenario(
     turns: list[dict[str, Any]] = []
     t0 = time.perf_counter()
 
+    sr = await client.post(
+        "/v1/cofounder/planner/synthetic-session",
+        headers=headers,
+        json={"scenario_id": scenario_name, "ttl_seconds": 900, "max_attempts": 6},
+    )
+    assert sr.status_code == 201, f"Synthetic session create failed: {sr.status_code} {sr.text}"
+
     r = await client.post(
         "/v1/cofounder/planner/turn",
         headers=headers,

@@ -71,6 +71,75 @@ _NEGATED_LOAN_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+_CONFIRMATION_Q_RE = re.compile(
+    r"(?:\b(?:confirm|correct|verify|double[- ]check|right\?|accurate)\b|पुष्टि|सही है|सत्यापित|నిర్ధారించ|సరిగ్గా ఉందా)",
+    re.IGNORECASE,
+)
+_CASH_POOL_Q_RE = re.compile(
+    r"(?:\b(?:business[- ]only|household|family\s+(?:cash|money|funds|reserve|expenses)|separate\s+(?:from|household))\b|"
+    r"घरेलू|परिवार|केवल\s+कारोबार|अलग\s+रख|ఇంటి\s+ఖర్చు|కుటుంబ|వ్యాపార\s+కోసం\s+మాత్రమే)",
+    re.IGNORECASE,
+)
+_TOPIC_CUE_RES: dict[str, re.Pattern[str]] = {
+    "available_capital": re.compile(
+        r"(?:\b(?:how\s+much\s+(?:cash|capital|money)|available\s+(?:capital|cash)|starting\s+(?:cash|capital)|opening\s+cash)\b|"
+        r"कितनी\s+(?:पूँजी|पूंजी|नकदी|रकम|पैसे)|कितना\s+पैसा|"
+        r"ఎంత\s+(?:పెట్టుబడి|డబ్బు|నగదు))",
+        re.IGNORECASE,
+    ),
+    "available_time": re.compile(
+        r"(?:\b(?:how\s+many\s+hours|hours\s+(?:per|a)\s+day|time\s+available|daily\s+hours)\b|"
+        r"कितने\s+घंटे|रोज़\s+कितना\s+समय|"
+        r"రోజుకు\s+ఎన్ని\s+గంటలు|ఎంత\s+సమయం)",
+        re.IGNORECASE,
+    ),
+    "premises": re.compile(
+        r"(?:\b(?:where\s+will\s+you\s+(?:work|operate|set\s+up)|have\s+a\s+shop|rented\s+space|home\s+or\s+shop)\b|"
+        r"कहाँ\s+से\s+(?:काम|शुरू|चला)|किराए\s+की\s+दुकान|घर\s+या\s+दुकान|"
+        r"ఎక్కడి\s+నుండి|అద్దె\s+దుకాణం|ఇంటి\s+నుండా)",
+        re.IGNORECASE,
+    ),
+    "financing_requested": re.compile(
+        r"(?:\b(?:do\s+you\s+(?:want|need)\s+(?:a\s+)?loan|looking\s+for\s+(?:a\s+)?loan|need\s+financing)\b|"
+        r"क्या\s+आपको\s+(?:लोन|कर्ज़)|लोन\s+चाहिए|"
+        r"లోన్\s+కావాలా|రుణం\s+కావాలా)",
+        re.IGNORECASE,
+    ),
+    "skills": re.compile(
+        r"(?:\b(?:what\s+skills|what\s+work\s+do\s+you\s+know|what\s+are\s+you\s+good\s+at)\b|"
+        r"आपको\s+क्या\s+काम\s+आता|कौन\s+सा\s+हुनर|"
+        r"మీకు\s+ఏ\s+పని\s+వచ్చు|ఏ\s+నైపుణ్యాలు)",
+        re.IGNORECASE,
+    ),
+}
+
+
+def _norm_question_tokens(text: str) -> set[str]:
+    cleaned = re.sub(r"[^\w\u0900-\u097f\u0c00-\u0c7f\s]+", " ", unicodedata.normalize("NFC", text).casefold())
+    return {t for t in cleaned.split() if len(t) > 1}
+
+
+def _is_near_duplicate_question(q_text: str, prior_text: str) -> bool:
+    norm_a = normalize_option_title(q_text).rstrip("?").strip()
+    norm_b = normalize_option_title(prior_text).rstrip("?").strip()
+    if norm_a and norm_a == norm_b:
+        return True
+    toks_a = _norm_question_tokens(q_text)
+    toks_b = _norm_question_tokens(prior_text)
+    if len(toks_a) >= 4 and len(toks_b) >= 4:
+        jaccard = len(toks_a & toks_b) / max(1, len(toks_a | toks_b))
+        return jaccard >= 0.72
+    return False
+
+
+def _detect_question_topic_fields(q_text: str) -> set[str]:
+    if _CONFIRMATION_Q_RE.search(q_text):
+        return set()
+    hits = {field for field, pat in _TOPIC_CUE_RES.items() if pat.search(q_text)}
+    if "available_capital" in hits and _CASH_POOL_Q_RE.search(q_text):
+        hits.discard("available_capital")
+        hits.add("cash_pool")
+    return hits
 _UNSUPPORTED_EARNINGS_RE = re.compile(
     r"(?:"
     r"\b(?:earn|make|profit\s+of|income\s+of|net\s+profit|expected\s+profit|monthly\s+income|daily\s+profit)\s+(?:rs\.?|inr|₹)?\s*\d|"
@@ -238,6 +307,8 @@ def validate_and_project_model_output(
     chosen_hypothesis_id: str | None,
     chosen_model_title: str | None,
     existing_hypothesis_ids: set[str] | None = None,
+    previously_asked_questions: list[dict[str, str]] | None = None,
+    known_fact_fields: set[str] | None = None,
     financing_requested: bool,
     zero_capital_mode: bool,
     has_cash_shortfall: bool,
@@ -307,9 +378,26 @@ def validate_and_project_model_output(
                 errors.append("question_contains_forbidden_guarantee")
             else:
                 _check_unsupported_claims(q_text, "question", errors)
+                prior_qs = previously_asked_questions or []
+                known_fields = known_fact_fields or set()
+                target_field_raw = q_raw.get("target_field")
+                target_field = target_field_raw.strip() if isinstance(target_field_raw, str) and target_field_raw.strip() else None
+                if any(pq.get("id") == q_id for pq in prior_qs):
+                    errors.append("repeated_question_id")
+                elif any(_is_near_duplicate_question(q_text, str(pq.get("text") or "")) for pq in prior_qs):
+                    errors.append("repeated_question_text")
+                elif target_field is not None and target_field in known_fields and not _CONFIRMATION_Q_RE.search(q_text):
+                    errors.append(f"question_repeats_known_fact:{target_field}")
+                elif previous_turn is not None:
+                    matched_known = sorted(_detect_question_topic_fields(q_text) & known_fields)
+                    if matched_known:
+                        errors.append(f"question_repeats_known_fact:{matched_known[0]}")
                 if not financing_requested and _LOAN_PUSH_RE.search(q_text) and not _NEGATED_LOAN_RE.search(q_text):
                     errors.append("question_pushes_unrequested_loan")
-                elif not any(e.startswith("question_") for e in errors):
+                elif not any(
+                    e.startswith("question_") or e.startswith("repeated_question_")
+                    for e in errors
+                ):
                     interaction_obj = PlannerQuestionInteraction(kind="question", id=q_id, text=q_text)
 
     elif interaction_kind == "options":

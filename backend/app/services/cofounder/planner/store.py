@@ -100,6 +100,7 @@ class PlannerCaseState:
     conversation_history: list[dict[str, str]] = field(default_factory=list)
     telemetry: list[PlannerTurnTelemetry] = field(default_factory=list)
     turn_usage_records: list[SyntheticSessionTurnUsage] = field(default_factory=list)
+    asked_questions: list[dict[str, str]] = field(default_factory=list)
     persisted_venture_id: UUID | None = None
     persisted_venture_revision: int | None = None
     catchment_warnings: list[str] = field(default_factory=list)
@@ -186,6 +187,7 @@ class PlannerCaseState:
             conversation_history=[dict(item) for item in self.conversation_history],
             telemetry=[t.model_copy(deep=True) for t in self.telemetry],
             turn_usage_records=[u.model_copy(deep=True) for u in self.turn_usage_records],
+            asked_questions=[dict(q) for q in self.asked_questions],
             persisted_venture_id=self.persisted_venture_id,
             persisted_venture_revision=self.persisted_venture_revision,
             catchment_warnings=list(self.catchment_warnings),
@@ -313,6 +315,136 @@ class PlannerSessionStore:
 
 
 planner_session_store = PlannerSessionStore()
+
+
+@dataclass
+class SyntheticTestSessionState:
+    synthetic_session_id: str
+    owner_id: UUID
+    session_id: str
+    permission_epoch: int
+    scenario_id: str
+    locale: PlannerLocale
+    created_at: datetime
+    expires_at: datetime
+    max_attempts: int
+    bound_case_id: str | None = None
+    bound_case_revision: int | None = None
+    bound_snapshot_id: str | None = None
+    bound_as_of: str | None = None
+    revoked: bool = False
+    used_utterances: set[str] = field(default_factory=set)
+
+    def clone(self) -> SyntheticTestSessionState:
+        return SyntheticTestSessionState(
+            synthetic_session_id=self.synthetic_session_id,
+            owner_id=self.owner_id,
+            session_id=self.session_id,
+            permission_epoch=self.permission_epoch,
+            scenario_id=self.scenario_id,
+            locale=self.locale,
+            created_at=self.created_at,
+            expires_at=self.expires_at,
+            max_attempts=self.max_attempts,
+            bound_case_id=self.bound_case_id,
+            bound_case_revision=self.bound_case_revision,
+            bound_snapshot_id=self.bound_snapshot_id,
+            bound_as_of=self.bound_as_of,
+            revoked=self.revoked,
+            used_utterances=set(self.used_utterances),
+        )
+
+
+class SyntheticTestSessionStore:
+    """Thread-safe LRU store binding one synthetic test session to (owner, session_id, epoch)."""
+
+    def __init__(self, max_sessions: int = MAX_PLANNER_SESSIONS) -> None:
+        self._max = max(16, max_sessions)
+        self._lock = Lock()
+        self._items: OrderedDict[tuple[UUID, str, int], SyntheticTestSessionState] = OrderedDict()
+
+    def put(self, state: SyntheticTestSessionState) -> None:
+        key = (state.owner_id, state.session_id, state.permission_epoch)
+        with self._lock:
+            self._items[key] = state.clone()
+            self._items.move_to_end(key)
+            while len(self._items) > self._max:
+                self._items.popitem(last=False)
+
+    def get(
+        self,
+        owner_id: UUID,
+        session_id: str,
+        permission_epoch: int,
+    ) -> SyntheticTestSessionState | None:
+        key = (owner_id, session_id, permission_epoch)
+        with self._lock:
+            state = self._items.get(key)
+            if state is None:
+                return None
+            if (
+                state.owner_id != owner_id
+                or state.session_id != session_id
+                or state.permission_epoch != permission_epoch
+            ):
+                return None
+            self._items.move_to_end(key)
+            return state.clone()
+
+    def bind_case_revision(
+        self,
+        *,
+        owner_id: UUID,
+        session_id: str,
+        permission_epoch: int,
+        synthetic_session_id: str,
+        case_id: str,
+        case_revision: int,
+        snapshot_id: str,
+        as_of: str,
+        used_utterance: str | None = None,
+    ) -> bool:
+        key = (owner_id, session_id, permission_epoch)
+        with self._lock:
+            current = self._items.get(key)
+            if (
+                current is None
+                or current.synthetic_session_id != synthetic_session_id
+                or current.revoked
+            ):
+                return False
+            if current.bound_case_id is not None and current.bound_case_id != case_id:
+                return False
+            current.bound_case_id = case_id
+            current.bound_case_revision = case_revision
+            current.bound_snapshot_id = snapshot_id
+            current.bound_as_of = as_of
+            if used_utterance is not None:
+                current.used_utterances.add(used_utterance)
+            self._items.move_to_end(key)
+            return True
+
+    def revoke(
+        self,
+        owner_id: UUID,
+        session_id: str,
+        permission_epoch: int,
+    ) -> SyntheticTestSessionState | None:
+        key = (owner_id, session_id, permission_epoch)
+        with self._lock:
+            current = self._items.get(key)
+            if current is None:
+                return None
+            current.revoked = True
+            self._items.move_to_end(key)
+            return current.clone()
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+
+
+synthetic_test_session_store = SyntheticTestSessionStore()
 
 
 def _snapshot(row: VentureCase) -> dict[str, Any]:

@@ -51,6 +51,7 @@ from app.services.cofounder.planner.store import (
     IST,
     PlannerCaseState,
     planner_session_store,
+    synthetic_test_session_store,
     trusted_ist_today,
 )
 from app.services.cofounder.planner.synthetic_corpus import (
@@ -191,6 +192,7 @@ def _full_roadmap(locale: str = "en", *, extra_unknown: str = "Local demand not 
 @pytest.fixture(autouse=True)
 def _clean_planner_state(monkeypatch: pytest.MonkeyPatch) -> Any:
     planner_session_store.clear()
+    synthetic_test_session_store.clear()
     reset_planner_counters()
     monkeypatch.setenv("FOUNDER_PLANNER_ENABLED", "true")
     monkeypatch.setenv("FOUNDER_PLANNER_LIVE_MODEL_ENABLED", "false")
@@ -200,6 +202,7 @@ def _clean_planner_state(monkeypatch: pytest.MonkeyPatch) -> Any:
     get_settings.cache_clear()
     yield
     planner_session_store.clear()
+    synthetic_test_session_store.clear()
     reset_planner_counters()
     get_settings.cache_clear()
 
@@ -342,8 +345,28 @@ async def test_boundary1_caller_headers_cannot_bypass_server_authority_or_synthe
             },
         )
         assert r.status_code == 403
-        assert r.json()["error"]["code"] == "REAL_FOUNDER_DATA_BLOCKED"
+        assert r.json()["error"]["code"] == "SYNTHETIC_SESSION_REQUIRED"
         _assert_private_no_store_headers(r)
+
+        rs = await raw_client.post(
+            "/v1/cofounder/planner/synthetic-session",
+            headers=headers,
+            json={"scenario_id": "dairy_en_operating", "ttl_seconds": 900, "max_attempts": 4},
+        )
+        assert rs.status_code == 201, rs.text
+        r2 = await raw_client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": None,
+                "action": {"kind": "start", "text": "Unlisted real founder utterance about my shop"},
+            },
+        )
+        assert r2.status_code == 403
+        assert r2.json()["error"]["code"] == "SYNTHETIC_SESSION_SCENARIO_MISMATCH"
+        _assert_private_no_store_headers(r2)
     finally:
         await raw_client.aclose()
 
@@ -401,9 +424,17 @@ async def test_gate1_non_synthetic_edit_taints_case_and_blocks_subsequent_consid
         app.dependency_overrides[get_planner_budget] = lambda: budget
 
         # Run scenario-bound synthetic gate directly via service API (router uses enforce_synthetic_only when gw is real)
-        from app.schemas.founder_planner import FounderPlannerEditRequest, PlannerRequest
+        from app.schemas.founder_planner import (
+            FounderPlannerEditRequest,
+            PlannerRequest,
+            SyntheticTestSessionCreateRequest,
+        )
         from app.services.cofounder.planner.authority import PlannerAuthorityContext
-        from app.services.cofounder.planner.service import edit_planner_case, run_planner_turn
+        from app.services.cofounder.planner.service import (
+            create_synthetic_test_session,
+            edit_planner_case,
+            run_planner_turn,
+        )
 
         dairy_start = (
             "I already run a small dairy resale route in Warangal with Rs 600 opening cash "
@@ -425,6 +456,23 @@ async def test_gate1_non_synthetic_edit_taints_case_and_blocks_subsequent_consid
                 session_id=sess_id,
                 auth_mode="bearer",
                 session_token_hash=None,
+            )
+            await create_synthetic_test_session(
+                payload=SyntheticTestSessionCreateRequest(
+                    scenario_id="dairy_en_operating",
+                    ttl_seconds=900,
+                    max_attempts=6,
+                ),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=budget,
+                pinned_model="gemini-3.5-flash-lite",
+                live_model_enabled=True,
+                real_founder_data_allowed=False,
+                emergency_stop_egress=False,
+                app_env="development",
+                has_injected_gateway=False,
+                max_attempts_per_case=10,
             )
             turn = await run_planner_turn(
                 payload=PlannerRequest(
@@ -2403,12 +2451,33 @@ async def test_synthetic_session_status_reports_route_authority_and_verified_usa
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_gemini_ok)) as mock_http:
+        from app.schemas.founder_planner import SyntheticTestSessionCreateRequest
+        from app.services.cofounder.planner.service import create_synthetic_test_session
+
         gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+        mem_budget = InMemoryPlannerAttemptBudget()
         auth_ctx = PlannerAuthorityContext(
             founder_id=uuid4(),
             session_id="sess-live-status",
             permission_epoch=1,
             auth_mode="bearer",
+        )
+        await create_synthetic_test_session(
+            payload=SyntheticTestSessionCreateRequest(
+                scenario_id="dairy_en_operating",
+                ttl_seconds=900,
+                max_attempts=5,
+            ),
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=mem_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            live_model_enabled=True,
+            real_founder_data_allowed=False,
+            emergency_stop_egress=False,
+            app_env="development",
+            has_injected_gateway=False,
+            max_attempts_per_case=5,
         )
         t_live = await run_planner_turn(
             payload=PlannerRequest(
@@ -2419,7 +2488,7 @@ async def test_synthetic_session_status_reports_route_authority_and_verified_usa
             ),
             authority=auth_ctx,
             authority_verifier=_FakeAuthorityVerifier(),
-            budget=InMemoryPlannerAttemptBudget(),
+            budget=mem_budget,
             pinned_model="gemini-3.5-flash-lite",
             max_attempts_per_case=5,
             max_attempts_per_owner_hour=10,
@@ -2431,6 +2500,7 @@ async def test_synthetic_session_status_reports_route_authority_and_verified_usa
             case_id=t_live.case_ref.case_id,
             authority=auth_ctx,
             authority_verifier=_FakeAuthorityVerifier(),
+            budget=mem_budget,
             pinned_model="gemini-3.5-flash-lite",
             live_model_enabled=True,
             real_founder_data_allowed=False,
@@ -2439,6 +2509,12 @@ async def test_synthetic_session_status_reports_route_authority_and_verified_usa
             has_injected_gateway=False,
         )
         assert st.active_model_route == "live_gemini_synthetic_only"
+        assert st.synthetic_session is not None
+        assert st.synthetic_session.status == "active"
+        assert st.synthetic_session.attempts_used == 1
+        assert st.synthetic_session.attempts_remaining == 4
+        assert st.allowed_next_turn.can_advance is True
+        assert st.allowed_next_turn.allowed_actions[0].kind == "answer"
         assert st.case_bound is True
         assert st.synthetic_approved is True
         assert st.synthetic_scenario_id == "dairy_en_operating"
@@ -2452,3 +2528,586 @@ async def test_synthetic_session_status_reports_route_authority_and_verified_usa
         assert st.total_tokens == 160
         assert st.last_turn is not None and st.last_turn.final_text_thought_signature_present is True
         assert opaque_sig not in st.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_rejects_exponent_overflow_json_in_envelope_and_candidate() -> None:
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+
+    async def _send_raw(raw_body: bytes) -> PlannerProviderError:
+        async def _handler(_req: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=raw_body, headers={"content-type": "application/json"})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http_client:
+            gw = PinnedGeminiPlannerGateway(cfg, http_client=http_client)
+            with pytest.raises(PlannerProviderError) as exc_info:
+                await gw.generate_plan_turn(
+                    system_prompt="sys",
+                    user_payload={"a": 1},
+                    response_schema={"type": "OBJECT"},
+                    check_authorized=lambda: None,
+                )
+            return exc_info.value
+
+    for exp_tok in (b"1e500", b"-1e500"):
+        raw = (
+            b'{"modelVersion":"gemini-3.5-flash-lite","extra":'
+            + exp_tok
+            + b',"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15},'
+            b'"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{\\"reply\\":\\"ok\\"}"}]}}]}'
+        )
+        err = await _send_raw(raw)
+        assert err.code == "PLANNER_OUTPUT_MALFORMED" and err.status_code == 502
+        assert err.rejection_reason == "response_not_json"
+
+    for exp_str in ("1e500", "-1e500"):
+        inner = '{"reply":"ok","stage":"discover","ratio":' + exp_str + "}"
+        payload = {
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+            "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": inner}]}}],
+        }
+        err = await _send_raw(json.dumps(payload).encode("utf-8"))
+        assert err.code == "PLANNER_OUTPUT_MALFORMED" and err.status_code == 502
+        assert err.rejection_reason == "candidate_json_malformed"
+
+
+@pytest.mark.asyncio
+async def test_reverse_available_capital_draft_and_confirmation_validation() -> None:
+    fake_gw = _FakePlannerGateway(
+        [
+            {
+                "entry_mode": "discover_skill",
+                "business_category": "tailoring",
+                "stage": "discover",
+                "reply": "Confirm your capital amount.",
+                "interaction_kind": "question",
+                "question": {"id": "q-cap-check", "text": "Is your capital amount confirmed?"},
+                "unknowns": ["Capital not confirmed"],
+                "fact_updates": [
+                    {"field": "available_capital", "action": "set", "value": "business_only", "is_unknown": False},
+                    {"field": "household_reserve", "action": "set", "value": "₹1000 reserve", "is_unknown": False},
+                ],
+            }
+        ]
+    )
+    client = _make_unit_client(fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    fid, headers = _auth_headers()
+    try:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "I know tailoring"}},
+        )
+        assert r1.status_code == 200, r1.text
+        t1 = r1.json()
+        cid = t1["case_ref"]["case_id"]
+        detail = (await client.get(f"/v1/cofounder/planner/cases/{cid}", headers=headers)).json()
+
+        # Both invalid amount drafts must be coerced to mark_unknown with paise_value=None
+        for fname in ("available_capital", "household_reserve"):
+            ds = [d for d in detail["proposed_fact_extractions"] if d["field"] == fname]
+            assert len(ds) == 1
+            assert ds[0]["action"] == "mark_unknown"
+            assert ds[0]["is_unknown"] is True
+            assert ds[0]["paise_value"] is None
+
+        # Direct /edit invalid reverse amount payloads -> 422
+        for bad_patch in (
+            {"field": "available_capital", "action": "set", "value": "₹2500"},
+            {"field": "available_capital", "action": "set", "value": "business only", "paise_value": 250000},
+            {"field": "household_reserve", "action": "set", "value": "₹500"},
+            {"field": "available_capital", "action": "withdraw", "paise_value": 100},
+            {"field": "household_reserve", "action": "mark_unknown", "paise_value": 0},
+        ):
+            rb = await client.post(
+                f"/v1/cofounder/planner/cases/{cid}/edit",
+                headers=headers,
+                json={
+                    "expected_revision": t1["case_ref"]["revision"],
+                    "expected_snapshot_id": t1["case_ref"]["snapshot_id"],
+                    "expected_as_of": t1["case_ref"]["as_of"],
+                    "locale": "en",
+                    "updates": [bad_patch],
+                },
+            )
+            assert rb.status_code == 422, bad_patch
+
+        # Confirming a tampered unconfirmed amount draft lacking paise_value -> 422 PLANNER_INVALID_DRAFT_CONFIRMATION
+        import jwt as _jwt
+
+        from app.schemas.founder_planner import DraftFactSuggestion
+
+        jti = _jwt.decode(headers["Authorization"].split()[1], options={"verify_signature": False})["jti"]
+        st = planner_session_store.get(fid, cid, session_id=f"bearer:{jti}", permission_epoch=1)
+        assert st is not None
+        st.proposed_fact_extractions.append(
+            DraftFactSuggestion(
+                draft_id="draft-bad-cap",
+                field="available_capital",
+                action="set",
+                value="₹2500",
+                is_unknown=False,
+                paise_value=None,
+                status="unconfirmed_model_suggestion",
+                proposed_at_revision=1,
+                source_turn_id=t1["turn_id"],
+            )
+        )
+        planner_session_store.put(st)
+        r_bad_draft = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json={
+                "expected_revision": t1["case_ref"]["revision"],
+                "expected_snapshot_id": t1["case_ref"]["snapshot_id"],
+                "expected_as_of": t1["case_ref"]["as_of"],
+                "locale": "en",
+                "confirm_draft_ids": ["draft-bad-cap"],
+            },
+        )
+        assert r_bad_draft.status_code == 422
+        assert r_bad_draft.json()["error"]["code"] == "PLANNER_INVALID_DRAFT_CONFIRMATION"
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_followup_questions_progress_and_do_not_repeat_known_facts() -> None:
+    fake_gw = _FakePlannerGateway(
+        [
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Let us check your starting setup.",
+                "interaction_kind": "question",
+                "question": {"id": "q-hours", "text": "How many hours per day can you run the shop?", "target_field": "available_time"},
+                "unknowns": ["Daily time unknown"],
+                "fact_updates": [],
+            },
+            # 1. Repeated question.id -> rejected
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Another question.",
+                "interaction_kind": "question",
+                "question": {"id": "q-hours", "text": "Who supplies your stock locally?", "target_field": "sourcing_notes"},
+                "unknowns": ["Suppliers unknown"],
+                "fact_updates": [],
+            },
+            # 2. Near-duplicate question.text -> rejected
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Another question.",
+                "interaction_kind": "question",
+                "question": {"id": "q-hours-2", "text": "How many hours per day can you run the shop?", "target_field": "other"},
+                "unknowns": ["Suppliers unknown"],
+                "fact_updates": [],
+            },
+            # 3. Repeats already-known capital fact -> rejected
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Checking money.",
+                "interaction_kind": "question",
+                "question": {"id": "q-cap-dup", "text": "How much starting cash do you have available?", "target_field": "available_capital"},
+                "unknowns": ["Cash pool unknown"],
+                "fact_updates": [],
+            },
+            # 4. DISTINCT cash_pool question (household vs business-only) -> ADMITTED!
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Good, I know the Rs 2000 amount already.",
+                "interaction_kind": "question",
+                "question": {"id": "q-pool-next", "text": "Is that cash strictly business-only or separate from household expenses?", "target_field": "cash_pool"},
+                "unknowns": ["Cash pool unknown"],
+                "fact_updates": [],
+            },
+        ]
+    )
+    client = _make_unit_client(fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    _, headers = _auth_headers()
+    try:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Kirana shop with Rs 2000 opening cash"}},
+        )
+        assert r1.status_code == 200, r1.text
+        t1 = r1.json()
+        cid = t1["case_ref"]["case_id"]
+
+        # Turn 2a: repeated question.id -> 502 hold
+        r2a = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q-hours", "text": "4 hours daily"}},
+        )
+        assert r2a.status_code == 502 and "repeated_question_id" in r2a.json()["message"]
+
+        # Turn 2b: repeated question.text -> 502 hold
+        r2b = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q-hours", "text": "4 hours daily"}},
+        )
+        assert r2b.status_code == 502 and "repeated_question_text" in r2b.json()["message"]
+
+        # Turn 2c: repeats already-known available_capital -> 502 hold
+        r2c = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q-hours", "text": "4 hours daily"}},
+        )
+        assert r2c.status_code == 502 and "question_repeats_known_fact:available_capital" in r2c.json()["message"]
+
+        # Confirm user payload exposes already_known_fact_fields & previously_asked_questions to model
+        last_sent = fake_gw.calls[-1]
+        assert "available_capital" in last_sent["already_known_fact_fields"]
+        assert any(q["id"] == "q-hours" for q in last_sent["previously_asked_questions"])
+
+        # Turn 2d: distinct cash_pool question progresses cleanly -> 200
+        r2d = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q-hours", "text": "4 hours daily"}},
+        )
+        assert r2d.status_code == 200, r2d.text
+        assert r2d.json()["interaction"]["id"] == "q-pool-next"
+        assert cid == r2d.json()["case_ref"]["case_id"]
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(os.getenv("RUN_LIVE_DB_TESTS", "0") != "1", reason="Live Postgres required")
+async def test_server_bound_synthetic_multiturn_session_expiry_revoke_and_durable_cap(
+    register_test_founder: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.schemas.founder_planner import (
+        PlannerRequest,
+        SyntheticTestSessionCreateRequest,
+    )
+    from app.services.cofounder.planner.authority import PlannerAuthorityContext
+    from app.services.cofounder.planner.budget import PostgresPlannerAttemptBudget
+    from app.services.cofounder.planner.service import (
+        create_synthetic_test_session,
+        get_synthetic_session_status,
+        revoke_synthetic_test_session,
+        run_planner_turn,
+    )
+
+    monkeypatch.setenv("FOUNDER_PLANNER_LIVE_MODEL_ENABLED", "true")
+    monkeypatch.setenv("FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA", "false")
+    get_settings.cache_clear()
+
+    founder = await register_test_founder(display_name="Synthetic Session DB")
+    fid = founder["founder_id"]
+    headers = {**founder["headers"], "X-Sahayak-Audience": "adult"}
+    base_client = _make_unit_client(None)
+    try:
+        await _grant_server_consents(base_client, headers, fid)
+    finally:
+        await base_client.aclose()
+
+    dairy_start = (
+        "I already run a small dairy resale route in Warangal with Rs 600 opening cash "
+        "and Rs 300 daily milk purchase due on days 1, 2, and 3. A conditional Rs 900 collection is expected on day 4."
+    )
+    dairy_followup = (
+        "I deliver to nearby households for 4 hours daily. Spoilage rate and exact ward jurisdiction are unknown. "
+        "I do not want a loan."
+    )
+
+    replies = [
+        {
+            "entry_mode": "existing_operator",
+            "business_category": "food",
+            "stage": "discover",
+            "reply": "Let us separate your business cash from household cash.",
+            "interaction_kind": "question",
+            "question": {"id": "q-pool-s", "text": "Is the Rs 600 strictly business-only or includes household money?", "target_field": "cash_pool"},
+            "unknowns": ["Cash pool unknown"],
+            "fact_updates": [],
+        },
+        {
+            "entry_mode": "existing_operator",
+            "business_category": "food",
+            "stage": "compare",
+            "reply": "Compare two dairy models.",
+            "interaction_kind": "options",
+            "options": [
+                {
+                    "id": "opt-d-1",
+                    "title": "Morning fixed route",
+                    "business_model_type": "resale",
+                    "reason": "Direct repeat buyers.",
+                    "target_customers": "Nearby households",
+                    "evidence_refs": ["f-authored_utterance"],
+                    "unknowns": ["Spoilage rate unknown"],
+                }
+            ],
+            "unknowns": ["Ward rules unknown"],
+            "fact_updates": [],
+        },
+    ]
+    call_idx = 0
+
+    async def _gemini_seq(_req: httpx.Request) -> httpx.Response:
+        nonlocal call_idx
+        body = replies[call_idx]
+        call_idx += 1
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "gemini-3.5-flash-lite",
+                "usageMetadata": {"promptTokenCount": 40, "candidatesTokenCount": 60, "totalTokenCount": 100},
+                "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": json.dumps(body)}]}}],
+            },
+        )
+
+    import jwt as _jwt
+
+    jti = _jwt.decode(founder["token"], options={"verify_signature": False})["jti"]
+    auth_ctx = PlannerAuthorityContext(
+        founder_id=fid,
+        session_id=f"bearer:{jti}",
+        permission_epoch=1,
+        auth_mode="bearer",
+    )
+    pg_budget = PostgresPlannerAttemptBudget()
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+    now0 = datetime(2026, 12, 29, 0, 0, tzinfo=UTC)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_gemini_seq)) as mock_http:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+
+        # 1. Without session -> 403 SYNTHETIC_SESSION_REQUIRED (0 HTTP hits)
+        with pytest.raises(SahayakError) as e_req:
+            await run_planner_turn(
+                payload=PlannerRequest(version="founder-planner-ui-v1", locale="en", case_ref=None, action={"kind": "start", "text": dairy_start}),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=pg_budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=10,
+                max_attempts_per_owner_hour=20,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+                now_utc=now0,
+            )
+        assert e_req.value.code == "SYNTHETIC_SESSION_REQUIRED" and call_idx == 0
+
+        # 2. Create session with max_attempts=2, ttl_seconds=120
+        st0 = await create_synthetic_test_session(
+            payload=SyntheticTestSessionCreateRequest(scenario_id="dairy_en_operating", ttl_seconds=120, max_attempts=2),
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=pg_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            live_model_enabled=True,
+            real_founder_data_allowed=False,
+            emergency_stop_egress=False,
+            app_env="development",
+            has_injected_gateway=False,
+            max_attempts_per_case=10,
+            now_utc=now0,
+        )
+        assert st0.synthetic_session is not None and st0.synthetic_session.status == "active"
+        assert st0.allowed_next_turn.can_advance is True
+        assert st0.allowed_next_turn.allowed_actions[0].kind == "start"
+        assert st0.allowed_next_turn.allowed_actions[0].allowed_texts == [dairy_start]
+
+        # 3. Scenario/locale mismatch rejected -> 403 SYNTHETIC_SESSION_SCENARIO_MISMATCH
+        with pytest.raises(SahayakError) as e_mis:
+            await run_planner_turn(
+                payload=PlannerRequest(version="founder-planner-ui-v1", locale="hi", case_ref=None, action={"kind": "start", "text": dairy_start}),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=pg_budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=10,
+                max_attempts_per_owner_hour=20,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+                now_utc=now0,
+            )
+        assert e_mis.value.code == "SYNTHETIC_SESSION_SCENARIO_MISMATCH" and call_idx == 0
+
+        # 4. Turn 1 (start -> question)
+        t1 = await run_planner_turn(
+            payload=PlannerRequest(version="founder-planner-ui-v1", locale="en", case_ref=None, action={"kind": "start", "text": dairy_start}),
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=pg_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            max_attempts_per_case=10,
+            max_attempts_per_owner_hour=20,
+            gateway=gw,
+            check_authorized=lambda: None,
+            enforce_synthetic_only=True,
+            now_utc=now0,
+        )
+        assert call_idx == 1
+        st1 = await get_synthetic_session_status(
+            case_id=None,
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=pg_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            live_model_enabled=True,
+            real_founder_data_allowed=False,
+            emergency_stop_egress=False,
+            app_env="development",
+            has_injected_gateway=False,
+            now_utc=now0,
+        )
+        assert st1.synthetic_session is not None
+        assert st1.synthetic_session.bound_case_id == t1.case_ref.case_id
+        assert st1.synthetic_session.bound_case_revision == t1.case_ref.revision
+        assert st1.synthetic_session.attempts_used == 1
+        assert st1.synthetic_session.attempts_remaining == 1
+        assert st1.allowed_next_turn.allowed_actions[0].kind == "answer"
+        assert st1.allowed_next_turn.allowed_actions[0].question_id == "q-pool-s"
+
+        # 5. Turn 2 (answer -> options) hits durable Postgres count == 2
+        t2 = await run_planner_turn(
+            payload=PlannerRequest(
+                version="founder-planner-ui-v1",
+                locale="en",
+                case_ref=t1.case_ref,
+                action={"kind": "answer", "question_id": "q-pool-s", "text": dairy_followup},
+            ),
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=pg_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            max_attempts_per_case=10,
+            max_attempts_per_owner_hour=20,
+            gateway=gw,
+            check_authorized=lambda: None,
+            enforce_synthetic_only=True,
+            now_utc=now0,
+        )
+        assert call_idx == 2
+
+        # 6. Turn 3 fails 429 durable attempt cap (0 extra HTTP hits) & status shows budget_exhausted
+        with pytest.raises(PlannerProviderError) as e_cap:
+            await run_planner_turn(
+                payload=PlannerRequest(
+                    version="founder-planner-ui-v1",
+                    locale="en",
+                    case_ref=t2.case_ref,
+                    action={"kind": "consider", "hypothesis_id": "opt-d-1"},
+                ),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=pg_budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=10,
+                max_attempts_per_owner_hour=20,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+                now_utc=now0,
+            )
+        assert e_cap.value.code == "PLANNER_ATTEMPT_BUDGET_EXHAUSTED" and call_idx == 2
+        st2 = await get_synthetic_session_status(
+            case_id=None,
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=pg_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            live_model_enabled=True,
+            real_founder_data_allowed=False,
+            emergency_stop_egress=False,
+            app_env="development",
+            has_injected_gateway=False,
+            now_utc=now0,
+        )
+        assert st2.synthetic_session is not None and st2.synthetic_session.status == "budget_exhausted"
+        assert st2.allowed_next_turn.can_advance is False
+        assert st2.allowed_next_turn.blocked_reason == "attempt_budget_exhausted"
+
+        # 7. Expired session -> 403 SYNTHETIC_SESSION_EXPIRED & status reports expired
+        st_exp = await get_synthetic_session_status(
+            case_id=None,
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=pg_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            live_model_enabled=True,
+            real_founder_data_allowed=False,
+            emergency_stop_egress=False,
+            app_env="development",
+            has_injected_gateway=False,
+            now_utc=now0 + timedelta(seconds=121),
+        )
+        assert st_exp.synthetic_session is not None and st_exp.synthetic_session.status == "expired"
+        assert st_exp.allowed_next_turn.blocked_reason == "synthetic_session_expired"
+        with pytest.raises(SahayakError) as e_exp:
+            await run_planner_turn(
+                payload=PlannerRequest(
+                    version="founder-planner-ui-v1",
+                    locale="en",
+                    case_ref=t2.case_ref,
+                    action={"kind": "consider", "hypothesis_id": "opt-d-1"},
+                ),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=pg_budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=10,
+                max_attempts_per_owner_hour=20,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+                now_utc=now0 + timedelta(seconds=121),
+            )
+        assert e_exp.value.code == "SYNTHETIC_SESSION_EXPIRED"
+
+        # 8. Revoked session -> 403 SYNTHETIC_SESSION_REVOKED & status reports revoked
+        st_rev = await revoke_synthetic_test_session(
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=pg_budget,
+            pinned_model="gemini-3.5-flash-lite",
+            live_model_enabled=True,
+            real_founder_data_allowed=False,
+            emergency_stop_egress=False,
+            app_env="development",
+            has_injected_gateway=False,
+            now_utc=now0,
+        )
+        assert st_rev.synthetic_session is not None and st_rev.synthetic_session.status == "revoked"
+        assert st_rev.allowed_next_turn.blocked_reason == "synthetic_session_revoked"
+        with pytest.raises(SahayakError) as e_rev:
+            await run_planner_turn(
+                payload=PlannerRequest(
+                    version="founder-planner-ui-v1",
+                    locale="en",
+                    case_ref=t2.case_ref,
+                    action={"kind": "consider", "hypothesis_id": "opt-d-1"},
+                ),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=pg_budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=10,
+                max_attempts_per_owner_hour=20,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+                now_utc=now0,
+            )
+        assert e_rev.value.code == "SYNTHETIC_SESSION_REVOKED" and call_idx == 2

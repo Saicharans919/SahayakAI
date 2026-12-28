@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import math
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -212,6 +213,13 @@ def _no_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _reject_nonfinite_json_constant(constant: str) -> Any:
     raise ValueError(f"Non-finite JSON constant disallowed: {constant}")
+
+
+def _parse_finite_json_float(raw: str) -> float:
+    val = float(raw)
+    if not math.isfinite(val):
+        raise ValueError(f"Non-finite JSON float disallowed: {raw}")
+    return val
 
 
 def _sanitize_finish_reason(raw: Any) -> str | None:
@@ -743,6 +751,7 @@ def _parse_json_object(raw_text: str) -> dict[str, Any] | None:
             cleaned,
             object_pairs_hook=_no_duplicate_json_keys,
             parse_constant=_reject_nonfinite_json_constant,
+            parse_float=_parse_finite_json_float,
         )
     except (ValueError, TypeError):
         return None
@@ -923,6 +932,7 @@ class PinnedGeminiPlannerGateway:
                     raw_bytes.decode("utf-8"),
                     object_pairs_hook=_no_duplicate_json_keys,
                     parse_constant=_reject_nonfinite_json_constant,
+                    parse_float=_parse_finite_json_float,
                 )
             except (UnicodeDecodeError, ValueError, TypeError):
                 record_planner_call(execution_mode="live_gemini", failed=True)

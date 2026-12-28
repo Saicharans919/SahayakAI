@@ -28,6 +28,7 @@ from app.schemas.founder_planner import (
     FounderPlannerSyntheticSessionStatusResponse,
     PlannerRequest,
     PlannerTurn,
+    SyntheticTestSessionCreateRequest,
     is_valid_token,
 )
 from app.services.cofounder.planner.authority import (
@@ -47,10 +48,12 @@ from app.services.cofounder.planner.gateway import (
     validate_pinned_gemini_model,
 )
 from app.services.cofounder.planner.service import (
+    create_synthetic_test_session,
     edit_planner_case,
     get_planner_case_detail,
     get_synthetic_session_status,
     review_and_save_planner_case,
+    revoke_synthetic_test_session,
     run_planner_turn,
 )
 
@@ -182,10 +185,77 @@ async def get_founder_planner_status(
     )
 
 
+@router.post(
+    "/synthetic-session",
+    status_code=status.HTTP_201_CREATED,
+    response_model=FounderPlannerSyntheticSessionStatusResponse,
+    summary="Open a server-bound synthetic multi-turn test session (explicit scenario, expiry & durable attempt cap)",
+)
+async def post_founder_planner_synthetic_session(
+    payload: SyntheticTestSessionCreateRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    injected_gateway: Annotated[PlannerGateway | None, Depends(get_planner_gateway)],
+    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
+    budget: Annotated[PlannerAttemptBudget, Depends(get_planner_budget)],
+) -> FounderPlannerSyntheticSessionStatusResponse:
+    _require_planner_enabled()
+    require_adult_audience(request)
+    require_egress_allowed(request, purpose="founder_planner_turn")
+    response.headers["Cache-Control"] = "private, no-store"
+    cfg = get_settings()
+    authority = _authority_context(request, founder_id)
+    return await create_synthetic_test_session(
+        payload=payload,
+        authority=authority,
+        authority_verifier=authority_verifier,
+        budget=budget,
+        pinned_model=cfg.founder_planner_pinned_model,
+        live_model_enabled=cfg.founder_planner_live_model_enabled,
+        real_founder_data_allowed=cfg.founder_planner_allow_real_founder_data,
+        emergency_stop_egress=cfg.emergency_stop_egress,
+        app_env=cfg.app_env,
+        has_injected_gateway=(injected_gateway is not None),
+        max_attempts_per_case=cfg.founder_planner_max_attempts_per_case,
+    )
+
+
+@router.delete(
+    "/synthetic-session",
+    response_model=FounderPlannerSyntheticSessionStatusResponse,
+    summary="Revoke the active server-bound synthetic test session for this owner/session/epoch",
+)
+async def delete_founder_planner_synthetic_session(
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    injected_gateway: Annotated[PlannerGateway | None, Depends(get_planner_gateway)],
+    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
+    budget: Annotated[PlannerAttemptBudget, Depends(get_planner_budget)],
+) -> FounderPlannerSyntheticSessionStatusResponse:
+    _require_planner_enabled()
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    cfg = get_settings()
+    authority = _authority_context(request, founder_id)
+    return await revoke_synthetic_test_session(
+        authority=authority,
+        authority_verifier=authority_verifier,
+        budget=budget,
+        pinned_model=cfg.founder_planner_pinned_model,
+        live_model_enabled=cfg.founder_planner_live_model_enabled,
+        real_founder_data_allowed=cfg.founder_planner_allow_real_founder_data,
+        emergency_stop_egress=cfg.emergency_stop_egress,
+        app_env=cfg.app_env,
+        has_injected_gateway=(injected_gateway is not None),
+    )
+
+
 @router.get(
     "/synthetic-session-status",
     response_model=FounderPlannerSyntheticSessionStatusResponse,
-    summary="Inspect server-bound synthetic test-session model route, authority, and verified token usage",
+    summary="Inspect server-bound synthetic test-session model route, authority, cap, allowed next turn, and verified usage",
 )
 async def get_founder_planner_synthetic_session_status(
     request: Request,
@@ -193,6 +263,7 @@ async def get_founder_planner_synthetic_session_status(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     injected_gateway: Annotated[PlannerGateway | None, Depends(get_planner_gateway)],
     authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
+    budget: Annotated[PlannerAttemptBudget, Depends(get_planner_budget)],
     case_id: str | None = None,
 ) -> FounderPlannerSyntheticSessionStatusResponse:
     _require_planner_enabled()
@@ -205,6 +276,7 @@ async def get_founder_planner_synthetic_session_status(
         case_id=validated_case_id,
         authority=authority,
         authority_verifier=authority_verifier,
+        budget=budget,
         pinned_model=cfg.founder_planner_pinned_model,
         live_model_enabled=cfg.founder_planner_live_model_enabled,
         real_founder_data_allowed=cfg.founder_planner_allow_real_founder_data,

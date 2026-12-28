@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import copy
+import re
 import time
 from collections.abc import Awaitable, Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 from fastapi import status
+from pydantic import ValidationError
 
 from app.core.exceptions import SahayakError
 from app.core.trace_store import record_pipeline_trace
@@ -19,6 +21,7 @@ from app.schemas.founder_planner import (
     ROADMAP_PHASE_KEYS,
     ConfirmedDatedCashSchedule,
     DraftFactSuggestion,
+    FactEditPatch,
     FactField,
     FounderPlannerCaseDetail,
     FounderPlannerEditRequest,
@@ -42,7 +45,11 @@ from app.schemas.founder_planner import (
     PlannerTaskInteraction,
     PlannerTurn,
     PlannerTurnTelemetry,
+    SyntheticAllowedAction,
+    SyntheticAllowedNextTurn,
     SyntheticSessionTurnUsage,
+    SyntheticTestSessionCreateRequest,
+    SyntheticTestSessionSummary,
 )
 from app.services.cofounder.planner.authority import (
     PlannerAuthorityContext,
@@ -57,12 +64,17 @@ from app.services.cofounder.planner.grounding import build_grounding_packet
 from app.services.cofounder.planner.store import (
     PlannerCaseState,
     PlannerSessionStore,
+    SyntheticTestSessionState,
+    SyntheticTestSessionStore,
     persist_reviewed_plan_to_db,
     planner_session_store,
+    synthetic_test_session_store,
     trusted_ist_today,
 )
 from app.services.cofounder.planner.synthetic_corpus import (
     APPROVED_SYNTHETIC_SCENARIOS,
+    APPROVED_SYNTHETIC_SCENARIOS_BY_ID,
+    normalize_synthetic_text,
     resolve_approved_synthetic_scenario,
     validate_synthetic_case_context,
 )
@@ -152,6 +164,7 @@ PLANNER_MODEL_RESPONSE_SCHEMA: dict[str, Any] = {
             "properties": {
                 "id": {"type": "STRING"},
                 "text": {"type": "STRING"},
+                "target_field": {"type": "STRING", "enum": _FACT_FIELDS},
             },
         },
         "options": {
@@ -264,7 +277,7 @@ CORE RULES:
    - Mark missing details explicitly as unknown (`action: "mark_unknown"`, `is_unknown: true`).
    - Do not treat unconfirmed suggestions (`proposed_fact_extractions`) as verified facts or confirmed math. Ask the founder to confirm key numbers/facts.
 4. One interaction per turn (`interaction_kind`):
-   - `"question"`: Ask EXACTLY ONE short, useful missing question (only ONE `?` mark in `question.text`).
+   - `"question"`: Ask EXACTLY ONE short, useful missing question (only ONE `?` mark in `question.text`). Set `question.target_field`. NEVER repeat a question in `previously_asked_questions` or ask again for any fact listed in `already_known_fact_fields`. If enough core facts are already known to propose distinct models, return `"options"` instead of asking another question.
    - `"options"`: Propose 2 DISTINCT plausible business models (NOT first-customer exercises!) with `business_model_type`, `reason`, `target_customers`, `evidence_refs` (ONLY IDs from `grounding_packet.evidence_catalog`), and honest `unknowns`. Do NOT invent demand, suppliers, prices, permits, eligibility, or profits.
    - `"task"`: After the founder selects an option (`action.kind == "consider"` or `chosen_hypothesis_id` is set), return ONE practical next action at a time AND populate the FULL 12-phase `roadmap` covering ALL 12 `phase_key` values:
      `target_customers`, `market_validation`, `premises`, `equipment`, `sourcing`, `startup_and_working_capital`, `pricing`, `financing`, `rules_to_verify`, `selling_strategy`, `staged_launch`, `next_practical_action`.
@@ -362,6 +375,17 @@ def _record_unconfirmed_model_suggestions(
                         action = "mark_unknown"
                         is_unk = True
                         val = "unknown"
+            elif field_name in ("available_capital", "household_reserve"):
+                # Symmetric reverse guard: amount fields require integer paise_value and cannot hold pool tags.
+                if action == "set":
+                    norm_pool_like = val.strip().lower().replace(" ", "_")
+                    if norm_pool_like in ("business_only", "includes_household") or paise_val is None or is_unk:
+                        action = "mark_unknown"
+                        is_unk = True
+                        val = "unknown"
+                        paise_val = None
+                else:
+                    paise_val = None
             for prev in state.proposed_fact_extractions:
                 if prev.field == field_name and prev.status == "unconfirmed_model_suggestion":
                     prev.status = "superseded"
@@ -432,6 +456,48 @@ def _record_unconfirmed_model_suggestions(
     return added
 
 
+_VERBATIM_CAPITAL_CUE_RE = re.compile(
+    r"(?:\b(?:rs\.?|inr|₹)\s*\d|\bopening\s+cash\b|\bcapital\b)",
+    re.IGNORECASE,
+)
+_VERBATIM_HOURS_CUE_RE = re.compile(
+    r"(?:\b\d+\s*(?:hours?|hrs?|ghante)\b|\bgantalu\b|గంటలు|घंटे)",
+    re.IGNORECASE,
+)
+_VERBATIM_NO_LOAN_CUE_RE = re.compile(
+    r"(?:\bno\s+loan\b|\bloan\s+nahi\b|\bloan\s+vaddu\b|\bdo\s+not\s+want\s+a\s+loan\b|లోన్\s+వద్దు|लोन\s+नहीं)",
+    re.IGNORECASE,
+)
+
+
+def _collect_known_fact_fields(state: PlannerCaseState) -> set[str]:
+    """Identify facts already known so follow-up questions progress instead of repeating them."""
+    known: set[str] = set()
+    for stmt in state.current_statement_map().values():
+        if stmt.provenance == "founder_confirmed_edit" and not stmt.is_unknown:
+            known.add(stmt.field)
+        elif stmt.provenance == "founder_verbatim":
+            low = stmt.value
+            if _VERBATIM_CAPITAL_CUE_RE.search(low):
+                known.add("available_capital")
+            if _VERBATIM_HOURS_CUE_RE.search(low):
+                known.add("available_time")
+            if _VERBATIM_NO_LOAN_CUE_RE.search(low):
+                known.add("financing_requested")
+    for turn in state.conversation_history:
+        if turn.get("role") == "founder":
+            txt = str(turn.get("text") or "")
+            if _VERBATIM_CAPITAL_CUE_RE.search(txt):
+                known.add("available_capital")
+            if _VERBATIM_HOURS_CUE_RE.search(txt):
+                known.add("available_time")
+            if _VERBATIM_NO_LOAN_CUE_RE.search(txt):
+                known.add("financing_requested")
+    if state.confirmed_dated_cash_schedule is not None:
+        known.add("dated_cash_event")
+    return known
+
+
 def _build_user_payload(
     *,
     state: PlannerCaseState,
@@ -447,6 +513,8 @@ def _build_user_payload(
         "case_revision": state.revision,
         "financing_requested": state.financing_requested,
         "action": action.model_dump(mode="json"),
+        "already_known_fact_fields": sorted(_collect_known_fact_fields(state)),
+        "previously_asked_questions": list(state.asked_questions[-12:]),
         "confirmed_founder_statements": [
             {
                 "field": s.field,
@@ -566,9 +634,12 @@ async def run_planner_turn(
     check_authorized: Callable[[], Awaitable[None] | None],
     enforce_synthetic_only: bool = False,
     store: PlannerSessionStore = planner_session_store,
+    synthetic_store: SyntheticTestSessionStore = synthetic_test_session_store,
     as_of_date: date | None = None,
+    now_utc: datetime | None = None,
 ) -> PlannerTurn:
     """Execute exactly ONE single-attempt model call with full-context checks, pre/post auth & atomic CAS."""
+    now = now_utc or datetime.now(UTC)
     action = payload.action
     action_text: str | None = (
         action.text if isinstance(action, (PlannerStartAction, PlannerAnswerAction)) else None
@@ -735,20 +806,79 @@ async def run_planner_turn(
         working.locale = payload.locale
         working.as_of = today_iso
 
-    # Complete scenario-bound synthetic gate (ALL action kinds, dates, amounts, inflow authority & history)
-    if enforce_synthetic_only and not validate_synthetic_case_context(
-        state=working, action_text=action_text, is_start=is_start
-    ):
-        raise SahayakError(
-            code="REAL_FOUNDER_DATA_BLOCKED",
-            message_en=(
-                "Real founder data egress is gated off. The complete current case context "
-                "must match server-allowlisted synthetic developer-only inputs."
-            ),
-            message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
-            message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
-            status_code=status.HTTP_403_FORBIDDEN,
+    # Server-bound synthetic multi-turn test session + scenario-bound context gate
+    synth_sess: SyntheticTestSessionState | None = None
+    if enforce_synthetic_only:
+        synth_sess = synthetic_store.get(
+            authority.founder_id,
+            authority.session_id,
+            authority.permission_epoch,
         )
+        if synth_sess is None:
+            raise SahayakError(
+                code="SYNTHETIC_SESSION_REQUIRED",
+                message_en="Open a server-bound synthetic test session before calling live planner turns.",
+                message_te="లైవ్ పరీక్షా టర్న్‌కు ముందు సింథటిక్ టెస్ట్ సెషన్ ప్రారంభించండి.",
+                message_hi="लाइव टेस्ट टर्न से पहले सिंथेटिक टेस्ट सत्र शुरू करें।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        if synth_sess.revoked:
+            raise SahayakError(
+                code="SYNTHETIC_SESSION_REVOKED",
+                message_en="This synthetic test session has been revoked.",
+                message_te="ఈ సింథటిక్ టెస్ట్ సెషన్ రద్దు చేయబడింది.",
+                message_hi="यह सिंथेटिक टेस्ट सत्र रद्द कर दिया गया है।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        if now >= synth_sess.expires_at:
+            raise SahayakError(
+                code="SYNTHETIC_SESSION_EXPIRED",
+                message_en="This synthetic test session has expired. Open a new one to continue.",
+                message_te="ఈ సింథటిక్ టెస్ట్ సెషన్ గడువు ముగిసింది.",
+                message_hi="इस सिंथेटिक टेस्ट सत्र की समय सीमा समाप्त हो गई है।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        if (
+            working.synthetic_scenario_id != synth_sess.scenario_id
+            or payload.locale != synth_sess.locale
+        ):
+            raise SahayakError(
+                code="SYNTHETIC_SESSION_SCENARIO_MISMATCH",
+                message_en="This turn does not match the scenario or locale bound to the synthetic test session.",
+                message_te="ఈ టర్న్ సింథటిక్ టెస్ట్ సెషన్‌కు సరిపోలడం లేదు.",
+                message_hi="यह टर्न सिंथेटिक टेस्ट सत्र के परिदृश्य या भाषा से मेल नहीं खाता।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        if is_start:
+            if synth_sess.bound_case_id is not None:
+                raise SahayakError(
+                    code="SYNTHETIC_SESSION_CASE_ALREADY_BOUND",
+                    message_en="This synthetic test session is already bound to a case. Revoke and start a new session to switch cases.",
+                    message_te="ఈ సింథటిక్ టెస్ట్ సెషన్ ఇప్పటికే మరో కేసుకు జోడించబడింది.",
+                    message_hi="यह सिंथेटिक टेस्ट सत्र पहले से किसी केस से जुड़ा हुआ है।",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+        else:
+            if (
+                synth_sess.bound_case_id != working.case_id
+                or synth_sess.bound_case_revision != expected_rev
+                or synth_sess.bound_snapshot_id != expected_snap
+                or synth_sess.bound_as_of != expected_as_of
+            ):
+                raise _stale_state_error("synthetic session bound case/revision mismatch", cur_ref)
+        if not validate_synthetic_case_context(
+            state=working, action_text=action_text, is_start=is_start
+        ):
+            raise SahayakError(
+                code="REAL_FOUNDER_DATA_BLOCKED",
+                message_en=(
+                    "Real founder data egress is gated off. The complete current case context "
+                    "must match server-allowlisted synthetic developer-only inputs."
+                ),
+                message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
+                message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
 
     # Durable bounded attempt reservation BEFORE any outbound provider call
     reservation = await budget.reserve_attempt(
@@ -757,6 +887,8 @@ async def run_planner_turn(
         pinned_model=pinned_model,
         max_per_case=max_attempts_per_case,
         max_per_owner_hour=max_attempts_per_owner_hour,
+        synthetic_session_id=(synth_sess.synthetic_session_id if synth_sess is not None else None),
+        max_per_synthetic_session=(synth_sess.max_attempts if synth_sess is not None else None),
     )
 
     grounding = build_grounding_packet(working, as_of=eval_date)
@@ -789,19 +921,57 @@ async def run_planner_turn(
             require_active=True,
         ):
             raise _concurrent_modification_error()
-        if enforce_synthetic_only and not validate_synthetic_case_context(
-            state=working, action_text=action_text, is_start=is_start
-        ):
-            raise SahayakError(
-                code="REAL_FOUNDER_DATA_BLOCKED",
-                message_en=(
-                    "Real founder data egress is gated off. The complete current case context "
-                    "must match server-allowlisted synthetic developer-only inputs."
-                ),
-                message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
-                message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
-                status_code=status.HTTP_403_FORBIDDEN,
+        if enforce_synthetic_only and synth_sess is not None:
+            live_synth = synthetic_store.get(
+                authority.founder_id,
+                authority.session_id,
+                authority.permission_epoch,
             )
+            if live_synth is None or live_synth.synthetic_session_id != synth_sess.synthetic_session_id:
+                raise SahayakError(
+                    code="SYNTHETIC_SESSION_REQUIRED",
+                    message_en="Synthetic test session is no longer active.",
+                    message_te="సింథటిక్ టెస్ట్ సెషన్ అందుబాటులో లేదు.",
+                    message_hi="सिंथेटिक टेस्ट सत्र अब सक्रिय नहीं है।",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+            if live_synth.revoked:
+                raise SahayakError(
+                    code="SYNTHETIC_SESSION_REVOKED",
+                    message_en="This synthetic test session has been revoked.",
+                    message_te="ఈ సింథటిక్ టెస్ట్ సెషన్ రద్దు చేయబడింది.",
+                    message_hi="यह सिंथेटिक टेस्ट सत्र रद्द कर दिया गया है।",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+            check_now = now_utc or datetime.now(UTC)
+            if check_now >= live_synth.expires_at:
+                raise SahayakError(
+                    code="SYNTHETIC_SESSION_EXPIRED",
+                    message_en="This synthetic test session has expired.",
+                    message_te="ఈ సింథటిక్ టెస్ట్ సెషన్ గడువు ముగిసింది.",
+                    message_hi="इस सिंथेटिक टेस्ट सत्र की समय सीमा समाप्त हो गई है।",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+            if not is_start and (
+                live_synth.bound_case_id != working.case_id
+                or live_synth.bound_case_revision != expected_rev
+                or live_synth.bound_snapshot_id != expected_snap
+                or live_synth.bound_as_of != expected_as_of
+            ):
+                raise _concurrent_modification_error()
+            if not validate_synthetic_case_context(
+                state=working, action_text=action_text, is_start=is_start
+            ):
+                raise SahayakError(
+                    code="REAL_FOUNDER_DATA_BLOCKED",
+                    message_en=(
+                        "Real founder data egress is gated off. The complete current case context "
+                        "must match server-allowlisted synthetic developer-only inputs."
+                    ),
+                    message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
+                    message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
 
     t_start = time.perf_counter()
     # Single gateway call strictly — NO hidden automatic retry or repair multiplication!
@@ -857,6 +1027,8 @@ async def run_planner_turn(
         chosen_hypothesis_id=candidate.chosen_hypothesis_id,
         chosen_model_title=chosen_title,
         existing_hypothesis_ids={h.id for h in candidate.model_hypotheses},
+        previously_asked_questions=candidate.asked_questions,
+        known_fact_fields=_collect_known_fact_fields(base_state),
         financing_requested=candidate.financing_requested,
         zero_capital_mode=cand_grounding.zero_capital_mode,
         has_cash_shortfall=cand_grounding.has_cash_shortfall,
@@ -930,6 +1102,21 @@ async def run_planner_turn(
     if final_roadmap is not None:
         candidate.establishment_roadmap = final_roadmap
 
+    if isinstance(final_turn.interaction, PlannerQuestionInteraction):
+        raw_q = gw_res.raw_payload.get("question")
+        target_field = (
+            str(raw_q.get("target_field") or "")
+            if isinstance(raw_q, dict)
+            else ""
+        )
+        candidate.asked_questions.append(
+            {
+                "id": final_turn.interaction.id,
+                "text": final_turn.interaction.text,
+                "target_field": target_field,
+            }
+        )
+
     candidate.latest_turn = final_turn
     candidate.append_history("assistant", final_turn.reply)
 
@@ -987,6 +1174,19 @@ async def run_planner_turn(
     if not committed:
         raise _concurrent_modification_error()
 
+    if synth_sess is not None:
+        synthetic_store.bind_case_revision(
+            owner_id=authority.founder_id,
+            session_id=authority.session_id,
+            permission_epoch=authority.permission_epoch,
+            synthetic_session_id=synth_sess.synthetic_session_id,
+            case_id=candidate.case_id,
+            case_revision=candidate.revision,
+            snapshot_id=candidate.current_snapshot_id,
+            as_of=candidate.as_of,
+            used_utterance=(normalize_synthetic_text(action_text) if action_text is not None else None),
+        )
+
     record_pipeline_trace(
         stage="cofounder.planner.turn",
         business_category=candidate.business_category,
@@ -1038,11 +1238,183 @@ async def get_planner_case_detail(
     return _state_to_detail(state)
 
 
-async def get_synthetic_session_status(
+def _build_allowed_next_turn(
     *,
-    case_id: str | None,
+    active_route: str,
+    egress_consent_granted: bool,
+    synth_sess: SyntheticTestSessionState | None,
+    synth_status: str | None,
+    attempts_remaining: int | None,
+    state: PlannerCaseState | None,
+) -> SyntheticAllowedNextTurn:
+    if active_route == "blocked_by_kill_switch":
+        return SyntheticAllowedNextTurn(can_advance=False, blocked_reason="kill_switch_active")
+    if active_route == "live_model_disabled":
+        return SyntheticAllowedNextTurn(can_advance=False, blocked_reason="live_model_disabled")
+    if active_route == "blocked_by_environment":
+        return SyntheticAllowedNextTurn(can_advance=False, blocked_reason="environment_blocked")
+    if not egress_consent_granted:
+        return SyntheticAllowedNextTurn(can_advance=False, blocked_reason="egress_consent_required")
+    if synth_sess is None:
+        return SyntheticAllowedNextTurn(can_advance=False, blocked_reason="synthetic_session_required")
+    if synth_status == "revoked":
+        return SyntheticAllowedNextTurn(
+            can_advance=False,
+            blocked_reason="synthetic_session_revoked",
+            expected_locale=synth_sess.locale,
+        )
+    if synth_status == "expired":
+        return SyntheticAllowedNextTurn(
+            can_advance=False,
+            blocked_reason="synthetic_session_expired",
+            expected_locale=synth_sess.locale,
+        )
+    if attempts_remaining is not None and attempts_remaining <= 0:
+        return SyntheticAllowedNextTurn(
+            can_advance=False,
+            blocked_reason="attempt_budget_exhausted",
+            expected_locale=synth_sess.locale,
+            expected_case_ref=(state.current_case_ref() if state is not None else None),
+        )
+    scenario = APPROVED_SYNTHETIC_SCENARIOS_BY_ID.get(synth_sess.scenario_id)
+    if scenario is None:
+        return SyntheticAllowedNextTurn(can_advance=False, blocked_reason="synthetic_session_required")
+
+    edits_avail = bool(scenario.allowed_confirmed_edits)
+    sched_avail = bool(scenario.allowed_dated_cash_schedules)
+    if state is None:
+        return SyntheticAllowedNextTurn(
+            can_advance=True,
+            blocked_reason="none",
+            expected_locale=synth_sess.locale,
+            expected_case_ref=None,
+            allowed_actions=[
+                SyntheticAllowedAction(kind="start", allowed_texts=[scenario.start_utterance])
+            ],
+            allowed_confirmed_edits_available=False,
+            allowed_dated_cash_schedule_available=False,
+        )
+    if not state.synthetic_approved:
+        return SyntheticAllowedNextTurn(
+            can_advance=False,
+            blocked_reason="case_not_synthetic_approved",
+            expected_locale=state.locale,
+            expected_case_ref=state.current_case_ref(),
+        )
+    if state.status != "active":
+        return SyntheticAllowedNextTurn(
+            can_advance=False,
+            blocked_reason="case_inactive",
+            expected_locale=state.locale,
+            expected_case_ref=state.current_case_ref(),
+        )
+    assert state.latest_turn is not None
+    inter = state.latest_turn.interaction
+    actions: list[SyntheticAllowedAction] = []
+    if isinstance(inter, PlannerQuestionInteraction):
+        unused = sorted(u for u in scenario.allowed_followups if u not in synth_sess.used_utterances)
+        if not unused:
+            return SyntheticAllowedNextTurn(
+                can_advance=False,
+                blocked_reason="no_remaining_synthetic_utterances",
+                expected_locale=state.locale,
+                expected_case_ref=state.current_case_ref(),
+                allowed_confirmed_edits_available=edits_avail,
+                allowed_dated_cash_schedule_available=sched_avail,
+            )
+        actions.append(
+            SyntheticAllowedAction(kind="answer", question_id=inter.id, allowed_texts=unused)
+        )
+    elif isinstance(inter, PlannerOptionsInteraction):
+        for opt in inter.options:
+            actions.append(
+                SyntheticAllowedAction(kind="consider", hypothesis_id=opt.id, label=opt.title)
+            )
+    elif isinstance(inter, PlannerTaskInteraction):
+        actions.append(
+            SyntheticAllowedAction(kind="review_task", task_id=inter.task.id, label=inter.task.title)
+        )
+    return SyntheticAllowedNextTurn(
+        can_advance=True,
+        blocked_reason="none",
+        expected_locale=state.locale,
+        expected_case_ref=state.current_case_ref(),
+        allowed_actions=actions,
+        allowed_confirmed_edits_available=edits_avail,
+        allowed_dated_cash_schedule_available=sched_avail,
+    )
+
+
+async def create_synthetic_test_session(
+    *,
+    payload: SyntheticTestSessionCreateRequest,
     authority: PlannerAuthorityContext,
     authority_verifier: PlannerAuthorityVerifier,
+    budget: PlannerAttemptBudget,
+    pinned_model: str,
+    live_model_enabled: bool,
+    real_founder_data_allowed: bool,
+    emergency_stop_egress: bool,
+    app_env: str,
+    has_injected_gateway: bool,
+    max_attempts_per_case: int,
+    store: PlannerSessionStore = planner_session_store,
+    synthetic_store: SyntheticTestSessionStore = synthetic_test_session_store,
+    now_utc: datetime | None = None,
+) -> FounderPlannerSyntheticSessionStatusResponse:
+    """Create a server-bound synthetic multi-turn test session for (owner, session_id, epoch)."""
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=True,
+    )
+    if not has_injected_gateway and not real_founder_data_allowed and app_env not in ("development", "test"):
+        raise SahayakError(
+            code="REAL_FOUNDER_DATA_BLOCKED",
+            message_en="Synthetic developer-only planner sessions are restricted to development/test.",
+            message_te="డెవలపర్ పరీక్షా సెషన్‌లు అభివృద్ధి వాతావరణంలో మాత్రమే అనుమతించబడతాయి.",
+            message_hi="सिंथेटिक टेस्ट सत्र केवल विकास वातावरण में अनुमत हैं।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    scenario = APPROVED_SYNTHETIC_SCENARIOS_BY_ID[payload.scenario_id]
+    now = now_utc or datetime.now(UTC)
+    max_att = min(payload.max_attempts, max(1, max_attempts_per_case))
+    sess = SyntheticTestSessionState(
+        synthetic_session_id=f"synth-{uuid4().hex[:16]}",
+        owner_id=authority.founder_id,
+        session_id=authority.session_id,
+        permission_epoch=authority.permission_epoch,
+        scenario_id=scenario.scenario_id,
+        locale=scenario.locale,
+        created_at=now,
+        expires_at=now + timedelta(seconds=payload.ttl_seconds),
+        max_attempts=max_att,
+    )
+    synthetic_store.put(sess)
+    return await get_synthetic_session_status(
+        case_id=None,
+        authority=authority,
+        authority_verifier=authority_verifier,
+        budget=budget,
+        pinned_model=pinned_model,
+        live_model_enabled=live_model_enabled,
+        real_founder_data_allowed=real_founder_data_allowed,
+        emergency_stop_egress=emergency_stop_egress,
+        app_env=app_env,
+        has_injected_gateway=has_injected_gateway,
+        store=store,
+        synthetic_store=synthetic_store,
+        now_utc=now,
+    )
+
+
+async def revoke_synthetic_test_session(
+    *,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
+    budget: PlannerAttemptBudget,
     pinned_model: str,
     live_model_enabled: bool,
     real_founder_data_allowed: bool,
@@ -1050,8 +1422,63 @@ async def get_synthetic_session_status(
     app_env: str,
     has_injected_gateway: bool,
     store: PlannerSessionStore = planner_session_store,
+    synthetic_store: SyntheticTestSessionStore = synthetic_test_session_store,
+    now_utc: datetime | None = None,
 ) -> FounderPlannerSyntheticSessionStatusResponse:
-    """Return server-bound synthetic test-session route, consent, scenario, and verified usage."""
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    revoked = synthetic_store.revoke(
+        authority.founder_id,
+        authority.session_id,
+        authority.permission_epoch,
+    )
+    if revoked is None:
+        raise SahayakError(
+            code="SYNTHETIC_SESSION_NOT_FOUND",
+            message_en="No active synthetic test session found for this account or session.",
+            message_te="ఈ సెషన్ కోసం సింథటిక్ టెస్ట్ సెషన్ లేదు.",
+            message_hi="इस सत्र के लिए कोई सिंथेटिक टेस्ट सत्र नहीं मिला।",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return await get_synthetic_session_status(
+        case_id=None,
+        authority=authority,
+        authority_verifier=authority_verifier,
+        budget=budget,
+        pinned_model=pinned_model,
+        live_model_enabled=live_model_enabled,
+        real_founder_data_allowed=real_founder_data_allowed,
+        emergency_stop_egress=emergency_stop_egress,
+        app_env=app_env,
+        has_injected_gateway=has_injected_gateway,
+        store=store,
+        synthetic_store=synthetic_store,
+        now_utc=now_utc,
+    )
+
+
+async def get_synthetic_session_status(
+    *,
+    case_id: str | None,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
+    budget: PlannerAttemptBudget,
+    pinned_model: str,
+    live_model_enabled: bool,
+    real_founder_data_allowed: bool,
+    emergency_stop_egress: bool,
+    app_env: str,
+    has_injected_gateway: bool,
+    store: PlannerSessionStore = planner_session_store,
+    synthetic_store: SyntheticTestSessionStore = synthetic_test_session_store,
+    now_utc: datetime | None = None,
+) -> FounderPlannerSyntheticSessionStatusResponse:
+    """Return server-bound synthetic test-session route, authority, cap, allowed next turn & usage."""
     await authority_verifier.verify_planner_access(
         founder_id=authority.founder_id,
         permission_epoch=authority.permission_epoch,
@@ -1088,6 +1515,58 @@ async def get_synthetic_session_status(
     else:
         active_route = "live_gemini_real_data"
 
+    now = now_utc or datetime.now(UTC)
+    synth_sess = synthetic_store.get(
+        authority.founder_id,
+        authority.session_id,
+        authority.permission_epoch,
+    )
+    synth_summary: SyntheticTestSessionSummary | None = None
+    synth_status: str | None = None
+    attempts_remaining: int | None = None
+    if synth_sess is not None:
+        used = await budget.get_synthetic_session_attempts_used(
+            founder_id=authority.founder_id,
+            synthetic_session_id=synth_sess.synthetic_session_id,
+        )
+        attempts_remaining = max(0, synth_sess.max_attempts - used)
+        rem_sec = max(0, int((synth_sess.expires_at - now).total_seconds()))
+        if synth_sess.revoked:
+            synth_status = "revoked"
+        elif now >= synth_sess.expires_at:
+            synth_status = "expired"
+        elif attempts_remaining <= 0:
+            synth_status = "budget_exhausted"
+        else:
+            synth_status = "active"
+        synth_summary = SyntheticTestSessionSummary(
+            synthetic_session_id=synth_sess.synthetic_session_id,
+            scenario_id=synth_sess.scenario_id,  # type: ignore[arg-type]
+            locale=synth_sess.locale,
+            status=synth_status,  # type: ignore[arg-type]
+            created_at=synth_sess.created_at.isoformat(),
+            expires_at=synth_sess.expires_at.isoformat(),
+            remaining_seconds=rem_sec,
+            max_attempts=synth_sess.max_attempts,
+            attempts_used=used,
+            attempts_remaining=attempts_remaining,
+            bound_case_id=synth_sess.bound_case_id,
+            bound_case_revision=synth_sess.bound_case_revision,
+            bound_snapshot_id=synth_sess.bound_snapshot_id,
+            bound_as_of=synth_sess.bound_as_of,
+        )
+
+    effective_case_id = case_id
+    if effective_case_id is None and synth_sess is not None and synth_sess.bound_case_id is not None:
+        effective_case_id = synth_sess.bound_case_id
+    elif (
+        case_id is not None
+        and synth_sess is not None
+        and synth_sess.bound_case_id is not None
+        and case_id != synth_sess.bound_case_id
+    ):
+        raise _case_not_found_error()
+
     auth_mode = "cookie" if authority.auth_mode == "cookie" else "bearer"
     base_kwargs: dict[str, Any] = {
         "auth_mode": auth_mode,
@@ -1100,14 +1579,25 @@ async def get_synthetic_session_status(
         "adult_audience_verified": True,
         "egress_consent_granted": egress_consent_granted,
         "approved_synthetic_scenario_ids": [s.scenario_id for s in APPROVED_SYNTHETIC_SCENARIOS],
+        "synthetic_session": synth_summary,
     }
 
-    if case_id is None:
-        return FounderPlannerSyntheticSessionStatusResponse(**base_kwargs)
+    if effective_case_id is None:
+        return FounderPlannerSyntheticSessionStatusResponse(
+            **base_kwargs,
+            allowed_next_turn=_build_allowed_next_turn(
+                active_route=active_route,
+                egress_consent_granted=egress_consent_granted,
+                synth_sess=synth_sess,
+                synth_status=synth_status,
+                attempts_remaining=attempts_remaining,
+                state=None,
+            ),
+        )
 
     state = store.get(
         authority.founder_id,
-        case_id,
+        effective_case_id,
         session_id=authority.session_id,
         permission_epoch=authority.permission_epoch,
     )
@@ -1127,6 +1617,14 @@ async def get_synthetic_session_status(
     )
     return FounderPlannerSyntheticSessionStatusResponse(
         **base_kwargs,
+        allowed_next_turn=_build_allowed_next_turn(
+            active_route=active_route,
+            egress_consent_granted=egress_consent_granted,
+            synth_sess=synth_sess,
+            synth_status=synth_status,
+            attempts_remaining=attempts_remaining,
+            state=state,
+        ),
         case_bound=True,
         case_ref=state.current_case_ref(),
         synthetic_approved=state.synthetic_approved,
@@ -1310,11 +1808,26 @@ async def edit_planner_case(
                 state.dated_cash_events = list(draft.dated_cash_events)
                 invalidated_fields.append("dated_cash_event")
         else:
+            try:
+                checked_patch = FactEditPatch(
+                    field=draft.field,
+                    action=draft.action,
+                    value=draft.value,
+                    paise_value=draft.paise_value,
+                )
+            except ValidationError as exc:
+                raise SahayakError(
+                    code="PLANNER_INVALID_DRAFT_CONFIRMATION",
+                    message_en="This draft suggestion mixes cash-source classification and monetary amount and cannot be confirmed.",
+                    message_te="ఈ డ్రాఫ్ట్ సూచనను నిర్ధారించలేము.",
+                    message_hi="इस ड्राफ्ट सुझाव की पुष्टि नहीं की जा सकती।",
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                ) from exc
             _apply_confirmed_statement(
-                draft.field,
-                draft.action,
-                draft.value,
-                draft.paise_value,
+                checked_patch.field,
+                checked_patch.action,
+                checked_patch.value or "",
+                checked_patch.paise_value,
                 draft.is_unknown,
             )
 
@@ -1480,6 +1993,22 @@ async def edit_planner_case(
     )
     if not committed:
         raise _concurrent_modification_error()
+    active_synth = synthetic_test_session_store.get(
+        authority.founder_id,
+        authority.session_id,
+        authority.permission_epoch,
+    )
+    if active_synth is not None and active_synth.bound_case_id == state.case_id and not active_synth.revoked:
+        synthetic_test_session_store.bind_case_revision(
+            owner_id=authority.founder_id,
+            session_id=authority.session_id,
+            permission_epoch=authority.permission_epoch,
+            synthetic_session_id=active_synth.synthetic_session_id,
+            case_id=state.case_id,
+            case_revision=state.revision,
+            snapshot_id=state.current_snapshot_id,
+            as_of=state.as_of,
+        )
     return _state_to_detail(state)
 
 

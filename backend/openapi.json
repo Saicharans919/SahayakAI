@@ -12050,6 +12050,9 @@
             "title": "Adult Audience Verified",
             "type": "boolean"
           },
+          "allowed_next_turn": {
+            "$ref": "#/components/schemas/SyntheticAllowedNextTurn"
+          },
           "approved_synthetic_scenario_ids": {
             "items": {
               "type": "string"
@@ -12148,6 +12151,16 @@
               }
             ],
             "title": "Synthetic Scenario Id"
+          },
+          "synthetic_session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyntheticTestSessionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "total_input_tokens": {
             "default": 0,
@@ -18929,6 +18942,153 @@
         "title": "SupportResourceResponse",
         "type": "object"
       },
+      "SyntheticAllowedAction": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_texts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Texts",
+            "type": "array"
+          },
+          "hypothesis_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis Id"
+          },
+          "kind": {
+            "enum": [
+              "start",
+              "answer",
+              "consider",
+              "review_task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SyntheticAllowedAction",
+        "type": "object"
+      },
+      "SyntheticAllowedNextTurn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed_actions": {
+            "items": {
+              "$ref": "#/components/schemas/SyntheticAllowedAction"
+            },
+            "title": "Allowed Actions",
+            "type": "array"
+          },
+          "allowed_confirmed_edits_available": {
+            "default": false,
+            "title": "Allowed Confirmed Edits Available",
+            "type": "boolean"
+          },
+          "allowed_dated_cash_schedule_available": {
+            "default": false,
+            "title": "Allowed Dated Cash Schedule Available",
+            "type": "boolean"
+          },
+          "blocked_reason": {
+            "default": "none",
+            "enum": [
+              "none",
+              "live_model_disabled",
+              "kill_switch_active",
+              "environment_blocked",
+              "egress_consent_required",
+              "synthetic_session_required",
+              "synthetic_session_expired",
+              "synthetic_session_revoked",
+              "case_not_synthetic_approved",
+              "case_inactive",
+              "attempt_budget_exhausted",
+              "no_remaining_synthetic_utterances"
+            ],
+            "title": "Blocked Reason",
+            "type": "string"
+          },
+          "can_advance": {
+            "title": "Can Advance",
+            "type": "boolean"
+          },
+          "expected_case_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannerCaseRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected_locale": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "te",
+                  "hi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Locale"
+          }
+        },
+        "required": [
+          "can_advance"
+        ],
+        "title": "SyntheticAllowedNextTurn",
+        "type": "object"
+      },
       "SyntheticSessionTurnUsage": {
         "additionalProperties": false,
         "properties": {
@@ -19011,6 +19171,164 @@
           "validation_passed"
         ],
         "title": "SyntheticSessionTurnUsage",
+        "type": "object"
+      },
+      "SyntheticTestSessionCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "max_attempts": {
+            "default": 6,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "scenario_id": {
+            "enum": [
+              "tailor_te_roman",
+              "kirana_hi_hinglish",
+              "dairy_en_operating",
+              "zero_capital_hi"
+            ],
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "default": 900,
+            "maximum": 3600.0,
+            "minimum": 60.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario_id"
+        ],
+        "title": "SyntheticTestSessionCreateRequest",
+        "type": "object"
+      },
+      "SyntheticTestSessionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts_remaining": {
+            "minimum": 0.0,
+            "title": "Attempts Remaining",
+            "type": "integer"
+          },
+          "attempts_used": {
+            "minimum": 0.0,
+            "title": "Attempts Used",
+            "type": "integer"
+          },
+          "bound_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound As Of"
+          },
+          "bound_case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Case Id"
+          },
+          "bound_case_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Case Revision"
+          },
+          "bound_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Snapshot Id"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "max_attempts": {
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "remaining_seconds": {
+            "minimum": 0.0,
+            "title": "Remaining Seconds",
+            "type": "integer"
+          },
+          "scenario_id": {
+            "enum": [
+              "tailor_te_roman",
+              "kirana_hi_hinglish",
+              "dairy_en_operating",
+              "zero_capital_hi"
+            ],
+            "title": "Scenario Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked",
+              "budget_exhausted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "synthetic_session_id": {
+            "title": "Synthetic Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "synthetic_session_id",
+          "scenario_id",
+          "locale",
+          "status",
+          "created_at",
+          "expires_at",
+          "remaining_seconds",
+          "max_attempts",
+          "attempts_used",
+          "attempts_remaining"
+        ],
+        "title": "SyntheticTestSessionSummary",
         "type": "object"
       },
       "TTSSynthesizeRequest": {
@@ -23402,6 +23720,76 @@
         ]
       }
     },
+    "/v1/cofounder/planner/synthetic-session": {
+      "delete": {
+        "operationId": "delete_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerSyntheticSessionStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke the active server-bound synthetic test session for this owner/session/epoch",
+        "tags": [
+          "cofounder-planner"
+        ]
+      },
+      "post": {
+        "operationId": "post_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyntheticTestSessionCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerSyntheticSessionStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open a server-bound synthetic multi-turn test session (explicit scenario, expiry & durable attempt cap)",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
     "/v1/cofounder/planner/synthetic-session-status": {
       "get": {
         "operationId": "get_founder_planner_synthetic_session_status_v1_cofounder_planner_synthetic_session_status_get",
@@ -23450,7 +23838,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Inspect server-bound synthetic test-session model route, authority, and verified token usage",
+        "summary": "Inspect server-bound synthetic test-session model route, authority, cap, allowed next turn, and verified usage",
         "tags": [
           "cofounder-planner"
         ]

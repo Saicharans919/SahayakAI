@@ -646,6 +646,9 @@ class FounderPlannerCaseDetail(_StrictModel):
 
 
 _VALID_CASH_POOLS = frozenset({"business_only", "includes_household"})
+_CASH_POOL_CONFUSION_TOKENS = frozenset(
+    {"business_only", "includes_household", "business only", "includes household"}
+)
 
 
 class FactEditPatch(_StrictModel):
@@ -665,10 +668,16 @@ class FactEditPatch(_StrictModel):
                 if norm not in _VALID_CASH_POOLS:
                     raise ValueError("cash_pool must be exactly 'business_only' or 'includes_household'")
                 self.value = norm
-        elif self.field in ("available_capital", "household_reserve") and self.action == "set":
-            norm = (self.value or "").strip().lower()
-            if norm in _VALID_CASH_POOLS:
-                raise ValueError("cash_pool classification cannot be placed in a capital/reserve amount field")
+        elif self.field in ("available_capital", "household_reserve"):
+            if self.action == "set":
+                norm = (self.value or "").strip().lower()
+                if norm in _CASH_POOL_CONFUSION_TOKENS:
+                    raise ValueError("cash_pool classification cannot be placed in a capital/reserve amount field")
+                if type(self.paise_value) is not int or not (0 <= self.paise_value <= MAX_EXACT):
+                    raise ValueError("available_capital and household_reserve set edits require an exact integer paise_value")
+            else:
+                if self.paise_value is not None:
+                    raise ValueError("withdraw/mark_unknown capital or reserve edits cannot include paise_value")
         return self
 
 
@@ -779,6 +788,69 @@ class SyntheticSessionTurnUsage(_StrictModel):
     validation_passed: bool
 
 
+SyntheticScenarioId = Literal[
+    "tailor_te_roman",
+    "kirana_hi_hinglish",
+    "dairy_en_operating",
+    "zero_capital_hi",
+]
+
+
+class SyntheticTestSessionCreateRequest(_StrictModel):
+    scenario_id: SyntheticScenarioId
+    ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    max_attempts: int = Field(default=6, ge=1, le=12)
+
+
+class SyntheticTestSessionSummary(_StrictModel):
+    synthetic_session_id: str
+    scenario_id: SyntheticScenarioId
+    locale: PlannerLocale
+    status: Literal["active", "expired", "revoked", "budget_exhausted"]
+    created_at: str
+    expires_at: str
+    remaining_seconds: int = Field(ge=0)
+    max_attempts: int = Field(ge=1)
+    attempts_used: int = Field(ge=0)
+    attempts_remaining: int = Field(ge=0)
+    bound_case_id: str | None = None
+    bound_case_revision: int | None = None
+    bound_snapshot_id: str | None = None
+    bound_as_of: str | None = None
+
+
+class SyntheticAllowedAction(_StrictModel):
+    kind: Literal["start", "answer", "consider", "review_task"]
+    question_id: str | None = None
+    hypothesis_id: str | None = None
+    task_id: str | None = None
+    allowed_texts: list[str] = Field(default_factory=list)
+    label: str | None = None
+
+
+class SyntheticAllowedNextTurn(_StrictModel):
+    can_advance: bool
+    blocked_reason: Literal[
+        "none",
+        "live_model_disabled",
+        "kill_switch_active",
+        "environment_blocked",
+        "egress_consent_required",
+        "synthetic_session_required",
+        "synthetic_session_expired",
+        "synthetic_session_revoked",
+        "case_not_synthetic_approved",
+        "case_inactive",
+        "attempt_budget_exhausted",
+        "no_remaining_synthetic_utterances",
+    ] = "none"
+    expected_locale: PlannerLocale | None = None
+    expected_case_ref: PlannerCaseRef | None = None
+    allowed_actions: list[SyntheticAllowedAction] = Field(default_factory=list)
+    allowed_confirmed_edits_available: bool = False
+    allowed_dated_cash_schedule_available: bool = False
+
+
 class FounderPlannerSyntheticSessionStatusResponse(_StrictModel):
     auth_mode: Literal["cookie", "bearer"]
     permission_epoch: int = Field(ge=1)
@@ -797,6 +869,13 @@ class FounderPlannerSyntheticSessionStatusResponse(_StrictModel):
     adult_audience_verified: Literal[True] = True
     egress_consent_granted: bool
     approved_synthetic_scenario_ids: list[str]
+    synthetic_session: SyntheticTestSessionSummary | None = None
+    allowed_next_turn: SyntheticAllowedNextTurn = Field(
+        default_factory=lambda: SyntheticAllowedNextTurn(
+            can_advance=False,
+            blocked_reason="synthetic_session_required",
+        )
+    )
     case_bound: bool = False
     case_ref: PlannerCaseRef | None = None
     synthetic_approved: bool | None = None

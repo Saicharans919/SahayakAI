@@ -311,6 +311,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/planner/synthetic-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open a server-bound synthetic multi-turn test session (explicit scenario, expiry & durable attempt cap) */
+        post: operations["post_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_post"];
+        /** Revoke the active server-bound synthetic test session for this owner/session/epoch */
+        delete: operations["delete_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/planner/synthetic-session-status": {
         parameters: {
             query?: never;
@@ -318,7 +336,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inspect server-bound synthetic test-session model route, authority, and verified token usage */
+        /** Inspect server-bound synthetic test-session model route, authority, cap, allowed next turn, and verified usage */
         get: operations["get_founder_planner_synthetic_session_status_v1_cofounder_planner_synthetic_session_status_get"];
         put?: never;
         post?: never;
@@ -6956,6 +6974,7 @@ export interface components {
              * @constant
              */
             adult_audience_verified: true;
+            allowed_next_turn?: components["schemas"]["SyntheticAllowedNextTurn"];
             /** Approved Synthetic Scenario Ids */
             approved_synthetic_scenario_ids: string[];
             /**
@@ -6996,6 +7015,7 @@ export interface components {
             synthetic_only_enforced: boolean;
             /** Synthetic Scenario Id */
             synthetic_scenario_id?: string | null;
+            synthetic_session?: components["schemas"]["SyntheticTestSessionSummary"] | null;
             /**
              * Total Input Tokens
              * @default 0
@@ -9625,6 +9645,50 @@ export interface components {
             /** Verified By */
             verified_by: string;
         };
+        /** SyntheticAllowedAction */
+        SyntheticAllowedAction: {
+            /** Allowed Texts */
+            allowed_texts?: string[];
+            /** Hypothesis Id */
+            hypothesis_id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "start" | "answer" | "consider" | "review_task";
+            /** Label */
+            label?: string | null;
+            /** Question Id */
+            question_id?: string | null;
+            /** Task Id */
+            task_id?: string | null;
+        };
+        /** SyntheticAllowedNextTurn */
+        SyntheticAllowedNextTurn: {
+            /** Allowed Actions */
+            allowed_actions?: components["schemas"]["SyntheticAllowedAction"][];
+            /**
+             * Allowed Confirmed Edits Available
+             * @default false
+             */
+            allowed_confirmed_edits_available: boolean;
+            /**
+             * Allowed Dated Cash Schedule Available
+             * @default false
+             */
+            allowed_dated_cash_schedule_available: boolean;
+            /**
+             * Blocked Reason
+             * @default none
+             * @enum {string}
+             */
+            blocked_reason: "none" | "live_model_disabled" | "kill_switch_active" | "environment_blocked" | "egress_consent_required" | "synthetic_session_required" | "synthetic_session_expired" | "synthetic_session_revoked" | "case_not_synthetic_approved" | "case_inactive" | "attempt_budget_exhausted" | "no_remaining_synthetic_utterances";
+            /** Can Advance */
+            can_advance: boolean;
+            expected_case_ref?: components["schemas"]["PlannerCaseRef"] | null;
+            /** Expected Locale */
+            expected_locale?: ("en" | "te" | "hi") | null;
+        };
         /** SyntheticSessionTurnUsage */
         SyntheticSessionTurnUsage: {
             /** Actual Model Id */
@@ -9656,6 +9720,64 @@ export interface components {
             turn_id: string;
             /** Validation Passed */
             validation_passed: boolean;
+        };
+        /** SyntheticTestSessionCreateRequest */
+        SyntheticTestSessionCreateRequest: {
+            /**
+             * Max Attempts
+             * @default 6
+             */
+            max_attempts: number;
+            /**
+             * Scenario Id
+             * @enum {string}
+             */
+            scenario_id: "tailor_te_roman" | "kirana_hi_hinglish" | "dairy_en_operating" | "zero_capital_hi";
+            /**
+             * Ttl Seconds
+             * @default 900
+             */
+            ttl_seconds: number;
+        };
+        /** SyntheticTestSessionSummary */
+        SyntheticTestSessionSummary: {
+            /** Attempts Remaining */
+            attempts_remaining: number;
+            /** Attempts Used */
+            attempts_used: number;
+            /** Bound As Of */
+            bound_as_of?: string | null;
+            /** Bound Case Id */
+            bound_case_id?: string | null;
+            /** Bound Case Revision */
+            bound_case_revision?: number | null;
+            /** Bound Snapshot Id */
+            bound_snapshot_id?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Expires At */
+            expires_at: string;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            /** Max Attempts */
+            max_attempts: number;
+            /** Remaining Seconds */
+            remaining_seconds: number;
+            /**
+             * Scenario Id
+             * @enum {string}
+             */
+            scenario_id: "tailor_te_roman" | "kirana_hi_hinglish" | "dairy_en_operating" | "zero_capital_hi";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "expired" | "revoked" | "budget_exhausted";
+            /** Synthetic Session Id */
+            synthetic_session_id: string;
         };
         /** TTSSynthesizeRequest */
         TTSSynthesizeRequest: {
@@ -11575,6 +11697,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FounderPlannerStatusResponse"];
+                };
+            };
+        };
+    };
+    post_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyntheticTestSessionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerSyntheticSessionStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_founder_planner_synthetic_session_v1_cofounder_planner_synthetic_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerSyntheticSessionStatusResponse"];
                 };
             };
         };
