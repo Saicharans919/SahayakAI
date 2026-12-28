@@ -85,7 +85,12 @@ describe("Request Policy & Live Gemini Header Guard (M1)", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response("fixture PDF", { status: 200, headers: { "Content-Type": "application/pdf" } })
     );
-    await expect(apiClient.downloadBusinessPackPdf("synthetic-token")).resolves.toBeInstanceOf(Blob);
+    // Response.blob() may use Node/Undici's realm rather than JSDOM's Blob
+    // constructor. Verify the actual PDF payload instead of constructor identity.
+    const pdf = await apiClient.downloadBusinessPackPdf("synthetic-token");
+    expect(pdf.type).toBe("application/pdf");
+    expect(pdf.size).toBe(11);
+    expect(await pdf.text()).toBe("fixture PDF");
     expect(fetchSpy).toHaveBeenCalledOnce();
     expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({
       cache: "no-store",
