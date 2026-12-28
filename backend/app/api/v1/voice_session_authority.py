@@ -6,6 +6,8 @@ A future separately reviewed transport will invoke the internal claims.
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -13,8 +15,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.core.guardrails import AUDIENCE_HEADER
-from app.core.security import get_current_founder_id
+from app.core.guardrails import AUDIENCE_HEADER, PURPOSE_GRANT_HEADER
+from app.core.security import CSRF_HEADER_NAME, get_current_founder_id
+from app.services.gateways.sarvam_speech import SpeechRejected, _object, _reject
 from app.services.gateways.voice_session_authority import Principal, VoiceAuthority
 
 MAX_BODY = 8192
@@ -46,7 +49,12 @@ class Empty(StrictBody):
 
 async def _body(request: Request, shape):
     # Standard validation error bodies may repeat submitted transcript text.
-    if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+    if request.url.query:
+        raise HTTPException(422, "voice_body_invalid")
+    types = request.headers.getlist("content-type")
+    if len(types) != 1 or not re.fullmatch(
+        r"application/json(?:;[ \t]*charset=utf-8)?", types[0], re.IGNORECASE
+    ):
         raise HTTPException(415, "voice_body_invalid")
     data = bytearray()
     try:
@@ -54,10 +62,17 @@ async def _body(request: Request, shape):
             if len(data) + len(part) > MAX_BODY:
                 raise HTTPException(413, "voice_body_invalid")
             data.extend(part)
-        return shape.model_validate_json(bytes(data))
+        parsed = json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=_object,
+            parse_constant=lambda _: _reject("voice_body_invalid"),
+        )
+        if not isinstance(parsed, dict):
+            raise ValueError("voice_body_invalid")
+        return shape.model_validate(parsed)
     except HTTPException:
         raise
-    except (ValidationError, ValueError):
+    except (ValidationError, ValueError, SpeechRejected, RecursionError):
         raise HTTPException(422, "voice_body_invalid") from None
 
 
@@ -66,10 +81,12 @@ def _principal(request: Request, owner: UUID, origin: str, *, adult: bool = True
     # expiry, epoch, barrier and double-submit. Reject bearer/missing Origin here
     # even if older shared routes permit it. No client-provided UUIDs are accepted.
     if (
-        request.headers.get("origin") != origin
+        request.headers.getlist("origin") != [origin]
+        or len(request.headers.getlist(CSRF_HEADER_NAME)) != 1
         or request.headers.get("authorization") is not None
         or getattr(request.state, "auth_mode", None) != "cookie"
-        or (adult and request.headers.get(AUDIENCE_HEADER) != "adult")
+        or (adult and request.headers.getlist(AUDIENCE_HEADER) != ["adult"])
+        or (adult and request.headers.getlist(PURPOSE_GRANT_HEADER) not in ([], ["granted"]))
     ):
         raise HTTPException(403, "voice_not_available")
     return Principal(

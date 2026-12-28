@@ -336,6 +336,19 @@ async def test_unmounted_router_real_cookie_csrf_boundaries(sandbox):
             "/v1/voice-session/start", json=start, headers={**headers, "X-CSRF-Token": "wrong"}
         )
         assert r.status_code in (401, 403)
+        for invalid in (
+            b'{"expected_revision":0,"locale":"en-IN","purpose":"transcribe_this_recording","confirmed":false,"confirmed":true}',
+            b'{"expected_revision":0,"expected_revision":1,"locale":"en-IN","purpose":"transcribe_this_recording","confirmed":true}',
+            b'{"expected_revision":NaN}',
+            b'{"purpose":"\xff"}',
+        ):
+            invalid_response = await client.post(
+                "/v1/voice-session/start",
+                content=invalid,
+                headers={**headers, "Content-Type": "application/json"},
+            )
+            assert invalid_response.status_code == 422
+        assert (await b.status(ps[0])) == {"revision": 0, "state": "idle"}
         r = await client.post("/v1/voice-session/start", json=start, headers=headers)
         assert r.status_code == 200 and r.headers["Cache-Control"] == "private, no-store"
         grant = r.json()
@@ -354,6 +367,16 @@ async def test_unmounted_router_real_cookie_csrf_boundaries(sandbox):
             ps[0], expected=rev, token=grant["turn_token"], locale="en-IN"
         )
         confirm["expected_revision"] = review["revision"]
+        import json
+
+        ambiguous = json.dumps(confirm)[:-1] + ', "transcript": "Sixty packets"}'
+        r = await client.post(
+            "/v1/voice-session/confirm",
+            content=ambiguous,
+            headers={**headers, "Content-Type": "application/json"},
+        )
+        assert r.status_code == 422 and "Sixty packets" not in r.text
+        assert await b.status(ps[0]) == {"revision": review["revision"], "state": "review"}
         r = await client.post("/v1/voice-session/confirm", json=confirm, headers=headers)
         assert r.status_code == 200 and "transcript" not in r.json()
         r = await client.post("/v1/voice-session/status", json={}, headers=headers)
