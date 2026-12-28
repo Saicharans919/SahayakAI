@@ -1182,7 +1182,7 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
         "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
         "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
     })
-    assert hits == 1 and err is not None and err.code == "PLANNER_MODEL_MISMATCH" and err.observed_model == "gemini-2.5-flash-lite"
+    assert hits == 1 and err is not None and err.code == "PLANNER_MODEL_MISMATCH" and err.observed_model == "UNVERIFIED_OTHER_MODEL"
 
     # 3. promptFeedback.blockReason
     hits, err = await _run_case({
@@ -1397,6 +1397,136 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
     # 10. Upstream 503 -> EXACTLY 1 attempt
     hits, err = await _run_case({"error": {"message": "secret upstream detail"}}, status_code=503)
     assert hits == 1 and err is not None and err.status_code == 503 and "secret upstream detail" not in err.message_en
+
+
+@pytest.mark.asyncio
+async def test_boundary4_rejects_302_duplicate_keys_explicit_nulls_padded_sigs_and_model_echo() -> None:
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+    good_text = json.dumps({"reply": "ok", "stage": "discover"})
+
+    async def _send_raw(status_code: int, raw_body: bytes, *, headers: dict[str, str] | None = None) -> tuple[int, PlannerProviderError | None]:
+        hits = 0
+
+        async def _handler(_req: httpx.Request) -> httpx.Response:
+            nonlocal hits
+            hits += 1
+            return httpx.Response(status_code, content=raw_body, headers=headers or {"content-type": "application/json"})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http_client:
+            gw = PinnedGeminiPlannerGateway(cfg, http_client=http_client)
+            try:
+                await gw.generate_plan_turn(
+                    system_prompt="sys",
+                    user_payload={"a": 1},
+                    response_schema={"type": "OBJECT"},
+                    check_authorized=lambda: None,
+                )
+                return hits, None
+            except PlannerProviderError as exc:
+                return hits, exc
+
+    valid_json_bytes = json.dumps({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": good_text}]}}],
+    }).encode("utf-8")
+
+    # 1. HTTP 302 redirect (even with valid JSON body & Location header) -> rejected, no redirect follow, 1 hit
+    hits, err = await _send_raw(302, valid_json_bytes, headers={"location": "https://evil.example/steal", "content-type": "application/json"})
+    assert hits == 1 and err is not None
+    assert err.code == "PLANNER_PROVIDER_ERROR" and err.status_code == 502 and err.provider_status == 302
+    assert err.rejection_reason == "provider_http_error"
+
+    # 2. Duplicate JSON keys in outer HTTP envelope (top-level and nested) -> rejected
+    dup_envelopes = [
+        b'{"modelVersion":"bad","modelVersion":"gemini-3.5-flash-lite","usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15},"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\\"reply\\":\\"ok\\",\\"stage\\":\\"discover\\"}"}]}}]}',
+        b'{"modelVersion":"gemini-3.5-flash-lite","usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"thoughtsTokenCount":99,"thoughtsTokenCount":0,"totalTokenCount":15},"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\\"reply\\":\\"ok\\",\\"stage\\":\\"discover\\"}"}]}}]}',
+        b'{"modelVersion":"gemini-3.5-flash-lite","usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15},"candidates":[],"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{\\"reply\\":\\"ok\\",\\"stage\\":\\"discover\\"}"}]}}]}',
+    ]
+    for dup_bytes in dup_envelopes:
+        hits, err = await _send_raw(200, dup_bytes)
+        assert hits == 1 and err is not None
+        assert err.code == "PLANNER_OUTPUT_MALFORMED" and err.rejection_reason == "response_not_json"
+
+    # 3. Explicit null thought/tool/cached token counts -> rejected
+    for null_field, expected_reason, expected_diag in (
+        ("thoughtsTokenCount", "thought_tokens_invalid_or_out_of_bounds", "thought_tokens_invalid"),
+        ("toolUsePromptTokenCount", "tool_use_tokens_disallowed", "tool_use_tokens_disallowed"),
+        ("cachedContentTokenCount", "cached_tokens_invalid_or_out_of_bounds", "cached_tokens_invalid"),
+    ):
+        payload = {
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, null_field: None},
+            "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": good_text}]}}],
+        }
+        hits, err = await _send_raw(200, json.dumps(payload).encode("utf-8"))
+        assert hits == 1 and err is not None
+        assert err.code == "PLANNER_USAGE_UNVERIFIED", null_field
+        assert err.rejection_reason == expected_reason, null_field
+        assert err.diagnostics is not None and err.diagnostics["token_accounting"] == expected_diag
+
+    # 4. Explicit null content.role -> rejected
+    null_role_payload = {
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"role": None, "parts": [{"text": good_text}]}}],
+    }
+    hits, err = await _send_raw(200, json.dumps(null_role_payload).encode("utf-8"))
+    assert hits == 1 and err is not None
+    assert err.code == "PLANNER_PROVIDER_INCOMPLETE" and err.rejection_reason == "unexpected_content_role"
+
+    # 5. Oversized whitespace-padded thoughtSignature & any whitespace inside thoughtSignature -> rejected
+    for bad_sig in (" " * 40_000 + "abc" + " " * 40_000, " abc ", "ab cd", "ab\ncd"):
+        sig_payload = {
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+            "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": good_text, "thoughtSignature": bad_sig}]}}],
+        }
+        hits, err = await _send_raw(200, json.dumps(sig_payload).encode("utf-8"))
+        assert hits == 1 and err is not None
+        assert err.code == "PLANNER_PROVIDER_INCOMPLETE"
+        assert err.rejection_reason == "thought_signature_invalid_metadata"
+        assert err.diagnostics is not None and err.diagnostics["final_text_thought_signature"] == "invalid_metadata"
+
+    # 6. Oversized whitespace-padded text -> rejected
+    padded_text_payload = {
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": (" " * 131_073) + good_text}]}}],
+    }
+    hits, err = await _send_raw(200, json.dumps(padded_text_payload).encode("utf-8"))
+    assert hits == 1 and err is not None
+    assert err.code == "PLANNER_PROVIDER_INCOMPLETE" and err.rejection_reason == "text_length_exceeded"
+
+    # 7. Never echo arbitrary provider modelVersion in HTTP 502 error response
+    async def _bad_model_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "ARBITRARY_SECRET_MODEL_STRING_999",
+                "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+                "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": good_text}]}}],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_bad_model_handler)) as mock_http:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+        client = _make_unit_client(gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+        _, headers = _auth_headers()
+        try:
+            r = await client.post(
+                "/v1/cofounder/planner/turn",
+                headers=headers,
+                json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Kirana shop"}},
+            )
+            assert r.status_code == 502, r.text
+            body = r.json()
+            assert body["error_code"] == "PLANNER_MODEL_MISMATCH"
+            assert body["observed_model"] == "UNVERIFIED_OTHER_MODEL"
+            assert body["rejection_reason"] == "model_version_mismatch"
+            assert "ARBITRARY_SECRET_MODEL_STRING_999" not in r.text
+        finally:
+            await client.aclose()
 
 
 @pytest.mark.asyncio

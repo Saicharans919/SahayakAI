@@ -26,6 +26,7 @@ MAX_TOTAL_TOKENS = MAX_PROMPT_TOKENS + MAX_OUTPUT_TOKENS + MAX_THOUGHT_TOKENS
 MAX_CANDIDATE_PARTS = 32
 MAX_CANDIDATE_TEXT_CHARS = 131_072
 MAX_THOUGHT_SIGNATURE_CHARS = 32_768
+MAX_ENVELOPE_BYTES = 524_288
 _ALLOWED_PART_KEYS = frozenset({"text", "thought", "thoughtSignature"})
 _TOOL_PART_KEYS = frozenset(
     {"functionCall", "functionResponse", "executableCode", "codeExecutionResult"}
@@ -187,6 +188,28 @@ def reset_planner_counters() -> None:
         _counters["failed_calls"] = 0
 
 
+def _sanitize_observed_model(raw: Any, *, expected_model: str) -> str | None:
+    """Never echo an arbitrary provider modelVersion string in error responses."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        clean = raw.strip()
+        if not clean:
+            return None
+        if clean == expected_model or clean == "mock-injected-planner":
+            return clean
+    return "UNVERIFIED_OTHER_MODEL"
+
+
+def _no_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError(f"Duplicate JSON key: {k}")
+        out[k] = v
+    return out
+
+
 def _sanitize_finish_reason(raw: Any) -> str | None:
     if raw is None:
         return None
@@ -305,7 +328,10 @@ class PlannerProviderError(Exception):
         self.requested_model = requested_model
         self.attempts = attempts
         self.provider_status = provider_status
-        self.observed_model = observed_model
+        self.observed_model = _sanitize_observed_model(
+            observed_model,
+            expected_model=requested_model,
+        )
         self.finish_reason = _sanitize_finish_reason(finish_reason)
         self.budget_remaining = budget_remaining
         self.rejection_reason = (
@@ -459,8 +485,7 @@ def _inspect_single_textual_candidate(payload: dict[str, Any]) -> _CandidateInsp
             thought_or_tool_content="not_evaluated",
             final_text_thought_signature="not_evaluated",
         )
-    role = content.get("role")
-    if role is not None and role != "model":
+    if "role" in content and content["role"] != "model":
         return _CandidateInspection(
             text="",
             finish_reason=finish_reason,
@@ -493,6 +518,7 @@ def _inspect_single_textual_candidate(payload: dict[str, Any]) -> _CandidateInsp
         )
 
     chunks: list[str] = []
+    raw_text_chars = 0
     has_final_sig = False
     sig_status = "absent"
     last_idx = len(parts) - 1
@@ -550,10 +576,13 @@ def _inspect_single_textual_candidate(payload: dict[str, Any]) -> _CandidateInsp
             )
         if "thoughtSignature" in part:
             sig_val = part.get("thoughtSignature")
-            if (
+            sig_invalid = (
                 not isinstance(sig_val, str)
-                or not (1 <= len(sig_val.strip()) <= MAX_THOUGHT_SIGNATURE_CHARS)
-            ):
+                or not (1 <= len(sig_val) <= MAX_THOUGHT_SIGNATURE_CHARS)
+                or sig_val != sig_val.strip()
+                or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in sig_val)
+            )
+            if sig_invalid:
                 return _CandidateInspection(
                     text="",
                     finish_reason=finish_reason,
@@ -594,6 +623,17 @@ def _inspect_single_textual_candidate(payload: dict[str, Any]) -> _CandidateInsp
                 finish_reason=finish_reason,
                 rejection_reason="invalid_text_part",
                 candidate_completeness="malformed_structure",
+                finish_reason_status=fr_status,
+                thought_or_tool_content="none",
+                final_text_thought_signature=sig_status,
+            )
+        raw_text_chars += len(text_part)
+        if raw_text_chars > MAX_CANDIDATE_TEXT_CHARS:
+            return _CandidateInspection(
+                text="",
+                finish_reason=finish_reason,
+                rejection_reason="text_length_exceeded",
+                candidate_completeness="text_empty_or_unbounded",
                 finish_reason_status=fr_status,
                 thought_or_tool_content="none",
                 final_text_thought_signature=sig_status,
@@ -660,21 +700,21 @@ def _inspect_usage_metadata(envelope: dict[str, Any]) -> _UsageInspection:
     total_tokens = usage.get("totalTokenCount")
     if not _is_bounded_positive_int(total_tokens, MAX_TOTAL_TOKENS):
         return _UsageInspection(0, 0, 0, "total_tokens_missing_or_out_of_bounds", "total_tokens_invalid")
-    tool_use_tokens = usage.get("toolUsePromptTokenCount")
-    if tool_use_tokens is not None and not (_is_exact_int(tool_use_tokens) and tool_use_tokens == 0):
-        return _UsageInspection(0, 0, 0, "tool_use_tokens_disallowed", "tool_use_tokens_disallowed")
-    thoughts_tokens = usage.get("thoughtsTokenCount")
-    if thoughts_tokens is not None and not (
-        _is_exact_int(thoughts_tokens) and 0 <= thoughts_tokens <= MAX_THOUGHT_TOKENS
-    ):
-        return _UsageInspection(0, 0, 0, "thought_tokens_invalid_or_out_of_bounds", "thought_tokens_invalid")
-    cached_tokens = usage.get("cachedContentTokenCount")
-    if cached_tokens is not None and not (
-        _is_exact_int(cached_tokens) and 0 <= cached_tokens <= prompt_tokens
-    ):
-        return _UsageInspection(0, 0, 0, "cached_tokens_invalid_or_out_of_bounds", "cached_tokens_invalid")
+    if "toolUsePromptTokenCount" in usage:
+        tool_use_tokens = usage["toolUsePromptTokenCount"]
+        if not (_is_exact_int(tool_use_tokens) and tool_use_tokens == 0):
+            return _UsageInspection(0, 0, 0, "tool_use_tokens_disallowed", "tool_use_tokens_disallowed")
+    eff_thoughts = 0
+    if "thoughtsTokenCount" in usage:
+        thoughts_tokens = usage["thoughtsTokenCount"]
+        if not (_is_exact_int(thoughts_tokens) and 0 <= thoughts_tokens <= MAX_THOUGHT_TOKENS):
+            return _UsageInspection(0, 0, 0, "thought_tokens_invalid_or_out_of_bounds", "thought_tokens_invalid")
+        eff_thoughts = int(thoughts_tokens)
+    if "cachedContentTokenCount" in usage:
+        cached_tokens = usage["cachedContentTokenCount"]
+        if not (_is_exact_int(cached_tokens) and 0 <= cached_tokens <= prompt_tokens):
+            return _UsageInspection(0, 0, 0, "cached_tokens_invalid_or_out_of_bounds", "cached_tokens_invalid")
 
-    eff_thoughts = int(thoughts_tokens) if thoughts_tokens is not None else 0
     if total_tokens != prompt_tokens + candidate_tokens + eff_thoughts:
         return _UsageInspection(0, 0, 0, "token_total_accounting_mismatch", "total_mismatch")
 
@@ -694,16 +734,8 @@ def _parse_json_object(raw_text: str) -> dict[str, Any] | None:
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE).strip()
 
-    def _no_dupes(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        out: dict[str, Any] = {}
-        for k, v in pairs:
-            if k in out:
-                raise ValueError(f"Duplicate JSON key: {k}")
-            out[k] = v
-        return out
-
     try:
-        parsed = json.loads(cleaned, object_pairs_hook=_no_dupes)
+        parsed = json.loads(cleaned, object_pairs_hook=_no_duplicate_json_keys)
     except (ValueError, TypeError):
         return None
     return parsed if isinstance(parsed, dict) else None
@@ -795,7 +827,10 @@ class PinnedGeminiPlannerGateway:
         client = (
             self._http_client
             if self._http_client is not None
-            else httpx.AsyncClient(timeout=httpx.Timeout(self._timeout_sec, connect=5.0))
+            else httpx.AsyncClient(
+                timeout=httpx.Timeout(self._timeout_sec, connect=5.0),
+                follow_redirects=False,
+            )
         )
 
         try:
@@ -811,6 +846,7 @@ class PinnedGeminiPlannerGateway:
                     headers={"x-goog-api-key": api_key},
                     json=body,
                     timeout=self._timeout_sec,
+                    follow_redirects=False,
                 )
             except httpx.TimeoutException:
                 record_planner_call(execution_mode="live_gemini", failed=True)
@@ -848,11 +884,11 @@ class PinnedGeminiPlannerGateway:
                     diagnostics=_build_diagnostics(),
                 )
 
-            if resp.status_code >= 400:
+            if resp.status_code != 200:
                 record_planner_call(execution_mode="live_gemini", failed=True)
                 raise PlannerProviderError(
                     code="PLANNER_PROVIDER_ERROR",
-                    status_code=502 if resp.status_code >= 500 else 503,
+                    status_code=503 if 400 <= resp.status_code < 500 else 502,
                     retryable=False,
                     requested_model=self.pinned_model,
                     attempts=1,
@@ -861,9 +897,25 @@ class PinnedGeminiPlannerGateway:
                     diagnostics=_build_diagnostics(),
                 )
 
+            raw_bytes = resp.content
+            if len(raw_bytes) > MAX_ENVELOPE_BYTES:
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_OUTPUT_MALFORMED",
+                    status_code=502,
+                    retryable=True,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    rejection_reason="response_not_json",
+                    diagnostics=_build_diagnostics(),
+                )
             try:
-                envelope = resp.json()
-            except ValueError:
+                envelope = json.loads(
+                    raw_bytes.decode("utf-8"),
+                    object_pairs_hook=_no_duplicate_json_keys,
+                )
+            except (UnicodeDecodeError, ValueError, TypeError):
                 record_planner_call(execution_mode="live_gemini", failed=True)
                 raise PlannerProviderError(
                     code="PLANNER_OUTPUT_MALFORMED",
@@ -924,7 +976,7 @@ class PinnedGeminiPlannerGateway:
                     requested_model=self.pinned_model,
                     attempts=1,
                     provider_status=resp.status_code,
-                    observed_model=observed_model,
+                    observed_model="UNVERIFIED_OTHER_MODEL",
                     rejection_reason="model_version_mismatch",
                     diagnostics=_build_diagnostics(
                         candidate_completeness=cand_info.candidate_completeness,

@@ -14,10 +14,12 @@
    - `PinnedGeminiPlannerGateway` accepts sync or async `check_authorized` and revalidates current DB authority, consents, session, **live case `(owner, session, epoch, revision, snapshot_id, as_of, active)`**, and scenario-bound synthetic approval **immediately before `client.post(...)`** (`409 PLANNER_CONCURRENT_MODIFICATION` with `0` outbound HTTP hits on concurrent edit), then again after response before CAS.
    - Caller headers (`X-Sahayak-Audience`, `X-Sahayak-Purpose-Grant`) can only narrow/deny; `adult_audience_attested` cannot be self-granted via public `POST /v1/consents` (`422`).
 2. **Strict single textual candidate, zero tools/thoughts & bounded verifiable usage:**
+   - Rejects redirects (`follow_redirects=False`) and any non-`200` HTTP status (including `302`).
+   - Parses outer provider HTTP envelope strictly from UTF-8 bytes (`<= 512 KiB`) rejecting duplicate JSON keys; never echoes arbitrary provider `modelVersion` values (`observed_model` reports `"UNVERIFIED_OTHER_MODEL"` on mismatch).
    - Outbound `generationConfig` pins `candidateCount: 1` and `maxOutputTokens: 4096` with zero tools.
-   - Admits ONLY a single complete pure-text candidate (`len(candidates) == 1`, `finishReason == "STOP"`, no `functionCalls`/`toolCalls`, no `thought: true` content parts, strict part keys `<= {"text", "thought", "thoughtSignature"}`, bounded part count and text length).
-   - Per Google Gemini 3+ (`v1beta`) response format docs, opaque `thoughtSignature` metadata is permitted strictly as a bounded non-empty string on the **final** non-thought text part (never stored, logged, or echoed).
-   - Rejects missing/mismatched `modelVersion`, `promptFeedback.blockReason`, missing `totalTokenCount`, `totalTokenCount != promptTokenCount + candidatesTokenCount + thoughtsTokenCount`, out-of-bounds token counts (`prompt <= 65536`, `candidates <= 4096`, `thoughts <= 16384`), non-zero `toolUsePromptTokenCount`, and `cachedContentTokenCount > promptTokenCount`.
+   - Admits ONLY a single complete pure-text candidate (`len(candidates) == 1`, `finishReason == "STOP"`, optional `content.role == "model"` — explicit `null` rejected, no `functionCalls`/`toolCalls`, no `thought: true` content parts, strict part keys `<= {"text", "thought", "thoughtSignature"}`, bounded part count and raw unstripped text length).
+   - Per Google Gemini 3+ (`v1beta`) response format docs, opaque `thoughtSignature` metadata is permitted strictly as a bounded non-whitespace string (`1..32_768` raw chars) on the **final** non-thought text part (never stored, logged, or echoed).
+   - Rejects missing/mismatched `modelVersion`, `promptFeedback.blockReason`, missing `totalTokenCount`, `totalTokenCount != promptTokenCount + candidatesTokenCount + thoughtsTokenCount`, out-of-bounds token counts (`prompt <= 65536`, `candidates <= 4096`, `thoughts <= 16384`), explicit `null` token-count metadata (`thoughtsTokenCount`, `toolUsePromptTokenCount`, `cachedContentTokenCount`), non-zero `toolUsePromptTokenCount`, and `cachedContentTokenCount > promptTokenCount`.
    - Rejects unsupported earnings/profit/income numbers, unverified local demand claims, and unverified scheme eligibility or license-exemption claims (EN/HI/TE).
    - Rejects duplicate option IDs (no silent rename), reused prior hypothesis IDs (`reused_option_id`), empty `evidence_refs`, omitted `unknowns` when no `reviewed_source` is cited, blocked tasks without `unknowns`, and roadmap phases lacking both `evidence_refs` and `unknowns`.
 3. **Exact `(case_id, revision, snapshot_id, as_of)` consistency, IST day & non-cacheable headers:**
@@ -245,7 +247,7 @@
   "message": "<localized EN/TE/HI message>",
   "retryable": false,
   "requested_model": "gemini-3.5-flash-lite",
-  "observed_model": "gemini-2.5-flash-lite",
+  "observed_model": "UNVERIFIED_OTHER_MODEL",
   "finish_reason": null,
   "rejection_reason": "model_version_mismatch",
   "diagnostics": {
