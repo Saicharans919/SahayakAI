@@ -169,6 +169,12 @@ const fixtureLifecycleCopy: Record<CanvasLocale, Record<FixtureEvidenceDisclosur
     fixtureRetired: "पहले का स्रोत अब उपलब्ध नहीं है। इस फैसले को अपनाने से पहले खर्च और रसीद फिर जाँचें। आपके अपने नोट सुरक्षित हैं।" },
 };
 
+/** A retired-source status must remain readable even when calculation details are folded. */
+export function FixtureSourceNotice({ locale, status, emphasized = false }: { locale: CanvasLocale; status: FixtureEvidenceDisclosure; emphasized?: boolean }) {
+  return <p role="status" data-testid={testId("source-status")} data-status={status}
+    className={emphasized ? "rounded-xl border border-borderStrong bg-surfaceSubtle p-3 text-sm font-semibold" : undefined}>{fixtureLifecycleCopy[locale][status]}</p>;
+}
+
 export function DecisionBasisReadout({ basis, locale, idea, sourceStatus }: { basis: DecisionBasis; locale: CanvasLocale; idea?: IdeaDifferenceResult | null; sourceStatus?: FixtureEvidenceDisclosure }) {
   const c = decisionBasisCopy[locale];
   const condition = basis.phase === "review" && basis.condition === "buyerNeed" && idea
@@ -182,7 +188,7 @@ export function DecisionBasisReadout({ basis, locale, idea, sourceStatus }: { ba
     <p data-testid={testId("cost")} data-grade={basis.cost}>{c.cost[basis.cost]}</p>
     {basis.phase === "receipt" && <p data-testid={testId("outcome")} data-grade={basis.outcome}>{c.outcomes[basis.outcome]}</p>}
     <p data-testid={testId("evidence")} data-grade={basis.evidence}>{c.evidence}</p>
-    {sourceStatus && <p role="status" data-testid={testId("source-status")} data-status={sourceStatus}>{fixtureLifecycleCopy[locale][sourceStatus]}</p>}
+    {sourceStatus && <FixtureSourceNotice locale={locale} status={sourceStatus} />}
     <p data-testid={testId("condition")} data-condition={basis.condition} data-next-check={next} aria-live="polite">
       <strong>{c.change}:</strong> {condition}
       {next !== "followCondition" && <span className="block" data-testid={testId("next-check")}>{prompts[locale][next]}</span>}

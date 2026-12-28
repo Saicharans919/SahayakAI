@@ -20,7 +20,7 @@ import { hideAmountsCopy } from "./hide-amounts-copy";
 import { sellingChannelCopy } from "./selling-channel-copy";
 import { deterministicTrialRationale } from "./private-trial-rationale";
 import { privateTrialCopy } from "./private-trial-rationale-copy";
-import { DecisionBasisReadout } from "./decision-basis-view";
+import { DecisionBasisReadout, FixtureSourceNotice } from "./decision-basis-view";
 import { ideaDifferenceContext } from "./idea-difference";
 import { IdeaDifferenceReview } from "./idea-difference-view";
 import { PreSpendCheck } from "../pre_spend_check/PreSpendCheck";
@@ -247,6 +247,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const heading = useRef<HTMLHeadingElement>(null);
   const customerTaskRef = useRef<HTMLDivElement>(null);
   const ReviewDetails = guided ? "details" : "div";
+  // Keep revoked evidence visible without expanding unrelated optional tools.
+  const showRetiredSourceNotice = guided && fixtureStatus === "fixtureRetired";
+  const detailsSourceStatus = showRetiredSourceNotice ? undefined : fixtureStatus;
   const customerTaskOpen = guided && state.stage === "review" && !!state.customerCheck && !state.amountsHidden && requestedLocale === null;
   useLayoutEffect(() => {
     if (!customerTaskOpen) return;
@@ -783,6 +786,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </div>
     </section>}
     {state.stage === "review" && state.plan && <>
+      {showRetiredSourceNotice && <FixtureSourceNotice locale={locale} status="fixtureRetired" emphasized />}
+      {fixtureStatus === "fixtureRetired" && !customerStep && state.customerCheck?.finding &&
+        <aside data-testid={name("source-retired-buyer-note")} className="rounded-xl border border-borderSubtle p-3">
+          <strong>{({ en: "Your earlier buyer note", te: "మీ ముందరి కొనుగోలుదారు గమనిక", hi: "आपका पहले का ग्राहक नोट" } as const)[locale]}:</strong>{" "}
+          {customerCheckCopy[locale].findings[state.customerCheck.finding]}
+        </aside>}
       {focused&&focusedDecision}
       {focused&&rationale&&import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true"&&state.audience==="adultPractice"&&requestedLocale===null&&
        (speech.readAloud?<DecisionReadAloud inline locale={locale} reason={rationale.reason} next={rationale.next} basis={voiceBasis} current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>:<section className="space-y-1"><p className="font-semibold">{focusedSpokenRationale[locale].reasons[rationale.reason]}</p><p>{focusedSpokenRationale[locale].steps[rationale.next]}</p><p className="text-sm text-inkMuted" data-testid={name("read-unavailable")}>{speechText.readUnavailable}</p></section>)}
@@ -812,17 +821,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <p className="text-sm text-inkMuted">{why.boundary}</p>
       </details>}
       {!guided && customerStep}
-      {fixtureStatus === "fixtureRetired" && !customerStep && state.customerCheck?.finding &&
-        <aside data-testid={name("source-retired-buyer-note")} className="rounded-xl border border-borderSubtle p-3">
-          <strong>{({ en: "Your earlier buyer note", te: "మీ ముందరి కొనుగోలుదారు గమనిక", hi: "आपका पहले का ग्राहक नोट" } as const)[locale]}:</strong>{" "}
-          {customerCheckCopy[locale].findings[state.customerCheck.finding]}
-        </aside>}
       {basis?.phase === "review" && state.mode === "critique" && preSpend?.reviewIdentity
         ? <IdeaDifferenceReview key={state.revision + ":" + state.displayRevision} locale={locale}
           context={ideaDifferenceContext(state.plan.packet, state.revision, state.displayRevision, preSpend.reviewIdentity)}
           isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current && !queuedLanguageDecision.current}
-          renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} sourceStatus={fixtureStatus} />} />
-        : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />
+          renderBasis={idea => <DecisionBasisReadout basis={basis} locale={locale} idea={idea} sourceStatus={detailsSourceStatus} />} />
+        : basis?.phase === "review" ? <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={detailsSourceStatus} />
           : <p className="text-sm">{c.noVerifiedFacts}</p>}
       {preSpend?.reviewIdentity && <PreSpendCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
         caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
@@ -879,6 +883,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {focused&&<details><summary>{fc.math}</summary>{planSummary()}</details>}
     </>}
     {state.stage === "receipt" && state.receipt && <>
+      {showRetiredSourceNotice && <FixtureSourceNotice locale={locale} status="fixtureRetired" emphasized />}
       {!focused&&state.receipt.reason !== "buyerCancelled" && planSummary()}
       <div ref={receiptSummary} tabIndex={-1} className="space-y-2" data-testid={name("receipt")} data-case-revision={state.receipt.caseRevision}
         data-outcome-revision={state.receipt.outcomeRevision}
@@ -894,12 +899,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <p><strong>{c.next}:</strong> {receiptHandoverHold ? c.decisions.revise : cycleHold ? cycleCopy.revise : state.timingReviewRequired ? privacy.cashNext
           : nextBatchShort && itemized ? datedCopy.short : c.steps[nextBatchShort ? "smallerOrPause" : state.receipt.next]}</p>
       </div>
-      {!focused&&basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus} />}
+      {!focused&&basis?.phase === "receipt" && <DecisionBasisReadout basis={basis} locale={locale} sourceStatus={detailsSourceStatus} />}
       <div className="flex flex-wrap gap-2">
         {choices.filter(value => journeyAllowsReceiptChoice(state, value))
           .map(value => action("choose-" + value, focused?fo.decision[value]:c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
-      {focused&&<details><summary>{fc.math}</summary>{state.receipt.reason!=="buyerCancelled"&&planSummary()}{basis?.phase==="receipt"&&<DecisionBasisReadout basis={basis} locale={locale} sourceStatus={fixtureStatus}/>}</details>}
+      {focused&&<details><summary>{fc.math}</summary>{state.receipt.reason!=="buyerCancelled"&&planSummary()}{basis?.phase==="receipt"&&<DecisionBasisReadout basis={basis} locale={locale} sourceStatus={detailsSourceStatus}/>}</details>}
       {state.receipt.chosen && <p role="status">{focused?fo.decision[state.receipt.chosen]:c.decisions[state.receipt.chosen]}. {c.selected}</p>}
       {import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && onDemoTransfer && state.receipt.chosen && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
        <section className="rounded-xl border border-primary bg-primarySoft p-4 space-y-3" data-testid={name("demo-handoff-review")}>
