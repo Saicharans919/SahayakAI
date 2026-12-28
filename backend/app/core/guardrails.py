@@ -1,8 +1,9 @@
 """Server-side audience gate, purpose-grant checks, and emergency-stop switches (CASE-05, DATA-08, RELEASE-06)."""
 
+import os
 from typing import Literal
 
-from fastapi import Request, status
+from fastapi import HTTPException, Request, status
 
 from app.core.config import get_settings
 from app.core.exceptions import SahayakError
@@ -87,3 +88,15 @@ def require_writes_allowed(request: Request | None = None, founder_id=None) -> N
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             details={"scope": "writes"},
         )
+
+
+def deny_unreviewed_trial_speech() -> None:
+    """No legacy cache, fallback, or direct reasoning in the private trial.
+
+    Dedicated authenticated Render still denies these at ingress. Repeat that
+    boundary before either legacy compiler/cofounder can run, even in a private
+    harness. This does not change separately configured ordinary deployments.
+    """
+    if (os.environ.get("RENDER_AUTH_TEST_MODE") == "authenticated-test-v1"
+            or os.environ.get("SAHAYAK_SYNTHETIC_SPEECH_TRIAL") == "1"):
+        raise HTTPException(status_code=403, detail="speech_trial_requires_review")

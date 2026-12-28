@@ -29,6 +29,7 @@ from app.core.language import (
     sanitize_tts_text,
 )
 from app.services.docs.sandbox import wrap_untrusted_ocr_text
+from app.services.gateways import sarvam_speech
 from app.services.gateways.diagnostics import provider_for_url, provider_health
 from app.services.gateways.interfaces import (
     DetectedNumber,
@@ -393,7 +394,7 @@ class ConfiguredSpeechAdapter:
         language_hint: str = "te-IN",
         mime_type: str = "audio/wav",
     ) -> SpeechTranscriptionResult:
-        if _should_dry_run(
+        if self.provider_name != "sarvam" and _should_dry_run(
             self.provider_name,
             self.settings,
             strict_credentials=self.strict_credentials,
@@ -405,6 +406,20 @@ class ConfiguredSpeechAdapter:
 
         key_val, key_env = _credential_for(self.provider_name, self.settings)
         _require_credential(self.provider_name, key_val, key_env)
+
+        if self.provider_name == "sarvam":
+            # Never manufacture a confidence score or estimate seconds from a
+            # compressed byte count. Sarvam reports language probability only.
+            text, lang, seconds = await sarvam_speech.transcribe(
+                self._http_client or get_shared_http_client(), key_val, audio_bytes,
+                language_hint, mime_type,
+                mode="translate" if "translate" in self.model_name.lower() else "codemix",
+            )
+            return SpeechTranscriptionResult(
+                transcript=text, language_code=lang, confidence=None,
+                detected_numbers=_extract_numbers(text), requires_readback_confirmation=True,
+                provider=f"sarvam:{self.model_name}", audio_duration_sec=seconds,
+            )
 
         try:
             transcript, detected_lang = await self._call_provider(
@@ -423,7 +438,7 @@ class ConfiguredSpeechAdapter:
         return SpeechTranscriptionResult(
             transcript=transcript,
             language_code=detected_lang or fallback_lang,
-            confidence=0.9,
+            confidence=None,
             detected_numbers=nums,
             requires_readback_confirmation=True,
             provider=f"{self.provider_name}:{self.model_name}",
@@ -438,24 +453,6 @@ class ConfiguredSpeechAdapter:
         mime_type: str,
         api_key: str,
     ) -> tuple[str, str]:
-        if self.provider_name == "sarvam":
-            mode = "translate" if "translate" in self.model_name.lower() else "codemix"
-            data = {
-                "model": "saaras:v4",
-                "mode": mode,
-                "language_code": "unknown" if language_hint == "unknown" else language_hint,
-            }
-            payload = await _post_json(
-                self._http_client,
-                "https://api.sarvam.ai/speech-to-text",
-                headers={"api-subscription-key": api_key},
-                data=data,
-                files={"file": ("audio.wav", audio_bytes, "audio/wav")},
-            )
-            return str(payload.get("transcript", "")), str(
-                payload.get("language_code") or language_hint
-            )
-
         if self.provider_name in ("gemini", "gemini_audio"):
             model = _normalize_gemini_model(self.model_name, "gemini-2.5-flash")
             if language_hint == "unknown":
@@ -550,7 +547,7 @@ class ConfiguredTTSAdapter:
         language_code: str = "te-IN",
         slow_mode: bool = False,
     ) -> TTSSynthesisResult:
-        if _should_dry_run(
+        if self.provider_name != "sarvam" and _should_dry_run(
             self.provider_name,
             self.settings,
             strict_credentials=self.strict_credentials,
@@ -564,31 +561,17 @@ class ConfiguredTTSAdapter:
         _require_credential(self.provider_name, key_val, key_env)
 
         if self.provider_name == "sarvam":
-            # Sarvam uses bulbul:v3 for Malayalam and bulbul:v4-flash for other Indic langs
             active_model = (
-                "bulbul:v3"
-                if language_code.lower().startswith("ml")
-                else ("bulbul:v4-flash" if "bulbul" in self.model_name else self.model_name)
+                "bulbul:v3" if language_code == "ml-IN" or self.model_name in {"bulbul:v3", "bulbul-v3"}
+                else sarvam_speech.TTS_MODEL
             )
-            payload = await _post_json(
-                self._http_client,
-                "https://api.sarvam.ai/text-to-speech",
-                headers={"api-subscription-key": key_val},
-                json_body={
-                    "inputs": [text],
-                    "target_language_code": language_code,
-                    "model": active_model,
-                    "pace": 0.75 if slow_mode else 1.0,
-                },
+            audio = await sarvam_speech.synthesize(
+                self._http_client or get_shared_http_client(), key_val, text, language_code,
+                slow=slow_mode, model=active_model,
             )
-            audios = payload.get("audios") or [""]
             return TTSSynthesisResult(
-                audio_base64=str(audios[0]),
-                mime_type="audio/wav",
-                language_code=language_code,
-                char_count=len(text),
-                provider=f"sarvam:{active_model}",
-                slow_mode=slow_mode,
+                audio_base64=audio, mime_type="audio/wav", language_code=language_code,
+                char_count=len(text), provider=f"sarvam:{active_model}", slow_mode=slow_mode,
             )
 
         if self.provider_name in ("gemini", "gemini_tts"):

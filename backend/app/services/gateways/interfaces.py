@@ -15,7 +15,7 @@ class DetectedNumber(BaseModel):
 class SpeechTranscriptionResult(BaseModel):
     transcript: str
     language_code: str = "te-IN"
-    confidence: float = Field(ge=0.0, le=1.0)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0, allow_inf_nan=False)
     detected_numbers: list[DetectedNumber] = Field(default_factory=list)
     requires_readback_confirmation: bool = True
     provider: str

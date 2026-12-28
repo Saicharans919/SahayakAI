@@ -42,7 +42,11 @@ from app.core.config import get_settings
 from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_domain_enabled, require_feature
-from app.core.guardrails import require_egress_allowed, resolve_audience_mode
+from app.core.guardrails import (
+    deny_unreviewed_trial_speech,
+    require_egress_allowed,
+    resolve_audience_mode,
+)
 from app.core.language import (
     localize_action_type,
     normalize_bcp47_lang,
@@ -277,7 +281,7 @@ async def handle_cofounder_turn(
 
 @router.post(
     "/voice-turn",
-    dependencies=[Depends(rate_limit_dependency("cofounder.voice_turn", max_requests=30))],
+    dependencies=[Depends(deny_unreviewed_trial_speech), Depends(rate_limit_dependency("cofounder.voice_turn", max_requests=30))],
     response_model=CoFounderTurnResponse,
     summary="Audio-enabled AI Co-Founder turn (transcribes speech -> verified Proposal Card)",
 )
@@ -413,7 +417,7 @@ async def handle_cofounder_stream(
 
 @router.post(
     "/voice-stream",
-    dependencies=[Depends(rate_limit_dependency("cofounder.voice_stream", max_requests=30))],
+    dependencies=[Depends(deny_unreviewed_trial_speech), Depends(rate_limit_dependency("cofounder.voice_stream", max_requests=30))],
     response_class=StreamingResponse,
     response_model=CoFounderStreamEvent,
     responses={200: {"description": "After a single ASR pass, UTF-8 SSE with the same checked event DTO as /stream.",

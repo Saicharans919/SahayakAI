@@ -1,7 +1,9 @@
 """Unit tests for live Sarvam, Gemini, Whisper, BHASHINI, OpenAI, Ollama & Embedding adapters."""
 
 import base64
+import io
 import json
+import wave
 from typing import Any
 
 import httpx
@@ -35,6 +37,11 @@ def _settings(**overrides: Any) -> Settings:
 
 @pytest.mark.asyncio
 async def test_sarvam_asr_llm_tts_malayalam_routing_and_vision() -> None:
+    clip = io.BytesIO()
+    with wave.open(clip, "wb") as out:
+        out.setparams((1, 2, 16000, 0, "NONE", ""))
+        out.writeframes(b"\x00\x00" * 160)
+    valid_wav = clip.getvalue()
     recorded_requests: list[tuple[str, dict[str, Any]]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -49,7 +56,7 @@ async def test_sarvam_asr_llm_tts_malayalam_routing_and_vision() -> None:
         if "/text-to-speech" in url:
             body = json.loads(request.content.decode("utf-8"))
             recorded_requests.append((url, body))
-            return httpx.Response(200, json={"audios": [base64.b64encode(b"WAV").decode()]})
+            return httpx.Response(200, json={"audios": [base64.b64encode(valid_wav).decode()]})
         body = json.loads(request.content.decode("utf-8"))
         recorded_requests.append((url, body))
         return httpx.Response(
@@ -66,7 +73,7 @@ async def test_sarvam_asr_llm_tts_malayalam_routing_and_vision() -> None:
     async with httpx.AsyncClient(transport=transport) as client:
         cfg = _settings()
         asr = get_speech_adapter(cfg, model_override="sarvam:saaras-v4-codemix", http_client=client)
-        asr_res = await asr.transcribe(b"stub-audio", language_hint="unknown")
+        asr_res = await asr.transcribe(valid_wav, language_hint="unknown")
         assert asr_res.transcript == "10 ₹100 tiffins paid"
         assert asr_res.provider == "sarvam:saaras-v4-codemix"
         assert len(asr_res.detected_numbers) == 2

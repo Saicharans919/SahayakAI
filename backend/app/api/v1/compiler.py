@@ -25,7 +25,11 @@ from app.api.v1.context import (
 from app.core.database import founder_rls_transaction
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
-from app.core.guardrails import require_egress_allowed, require_writes_allowed
+from app.core.guardrails import (
+    deny_unreviewed_trial_speech,
+    require_egress_allowed,
+    require_writes_allowed,
+)
 from app.core.language import (
     localize_action_type,
     native_script_lock_instruction,
@@ -203,7 +207,7 @@ async def _evaluate_reserve_warning(
 
 @router.post(
     "/transcribe",
-    dependencies=[Depends(rate_limit_dependency("compiler.transcribe", max_requests=30))],
+    dependencies=[Depends(deny_unreviewed_trial_speech), Depends(rate_limit_dependency("compiler.transcribe", max_requests=30))],
     response_model=TranscribeResponse,
     summary="Transcribe code-mixed speech with automatic keypad fallback on ASR outage (A17)",
 )
@@ -281,7 +285,7 @@ async def transcribe_speech(
 
 @router.post(
     "/transcribe-audio",
-    dependencies=[Depends(rate_limit_dependency("compiler.transcribe_audio", max_requests=30))],
+    dependencies=[Depends(deny_unreviewed_trial_speech), Depends(rate_limit_dependency("compiler.transcribe_audio", max_requests=30))],
     response_model=TranscribeResponse,
     summary=(
         "Upload audio file/clip for code-mixed ASR transcription "
@@ -368,7 +372,7 @@ async def transcribe_uploaded_audio(
 
 @router.post(
     "/tts",
-    dependencies=[Depends(rate_limit_dependency("compiler.tts", max_requests=40))],
+    dependencies=[Depends(deny_unreviewed_trial_speech), Depends(rate_limit_dependency("compiler.tts", max_requests=40))],
     response_model=TTSSynthesizeResponse,
     summary="Synthesize regional TTS playback with LRU cache & browser fallback on 429/error",
 )
@@ -450,7 +454,7 @@ async def synthesize_tts_playback(
 
 @router.post(
     "/voice-turn",
-    dependencies=[Depends(rate_limit_dependency("compiler.voice_turn", max_requests=30))],
+    dependencies=[Depends(deny_unreviewed_trial_speech), Depends(rate_limit_dependency("compiler.voice_turn", max_requests=30))],
     response_model=VoiceTurnResponse,
     summary="Single-hop multimodal voice turn (audio -> transcript, intent, drafts, field_updates)",
 )
