@@ -25,9 +25,7 @@ from app.schemas.founder_planner import (
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
     FounderPlannerStatusResponse,
-    PlannerAnswerAction,
     PlannerRequest,
-    PlannerStartAction,
     PlannerTurn,
     is_valid_token,
 )
@@ -53,7 +51,6 @@ from app.services.cofounder.planner.service import (
     review_and_save_planner_case,
     run_planner_turn,
 )
-from app.services.cofounder.planner.synthetic_corpus import is_permitted_synthetic_input
 
 
 class _PrivatePlannerRoute(APIRoute):
@@ -207,6 +204,9 @@ async def post_founder_planner_turn(
     authority = _authority_context(request, founder_id)
     cfg = get_settings()
     pinned_model = cfg.founder_planner_pinned_model
+    enforce_synthetic_only = (
+        injected_gateway is None and not cfg.founder_planner_allow_real_founder_data
+    )
 
     if injected_gateway is not None:
         gateway = injected_gateway
@@ -228,18 +228,6 @@ async def post_founder_planner_turn(
                     message_hi="सिंथेटिक परीक्षण केवल विकास वातावरण में अनुमत है।",
                     status_code=status.HTTP_403_FORBIDDEN,
                 )
-            if isinstance(payload.action, (PlannerStartAction, PlannerAnswerAction)):
-                if not is_permitted_synthetic_input(payload.action.text):
-                    raise SahayakError(
-                        code="REAL_FOUNDER_DATA_BLOCKED",
-                        message_en=(
-                            "Real founder data egress is gated off. Only server-allowlisted "
-                            "synthetic developer-only inputs are permitted."
-                        ),
-                        message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
-                        message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
-                        status_code=status.HTTP_403_FORBIDDEN,
-                    )
         try:
             pinned_model = validate_pinned_gemini_model(cfg.founder_planner_pinned_model)
         except ValueError as exc:
@@ -267,6 +255,7 @@ async def post_founder_planner_turn(
             max_attempts_per_owner_hour=cfg.founder_planner_max_attempts_per_owner_hour,
             gateway=gateway,
             check_authorized=check_authorized,
+            enforce_synthetic_only=enforce_synthetic_only,
         )
     except PlannerProviderError as exc:
         return JSONResponse(

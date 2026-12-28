@@ -3332,13 +3332,33 @@ export interface components {
         CheckedCalculationSummary: {
             /** Available Business Cash Paise */
             available_business_cash_paise?: number | null;
+            /** Confirmed At Case Revision */
+            confirmed_at_case_revision?: number | null;
+            /** Daily Steps */
+            daily_steps?: components["schemas"]["CheckedDatedCashStep"][];
+            /** Ending Balance Paise */
+            ending_balance_paise?: number | null;
             /**
              * Engine Source
              * @enum {string}
              */
             engine_source: "blueprint_cash" | "dated_cash" | "moq_converter" | "finance_engine";
+            /**
+             * Expected Inflows Excluded Count
+             * @default 0
+             */
+            expected_inflows_excluded_count: number;
+            /**
+             * Expected Inflows Excluded Paise
+             * @default 0
+             */
+            expected_inflows_excluded_paise: number;
+            /** First Shortfall Date */
+            first_shortfall_date?: string | null;
             /** First Shortfall Day */
             first_shortfall_day?: number | null;
+            /** First Shortfall Event Label */
+            first_shortfall_event_label?: string | null;
             /** First Shortfall Paise */
             first_shortfall_paise?: number | null;
             /**
@@ -3346,17 +3366,88 @@ export interface components {
              * @default false
              */
             has_cash_shortfall: boolean;
+            /** Inflow Authority Policy */
+            inflow_authority_policy?: "confirmed_only_authoritative" | null;
+            /** Lowest Balance Date */
+            lowest_balance_date?: string | null;
+            /** Lowest Balance Day */
+            lowest_balance_day?: number | null;
+            /** Lowest Balance Paise */
+            lowest_balance_paise?: number | null;
+            /** Minimum Extra Cash Needed Paise */
+            minimum_extra_cash_needed_paise?: number | null;
             /** Missing Facts */
             missing_facts?: string[];
             /** Notes */
             notes?: string[];
+            /** Opening Cash Paise */
+            opening_cash_paise?: number | null;
             /** Peak Shortfall Paise */
             peak_shortfall_paise?: number | null;
+            projected_with_expected_inflows?: components["schemas"]["CheckedDatedCashProjection"] | null;
+            /** Schedule Revision */
+            schedule_revision?: number | null;
+            /** Start Date */
+            start_date?: string | null;
             /**
              * Zero Capital Mode
              * @default false
              */
             zero_capital_mode: boolean;
+        };
+        /** CheckedDatedCashProjection */
+        CheckedDatedCashProjection: {
+            /** Daily Steps */
+            daily_steps?: components["schemas"]["CheckedDatedCashStep"][];
+            /** Ending Balance Paise */
+            ending_balance_paise: number;
+            /** First Shortfall Date */
+            first_shortfall_date?: string | null;
+            /** First Shortfall Day */
+            first_shortfall_day?: number | null;
+            /** First Shortfall Event Label */
+            first_shortfall_event_label?: string | null;
+            /** First Shortfall Paise */
+            first_shortfall_paise?: number | null;
+            /** Has Cash Shortfall */
+            has_cash_shortfall: boolean;
+            /** Lowest Balance Date */
+            lowest_balance_date?: string | null;
+            /** Lowest Balance Day */
+            lowest_balance_day?: number | null;
+            /** Lowest Balance Paise */
+            lowest_balance_paise: number;
+            /** Minimum Extra Cash Needed Paise */
+            minimum_extra_cash_needed_paise: number;
+            /** Peak Shortfall Paise */
+            peak_shortfall_paise?: number | null;
+        };
+        /** CheckedDatedCashStep */
+        CheckedDatedCashStep: {
+            /** Balance After Paise */
+            balance_after_paise: number;
+            /**
+             * Counted In Confirmed Balance
+             * @default true
+             */
+            counted_in_confirmed_balance: boolean;
+            /** Day Index */
+            day_index: number;
+            /** Delta Paise */
+            delta_paise: number;
+            /** Event Date */
+            event_date: string;
+            /** Inflow Authority */
+            inflow_authority?: ("confirmed" | "expected") | null;
+            /** Is Shortfall */
+            is_shortfall: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inflow" | "outflow" | "reserve_hold";
+            /** Label */
+            label: string;
         };
         /** CivilWorkArea */
         CivilWorkArea: {
@@ -4907,6 +4998,26 @@ export interface components {
              * @default true
              */
             requires_fssai: boolean;
+        };
+        /** ConfirmedDatedCashSchedule */
+        ConfirmedDatedCashSchedule: {
+            /** Confirmed As Of */
+            confirmed_as_of: string;
+            /** Confirmed At Case Revision */
+            confirmed_at_case_revision: number;
+            /** Events */
+            events: components["schemas"]["PlannerDatedCashEventInput"][];
+            /** Opening Cash Paise */
+            opening_cash_paise: number;
+            /**
+             * Outflows Before Inflows
+             * @default true
+             */
+            outflows_before_inflows: boolean;
+            /** Schedule Revision */
+            schedule_revision: number;
+            /** Start Date */
+            start_date: string;
         };
         /** ConsentListResponse */
         ConsentListResponse: {
@@ -6664,6 +6775,7 @@ export interface components {
             case_ref: components["schemas"]["PlannerCaseRef"];
             /** Checked Calculations */
             checked_calculations?: components["schemas"]["CheckedCalculationSummary"][];
+            confirmed_dated_cash_schedule?: components["schemas"]["ConfirmedDatedCashSchedule"] | null;
             decision_receipt?: components["schemas"]["DecisionReceiptV1"] | null;
             /**
              * Entry Mode
@@ -6706,6 +6818,11 @@ export interface components {
         };
         /** FounderPlannerEditRequest */
         FounderPlannerEditRequest: {
+            /**
+             * Clear Dated Cash
+             * @default false
+             */
+            clear_dated_cash: boolean;
             /** Confirm Business Category */
             confirm_business_category?: string | null;
             /** Confirm Draft Ids */
@@ -6714,10 +6831,11 @@ export interface components {
             confirm_entry_mode?: ("discover_skill" | "challenge_idea" | "existing_operator") | null;
             /** Confirm Financing Requested */
             confirm_financing_requested?: boolean | null;
-            /** Dated Cash Events */
-            dated_cash_events?: components["schemas"]["DatedCashEventInputDTO"][] | null;
-            /** Dated Cash Opening Paise */
-            dated_cash_opening_paise?: number | null;
+            dated_cash_schedule?: components["schemas"]["PlannerDatedCashScheduleInput"] | null;
+            /** Expected As Of */
+            expected_as_of: string;
+            /** Expected Dated Cash Schedule Revision */
+            expected_dated_cash_schedule_revision?: number | null;
             /** Expected Revision */
             expected_revision: number;
             /** Expected Snapshot Id */
@@ -6741,6 +6859,8 @@ export interface components {
         };
         /** FounderPlannerReviewSaveRequest */
         FounderPlannerReviewSaveRequest: {
+            /** Expected As Of */
+            expected_as_of: string;
             /** Expected Revision */
             expected_revision: number;
             /** Expected Snapshot Id */
@@ -8058,6 +8178,41 @@ export interface components {
              * @enum {string}
              */
             kind: "consider";
+        };
+        /** PlannerDatedCashEventInput */
+        PlannerDatedCashEventInput: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Event Date */
+            event_date: string;
+            /** Inflow Authority */
+            inflow_authority?: ("confirmed" | "expected") | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inflow" | "outflow" | "reserve_hold";
+            /** Label */
+            label: string;
+            /**
+             * Sequence
+             * @default 0
+             */
+            sequence: number;
+        };
+        /** PlannerDatedCashScheduleInput */
+        PlannerDatedCashScheduleInput: {
+            /** Events */
+            events: components["schemas"]["PlannerDatedCashEventInput"][];
+            /** Opening Cash Paise */
+            opening_cash_paise: number;
+            /**
+             * Outflows Before Inflows
+             * @default true
+             */
+            outflows_before_inflows: boolean;
+            /** Start Date */
+            start_date: string;
         };
         /** PlannerDownstreamHandoff */
         PlannerDownstreamHandoff: {

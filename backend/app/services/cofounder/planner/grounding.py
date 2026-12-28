@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from app.schemas.decision_receipt import (
     CashCeilingInputDTO,
+    DatedCashEventInputDTO,
     DatedCashScheduleInputDTO,
     DecisionFactItem,
     DecisionReceiptBuildRequest,
@@ -17,6 +18,8 @@ from app.schemas.decision_receipt import (
 )
 from app.schemas.founder_planner import (
     CheckedCalculationSummary,
+    CheckedDatedCashProjection,
+    CheckedDatedCashStep,
     PlannerEvidence,
     PlannerLocale,
     VerifiedEvidenceRecord,
@@ -281,7 +284,180 @@ def build_grounding_packet(
                 )
             )
 
-    if state.dated_cash_opening_paise is not None and state.dated_cash_events:
+    if state.confirmed_dated_cash_schedule is not None:
+        sched_in = state.confirmed_dated_cash_schedule
+        start_d = date.fromisoformat(sched_in.start_date)
+        confirmed_events: list[DatedCashEvent] = []
+        dto_events: list[DatedCashEventInputDTO] = []
+        expected_inflows: list[tuple[int, Any]] = []
+        all_indexed_events: list[tuple[int, int, str, int, DatedCashEvent, str | None]] = []
+
+        def _kind_priority(kind: str) -> int:
+            if sched_in.outflows_before_inflows:
+                return 0 if kind in ("reserve_hold", "outflow") else 1
+            return 0 if kind == "inflow" else 1
+
+        for idx, ev in enumerate(sched_in.events):
+            day_i = (date.fromisoformat(ev.event_date) - start_d).days
+            seq = ev.sequence if ev.sequence else idx
+            dc_ev = DatedCashEvent(
+                day_index=day_i,
+                label=ev.label,
+                kind=ev.kind,
+                amount_paise=ev.amount_paise,
+                sequence=seq,
+            )
+            all_indexed_events.append((day_i, _kind_priority(ev.kind), ev.kind, seq, dc_ev, ev.inflow_authority))
+            if ev.kind == "inflow" and ev.inflow_authority == "expected":
+                expected_inflows.append((idx, ev))
+                continue
+            confirmed_events.append(dc_ev)
+            dto_events.append(
+                DatedCashEventInputDTO(
+                    day_index=day_i,
+                    label=ev.label,
+                    kind=ev.kind,
+                    amount_paise=ev.amount_paise,
+                    sequence=seq,
+                )
+            )
+
+        sched = project_dated_cash_schedule(
+            opening_cash_paise=sched_in.opening_cash_paise,
+            events=confirmed_events,
+            outflows_before_inflows=sched_in.outflows_before_inflows,
+        )
+        dated_cash_dto = DatedCashScheduleInputDTO(
+            opening_cash_paise=sched_in.opening_cash_paise,
+            events=dto_events,
+            outflows_before_inflows=sched_in.outflows_before_inflows,
+        )
+        if sched.has_shortfall:
+            has_cash_shortfall = True
+        first_short_date = (
+            (start_d + timedelta(days=sched.first_shortfall_day)).isoformat()
+            if sched.first_shortfall_day is not None
+            else None
+        )
+        lowest_date = (
+            (start_d + timedelta(days=sched.lowest_balance_day)).isoformat()
+            if sched.lowest_balance_day is not None
+            else None
+        )
+        notes_d = []
+        if sched.has_shortfall:
+            notes_d.append(
+                f"First shortfall of ₹{sched.first_shortfall_paise / 100:.2f} on {first_short_date} "
+                f"(day {sched.first_shortfall_day}, {sched.first_shortfall_event_label}). "
+                "Later receipts cannot cover earlier outflows."
+            )
+        else:
+            notes_d.append(
+                f"Lowest projected confirmed cash balance: ₹{sched.lowest_balance_paise / 100:.2f} on {lowest_date or sched_in.start_date}."
+            )
+        daily_steps = [
+            CheckedDatedCashStep(
+                day_index=step.day_index,
+                event_date=(start_d + timedelta(days=step.day_index)).isoformat(),
+                label=step.label,
+                kind=step.kind,
+                delta_paise=step.delta_paise,
+                balance_after_paise=step.balance_after_paise,
+                is_shortfall=step.is_shortfall,
+                inflow_authority=("confirmed" if step.kind == "inflow" else None),
+                counted_in_confirmed_balance=True,
+            )
+            for step in sched.steps
+        ]
+
+        expected_count = len(expected_inflows)
+        expected_paise = sum(ev.amount_paise for _, ev in expected_inflows)
+        projected_memo: CheckedDatedCashProjection | None = None
+        if expected_inflows:
+            notes_d.append(
+                f"Excluded {expected_count} expected/unconfirmed inflow(s) totaling ₹{expected_paise / 100:.2f} "
+                "from the authoritative cash balance; see projected_with_expected_inflows for memo view."
+            )
+            all_events = [entry[4] for entry in all_indexed_events]
+            memo_sched = project_dated_cash_schedule(
+                opening_cash_paise=sched_in.opening_cash_paise,
+                events=all_events,
+                outflows_before_inflows=sched_in.outflows_before_inflows,
+            )
+            # Match output steps 1:1 with originating events using the exact same sort key.
+            ordered_meta = sorted(
+                enumerate(all_indexed_events),
+                key=lambda item: (item[1][0], item[1][1], item[1][3], item[0]),
+            )
+            memo_steps = [
+                CheckedDatedCashStep(
+                    day_index=step.day_index,
+                    event_date=(start_d + timedelta(days=step.day_index)).isoformat(),
+                    label=step.label,
+                    kind=step.kind,
+                    delta_paise=step.delta_paise,
+                    balance_after_paise=step.balance_after_paise,
+                    is_shortfall=step.is_shortfall,
+                    inflow_authority=meta[1][5],
+                    counted_in_confirmed_balance=(meta[1][5] != "expected"),
+                )
+                for step, meta in zip(memo_sched.steps, ordered_meta, strict=True)
+            ]
+            memo_first_date = (
+                (start_d + timedelta(days=memo_sched.first_shortfall_day)).isoformat()
+                if memo_sched.first_shortfall_day is not None
+                else None
+            )
+            memo_lowest_date = (
+                (start_d + timedelta(days=memo_sched.lowest_balance_day)).isoformat()
+                if memo_sched.lowest_balance_day is not None
+                else None
+            )
+            projected_memo = CheckedDatedCashProjection(
+                ending_balance_paise=memo_sched.ending_balance_paise,
+                lowest_balance_paise=memo_sched.lowest_balance_paise,
+                lowest_balance_day=memo_sched.lowest_balance_day,
+                lowest_balance_date=memo_lowest_date,
+                has_cash_shortfall=memo_sched.has_shortfall,
+                first_shortfall_day=memo_sched.first_shortfall_day,
+                first_shortfall_date=memo_first_date,
+                first_shortfall_event_label=memo_sched.first_shortfall_event_label,
+                first_shortfall_paise=memo_sched.first_shortfall_paise if memo_sched.has_shortfall else None,
+                peak_shortfall_paise=memo_sched.peak_shortfall_paise if memo_sched.has_shortfall else None,
+                minimum_extra_cash_needed_paise=memo_sched.minimum_extra_cash_needed_paise,
+                daily_steps=memo_steps,
+            )
+
+        checked_calcs.append(
+            CheckedCalculationSummary(
+                engine_source="dated_cash",
+                schedule_revision=sched_in.schedule_revision,
+                confirmed_at_case_revision=sched_in.confirmed_at_case_revision,
+                inflow_authority_policy="confirmed_only_authoritative",
+                expected_inflows_excluded_count=expected_count,
+                expected_inflows_excluded_paise=expected_paise,
+                projected_with_expected_inflows=projected_memo,
+                start_date=sched_in.start_date,
+                opening_cash_paise=sched.opening_cash_paise,
+                available_business_cash_paise=sched.opening_cash_paise,
+                ending_balance_paise=sched.ending_balance_paise,
+                lowest_balance_paise=sched.lowest_balance_paise,
+                lowest_balance_day=sched.lowest_balance_day,
+                lowest_balance_date=lowest_date,
+                zero_capital_mode=sched.opening_cash_paise == 0,
+                has_cash_shortfall=sched.has_shortfall,
+                first_shortfall_day=sched.first_shortfall_day,
+                first_shortfall_date=first_short_date,
+                first_shortfall_event_label=sched.first_shortfall_event_label,
+                first_shortfall_paise=sched.first_shortfall_paise if sched.has_shortfall else None,
+                peak_shortfall_paise=sched.peak_shortfall_paise if sched.has_shortfall else None,
+                minimum_extra_cash_needed_paise=sched.minimum_extra_cash_needed_paise,
+                daily_steps=daily_steps,
+                missing_facts=[],
+                notes=notes_d,
+            )
+        )
+    elif state.dated_cash_opening_paise is not None and state.dated_cash_events:
         dated_events = [
             DatedCashEvent(
                 day_index=ev.day_index,
@@ -318,12 +494,19 @@ def build_grounding_packet(
         checked_calcs.append(
             CheckedCalculationSummary(
                 engine_source="dated_cash",
+                opening_cash_paise=sched.opening_cash_paise,
                 available_business_cash_paise=state.dated_cash_opening_paise,
+                ending_balance_paise=sched.ending_balance_paise,
+                lowest_balance_paise=sched.lowest_balance_paise,
+                lowest_balance_day=sched.lowest_balance_day,
                 zero_capital_mode=state.dated_cash_opening_paise == 0,
                 has_cash_shortfall=sched.has_shortfall,
                 first_shortfall_day=sched.first_shortfall_day,
+                first_shortfall_event_label=sched.first_shortfall_event_label,
                 first_shortfall_paise=sched.first_shortfall_paise if sched.has_shortfall else None,
                 peak_shortfall_paise=sched.peak_shortfall_paise if sched.has_shortfall else None,
+                minimum_extra_cash_needed_paise=sched.minimum_extra_cash_needed_paise,
+                daily_steps=[],
                 missing_facts=[],
                 notes=notes_d,
             )

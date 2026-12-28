@@ -1,36 +1,33 @@
-# Track 2 Handoff: Canonical Model-Backed Founder Planner Contract (C2-Hardened)
+# Track 2 Handoff: Canonical Model-Backed Founder Planner Contract (Release-Hardened)
 
 **Branch:** `track1/founder-planner-service`  
-**Wire Contract Version:** `founder-planner-ui-v1` (exact 1:1 parity with `ca153be:frontend/src/features/cofounder_context/planner-ui-contract.ts`)  
-**Pinned Model Candidate:** `gemini-3.5-flash-lite` (strict `modelVersion`, `finishReason == "STOP"`, and positive `usageMetadata` verification; zero alias substitution, zero automatic retry/repair multiplication)  
+**Wire Contract Version:** `founder-planner-ui-v1` (unchanged 9-key shape matching `ca153be:frontend/src/features/cofounder_context/planner-ui-contract.ts`)  
+**Pinned Model Candidate:** `gemini-3.5-flash-lite` (strict `modelVersion`, `finishReason == "STOP"`, non-empty content, no `promptFeedback.blockReason`, and consistent positive `usageMetadata`)  
 **Activation Status:** All live flags **default OFF** (`false`) in `Settings` and `.env.example`. Speech migration `0009` remains paused; Render gates (`auth_test_records.py`) untouched; Alembic head remains `0006_written_quotes_and_barriers`.
 
 ---
 
-## 1. Security & Authority Semantics (Hardened per C2 Review)
+## 1. Release-Gate Hardening Summary
 
-1. **Server-verified grants only (Finding 1):**
-   - Caller headers (`X-Sahayak-Audience`, `X-Sahayak-Purpose-Grant`) may **only narrow or deny** access; they can never grant access.
-   - Server verifies in PostgreSQL on every request:
-     - live `Founder` (`erased_at IS NULL`, exact `permission_epoch`),
-     - live `AuthSession` when cookie-authenticated (`revoked_at IS NULL`, `expires_at > now`, matching epoch),
-     - latest `Consent(purpose="adult_audience_attested") == "granted"` (`403 AUDIENCE_NOT_ATTESTED`; **cannot** be self-granted via public `POST /v1/consents` — returns `422`),
-     - latest `Consent(purpose="founder_planner_egress") == "granted"` on `/turn` (`403 PURPOSE_GRANT_REQUIRED`; grantable/revocable via `POST /v1/consents`).
-   - Caller-supplied `X-Sahayak-Input-Classification` header is **removed** as authorization. When `FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA=false`, live calls require `APP_ENV in ("development", "test")` and exact membership in the server-owned `PERMITTED_SYNTHETIC_DEV_INPUTS` allowlist (`403 REAL_FOUNDER_DATA_BLOCKED`).
-2. **No auto-promotion of model extractions (Finding 2):**
-   - `/turn` stores only the founder's exact verbatim utterance (`provenance: "founder_verbatim"`).
-   - Model-extracted `fact_updates`, `dated_cash_*`, `business_category`, and `entry_mode` stay strictly in `proposed_fact_extractions` (`status: "unconfirmed_model_suggestion"`), `suggested_category`, and `suggested_entry_mode`.
-   - Deterministic `blueprint_cash`, `dated_cash`, `policy/evaluator`, and `DecisionReceiptV1` run **only** on founder-confirmed edits (`provenance: "founder_confirmed_edit"`).
-   - Explicit confirmation happens via `POST /v1/cofounder/planner/cases/{case_id}/edit` (`confirm_draft_ids`, `reject_draft_ids`, `confirm_business_category`, `confirm_entry_mode`, `confirm_financing_requested`, `dated_cash_opening_paise`, `dated_cash_events`, `updates`).
-3. **Atomic CAS, in-flight revocation & durable idempotency (Finding 3):**
-   - Case sessions are bound strictly to `(owner_id, session_id, permission_epoch)`.
-   - `/turn` re-checks headers + PostgreSQL authority **after** the model returns and before committing; in-flight revocation discards the output (`401`/`403`/`503`).
-   - Both `/turn` and `/edit` commit via atomic compare-and-set on `(owner_id, session_id, epoch, revision, snapshot_id)`. Concurrent races return `409 PLANNER_CONCURRENT_MODIFICATION`.
-   - `POST /review-save` requires `operation_id` and enforces durable transactional idempotency in PostgreSQL (`lock_owner_ledger` + `audit_events` `founder_planner_reviewed_save` + `save_digest`), surviving process restarts and cleared memory.
-4. **Strict provider verification & single-attempt hold (Finding 4):**
-   - **Zero automatic retries or repair calls** — 1 user turn triggers at most 1 outbound HTTP call.
-   - Missing `modelVersion`, mismatched `modelVersion != pinned_model`, `finishReason != "STOP"`, or missing/non-positive `usageMetadata` all fail closed with a clear `502` hold (`state_mutated: false`).
-   - Durable per-case (`FOUNDER_PLANNER_MAX_ATTEMPTS_PER_CASE=12`) and per-owner-hour (`FOUNDER_PLANNER_MAX_ATTEMPTS_PER_OWNER_HOUR=30`) attempt budgets are reserved transactionally in `audit_events` **before** dispatching any outbound request (`429 PLANNER_ATTEMPT_BUDGET_EXHAUSTED`).
+1. **Full-context synthetic approval & pre-dispatch revalidation:**
+   - When `FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA=false`, synthetic-only approval covers the **entire current case context** — active `action_text`, every `founder_statements` entry (verbatim utterances + confirmed edits), every `confirmed_dated_cash_schedule` event label, every `"founder"` turn in `conversation_history`, and sticky `synthetic_approved` taint across **all** action kinds (`start`, `answer`, `consider`, `review_task`). Any non-synthetic `/edit` flips `synthetic_approved=False` and subsequent turns fail closed with `403 REAL_FOUNDER_DATA_BLOCKED` before budget reservation.
+   - `PinnedGeminiPlannerGateway` accepts sync or async `check_authorized` and revalidates current DB authority, consents, session, and cancellation **immediately before `client.post(...)`**, then again after response before CAS.
+   - Caller headers (`X-Sahayak-Audience`, `X-Sahayak-Purpose-Grant`) can only narrow/deny; `adult_audience_attested` cannot be self-granted via public `POST /v1/consents` (`422`).
+2. **Strict response completeness, provenance & claim rejection:**
+   - Rejects missing/mismatched `modelVersion`, `promptFeedback.blockReason`, non-`STOP` `finishReason`, empty candidate text, zero/missing `usageMetadata`, and inconsistent `totalTokenCount < promptTokenCount + candidatesTokenCount`.
+   - Rejects unsupported earnings/profit/income numbers, unverified local demand claims, and unverified scheme eligibility or license-exemption claims (EN/HI/TE).
+   - Rejects duplicate option IDs (no silent rename), reused prior hypothesis IDs (`reused_option_id`), empty `evidence_refs`, omitted `unknowns` when no `reviewed_source` is cited, blocked tasks without `unknowns`, and roadmap phases lacking both `evidence_refs` and `unknowns`.
+3. **Exact `(case_id, revision, snapshot_id, as_of)` consistency, IST day & non-cacheable headers:**
+   - `as_of` uses trusted India-local civil date (`Asia/Kolkata`, `UTC+05:30`) and never regresses below the existing case `as_of`.
+   - `/turn`, `/edit`, and `/review-save` require and enforce exact `expected_revision`, `expected_snapshot_id`, and `expected_as_of` (returning `409 PLANNER_STALE_STATE` on mismatch).
+   - `review-save` requires `founder_confirmed: true` and `operation_id`, enforcing durable PostgreSQL transactional idempotency (`lock_owner_ledger` + `audit_events` + `save_digest` including `as_of`).
+   - `_PrivateDeskReads` emits `Cache-Control: private, no-store`, `Pragma: no-cache`, and merged `Vary: Cookie, Authorization` on **2xx, 4xx, and 5xx** responses across `/v1/auth`, `/v1/cofounder/planner`, `/v1/venture-cases`, and `/v1/consents`.
+4. **Structured dated-cash input, exact confirmed readback, revision & inflow authority:**
+   - Loose `dated_cash_opening_paise` / `dated_cash_events` fields on `FounderPlannerEditRequest` are replaced by `dated_cash_schedule: PlannerDatedCashScheduleInput | None` (with `YYYY-MM-DD` `start_date` and event dates within `0..366` days, `amount_paise >= 1`), optional `expected_dated_cash_schedule_revision: int | None` optimistic concurrency guard (`409 PLANNER_STALE_STATE` on mismatch; `0` means no schedule currently stored), and `clear_dated_cash: bool = False` (cannot be combined with `dated_cash_schedule` — `422`).
+   - Every `inflow` event MUST declare explicit `inflow_authority: "confirmed" | "expected"`; `outflow` and `reserve_hold` events MUST leave `inflow_authority: null` (`422` otherwise). Confirming model-extracted draft cash schedules (`confirm_draft_ids`) ALWAYS classifies model-extracted inflows as `"expected"` (never auto-promoted to `"confirmed"`).
+   - `FounderPlannerCaseDetail` returns the exact confirmed readback `confirmed_dated_cash_schedule: ConfirmedDatedCashSchedule | None` with monotonic `schedule_revision` (never resets after `clear_dated_cash` + re-add), `confirmed_at_case_revision`, and `confirmed_as_of`. `review-save` binds `dated_cash_schedule_revision` into the durable idempotency `save_digest`.
+   - `checked_calculations[]` (`engine_source: "dated_cash"`) runs with `inflow_authority_policy: "confirmed_only_authoritative"`: ONLY `outflow`, `reserve_hold`, and `inflow_authority: "confirmed"` inflows enter the authoritative balance, shortfall check, `daily_steps`, and downstream `scenario_estimate_request`. Excluded `"expected"` inflows are counted in `expected_inflows_excluded_count` / `expected_inflows_excluded_paise` and surfaced separately in the non-authoritative memo `projected_with_expected_inflows` (with `counted_in_confirmed_balance: false` on expected steps).
+   - Existing `POST /v1/finance/scenario-estimate` and its `DatedCashScheduleInputDTO` / `DatedCashScheduleResultDTO` contract remain **unchanged** so C2 can run its separate unsaved preview without waiting on planner edits.
 
 ---
 
@@ -39,10 +36,202 @@
 | Method | Path | Request | Response |
 |---|---|---|---|
 | `GET` | `/v1/cofounder/planner/status` | — | `FounderPlannerStatusResponse` |
-| `POST` | `/v1/cofounder/planner/turn` | `PlannerRequest` | `PlannerTurn` (exact `founder-planner-ui-v1` 9-key wire shape) |
-| `GET` | `/v1/cofounder/planner/cases/{case_id}` | — | `FounderPlannerCaseDetail` (includes `proposed_fact_extractions` + `suggested_*`) |
-| `POST` | `/v1/cofounder/planner/cases/{case_id}/edit` | `FounderPlannerEditRequest` | `FounderPlannerCaseDetail` |
-| `POST` | `/v1/cofounder/planner/cases/{case_id}/review-save` | `FounderPlannerReviewSaveRequest` (`operation_id` required) | `FounderPlannerReviewSaveResponse` |
+| `POST` | `/v1/cofounder/planner/turn` | `PlannerRequest` | `PlannerTurn` (exact 9-key `founder-planner-ui-v1`) |
+| `GET` | `/v1/cofounder/planner/cases/{case_id}` | — | `FounderPlannerCaseDetail` |
+| `POST` | `/v1/cofounder/planner/cases/{case_id}/edit` | `FounderPlannerEditRequest` (`expected_as_of` required) | `FounderPlannerCaseDetail` |
+| `POST` | `/v1/cofounder/planner/cases/{case_id}/review-save` | `FounderPlannerReviewSaveRequest` (`expected_as_of` + `operation_id` required) | `FounderPlannerReviewSaveResponse` |
+
+---
+
+## 3. Copy-Paste JSON Contract for Optional Dated-Cash UI (C2)
+
+### Request (`POST /v1/cofounder/planner/cases/{case_id}/edit`)
+
+```json
+{
+  "expected_revision": 3,
+  "expected_snapshot_id": "snap-3-abc123def456",
+  "expected_as_of": "2026-12-28",
+  "expected_dated_cash_schedule_revision": 0,
+  "locale": "en",
+  "dated_cash_schedule": {
+    "start_date": "2026-12-28",
+    "opening_cash_paise": 200000,
+    "outflows_before_inflows": true,
+    "events": [
+      {
+        "event_date": "2026-12-29",
+        "label": "Stock purchase",
+        "kind": "outflow",
+        "amount_paise": 180000,
+        "sequence": 0,
+        "inflow_authority": null
+      },
+      {
+        "event_date": "2026-12-30",
+        "label": "Due bill",
+        "kind": "outflow",
+        "amount_paise": 70000,
+        "sequence": 0,
+        "inflow_authority": null
+      },
+      {
+        "event_date": "2027-01-01",
+        "label": "Later receipt",
+        "kind": "inflow",
+        "amount_paise": 90000,
+        "sequence": 0,
+        "inflow_authority": "expected"
+      }
+    ]
+  },
+  "clear_dated_cash": false
+}
+```
+
+### Confirmed Schedule Readback (`confirmed_dated_cash_schedule` on `FounderPlannerCaseDetail`)
+
+```json
+{
+  "schedule_revision": 1,
+  "confirmed_at_case_revision": 4,
+  "confirmed_as_of": "2026-12-28",
+  "start_date": "2026-12-28",
+  "opening_cash_paise": 200000,
+  "outflows_before_inflows": true,
+  "events": [
+    {
+      "event_date": "2026-12-29",
+      "label": "Stock purchase",
+      "kind": "outflow",
+      "amount_paise": 180000,
+      "sequence": 0,
+      "inflow_authority": null
+    },
+    {
+      "event_date": "2026-12-30",
+      "label": "Due bill",
+      "kind": "outflow",
+      "amount_paise": 70000,
+      "sequence": 0,
+      "inflow_authority": null
+    },
+    {
+      "event_date": "2027-01-01",
+      "label": "Later receipt",
+      "kind": "inflow",
+      "amount_paise": 90000,
+      "sequence": 0,
+      "inflow_authority": "expected"
+    }
+  ]
+}
+```
+
+### Checked Day-by-Day Response (`checked_calculations[]` item with `engine_source: "dated_cash"`)
+
+```json
+{
+  "engine_source": "dated_cash",
+  "schedule_revision": 1,
+  "confirmed_at_case_revision": 4,
+  "inflow_authority_policy": "confirmed_only_authoritative",
+  "expected_inflows_excluded_count": 1,
+  "expected_inflows_excluded_paise": 90000,
+  "projected_with_expected_inflows": {
+    "ending_balance_paise": 40000,
+    "lowest_balance_paise": -50000,
+    "lowest_balance_day": 2,
+    "lowest_balance_date": "2026-12-30",
+    "has_cash_shortfall": true,
+    "first_shortfall_day": 2,
+    "first_shortfall_date": "2026-12-30",
+    "first_shortfall_event_label": "Due bill",
+    "first_shortfall_paise": 50000,
+    "peak_shortfall_paise": 50000,
+    "minimum_extra_cash_needed_paise": 50000,
+    "daily_steps": [
+      {
+        "day_index": 1,
+        "event_date": "2026-12-29",
+        "label": "Stock purchase",
+        "kind": "outflow",
+        "delta_paise": -180000,
+        "balance_after_paise": 20000,
+        "is_shortfall": false,
+        "inflow_authority": null,
+        "counted_in_confirmed_balance": true
+      },
+      {
+        "day_index": 2,
+        "event_date": "2026-12-30",
+        "label": "Due bill",
+        "kind": "outflow",
+        "delta_paise": -70000,
+        "balance_after_paise": -50000,
+        "is_shortfall": true,
+        "inflow_authority": null,
+        "counted_in_confirmed_balance": true
+      },
+      {
+        "day_index": 4,
+        "event_date": "2027-01-01",
+        "label": "Later receipt",
+        "kind": "inflow",
+        "delta_paise": 90000,
+        "balance_after_paise": 40000,
+        "is_shortfall": false,
+        "inflow_authority": "expected",
+        "counted_in_confirmed_balance": false
+      }
+    ]
+  },
+  "start_date": "2026-12-28",
+  "opening_cash_paise": 200000,
+  "available_business_cash_paise": 200000,
+  "ending_balance_paise": -50000,
+  "lowest_balance_paise": -50000,
+  "lowest_balance_day": 2,
+  "lowest_balance_date": "2026-12-30",
+  "zero_capital_mode": false,
+  "has_cash_shortfall": true,
+  "first_shortfall_day": 2,
+  "first_shortfall_date": "2026-12-30",
+  "first_shortfall_event_label": "Due bill",
+  "first_shortfall_paise": 50000,
+  "peak_shortfall_paise": 50000,
+  "minimum_extra_cash_needed_paise": 50000,
+  "daily_steps": [
+    {
+      "day_index": 1,
+      "event_date": "2026-12-29",
+      "label": "Stock purchase",
+      "kind": "outflow",
+      "delta_paise": -180000,
+      "balance_after_paise": 20000,
+      "is_shortfall": false,
+      "inflow_authority": null,
+      "counted_in_confirmed_balance": true
+    },
+    {
+      "day_index": 2,
+      "event_date": "2026-12-30",
+      "label": "Due bill",
+      "kind": "outflow",
+      "delta_paise": -70000,
+      "balance_after_paise": -50000,
+      "is_shortfall": true,
+      "inflow_authority": null,
+      "counted_in_confirmed_balance": true
+    }
+  ],
+  "missing_facts": [],
+  "notes": [
+    "First shortfall of ₹500.00 on 2026-12-30 (day 2, Due bill). Later receipts cannot cover earlier outflows.",
+    "Excluded 1 expected/unconfirmed inflow(s) totaling ₹900.00 from the authoritative cash balance; see projected_with_expected_inflows for memo view."
+  ]
+}
+```
 
 ### Transparent Hold Error Shape (`429` / `502` / `503` / `504`)
 

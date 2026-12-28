@@ -21,6 +21,7 @@ from app.schemas.decision_receipt import (
     DecisionReceiptV1,
     ScenarioEstimateRequest,
 )
+from app.services.finance.blueprint_cash import MAX_EXACT
 
 PLANNER_CONTRACT_VERSION: Literal["founder-planner-ui-v1"] = "founder-planner-ui-v1"
 
@@ -465,14 +466,121 @@ class VerifiedEvidenceRecord(_StrictModel):
     scope_note: str | None = None
 
 
+class PlannerDatedCashEventInput(_StrictModel):
+    event_date: str
+    label: str
+    kind: Literal["inflow", "outflow", "reserve_hold"]
+    amount_paise: int = Field(ge=1, le=MAX_EXACT)
+    sequence: int = Field(default=0, ge=0, le=1000)
+    inflow_authority: Literal["confirmed", "expected"] | None = None
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerDatedCashEventInput:
+        if not is_valid_day(self.event_date):
+            raise ValueError("event_date must be YYYY-MM-DD")
+        if not is_valid_contract_text(self.label, 120):
+            raise ValueError("event label invalid")
+        if self.kind == "inflow" and self.inflow_authority is None:
+            raise ValueError("inflow events require explicit inflow_authority ('confirmed' or 'expected')")
+        if self.kind != "inflow" and self.inflow_authority is not None:
+            raise ValueError("inflow_authority is only valid for inflow events")
+        return self
+
+
+class PlannerDatedCashScheduleInput(_StrictModel):
+    start_date: str
+    opening_cash_paise: int = Field(ge=0, le=MAX_EXACT)
+    outflows_before_inflows: bool = True
+    events: list[PlannerDatedCashEventInput] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerDatedCashScheduleInput:
+        if not is_valid_day(self.start_date):
+            raise ValueError("start_date must be YYYY-MM-DD")
+        start = date.fromisoformat(self.start_date)
+        for ev in self.events:
+            ev_d = date.fromisoformat(ev.event_date)
+            delta = (ev_d - start).days
+            if delta < 0 or delta > 366:
+                raise ValueError("event_date must be within 0..366 days after start_date")
+        return self
+
+
+class ConfirmedDatedCashSchedule(_StrictModel):
+    schedule_revision: int = Field(ge=1)
+    confirmed_at_case_revision: int = Field(ge=1)
+    confirmed_as_of: str
+    start_date: str
+    opening_cash_paise: int = Field(ge=0, le=MAX_EXACT)
+    outflows_before_inflows: bool = True
+    events: list[PlannerDatedCashEventInput] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def _validate(self) -> ConfirmedDatedCashSchedule:
+        if not is_valid_day(self.confirmed_as_of):
+            raise ValueError("confirmed_as_of must be YYYY-MM-DD")
+        if not is_valid_day(self.start_date):
+            raise ValueError("start_date must be YYYY-MM-DD")
+        start = date.fromisoformat(self.start_date)
+        for ev in self.events:
+            ev_d = date.fromisoformat(ev.event_date)
+            delta = (ev_d - start).days
+            if delta < 0 or delta > 366:
+                raise ValueError("event_date must be within 0..366 days after start_date")
+        return self
+
+
+class CheckedDatedCashStep(_StrictModel):
+    day_index: int = Field(ge=0)
+    event_date: str
+    label: str
+    kind: Literal["inflow", "outflow", "reserve_hold"]
+    delta_paise: int
+    balance_after_paise: int
+    is_shortfall: bool
+    inflow_authority: Literal["confirmed", "expected"] | None = None
+    counted_in_confirmed_balance: bool = True
+
+
+class CheckedDatedCashProjection(_StrictModel):
+    ending_balance_paise: int
+    lowest_balance_paise: int
+    lowest_balance_day: int | None = None
+    lowest_balance_date: str | None = None
+    has_cash_shortfall: bool
+    first_shortfall_day: int | None = None
+    first_shortfall_date: str | None = None
+    first_shortfall_event_label: str | None = None
+    first_shortfall_paise: int | None = None
+    peak_shortfall_paise: int | None = None
+    minimum_extra_cash_needed_paise: int
+    daily_steps: list[CheckedDatedCashStep] = Field(default_factory=list)
+
+
 class CheckedCalculationSummary(_StrictModel):
     engine_source: Literal["blueprint_cash", "dated_cash", "moq_converter", "finance_engine"]
+    schedule_revision: int | None = None
+    confirmed_at_case_revision: int | None = None
+    inflow_authority_policy: Literal["confirmed_only_authoritative"] | None = None
+    expected_inflows_excluded_count: int = 0
+    expected_inflows_excluded_paise: int = 0
+    projected_with_expected_inflows: CheckedDatedCashProjection | None = None
+    start_date: str | None = None
+    opening_cash_paise: int | None = None
     available_business_cash_paise: int | None = None
+    ending_balance_paise: int | None = None
+    lowest_balance_paise: int | None = None
+    lowest_balance_day: int | None = None
+    lowest_balance_date: str | None = None
     zero_capital_mode: bool = False
     has_cash_shortfall: bool = False
     first_shortfall_day: int | None = None
+    first_shortfall_date: str | None = None
+    first_shortfall_event_label: str | None = None
     first_shortfall_paise: int | None = None
     peak_shortfall_paise: int | None = None
+    minimum_extra_cash_needed_paise: int | None = None
+    daily_steps: list[CheckedDatedCashStep] = Field(default_factory=list)
     missing_facts: list[str] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
@@ -529,6 +637,7 @@ class FounderPlannerCaseDetail(_StrictModel):
     proposed_fact_extractions: list[DraftFactSuggestion] = Field(default_factory=list)
     model_hypotheses: list[ModelHypothesisRecord] = Field(default_factory=list)
     verified_evidence: list[VerifiedEvidenceRecord] = Field(default_factory=list)
+    confirmed_dated_cash_schedule: ConfirmedDatedCashSchedule | None = None
     checked_calculations: list[CheckedCalculationSummary] = Field(default_factory=list)
     establishment_roadmap: EstablishmentRoadmap | None = None
     decision_receipt: DecisionReceiptV1 | None = None
@@ -547,6 +656,7 @@ class FactEditPatch(_StrictModel):
 class FounderPlannerEditRequest(_StrictModel):
     expected_revision: int = Field(ge=1)
     expected_snapshot_id: str
+    expected_as_of: str
     locale: PlannerLocale
     updates: list[FactEditPatch] = Field(default_factory=list, max_length=20)
     confirm_draft_ids: list[str] = Field(default_factory=list, max_length=20)
@@ -554,8 +664,9 @@ class FounderPlannerEditRequest(_StrictModel):
     confirm_business_category: str | None = Field(default=None, max_length=40)
     confirm_entry_mode: PlannerEntryMode | None = None
     confirm_financing_requested: bool | None = None
-    dated_cash_opening_paise: int | None = Field(default=None, ge=0)
-    dated_cash_events: list[DatedCashEventInputDTO] | None = None
+    dated_cash_schedule: PlannerDatedCashScheduleInput | None = None
+    expected_dated_cash_schedule_revision: int | None = Field(default=None, ge=0)
+    clear_dated_cash: bool = False
     withdraw_chosen_plan: bool = False
     next_status: PlannerCaseStatus | None = None
 
@@ -563,6 +674,10 @@ class FounderPlannerEditRequest(_StrictModel):
     def _validate(self) -> FounderPlannerEditRequest:
         if not is_valid_token(self.expected_snapshot_id):
             raise ValueError("expected_snapshot_id must be a safe token")
+        if not is_valid_day(self.expected_as_of):
+            raise ValueError("expected_as_of must be YYYY-MM-DD")
+        if self.clear_dated_cash and self.dated_cash_schedule is not None:
+            raise ValueError("clear_dated_cash cannot be combined with dated_cash_schedule")
         for did in (*self.confirm_draft_ids, *self.reject_draft_ids):
             if not is_valid_token(did):
                 raise ValueError("draft id must be a safe token")
@@ -572,6 +687,7 @@ class FounderPlannerEditRequest(_StrictModel):
 class FounderPlannerReviewSaveRequest(_StrictModel):
     expected_revision: int = Field(ge=1)
     expected_snapshot_id: str
+    expected_as_of: str
     founder_confirmed: Literal[True]
     plan_label: str = Field(min_length=1, max_length=80)
     operation_id: str = Field(min_length=4, max_length=80)
@@ -581,6 +697,8 @@ class FounderPlannerReviewSaveRequest(_StrictModel):
     def _validate(self) -> FounderPlannerReviewSaveRequest:
         if not is_valid_token(self.expected_snapshot_id):
             raise ValueError("expected_snapshot_id must be a safe token")
+        if not is_valid_day(self.expected_as_of):
+            raise ValueError("expected_as_of must be YYYY-MM-DD")
         label = self.plan_label.strip()
         if not label or _DISALLOWED_CHARS_RE.search(label):
             raise ValueError("plan_label invalid")

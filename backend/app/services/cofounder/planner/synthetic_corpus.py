@@ -1,14 +1,19 @@
-"""Server-owned allowlist of permitted synthetic developer-only planner inputs.
+"""Server-owned allowlist of permitted synthetic developer-only planner inputs & full-context guard.
 
 Replaces caller-controlled header flags: when `FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA=false`,
-live outbound model requests are allowed ONLY in development/test and ONLY for exact
-entries in this server-owned allowlist.
+live outbound model requests are allowed ONLY in development/test and ONLY when the
+COMPLETE current case context (utterances, confirmed edits, dated-cash labels, history,
+and active action text) belongs strictly to this server-owned synthetic allowlist.
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.services.cofounder.planner.store import PlannerCaseState
 
 
 def normalize_synthetic_text(text: str) -> str:
@@ -37,11 +42,78 @@ _RAW_PERMITTED_SYNTHETIC_DEV_INPUTS: tuple[str, ...] = (
     "Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown.",
 )
 
+_RAW_PERMITTED_SYNTHETIC_DEV_EDIT_VALUES: tuple[str, ...] = (
+    "₹2500 business only",
+    "₹2000 business only",
+    "₹600 business only",
+    "₹0",
+    "Stock purchase",
+    "Due bill",
+    "Later receipt",
+    "Day 1 milk purchase",
+    "Day 2 milk purchase",
+    "Day 3 milk purchase",
+    "Conditional collection",
+    "Unknown",
+    "Withdrawn by founder",
+    "Returned machine",
+)
+
 PERMITTED_SYNTHETIC_DEV_INPUTS: frozenset[str] = frozenset(
     normalize_synthetic_text(item) for item in _RAW_PERMITTED_SYNTHETIC_DEV_INPUTS
 )
 
+PERMITTED_SYNTHETIC_DEV_EDIT_VALUES: frozenset[str] = frozenset(
+    normalize_synthetic_text(item) for item in _RAW_PERMITTED_SYNTHETIC_DEV_EDIT_VALUES
+)
+
+_SERVER_HISTORY_PREFIXES = ("Selected business model option: ", "Reviewed task: ")
+
 
 def is_permitted_synthetic_input(text: str) -> bool:
-    """Return True strictly when text matches a server-allowlisted synthetic dev input."""
+    """Return True strictly when utterance matches a server-allowlisted synthetic dev input."""
     return normalize_synthetic_text(text) in PERMITTED_SYNTHETIC_DEV_INPUTS
+
+
+def is_permitted_synthetic_edit_value(text: str) -> bool:
+    """Return True strictly when edit value / dated-cash label matches the synthetic allowlist."""
+    return normalize_synthetic_text(text) in PERMITTED_SYNTHETIC_DEV_EDIT_VALUES
+
+
+def validate_synthetic_case_context(
+    *,
+    state: PlannerCaseState,
+    action_text: str | None = None,
+) -> bool:
+    """Verify the COMPLETE current case context is synthetic-approved before provider egress.
+
+    Covers:
+    - sticky `state.synthetic_approved` taint flag (flipped False on any non-synthetic edit)
+    - active `action_text` (when present)
+    - every `founder_statements` record (verbatim utterances AND confirmed edits)
+    - every `confirmed_dated_cash_schedule` event label
+    - every `"founder"` turn in `conversation_history`
+    """
+    if not state.synthetic_approved:
+        return False
+    if action_text is not None and not is_permitted_synthetic_input(action_text):
+        return False
+    for stmt in state.founder_statements:
+        if stmt.provenance == "founder_verbatim":
+            if not is_permitted_synthetic_input(stmt.value):
+                return False
+        else:
+            if not is_permitted_synthetic_edit_value(stmt.value):
+                return False
+    if state.confirmed_dated_cash_schedule is not None:
+        for ev in state.confirmed_dated_cash_schedule.events:
+            if not is_permitted_synthetic_edit_value(ev.label):
+                return False
+    for turn in state.conversation_history:
+        if turn.get("role") == "founder":
+            txt = str(turn.get("text") or "")
+            if not is_permitted_synthetic_input(txt) and not any(
+                txt.startswith(prefix) for prefix in _SERVER_HISTORY_PREFIXES
+            ):
+                return False
+    return True

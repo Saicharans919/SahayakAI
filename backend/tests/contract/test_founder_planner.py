@@ -1,11 +1,12 @@
-"""Adversarial & contract tests for the hardened Founder Planning Service (all 4 C2 boundaries)."""
+"""Adversarial & contract tests for the hardened Founder Planning Service (all C2 release gates)."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -24,7 +25,14 @@ from app.core.config import get_settings
 from app.core.exceptions import SahayakError
 from app.core.security import create_access_token
 from app.main import create_app
-from app.schemas.founder_planner import ROADMAP_PHASE_KEYS, PlannerTurn
+from app.schemas.founder_planner import (
+    ROADMAP_PHASE_KEYS,
+    ConfirmedDatedCashSchedule,
+    PlannerCaseRef,
+    PlannerDatedCashEventInput,
+    PlannerEvidence,
+    PlannerTurn,
+)
 from app.services.cofounder.planner.authority import (
     AUDIENCE_ATTESTED_PURPOSE,
     PLANNER_EGRESS_PURPOSE,
@@ -38,10 +46,19 @@ from app.services.cofounder.planner.gateway import (
     reset_planner_counters,
     validate_pinned_gemini_model,
 )
-from app.services.cofounder.planner.store import planner_session_store
-from app.services.cofounder.planner.synthetic_corpus import is_permitted_synthetic_input
+from app.services.cofounder.planner.grounding import build_grounding_packet
+from app.services.cofounder.planner.store import (
+    IST,
+    PlannerCaseState,
+    planner_session_store,
+    trusted_ist_today,
+)
+from app.services.cofounder.planner.synthetic_corpus import (
+    is_permitted_synthetic_input,
+)
 from app.services.cofounder.planner.validator import (
     contains_disallowed_private_data,
+    validate_and_project_model_output,
     verify_track2_turn_contract,
 )
 
@@ -99,9 +116,11 @@ class _FakePlannerGateway:
         system_prompt: str,
         user_payload: dict[str, Any],
         response_schema: dict[str, Any],
-        check_authorized: Callable[[], None],
+        check_authorized: Callable[[], Awaitable[None] | None],
     ) -> PlannerGatewayResult:
-        check_authorized()
+        res = check_authorized()
+        if res is not None:
+            await res
         self.calls.append(user_payload)
         if self._entered_event is not None:
             self._entered_event.set()
@@ -213,8 +232,15 @@ def _make_unit_client(
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
 
 
+def _assert_private_no_store_headers(resp: httpx.Response) -> None:
+    cc = resp.headers.get("cache-control", "").lower()
+    assert "private" in cc and "no-store" in cc, f"Missing private, no-store on {resp.request.url} ({resp.status_code}): {resp.headers}"
+    assert resp.headers.get("pragma", "").lower() == "no-cache", f"Missing Pragma: no-cache on {resp.request.url}"
+    vary_tokens = {v.strip().lower() for v in resp.headers.get("vary", "").split(",") if v.strip()}
+    assert "cookie" in vary_tokens and "authorization" in vary_tokens, f"Missing Cookie/Authorization in Vary on {resp.request.url}: {resp.headers}"
+
+
 async def _grant_server_consents(client: httpx.AsyncClient, headers: dict[str, str], founder_id: UUID) -> None:
-    # Confirm caller CANNOT self-grant server-verified adult attestation via public API
     r_forged = await client.post(
         "/v1/consents",
         headers=headers,
@@ -222,7 +248,6 @@ async def _grant_server_consents(client: httpx.AsyncClient, headers: dict[str, s
     )
     assert r_forged.status_code == 422, f"Caller must not self-grant adult attestation: {r_forged.text}"
 
-    # Seed server-verified adult_audience_attested row directly in Postgres (admin/enrollment path)
     admin_engine = create_async_engine(get_settings().database_admin_url)
     try:
         async with admin_engine.begin() as conn:
@@ -237,7 +262,6 @@ async def _grant_server_consents(client: httpx.AsyncClient, headers: dict[str, s
     finally:
         await admin_engine.dispose()
 
-    # Founder explicitly grants DPDP purpose consent for planner egress via API
     r = await client.post(
         "/v1/consents",
         headers=headers,
@@ -256,12 +280,14 @@ def test_validate_pinned_gemini_model_and_hindi_aadhaar_basis_and_synthetic_allo
     assert contains_disallowed_private_data("मेरा आधार कार्ड नंबर 1234 5678 9012")
     assert contains_disallowed_private_data("నా ఆధార్ కార్డు నంబర్")
 
-    assert is_permitted_synthetic_input("Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown.")
+    assert is_permitted_synthetic_input(
+        "Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown."
+    )
     assert not is_permitted_synthetic_input("My real shop in Vijayawada earns Rs 50000 daily")
 
 
 # ---------------------------------------------------------------------------
-# Finding 1: No caller-controlled header auth + exact synthetic allowlist
+# Gate 1: Full-context synthetic gate + server-only auth + pre-dispatch revalidation
 # ---------------------------------------------------------------------------
 
 
@@ -274,7 +300,6 @@ async def test_boundary1_caller_headers_cannot_bypass_server_authority_or_synthe
     allowed_auth = _FakeAuthorityVerifier(allow=True)
     budget = InMemoryPlannerAttemptBudget()
 
-    # Even with ALL caller-supplied headers, unattested server authority -> 403 & 0 gateway calls
     client = _make_unit_client(fake_gw, fake_auth=denied_auth, fake_budget=budget)
     _, headers = _auth_headers(
         extra={
@@ -287,15 +312,20 @@ async def test_boundary1_caller_headers_cannot_bypass_server_authority_or_synthe
         r = await client.post(
             "/v1/cofounder/planner/turn",
             headers=headers,
-            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "I sew clothes"}},
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": None,
+                "action": {"kind": "start", "text": "I sew clothes"},
+            },
         )
         assert r.status_code == 403
         assert r.json()["error"]["code"] == "AUDIENCE_NOT_ATTESTED"
+        _assert_private_no_store_headers(r)
         assert len(fake_gw.calls) == 0
     finally:
         await client.aclose()
 
-    # Live mode with real data disabled rejects NON-allowlisted text even with synthetic header!
     monkeypatch.setenv("FOUNDER_PLANNER_LIVE_MODEL_ENABLED", "true")
     monkeypatch.setenv("FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA", "false")
     get_settings.cache_clear()
@@ -304,16 +334,176 @@ async def test_boundary1_caller_headers_cannot_bypass_server_authority_or_synthe
         r = await raw_client.post(
             "/v1/cofounder/planner/turn",
             headers=headers,
-            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Unlisted real founder utterance about my shop"}},
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": None,
+                "action": {"kind": "start", "text": "Unlisted real founder utterance about my shop"},
+            },
         )
         assert r.status_code == 403
         assert r.json()["error"]["code"] == "REAL_FOUNDER_DATA_BLOCKED"
+        _assert_private_no_store_headers(r)
     finally:
         await raw_client.aclose()
 
 
+@pytest.mark.asyncio
+async def test_gate1_non_synthetic_edit_taints_case_and_blocks_subsequent_consider_and_review_task(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Non-synthetic /edit or dated-cash label taints the entire case -> 403 before budget/dispatch."""
+    monkeypatch.setenv("FOUNDER_PLANNER_LIVE_MODEL_ENABLED", "true")
+    monkeypatch.setenv("FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA", "false")
+    get_settings.cache_clear()
+
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+    http_hits = 0
+
+    async def _gemini_handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal http_hits
+        http_hits += 1
+        model_json = {
+            "entry_mode": "challenge_idea",
+            "business_category": "retail_vending",
+            "stage": "compare",
+            "reply": "Here are two grounded kirana models to compare.",
+            "interaction_kind": "options",
+            "options": [
+                {
+                    "id": "opt-kirana-1",
+                    "title": "Essentials counter",
+                    "business_model_type": "buy_resell",
+                    "reason": "Starts with small fast-moving goods.",
+                    "target_customers": "Nearby families",
+                    "evidence_refs": ["f-authored_utterance"],
+                    "unknowns": ["Wholesale rates unknown"],
+                }
+            ],
+            "unknowns": ["Local rent unknown"],
+            "fact_updates": [],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "gemini-3.5-flash-lite",
+                "usageMetadata": {"promptTokenCount": 40, "candidatesTokenCount": 80, "totalTokenCount": 120},
+                "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(model_json)}]}}],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_gemini_handler)) as mock_http:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+        budget = InMemoryPlannerAttemptBudget()
+        app = create_app()
+        app.dependency_overrides[get_planner_gateway] = lambda: gw
+        app.dependency_overrides[get_planner_authority_verifier] = lambda: _FakeAuthorityVerifier()
+        app.dependency_overrides[get_planner_budget] = lambda: budget
+
+        # Run full-context synthetic gate directly via service API (router uses enforce_synthetic_only when gw is real)
+        from app.schemas.founder_planner import FounderPlannerEditRequest, PlannerRequest
+        from app.services.cofounder.planner.authority import PlannerAuthorityContext
+        from app.services.cofounder.planner.service import edit_planner_case, run_planner_turn
+
+        fid = uuid4()
+        auth_ctx = PlannerAuthorityContext(
+            founder_id=fid,
+            permission_epoch=1,
+            session_id="sess-synth-test",
+            auth_mode="bearer",
+            session_token_hash=None,
+        )
+        t1 = await run_planner_turn(
+            payload=PlannerRequest(
+                version="founder-planner-ui-v1",
+                locale="en",
+                case_ref=None,
+                action={"kind": "start", "text": "Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown."},
+            ),
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=budget,
+            pinned_model="gemini-3.5-flash-lite",
+            max_attempts_per_case=5,
+            max_attempts_per_owner_hour=10,
+            gateway=gw,
+            check_authorized=lambda: None,
+            enforce_synthetic_only=True,
+        )
+        assert http_hits == 1
+
+        # Apply a NON-synthetic edit label -> must flip state.synthetic_approved = False
+        edited = await edit_planner_case(
+            case_id=t1.case_ref.case_id,
+            payload=FounderPlannerEditRequest(
+                expected_revision=t1.case_ref.revision,
+                expected_snapshot_id=t1.case_ref.snapshot_id,
+                expected_as_of=t1.case_ref.as_of,
+                locale="en",
+                updates=[{"field": "premises", "action": "set", "value": "My real rented shop near Gandhi Road"}],
+            ),
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+        )
+        # Re-open/set task? Even `consider` or `review_task` MUST be blocked with 403 and 0 extra HTTP hits!
+        with pytest.raises(SahayakError) as exc_info:
+            await run_planner_turn(
+                payload=PlannerRequest(
+                    version="founder-planner-ui-v1",
+                    locale="en",
+                    case_ref=edited.case_ref,
+                    action={"kind": "review_task", "task_id": edited.latest_turn.interaction.task.id},
+                ),
+                authority=auth_ctx,
+                authority_verifier=_FakeAuthorityVerifier(),
+                budget=budget,
+                pinned_model="gemini-3.5-flash-lite",
+                max_attempts_per_case=5,
+                max_attempts_per_owner_hour=10,
+                gateway=gw,
+                check_authorized=lambda: None,
+                enforce_synthetic_only=True,
+            )
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.code == "REAL_FOUNDER_DATA_BLOCKED"
+        assert http_hits == 1
+
+
+@pytest.mark.asyncio
+async def test_gate1_gateway_revalidates_async_authority_immediately_before_http_dispatch() -> None:
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+    hits = 0
+
+    async def _handler(_req: httpx.Request) -> httpx.Response:
+        nonlocal hits
+        hits += 1
+        return httpx.Response(500, json={"error": "should never reach network"})
+
+    async def _revoke_right_before_send() -> None:
+        await asyncio.sleep(0)
+        raise SahayakError(
+            code="PURPOSE_GRANT_REQUIRED",
+            message_en="Revoked before dispatch.",
+            message_te="రద్దు చేయబడింది.",
+            message_hi="रद्द कर दिया गया।",
+            status_code=403,
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http_client:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=http_client)
+        with pytest.raises(SahayakError) as exc_info:
+            await gw.generate_plan_turn(
+                system_prompt="sys",
+                user_payload={"k": "v"},
+                response_schema={"type": "OBJECT"},
+                check_authorized=_revoke_right_before_send,
+            )
+        assert exc_info.value.code == "PURPOSE_GRANT_REQUIRED"
+        assert hits == 0
+
+
 # ---------------------------------------------------------------------------
-# Finding 2: Strict provenance separation (no auto-promotion of model extractions)
+# Gate 2: Strict provenance, model completeness, unique options & unsupported claims
 # ---------------------------------------------------------------------------
 
 
@@ -348,14 +538,21 @@ async def test_boundary2_model_extractions_stay_unconfirmed_until_explicit_found
         r1 = await client.post(
             "/v1/cofounder/planner/turn",
             headers=headers,
-            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "My dairy has Rs 600 opening and Rs 300 daily cost"}},
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": None,
+                "action": {"kind": "start", "text": "My dairy has Rs 600 opening and Rs 300 daily cost"},
+            },
         )
         assert r1.status_code == 200, r1.text
+        _assert_private_no_store_headers(r1)
         t1 = r1.json()
         cid = t1["case_ref"]["case_id"]
-        detail = (await client.get(f"/v1/cofounder/planner/cases/{cid}", headers=headers)).json()
+        detail_r = await client.get(f"/v1/cofounder/planner/cases/{cid}", headers=headers)
+        _assert_private_no_store_headers(detail_r)
+        detail = detail_r.json()
 
-        # MUST NOT auto-promote model extractions into confirmed statements, category, or checked math!
         assert detail["business_category"] == "custom"
         assert detail["suggested_category"] == "food"
         assert detail["entry_mode"] == "discover_skill"
@@ -365,13 +562,13 @@ async def test_boundary2_model_extractions_stay_unconfirmed_until_explicit_found
         draft_ids = [d["draft_id"] for d in detail["proposed_fact_extractions"] if d["status"] == "unconfirmed_model_suggestion"]
         assert len(draft_ids) == 2
 
-        # Explicit founder confirmation promotes drafts & triggers deterministic dated_cash check!
         r_edit = await client.post(
             f"/v1/cofounder/planner/cases/{cid}/edit",
             headers=headers,
             json={
                 "expected_revision": t1["case_ref"]["revision"],
                 "expected_snapshot_id": t1["case_ref"]["snapshot_id"],
+                "expected_as_of": t1["case_ref"]["as_of"],
                 "locale": "en",
                 "confirm_draft_ids": draft_ids,
                 "confirm_business_category": "food",
@@ -379,26 +576,161 @@ async def test_boundary2_model_extractions_stay_unconfirmed_until_explicit_found
             },
         )
         assert r_edit.status_code == 200, r_edit.text
+        _assert_private_no_store_headers(r_edit)
         edited = r_edit.json()
         assert edited["business_category"] == "food"
         assert edited["entry_mode"] == "existing_operator"
+        assert edited["confirmed_dated_cash_schedule"] is not None
+        sched_readback = edited["confirmed_dated_cash_schedule"]
+        assert sched_readback["schedule_revision"] == 1
+        assert sched_readback["confirmed_at_case_revision"] == edited["case_ref"]["revision"]
+        assert sched_readback["confirmed_as_of"] == edited["case_ref"]["as_of"]
+        inflow_ev = next(e for e in sched_readback["events"] if e["kind"] == "inflow")
+        assert inflow_ev["inflow_authority"] == "expected"
         assert any(s["provenance"] == "founder_confirmed_edit" and s["field"] == "available_capital" for s in edited["founder_statements"])
         dated = [c for c in edited["checked_calculations"] if c["engine_source"] == "dated_cash"]
         assert len(dated) == 1
+        assert dated[0]["schedule_revision"] == 1
+        assert dated[0]["confirmed_at_case_revision"] == edited["case_ref"]["revision"]
+        assert dated[0]["inflow_authority_policy"] == "confirmed_only_authoritative"
+        assert dated[0]["expected_inflows_excluded_count"] == 1
+        assert dated[0]["expected_inflows_excluded_paise"] == 90000
         assert dated[0]["has_cash_shortfall"] is True
         assert dated[0]["first_shortfall_day"] == 3
         assert dated[0]["first_shortfall_paise"] == 30000
+        assert dated[0]["ending_balance_paise"] == -30000
+        assert len(dated[0]["daily_steps"]) == 3
+        assert dated[0]["projected_with_expected_inflows"] is not None
+        assert dated[0]["projected_with_expected_inflows"]["ending_balance_paise"] == 60000
     finally:
         await client.aclose()
 
 
+def test_gate2_validator_rejects_duplicate_reused_options_missing_basis_and_unsupported_claims() -> None:
+    ref = PlannerCaseRef(case_id="plan-1", snapshot_id="snap-2-abc", revision=2, as_of="2026-12-28")
+    catalog = [
+        PlannerEvidence(id="f-1", status="founder_reported", label="Knows tailoring", source_ref=None, checked_on=None),
+        PlannerEvidence(id="unk-local-market", status="unknown", label="Demand unknown", source_ref=None, checked_on=None),
+    ]
+
+    def _run(raw: dict[str, Any], *, prior_hyps: set[str] | None = None, chosen_id: str | None = None) -> list[str]:
+        _turn, _rm, errs = validate_and_project_model_output(
+            raw_payload=raw,
+            turn_id="turn-test-2",
+            case_ref=ref,
+            locale="en",
+            evidence_catalog=catalog,
+            allowed_stage_fallback="compare",
+            chosen_hypothesis_id=chosen_id,
+            chosen_model_title="Chosen",
+            existing_hypothesis_ids=prior_hyps,
+            financing_requested=False,
+            zero_capital_mode=False,
+            has_cash_shortfall=False,
+            previous_turn=None,
+            seen_turn_ids=set(),
+            seen_snapshot_ids=set(),
+        )
+        return errs
+
+    # 1. Duplicate option IDs must reject (no silent rename)
+    errs = _run({
+        "stage": "compare",
+        "reply": "Compare two options.",
+        "interaction_kind": "options",
+        "options": [
+            {"id": "opt-dup", "title": "Home tailoring", "reason": "Uses home space.", "evidence_refs": ["f-1"], "unknowns": ["Demand unknown"]},
+            {"id": "opt-dup", "title": "Alteration pickup", "reason": "Repeat service.", "evidence_refs": ["f-1"], "unknowns": ["Demand unknown"]},
+        ],
+        "unknowns": ["Demand unknown"],
+    })
+    assert "duplicate_option_ids" in errs
+
+    # 2. Reused prior hypothesis ID must reject
+    errs = _run({
+        "stage": "compare",
+        "reply": "Compare option.",
+        "interaction_kind": "options",
+        "options": [
+            {"id": "opt-old", "title": "Home tailoring", "reason": "Uses home space.", "evidence_refs": ["f-1"], "unknowns": ["Demand unknown"]},
+        ],
+        "unknowns": ["Demand unknown"],
+    }, prior_hyps={"opt-old"})
+    assert "reused_option_id:opt-old" in errs
+
+    # 3. Missing evidence_refs on option must reject
+    errs = _run({
+        "stage": "compare",
+        "reply": "Compare option.",
+        "interaction_kind": "options",
+        "options": [
+            {"id": "opt-a", "title": "Home tailoring", "reason": "Uses home space.", "evidence_refs": [], "unknowns": ["Demand unknown"]},
+        ],
+        "unknowns": ["Demand unknown"],
+    })
+    assert "option_1_missing_evidence_ref" in errs
+
+    # 4. Missing unknowns on option without reviewed_source must reject (no silent fabrication)
+    errs = _run({
+        "stage": "compare",
+        "reply": "Compare option.",
+        "interaction_kind": "options",
+        "options": [
+            {"id": "opt-a", "title": "Home tailoring", "reason": "Uses home space.", "evidence_refs": ["f-1"], "unknowns": []},
+        ],
+        "unknowns": ["Demand unknown"],
+    })
+    assert "option_1_missing_unknowns" in errs
+
+    # 5. Blocked task without unknowns must reject
+    errs = _run({
+        "stage": "establish",
+        "reply": "Hold on spending.",
+        "interaction_kind": "task",
+        "task": {"id": "t-1", "title": "Buy stock", "reason": "Need funds first.", "status": "blocked", "evidence_refs": ["f-1"], "unknowns": []},
+        "unknowns": ["Cash unknown"],
+        "roadmap": _full_roadmap("en"),
+    }, chosen_id="opt-a")
+    assert "blocked_task_missing_unknowns" in errs
+
+    # 6. Roadmap phase missing both evidence_refs and unknowns must reject
+    bad_rm = _full_roadmap("en")
+    bad_rm[0]["evidence_refs"] = []
+    bad_rm[0]["unknowns"] = []
+    errs = _run({
+        "stage": "establish",
+        "reply": "Check first action.",
+        "interaction_kind": "task",
+        "task": {"id": "t-1", "title": "Talk to buyers", "reason": "No spend.", "status": "ready_to_review", "evidence_refs": ["f-1"], "unknowns": ["Demand unknown"]},
+        "unknowns": ["Demand unknown"],
+        "roadmap": bad_rm,
+    }, chosen_id="opt-a")
+    assert "roadmap_phase_missing_basis:target_customers" in errs
+
+    # 7. Unsupported earnings, demand, eligibility & license exemption claims must reject
+    for claim_text, expected_err in (
+        ("You can earn ₹15,000/month from home tailoring.", "reply_unsupported_earnings_claim"),
+        ("There is high demand in your neighborhood for this.", "reply_unsupported_demand_claim"),
+        ("You are eligible for Mudra financing today.", "reply_unsupported_eligibility_claim"),
+        ("No FSSAI license needed for small home food.", "reply_unsupported_eligibility_claim"),
+    ):
+        errs = _run({
+            "stage": "discover",
+            "reply": claim_text,
+            "interaction_kind": "question",
+            "question": {"id": "q-1", "text": "What tools do you have?"},
+            "unknowns": ["Local market unknown"],
+        })
+        assert expected_err in errs, f"Expected {expected_err} for {claim_text!r}, got {errs}"
+
+
 # ---------------------------------------------------------------------------
-# Finding 3: Atomic CAS on concurrent edit + in-flight revocation
+# Gate 3: Exact (case_id, revision, snapshot_id, as_of) CAS, IST date & non-cacheable headers
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_boundary3_concurrent_edit_and_inflight_revocation_fail_closed() -> None:
+async def test_boundary3_concurrent_edit_inflight_revocation_and_as_of_mismatch() -> None:
     budget = InMemoryPlannerAttemptBudget()
     auth = _FakeAuthorityVerifier()
     entered = asyncio.Event()
@@ -425,10 +757,9 @@ async def test_boundary3_concurrent_edit_and_inflight_revocation_fail_closed() -
         "fact_updates": [],
     }
 
-    # Test A: Concurrent /edit during in-flight /turn -> 409 PLANNER_CONCURRENT_MODIFICATION
     gw_init = _FakePlannerGateway([turn1_resp])
     c_init = _make_unit_client(gw_init, fake_auth=auth, fake_budget=budget)
-    fid, headers = _auth_headers()
+    _fid, headers = _auth_headers()
     try:
         r1 = await c_init.post(
             "/v1/cofounder/planner/turn",
@@ -438,6 +769,48 @@ async def test_boundary3_concurrent_edit_and_inflight_revocation_fail_closed() -
         assert r1.status_code == 200
         t1 = r1.json()
         cid = t1["case_ref"]["case_id"]
+        wrong_as_of = (date.fromisoformat(t1["case_ref"]["as_of"]) - timedelta(days=1)).isoformat()
+
+        # as_of mismatch rejected on /turn, /edit, and /review-save -> 409 PLANNER_STALE_STATE
+        r_stale_turn = await c_init.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": {**t1["case_ref"], "as_of": wrong_as_of},
+                "action": {"kind": "answer", "question_id": "q-1", "text": "Yes"},
+            },
+        )
+        assert r_stale_turn.status_code == 409 and r_stale_turn.json()["error"]["code"] == "PLANNER_STALE_STATE"
+        _assert_private_no_store_headers(r_stale_turn)
+
+        r_stale_edit = await c_init.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json={
+                "expected_revision": t1["case_ref"]["revision"],
+                "expected_snapshot_id": t1["case_ref"]["snapshot_id"],
+                "expected_as_of": wrong_as_of,
+                "locale": "en",
+                "updates": [],
+            },
+        )
+        assert r_stale_edit.status_code == 409 and r_stale_edit.json()["error"]["code"] == "PLANNER_STALE_STATE"
+
+        r_stale_save = await c_init.post(
+            f"/v1/cofounder/planner/cases/{cid}/review-save",
+            headers=headers,
+            json={
+                "expected_revision": t1["case_ref"]["revision"],
+                "expected_snapshot_id": t1["case_ref"]["snapshot_id"],
+                "expected_as_of": wrong_as_of,
+                "founder_confirmed": True,
+                "plan_label": "Tailor Test Plan",
+                "operation_id": f"op-stale-{uuid4().hex[:8]}",
+            },
+        )
+        assert r_stale_save.status_code == 409 and r_stale_save.json()["error"]["code"] == "PLANNER_STALE_STATE"
     finally:
         await c_init.aclose()
 
@@ -452,13 +825,13 @@ async def test_boundary3_concurrent_edit_and_inflight_revocation_fail_closed() -
             )
         )
         await entered.wait()
-        # Concurrent edit advances revision while model call is in-flight
         r_edit = await c_slow.post(
             f"/v1/cofounder/planner/cases/{cid}/edit",
             headers=headers,
             json={
                 "expected_revision": t1["case_ref"]["revision"],
                 "expected_snapshot_id": t1["case_ref"]["snapshot_id"],
+                "expected_as_of": t1["case_ref"]["as_of"],
                 "locale": "en",
                 "updates": [{"field": "resources_equipment", "action": "withdraw", "reason": "Returned machine"}],
             },
@@ -469,13 +842,11 @@ async def test_boundary3_concurrent_edit_and_inflight_revocation_fail_closed() -
         r_late = await task
         assert r_late.status_code == 409
         assert r_late.json()["error"]["code"] == "PLANNER_CONCURRENT_MODIFICATION"
-        # Verify the concurrent edit was NOT clobbered
         after = (await c_slow.get(f"/v1/cofounder/planner/cases/{cid}", headers=headers)).json()
         assert after["case_ref"] == edited_ref
     finally:
         await c_slow.aclose()
 
-    # Test B: In-flight consent revocation discards model result with 403
     entered2 = asyncio.Event()
     release2 = asyncio.Event()
     gw_rev = _FakePlannerGateway([turn2_resp], gate_event=release2, entered_event=entered2)
@@ -498,8 +869,49 @@ async def test_boundary3_concurrent_edit_and_inflight_revocation_fail_closed() -
         await c_rev.aclose()
 
 
+def test_trusted_ist_today_matches_utc_plus_0530() -> None:
+    expected = datetime.now(UTC).astimezone(IST).date()
+    assert trusted_ist_today() == expected
+
+
+@pytest.mark.asyncio
+async def test_private_no_store_headers_on_2xx_4xx_and_5xx_across_private_prefixes() -> None:
+    boom_gw = _FakePlannerGateway([RuntimeError("boom")])
+    client = _make_unit_client(boom_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    _fid, headers = _auth_headers()
+    try:
+        # 2xx planner status
+        _assert_private_no_store_headers(await client.get("/v1/cofounder/planner/status", headers=headers))
+        # 4xx auth / consents / venture-cases / planner
+        _assert_private_no_store_headers(await client.get("/v1/auth/me"))
+        _assert_private_no_store_headers(await client.get("/v1/consents"))
+        _assert_private_no_store_headers(await client.get("/v1/venture-cases"))
+        _assert_private_no_store_headers(await client.get("/v1/cofounder/planner/cases/does-not-exist", headers=headers))
+    finally:
+        await client.aclose()
+
+    # 5xx response path via raising app middleware inside transport
+    from fastapi import APIRouter
+
+    app = create_app()
+    r = APIRouter()
+
+    @r.get("/v1/cofounder/planner/_test_500")
+    async def _raise_500() -> dict[str, str]:
+        raise RuntimeError("synthetic 500")
+
+    app.include_router(r)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+        base_url="http://testserver",
+    ) as c500:
+        resp500 = await c500.get("/v1/cofounder/planner/_test_500")
+        assert resp500.status_code == 500
+        _assert_private_no_store_headers(resp500)
+
+
 # ---------------------------------------------------------------------------
-# Finding 4: Strict provider identity / finishReason / usage & zero request multiplication
+# Gate 4: Strict provider attestation + structured dated-cash day-by-day checks
 # ---------------------------------------------------------------------------
 
 
@@ -530,9 +942,9 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
 
     good_text = json.dumps({"reply": "ok", "stage": "discover"})
 
-    # 1. Missing modelVersion -> NEVER backfilled
+    # 1. Missing modelVersion
     hits, err = await _run_case({
-        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
         "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
     })
     assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_IDENTITY_UNVERIFIED"
@@ -540,28 +952,52 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
     # 2. Mismatched modelVersion
     hits, err = await _run_case({
         "modelVersion": "gemini-2.5-flash-lite",
-        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
         "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
     })
     assert hits == 1 and err is not None and err.code == "PLANNER_MODEL_MISMATCH" and err.observed_model == "gemini-2.5-flash-lite"
 
-    # 3. Non-STOP finishReason
+    # 3. promptFeedback.blockReason
     hits, err = await _run_case({
         "modelVersion": "gemini-3.5-flash-lite",
-        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
+        "promptFeedback": {"blockReason": "SAFETY"},
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
+    })
+    assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE" and err.finish_reason == "SAFETY"
+
+    # 4. Empty candidate text with STOP
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "   "}]}}],
+    })
+    assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE"
+
+    # 5. Non-STOP finishReason
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
         "candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": good_text}]}}],
     })
     assert hits == 1 and err is not None and err.code == "PLANNER_PROVIDER_INCOMPLETE" and err.finish_reason == "MAX_TOKENS"
 
-    # 4. Missing/zero usageMetadata
+    # 6. Zero usageMetadata or inconsistent totalTokenCount
     hits, err = await _run_case({
         "modelVersion": "gemini-3.5-flash-lite",
-        "usageMetadata": {"promptTokenCount": 0, "candidatesTokenCount": 5},
+        "usageMetadata": {"promptTokenCount": 0, "candidatesTokenCount": 5, "totalTokenCount": 5},
         "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
     })
     assert hits == 1 and err is not None and err.code == "PLANNER_USAGE_UNVERIFIED"
 
-    # 5. Upstream 503 -> EXACTLY 1 HTTP attempt (zero automatic retry multiplication!)
+    hits, err = await _run_case({
+        "modelVersion": "gemini-3.5-flash-lite",
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 10, "totalTokenCount": 12},
+        "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": good_text}]}}],
+    })
+    assert hits == 1 and err is not None and err.code == "PLANNER_USAGE_UNVERIFIED"
+
+    # 7. Upstream 503 -> EXACTLY 1 attempt
     hits, err = await _run_case({"error": {"message": "secret upstream detail"}}, status_code=503)
     assert hits == 1 and err is not None and err.status_code == 503 and "secret upstream detail" not in err.message_en
 
@@ -605,8 +1041,332 @@ async def test_boundary4_invalid_model_output_holds_without_auto_repair_call() -
         assert body["status"] == "hold"
         assert body["error_code"] == "PLANNER_OUTPUT_REJECTED"
         assert body["state_mutated"] is False
-        # Zero hidden repair call!
         assert len(fake_gw.calls) == 1
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gate4_structured_dated_cash_day_by_day_kirana_and_dairy() -> None:
+    """Verify exact confirmed-only dated cash outputs, expected memo projection, and scenario-estimate DTO."""
+    start = date(2026, 12, 28)
+
+    # Kirana: ₹2,000 opening, Day 1 -₹1,800, Day 2 -₹700, Day 4 expected +₹900
+    kirana_sched = ConfirmedDatedCashSchedule(
+        schedule_revision=1,
+        confirmed_at_case_revision=2,
+        confirmed_as_of=start.isoformat(),
+        start_date=start.isoformat(),
+        opening_cash_paise=200000,
+        outflows_before_inflows=True,
+        events=[
+            PlannerDatedCashEventInput(event_date=(start + timedelta(days=1)).isoformat(), label="Stock purchase", kind="outflow", amount_paise=180000),
+            PlannerDatedCashEventInput(event_date=(start + timedelta(days=2)).isoformat(), label="Due bill", kind="outflow", amount_paise=70000),
+            PlannerDatedCashEventInput(event_date=(start + timedelta(days=4)).isoformat(), label="Later receipt", kind="inflow", amount_paise=90000, inflow_authority="expected"),
+        ],
+    )
+    kirana_state = PlannerCaseState(
+        owner_id=uuid4(),
+        session_id="s-k",
+        permission_epoch=1,
+        case_id="plan-kirana",
+        as_of=start.isoformat(),
+        entry_mode="challenge_idea",
+        business_category="retail_vending",
+        locale="en",
+        stage="establish",
+        status="active",
+        revision=2,
+        current_snapshot_id="snap-2-k",
+        confirmed_dated_cash_schedule=kirana_sched,
+    )
+    kp = build_grounding_packet(kirana_state, as_of=start)
+    kc = next(c for c in kp.checked_calculations if c.engine_source == "dated_cash")
+    assert kc.schedule_revision == 1
+    assert kc.confirmed_at_case_revision == 2
+    assert kc.inflow_authority_policy == "confirmed_only_authoritative"
+    assert kc.expected_inflows_excluded_count == 1
+    assert kc.expected_inflows_excluded_paise == 90000
+    assert kc.has_cash_shortfall is True
+    assert kc.first_shortfall_day == 2
+    assert kc.first_shortfall_date == "2026-12-30"
+    assert kc.first_shortfall_event_label == "Due bill"
+    assert kc.first_shortfall_paise == 50000
+    assert kc.lowest_balance_date == "2026-12-30"
+    assert kc.ending_balance_paise == -50000
+    assert kc.minimum_extra_cash_needed_paise == 50000
+    assert [(s.event_date, s.balance_after_paise, s.is_shortfall, s.counted_in_confirmed_balance) for s in kc.daily_steps] == [
+        ("2026-12-29", 20000, False, True),
+        ("2026-12-30", -50000, True, True),
+    ]
+    assert kc.projected_with_expected_inflows is not None
+    assert kc.projected_with_expected_inflows.ending_balance_paise == 40000
+    assert [(s.event_date, s.balance_after_paise, s.is_shortfall, s.inflow_authority, s.counted_in_confirmed_balance) for s in kc.projected_with_expected_inflows.daily_steps] == [
+        ("2026-12-29", 20000, False, None, True),
+        ("2026-12-30", -50000, True, None, True),
+        ("2027-01-01", 40000, False, "expected", False),
+    ]
+
+    # Dairy: ₹600 opening, Days 1–3 -₹300/day, Day 4 expected +₹900
+    dairy_sched = ConfirmedDatedCashSchedule(
+        schedule_revision=1,
+        confirmed_at_case_revision=2,
+        confirmed_as_of=start.isoformat(),
+        start_date=start.isoformat(),
+        opening_cash_paise=60000,
+        outflows_before_inflows=True,
+        events=[
+            PlannerDatedCashEventInput(event_date=(start + timedelta(days=1)).isoformat(), label="Day 1 milk purchase", kind="outflow", amount_paise=30000),
+            PlannerDatedCashEventInput(event_date=(start + timedelta(days=2)).isoformat(), label="Day 2 milk purchase", kind="outflow", amount_paise=30000),
+            PlannerDatedCashEventInput(event_date=(start + timedelta(days=3)).isoformat(), label="Day 3 milk purchase", kind="outflow", amount_paise=30000),
+            PlannerDatedCashEventInput(event_date=(start + timedelta(days=4)).isoformat(), label="Conditional collection", kind="inflow", amount_paise=90000, inflow_authority="expected"),
+        ],
+    )
+    dairy_state = PlannerCaseState(
+        owner_id=uuid4(),
+        session_id="s-d",
+        permission_epoch=1,
+        case_id="plan-dairy",
+        as_of=start.isoformat(),
+        entry_mode="existing_operator",
+        business_category="food",
+        locale="en",
+        stage="establish",
+        status="active",
+        revision=2,
+        current_snapshot_id="snap-2-d",
+        confirmed_dated_cash_schedule=dairy_sched,
+    )
+    dp = build_grounding_packet(dairy_state, as_of=start)
+    dc = next(c for c in dp.checked_calculations if c.engine_source == "dated_cash")
+    assert dc.schedule_revision == 1
+    assert dc.confirmed_at_case_revision == 2
+    assert dc.inflow_authority_policy == "confirmed_only_authoritative"
+    assert dc.expected_inflows_excluded_count == 1
+    assert dc.expected_inflows_excluded_paise == 90000
+    assert dc.has_cash_shortfall is True
+    assert dc.first_shortfall_day == 3
+    assert dc.first_shortfall_date == "2026-12-31"
+    assert dc.first_shortfall_paise == 30000
+    assert dc.lowest_balance_date == "2026-12-31"
+    assert dc.ending_balance_paise == -30000
+    assert dc.minimum_extra_cash_needed_paise == 30000
+    assert [(s.event_date, s.balance_after_paise, s.is_shortfall) for s in dc.daily_steps] == [
+        ("2026-12-29", 30000, False),
+        ("2026-12-30", 0, False),
+        ("2026-12-31", -30000, True),
+    ]
+    assert dc.projected_with_expected_inflows is not None
+    assert dc.projected_with_expected_inflows.ending_balance_paise == 60000
+    assert [(s.event_date, s.balance_after_paise, s.is_shortfall, s.inflow_authority, s.counted_in_confirmed_balance) for s in dc.projected_with_expected_inflows.daily_steps] == [
+        ("2026-12-29", 30000, False, None, True),
+        ("2026-12-30", 0, False, None, True),
+        ("2026-12-31", -30000, True, None, True),
+        ("2027-01-01", 60000, False, "expected", False),
+    ]
+
+    # Confirm downstream /v1/finance/scenario-estimate executes cleanly with emitted DTO
+    assert kp.scenario_request is not None and dp.scenario_request is not None
+    client = _make_unit_client(_FakePlannerGateway([]), fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    _, headers = _auth_headers()
+    try:
+        rk = await client.post("/v1/finance/scenario-estimate", headers=headers, json=kp.scenario_request.model_dump(mode="json"))
+        assert rk.status_code == 200, rk.text
+        rd = await client.post("/v1/finance/scenario-estimate", headers=headers, json=dp.scenario_request.model_dump(mode="json"))
+        assert rd.status_code == 200, rd.text
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gate4_dated_cash_validation_monotonic_revision_and_inflow_authority_edge_case() -> None:
+    """Validate 422 inflow_authority/clear conflicts, monotonic schedule_revision, 409 mismatch, and Day 1 inflow authority."""
+    fake_gw = _FakePlannerGateway(
+        [
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Share your opening cash and dated inflows or outflows.",
+                "interaction_kind": "question",
+                "question": {"id": "q-cash", "text": "When is your next payment due?"},
+                "unknowns": ["Dated cash schedule not confirmed"],
+                "fact_updates": [],
+            }
+        ]
+    )
+    client = _make_unit_client(fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    _, headers = _auth_headers()
+    try:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Small essentials shop"}},
+        )
+        assert r1.status_code == 200, r1.text
+        t1 = r1.json()
+        cid = t1["case_ref"]["case_id"]
+        start = date.fromisoformat(t1["case_ref"]["as_of"])
+        d1 = (start + timedelta(days=1)).isoformat()
+        d2 = (start + timedelta(days=2)).isoformat()
+
+        def _edit_body(ref: dict[str, Any], **extra: Any) -> dict[str, Any]:
+            return {
+                "expected_revision": ref["revision"],
+                "expected_snapshot_id": ref["snapshot_id"],
+                "expected_as_of": ref["as_of"],
+                "locale": "en",
+                **extra,
+            }
+
+        # 1. Inflow omitting inflow_authority -> 422
+        r_missing_auth = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(
+                t1["case_ref"],
+                dated_cash_schedule={
+                    "start_date": start.isoformat(),
+                    "opening_cash_paise": 50000,
+                    "events": [{"event_date": d1, "label": "Later receipt", "kind": "inflow", "amount_paise": 50000}],
+                },
+            ),
+        )
+        assert r_missing_auth.status_code == 422
+
+        # 2. Outflow/reserve_hold specifying inflow_authority -> 422
+        r_bad_outflow = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(
+                t1["case_ref"],
+                dated_cash_schedule={
+                    "start_date": start.isoformat(),
+                    "opening_cash_paise": 50000,
+                    "events": [{"event_date": d2, "label": "Stock purchase", "kind": "outflow", "amount_paise": 80000, "inflow_authority": "confirmed"}],
+                },
+            ),
+        )
+        assert r_bad_outflow.status_code == 422
+
+        # 3. clear_dated_cash=True combined with dated_cash_schedule -> 422
+        r_conflict_clear = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(
+                t1["case_ref"],
+                clear_dated_cash=True,
+                dated_cash_schedule={
+                    "start_date": start.isoformat(),
+                    "opening_cash_paise": 50000,
+                    "events": [{"event_date": d2, "label": "Stock purchase", "kind": "outflow", "amount_paise": 80000}],
+                },
+            ),
+        )
+        assert r_conflict_clear.status_code == 422
+
+        # 4. Schedule rev 1: Opening ₹500 + Day 1 EXPECTED inflow ₹500 + Day 2 outflow ₹800
+        #    Authoritative must show ₹300 shortfall; memo projection shows NO shortfall.
+        r_s1 = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(
+                t1["case_ref"],
+                expected_dated_cash_schedule_revision=0,
+                dated_cash_schedule={
+                    "start_date": start.isoformat(),
+                    "opening_cash_paise": 50000,
+                    "events": [
+                        {"event_date": d1, "label": "Later receipt", "kind": "inflow", "amount_paise": 50000, "inflow_authority": "expected"},
+                        {"event_date": d2, "label": "Stock purchase", "kind": "outflow", "amount_paise": 80000},
+                    ],
+                },
+            ),
+        )
+        assert r_s1.status_code == 200, r_s1.text
+        s1 = r_s1.json()
+        assert s1["confirmed_dated_cash_schedule"]["schedule_revision"] == 1
+        assert s1["confirmed_dated_cash_schedule"]["confirmed_at_case_revision"] == s1["case_ref"]["revision"]
+        c1 = next(c for c in s1["checked_calculations"] if c["engine_source"] == "dated_cash")
+        assert c1["has_cash_shortfall"] is True
+        assert c1["first_shortfall_paise"] == 30000
+        assert c1["ending_balance_paise"] == -30000
+        assert c1["expected_inflows_excluded_count"] == 1
+        assert c1["expected_inflows_excluded_paise"] == 50000
+        assert c1["projected_with_expected_inflows"]["has_cash_shortfall"] is False
+        assert c1["projected_with_expected_inflows"]["ending_balance_paise"] == 20000
+
+        # Exact readback via GET /cases/{case_id}
+        got1 = (await client.get(f"/v1/cofounder/planner/cases/{cid}", headers=headers)).json()
+        assert got1["confirmed_dated_cash_schedule"] == s1["confirmed_dated_cash_schedule"]
+
+        # 5. Mismatched expected_dated_cash_schedule_revision -> 409 PLANNER_STALE_STATE
+        r_mismatch = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(
+                s1["case_ref"],
+                expected_dated_cash_schedule_revision=99,
+                clear_dated_cash=True,
+            ),
+        )
+        assert r_mismatch.status_code == 409
+        assert r_mismatch.json()["error"]["code"] == "PLANNER_STALE_STATE"
+
+        # 6. Schedule rev 2: Promote Day 1 inflow to CONFIRMED -> no shortfall, no memo projection
+        r_s2 = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(
+                s1["case_ref"],
+                expected_dated_cash_schedule_revision=1,
+                dated_cash_schedule={
+                    "start_date": start.isoformat(),
+                    "opening_cash_paise": 50000,
+                    "events": [
+                        {"event_date": d1, "label": "Later receipt", "kind": "inflow", "amount_paise": 50000, "inflow_authority": "confirmed"},
+                        {"event_date": d2, "label": "Stock purchase", "kind": "outflow", "amount_paise": 80000},
+                    ],
+                },
+            ),
+        )
+        assert r_s2.status_code == 200, r_s2.text
+        s2 = r_s2.json()
+        assert s2["confirmed_dated_cash_schedule"]["schedule_revision"] == 2
+        assert s2["confirmed_dated_cash_schedule"]["confirmed_at_case_revision"] == s2["case_ref"]["revision"]
+        c2 = next(c for c in s2["checked_calculations"] if c["engine_source"] == "dated_cash")
+        assert c2["has_cash_shortfall"] is False
+        assert c2["ending_balance_paise"] == 20000
+        assert c2["expected_inflows_excluded_count"] == 0
+        assert c2["projected_with_expected_inflows"] is None
+
+        # 7. Clear schedule then re-add -> monotonic schedule_revision == 3 (never resets to 1!)
+        r_clr = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(s2["case_ref"], expected_dated_cash_schedule_revision=2, clear_dated_cash=True),
+        )
+        assert r_clr.status_code == 200, r_clr.text
+        cleared = r_clr.json()
+        assert cleared["confirmed_dated_cash_schedule"] is None
+
+        r_s3 = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(
+                cleared["case_ref"],
+                expected_dated_cash_schedule_revision=0,
+                dated_cash_schedule={
+                    "start_date": start.isoformat(),
+                    "opening_cash_paise": 50000,
+                    "events": [{"event_date": d2, "label": "Stock purchase", "kind": "outflow", "amount_paise": 80000}],
+                },
+            ),
+        )
+        assert r_s3.status_code == 200, r_s3.text
+        s3 = r_s3.json()
+        assert s3["confirmed_dated_cash_schedule"]["schedule_revision"] == 3
+        assert s3["confirmed_dated_cash_schedule"]["confirmed_at_case_revision"] == s3["case_ref"]["revision"]
     finally:
         await client.aclose()
 
@@ -642,7 +1402,7 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
                         "business_model_type": "buy_resell",
                         "reason": "Starts with fast-moving daily items.",
                         "target_customers": "Immediate neighborhood households",
-                        "evidence_refs": [],
+                        "evidence_refs": ["f-authored_utterance"],
                         "unknowns": ["Wholesale rates not yet checked"],
                     }
                 ],
@@ -661,7 +1421,7 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
                     "reason": "Verify item cost before buying stock.",
                     "status": "ready_to_review",
                     "requires_upfront_spend": False,
-                    "evidence_refs": [],
+                    "evidence_refs": ["f-authored_utterance"],
                     "unknowns": ["Local distributor prices unknown"],
                 },
                 "unknowns": ["Local distributor prices unknown"],
@@ -670,19 +1430,17 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
             },
         ]
     )
-    # Use REAL Postgres authority verifier and REAL Postgres durable budget!
     client = _make_unit_client(fake_gw)
     fid = founder["founder_id"]
     try:
-        # 1. Without DB consents, caller header X-Sahayak-Audience: adult fails closed!
         r_no_consent = await client.post(
             "/v1/cofounder/planner/turn",
             headers=headers,
             json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Kirana shop"}},
         )
         assert r_no_consent.status_code == 403
+        _assert_private_no_store_headers(r_no_consent)
 
-        # 2. Grant real DB consents -> turns succeed and verify exact Track 2 contract
         await _grant_server_consents(client, headers, fid)
         r1 = await client.post(
             "/v1/cofounder/planner/turn",
@@ -690,6 +1448,7 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
             json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "I want to start a kirana shop"}},
         )
         assert r1.status_code == 200, r1.text
+        _assert_private_no_store_headers(r1)
         t1 = r1.json()
         r2 = await client.post(
             "/v1/cofounder/planner/turn",
@@ -708,7 +1467,6 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         ) == []
         cid = t2["case_ref"]["case_id"]
 
-        # 3. 3rd turn hits DURABLE Postgres attempt budget (max_attempts_per_case=2) -> 429 & 0 extra gateway calls!
         r3 = await client.post(
             "/v1/cofounder/planner/turn",
             headers=headers,
@@ -718,20 +1476,20 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         assert r3.json()["error_code"] == "PLANNER_ATTEMPT_BUDGET_EXHAUSTED"
         assert len(fake_gw.calls) == 2
 
-        # 4. Durable review-save idempotency SURVIVES clearing in-memory planner_session_store!
         op_id = f"op-durable-{uuid4().hex[:10]}"
         save_body = {
             "expected_revision": t2["case_ref"]["revision"],
             "expected_snapshot_id": t2["case_ref"]["snapshot_id"],
+            "expected_as_of": t2["case_ref"]["as_of"],
             "founder_confirmed": True,
             "plan_label": "Kirana Durable Plan",
             "operation_id": op_id,
         }
         r_save = await client.post(f"/v1/cofounder/planner/cases/{cid}/review-save", headers=headers, json=save_body)
         assert r_save.status_code == 200, r_save.text
+        _assert_private_no_store_headers(r_save)
         saved_vid = r_save.json()["venture_id"]
 
-        # Simulate process restart: restore the pre-save state into store without any memory dict
         snapshot_state = planner_session_store.get(
             fid,
             cid,
@@ -755,7 +1513,6 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         )
         assert r_conflict.status_code == 409
 
-        # Confirm exactly 1 row persisted in Postgres
         admin_engine = create_async_engine(get_settings().database_admin_url)
         try:
             async with admin_engine.begin() as conn:
@@ -769,7 +1526,6 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         finally:
             await admin_engine.dispose()
 
-        # 5. Withdrawing planner egress consent immediately blocks further turns
         r_wd = await client.post(
             "/v1/consents",
             headers=headers,

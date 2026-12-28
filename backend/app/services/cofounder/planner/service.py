@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import copy
 import time
-from collections.abc import Callable
-from datetime import UTC, date, datetime
+from collections.abc import Awaitable, Callable
+from datetime import date, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +17,7 @@ from app.schemas.decision_receipt import DatedCashEventInputDTO
 from app.schemas.founder_planner import (
     PLANNER_CONTRACT_VERSION,
     ROADMAP_PHASE_KEYS,
+    ConfirmedDatedCashSchedule,
     DraftFactSuggestion,
     FactField,
     FounderPlannerCaseDetail,
@@ -28,6 +29,7 @@ from app.schemas.founder_planner import (
     PlannerAnswerAction,
     PlannerCaseRef,
     PlannerConsiderAction,
+    PlannerDatedCashEventInput,
     PlannerEvidence,
     PlannerLocale,
     PlannerOptionsInteraction,
@@ -55,6 +57,11 @@ from app.services.cofounder.planner.store import (
     PlannerSessionStore,
     persist_reviewed_plan_to_db,
     planner_session_store,
+    trusted_ist_today,
+)
+from app.services.cofounder.planner.synthetic_corpus import (
+    is_permitted_synthetic_edit_value,
+    validate_synthetic_case_context,
 )
 from app.services.cofounder.planner.validator import (
     contains_disallowed_private_data,
@@ -155,8 +162,8 @@ PLANNER_MODEL_RESPONSE_SCHEMA: dict[str, Any] = {
                     "business_model_type": {"type": "STRING"},
                     "reason": {"type": "STRING"},
                     "target_customers": {"type": "STRING"},
-                    "evidence_refs": {"type": "ARRAY", "items": {"type": "STRING"}},
-                    "unknowns": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    "evidence_refs": {"type": "ARRAY", "minItems": 1, "items": {"type": "STRING"}},
+                    "unknowns": {"type": "ARRAY", "minItems": 1, "items": {"type": "STRING"}},
                 },
             },
         },
@@ -170,7 +177,7 @@ PLANNER_MODEL_RESPONSE_SCHEMA: dict[str, Any] = {
                 "status": {"type": "STRING", "enum": ["ready_to_review", "blocked"]},
                 "requires_upfront_spend": {"type": "BOOLEAN"},
                 "evidence_refs": {"type": "ARRAY", "items": {"type": "STRING"}},
-                "unknowns": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "unknowns": {"type": "ARRAY", "minItems": 1, "items": {"type": "STRING"}},
             },
         },
         "unknowns": {"type": "ARRAY", "items": {"type": "STRING"}},
@@ -229,7 +236,7 @@ PLANNER_MODEL_RESPONSE_SCHEMA: dict[str, Any] = {
                         "enum": ["pending", "ready_to_review", "blocked", "reviewed", "stale"],
                     },
                     "evidence_refs": {"type": "ARRAY", "items": {"type": "STRING"}},
-                    "unknowns": {"type": "ARRAY", "items": {"type": "STRING"}},
+                    "unknowns": {"type": "ARRAY", "minItems": 1, "items": {"type": "STRING"}},
                 },
             },
         },
@@ -260,7 +267,9 @@ CORE RULES:
      `target_customers`, `market_validation`, `premises`, `equipment`, `sourcing`, `startup_and_working_capital`, `pricing`, `financing`, `rules_to_verify`, `selling_strategy`, `staged_launch`, `next_practical_action`.
 5. Evidence, cash & safety invariants:
    - Use ONLY `evidence_refs` IDs present in `grounding_packet.evidence_catalog`. Never invent URLs, phone numbers, source IDs, or local prices.
-   - Never claim guaranteed profit, definite buyers, approved/sanctioned loans, or completed registrations/orders/payments.
+   - Every option MUST have a unique `id`, at least ONE valid `evidence_ref` from `grounding_packet.evidence_catalog`, and explicit `unknowns` whenever demand/prices/permits are not verified by a `reviewed_source`.
+   - Every task and roadmap phase MUST include explicit `unknowns` or valid `evidence_refs`.
+   - Never claim projected earnings/profit/income numbers (e.g., "earn ₹15,000/month"), definite buyers/high demand, scheme eligibility, license exemptions, approved/sanctioned loans, or completed registrations/orders/payments.
    - Never push a loan or financing unless `financing_requested` is true.
    - If `zero_capital_mode` is true or `has_cash_shortfall` is true, keep the next task no-spend / staged, OR mark `requires_upfront_spend: true` and `status: "blocked"`.
    - Do not include URLs (`http://`, `https://`, `www.`) anywhere in your output.
@@ -521,6 +530,7 @@ def _state_to_detail(state: PlannerCaseState) -> FounderPlannerCaseDetail:
         proposed_fact_extractions=list(state.proposed_fact_extractions),
         model_hypotheses=list(state.model_hypotheses),
         verified_evidence=list(state.verified_evidence),
+        confirmed_dated_cash_schedule=state.confirmed_dated_cash_schedule,
         checked_calculations=list(state.checked_calculations),
         establishment_roadmap=state.establishment_roadmap,
         decision_receipt=state.decision_receipt,
@@ -539,21 +549,24 @@ async def run_planner_turn(
     max_attempts_per_case: int,
     max_attempts_per_owner_hour: int,
     gateway: PlannerGateway,
-    check_authorized: Callable[[], None],
+    check_authorized: Callable[[], Awaitable[None] | None],
+    enforce_synthetic_only: bool = False,
     store: PlannerSessionStore = planner_session_store,
     as_of_date: date | None = None,
 ) -> PlannerTurn:
-    """Execute exactly ONE single-attempt model call with pre/post authority checks & atomic CAS."""
+    """Execute exactly ONE single-attempt model call with full-context checks, pre/post auth & atomic CAS."""
     action = payload.action
-    if isinstance(action, (PlannerStartAction, PlannerAnswerAction)):
-        if contains_disallowed_private_data(action.text):
-            raise SahayakError(
-                code="PLANNER_PRIVATE_DATA_DETECTED",
-                message_en="Remove phone numbers, ID numbers, OTPs, bank details, or URLs before sending.",
-                message_te="పంపే ముందు ఫోన్ నంబర్లు, గుర్తింపు సంఖ్యలు, OTP, బ్యాంకు వివరాలు లేదా లింక్‌లను తీసివేయండి.",
-                message_hi="भेजने से पहले फ़ोन नंबर, पहचान संख्या, OTP, बैंक विवरण या लिंक हटा दें।",
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            )
+    action_text: str | None = (
+        action.text if isinstance(action, (PlannerStartAction, PlannerAnswerAction)) else None
+    )
+    if action_text is not None and contains_disallowed_private_data(action_text):
+        raise SahayakError(
+            code="PLANNER_PRIVATE_DATA_DETECTED",
+            message_en="Remove phone numbers, ID numbers, OTPs, bank details, or URLs before sending.",
+            message_te="పంపే ముందు ఫోన్ నంబర్లు, గుర్తింపు సంఖ్యలు, OTP, బ్యాంకు వివరాలు లేదా లింక్‌లను తీసివేయండి.",
+            message_hi="भेजने से पहले फ़ोन नंबर, पहचान संख्या, OTP, बैंक विवरण या लिंक हटा दें।",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
 
     # Pre-flight server-verified authority check (never relies on caller headers alone)
     await authority_verifier.verify_planner_access(
@@ -564,7 +577,7 @@ async def run_planner_turn(
         require_egress_grant=True,
     )
 
-    eval_date = as_of_date or datetime.now(UTC).date()
+    eval_date = as_of_date or trusted_ist_today()
     today_iso = eval_date.isoformat()
     is_start = isinstance(action, PlannerStartAction)
 
@@ -633,16 +646,24 @@ async def run_planner_turn(
             )
         cur_ref = existing.current_case_ref()
         if (
-            payload.case_ref.revision != cur_ref.revision
+            payload.case_ref.case_id != cur_ref.case_id
+            or payload.case_ref.revision != cur_ref.revision
             or payload.case_ref.snapshot_id != cur_ref.snapshot_id
+            or payload.case_ref.as_of != cur_ref.as_of
         ):
-            raise _stale_state_error("revision or snapshot mismatch", cur_ref)
+            raise _stale_state_error("case_ref revision, snapshot, or as_of mismatch", cur_ref)
         if existing.latest_turn is None:
             raise _stale_state_error("missing latest turn", cur_ref)
+
+        # Ensure IST civil date never regresses backward
+        if eval_date < date.fromisoformat(existing.as_of):
+            eval_date = date.fromisoformat(existing.as_of)
+            today_iso = eval_date.isoformat()
 
         base_state = existing
         expected_rev = cur_ref.revision
         expected_snap = cur_ref.snapshot_id
+        expected_as_of = cur_ref.as_of
         working = existing.clone()
         last_inter = existing.latest_turn.interaction
 
@@ -693,6 +714,21 @@ async def run_planner_turn(
         working.locale = payload.locale
         working.as_of = today_iso
 
+    # Complete case-context synthetic gate (ALL action kinds, ALL edited facts, dated cash & history)
+    if enforce_synthetic_only and not validate_synthetic_case_context(
+        state=working, action_text=action_text
+    ):
+        raise SahayakError(
+            code="REAL_FOUNDER_DATA_BLOCKED",
+            message_en=(
+                "Real founder data egress is gated off. The complete current case context "
+                "must match server-allowlisted synthetic developer-only inputs."
+            ),
+            message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
+            message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
     # Durable bounded attempt reservation BEFORE any outbound provider call
     reservation = await budget.reserve_attempt(
         founder_id=authority.founder_id,
@@ -710,24 +746,29 @@ async def run_planner_turn(
     )
     turn_schema = _response_schema_for_turn(require_roadmap=working.chosen_hypothesis_id is not None)
 
+    async def _revalidate_before_dispatch() -> None:
+        res = check_authorized()
+        if res is not None:
+            await res
+        await authority_verifier.verify_planner_access(
+            founder_id=authority.founder_id,
+            permission_epoch=authority.permission_epoch,
+            session_id=authority.session_id,
+            session_token_hash=authority.session_token_hash,
+            require_egress_grant=True,
+        )
+
     t_start = time.perf_counter()
     # Single gateway call strictly — NO hidden automatic retry or repair multiplication!
     gw_res = await gateway.generate_plan_turn(
         system_prompt=_SYSTEM_PROMPT,
         user_payload=user_payload,
         response_schema=turn_schema,
-        check_authorized=check_authorized,
+        check_authorized=_revalidate_before_dispatch,
     )
 
     # Post-model / pre-commit re-authorization: catch in-flight logout, consent revocation, epoch bump, or stop switch!
-    check_authorized()
-    await authority_verifier.verify_planner_access(
-        founder_id=authority.founder_id,
-        permission_epoch=authority.permission_epoch,
-        session_id=authority.session_id,
-        session_token_hash=authority.session_token_hash,
-        require_egress_grant=True,
-    )
+    await _revalidate_before_dispatch()
 
     candidate = working.clone()
     turn_id = _new_turn_id()
@@ -770,6 +811,7 @@ async def run_planner_turn(
         allowed_stage_fallback=candidate.stage,
         chosen_hypothesis_id=candidate.chosen_hypothesis_id,
         chosen_model_title=chosen_title,
+        existing_hypothesis_ids={h.id for h in candidate.model_hypotheses},
         financing_requested=candidate.financing_requested,
         zero_capital_mode=cand_grounding.zero_capital_mode,
         has_cash_shortfall=cand_grounding.has_cash_shortfall,
@@ -873,6 +915,7 @@ async def run_planner_turn(
             case_id=candidate.case_id,
             expected_revision=expected_rev,
             expected_snapshot_id=expected_snap,
+            expected_as_of=expected_as_of,
             new_state=candidate,
             require_active=True,
         )
@@ -959,8 +1002,17 @@ async def edit_planner_case(
     if (
         payload.expected_revision != cur_ref.revision
         or payload.expected_snapshot_id != cur_ref.snapshot_id
+        or payload.expected_as_of != cur_ref.as_of
     ):
-        raise _stale_state_error("revision or snapshot mismatch", cur_ref)
+        raise _stale_state_error("revision, snapshot, or as_of mismatch", cur_ref)
+    if payload.expected_dated_cash_schedule_revision is not None:
+        cur_sched_rev = (
+            state.confirmed_dated_cash_schedule.schedule_revision
+            if state.confirmed_dated_cash_schedule is not None
+            else 0
+        )
+        if payload.expected_dated_cash_schedule_revision != cur_sched_rev:
+            raise _stale_state_error("dated_cash_schedule_revision mismatch", cur_ref)
 
     for patch in payload.updates:
         if patch.value and contains_disallowed_private_data(patch.value):
@@ -971,8 +1023,20 @@ async def edit_planner_case(
                 message_hi="व्यक्तिगत पहचान संख्या, OTP या लिंक हटा दें।",
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             )
+    if payload.dated_cash_schedule is not None:
+        for ev in payload.dated_cash_schedule.events:
+            if contains_disallowed_private_data(ev.label):
+                raise SahayakError(
+                    code="PLANNER_PRIVATE_DATA_DETECTED",
+                    message_en="Remove personal identifiers, OTPs, bank details, or URLs from cash labels.",
+                    message_te="నగదు లేబుల్స్ నుండి వ్యక్తిగత వివరాలు లేదా లింక్‌లను తీసివేయండి.",
+                    message_hi="नकदी विवरण से व्यक्तिगत जानकारी या लिंक हटा दें।",
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
 
-    eval_date = as_of_date or datetime.now(UTC).date()
+    eval_date = as_of_date or trusted_ist_today()
+    if eval_date < date.fromisoformat(state.as_of):
+        eval_date = date.fromisoformat(state.as_of)
     next_rev = state.revision + 1
     state.revision = next_rev
     state.as_of = eval_date.isoformat()
@@ -992,13 +1056,17 @@ async def edit_planner_case(
                 prev.status = "withdrawn" if action_kind == "withdraw" else "superseded"
         if action_kind == "withdraw":
             if field_name == "available_capital":
+                state.confirmed_dated_cash_schedule = None
                 state.dated_cash_opening_paise = None
                 state.dated_cash_events = []
+            text_val = sanitize_planner_text(val or "Withdrawn by founder", 200)
+            if not is_permitted_synthetic_edit_value(text_val):
+                state.synthetic_approved = False
             state.founder_statements.append(
                 FounderStatementRecord(
                     fact_id=f"fact-{uuid4().hex[:10]}",
                     field=field_name,
-                    value=sanitize_planner_text(val or "Withdrawn by founder", 200),
+                    value=text_val,
                     status="withdrawn",
                     provenance="founder_confirmed_edit",
                     is_unknown=True,
@@ -1006,11 +1074,14 @@ async def edit_planner_case(
                 )
             )
         elif action_kind == "mark_unknown":
+            text_val = sanitize_planner_text(val or "Unknown", 200)
+            if not is_permitted_synthetic_edit_value(text_val):
+                state.synthetic_approved = False
             state.founder_statements.append(
                 FounderStatementRecord(
                     fact_id=f"fact-{uuid4().hex[:10]}",
                     field=field_name,
-                    value=sanitize_planner_text(val or "Unknown", 200),
+                    value=text_val,
                     status="current",
                     provenance="founder_confirmed_edit",
                     is_unknown=True,
@@ -1020,6 +1091,8 @@ async def edit_planner_case(
         else:
             clean_v = sanitize_planner_text(val, 240)
             if clean_v:
+                if not is_permitted_synthetic_edit_value(clean_v):
+                    state.synthetic_approved = False
                 state.founder_statements.append(
                     FounderStatementRecord(
                         fact_id=f"fact-{uuid4().hex[:10]}",
@@ -1045,9 +1118,36 @@ async def edit_planner_case(
             raise _stale_state_error("draft suggestion missing or stale", cur_ref)
         draft.status = "confirmed"
         if draft.field == "dated_cash_event" and draft.dated_cash_opening_paise is not None and draft.dated_cash_events:
-            state.dated_cash_opening_paise = draft.dated_cash_opening_paise
-            state.dated_cash_events = list(draft.dated_cash_events)
-            invalidated_fields.append("dated_cash_event")
+            base_d = date.fromisoformat(state.as_of)
+            converted_events = [
+                PlannerDatedCashEventInput(
+                    event_date=(base_d + timedelta(days=ev.day_index)).isoformat(),
+                    label=ev.label,
+                    kind=ev.kind,
+                    amount_paise=max(1, ev.amount_paise),
+                    sequence=ev.sequence,
+                    inflow_authority=("expected" if ev.kind == "inflow" else None),
+                )
+                for ev in draft.dated_cash_events
+                if ev.amount_paise >= 1
+            ]
+            if converted_events:
+                for ce in converted_events:
+                    if not is_permitted_synthetic_edit_value(ce.label):
+                        state.synthetic_approved = False
+                state.dated_cash_schedule_revision_counter += 1
+                state.confirmed_dated_cash_schedule = ConfirmedDatedCashSchedule(
+                    schedule_revision=state.dated_cash_schedule_revision_counter,
+                    confirmed_at_case_revision=next_rev,
+                    confirmed_as_of=state.as_of,
+                    start_date=state.as_of,
+                    opening_cash_paise=draft.dated_cash_opening_paise,
+                    outflows_before_inflows=True,
+                    events=converted_events,
+                )
+                state.dated_cash_opening_paise = draft.dated_cash_opening_paise
+                state.dated_cash_events = list(draft.dated_cash_events)
+                invalidated_fields.append("dated_cash_event")
         else:
             _apply_confirmed_statement(
                 draft.field,
@@ -1057,7 +1157,7 @@ async def edit_planner_case(
                 draft.is_unknown,
             )
 
-    # 2. Explicit founder metadata confirmations
+    # 2. Explicit founder metadata confirmations & structured dated-cash schedule
     if payload.confirm_business_category is not None:
         cat = payload.confirm_business_category.strip().lower()
         if cat in _ALLOWED_CATEGORIES:
@@ -1069,9 +1169,27 @@ async def edit_planner_case(
     if payload.confirm_financing_requested is not None:
         state.financing_requested = payload.confirm_financing_requested
         invalidated_fields.append("financing_requested")
-    if payload.dated_cash_opening_paise is not None and payload.dated_cash_events is not None:
-        state.dated_cash_opening_paise = payload.dated_cash_opening_paise
-        state.dated_cash_events = list(payload.dated_cash_events)
+    if payload.clear_dated_cash:
+        state.confirmed_dated_cash_schedule = None
+        state.dated_cash_opening_paise = None
+        state.dated_cash_events = []
+        invalidated_fields.append("dated_cash_event")
+    if payload.dated_cash_schedule is not None:
+        for ev in payload.dated_cash_schedule.events:
+            if not is_permitted_synthetic_edit_value(ev.label):
+                state.synthetic_approved = False
+        state.dated_cash_schedule_revision_counter += 1
+        state.confirmed_dated_cash_schedule = ConfirmedDatedCashSchedule(
+            schedule_revision=state.dated_cash_schedule_revision_counter,
+            confirmed_at_case_revision=next_rev,
+            confirmed_as_of=state.as_of,
+            start_date=payload.dated_cash_schedule.start_date,
+            opening_cash_paise=payload.dated_cash_schedule.opening_cash_paise,
+            outflows_before_inflows=payload.dated_cash_schedule.outflows_before_inflows,
+            events=[e.model_copy(deep=True) for e in payload.dated_cash_schedule.events],
+        )
+        state.dated_cash_opening_paise = None
+        state.dated_cash_events = []
         invalidated_fields.append("dated_cash_event")
 
     # 3. Direct founder edits/withdrawals
@@ -1190,6 +1308,7 @@ async def edit_planner_case(
         case_id=state.case_id,
         expected_revision=cur_ref.revision,
         expected_snapshot_id=cur_ref.snapshot_id,
+        expected_as_of=cur_ref.as_of,
         new_state=state,
         require_active=False,
     )
@@ -1226,8 +1345,9 @@ async def review_and_save_planner_case(
     if (
         payload.expected_revision != cur_ref.revision
         or payload.expected_snapshot_id != cur_ref.snapshot_id
+        or payload.expected_as_of != cur_ref.as_of
     ):
-        raise _stale_state_error("revision or snapshot mismatch", cur_ref)
+        raise _stale_state_error("revision, snapshot, or as_of mismatch", cur_ref)
     if payload.founder_confirmed is not True:
         raise SahayakError(
             code="CONFIRMATION_REQUIRED",
@@ -1250,6 +1370,7 @@ async def review_and_save_planner_case(
         case_id=state.case_id,
         expected_revision=cur_ref.revision,
         expected_snapshot_id=cur_ref.snapshot_id,
+        expected_as_of=cur_ref.as_of,
         new_state=state,
         require_active=False,
     )

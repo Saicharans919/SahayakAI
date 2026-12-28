@@ -6,7 +6,7 @@ import hashlib
 import json
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from threading import Lock
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,6 +30,7 @@ from app.schemas.decision_receipt import (
 )
 from app.schemas.founder_planner import (
     CheckedCalculationSummary,
+    ConfirmedDatedCashSchedule,
     DraftFactSuggestion,
     EstablishmentRoadmap,
     FounderPlannerReviewSaveRequest,
@@ -50,6 +51,12 @@ from app.schemas.founder_planner import (
 MAX_PLANNER_SESSIONS = 512
 MAX_HISTORY_TURNS = 12
 REVIEW_SAVE_AUDIT_EVENT = "founder_planner_reviewed_save"
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def trusted_ist_today() -> date:
+    """Authoritative India-local civil day (Asia/Kolkata, UTC+05:30)."""
+    return datetime.now(IST).date()
 
 
 @dataclass
@@ -68,10 +75,13 @@ class PlannerCaseState:
     current_snapshot_id: str
     suggested_entry_mode: PlannerEntryMode | None = None
     suggested_category: str | None = None
+    synthetic_approved: bool = True
     seen_turn_ids: set[str] = field(default_factory=set)
     seen_snapshot_ids: set[str] = field(default_factory=set)
     founder_statements: list[FounderStatementRecord] = field(default_factory=list)
     proposed_fact_extractions: list[DraftFactSuggestion] = field(default_factory=list)
+    confirmed_dated_cash_schedule: ConfirmedDatedCashSchedule | None = None
+    dated_cash_schedule_revision_counter: int = 0
     dated_cash_opening_paise: int | None = None
     dated_cash_events: list[DatedCashEventInputDTO] = field(default_factory=list)
     financing_requested: bool = False
@@ -127,10 +137,17 @@ class PlannerCaseState:
             current_snapshot_id=self.current_snapshot_id,
             suggested_entry_mode=self.suggested_entry_mode,
             suggested_category=self.suggested_category,
+            synthetic_approved=self.synthetic_approved,
             seen_turn_ids=set(self.seen_turn_ids),
             seen_snapshot_ids=set(self.seen_snapshot_ids),
             founder_statements=[s.model_copy(deep=True) for s in self.founder_statements],
             proposed_fact_extractions=[d.model_copy(deep=True) for d in self.proposed_fact_extractions],
+            confirmed_dated_cash_schedule=(
+                self.confirmed_dated_cash_schedule.model_copy(deep=True)
+                if self.confirmed_dated_cash_schedule is not None
+                else None
+            ),
+            dated_cash_schedule_revision_counter=self.dated_cash_schedule_revision_counter,
             dated_cash_opening_paise=self.dated_cash_opening_paise,
             dated_cash_events=[e.model_copy(deep=True) for e in self.dated_cash_events],
             financing_requested=self.financing_requested,
@@ -220,6 +237,7 @@ class PlannerSessionStore:
         case_id: str,
         expected_revision: int,
         expected_snapshot_id: str,
+        expected_as_of: str | None = None,
         new_state: PlannerCaseState,
         require_active: bool = True,
     ) -> bool:
@@ -235,6 +253,8 @@ class PlannerSessionStore:
                 or current.revision != expected_revision
                 or current.current_snapshot_id != expected_snapshot_id
             ):
+                return False
+            if expected_as_of is not None and current.as_of != expected_as_of:
                 return False
             if require_active and current.status != "active":
                 return False
@@ -282,6 +302,12 @@ def _save_digest(
         "case_id": state.case_id,
         "revision": payload.expected_revision,
         "snapshot_id": payload.expected_snapshot_id,
+        "as_of": payload.expected_as_of,
+        "dated_cash_schedule_revision": (
+            state.confirmed_dated_cash_schedule.schedule_revision
+            if state.confirmed_dated_cash_schedule is not None
+            else None
+        ),
         "plan_label": payload.plan_label,
         "link_existing_venture_id": (
             str(payload.link_existing_venture_id) if payload.link_existing_venture_id else None

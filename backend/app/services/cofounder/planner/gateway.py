@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any, Literal, Protocol
@@ -135,8 +136,15 @@ class PlannerGateway(Protocol):
         system_prompt: str,
         user_payload: dict[str, Any],
         response_schema: dict[str, Any],
-        check_authorized: Callable[[], None],
+        check_authorized: Callable[[], Awaitable[None] | None],
     ) -> PlannerGatewayResult: ...
+
+
+async def run_check_authorized(check_authorized: Callable[[], Awaitable[None] | None]) -> None:
+    """Invoke sync or async authorization revalidation immediately before provider dispatch."""
+    res = check_authorized()
+    if inspect.isawaitable(res):
+        await res
 
 
 def _extract_candidate(payload: dict[str, Any]) -> tuple[str, str | None]:
@@ -221,7 +229,7 @@ class PinnedGeminiPlannerGateway:
         system_prompt: str,
         user_payload: dict[str, Any],
         response_schema: dict[str, Any],
-        check_authorized: Callable[[], None],
+        check_authorized: Callable[[], Awaitable[None] | None],
     ) -> PlannerGatewayResult:
         api_key = (self.settings.gemini_api_key or "").strip()
         if not api_key:
@@ -236,11 +244,6 @@ class PinnedGeminiPlannerGateway:
                 message_te="ప్లానింగ్ మోడల్ సర్వర్‌లో సెట్ చేయబడలేదు.",
                 message_hi="प्लानिंग मॉडल सर्वर पर सेट नहीं किया गया है।",
             )
-
-        check_authorized()
-        task = asyncio.current_task()
-        if task is not None and task.cancelling():
-            raise asyncio.CancelledError()
 
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -277,6 +280,12 @@ class PinnedGeminiPlannerGateway:
         )
 
         try:
+            # Revalidate current authorization & cancellation IMMEDIATELY before provider dispatch.
+            await run_check_authorized(check_authorized)
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                raise asyncio.CancelledError()
+
             try:
                 resp = await client.post(
                     url,
@@ -375,9 +384,23 @@ class PinnedGeminiPlannerGateway:
                     observed_model=observed_model,
                 )
 
-            # 2. Strict finishReason attestation
+            # 2. Strict promptFeedback / finishReason / content completeness attestation
+            prompt_fb = envelope.get("promptFeedback")
+            if isinstance(prompt_fb, dict) and prompt_fb.get("blockReason"):
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_PROVIDER_INCOMPLETE",
+                    status_code=502,
+                    retryable=False,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    observed_model=observed_model,
+                    finish_reason=str(prompt_fb.get("blockReason")),
+                )
+
             raw_text, finish_reason = _extract_candidate(envelope)
-            if finish_reason != "STOP":
+            if finish_reason != "STOP" or not raw_text:
                 record_planner_call(execution_mode="live_gemini", failed=True)
                 raise PlannerProviderError(
                     code="PLANNER_PROVIDER_INCOMPLETE",
@@ -390,11 +413,19 @@ class PinnedGeminiPlannerGateway:
                     finish_reason=finish_reason,
                 )
 
-            # 3. Strict usageMetadata attestation
+            # 3. Strict usageMetadata attestation (including totalTokenCount consistency)
             usage = envelope.get("usageMetadata")
             prompt_tokens = usage.get("promptTokenCount") if isinstance(usage, dict) else None
             candidate_tokens = usage.get("candidatesTokenCount") if isinstance(usage, dict) else None
-            if not _is_positive_int(prompt_tokens) or not _is_positive_int(candidate_tokens):
+            total_tokens = usage.get("totalTokenCount") if isinstance(usage, dict) else None
+            total_invalid = (
+                total_tokens is not None
+                and (
+                    not _is_positive_int(total_tokens)
+                    or total_tokens < int(prompt_tokens or 0) + int(candidate_tokens or 0)
+                )
+            )
+            if not _is_positive_int(prompt_tokens) or not _is_positive_int(candidate_tokens) or total_invalid:
                 record_planner_call(execution_mode="live_gemini", failed=True)
                 raise PlannerProviderError(
                     code="PLANNER_USAGE_UNVERIFIED",

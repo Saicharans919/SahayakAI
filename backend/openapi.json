@@ -2869,6 +2869,35 @@
             ],
             "title": "Available Business Cash Paise"
           },
+          "confirmed_at_case_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At Case Revision"
+          },
+          "daily_steps": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedDatedCashStep"
+            },
+            "title": "Daily Steps",
+            "type": "array"
+          },
+          "ending_balance_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ending Balance Paise"
+          },
           "engine_source": {
             "enum": [
               "blueprint_cash",
@@ -2878,6 +2907,27 @@
             ],
             "title": "Engine Source",
             "type": "string"
+          },
+          "expected_inflows_excluded_count": {
+            "default": 0,
+            "title": "Expected Inflows Excluded Count",
+            "type": "integer"
+          },
+          "expected_inflows_excluded_paise": {
+            "default": 0,
+            "title": "Expected Inflows Excluded Paise",
+            "type": "integer"
+          },
+          "first_shortfall_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Date"
           },
           "first_shortfall_day": {
             "anyOf": [
@@ -2889,6 +2939,17 @@
               }
             ],
             "title": "First Shortfall Day"
+          },
+          "first_shortfall_event_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Event Label"
           },
           "first_shortfall_paise": {
             "anyOf": [
@@ -2906,6 +2967,62 @@
             "title": "Has Cash Shortfall",
             "type": "boolean"
           },
+          "inflow_authority_policy": {
+            "anyOf": [
+              {
+                "const": "confirmed_only_authoritative",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inflow Authority Policy"
+          },
+          "lowest_balance_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Date"
+          },
+          "lowest_balance_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Day"
+          },
+          "lowest_balance_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Paise"
+          },
+          "minimum_extra_cash_needed_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Extra Cash Needed Paise"
+          },
           "missing_facts": {
             "items": {
               "type": "string"
@@ -2920,6 +3037,17 @@
             "title": "Notes",
             "type": "array"
           },
+          "opening_cash_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Cash Paise"
+          },
           "peak_shortfall_paise": {
             "anyOf": [
               {
@@ -2931,6 +3059,38 @@
             ],
             "title": "Peak Shortfall Paise"
           },
+          "projected_with_expected_inflows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckedDatedCashProjection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Revision"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
           "zero_capital_mode": {
             "default": false,
             "title": "Zero Capital Mode",
@@ -2941,6 +3101,189 @@
           "engine_source"
         ],
         "title": "CheckedCalculationSummary",
+        "type": "object"
+      },
+      "CheckedDatedCashProjection": {
+        "additionalProperties": false,
+        "properties": {
+          "daily_steps": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedDatedCashStep"
+            },
+            "title": "Daily Steps",
+            "type": "array"
+          },
+          "ending_balance_paise": {
+            "title": "Ending Balance Paise",
+            "type": "integer"
+          },
+          "first_shortfall_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Date"
+          },
+          "first_shortfall_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Day"
+          },
+          "first_shortfall_event_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Event Label"
+          },
+          "first_shortfall_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Shortfall Paise"
+          },
+          "has_cash_shortfall": {
+            "title": "Has Cash Shortfall",
+            "type": "boolean"
+          },
+          "lowest_balance_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Date"
+          },
+          "lowest_balance_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Balance Day"
+          },
+          "lowest_balance_paise": {
+            "title": "Lowest Balance Paise",
+            "type": "integer"
+          },
+          "minimum_extra_cash_needed_paise": {
+            "title": "Minimum Extra Cash Needed Paise",
+            "type": "integer"
+          },
+          "peak_shortfall_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Shortfall Paise"
+          }
+        },
+        "required": [
+          "ending_balance_paise",
+          "lowest_balance_paise",
+          "has_cash_shortfall",
+          "minimum_extra_cash_needed_paise"
+        ],
+        "title": "CheckedDatedCashProjection",
+        "type": "object"
+      },
+      "CheckedDatedCashStep": {
+        "additionalProperties": false,
+        "properties": {
+          "balance_after_paise": {
+            "title": "Balance After Paise",
+            "type": "integer"
+          },
+          "counted_in_confirmed_balance": {
+            "default": true,
+            "title": "Counted In Confirmed Balance",
+            "type": "boolean"
+          },
+          "day_index": {
+            "minimum": 0.0,
+            "title": "Day Index",
+            "type": "integer"
+          },
+          "delta_paise": {
+            "title": "Delta Paise",
+            "type": "integer"
+          },
+          "event_date": {
+            "title": "Event Date",
+            "type": "string"
+          },
+          "inflow_authority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "expected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inflow Authority"
+          },
+          "is_shortfall": {
+            "title": "Is Shortfall",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "inflow",
+              "outflow",
+              "reserve_hold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day_index",
+          "event_date",
+          "label",
+          "kind",
+          "delta_paise",
+          "balance_after_paise",
+          "is_shortfall"
+        ],
+        "title": "CheckedDatedCashStep",
         "type": "object"
       },
       "CivilWorkArea": {
@@ -7042,6 +7385,59 @@
           "alert_en"
         ],
         "title": "ComplianceCheckResponse",
+        "type": "object"
+      },
+      "ConfirmedDatedCashSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed_as_of": {
+            "title": "Confirmed As Of",
+            "type": "string"
+          },
+          "confirmed_at_case_revision": {
+            "minimum": 1.0,
+            "title": "Confirmed At Case Revision",
+            "type": "integer"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PlannerDatedCashEventInput"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "opening_cash_paise": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Cash Paise",
+            "type": "integer"
+          },
+          "outflows_before_inflows": {
+            "default": true,
+            "title": "Outflows Before Inflows",
+            "type": "boolean"
+          },
+          "schedule_revision": {
+            "minimum": 1.0,
+            "title": "Schedule Revision",
+            "type": "integer"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schedule_revision",
+          "confirmed_at_case_revision",
+          "confirmed_as_of",
+          "start_date",
+          "opening_cash_paise",
+          "events"
+        ],
+        "title": "ConfirmedDatedCashSchedule",
         "type": "object"
       },
       "ConsentListResponse": {
@@ -11168,6 +11564,16 @@
             "title": "Checked Calculations",
             "type": "array"
           },
+          "confirmed_dated_cash_schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmedDatedCashSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "decision_receipt": {
             "anyOf": [
               {
@@ -11321,6 +11727,11 @@
       "FounderPlannerEditRequest": {
         "additionalProperties": false,
         "properties": {
+          "clear_dated_cash": {
+            "default": false,
+            "title": "Clear Dated Cash",
+            "type": "boolean"
+          },
           "confirm_business_category": {
             "anyOf": [
               {
@@ -11368,21 +11779,21 @@
             ],
             "title": "Confirm Financing Requested"
           },
-          "dated_cash_events": {
+          "dated_cash_schedule": {
             "anyOf": [
               {
-                "items": {
-                  "$ref": "#/components/schemas/DatedCashEventInputDTO"
-                },
-                "type": "array"
+                "$ref": "#/components/schemas/PlannerDatedCashScheduleInput"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Dated Cash Events"
+            ]
           },
-          "dated_cash_opening_paise": {
+          "expected_as_of": {
+            "title": "Expected As Of",
+            "type": "string"
+          },
+          "expected_dated_cash_schedule_revision": {
             "anyOf": [
               {
                 "minimum": 0.0,
@@ -11392,7 +11803,7 @@
                 "type": "null"
               }
             ],
-            "title": "Dated Cash Opening Paise"
+            "title": "Expected Dated Cash Schedule Revision"
           },
           "expected_revision": {
             "minimum": 1.0,
@@ -11453,6 +11864,7 @@
         "required": [
           "expected_revision",
           "expected_snapshot_id",
+          "expected_as_of",
           "locale"
         ],
         "title": "FounderPlannerEditRequest",
@@ -11461,6 +11873,10 @@
       "FounderPlannerReviewSaveRequest": {
         "additionalProperties": false,
         "properties": {
+          "expected_as_of": {
+            "title": "Expected As Of",
+            "type": "string"
+          },
           "expected_revision": {
             "minimum": 1.0,
             "title": "Expected Revision",
@@ -11503,6 +11919,7 @@
         "required": [
           "expected_revision",
           "expected_snapshot_id",
+          "expected_as_of",
           "founder_confirmed",
           "plan_label",
           "operation_id"
@@ -14899,6 +15316,100 @@
           "hypothesis_id"
         ],
         "title": "PlannerConsiderAction",
+        "type": "object"
+      },
+      "PlannerDatedCashEventInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_paise": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "event_date": {
+            "title": "Event Date",
+            "type": "string"
+          },
+          "inflow_authority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "expected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inflow Authority"
+          },
+          "kind": {
+            "enum": [
+              "inflow",
+              "outflow",
+              "reserve_hold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sequence": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Sequence",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_date",
+          "label",
+          "kind",
+          "amount_paise"
+        ],
+        "title": "PlannerDatedCashEventInput",
+        "type": "object"
+      },
+      "PlannerDatedCashScheduleInput": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PlannerDatedCashEventInput"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "opening_cash_paise": {
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Opening Cash Paise",
+            "type": "integer"
+          },
+          "outflows_before_inflows": {
+            "default": true,
+            "title": "Outflows Before Inflows",
+            "type": "boolean"
+          },
+          "start_date": {
+            "title": "Start Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start_date",
+          "opening_cash_paise",
+          "events"
+        ],
+        "title": "PlannerDatedCashScheduleInput",
         "type": "object"
       },
       "PlannerDownstreamHandoff": {

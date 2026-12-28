@@ -1,8 +1,9 @@
 """Live end-to-end acceptance demo using pinned gemini-3.5-flash-lite & local Postgres 16.
 
-Uses ONLY server-allowlisted synthetic developer inputs (PERMITTED_SYNTHETIC_DEV_INPUTS),
-real server-side consent grants (`POST /v1/consents`), explicit founder draft confirmations,
-single-attempt provider calls, and durable Postgres budgets/idempotency.
+Uses ONLY server-allowlisted synthetic developer inputs (PERMITTED_SYNTHETIC_DEV_INPUTS /
+PERMITTED_SYNTHETIC_DEV_EDIT_VALUES), real server-side consent grants (`POST /v1/consents`),
+explicit founder draft confirmations, structured IST dated-cash schedules, single-attempt
+provider calls, and durable Postgres budgets/idempotency.
 
 Usage:
     Set-Location backend
@@ -17,9 +18,10 @@ import os
 import random
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from sqlalchemy import text
@@ -42,7 +44,17 @@ from app.services.cofounder.planner.gateway import (  # noqa: E402
     get_planner_counters,
     reset_planner_counters,
 )
-from app.services.cofounder.planner.store import planner_session_store  # noqa: E402
+from app.services.cofounder.planner.store import (  # noqa: E402
+    planner_session_store,
+    trusted_ist_today,
+)
+
+
+def _has_private_no_store(resp: httpx.Response) -> bool:
+    cc = resp.headers.get("cache-control", "").lower()
+    pragma = resp.headers.get("pragma", "").lower()
+    vary = {v.strip().lower() for v in resp.headers.get("vary", "").split(",") if v.strip()}
+    return "private" in cc and "no-store" in cc and pragma == "no-cache" and {"cookie", "authorization"} <= vary
 
 
 async def _register_synthetic_owner(client: httpx.AsyncClient, name: str, *, grant_consents: bool = True) -> dict[str, Any]:
@@ -57,6 +69,7 @@ async def _register_synthetic_owner(client: httpx.AsyncClient, name: str, *, gra
         },
     )
     assert r.status_code == 201, f"Register failed: {r.status_code} {r.text}"
+    assert _has_private_no_store(r), f"Missing private no-store headers on register: {r.headers}"
     data = r.json()
     client.cookies.clear()
     headers = {
@@ -65,11 +78,8 @@ async def _register_synthetic_owner(client: httpx.AsyncClient, name: str, *, gra
     }
     fid = UUID(data["founder_id"])
     if grant_consents:
-        # Seed server-verified adult attestation directly in Postgres (never self-granted via HTTP)
         admin_engine = create_async_engine(get_settings().database_admin_url)
         try:
-            from uuid import uuid4
-
             async with admin_engine.begin() as conn:
                 await conn.execute(
                     text(
@@ -81,13 +91,13 @@ async def _register_synthetic_owner(client: httpx.AsyncClient, name: str, *, gra
                 )
         finally:
             await admin_engine.dispose()
-        # Grant DPDP purpose consent for founder planner egress via API
         cr = await client.post(
             "/v1/consents",
             headers=headers,
             json={"purpose": PLANNER_EGRESS_PURPOSE, "policy_version": "v1", "action": "grant"},
         )
         assert cr.status_code == 201, f"Consent grant failed: {cr.status_code} {cr.text}"
+        assert _has_private_no_store(cr), f"Missing private no-store headers on consent: {cr.headers}"
     return {"founder_id": fid, "headers": headers}
 
 
@@ -121,8 +131,8 @@ async def _run_scenario(
     current = r.json()
     turns.append(current)
     case_id = current["case_ref"]["case_id"]
+    headers_ok = _has_private_no_store(r)
 
-    # Confirm model drafts were NOT auto-promoted before explicit founder edit
     pre_detail = (await client.get(f"/v1/cofounder/planner/cases/{case_id}", headers=headers)).json()
     no_auto_promotion = (
         pre_detail["checked_calculations"] == []
@@ -191,7 +201,7 @@ async def _run_scenario(
         current = r.json()
         turns.append(current)
 
-    # Apply explicit founder confirmation edit (promoting confirmed cash/category/dated events)
+    schedule_readback_ok = True
     if confirm_edit_body is not None:
         edit_r = await client.post(
             f"/v1/cofounder/planner/cases/{case_id}/edit",
@@ -199,12 +209,26 @@ async def _run_scenario(
             json={
                 "expected_revision": current["case_ref"]["revision"],
                 "expected_snapshot_id": current["case_ref"]["snapshot_id"],
+                "expected_as_of": current["case_ref"]["as_of"],
                 "locale": locale,
                 **confirm_edit_body,
             },
         )
         assert edit_r.status_code == 200, f"Confirm edit failed: {edit_r.status_code} {edit_r.text}"
-        current = edit_r.json()["latest_turn"]
+        headers_ok = headers_ok and _has_private_no_store(edit_r)
+        edit_json = edit_r.json()
+        current = edit_json["latest_turn"]
+        if "dated_cash_schedule" in confirm_edit_body:
+            rb = edit_json.get("confirmed_dated_cash_schedule")
+            dc = next((c for c in edit_json.get("checked_calculations", []) if c["engine_source"] == "dated_cash"), None)
+            schedule_readback_ok = bool(
+                rb
+                and rb.get("schedule_revision") == 1
+                and rb.get("confirmed_at_case_revision") == current["case_ref"]["revision"]
+                and any(e.get("kind") == "inflow" and e.get("inflow_authority") == "expected" for e in rb.get("events", []))
+                and dc
+                and dc.get("expected_inflows_excluded_count") == 1
+            )
 
     detail = (await client.get(f"/v1/cofounder/planner/cases/{case_id}", headers=headers)).json()
     roadmap = detail.get("establishment_roadmap")
@@ -216,6 +240,7 @@ async def _run_scenario(
         json={
             "expected_revision": current["case_ref"]["revision"],
             "expected_snapshot_id": current["case_ref"]["snapshot_id"],
+            "expected_as_of": current["case_ref"]["as_of"],
             "founder_confirmed": False,
             "plan_label": plan_label,
             "operation_id": f"op-bad-{scenario_name}",
@@ -229,12 +254,14 @@ async def _run_scenario(
         json={
             "expected_revision": current["case_ref"]["revision"],
             "expected_snapshot_id": current["case_ref"]["snapshot_id"],
+            "expected_as_of": current["case_ref"]["as_of"],
             "founder_confirmed": True,
             "plan_label": plan_label,
             "operation_id": f"op-live-{scenario_name}",
         },
     )
     save_ok = save_r.status_code == 200
+    headers_ok = headers_ok and _has_private_no_store(save_r)
     downstream_checks: dict[str, int] = {}
     if save_ok:
         handoff = save_r.json()["downstream_handoff"]
@@ -254,8 +281,10 @@ async def _run_scenario(
     return {
         "scenario": scenario_name,
         "locale": locale,
-        "ok": save_ok and unconfirmed_blocked and no_auto_promotion and all(v == 200 for v in downstream_checks.values()),
+        "ok": save_ok and unconfirmed_blocked and no_auto_promotion and headers_ok and schedule_readback_ok and all(v == 200 for v in downstream_checks.values()),
         "no_auto_promotion_verified": no_auto_promotion,
+        "non_cacheable_headers_verified": headers_ok,
+        "schedule_readback_verified": schedule_readback_ok,
         "case_id": case_id,
         "turns": len(turns),
         "interaction_sequence": [t["interaction"]["kind"] for t in turns],
@@ -291,9 +320,15 @@ async def main() -> int:
         print(json.dumps({"ok": False, "error": "GEMINI_API_KEY not set"}))
         return 1
 
+    today = trusted_ist_today()
     app = create_app()
     created_ids: list[UUID] = []
-    report: dict[str, Any] = {"pinned_model": cfg.founder_planner_pinned_model, "scenarios": [], "adversarial": {}}
+    report: dict[str, Any] = {
+        "pinned_model": cfg.founder_planner_pinned_model,
+        "ist_as_of": today.isoformat(),
+        "scenarios": [],
+        "adversarial": {},
+    }
 
     try:
         async with httpx.AsyncClient(
@@ -318,7 +353,7 @@ async def main() -> int:
                 headers={**no_consent_owner["headers"], "X-Sahayak-Purpose-Grant": "granted"},
                 json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown."}},
             )
-            report["adversarial"]["header_without_db_consent_403"] = r_hdr.status_code == 403
+            report["adversarial"]["header_without_db_consent_403"] = r_hdr.status_code == 403 and _has_private_no_store(r_hdr)
 
             # Adversarial 2: Non-allowlisted text blocked -> 403
             r_unlisted = await client.post(
@@ -326,7 +361,7 @@ async def main() -> int:
                 headers=owner_a["headers"],
                 json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Arbitrary real founder input not in allowlist"}},
             )
-            report["adversarial"]["unlisted_text_blocked_403"] = r_unlisted.status_code == 403
+            report["adversarial"]["unlisted_text_blocked_403"] = r_unlisted.status_code == 403 and _has_private_no_store(r_unlisted)
 
             # 4 synthetic live journeys
             report["scenarios"].append(
@@ -362,12 +397,16 @@ async def main() -> int:
                     confirm_edit_body={
                         "confirm_business_category": "retail_vending",
                         "confirm_entry_mode": "challenge_idea",
-                        "dated_cash_opening_paise": 200000,
-                        "dated_cash_events": [
-                            {"day_index": 1, "label": "Stock purchase", "kind": "outflow", "amount_paise": 180000},
-                            {"day_index": 2, "label": "Due bill", "kind": "outflow", "amount_paise": 70000},
-                            {"day_index": 4, "label": "Later receipt", "kind": "inflow", "amount_paise": 90000},
-                        ],
+                        "dated_cash_schedule": {
+                            "start_date": today.isoformat(),
+                            "opening_cash_paise": 200000,
+                            "outflows_before_inflows": True,
+                            "events": [
+                                {"event_date": (today + timedelta(days=1)).isoformat(), "label": "Stock purchase", "kind": "outflow", "amount_paise": 180000},
+                                {"event_date": (today + timedelta(days=2)).isoformat(), "label": "Due bill", "kind": "outflow", "amount_paise": 70000},
+                                {"event_date": (today + timedelta(days=4)).isoformat(), "label": "Later receipt", "kind": "inflow", "amount_paise": 90000, "inflow_authority": "expected"},
+                            ],
+                        },
                     },
                 )
             )
@@ -385,13 +424,17 @@ async def main() -> int:
                     confirm_edit_body={
                         "confirm_business_category": "food",
                         "confirm_entry_mode": "existing_operator",
-                        "dated_cash_opening_paise": 60000,
-                        "dated_cash_events": [
-                            {"day_index": 1, "label": "Day 1 milk purchase", "kind": "outflow", "amount_paise": 30000},
-                            {"day_index": 2, "label": "Day 2 milk purchase", "kind": "outflow", "amount_paise": 30000},
-                            {"day_index": 3, "label": "Day 3 milk purchase", "kind": "outflow", "amount_paise": 30000},
-                            {"day_index": 4, "label": "Conditional collection", "kind": "inflow", "amount_paise": 90000},
-                        ],
+                        "dated_cash_schedule": {
+                            "start_date": today.isoformat(),
+                            "opening_cash_paise": 60000,
+                            "outflows_before_inflows": True,
+                            "events": [
+                                {"event_date": (today + timedelta(days=1)).isoformat(), "label": "Day 1 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                                {"event_date": (today + timedelta(days=2)).isoformat(), "label": "Day 2 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                                {"event_date": (today + timedelta(days=3)).isoformat(), "label": "Day 3 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                                {"event_date": (today + timedelta(days=4)).isoformat(), "label": "Conditional collection", "kind": "inflow", "amount_paise": 90000, "inflow_authority": "expected"},
+                            ],
+                        },
                     },
                 )
             )
@@ -414,11 +457,41 @@ async def main() -> int:
             # Adversarial 3: Cross-owner 404
             tc = report["scenarios"][0].get("case_id")
             if tc:
-                report["adversarial"]["cross_owner_404"] = (
-                    await client.get(f"/v1/cofounder/planner/cases/{tc}", headers=owner_b["headers"])
-                ).status_code == 404
+                r_x = await client.get(f"/v1/cofounder/planner/cases/{tc}", headers=owner_b["headers"])
+                report["adversarial"]["cross_owner_404"] = r_x.status_code == 404 and _has_private_no_store(r_x)
 
-            # Adversarial 4: Single-attempt provider 503 hold
+            # Adversarial 4: Non-synthetic /edit taints case -> subsequent review_task blocked 403
+            if tc:
+                d0 = (await client.get(f"/v1/cofounder/planner/cases/{tc}", headers=owner_a["headers"])).json()
+                r_taint = await client.post(
+                    f"/v1/cofounder/planner/cases/{tc}/edit",
+                    headers=owner_a["headers"],
+                    json={
+                        "expected_revision": d0["case_ref"]["revision"],
+                        "expected_snapshot_id": d0["case_ref"]["snapshot_id"],
+                        "expected_as_of": d0["case_ref"]["as_of"],
+                        "locale": "te",
+                        "updates": [{"field": "premises", "action": "set", "value": "Real non-synthetic shop address"}],
+                    },
+                )
+                assert r_taint.status_code == 200
+                tainted = r_taint.json()
+                r_after_taint = await client.post(
+                    "/v1/cofounder/planner/turn",
+                    headers=owner_a["headers"],
+                    json={
+                        "version": "founder-planner-ui-v1",
+                        "locale": "te",
+                        "case_ref": tainted["case_ref"],
+                        "action": {"kind": "review_task", "task_id": tainted["latest_turn"]["interaction"]["task"]["id"]},
+                    },
+                )
+                report["adversarial"]["tainted_case_blocked_403"] = (
+                    r_after_taint.status_code == 403
+                    and r_after_taint.json()["error"]["code"] == "REAL_FOUNDER_DATA_BLOCKED"
+                )
+
+            # Adversarial 5: Single-attempt provider 503 hold
             hits = 0
 
             async def _fail_503(_req: httpx.Request) -> httpx.Response:

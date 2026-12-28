@@ -71,6 +71,47 @@ _NEGATED_LOAN_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+_UNSUPPORTED_EARNINGS_RE = re.compile(
+    r"(?:"
+    r"\b(?:earn|make|profit\s+of|income\s+of|net\s+profit|expected\s+profit|monthly\s+income|daily\s+profit)\s+(?:rs\.?|inr|₹)?\s*\d|"
+    r"(?:₹|rs\.?\s*)\d[\d,]*(?:\.\d+)?\s*(?:/\s*(?:month|day|week)|per\s+(?:month|day|week)|monthly\s+profit|daily\s+profit)|"
+    r"\b(?:profit\s+margin|margin)\s+(?:of|is)\s+\d{1,3}\s*%|"
+    r"(?:महीने\s+में|हर\s+महीने|रोज़|प्रतिदिन)\s*₹?\s*\d[\d,]*\s*(?:कमा|मुनाफ़ा|लाभ|आय)|"
+    r"(?:నెలకు|ప్రతి\s+నెల|రోజుకు)\s*₹?\s*\d[\d,]*\s*(?:సంపాద|లాభం|ఆదాయం)"
+    r")",
+    re.IGNORECASE,
+)
+_UNSUPPORTED_DEMAND_RE = re.compile(
+    r"(?:"
+    r"\b(?:high\s+demand|strong\s+demand|huge\s+demand|proven\s+demand|plenty\s+of\s+(?:buyers|customers)|"
+    r"customers\s+will\s+definitely\s+buy|guaranteed\s+(?:customers|sales|buyers)|always\s+in\s+demand)\b|"
+    r"(?:अच्छी|ज़्यादा|भारी|पक्की)\s+माँग\s+है|पक्के\s+ग्राहक|ग्राहक\s+ज़्यादा\s+मिलेंगे|"
+    r"(?:మంచి|ఎక్కువ|ఖచ్చితమైన)\s+డిమాండ్\s+ఉంది|ఖచ్చితంగా\s+కస్టమర్లు|అమ్మకాలు\s+ఖాయం"
+    r")",
+    re.IGNORECASE,
+)
+_UNSUPPORTED_ELIGIBILITY_RE = re.compile(
+    r"(?:"
+    r"\b(?:you\s+are\s+eligible\s+for|you\s+qualify\s+for|eligible\s+for\s+(?:₹|rs\.?|a\s+loan|mudra|pm\s+svanidhi|subsidy|pmegp|vishwakarma)|"
+    r"you\s+will\s+(?:definitely\s+)?get\s+(?:a\s+)?(?:loan|subsidy|grant|toolkit)|"
+    r"no\s+(?:fssai|gst|shop|municipal|business)?\s*licen[cs]e\s+(?:is\s+)?(?:needed|required)|"
+    r"no\s+registration\s+(?:is\s+)?(?:needed|required)|exempt\s+from\s+(?:fssai|gst|registration|licen[cs]e))\b|"
+    r"(?:आप|आपको).{0,25}(?:के\s+पात्र\s+हैं|पात्रता\s+है|लोन\s+मिल\s+जाएगा|सब्सिडी\s+मिलेगी)|"
+    r"(?:लाइसेंस|पंजीकरण|एफएसएसएआई|जीएसटी)\s+की\s+ज़रूरत\s+नहीं|"
+    r"(?:మీరు|మీకు).{0,25}(?:అర్హులు|రుణం\s+వస్తుంది|సబ్సిడీ\s+వస్తుంది)|"
+    r"(?:లైసెన్స్|నమోదు|రిజిస్ట్రేషన్)\s+అవసరం\s+లేదు"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _check_unsupported_claims(text: str, prefix: str, errors: list[str]) -> None:
+    if _UNSUPPORTED_EARNINGS_RE.search(text):
+        errors.append(f"{prefix}_unsupported_earnings_claim")
+    if _UNSUPPORTED_DEMAND_RE.search(text):
+        errors.append(f"{prefix}_unsupported_demand_claim")
+    if _UNSUPPORTED_ELIGIBILITY_RE.search(text):
+        errors.append(f"{prefix}_unsupported_eligibility_claim")
 _ALLOWED_BASIS = frozenset(
     {"founder_reported", "model_hypothesis", "verified_evidence", "checked_calculation", "unknown"}
 )
@@ -164,14 +205,6 @@ def _has_multiple_questions(text: str) -> bool:
     return text.count("?") > 1
 
 
-def _default_unknown_note(locale: PlannerLocale) -> str:
-    if locale == "te":
-        return "స్థానిక డిమాండ్, ధరలు, అనుమతులు ఇంకా ధృవీకరించలేదు."
-    if locale == "hi":
-        return "स्थानीय माँग, कीमतें और अनुमतियाँ अभी जाँची नहीं गई हैं।"
-    return "Local demand, prices, and permissions are not yet verified."
-
-
 def _default_cash_block_unknown(locale: PlannerLocale, zero_capital: bool) -> str:
     if zero_capital:
         if locale == "te":
@@ -204,6 +237,7 @@ def validate_and_project_model_output(
     allowed_stage_fallback: PlannerStage,
     chosen_hypothesis_id: str | None,
     chosen_model_title: str | None,
+    existing_hypothesis_ids: set[str] | None = None,
     financing_requested: bool,
     zero_capital_mode: bool,
     has_cash_shortfall: bool,
@@ -211,14 +245,15 @@ def validate_and_project_model_output(
     seen_turn_ids: set[str],
     seen_snapshot_ids: set[str],
 ) -> tuple[PlannerTurn | None, EstablishmentRoadmap | None, list[str]]:
-    """Validate raw model JSON against safety, provenance, locale, and Track 2 contract invariants.
+    """Validate raw model JSON against strict safety, provenance, claim, and Track 2 invariants.
 
-    Returns `(turn, roadmap, errors)`. When `errors` is non-empty, `turn` is None and the caller
-    may perform at most 1 bounded repair call or fail transparently without mutating case state.
+    Never fabricates missing unknowns or renames colliding option IDs.
     """
     errors: list[str] = []
     if not isinstance(raw_payload, dict):
         return None, None, ["payload_not_object"]
+
+    prior_hyp_ids = set(existing_hypothesis_ids or ())
 
     stage_raw = raw_payload.get("stage")
     stage: PlannerStage = (
@@ -237,6 +272,7 @@ def validate_and_project_model_output(
             errors.append("reply_contains_url")
         if _FORBIDDEN_GUARANTEE_RE.search(reply):
             errors.append("reply_contains_forbidden_guarantee")
+        _check_unsupported_claims(reply, "reply", errors)
         if not financing_requested and _LOAN_PUSH_RE.search(reply) and not _NEGATED_LOAN_RE.search(reply):
             errors.append("reply_pushes_unrequested_loan")
 
@@ -270,9 +306,10 @@ def validate_and_project_model_output(
             elif _FORBIDDEN_GUARANTEE_RE.search(q_text):
                 errors.append("question_contains_forbidden_guarantee")
             else:
+                _check_unsupported_claims(q_text, "question", errors)
                 if not financing_requested and _LOAN_PUSH_RE.search(q_text) and not _NEGATED_LOAN_RE.search(q_text):
                     errors.append("question_pushes_unrequested_loan")
-                else:
+                elif not any(e.startswith("question_") for e in errors):
                     interaction_obj = PlannerQuestionInteraction(kind="question", id=q_id, text=q_text)
 
     elif interaction_kind == "options":
@@ -287,9 +324,17 @@ def validate_and_project_model_output(
                 if not isinstance(item, dict):
                     errors.append(f"option_{idx}_not_object")
                     continue
-                o_id = _make_slug_token("opt", item.get("id"), idx)
+                raw_id = item.get("id")
+                if not isinstance(raw_id, str) or not raw_id.strip() or not is_valid_token(raw_id.strip()):
+                    errors.append(f"option_{idx}_missing_or_invalid_id")
+                    continue
+                o_id = raw_id.strip()
                 if o_id in seen_opt_ids:
-                    o_id = f"opt-{case_ref.revision}-{idx}"
+                    errors.append("duplicate_option_ids")
+                    continue
+                if o_id in prior_hyp_ids:
+                    errors.append(f"reused_option_id:{o_id}")
+                    continue
                 o_title = sanitize_planner_text(item.get("title"), 100)
                 o_reason = sanitize_planner_text(item.get("reason"), 280)
                 if not o_title or not o_reason:
@@ -305,6 +350,7 @@ def validate_and_project_model_output(
                     errors.append(f"option_{idx}_contains_url")
                 if _FORBIDDEN_GUARANTEE_RE.search(o_title + " " + o_reason):
                     errors.append(f"option_{idx}_contains_forbidden_guarantee")
+                _check_unsupported_claims(o_title + " " + o_reason, f"option_{idx}", errors)
                 if not financing_requested and _LOAN_PUSH_RE.search(o_title + " " + o_reason) and not _NEGATED_LOAN_RE.search(o_title + " " + o_reason):
                     errors.append(f"option_{idx}_pushes_unrequested_loan")
 
@@ -312,9 +358,13 @@ def validate_and_project_model_output(
                 if invalid_refs:
                     errors.append(f"option_{idx}_fabricated_evidence_ref:{','.join(invalid_refs[:3])}")
                     continue
+                if not ev_refs:
+                    errors.append(f"option_{idx}_missing_evidence_ref")
+                    continue
                 o_unknowns = _safe_text_list(item.get("unknowns"), 8, 220)
                 if not any(r in reviewed_ids for r in ev_refs) and not o_unknowns:
-                    o_unknowns = [_default_unknown_note(locale)]
+                    errors.append(f"option_{idx}_missing_unknowns")
+                    continue
                 seen_opt_ids.add(o_id)
                 seen_opt_titles.add(norm_title)
                 referenced_ids.extend(ev_refs)
@@ -350,6 +400,7 @@ def validate_and_project_model_output(
                     errors.append("task_contains_url")
                 if _FORBIDDEN_GUARANTEE_RE.search(t_title + " " + t_reason):
                     errors.append("task_contains_forbidden_guarantee")
+                _check_unsupported_claims(t_title + " " + t_reason, "task", errors)
                 if not financing_requested and _LOAN_PUSH_RE.search(t_title + " " + t_reason) and not _NEGATED_LOAN_RE.search(t_title + " " + t_reason):
                     errors.append("task_pushes_unrequested_loan")
 
@@ -366,8 +417,10 @@ def validate_and_project_model_output(
                         t_unknowns.insert(0, block_note)
                         t_unknowns = t_unknowns[:8]
 
-                if (t_status == "blocked" or not any(r in reviewed_ids for r in ev_refs)) and not t_unknowns:
-                    t_unknowns = [_default_unknown_note(locale)]
+                if t_status == "blocked" and not t_unknowns:
+                    errors.append("blocked_task_missing_unknowns")
+                elif not any(r in reviewed_ids for r in ev_refs) and not t_unknowns:
+                    errors.append("task_missing_unknowns")
 
                 referenced_ids.extend(ev_refs)
                 if not errors:
@@ -390,7 +443,6 @@ def validate_and_project_model_output(
     raw_roadmap = raw_payload.get("roadmap")
     if isinstance(raw_roadmap, list) and len(raw_roadmap) > 0:
         if chosen_hypothesis_id is None and not raw_payload.get("selected_hypothesis_id"):
-            # Only persist a roadmap once a business model is selected
             roadmap_obj = None
         else:
             phases_by_key: dict[str, RoadmapPhaseItem] = {}
@@ -410,6 +462,7 @@ def validate_and_project_model_output(
                 if _URL_RE.search(p_guidance):
                     errors.append(f"roadmap_phase_contains_url:{p_key}")
                     continue
+                _check_unsupported_claims(p_title + " " + p_guidance, f"roadmap_{p_key}", errors)
                 p_basis = p_raw.get("basis")
                 basis = p_basis if p_basis in _ALLOWED_BASIS else "model_hypothesis"
                 p_status_raw = p_raw.get("status")
@@ -419,6 +472,9 @@ def validate_and_project_model_output(
                     errors.append(f"roadmap_phase_fabricated_evidence_ref:{p_key}")
                     continue
                 p_unknowns = _safe_text_list(p_raw.get("unknowns"), 6, 220)
+                if not p_refs and not p_unknowns:
+                    errors.append(f"roadmap_phase_missing_basis:{p_key}")
+                    continue
                 if p_key == "financing" and not financing_requested:
                     p_status = "pending"
                     if _LOAN_PUSH_RE.search(p_guidance) and not _NEGATED_LOAN_RE.search(p_guidance):
