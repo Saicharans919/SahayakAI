@@ -1,12 +1,12 @@
 """DPDP-aligned granular consent grant, withdrawal, data export, and erasure endpoints (F01, F05, DATA-07)."""
 
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from sqlalchemy import delete, desc, func, select, update
+from sqlalchemy import delete, desc, func, select, text, update
 
 from app.core.database import ensure_founder_exists_in_tx, founder_rls_transaction
 from app.core.exceptions import SahayakError
@@ -21,7 +21,7 @@ from app.core.security import (
 )
 from app.models.audit import AuditEvent
 from app.models.finance import FinancialScenario, Transaction
-from app.models.founder import AuthSession, Consent, FounderContext
+from app.models.founder import AuthSession, Consent, Founder, FounderContext
 from app.models.ops import DailyAction, InventoryStock, Order, OrderLedgerEvent
 from app.models.pilot import CompetitorObservation, PilotEvidence, PilotExperiment
 from app.models.support import Document, Referral
@@ -105,6 +105,22 @@ async def update_consent(
     withdrawn_at = None if payload.action == "grant" else now
 
     async with founder_rls_transaction(founder_id) as session:
+        if payload.purpose == "voice_transcription":
+            # Serialize voice consent append with dormant authority's founder
+            # SHARE lock. No new migration or provider required by this path.
+            await session.execute(
+                select(Founder.id).where(Founder.id == founder_id).with_for_update()
+            )
+            db_now = (await session.execute(text("SELECT clock_timestamp()"))).scalar_one()
+            latest = (
+                await session.execute(
+                    select(func.max(Consent.granted_at)).where(
+                        Consent.founder_id == founder_id, Consent.purpose == "voice_transcription"
+                    )
+                )
+            ).scalar_one()
+            now = max(db_now, latest + timedelta(microseconds=1)) if latest else db_now
+            withdrawn_at = None if new_status == "granted" else now
         record = Consent(
             founder_id=founder_id,
             purpose=payload.purpose,

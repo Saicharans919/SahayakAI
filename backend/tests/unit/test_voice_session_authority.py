@@ -59,9 +59,10 @@ async def sandbox():
     owners = [uuid4(), uuid4()]
     now = datetime.now(UTC)
     async with engine.begin() as db:
-        assert (
-            await db.execute(text("SELECT version_num FROM alembic_version"))
-        ).scalar_one() == "0007_voice_session_authority"
+        assert (await db.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() in (
+            "0007_voice_session_authority",
+            "0008_voice_purpose_approval",
+        )
         for owner in owners:
             await db.execute(
                 text(
@@ -115,6 +116,7 @@ async def sandbox():
     finally:
         await dispose_engine()
         async with engine.begin() as db:
+            await db.execute(text("SELECT set_config('app.allow_admin_purge','on',true)"))
             for owner in owners:
                 await db.execute(text("DELETE FROM founders WHERE id=:id"), {"id": owner})
         await engine.dispose()
