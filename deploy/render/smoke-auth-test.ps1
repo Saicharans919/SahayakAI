@@ -25,7 +25,7 @@ D exec $db psql -Xq -v ON_ERROR_STOP=1 -U postgres -d sahayakai_staging -c 'CREA
 @($admin,$admin)|docker exec -i -e PGOPTIONS='-c password_encryption=scram-sha-256' $db psql -Xq -v ON_ERROR_STOP=1 -U postgres -d sahayakai_staging -c '\password sahayak_stage_admin'
 if($LASTEXITCODE){throw 'Admin fixture setup failed'}
 $origin="http://127.0.0.1:$HostPort"
-$envList=@('RENDER_AUTH_TEST_MODE=authenticated-test-v1','RENDER_LOCAL_DISPOSABLE_SMOKE=true',"RENDER_EXTERNAL_URL=$origin",
+$envList=@('RENDER_AUTH_TEST_MODE=authenticated-test-v1','RENDER_AUTH_TEST_RECORDS=true','RENDER_LOCAL_DISPOSABLE_SMOKE=true',"RENDER_EXTERNAL_URL=$origin",
  "RENDER_AUTH_TEST_SOURCE_ADMIN_URL=postgresql://sahayak_stage_admin:$admin@sahayak-auth-test-proof-db:5432/sahayakai_staging",
  "RENDER_AUTH_TEST_APP_PASSWORD=$app","RENDER_AUTH_TEST_PASSWORD_A=$passA","RENDER_AUTH_TEST_PASSWORD_B=$passB","JWT_SECRET_KEY=$jwt",
  'APP_ENV=staging','STAGING_DEMO_ENABLED=false','ASR_MODEL=mock','LLM_MODEL=mock','TTS_MODEL=mock','VLM_MODEL=mock',

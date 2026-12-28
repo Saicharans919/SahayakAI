@@ -19,6 +19,7 @@ from app.core.database import (
 from app.core.exceptions import SahayakError
 from app.core.features import require_feature
 from app.core.guardrails import require_adult_audience, require_writes_allowed
+from app.core.auth_test_records import authorized as auth_test_write
 from app.core.ledger import lock_owner_ledger
 from app.core.reviewed_transport import (
     CREDIT_BASIS,
@@ -206,7 +207,7 @@ async def create_order(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> OrderResponse:
     require_adult_audience(request)
-    require_writes_allowed()
+    require_writes_allowed(request, founder_id)
     total = quantize_inr(payload.total_amount_inr)
     advance = quantize_inr(payload.advance_paid_inr)
     amount_paid = quantize_inr(payload.amount_paid_inr)
@@ -256,6 +257,7 @@ async def create_order(
                     or quantize_inr(existing_order.advance_paid) != advance
                     or quantize_inr(existing_order.amount_paid) != amount_paid
                     or quantize_inr(existing_order.udhaar_due) != udhaar_due
+                    or (auth_test_write(request,founder_id) and (existing_order.items_json!=payload.items or existing_order.unit_label!=payload.unit_label or existing_order.business_category!=payload.business_category or existing_order.scheduled_for!=payload.scheduled_for or existing_order.udhaar_due_date!=payload.udhaar_due_date or (prior_audit.payload_json or {}).get("status")!=payload.status or existing_order.customer_phone_hint!=payload.customer_phone_hint))
                 ):
                     raise SahayakError(
                         code="ORDER_OPERATION_CONFLICT",
@@ -1176,7 +1178,7 @@ async def append_order_ledger_event(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> OrderLedgerEventReceipt:
     require_adult_audience(request)
-    require_writes_allowed()
+    require_writes_allowed(request, founder_id)
     response.headers["Cache-Control"] = "private, no-store"
 
     digest = compute_order_event_digest(
@@ -1257,6 +1259,14 @@ async def append_order_ledger_event(
 
         records = _to_ledger_records(list(all_events))
         current_proj = project_order_ledger(order_total_paise=total_paise, events=records)
+        if auth_test_write(request,founder_id) and payload.event_type=="collection_replacement":
+            target=next((ev for ev in all_events if ev.id==payload.linked_event_id),None)
+            original=target.linked_event_id if target is not None and target.event_type=="collection_reversal" else payload.linked_event_id
+            linked_ids={original}|{ev.id for ev in all_events if ev.event_type=="collection_reversal" and ev.linked_event_id==original}
+            if any(ev.event_type=="collection_replacement" and ev.linked_event_id in linked_ids for ev in all_events):
+                raise SahayakError(code="TEST_COLLECTION_ALREADY_CORRECTED",status_code=409,message_en="That reversed collection already has a corrected entry.",message_te="ఈ సేకరణకు సరిచేసిన నమోదు ఇప్పటికే ఉంది.",message_hi="इस वसूली में संशोधित प्रविष्टि पहले से है।")
+        if auth_test_write(request,founder_id) and payload.event_type=="handover_settlement" and payload.allocation.get("advance_applied_paise")!=current_proj.advance_liability_paise:
+            raise SahayakError(code="TEST_ADVANCE_REVIEW_REQUIRED",status_code=409,message_en="Apply the entire recorded advance when settling this test handover.",message_te="ఈ పరీక్ష అందజేతలో నమోదైన ముందస్తు మొత్తాన్ని పూర్తిగా వర్తింపజేయండి.",message_hi="परीक्षण सुपुर्दगी में पूरा दर्ज अग्रिम लगाएँ।")
         try:
             validate_new_order_event(
                 projection=current_proj,
@@ -1295,6 +1305,14 @@ async def append_order_ledger_event(
             order_total_paise=total_paise,
             events=[*records, *_to_ledger_records([ev])],
         )
+        if auth_test_write(request,founder_id) and not updated_proj.conservation_balanced:
+            raise SahayakError(code="TEST_LEDGER_REVIEW_REQUIRED",status_code=409,message_en="This test entry would make the totals inconsistent. Nothing was recorded.",message_te="ఈ పరీక్ష నమోదు మొత్తాలను అసమతుల్యం చేస్తుంది. ఏదీ నమోదు కాలేదు.",message_hi="यह परीक्षण प्रविष्टि कुल को असंगत करेगी। कुछ दर्ज नहीं हुआ।")
+        if auth_test_write(request,founder_id) and payload.event_type=="handover_settlement":
+            # Actual test order and its reviewed ledger handover share the same
+            # transaction. Retire material-preparation eligibility on handover;
+            # do not make an inferred stock write or duplicate credit sale.
+            order.status="fulfilled"
+            order.record_version+=1
         session.add(
             AuditEvent(
                 founder_id=founder_id,

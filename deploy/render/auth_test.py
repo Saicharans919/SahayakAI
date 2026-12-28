@@ -9,6 +9,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
 from auth_test_bootstrap import ACCOUNT_IDS, DB, MODE, ROLE, TEST_FIXED, PASSWORD_FIELDS
 from bootstrap import OFF_FLAGS, PROVIDER_CONFIG, connect, make_url, safe_origin
+from app.core.auth_test_records import operation,validate,grant_scope
 
 PUBLIC = {"/health","/v1/config/bootstrap"}
 READS = {"/v1/auth/me","/v1/auth/session","/v1/context/business-profile",
@@ -19,8 +20,8 @@ READS = {"/v1/auth/me","/v1/auth/session","/v1/context/business-profile",
  "/v1/pilot/competitors","/v1/pilot/experiments","/v1/pilot/demand-range","/v1/connect/resources",
  "/v1/connect/referrals","/v1/documents","/v1/documents/status-history","/v1/ventures/catalogue"}
 UUID_PATH=r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
-READ_PATTERNS=re.compile(rf"/v1/(?:venture-cases/{UUID_PATH}(?:/quotes)?|ops/orders/{UUID_PATH}/projection|pilot/experiments/{UUID_PATH}/score)")
-# Only auth writes; all other mutations, even apparently benign ones, hold.
+READ_PATTERNS=re.compile(rf"/v1/(?:venture-cases/{UUID_PATH}(?:/quotes)?|ops/orders/{UUID_PATH}/(?:projection|events/op-{UUID_PATH})|pilot/experiments/{UUID_PATH}/score)")
+# Real account auth plus precisely reviewed synthetic record mutations.
 WRITES={"/v1/auth/login","/v1/auth/logout"}
 # Existing deterministic calculations only (no stored scenario, ledger or outbound work).
 PREVIEWS={"/v1/finance/what-if/preview","/v1/finance/what-if/compare-quantities","/v1/ops/shopping-list","/v1/policy/work-area/catalogue/desk-preview","/v1/context/business-profile/preview","/v1/context/capital-firewall/preview"}
@@ -71,18 +72,18 @@ async def current_boot():
     finally: await conn.close()
 
 def denied(code="TEST_ACTION_UNAVAILABLE",status=403):
-    return JSONResponse({"error":{"code":code,"message_en":"This authenticated test permits only test-account login, logout and reviewed reads. No real records or external actions.",
+    return JSONResponse({"error":{"code":code,"message_en":"Use the provided test accounts and reviewed test records only. Prefix invented labels and notes with Test. No personal details, real payments or external actions.",
       "message_te":"ఈ పరీక్షలో నిజమైన ఖాతాలు, లావాదేవీలు లేదా బయటి సేవలు లేవు.",
       "message_hi":"इस परीक्षण में असली खाते, लेनदेन या बाहरी सेवाएँ नहीं हैं।"}},status_code=status)
 
-async def bounded_login(receive,headers):
+async def bounded_data(receive,headers,limit):
     if headers.get("content-type","").split(";")[0].strip().lower()!="application/json": return None
     buf=bytearray()
     while True:
         event=await receive()
         if event["type"]!="http.request": return None
         buf.extend(event.get("body",b""))
-        if len(buf)>512: return None
+        if len(buf)>limit: return None
         if not event.get("more_body"): break
     def unique(pairs):
         result={}
@@ -90,8 +91,13 @@ async def bounded_login(receive,headers):
             if k in result: raise ValueError("Duplicate key")
             result[k]=v
         return result
-    try: body=json.loads(buf,object_pairs_hook=unique)
-    except (ValueError,UnicodeError): return None
+    def no_constant(_):raise ValueError("Invalid constant")
+    try: body=json.loads(buf,object_pairs_hook=unique,parse_constant=no_constant)
+    except (ValueError,UnicodeError,RecursionError): return None
+    return body
+
+async def bounded_login(receive,headers):
+    body=await bounded_data(receive,headers,512)
     if (not isinstance(body,dict) or set(body)!={"phone","password"}
         or body["phone"] not in ACCOUNT_IDS or not isinstance(body["password"],str)
         or not 6<=len(body["password"])<=128): return None
@@ -136,7 +142,7 @@ class AuthTest:
         elif method=="GET" and path in PUBLIC and not scope.get("query_string"):
             bare=dict(scope,headers=[(k,v) for k,v in scope.get("headers",[]) if k.lower() in {b"host",b"accept",b"accept-language",b"origin"}])
             return await self.backend(bare,receive,secured)
-        elif (method=="GET" and (path in READS or READ_PATTERNS.fullmatch(path))) or (method=="POST" and (path in WRITES or path in PREVIEWS or PREVIEW_PATTERN.fullmatch(path))):
+        elif (method=="GET" and (path in READS or READ_PATTERNS.fullmatch(path))) or (method=="POST" and (path in WRITES or path in PREVIEWS or PREVIEW_PATTERN.fullmatch(path) or operation(method,path))):
             # One authorized browser origin, explicit adult gate, strict cookie
             # auth. Never accept caller-selected bearer/provider headers.
             if headers.get("x-sahayak-audience")!="adult" or headers.get("authorization") or (headers.get("origin") and headers.get("origin")!=os.environ["CORS_ORIGINS"]):
@@ -158,6 +164,24 @@ class AuthTest:
                     # Canonical parsed body, including exact test ID; no duplicate/hidden fields.
                     rewritten=dict(scope,headers=[(k,v) for k,v in scope.get("headers",[]) if k.lower()!=b"content-length"]+[(b"content-length",str(len(body)).encode())])
                     return await self.backend(rewritten,replay,secured)
+            elif operation(method,path):
+                kind=operation(method,path)
+                body=await bounded_data(receive,headers,8192)
+                try: valid=validate(kind,body)
+                except (ValueError,TypeError,KeyError,OverflowError):valid=False
+                if not valid: response=denied("TEST_RECORD_REVIEW_REQUIRED",422)
+                else:
+                    data=json.dumps(body,separators=(",",":"),ensure_ascii=False).encode()
+                    sent=False
+                    async def replay_record():
+                        nonlocal sent
+                        if not sent:
+                            sent=True
+                            return {"type":"http.request","body":data,"more_body":False}
+                        return await receive()
+                    rewritten=grant_scope(scope,kind)
+                    rewritten["headers"]=[(k,v) for k,v in scope.get("headers",[]) if k.lower()!=b"content-length"]+[(b"content-length",str(len(data)).encode())]
+                    return await self.backend(rewritten,replay_record,secured)
             else: return await self.backend(scope,receive,secured)
         else: response=denied(status=403 if method not in {"GET","HEAD"} else 404)
         return await response(scope,receive,secured)

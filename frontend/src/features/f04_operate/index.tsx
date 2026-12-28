@@ -630,10 +630,12 @@ function OperatingSession({
   ]);
 
   useEffect(()=>{
-    if(import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"||!ownerToken)return;
+    const authTest=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+    if((import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"&&!authTest)||!ownerToken)return;
     const changed=()=>{void refreshOrders()};
-    window.addEventListener("sahayak:fictional-ledger-changed",changed);
-    return ()=>window.removeEventListener("sahayak:fictional-ledger-changed",changed);
+    const event=authTest?"sahayak:auth-test-records-changed":"sahayak:fictional-ledger-changed";
+    window.addEventListener(event,changed);
+    return ()=>window.removeEventListener(event,changed);
   },[ownerToken,refreshOrders]);
   // A rehearsal is advice about what to check, not a guessed order or loss.
   const guestTomorrowActions = (cancelledPostShop ? [
@@ -848,7 +850,7 @@ function OperatingSession({
           {hideAmounts || session.hideAmounts
             ? <p data-testid="f04-due-masked" role="status">{pickLocalized(language, debtCopy.masked)}</p>
             : reviewVisible && ownerToken
-              ? <PrivateReceiptCheck token={ownerToken} language={language} allowWrite={true} />
+              ? <>{import.meta.env.VITE_RENDER_AUTH_TEST==="true"&&<p role="note" data-testid="test-order-credit-separated" className="text-sm text-inkMuted">{pickLocalized(language,{en:"This separate older credit-sales view does not include order ledger events. Review outstanding order credit in the Order ledger above; never enter it twice.",te:"ఈ పాత క్రెడిట్ అమ్మకాల జాబితాలో ఆర్డర్ లెడ్జర్ నమోదులు లేవు. పై ఆర్డర్ లెడ్జర్‌లో బకాయిని చూడండి; రెండుసార్లు నమోదు చేయకండి.",hi:"इस पुराने उधार बिक्री दृश्य में ऑर्डर खाते की प्रविष्टियाँ नहीं हैं। ऊपर ऑर्डर खाते में बकाया देखें; दोबारा दर्ज न करें।"})}</p>}<PrivateReceiptCheck token={ownerToken} language={language} allowWrite={import.meta.env.VITE_RENDER_AUTH_TEST!=="true"} /></>
               : <p role="status">{pickLocalized(language, debtCopy[practice ? "practice" : "unavailable"])}</p>}
         </section>
       )}

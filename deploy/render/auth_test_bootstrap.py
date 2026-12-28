@@ -27,7 +27,9 @@ MARKER = "sahayak_auth_test_install"
 ACCOUNT_IDS = ("0000000001", "0000000002")
 FOUNDERS = (UUID("a1000000-0000-4000-8000-000000000001"), UUID("a1000000-0000-4000-8000-000000000002"))
 # Writes/egress remain stopped; the auth routes are an explicit, narrow exception.
-TEST_FIXED = {**FIXED, "REVOCATION_BARRIER_PATH": ""}
+TEST_FIXED = {**FIXED, "REVOCATION_BARRIER_PATH": "", "RENDER_AUTH_TEST_RECORDS": "true"}
+INSERT_TABLES={"auth_sessions","audit_events","venture_cases","venture_case_revisions","venture_written_quotes","orders","order_ledger_events"}
+UPDATE_COLS={"auth_sessions":{"revoked_at"},"venture_cases":{"status","case_revision","withdrawn_dependencies_json","updated_at"},"venture_written_quotes":{"status","withdrawn_at","withdrawn_reason","updated_at"},"orders":{"status","record_version","updated_at"}}
 PASSWORD_FIELDS = ("RENDER_AUTH_TEST_PASSWORD_A", "RENDER_AUTH_TEST_PASSWORD_B")
 BOOT_LOCK = 424818702
 
@@ -157,11 +159,15 @@ async def verify_runtime(admin, runtime):
             raise RuntimeError("Lookup authority mismatch")
     for table in RLS:
         for op in ("INSERT","UPDATE","DELETE","TRUNCATE"):
-            allowed=(table in {"auth_sessions","audit_events"} and op=="INSERT")
+            allowed=(table in INSERT_TABLES and op=="INSERT")
             if bool(await admin.fetchval("SELECT has_table_privilege($1,$2,$3)",ROLE,"public."+table,op)) != allowed:
                 raise RuntimeError("Unexpected test table write grant")
-    if not await admin.fetchval("SELECT has_column_privilege($1,'public.auth_sessions','revoked_at','UPDATE')",ROLE):
-        raise RuntimeError("Logout grant missing")
+    for table in RLS:
+        columns=await admin.fetch("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1",table)
+        for row in columns:
+            col=row["column_name"]
+            actual=bool(await admin.fetchval("SELECT has_column_privilege($1,$2,$3,'UPDATE')",ROLE,"public."+table,col))
+            if actual!=(col in UPDATE_COLS.get(table,set())):raise RuntimeError("Unexpected test column update privilege")
     conn=await connect(runtime)
     try:
         if not await conn.fetchval("SELECT current_user=$1 AND current_database()=$2",ROLE,DB):
@@ -237,9 +243,10 @@ async def prepare(source, admin, runtime, boot, key, passwords):
                     GRANT USAGE ON SCHEMA public TO sahayak_auth_test_app;""")
                 for table in sorted(RLS):
                     await conn.execute(f"GRANT SELECT ON public.{table} TO sahayak_auth_test_app")
-                await conn.execute("""GRANT SELECT ON public.sahayak_auth_test_install TO sahayak_auth_test_app;
-                    GRANT INSERT ON public.auth_sessions,public.audit_events TO sahayak_auth_test_app;
-                    GRANT UPDATE(revoked_at) ON public.auth_sessions TO sahayak_auth_test_app;""")
+                await conn.execute("GRANT SELECT ON public.sahayak_auth_test_install TO sahayak_auth_test_app")
+                for table in sorted(INSERT_TABLES): await conn.execute(f"GRANT INSERT ON public.{table} TO sahayak_auth_test_app")
+                for table,cols in UPDATE_COLS.items(): await conn.execute(f"GRANT UPDATE({','.join(sorted(cols))}) ON public.{table} TO sahayak_auth_test_app")
+                await conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_auth_test_owner_case_label ON public.venture_cases(founder_id,label)")
                 await conn.execute(LOOKUPS)
                 hasher=PasswordHasher()
                 for i,(fid,phone,pw) in enumerate(zip(FOUNDERS,ACCOUNT_IDS,passwords)):
@@ -271,6 +278,15 @@ async def prepare(source, admin, runtime, boot, key, passwords):
                     elif not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM public.venture_cases WHERE founder_id=$1 AND venture_id=$2 AND label=$3)",fid,vid,label):
                         raise RuntimeError("Unexpected existing synthetic case")
                     await conn.execute("SELECT set_config('app.current_venture_id','',true)")
+                    order=UUID("a5000000-0000-4000-8000-"+str(i+1).zfill(12))
+                    stock=UUID("a6000000-0000-4000-8000-"+str(i+1).zfill(12))
+                    # Actual owner rows, no received money and no fake receipt.
+                    # These initially seeded records are never overwritten on restart.
+                    await conn.execute("""INSERT INTO public.orders(id,founder_id,customer_label,items_json,total_amount,advance_paid,amount_paid,udhaar_due,business_category,unit_label,status,scheduled_for,created_at,updated_at)
+                         VALUES($1,$2,$3,$4::jsonb,3000,0,0,0,'retail_vending','pack','confirmed',CURRENT_DATE,now(),now())
+                         ON CONFLICT(id) DO NOTHING""",order,fid,"Test Customer "+("A" if i==0 else "B"),json.dumps([{"name":"Test pack","qty":30,"unit":"pack"}]))
+                    await conn.execute("""INSERT INTO public.inventory_stock(id,founder_id,ingredient_name,unit,stock_on_hand,per_meal_qty,unit_cost,created_at,updated_at)
+                          VALUES($1,$2,'Test pack material','pack',$3,1,80,now(),now()) ON CONFLICT(id) DO NOTHING""",stock,fid,24 if i==0 else 12)
                 await conn.execute("SELECT set_config('app.current_founder_id','',true)")
                 await conn.execute("UPDATE public.sahayak_auth_test_install SET boot=$1",boot)
             await verify_runtime(conn,runtime)
@@ -295,7 +311,7 @@ def main():
         RENDER_AUTH_TEST_BOOT=boot,RENDER_AUTH_TEST_BOOTSTRAPPED=MODE)
     port=int(os.environ.get("PORT","10000"))
     if not 1<=port<=65535: raise RuntimeError("Invalid port")
-    print("Isolated authenticated test database and boot boundary verified. No real accounts or business writes.",flush=True)
+    print("Isolated authenticated test database and boot boundary verified. Only approved synthetic record routes; no real accounts or external actions.",flush=True)
     os.execv(sys.executable,[sys.executable,"-m","uvicorn","auth_test:app","--host","0.0.0.0","--port",str(port),"--workers","1","--no-access-log"])
 
 

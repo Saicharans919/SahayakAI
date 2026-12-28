@@ -4,11 +4,14 @@ import {
   type OrderLedgerEventReceipt,
   type OrderLedgerEventRequest,
   type OrderLedgerProjectionResponse,
+  type OrderCreateRequest,
+  type OrderResponse,
 } from "../../api/client";
 import { formatApiError } from "../../api/requestPolicy";
 import { formatInr } from "../../i18n/humanize";
 import { pickLocalized } from "../../i18n/localize";
 import { parseRupeesToPaise } from "../venture_cases/OwnerVentureCasesPanel";
+import {cashReviewDay} from "../cofounder_context/cash-review-day";
 
 type SupportedLocale = "te" | "hi" | "en";
 type LedgerEventType = OrderLedgerEventRequest["event_type"];
@@ -127,6 +130,20 @@ export default function OrderLedgerPanel({
   onClose,
 }: OrderLedgerPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
+  const testRecords=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+  const testCopy=({en:{choose:"Choose an owned test order",newOrder:"Record a new test order",customer:"Invented customer label (start with Test Customer)",qty:"Test packs (1–100)",total:"Reviewed order total (₹)",day:"Planned date",review:"Review test order",confirm:"Confirm test order",edit:"Edit/clear review",scope:"This records only a test order; no payment, stock movement or link to the venture case. Record simulated advance and handover separately.",invalid:"Enter Test Customer label, 1–100 packs, a date and a valid amount up to ₹10,000.",reviewTarget:"Reviewed order",refresh:"Refresh test orders"},
+    te:{choose:"మీ పరీక్ష ఆర్డర్‌ను ఎంచుకోండి",newOrder:"కొత్త పరీక్ష ఆర్డర్ నమోదు",customer:"కల్పిత పేరు (Test Customer తో మొదలు)",qty:"పరీక్ష ప్యాక్‌లు (1–100)",total:"ఆర్డర్ మొత్తం (₹)",day:"పని తేదీ",review:"పరీక్ష ఆర్డర్ పరిశీలించండి",confirm:"పరీక్ష ఆర్డర్ నిర్ధారించండి",edit:"మార్చండి",scope:"ఇది పరీక్ష ఆర్డర్ మాత్రమే. చెల్లింపు, స్టాక్ మార్పు లేదా వ్యాపార కేసుకు లింక్ కాదు. ముందస్తు మరియు అందజేతను విడిగా నమోదు చేయండి.",invalid:"Test Customer పేరు, 1–100 ప్యాక్‌లు, తేదీ, ₹10,000 లోపు మొత్తం ఇవ్వండి.",reviewTarget:"పరిశీలించిన ఆర్డర్",refresh:"పరీక్ష ఆర్డర్లు తిరిగి చూడండి"},
+    hi:{choose:"अपना परीक्षण ऑर्डर चुनें",newOrder:"नया परीक्षण ऑर्डर दर्ज करें",customer:"काल्पनिक नाम (Test Customer से शुरू)",qty:"परीक्षण पैक (1–100)",total:"ऑर्डर कुल (₹)",day:"तय तारीख",review:"परीक्षण ऑर्डर की समीक्षा",confirm:"परीक्षण ऑर्डर की पुष्टि",edit:"बदलें",scope:"केवल परीक्षण ऑर्डर दर्ज होगा। भुगतान, स्टॉक बदलाव या कारोबार मामले से लिंक नहीं। अग्रिम और सुपुर्दगी अलग दर्ज करें।",invalid:"Test Customer नाम, 1–100 पैक, तारीख और ₹10,000 तक की राशि दें।",reviewTarget:"समीक्षित ऑर्डर",refresh:"परीक्षण ऑर्डर फिर देखें"}} as const)[locale];
+  const [ownedOrders,setOwnedOrders]=useState<OrderResponse[]>([]);
+  const [newCustomer,setNewCustomer]=useState("");
+  const [newQty,setNewQty]=useState("");
+  const [newTotal,setNewTotal]=useState("");
+  const [newDay,setNewDay]=useState(cashReviewDay);
+  const [orderDraft,setOrderDraft]=useState<OrderCreateRequest|null>(null);
+  const orderDraftLease=useRef<OrderCreateRequest|null>(null);
+  const orderWriteInFlight=useRef(false);
+  const selectedRef=useRef(initialOrderId);
+  const eventLease=useRef<{id:string;req:OrderLedgerEventRequest}|null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
@@ -149,11 +166,45 @@ export default function OrderLedgerPanel({
   const [pendingRequest, setPendingRequest] = useState<OrderLedgerEventRequest | null>(null);
   const [reconcileOpId, setReconcileOpId] = useState("");
   const [reconcileState, setReconcileState] = useState<"committed" | "status_unknown" | null>(null);
+  function clearEventReview(){if(testRecords){eventLease.current=null;setPendingRequest(null);}}
+  function clearOrderReview(){orderDraftLease.current=null;setOrderDraft(null);}
+  function selectOwnedOrder(id:string){
+    selectedRef.current=id;
+    clearEventReview();
+    setOrderId(id);setProjection(null);setReceipts([]);setLinkedEventId("");setReconcileOpId("");setReconcileState(null);
+  }
+  const refreshOwnedOrders=useCallback(async()=>{
+    if(!testRecords||hideAmounts||!token)return;
+    try{const rows=await apiClient.listOrders(token);if(mountedRef.current)setOwnedOrders(rows);}
+    catch(err){if(mountedRef.current)setErrorMsg(formatApiError(err,locale));}
+  },[testRecords,hideAmounts,token,locale]);
+  useEffect(()=>{void refreshOwnedOrders();},[refreshOwnedOrders]);
+  function prepareTestOrder(){
+    const paise=parseRupeesToPaise(newTotal);
+    const qty=/^[1-9][0-9]?$|^100$/.test(newQty)?Number(newQty):0;
+    if(!newCustomer.startsWith("Test Customer ")||!qty||paise===null||paise<=0||paise>1_000_000||!newDay){setErrorMsg(testCopy.invalid);return;}
+    const total=(Math.floor(paise/100)).toString()+"."+String(paise%100).padStart(2,"0");
+    const body:OrderCreateRequest={operation_id:makeOpId(),customer_label:newCustomer.trim(),items:[{name:"Test pack",qty,unit:"pack"}],total_amount_inr:total,business_category:"retail_vending",unit_label:"pack",status:"confirmed",scheduled_for:newDay,advance_paid_inr:"0",amount_paid_inr:"0",udhaar_due_inr:"0",customer_phone_hint:null,udhaar_due_date:null};
+    orderDraftLease.current=body;setOrderDraft(body);setErrorMsg(null);
+  }
+  async function confirmTestOrder(){
+    if(!testRecords||!orderDraft||orderDraftLease.current!==orderDraft||hideAmounts||!mountedRef.current||orderWriteInFlight.current)return;
+    orderWriteInFlight.current=true;setBusy(true);setErrorMsg(null);
+    try{
+      const result=await apiClient.createOrder(orderDraft,token);
+      if(!mountedRef.current)return;
+      setOwnedOrders(rows=>[result,...rows.filter(r=>r.id!==result.id)]);
+      selectOwnedOrder(result.id);clearOrderReview();setNewCustomer("");setNewQty("");setNewTotal("");
+      window.dispatchEvent(new Event("sahayak:auth-test-records-changed"));
+    }catch(err){if(mountedRef.current)setErrorMsg(formatApiError(err,locale));}
+    finally{orderWriteInFlight.current=false;if(mountedRef.current)setBusy(false);}
+  }
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      eventLease.current=null;orderDraftLease.current=null;
       abortRef.current?.abort();
     };
   }, []);
@@ -161,7 +212,9 @@ export default function OrderLedgerPanel({
   useEffect(() => {
     if (hideAmounts) {
       abortRef.current?.abort();
+      eventLease.current=null;orderDraftLease.current=null;
       setPendingRequest(null);
+      setOrderDraft(null);
       setProjection(null);
     }
   }, [hideAmounts]);
@@ -181,7 +234,7 @@ export default function OrderLedgerPanel({
       setErrorMsg(null);
       try {
         const res = await apiClient.getOrderLedgerProjection(cleanId, token, makeSignal());
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || (testRecords&&selectedRef.current!==cleanId)) return;
         setProjection(res);
       } catch (err) {
         if (mountedRef.current) setErrorMsg(formatApiError(err, locale));
@@ -189,7 +242,7 @@ export default function OrderLedgerPanel({
         if (mountedRef.current) setBusy(false);
       }
     },
-    [hideAmounts, token, locale],
+    [hideAmounts, token, locale, testRecords],
   );
 
   useEffect(() => {
@@ -200,6 +253,7 @@ export default function OrderLedgerPanel({
 
   function handleEventTypeChange(next: LedgerEventType) {
     setEventType(next);
+    clearEventReview();
     setPendingRequest(null);
     setErrorMsg(null);
     if (next === "handover_settlement") setChannel("mixed");
@@ -210,7 +264,7 @@ export default function OrderLedgerPanel({
   function handleStageReview() {
     setErrorMsg(null);
     setStatusMsg(null);
-    if (!orderId.trim()) return;
+    if (!orderId.trim() || (testRecords&&projection?.order_id!==orderId)) return;
 
     let amountPaise = 0;
     let allocation: Record<string, number> | undefined;
@@ -249,18 +303,20 @@ export default function OrderLedgerPanel({
       linked = linkedEventId.trim();
     }
 
-    setPendingRequest({
+    const reviewed:OrderLedgerEventRequest = {
       operation_id: makeOpId(),
       event_type: eventType,
       amount_paise: amountPaise,
       payment_channel: channel,
       allocation,
       linked_event_id: linked,
-    });
+    };
+    if(testRecords)eventLease.current={id:orderId,req:reviewed};
+    setPendingRequest(reviewed);
   }
 
   async function handleConfirmRecord() {
-    if (!pendingRequest || !orderId.trim() || hideAmounts) return;
+    if (!pendingRequest || !orderId.trim() || hideAmounts || (testRecords&&(!mountedRef.current||eventLease.current?.req!==pendingRequest||eventLease.current.id!==orderId||selectedRef.current!==orderId))) return;
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
@@ -271,10 +327,12 @@ export default function OrderLedgerPanel({
         token,
         makeSignal(),
       );
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || (testRecords&&selectedRef.current!==orderId)) return;
       setProjection(receipt.projection);
+      if(testRecords)window.dispatchEvent(new Event("sahayak:auth-test-records-changed"));
       setReceipts((prev) => [receipt, ...prev.filter((r) => r.event_id !== receipt.event_id)]);
       setReconcileOpId(receipt.operation_id);
+      eventLease.current=null;
       setPendingRequest(null);
       setAmountRupees("");
     } catch (err) {
@@ -296,7 +354,7 @@ export default function OrderLedgerPanel({
         token,
         makeSignal(),
       );
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || (testRecords&&selectedRef.current!==orderId)) return;
       setReconcileState(res.reconciliation_status);
       if (res.receipt) {
         setProjection(res.receipt.projection);
@@ -323,9 +381,9 @@ export default function OrderLedgerPanel({
   }
 
   const linkableReceipts = receipts.filter((r) =>
-    eventType === "collection_reversal"
+    (!testRecords||r.order_id===orderId) && (eventType === "collection_reversal"
       ? r.event_type === "credit_collection"
-      : r.event_type === "collection_reversal" || r.event_type === "credit_collection",
+      : r.event_type === "collection_reversal" || r.event_type === "credit_collection"),
   );
 
   return (
@@ -360,18 +418,32 @@ export default function OrderLedgerPanel({
         </p>
       )}
 
+      {testRecords&&<section data-testid="test-order-create" className="space-y-3 rounded-xl border border-borderStrong bg-canvas p-3">
+        <h4 className="font-bold">{testCopy.newOrder}</h4><p className="text-sm text-inkMuted">{testCopy.scope}</p>
+        <label className="block space-y-1 text-sm font-bold"><span>{testCopy.customer}</span><input data-testid="test-order-customer" type="text" maxLength={72} value={newCustomer} disabled={busy} onChange={e=>{clearOrderReview();setNewCustomer(e.target.value);}} className="min-h-[48px] w-full rounded-xl border bg-surfaceRaised px-3"/></label>
+        <label className="block space-y-1 text-sm font-bold"><span>{testCopy.qty}</span><input data-testid="test-order-qty" type="text" inputMode="numeric" value={newQty} disabled={busy} onChange={e=>{clearOrderReview();setNewQty(e.target.value);}} className="min-h-[48px] w-full rounded-xl border bg-surfaceRaised px-3"/></label>
+        <label className="block space-y-1 text-sm font-bold"><span>{testCopy.total}</span><input data-testid="test-order-total" type="text" inputMode="decimal" value={newTotal} disabled={busy} onChange={e=>{clearOrderReview();setNewTotal(e.target.value);}} className="min-h-[48px] w-full rounded-xl border bg-surfaceRaised px-3"/></label>
+        <label className="block space-y-1 text-sm font-bold"><span>{testCopy.day}</span><input data-testid="test-order-date" type="date" value={newDay} disabled={busy} onChange={e=>{clearOrderReview();setNewDay(e.target.value);}} className="min-h-[48px] w-full rounded-xl border bg-surfaceRaised px-3"/></label>
+        {orderDraft?<div data-testid="test-order-review" className="rounded-xl border border-primary p-3">
+          <p className="font-bold">{orderDraft.customer_label} · {String(orderDraft.items[0].qty)} Test pack · {fmtPaise(parseRupeesToPaise(String(orderDraft.total_amount_inr))??0,false)} · {orderDraft.scheduled_for}</p>
+          <p className="text-xs text-inkMuted">{testCopy.scope}</p>
+          <button type="button" data-testid="test-order-confirm" disabled={busy} onClick={()=>void confirmTestOrder()} className="min-h-[48px] w-full rounded-xl bg-primary text-primaryInk font-bold">{testCopy.confirm}</button>
+          <button type="button" disabled={busy} onClick={clearOrderReview} className="min-h-[48px] w-full rounded-xl border font-bold">{testCopy.edit}</button>
+        </div>:<button type="button" data-testid="test-order-review-btn" disabled={busy} onClick={prepareTestOrder} className="min-h-[48px] w-full rounded-xl border border-primary bg-primarySoft font-bold text-primary">{testCopy.review}</button>}
+      </section>}
       {/* Order selector */}
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1 space-y-1 text-sm font-bold text-ink">
           <span>{c(COPY.orderIdLabel)}</span>
-          <input
+          {testRecords?<select data-testid="order-ledger-order-id" value={orderId} disabled={busy} onChange={e=>selectOwnedOrder(e.target.value)} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base text-ink"><option value="">{testCopy.choose}</option>{ownedOrders.map(o=><option key={o.id} value={o.id}>{o.customer_label} · {o.scheduled_for}</option>)}</select>:<input
             type="text"
             data-testid="order-ledger-order-id"
             value={orderId}
             onChange={(e) => setOrderId(e.target.value)}
             className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-canvas px-3 py-2 text-base text-ink"
-          />
+          />}
         </label>
+        {testRecords&&<button type="button" disabled={busy} onClick={()=>void refreshOwnedOrders()} className="min-h-[48px] rounded-xl border px-3 font-bold">{testCopy.refresh}</button>}
         <button
           type="button"
           disabled={busy || !orderId.trim()}
@@ -467,7 +539,7 @@ export default function OrderLedgerPanel({
               <select
                 data-testid="order-ledger-channel"
                 value={channel}
-                onChange={(e) => setChannel(e.target.value as LedgerChannel)}
+                onChange={(e) => {clearEventReview();setChannel(e.target.value as LedgerChannel);}}
                 className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
               >
                 <option value="cash">{c(CHANNEL_LABELS.cash)}</option>
@@ -481,19 +553,19 @@ export default function OrderLedgerPanel({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="space-y-1 text-sm font-bold text-ink">
               <span>{c(COPY.allocAdvance)}</span>
-              <input type="text" inputMode="decimal" data-testid="ledger-alloc-advance" value={allocAdvance} onChange={(e) => setAllocAdvance(e.target.value)} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
+              <input type="text" inputMode="decimal" data-testid="ledger-alloc-advance" value={allocAdvance} onChange={(e) => {clearEventReview();setAllocAdvance(e.target.value);}} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
             </label>
             <label className="space-y-1 text-sm font-bold text-ink">
               <span>{c(COPY.allocCash)}</span>
-              <input type="text" inputMode="decimal" data-testid="ledger-alloc-cash" value={allocCash} onChange={(e) => setAllocCash(e.target.value)} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
+              <input type="text" inputMode="decimal" data-testid="ledger-alloc-cash" value={allocCash} onChange={(e) => {clearEventReview();setAllocCash(e.target.value);}} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
             </label>
             <label className="space-y-1 text-sm font-bold text-ink">
               <span>{c(COPY.allocDigital)}</span>
-              <input type="text" inputMode="decimal" data-testid="ledger-alloc-digital" value={allocDigital} onChange={(e) => setAllocDigital(e.target.value)} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
+              <input type="text" inputMode="decimal" data-testid="ledger-alloc-digital" value={allocDigital} onChange={(e) => {clearEventReview();setAllocDigital(e.target.value);}} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
             </label>
             <label className="space-y-1 text-sm font-bold text-ink">
               <span>{c(COPY.allocCredit)}</span>
-              <input type="text" inputMode="decimal" data-testid="ledger-alloc-credit" value={allocCredit} onChange={(e) => setAllocCredit(e.target.value)} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
+              <input type="text" inputMode="decimal" data-testid="ledger-alloc-credit" value={allocCredit} onChange={(e) => {clearEventReview();setAllocCredit(e.target.value);}} className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink" />
             </label>
           </div>
         ) : (
@@ -504,7 +576,7 @@ export default function OrderLedgerPanel({
               inputMode="decimal"
               data-testid="order-ledger-amount"
               value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
+              onChange={(e) => {clearEventReview();setAmountRupees(e.target.value);}}
               className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base tabular-nums text-ink"
             />
           </label>
@@ -516,7 +588,7 @@ export default function OrderLedgerPanel({
             <select
               data-testid="order-ledger-linked-event"
               value={linkedEventId}
-              onChange={(e) => setLinkedEventId(e.target.value)}
+              onChange={(e) => {clearEventReview();setLinkedEventId(e.target.value);}}
               className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
             >
               <option value="">—</option>
@@ -542,6 +614,7 @@ export default function OrderLedgerPanel({
         ) : (
           <div data-testid="order-ledger-review-box" className="space-y-2 rounded-xl border border-accent bg-practiceBg p-3 text-sm text-practiceInk">
             <p className="font-bold">{c(COPY.reviewBanner)}</p>
+            {testRecords&&<><p data-testid="test-ledger-reviewed-order">{testCopy.reviewTarget}: {ownedOrders.find(o=>o.id===eventLease.current?.id)?.customer_label}</p>{pendingRequest.allocation&&<dl>{Object.entries(pendingRequest.allocation).map(([k,v])=><div key={k}>{({advance_applied_paise:c(COPY.allocAdvance),cash_paise:c(COPY.allocCash),digital_paise:c(COPY.allocDigital),credit_paise:c(COPY.allocCredit)} as Record<string,string>)[k]}: {fmtPaise(v,hideAmounts)}</div>)}</dl>}</>}
             <p>
               <strong>{c(EVENT_LABELS[pendingRequest.event_type])}</strong> ·{" "}
               <span className="tabular-nums font-extrabold" data-amount="true">
@@ -562,7 +635,7 @@ export default function OrderLedgerPanel({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setPendingRequest(null)}
+                onClick={() => {clearEventReview();setPendingRequest(null);}}
                 className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 font-bold text-ink"
               >
                 {c(COPY.cancelReviewBtn)}

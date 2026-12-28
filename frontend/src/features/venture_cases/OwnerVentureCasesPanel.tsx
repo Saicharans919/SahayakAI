@@ -189,6 +189,8 @@ export default function OwnerVentureCasesPanel({
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
+  const authTestRecords=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+  const quoteRetry=useRef<{basis:string;code:string}|null>(null);
   const [cases, setCases] = useState<VentureCaseResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quotes, setQuotes] = useState<VentureQuoteResponse[]>([]);
@@ -343,6 +345,7 @@ export default function OwnerVentureCasesPanel({
   async function handleAddQuote(e: FormEvent) {
     e.preventDefault();
     if (!selectedCase || !quoteLabel.trim() || hideAmounts) return;
+    if(authTestRecords&&!quoteExpiresOn){setErrorMsg(({en:"Choose a fictional quote expiry date before recording.",te:"నమోదు చేసే ముందు పరీక్ష కోట్ గడువు తేదీని ఎంచుకోండి.",hi:"दर्ज करने से पहले परीक्षण भाव की समाप्ति तारीख चुनें।"} as const)[locale]);return;}
     const paise = parseRupeesToPaise(quoteAmountRupees);
     if (paise === null) {
       setErrorMsg(c(COPY.invalidAmount));
@@ -351,7 +354,9 @@ export default function OwnerVentureCasesPanel({
     setBusy(true);
     setErrorMsg(null);
     try {
-      const quoteCode = `q-${Date.now().toString(36)}`;
+      const basis=JSON.stringify([selectedCase.venture_id,quoteLabel.trim(),paise,quoteDistrict.trim(),quoteExpiresOn]);
+      const quoteCode = authTestRecords && quoteRetry.current?.basis===basis ? quoteRetry.current.code : `q-${Date.now().toString(36)}`;
+      if(authTestRecords)quoteRetry.current={basis,code:quoteCode};
       const created = await apiClient.createVentureQuote(
         selectedCase.venture_id,
         {
@@ -366,7 +371,8 @@ export default function OwnerVentureCasesPanel({
         makeSignal(),
       );
       if (!mountedRef.current) return;
-      setQuotes((prev) => [created, ...prev]);
+      setQuotes((prev) => [created, ...prev.filter(q=>q.id!==created.id)]);
+      if(authTestRecords)quoteRetry.current=null;
       setQuoteLabel("");
       setQuoteAmountRupees("");
       setQuoteDistrict("");
@@ -551,6 +557,8 @@ export default function OwnerVentureCasesPanel({
       data-testid="venture-cases-panel"
       className="space-y-4 rounded-2xl border border-borderStrong bg-surfaceRaised p-4"
     >
+      {authTestRecords&&<p role="note" data-testid="test-venture-record-scope" className="rounded-xl bg-primarySoft/40 p-3 text-sm">{({en:"Use invented Test-prefixed labels and notes (e.g. Test Retail, Test work site). Test quotes need an expiry date. Duplicate case labels are held; refresh the list before starting another.",te:"కల్పిత పేర్లు, గమనికలు Test తో మొదలుపెట్టండి. పరీక్ష కోట్‌కు గడువు తేదీ అవసరం. అదే కేసు పేరు మళ్లీ నమోదు కాదు; జాబితాను చూడండి.",hi:"काल्पनिक नाम और नोट Test से शुरू करें। परीक्षण भाव की समाप्ति तारीख ज़रूरी है। एक जैसा मामला दोबारा दर्ज नहीं होगा; सूची देखें।"} as const)[locale]}</p>}
+
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-base font-extrabold text-ink">{c(COPY.heading)}</h3>

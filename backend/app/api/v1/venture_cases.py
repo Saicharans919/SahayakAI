@@ -14,7 +14,9 @@ from app.core.database import (
 )
 from app.core.exceptions import SahayakError
 from app.core.guardrails import require_adult_audience, require_writes_allowed
+from app.core.auth_test_records import authorized as auth_test_write
 from app.core.security import get_current_founder_id
+from app.core.ledger import lock_owner_ledger
 from app.models.audit import AuditEvent
 from app.models.venture_case import VentureCase, VentureCaseRevision, VentureWrittenQuote
 from app.schemas.decision_receipt import (
@@ -109,13 +111,22 @@ async def create_venture_case(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> VentureCaseResponse:
     require_adult_audience(request)
-    require_writes_allowed()
+    require_writes_allowed(request, founder_id)
     response.headers["Cache-Control"] = "private, no-store"
     now = datetime.now(UTC)
     venture_id = uuid4()
 
-    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+    # A fresh reviewed test label is a unique, immutable key. On lost reply
+    # list the existing case; never append a duplicate case with that label.
+    test=auth_test_write(request,founder_id)
+    scope = founder_rls_transaction(founder_id) if test else founder_venture_rls_transaction(founder_id, venture_id)
+    async with scope as session:
         await ensure_founder_exists_in_tx(session, founder_id)
+        if test:
+            await lock_owner_ledger(session,founder_id)
+            prior=(await session.execute(select(VentureCase.id).where(VentureCase.founder_id==founder_id,VentureCase.label==payload.label.strip()).limit(1))).first()
+            if prior is not None:
+                raise SahayakError(code="TEST_CASE_ALREADY_RECORDED",status_code=409,message_en="This test case already exists. Refresh the case list before creating another.",message_te="ఈ పరీక్ష కేసు ఇప్పటికే ఉంది. మళ్లీ జాబితాను చూడండి.",message_hi="यह परीक्षण मामला पहले से है। सूची फिर देखें।")
         case = VentureCase(
             id=uuid4(),
             founder_id=founder_id,
@@ -225,7 +236,7 @@ async def update_venture_case(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> VentureCaseResponse:
     require_adult_audience(request)
-    require_writes_allowed()
+    require_writes_allowed(request, founder_id)
     response.headers["Cache-Control"] = "private, no-store"
     now = datetime.now(UTC)
 
@@ -316,7 +327,7 @@ async def revoke_venture_case_scope(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> VentureCaseResponse:
     require_adult_audience(request)
-    require_writes_allowed()
+    require_writes_allowed(request, founder_id)
     response.headers["Cache-Control"] = "private, no-store"
     now = datetime.now(UTC)
 
@@ -427,13 +438,14 @@ async def create_venture_quote(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> VentureQuoteResponse:
     require_adult_audience(request)
-    require_writes_allowed()
+    require_writes_allowed(request, founder_id)
     response.headers["Cache-Control"] = "private, no-store"
     now = datetime.now(UTC)
     today = now.date()
 
     async with founder_venture_rls_transaction(founder_id, venture_id) as session:
         await ensure_founder_exists_in_tx(session, founder_id)
+        if auth_test_write(request,founder_id): await lock_owner_ledger(session,founder_id)
         case = (
             await session.execute(
                 select(VentureCase).where(
@@ -444,6 +456,8 @@ async def create_venture_quote(
         ).scalar_one_or_none()
         if case is None:
             raise _not_found()
+        if auth_test_write(request,founder_id) and case.status!="active":
+            raise SahayakError(code="TEST_CASE_SCOPE_PAUSED",status_code=409,message_en="This test case is paused or revoked. Do not add a new quote.",message_te="ఈ పరీక్ష కేసు నిలిపివేయబడింది. కొత్త కోట్ నమోదు చేయవద్దు.",message_hi="यह परीक्षण मामला रोका गया है। नया भाव दर्ज न करें।")
 
         existing = (
             await session.execute(
@@ -455,6 +469,8 @@ async def create_venture_quote(
             )
         ).scalar_one_or_none()
         if existing is not None:
+            if auth_test_write(request,founder_id) and existing.status=="active" and (existing.label,existing.amount_paise,existing.unit_label,existing.moq_packs,existing.scope_district,existing.issued_on,existing.expires_on,existing.required)==(payload.label.strip(),payload.amount_paise,payload.unit_label.strip() if payload.unit_label else None,payload.moq_packs,payload.scope_district.strip() if payload.scope_district else None,payload.issued_on or today,payload.expires_on,payload.required):
+                return _quote_to_response(existing,today)
             raise SahayakError(
                 code="QUOTE_CODE_EXISTS",
                 message_en="A quote with this quote_code already exists for this venture.",
@@ -547,7 +563,7 @@ async def withdraw_venture_quote(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
 ) -> VentureQuoteResponse:
     require_adult_audience(request)
-    require_writes_allowed()
+    require_writes_allowed(request, founder_id)
     response.headers["Cache-Control"] = "private, no-store"
     now = datetime.now(UTC)
 
@@ -585,6 +601,10 @@ async def withdraw_venture_quote(
                 status_code=status.HTTP_404_NOT_FOUND,
             )
 
+        if auth_test_write(request,founder_id) and q.status=="withdrawn":
+            if q.withdrawn_reason==payload.reason:
+                return _quote_to_response(q,now.date())
+            raise SahayakError(code="QUOTE_WITHDRAWAL_CONFLICT",status_code=409,message_en="This test quote was already withdrawn.",message_te="ఈ పరీక్ష కోట్ ఇప్పటికే తీసివేయబడింది.",message_hi="यह परीक्षण भाव पहले ही हटाया गया है।")
         q.status = "withdrawn"
         q.withdrawn_at = now
         q.withdrawn_reason = payload.reason
