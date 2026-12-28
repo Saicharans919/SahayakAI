@@ -44,32 +44,44 @@ RETURNS TABLE (id UUID, display_name VARCHAR(120), preferred_language VARCHAR(10
  password_hash TEXT,pin_hash TEXT,pin_failed_attempts INTEGER,pin_locked_until TIMESTAMPTZ,
  practice_mode_enabled BOOLEAN)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
-SET auth_test.lookup_phone = '' SET auth_test.lookup_id = ''
 AS $$
+DECLARE prior_phone TEXT := COALESCE(current_setting('auth_test.lookup_phone',true),'');
+        prior_id TEXT := COALESCE(current_setting('auth_test.lookup_id',true),'');
 BEGIN
  IF p_phone_hash IS NULL OR p_phone_hash !~ '^[a-f0-9]{64}$' THEN RETURN; END IF;
  PERFORM set_config('auth_test.lookup_phone', p_phone_hash, true);
+ PERFORM set_config('auth_test.lookup_id','',true);
  RETURN QUERY SELECT f.id,f.display_name,f.preferred_language,f.password_hash,f.pin_hash,
    f.pin_failed_attempts,f.pin_locked_until,f.practice_mode_enabled
    FROM public.founders f WHERE f.phone_hash=p_phone_hash LIMIT 1;
+ PERFORM set_config('auth_test.lookup_phone',prior_phone,true);
+ PERFORM set_config('auth_test.lookup_id',prior_id,true);
 END $$;
 CREATE OR REPLACE FUNCTION public.auth_lookup_session_by_token_hash(p_token_hash TEXT)
 RETURNS TABLE (session_id UUID, founder_id UUID, csrf_token_hash VARCHAR(64),session_epoch INTEGER,
  expires_at TIMESTAMPTZ,revoked_at TIMESTAMPTZ,founder_epoch INTEGER,founder_erased_at TIMESTAMPTZ)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
-SET auth_test.lookup_token = '' SET auth_test.lookup_id = ''
 AS $$
 DECLARE scoped_id UUID;
+        prior_token TEXT := COALESCE(current_setting('auth_test.lookup_token',true),'');
+        prior_id TEXT := COALESCE(current_setting('auth_test.lookup_id',true),'');
+        prior_phone TEXT := COALESCE(current_setting('auth_test.lookup_phone',true),'');
 BEGIN
  IF p_token_hash IS NULL OR p_token_hash !~ '^[a-f0-9]{64}$' THEN RETURN; END IF;
  PERFORM set_config('auth_test.lookup_token',p_token_hash,true);
+ PERFORM set_config('auth_test.lookup_id','',true);
+ PERFORM set_config('auth_test.lookup_phone','',true);
  SELECT s.founder_id INTO scoped_id FROM public.auth_sessions s WHERE s.session_token_hash=p_token_hash;
- IF scoped_id IS NULL THEN RETURN; END IF;
+ IF scoped_id IS NOT NULL THEN
  PERFORM set_config('auth_test.lookup_id',scoped_id::text,true);
  RETURN QUERY SELECT s.id,s.founder_id,s.csrf_token_hash,s.permission_epoch,
  s.expires_at,s.revoked_at,f.permission_epoch,f.erased_at
  FROM public.auth_sessions s JOIN public.founders f ON f.id=s.founder_id
  WHERE s.session_token_hash=p_token_hash LIMIT 1;
+ END IF;
+ PERFORM set_config('auth_test.lookup_token',prior_token,true);
+ PERFORM set_config('auth_test.lookup_id',prior_id,true);
+ PERFORM set_config('auth_test.lookup_phone',prior_phone,true);
 END $$;
 REVOKE ALL ON FUNCTION public.auth_lookup_founder_by_phone_hash(TEXT) FROM PUBLIC,sahayak_app;
 REVOKE ALL ON FUNCTION public.auth_lookup_session_by_token_hash(TEXT) FROM PUBLIC,sahayak_app;

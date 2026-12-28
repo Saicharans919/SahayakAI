@@ -953,7 +953,7 @@ export function CoFounderWorkspace({
             maxLength={1000} autoComplete="off" onSelect={canReviewContext ? currentComposerMark : undefined}
             onChange={e=>{retireLocalReview();clearVoiceReview();setInputText(hideAmounts?e.target.value.replace(/[₹\p{Nd}]/gu,"•"):e.target.value);}}/>
           <button type="submit" disabled={busy||!inputText.trim()} className="cf-icon" aria-label={cf.sendBtn} data-testid="cofounder-send-btn"><Send size={20} aria-hidden="true"/></button>
-          <button type="button" className="cf-icon" onClick={onOpenBillScanner} aria-label={cf.billQuickBtn} data-testid="cofounder-bill-btn"><Camera size={19} aria-hidden="true"/></button>
+          <button type="button" className="cf-icon" onClick={onOpenBillScanner} aria-label={cf.billQuickBtn} disabled={noAudioTest} data-testid="cofounder-bill-btn"><Camera size={19} aria-hidden="true"/></button>
         </form>;
   const composer = <section key="composer" className="cf-composer" data-voice-available={voiceAllowed&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"} data-empty={!turns.length} data-testid="cofounder-composer" aria-label={composerLabel}>
         {voiceAllowed&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true" ? [voiceComposer, typeComposer] : [typeComposer, voiceComposer]}

@@ -18,7 +18,7 @@ type Theme = "light" | "dark" | "high-contrast";
 // Build-time containment for the public, fictional Render staging artifact.
 const fictionalStage = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 const authTestStage = import.meta.env.VITE_RENDER_AUTH_TEST === "true";
-const testNotice={en:"Authenticated test. Use provided test credentials only. No real personal or business data, payments, uploads or live advice.",te:"పరీక్ష ఖాతా మాత్రమే. ఇచ్చిన పరీక్ష వివరాలతోనే ప్రవేశించండి. నిజమైన వ్యక్తిగత లేదా వ్యాపార వివరాలు, చెల్లింపులు, ఫైళ్లు, ప్రత్యక్ష సలహా వద్దు.",hi:"केवल परीक्षण खाता। दिए गए परीक्षण विवरण से प्रवेश करें। असली निजी या कारोबार की जानकारी, भुगतान, फ़ाइल या लाइव सलाह नहीं।"} as const;
+const testNotice={"en":"Test sign-in and business reads only. Use provided credentials and invented details. Business changes, voice, live AI, payments and uploads are unavailable.","te":"పరీక్ష ఖాతా మాత్రమే. ఇచ్చిన పరీక్ష వివరాలు వాడండి. వ్యాపార మార్పులు, వాయిస్, AI, చెల్లింపులు, ఫైల్లు లేవు.","hi":"केवल परीक्षण खाता और रिकॉर्ड देखना। दिए गए परीक्षण विवरण उपयोग करें। कारोबार बदलाव, आवाज़, AI, भुगतान और फ़ाइल बंद हैं।"} as const;
 function TestNotice({locale}:{locale:CanvasLocale}) {return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note" lang={locale}><p>{testNotice[locale]}</p></aside>;}
 const stageNotice = {
   en: "Fictional demo. Explore the full app using invented details. Changes reset when you leave or reload. No real accounts, money, uploads or live advice.",
