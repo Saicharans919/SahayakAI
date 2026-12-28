@@ -17,6 +17,9 @@ const AdultOwnerEntry = lazy(() => import("./App").then(module => ({ default: mo
 type Theme = "light" | "dark" | "high-contrast";
 // Build-time containment for the public, fictional Render staging artifact.
 const fictionalStage = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
+const authTestStage = import.meta.env.VITE_RENDER_AUTH_TEST === "true";
+const testNotice={en:"Authenticated test. Use provided test credentials only. No real personal or business data, payments, uploads or live advice.",te:"పరీక్ష ఖాతా మాత్రమే. ఇచ్చిన పరీక్ష వివరాలతోనే ప్రవేశించండి. నిజమైన వ్యక్తిగత లేదా వ్యాపార వివరాలు, చెల్లింపులు, ఫైళ్లు, ప్రత్యక్ష సలహా వద్దు.",hi:"केवल परीक्षण खाता। दिए गए परीक्षण विवरण से प्रवेश करें। असली निजी या कारोबार की जानकारी, भुगतान, फ़ाइल या लाइव सलाह नहीं।"} as const;
+function TestNotice({locale}:{locale:CanvasLocale}) {return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note" lang={locale}><p>{testNotice[locale]}</p></aside>;}
 const stageNotice = {
   en: "Fictional demo. Explore the full app using invented details. Changes reset when you leave or reload. No real accounts, money, uploads or live advice.",
   te: "నమూనా మాత్రమే. ఊహాత్మక వివరాలతో యాప్ చూడండి. బయటకు వెళితే లేదా పేజీ తెరిస్తే వివరాలు తొలగుతాయి. నిజమైన ఖాతాలు, చెల్లింపులు, ఫైళ్లు, ప్రస్తుత సలహాలు లేవు.",
@@ -90,20 +93,30 @@ export function BlueprintApp() {
   if (frame.step === "owner") {
     return <Suspense fallback={<ScreenLoading language={frame.locale} />}>
       {fictionalStage && <StagePreviewNotice locale={frame.locale} owner />}
+      {authTestStage && <TestNotice locale={frame.locale}/>}
       <AdultOwnerEntry key={frame.visit} locale={frame.locale} onExit={fictionalStage ? () => window.location.replace("/") : back} />
     </Suspense>;
   }
 
   return <div className={"min-h-dvh w-full min-w-0 bg-canvas text-ink"+(fictionalStage?" stage-entry":"")} data-testid="blueprint-entry">
     {fictionalStage && <StagePreviewNotice locale={frame.locale} allLanguages={frame.step==="language"} />}
+    {authTestStage && frame.step!=="language" && <TestNotice locale={frame.locale}/>}
     {frame.step !== "language" && <header className="trial-utility"><span className="trial-wordmark"><BrandMark/><strong>SahayakAI</strong></span>
       <DisplayChoice key={frame.step} c={c} theme={theme} choose={value=>{if(active.current===frame)setTheme(value);}}/>
     </header>}
-    {frame.step === "language" && <LanguageStart key={frame.visit} showBetaLanguages={false} silentMode={fictionalStage} onSelectLanguage={language => {
+    {frame.step === "language" && <LanguageStart key={frame.visit} showBetaLanguages={false} silentMode={fictionalStage || authTestStage} onSelectLanguage={language => {
       if (isPilot(language)) move(frame, "audience", language);
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
-      onAdult={() => move(frame, fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+      onAdult={() => move(frame, authTestStage || fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+    {authTestStage && frame.step==="adultChoice" && <main data-testid="authenticated-test-choice" lang={frame.locale} className="practice-page">
+      <header className="practice-heading"><h1>{({en:"Sign in or explore a business idea",te:"ప్రవేశించండి లేదా వ్యాపార ఆలోచనను పరిశీలించండి",hi:"प्रवेश करें या कारोबार का विचार देखें"})[frame.locale]}</h1><p>{testNotice[frame.locale]}</p></header>
+      <div className="practice-choices">
+        <button type="button" className="practice-choice" data-testid="auth-test-sign-in" onClick={()=>move(frame,"owner")}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{({en:"Sign in with your test account",te:"పరీక్ష ఖాతాతో ప్రవేశించండి",hi:"परीक्षण खाते से प्रवेश करें"})[frame.locale]}</span><ChevronRight className="practice-arrow" aria-hidden="true"/></button>
+        <button type="button" className="practice-choice" data-testid="auth-test-guided" onClick={()=>move(frame,"journey")}><BookOpen aria-hidden="true" focusable="false"/><span>{demoWords(frame.locale).guided}</span><ChevronRight className="practice-arrow" aria-hidden="true"/></button>
+      </div>
+      <button type="button" className="practice-back" onClick={back}><ArrowLeft aria-hidden="true"/>{stageCompact[frame.locale].back}</button>
+    </main>}
     {fictionalStage && frame.step === "adultChoice" && <main data-testid="demo-adult-choice" lang={frame.locale} className="practice-page">
       <header className="practice-heading"><h1>{stageCompact[frame.locale].title}</h1><p>{stageCompact[frame.locale].intro}</p></header>
       <div className="practice-choices">

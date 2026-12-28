@@ -669,7 +669,7 @@ function AppShell({
               compactVoiceOnly={activeView === "business"}
               registerLocalContextPrivacy={registerCustomerGoalPrivacy}
               onAnswerReady={() => { if (activeView === "business") task.resetHome(); }}
-              voiceAllowed={import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true" && (!authenticated || session.consents.some((c) => c.purpose === "voice_transcription" && c.status === "granted")) && !session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
+              voiceAllowed={import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true" && import.meta.env.VITE_RENDER_AUTH_TEST!=="true" && (!authenticated || session.consents.some((c) => c.purpose === "voice_transcription" && c.status === "granted")) && !session.consents.some((c) => c.purpose === "voice_transcription" && c.status !== "granted")}
               t={t}
               language={language}
               silentMode={session.silentMode}

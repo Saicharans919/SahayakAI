@@ -34,6 +34,9 @@
 !deploy/render/Dockerfile
 !deploy/render/bootstrap.py
 !deploy/render/preview.py
+!deploy/render/Dockerfile.auth-test
+!deploy/render/auth_test_bootstrap.py
+!deploy/render/auth_test.py
 **/.env*
 **/.git*
 **/node_modules

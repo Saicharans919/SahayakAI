@@ -10,7 +10,7 @@ import { preloadAllLanguageFonts } from "../i18n/fontLoader";
 import { interpolate } from "../i18n/localize";
 
 const PRIMARY_LANGS: ReadonlyArray<Language> = ["te", "hi", "en"];
-const fictionalStage=import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true";
+const fictionalStage=import.meta.env.VITE_RENDER_READ_ONLY_STAGING==="true" || import.meta.env.VITE_RENDER_AUTH_TEST==="true";
 const demoTextPreview={en:"Read example",te:"ఉదాహరణ చదవండి",hi:"उदाहरण पढ़ें"} as const;
 const demoSubtitle={en:"Choose a language. Read an example first if you like.",te:"మీ భాషను ఎంచుకోండి. కావాలంటే ముందుగా ఉదాహరణ చదవండి.",hi:"अपनी भाषा चुनें। चाहें तो पहले एक उदाहरण पढ़ें।"} as const;
 const BETA_LANGS: ReadonlyArray<Language> = ["kn", "ta", "ml"];

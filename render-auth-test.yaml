@@ -1,0 +1,54 @@
+# Independent authenticated test service, same dedicated Render instance.
+# Do not use for real founder data. Do not replace fictional service/DB.
+services:
+  - type: web
+    name: sahayakai-auth-test
+    runtime: docker
+    branch: deploy/render-auth-test
+    region: singapore
+    plan: free
+    autoDeployTrigger: off
+    dockerfilePath: ./deploy/render/Dockerfile.auth-test
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: RENDER_AUTH_TEST_MODE
+        value: authenticated-test-v1
+      # Existing private managed DB connection supplied securely from Render,
+      # never in source or chat. Startup creates ONLY sahayakai_auth_test.
+      - key: RENDER_AUTH_TEST_SOURCE_ADMIN_URL
+        sync: false
+      - key: RENDER_AUTH_TEST_APP_PASSWORD
+        generateValue: true
+      - key: RENDER_AUTH_TEST_PASSWORD_A
+        generateValue: true
+      - key: RENDER_AUTH_TEST_PASSWORD_B
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: APP_ENV
+        value: staging
+      - key: STAGING_DEMO_ENABLED
+        value: "false"
+      - key: ASR_MODEL
+        value: mock
+      - key: LLM_MODEL
+        value: mock
+      - key: TTS_MODEL
+        value: mock
+      - key: VLM_MODEL
+        value: mock
+      - key: ARENA_ALLOW_HEADER_OVERRIDE
+        value: "false"
+      - key: REQUIRE_COOKIE_SESSION_AUTH
+        value: "true"
+      - key: REQUIRE_EXPLICIT_AUDIENCE_GATE
+        value: "true"
+      - key: EMERGENCY_STOP_WRITES
+        value: "true"
+      - key: EMERGENCY_STOP_EGRESS
+        value: "true"
+      - key: REVOCATION_BARRIER_REQUIRED
+        value: "true"
+      - key: REVOCATION_BARRIER_PATH
+        value: ""

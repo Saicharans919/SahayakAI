@@ -62,7 +62,7 @@ function clearMeter(s: Lease) {
 
 export function createVoiceCaptureController(): VoiceCaptureController {
   let local: Lease | null = null;
-  const isSupported = () => import.meta.env.VITE_RENDER_READ_ONLY_STAGING !== "true" && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia)
+  const isSupported = () => (import.meta.env.VITE_RENDER_READ_ONLY_STAGING !== "true" && import.meta.env.VITE_RENDER_AUTH_TEST !== "true") && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia)
     && typeof MediaRecorder !== "undefined";
   const isCurrent = (s: Lease) => shared === s && local === s && !s.cancelled && !s.finished;
 

@@ -16,6 +16,8 @@ interface AuthScreenProps {
   onBack: () => void;
 }
 
+const authTestStage=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+const testText={en:{id:"Test account",password:"Generated test password",choose:"Select your assigned test account"},te:{id:"పరీక్ష ఖాతా",password:"ఇచ్చిన పరీక్ష పాస్‌వర్డ్",choose:"మీ పరీక్ష ఖాతాను ఎంచుకోండి"},hi:{id:"परीक्षण खाता",password:"दिया गया परीक्षण पासवर्ड",choose:"अपना परीक्षण खाता चुनें"}} as const;
 const devDemoBuildEnabled = import.meta.env.VITE_ENABLE_QA_INSPECTOR === "true";
 const DEMO_ACCOUNTS = devDemoBuildEnabled ? [
   { key: "lakshmi", phone: "9000000001", labelKey: "demoLakshmi" as const },
@@ -32,6 +34,7 @@ export function AuthScreen({
   onAuthenticated,
   onBack,
 }: AuthScreenProps) {
+  const testCopy=testText[language==="te"||language==="hi"?language:"en"];
   const [mode, setMode] = useState<"login" | "register">("login");
   const [phone, setPhone] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -46,7 +49,7 @@ export function AuthScreen({
     setBusy(true);
     try {
       const res =
-        mode === "login"
+        (authTestStage || mode === "login")
           ? await apiClient.login({ phone: phone.trim(), password })
           : await apiClient.register({
               phone: phone.trim(),
@@ -93,7 +96,7 @@ export function AuthScreen({
       )}
 
       {/* Mode Tabs */}
-      <div className="grid grid-cols-2 gap-2" role="tablist">
+      {!authTestStage && <div className="grid grid-cols-2 gap-2" role="tablist">
         <button
           type="button"
           role="tab"
@@ -131,14 +134,14 @@ export function AuthScreen({
           <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t.auth.tabRegister}</span>
         </button>
-      </div>
+      </div>}
 
       {/* Real Auth Form */}
       <form
         onSubmit={(e) => void handleSubmit(e)}
         className="space-y-3 rounded-2xl border border-borderSubtle bg-surfaceRaised p-4"
       >
-        <label className="block space-y-1 text-sm font-bold text-ink">
+        {authTestStage ? <label className="block space-y-1 text-sm font-bold text-ink"><span>{testCopy.id}</span><select required data-testid="auth-phone-input" value={phone} onChange={e=>setPhone(e.target.value)} className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-3"><option value="">{testCopy.choose}</option><option value="0000000001">Test A</option><option value="0000000002">Test B</option></select></label> : <label className="block space-y-1 text-sm font-bold text-ink">
           <span>{t.auth.phoneLabel}</span>
           <input
             type="tel"
@@ -152,9 +155,9 @@ export function AuthScreen({
             placeholder={t.auth.phonePlaceholder}
             className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-base font-medium text-ink"
           />
-        </label>
+        </label>}
 
-        {mode === "register" && (
+        {!authTestStage && mode === "register" && (
           <label className="block space-y-1 text-sm font-bold text-ink">
             <span>{t.auth.nameLabel}</span>
             <input
@@ -172,7 +175,7 @@ export function AuthScreen({
         )}
 
         <label className="block space-y-1 text-sm font-bold text-ink">
-          <span>{t.auth.passwordLabel}</span>
+          <span>{authTestStage?testCopy.password:t.auth.passwordLabel}</span>
           <input
             type="password"
             required
@@ -181,12 +184,13 @@ export function AuthScreen({
             data-testid="auth-password-input"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={t.auth.passwordPlaceholder}
+            placeholder={authTestStage?testCopy.password:t.auth.passwordPlaceholder}
+            autoComplete={authTestStage?"off":undefined}
             className="min-h-[48px] w-full rounded-xl border border-borderSubtle bg-surfaceSubtle px-3.5 py-2.5 text-base font-medium text-ink"
           />
         </label>
 
-        {mode === "register" && (
+        {!authTestStage && mode === "register" && (
           <label className="block space-y-1 text-sm font-bold text-ink">
             <span>{t.auth.pinOptionalLabel}</span>
             <input
