@@ -45,6 +45,7 @@ from app.schemas.founder_planner import (
     PlannerStage,
     PlannerTurn,
     PlannerTurnTelemetry,
+    SyntheticSessionTurnUsage,
     VerifiedEvidenceRecord,
 )
 
@@ -98,6 +99,7 @@ class PlannerCaseState:
     latest_turn: PlannerTurn | None = None
     conversation_history: list[dict[str, str]] = field(default_factory=list)
     telemetry: list[PlannerTurnTelemetry] = field(default_factory=list)
+    turn_usage_records: list[SyntheticSessionTurnUsage] = field(default_factory=list)
     persisted_venture_id: UUID | None = None
     persisted_venture_revision: int | None = None
     catchment_warnings: list[str] = field(default_factory=list)
@@ -183,6 +185,7 @@ class PlannerCaseState:
             ),
             conversation_history=[dict(item) for item in self.conversation_history],
             telemetry=[t.model_copy(deep=True) for t in self.telemetry],
+            turn_usage_records=[u.model_copy(deep=True) for u in self.turn_usage_records],
             persisted_venture_id=self.persisted_venture_id,
             persisted_venture_revision=self.persisted_venture_revision,
             catchment_warnings=list(self.catchment_warnings),

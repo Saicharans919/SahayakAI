@@ -25,6 +25,7 @@ from app.schemas.founder_planner import (
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
     FounderPlannerStatusResponse,
+    FounderPlannerSyntheticSessionStatusResponse,
     PlannerRequest,
     PlannerTurn,
     is_valid_token,
@@ -48,6 +49,7 @@ from app.services.cofounder.planner.gateway import (
 from app.services.cofounder.planner.service import (
     edit_planner_case,
     get_planner_case_detail,
+    get_synthetic_session_status,
     review_and_save_planner_case,
     run_planner_turn,
 )
@@ -177,6 +179,38 @@ async def get_founder_planner_status(
         real_calls_observed=counters["real_calls"],
         mock_calls_observed=counters["mock_calls"],
         failed_calls_observed=counters["failed_calls"],
+    )
+
+
+@router.get(
+    "/synthetic-session-status",
+    response_model=FounderPlannerSyntheticSessionStatusResponse,
+    summary="Inspect server-bound synthetic test-session model route, authority, and verified token usage",
+)
+async def get_founder_planner_synthetic_session_status(
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    injected_gateway: Annotated[PlannerGateway | None, Depends(get_planner_gateway)],
+    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
+    case_id: str | None = None,
+) -> FounderPlannerSyntheticSessionStatusResponse:
+    _require_planner_enabled()
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    cfg = get_settings()
+    authority = _authority_context(request, founder_id)
+    validated_case_id = _validate_case_id(case_id) if case_id is not None else None
+    return await get_synthetic_session_status(
+        case_id=validated_case_id,
+        authority=authority,
+        authority_verifier=authority_verifier,
+        pinned_model=cfg.founder_planner_pinned_model,
+        live_model_enabled=cfg.founder_planner_live_model_enabled,
+        real_founder_data_allowed=cfg.founder_planner_allow_real_founder_data,
+        emergency_stop_egress=cfg.emergency_stop_egress,
+        app_env=cfg.app_env,
+        has_injected_gateway=(injected_gateway is not None),
     )
 
 

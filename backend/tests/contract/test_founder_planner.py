@@ -2124,3 +2124,331 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         assert r_after_wd.json()["error"]["code"] == "PURPOSE_GRANT_REQUIRED"
     finally:
         await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_rejects_nonfinite_json_constants_in_provider_envelope_and_candidate_json() -> None:
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+
+    async def _send_raw(raw_body: bytes) -> PlannerProviderError:
+        async def _handler(_req: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=raw_body, headers={"content-type": "application/json"})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as http_client:
+            gw = PinnedGeminiPlannerGateway(cfg, http_client=http_client)
+            with pytest.raises(PlannerProviderError) as exc_info:
+                await gw.generate_plan_turn(
+                    system_prompt="sys",
+                    user_payload={"a": 1},
+                    response_schema={"type": "OBJECT"},
+                    check_authorized=lambda: None,
+                )
+            return exc_info.value
+
+    # 1. Non-finite JSON constants in outer provider envelope -> response_not_json
+    for const in (b"NaN", b"Infinity", b"-Infinity"):
+        raw = (
+            b'{"modelVersion":"gemini-3.5-flash-lite","extra":'
+            + const
+            + b',"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15},'
+            b'"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":"{\\"reply\\":\\"ok\\"}"}]}}]}'
+        )
+        err = await _send_raw(raw)
+        assert err.code == "PLANNER_OUTPUT_MALFORMED" and err.status_code == 502
+        assert err.rejection_reason == "response_not_json"
+
+    # 2. Non-finite JSON constants inside candidate JSON text -> candidate_json_malformed
+    for const in ("NaN", "Infinity", "-Infinity"):
+        inner = '{"reply":"ok","stage":"discover","score":' + const + "}"
+        payload = {
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15},
+            "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": inner}]}}],
+        }
+        err = await _send_raw(json.dumps(payload).encode("utf-8"))
+        assert err.code == "PLANNER_OUTPUT_MALFORMED" and err.status_code == 502
+        assert err.rejection_reason == "candidate_json_malformed"
+
+
+@pytest.mark.asyncio
+async def test_cash_source_classification_cannot_be_confused_with_amount() -> None:
+    fake_gw = _FakePlannerGateway(
+        [
+            {
+                "entry_mode": "discover_skill",
+                "business_category": "tailoring",
+                "stage": "discover",
+                "reply": "Share your cash amount and whether it is business-only or includes household funds.",
+                "interaction_kind": "question",
+                "question": {"id": "q-pool", "text": "Is this cash strictly for business?"},
+                "unknowns": ["Cash pool not confirmed"],
+                "fact_updates": [
+                    {"field": "cash_pool", "action": "set", "value": "₹2500", "is_unknown": False, "paise_value": 250000}
+                ],
+            }
+        ]
+    )
+    client = _make_unit_client(fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    _, headers = _auth_headers()
+    try:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "I know tailoring"}},
+        )
+        assert r1.status_code == 200, r1.text
+        t1 = r1.json()
+        cid = t1["case_ref"]["case_id"]
+        detail = (await client.get(f"/v1/cofounder/planner/cases/{cid}", headers=headers)).json()
+
+        # Draft sanitizer must strip paise_value and coerce invalid cash_pool draft to mark_unknown
+        pool_drafts = [d for d in detail["proposed_fact_extractions"] if d["field"] == "cash_pool"]
+        assert len(pool_drafts) == 1
+        assert pool_drafts[0]["paise_value"] is None
+        assert pool_drafts[0]["action"] == "mark_unknown"
+        assert pool_drafts[0]["is_unknown"] is True
+
+        def _edit_body(ref: dict[str, Any], updates: list[dict[str, Any]]) -> dict[str, Any]:
+            return {
+                "expected_revision": ref["revision"],
+                "expected_snapshot_id": ref["snapshot_id"],
+                "expected_as_of": ref["as_of"],
+                "locale": "en",
+                "updates": updates,
+            }
+
+        # Invalid cash_pool edits -> 422
+        for bad_update in (
+            {"field": "cash_pool", "action": "set", "value": "business_only", "paise_value": 250000},
+            {"field": "cash_pool", "action": "set", "value": "₹2500 business only"},
+            {"field": "cash_pool", "action": "set", "value": "includes household and business"},
+            {"field": "available_capital", "action": "set", "value": "business_only"},
+            {"field": "household_reserve", "action": "set", "value": "includes_household"},
+        ):
+            rb = await client.post(f"/v1/cofounder/planner/cases/{cid}/edit", headers=headers, json=_edit_body(t1["case_ref"], [bad_update]))
+            assert rb.status_code == 422, bad_update
+
+        # available_capital WITHOUT explicit cash_pool -> NO spendable ceiling (fail-closed)
+        r_no_pool = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(t1["case_ref"], [{"field": "available_capital", "action": "set", "value": "₹2500 business only", "paise_value": 250000}]),
+        )
+        assert r_no_pool.status_code == 200, r_no_pool.text
+        d_no_pool = r_no_pool.json()
+        bc1 = next(c for c in d_no_pool["checked_calculations"] if c["engine_source"] == "blueprint_cash")
+        assert bc1["available_business_cash_paise"] is None
+        assert "pool" in bc1["missing_facts"]
+
+        # Explicit includes_household WITHOUT reserve -> NO spendable ceiling
+        r_hh = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(d_no_pool["case_ref"], [{"field": "cash_pool", "action": "set", "value": "includes_household"}]),
+        )
+        assert r_hh.status_code == 200, r_hh.text
+        d_hh = r_hh.json()
+        bc2 = next(c for c in d_hh["checked_calculations"] if c["engine_source"] == "blueprint_cash")
+        assert bc2["available_business_cash_paise"] is None
+        assert "reserve_paise" in bc2["missing_facts"]
+
+        # Adding household_reserve ₹1,000 -> ₹1,500 spendable ceiling
+        r_res = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(d_hh["case_ref"], [{"field": "household_reserve", "action": "set", "value": "₹1000 reserve", "paise_value": 100000}]),
+        )
+        assert r_res.status_code == 200, r_res.text
+        d_res = r_res.json()
+        bc3 = next(c for c in d_res["checked_calculations"] if c["engine_source"] == "blueprint_cash")
+        assert bc3["available_business_cash_paise"] == 150000
+
+        # Explicit business_only -> ₹2,500 spendable ceiling
+        r_biz = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json=_edit_body(d_res["case_ref"], [{"field": "cash_pool", "action": "set", "value": "business_only"}]),
+        )
+        assert r_biz.status_code == 200, r_biz.text
+        d_biz = r_biz.json()
+        bc4 = next(c for c in d_biz["checked_calculations"] if c["engine_source"] == "blueprint_cash")
+        assert bc4["available_business_cash_paise"] == 250000
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_synthetic_session_status_reports_route_authority_and_verified_usage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.schemas.founder_planner import PlannerRequest
+    from app.services.cofounder.planner.authority import PlannerAuthorityContext
+    from app.services.cofounder.planner.service import (
+        get_synthetic_session_status,
+        run_planner_turn,
+    )
+
+    # 1. Auth & audience gates on HTTP endpoint
+    c_no_auth = _make_unit_client(None, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    try:
+        r401 = await c_no_auth.get("/v1/cofounder/planner/synthetic-session-status")
+        assert r401.status_code == 401
+        _assert_private_no_store_headers(r401)
+    finally:
+        await c_no_auth.aclose()
+
+    _, headers = _auth_headers()
+    c_denied = _make_unit_client(None, fake_auth=_FakeAuthorityVerifier(allow=False), fake_budget=InMemoryPlannerAttemptBudget())
+    try:
+        r403 = await c_denied.get("/v1/cofounder/planner/synthetic-session-status", headers=headers)
+        assert r403.status_code == 403
+        _assert_private_no_store_headers(r403)
+    finally:
+        await c_denied.aclose()
+
+    # 2. Disabled live model reports exact route & egress consent flag
+    c_disabled = _make_unit_client(None, fake_auth=_FakeAuthorityVerifier(allow=True, allow_egress=False), fake_budget=InMemoryPlannerAttemptBudget())
+    try:
+        r_dis = await c_disabled.get("/v1/cofounder/planner/synthetic-session-status", headers=headers)
+        assert r_dis.status_code == 200, r_dis.text
+        _assert_private_no_store_headers(r_dis)
+        b_dis = r_dis.json()
+        assert b_dis["active_model_route"] == "live_model_disabled"
+        assert b_dis["egress_consent_granted"] is False
+        assert b_dis["synthetic_only_enforced"] is True
+        assert b_dis["actual_live_gemini_verified"] is False
+    finally:
+        await c_disabled.aclose()
+
+    # 3. Mock-injected route MUST NOT claim actual_live_gemini_verified
+    fake_gw = _FakePlannerGateway([
+        {
+            "entry_mode": "existing_operator",
+            "business_category": "food",
+            "stage": "discover",
+            "reply": "Mock reply.",
+            "interaction_kind": "question",
+            "question": {"id": "q-mock", "text": "Mock question?"},
+            "unknowns": ["Unknown"],
+            "fact_updates": [],
+        }
+    ])
+    c_mock = _make_unit_client(fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    try:
+        rt = await c_mock.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "I run dairy"}},
+        )
+        assert rt.status_code == 200, rt.text
+        mcid = rt.json()["case_ref"]["case_id"]
+        rs = await c_mock.get(f"/v1/cofounder/planner/synthetic-session-status?case_id={mcid}", headers=headers)
+        assert rs.status_code == 200, rs.text
+        _assert_private_no_store_headers(rs)
+        bs = rs.json()
+        assert bs["active_model_route"] == "mock_injected"
+        assert bs["case_bound"] is True
+        assert bs["mock_injected_turns"] == 1
+        assert bs["live_gemini_turns"] == 0
+        assert bs["actual_live_gemini_verified"] is False
+
+        # Cross-owner lookup -> 404
+        _, other_headers = _auth_headers()
+        assert (await c_mock.get(f"/v1/cofounder/planner/synthetic-session-status?case_id={mcid}", headers=other_headers)).status_code == 404
+    finally:
+        await c_mock.aclose()
+
+    # 4. Offline-mocked PinnedGeminiPlannerGateway verifies exact live_gemini usage, thoughts & signature metadata (no leak)
+    monkeypatch.setenv("FOUNDER_PLANNER_LIVE_MODEL_ENABLED", "true")
+    monkeypatch.setenv("FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA", "false")
+    get_settings.cache_clear()
+    cfg = get_settings().model_copy(update={"gemini_api_key": "test-key-never-logged"})
+    opaque_sig = "OPAQUE_SIG_STATUS_SECRET_777"
+    dairy_start = (
+        "I already run a small dairy resale route in Warangal with Rs 600 opening cash "
+        "and Rs 300 daily milk purchase due on days 1, 2, and 3. A conditional Rs 900 collection is expected on day 4."
+    )
+
+    async def _gemini_ok(_req: httpx.Request) -> httpx.Response:
+        inner = {
+            "entry_mode": "existing_operator",
+            "business_category": "food",
+            "stage": "discover",
+            "reply": "Confirm your dairy cash schedule.",
+            "interaction_kind": "question",
+            "question": {"id": "q-d1", "text": "Is the day 4 receipt conditional?"},
+            "unknowns": ["Spoilage rate unknown"],
+            "fact_updates": [],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "gemini-3.5-flash-lite",
+                "usageMetadata": {
+                    "promptTokenCount": 40,
+                    "candidatesTokenCount": 80,
+                    "thoughtsTokenCount": 40,
+                    "totalTokenCount": 160,
+                },
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "role": "model",
+                            "parts": [{"text": json.dumps(inner), "thoughtSignature": opaque_sig}],
+                        },
+                    }
+                ],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_gemini_ok)) as mock_http:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+        auth_ctx = PlannerAuthorityContext(
+            founder_id=uuid4(),
+            session_id="sess-live-status",
+            permission_epoch=1,
+            auth_mode="bearer",
+        )
+        t_live = await run_planner_turn(
+            payload=PlannerRequest(
+                version="founder-planner-ui-v1",
+                locale="en",
+                case_ref=None,
+                action={"kind": "start", "text": dairy_start},
+            ),
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            budget=InMemoryPlannerAttemptBudget(),
+            pinned_model="gemini-3.5-flash-lite",
+            max_attempts_per_case=5,
+            max_attempts_per_owner_hour=10,
+            gateway=gw,
+            check_authorized=lambda: None,
+            enforce_synthetic_only=True,
+        )
+        st = await get_synthetic_session_status(
+            case_id=t_live.case_ref.case_id,
+            authority=auth_ctx,
+            authority_verifier=_FakeAuthorityVerifier(),
+            pinned_model="gemini-3.5-flash-lite",
+            live_model_enabled=True,
+            real_founder_data_allowed=False,
+            emergency_stop_egress=False,
+            app_env="development",
+            has_injected_gateway=False,
+        )
+        assert st.active_model_route == "live_gemini_synthetic_only"
+        assert st.case_bound is True
+        assert st.synthetic_approved is True
+        assert st.synthetic_scenario_id == "dairy_en_operating"
+        assert st.turns_recorded == 1
+        assert st.live_gemini_turns == 1
+        assert st.mock_injected_turns == 0
+        assert st.actual_live_gemini_verified is True
+        assert st.total_input_tokens == 40
+        assert st.total_output_tokens == 80
+        assert st.total_thoughts_tokens == 40
+        assert st.total_tokens == 160
+        assert st.last_turn is not None and st.last_turn.final_text_thought_signature_present is True
+        assert opaque_sig not in st.model_dump_json()

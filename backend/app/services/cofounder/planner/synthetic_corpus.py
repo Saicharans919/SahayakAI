@@ -106,6 +106,12 @@ APPROVED_SYNTHETIC_SCENARIOS: tuple[ApprovedSyntheticScenario, ...] = (
                 is_unknown=False,
             ),
             ApprovedSyntheticEdit(
+                field="cash_pool",
+                value="business_only",
+                paise_value=None,
+                is_unknown=False,
+            ),
+            ApprovedSyntheticEdit(
                 field="resources_equipment",
                 value=normalize_synthetic_text("Returned machine"),
                 paise_value=None,
@@ -149,6 +155,12 @@ APPROVED_SYNTHETIC_SCENARIOS: tuple[ApprovedSyntheticScenario, ...] = (
                 paise_value=200000,
                 is_unknown=False,
             ),
+            ApprovedSyntheticEdit(
+                field="cash_pool",
+                value="business_only",
+                paise_value=None,
+                is_unknown=False,
+            ),
         ),
         allowed_dated_cash_schedules=(
             ApprovedSyntheticDatedCashSchedule(
@@ -184,6 +196,12 @@ APPROVED_SYNTHETIC_SCENARIOS: tuple[ApprovedSyntheticScenario, ...] = (
                 field="available_capital",
                 value=normalize_synthetic_text("₹600 business only"),
                 paise_value=60000,
+                is_unknown=False,
+            ),
+            ApprovedSyntheticEdit(
+                field="cash_pool",
+                value="business_only",
+                paise_value=None,
                 is_unknown=False,
             ),
         ),

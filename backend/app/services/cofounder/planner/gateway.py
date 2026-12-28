@@ -210,6 +210,10 @@ def _no_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def _reject_nonfinite_json_constant(constant: str) -> Any:
+    raise ValueError(f"Non-finite JSON constant disallowed: {constant}")
+
+
 def _sanitize_finish_reason(raw: Any) -> str | None:
     if raw is None:
         return None
@@ -735,7 +739,11 @@ def _parse_json_object(raw_text: str) -> dict[str, Any] | None:
         cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE).strip()
 
     try:
-        parsed = json.loads(cleaned, object_pairs_hook=_no_duplicate_json_keys)
+        parsed = json.loads(
+            cleaned,
+            object_pairs_hook=_no_duplicate_json_keys,
+            parse_constant=_reject_nonfinite_json_constant,
+        )
     except (ValueError, TypeError):
         return None
     return parsed if isinstance(parsed, dict) else None
@@ -914,6 +922,7 @@ class PinnedGeminiPlannerGateway:
                 envelope = json.loads(
                     raw_bytes.decode("utf-8"),
                     object_pairs_hook=_no_duplicate_json_keys,
+                    parse_constant=_reject_nonfinite_json_constant,
                 )
             except (UnicodeDecodeError, ValueError, TypeError):
                 record_planner_call(execution_mode="live_gemini", failed=True)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from app.schemas.decision_receipt import (
     CashCeilingInputDTO,
@@ -136,13 +136,22 @@ def _detect_catchment_warnings(text_blob: str, locale: PlannerLocale) -> list[st
     return warnings
 
 
-def _infer_cash_pool(pool_text: str | None) -> str | None:
-    if not pool_text:
+def _parse_explicit_cash_pool(
+    pool_stmt: Any | None,
+) -> Literal["business_only", "includes_household"] | None:
+    """Strictly separate cash-source classification from monetary amounts.
+
+    Only exact founder-confirmed `'business_only'` or `'includes_household'` values
+    with no attached `paise_value` are accepted. Never infer or default from free text.
+    """
+    if pool_stmt is None or getattr(pool_stmt, "is_unknown", True):
         return None
-    low = pool_text.lower()
-    if any(w in low for w in ("business_only", "business only", "business", "vyapar", "వ్యాపార", "कारोबार")):
+    if getattr(pool_stmt, "paise_value", None) is not None:
+        return None
+    norm = str(getattr(pool_stmt, "value", "") or "").strip().lower()
+    if norm == "business_only":
         return "business_only"
-    if any(w in low for w in ("includes_household", "household", "family", "home", "mixed", "ఇంటి", "घर")):
+    if norm == "includes_household":
         return "includes_household"
     return None
 
@@ -246,14 +255,14 @@ def build_grounding_packet(
                 )
             )
         else:
-            pool_val = _infer_cash_pool(pool_stmt.value if pool_stmt else None) or "business_only"
+            pool_val = _parse_explicit_cash_pool(pool_stmt)
             reserve_paise = (
                 int(reserve_stmt.paise_value)
                 if reserve_stmt and not reserve_stmt.is_unknown and reserve_stmt.paise_value is not None
                 else (0 if pool_val == "business_only" else None)
             )
             cash_ceiling_dto = CashCeilingInputDTO(
-                pool=pool_val,  # type: ignore[arg-type]
+                pool=pool_val,
                 total_paise=total_paise,
                 reserve_paise=reserve_paise,
                 commitments_complete=False,
@@ -266,7 +275,12 @@ def build_grounding_packet(
             )
             avail_cash_paise = ceil.available_paise
             notes: list[str] = []
-            if ceil.missing_facts:
+            if pool_val is None:
+                notes.append(
+                    "Cash-source classification (business_only vs includes_household) is not yet confirmed; "
+                    "no spendable ceiling computed."
+                )
+            elif ceil.missing_facts:
                 notes.append("Upper-bound cash ceiling; remaining commitments not yet confirmed.")
             checked_calcs.append(
                 CheckedCalculationSummary(

@@ -378,7 +378,10 @@ async def main() -> int:
                     plan_label="Tailor Synthetic Dev Plan",
                     confirm_edit_body={
                         "confirm_business_category": "tailoring",
-                        "updates": [{"field": "available_capital", "action": "set", "value": "₹2500 business only", "paise_value": 250000}],
+                        "updates": [
+                            {"field": "available_capital", "action": "set", "value": "₹2500 business only", "paise_value": 250000},
+                            {"field": "cash_pool", "action": "set", "value": "business_only"},
+                        ],
                     },
                 )
             )

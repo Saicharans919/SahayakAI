@@ -311,6 +311,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/planner/synthetic-session-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect server-bound synthetic test-session model route, authority, and verified token usage */
+        get: operations["get_founder_planner_synthetic_session_status_v1_cofounder_planner_synthetic_session_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/planner/turn": {
         parameters: {
             query?: never;
@@ -6921,6 +6938,90 @@ export interface components {
             /** Real Founder Data Allowed */
             real_founder_data_allowed: boolean;
         };
+        /** FounderPlannerSyntheticSessionStatusResponse */
+        FounderPlannerSyntheticSessionStatusResponse: {
+            /**
+             * Active Model Route
+             * @enum {string}
+             */
+            active_model_route: "live_gemini_synthetic_only" | "live_gemini_real_data" | "mock_injected" | "live_model_disabled" | "blocked_by_environment" | "blocked_by_kill_switch";
+            /**
+             * Actual Live Gemini Verified
+             * @default false
+             */
+            actual_live_gemini_verified: boolean;
+            /**
+             * Adult Audience Verified
+             * @default true
+             * @constant
+             */
+            adult_audience_verified: true;
+            /** Approved Synthetic Scenario Ids */
+            approved_synthetic_scenario_ids: string[];
+            /**
+             * Auth Mode
+             * @enum {string}
+             */
+            auth_mode: "cookie" | "bearer";
+            /**
+             * Case Bound
+             * @default false
+             */
+            case_bound: boolean;
+            case_ref?: components["schemas"]["PlannerCaseRef"] | null;
+            /** Egress Consent Granted */
+            egress_consent_granted: boolean;
+            last_turn?: components["schemas"]["SyntheticSessionTurnUsage"] | null;
+            /**
+             * Live Gemini Turns
+             * @default 0
+             */
+            live_gemini_turns: number;
+            /** Live Model Enabled */
+            live_model_enabled: boolean;
+            /**
+             * Mock Injected Turns
+             * @default 0
+             */
+            mock_injected_turns: number;
+            /** Permission Epoch */
+            permission_epoch: number;
+            /** Pinned Model */
+            pinned_model: string;
+            /** Real Founder Data Allowed */
+            real_founder_data_allowed: boolean;
+            /** Synthetic Approved */
+            synthetic_approved?: boolean | null;
+            /** Synthetic Only Enforced */
+            synthetic_only_enforced: boolean;
+            /** Synthetic Scenario Id */
+            synthetic_scenario_id?: string | null;
+            /**
+             * Total Input Tokens
+             * @default 0
+             */
+            total_input_tokens: number;
+            /**
+             * Total Output Tokens
+             * @default 0
+             */
+            total_output_tokens: number;
+            /**
+             * Total Thoughts Tokens
+             * @default 0
+             */
+            total_thoughts_tokens: number;
+            /**
+             * Total Tokens
+             * @default 0
+             */
+            total_tokens: number;
+            /**
+             * Turns Recorded
+             * @default 0
+             */
+            turns_recorded: number;
+        };
         /** FounderPreferencesRequest */
         FounderPreferencesRequest: {
             /** Inactivity Timeout Sec */
@@ -9524,6 +9625,38 @@ export interface components {
             /** Verified By */
             verified_by: string;
         };
+        /** SyntheticSessionTurnUsage */
+        SyntheticSessionTurnUsage: {
+            /** Actual Model Id */
+            actual_model_id: string;
+            /** Attempts */
+            attempts: number;
+            /**
+             * Execution Mode
+             * @enum {string}
+             */
+            execution_mode: "live_gemini" | "mock_injected";
+            /** Final Text Thought Signature Present */
+            final_text_thought_signature_present: boolean;
+            /** Finish Reason */
+            finish_reason: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Requested Model Id */
+            requested_model_id: string;
+            /** Thoughts Tokens */
+            thoughts_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Turn Id */
+            turn_id: string;
+            /** Validation Passed */
+            validation_passed: boolean;
+        };
         /** TTSSynthesizeRequest */
         TTSSynthesizeRequest: {
             /**
@@ -11442,6 +11575,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FounderPlannerStatusResponse"];
+                };
+            };
+        };
+    };
+    get_founder_planner_synthetic_session_status_v1_cofounder_planner_synthetic_session_status_get: {
+        parameters: {
+            query?: {
+                case_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerSyntheticSessionStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

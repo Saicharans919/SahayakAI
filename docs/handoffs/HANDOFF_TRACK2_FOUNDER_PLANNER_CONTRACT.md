@@ -15,7 +15,7 @@
    - Caller headers (`X-Sahayak-Audience`, `X-Sahayak-Purpose-Grant`) can only narrow/deny; `adult_audience_attested` cannot be self-granted via public `POST /v1/consents` (`422`).
 2. **Strict single textual candidate, zero tools/thoughts & bounded verifiable usage:**
    - Rejects redirects (`follow_redirects=False`) and any non-`200` HTTP status (including `302`).
-   - Parses outer provider HTTP envelope strictly from UTF-8 bytes (`<= 512 KiB`) rejecting duplicate JSON keys; never echoes arbitrary provider `modelVersion` values (`observed_model` reports `"UNVERIFIED_OTHER_MODEL"` on mismatch).
+   - Parses outer provider HTTP envelope strictly from UTF-8 bytes (`<= 512 KiB`) rejecting duplicate JSON keys and non-finite constants (`NaN`, `Infinity`, `-Infinity`) in both outer envelope and inner candidate JSON; never echoes arbitrary provider `modelVersion` values (`observed_model` reports `"UNVERIFIED_OTHER_MODEL"` on mismatch).
    - Outbound `generationConfig` pins `candidateCount: 1` and `maxOutputTokens: 4096` with zero tools.
    - Admits ONLY a single complete pure-text candidate (`len(candidates) == 1`, `finishReason == "STOP"`, optional `content.role == "model"` — explicit `null` rejected, no `functionCalls`/`toolCalls`, no `thought: true` content parts, strict part keys `<= {"text", "thought", "thoughtSignature"}`, bounded part count and raw unstripped text length).
    - Per Google Gemini 3+ (`v1beta`) response format docs, opaque `thoughtSignature` metadata is permitted strictly as a bounded non-whitespace string (`1..32_768` raw chars) on the **final** non-thought text part (never stored, logged, or echoed).
@@ -33,6 +33,9 @@
    - `FounderPlannerCaseDetail` returns the exact confirmed readback `confirmed_dated_cash_schedule: ConfirmedDatedCashSchedule | None` with monotonic `schedule_revision` (never resets after `clear_dated_cash` + re-add), `confirmed_at_case_revision`, and `confirmed_as_of`. `review-save` binds `dated_cash_schedule_revision` into the durable idempotency `save_digest`.
    - `checked_calculations[]` (`engine_source: "dated_cash"`) runs with `inflow_authority_policy: "confirmed_only_authoritative"`: ONLY `outflow`, `reserve_hold`, and `inflow_authority: "confirmed"` inflows enter the authoritative balance, shortfall check, `daily_steps`, and downstream `scenario_estimate_request`. Excluded `"expected"` inflows are counted in `expected_inflows_excluded_count` / `expected_inflows_excluded_paise` and surfaced separately in the non-authoritative memo `projected_with_expected_inflows` (with `counted_in_confirmed_balance: false` on expected steps).
    - Existing `POST /v1/finance/scenario-estimate` and its `DatedCashScheduleInputDTO` / `DatedCashScheduleResultDTO` contract remain **unchanged** so C2 can run its separate unsaved preview without waiting on planner edits.
+5. **Cash-source vs amount separation & server-bound synthetic test-session status:**
+   - `cash_pool` accepts ONLY `"business_only"` or `"includes_household"` with `paise_value: null` (`422` otherwise); `available_capital` and `household_reserve` reject cash-pool keywords (`422`). `blueprint_cash` fails closed (`available_business_cash_paise: null`, `"pool"` in `missing_facts`) whenever `cash_pool` is not explicitly confirmed — never defaulting from free text.
+   - `GET /v1/cofounder/planner/synthetic-session-status?case_id=...` returns owner/session/epoch-bound model route, server-verified consent status, synthetic scenario binding, and verified token totals (including `thoughts_tokens` and `final_text_thought_signature_present` boolean metadata) so C2 can confirm genuine `live_gemini` execution instead of relying on a mock indicator.
 
 ---
 
@@ -41,10 +44,65 @@
 | Method | Path | Request | Response |
 |---|---|---|---|
 | `GET` | `/v1/cofounder/planner/status` | — | `FounderPlannerStatusResponse` |
+| `GET` | `/v1/cofounder/planner/synthetic-session-status` | optional `?case_id=` | `FounderPlannerSyntheticSessionStatusResponse` |
 | `POST` | `/v1/cofounder/planner/turn` | `PlannerRequest` | `PlannerTurn` (exact 9-key `founder-planner-ui-v1`) |
 | `GET` | `/v1/cofounder/planner/cases/{case_id}` | — | `FounderPlannerCaseDetail` |
 | `POST` | `/v1/cofounder/planner/cases/{case_id}/edit` | `FounderPlannerEditRequest` (`expected_as_of` required) | `FounderPlannerCaseDetail` |
 | `POST` | `/v1/cofounder/planner/cases/{case_id}/review-save` | `FounderPlannerReviewSaveRequest` (`expected_as_of` + `operation_id` required) | `FounderPlannerReviewSaveResponse` |
+
+### Server-Bound Synthetic Test-Session Status Example (`GET /v1/cofounder/planner/synthetic-session-status?case_id=plan-...`)
+
+```json
+{
+  "auth_mode": "bearer",
+  "permission_epoch": 1,
+  "pinned_model": "gemini-3.5-flash-lite",
+  "active_model_route": "live_gemini_synthetic_only",
+  "live_model_enabled": true,
+  "real_founder_data_allowed": false,
+  "synthetic_only_enforced": true,
+  "adult_audience_verified": true,
+  "egress_consent_granted": true,
+  "approved_synthetic_scenario_ids": [
+    "tailor_te_roman",
+    "kirana_hi_hinglish",
+    "dairy_en_operating",
+    "zero_capital_hi"
+  ],
+  "case_bound": true,
+  "case_ref": {
+    "case_id": "plan-592e521fb7c7448f",
+    "snapshot_id": "snap-1-abc123def456",
+    "revision": 1,
+    "as_of": "2026-12-28"
+  },
+  "synthetic_approved": true,
+  "synthetic_scenario_id": "dairy_en_operating",
+  "turns_recorded": 1,
+  "live_gemini_turns": 1,
+  "mock_injected_turns": 0,
+  "actual_live_gemini_verified": true,
+  "total_input_tokens": 40,
+  "total_output_tokens": 80,
+  "total_thoughts_tokens": 40,
+  "total_tokens": 160,
+  "last_turn": {
+    "turn_id": "turn-0123456789abcdef",
+    "requested_model_id": "gemini-3.5-flash-lite",
+    "actual_model_id": "gemini-3.5-flash-lite",
+    "execution_mode": "live_gemini",
+    "finish_reason": "STOP",
+    "attempts": 1,
+    "input_tokens": 40,
+    "output_tokens": 80,
+    "thoughts_tokens": 40,
+    "total_tokens": 160,
+    "latency_ms": 1850,
+    "final_text_thought_signature_present": true,
+    "validation_passed": true
+  }
+}
+```
 
 ---
 

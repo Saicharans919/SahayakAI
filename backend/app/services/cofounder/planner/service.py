@@ -24,6 +24,7 @@ from app.schemas.founder_planner import (
     FounderPlannerEditRequest,
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
+    FounderPlannerSyntheticSessionStatusResponse,
     FounderStatementRecord,
     ModelHypothesisRecord,
     PlannerAnswerAction,
@@ -41,6 +42,7 @@ from app.schemas.founder_planner import (
     PlannerTaskInteraction,
     PlannerTurn,
     PlannerTurnTelemetry,
+    SyntheticSessionTurnUsage,
 )
 from app.services.cofounder.planner.authority import (
     PlannerAuthorityContext,
@@ -60,6 +62,7 @@ from app.services.cofounder.planner.store import (
     trusted_ist_today,
 )
 from app.services.cofounder.planner.synthetic_corpus import (
+    APPROVED_SYNTHETIC_SCENARIOS,
     resolve_approved_synthetic_scenario,
     validate_synthetic_case_context,
 )
@@ -348,6 +351,17 @@ def _record_unconfirmed_model_suggestions(
                 if type(raw_paise) is int and 0 <= raw_paise <= 1_000_000_000_00
                 else None
             )
+            if field_name == "cash_pool":
+                # Strictly separate cash-source classification from monetary amounts in drafts too.
+                paise_val = None
+                if action == "set":
+                    norm_pool = val.strip().lower()
+                    if norm_pool in ("business_only", "includes_household"):
+                        val = norm_pool
+                    else:
+                        action = "mark_unknown"
+                        is_unk = True
+                        val = "unknown"
             for prev in state.proposed_fact_extractions:
                 if prev.field == field_name and prev.status == "unconfirmed_model_suggestion":
                     prev.status = "superseded"
@@ -935,6 +949,25 @@ async def run_planner_turn(
             repair_attempted=False,
         )
     )
+    thoughts_tok = int(getattr(gw_res, "thoughts_tokens", 0) or 0)
+    final_sig_present = bool(getattr(gw_res, "final_text_thought_signature_present", False))
+    candidate.turn_usage_records.append(
+        SyntheticSessionTurnUsage(
+            turn_id=final_turn.turn_id,
+            requested_model_id=gw_res.requested_model,
+            actual_model_id=gw_res.actual_model_id,
+            execution_mode=gw_res.execution_mode,
+            finish_reason=gw_res.finish_reason,
+            attempts=1,
+            input_tokens=gw_res.input_tokens,
+            output_tokens=gw_res.output_tokens,
+            thoughts_tokens=thoughts_tok,
+            total_tokens=gw_res.input_tokens + gw_res.output_tokens + thoughts_tok,
+            latency_ms=total_latency_ms,
+            final_text_thought_signature_present=final_sig_present,
+            validation_passed=True,
+        )
+    )
 
     # Atomic compare-and-set prevents overwriting concurrent edits or revoked sessions
     if is_start:
@@ -1003,6 +1036,111 @@ async def get_planner_case_detail(
     if state is None or state.latest_turn is None:
         raise _case_not_found_error()
     return _state_to_detail(state)
+
+
+async def get_synthetic_session_status(
+    *,
+    case_id: str | None,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
+    pinned_model: str,
+    live_model_enabled: bool,
+    real_founder_data_allowed: bool,
+    emergency_stop_egress: bool,
+    app_env: str,
+    has_injected_gateway: bool,
+    store: PlannerSessionStore = planner_session_store,
+) -> FounderPlannerSyntheticSessionStatusResponse:
+    """Return server-bound synthetic test-session route, consent, scenario, and verified usage."""
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    egress_consent_granted = True
+    try:
+        await authority_verifier.verify_planner_access(
+            founder_id=authority.founder_id,
+            permission_epoch=authority.permission_epoch,
+            session_id=authority.session_id,
+            session_token_hash=authority.session_token_hash,
+            require_egress_grant=True,
+        )
+    except SahayakError as exc:
+        if exc.code == "PURPOSE_GRANT_REQUIRED":
+            egress_consent_granted = False
+        else:
+            raise
+
+    synthetic_only_enforced = not has_injected_gateway and not real_founder_data_allowed
+    if has_injected_gateway:
+        active_route = "mock_injected"
+    elif emergency_stop_egress:
+        active_route = "blocked_by_kill_switch"
+    elif not live_model_enabled:
+        active_route = "live_model_disabled"
+    elif not real_founder_data_allowed and app_env not in ("development", "test"):
+        active_route = "blocked_by_environment"
+    elif not real_founder_data_allowed:
+        active_route = "live_gemini_synthetic_only"
+    else:
+        active_route = "live_gemini_real_data"
+
+    auth_mode = "cookie" if authority.auth_mode == "cookie" else "bearer"
+    base_kwargs: dict[str, Any] = {
+        "auth_mode": auth_mode,
+        "permission_epoch": authority.permission_epoch,
+        "pinned_model": pinned_model,
+        "active_model_route": active_route,
+        "live_model_enabled": live_model_enabled,
+        "real_founder_data_allowed": real_founder_data_allowed,
+        "synthetic_only_enforced": synthetic_only_enforced,
+        "adult_audience_verified": True,
+        "egress_consent_granted": egress_consent_granted,
+        "approved_synthetic_scenario_ids": [s.scenario_id for s in APPROVED_SYNTHETIC_SCENARIOS],
+    }
+
+    if case_id is None:
+        return FounderPlannerSyntheticSessionStatusResponse(**base_kwargs)
+
+    state = store.get(
+        authority.founder_id,
+        case_id,
+        session_id=authority.session_id,
+        permission_epoch=authority.permission_epoch,
+    )
+    if state is None or state.latest_turn is None:
+        raise _case_not_found_error()
+
+    records = list(state.turn_usage_records)
+    live_turns = sum(1 for r in records if r.execution_mode == "live_gemini")
+    mock_turns = sum(1 for r in records if r.execution_mode == "mock_injected")
+    actual_live_verified = (
+        live_turns >= 1
+        and mock_turns == 0
+        and all(
+            r.actual_model_id == pinned_model and r.finish_reason == "STOP" and r.validation_passed
+            for r in records
+        )
+    )
+    return FounderPlannerSyntheticSessionStatusResponse(
+        **base_kwargs,
+        case_bound=True,
+        case_ref=state.current_case_ref(),
+        synthetic_approved=state.synthetic_approved,
+        synthetic_scenario_id=state.synthetic_scenario_id,
+        turns_recorded=len(records),
+        live_gemini_turns=live_turns,
+        mock_injected_turns=mock_turns,
+        actual_live_gemini_verified=actual_live_verified,
+        total_input_tokens=sum(r.input_tokens for r in records),
+        total_output_tokens=sum(r.output_tokens for r in records),
+        total_thoughts_tokens=sum(r.thoughts_tokens for r in records),
+        total_tokens=sum(r.total_tokens for r in records),
+        last_turn=(records[-1] if records else None),
+    )
 
 
 async def edit_planner_case(

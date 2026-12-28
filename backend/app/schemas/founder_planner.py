@@ -645,12 +645,31 @@ class FounderPlannerCaseDetail(_StrictModel):
     telemetry: list[PlannerTurnTelemetry] = Field(default_factory=list)
 
 
+_VALID_CASH_POOLS = frozenset({"business_only", "includes_household"})
+
+
 class FactEditPatch(_StrictModel):
     field: FactField
     action: Literal["set", "withdraw", "mark_unknown"]
     value: str | None = Field(default=None, max_length=240)
     paise_value: int | None = Field(default=None, ge=0)
     reason: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _validate(self) -> FactEditPatch:
+        if self.field == "cash_pool":
+            if self.paise_value is not None:
+                raise ValueError("cash_pool classification cannot include paise_value")
+            if self.action == "set":
+                norm = (self.value or "").strip().lower()
+                if norm not in _VALID_CASH_POOLS:
+                    raise ValueError("cash_pool must be exactly 'business_only' or 'includes_household'")
+                self.value = norm
+        elif self.field in ("available_capital", "household_reserve") and self.action == "set":
+            norm = (self.value or "").strip().lower()
+            if norm in _VALID_CASH_POOLS:
+                raise ValueError("cash_pool classification cannot be placed in a capital/reserve amount field")
+        return self
 
 
 class FounderPlannerEditRequest(_StrictModel):
@@ -742,3 +761,52 @@ class FounderPlannerStatusResponse(_StrictModel):
     real_calls_observed: int = Field(ge=0)
     mock_calls_observed: int = Field(ge=0)
     failed_calls_observed: int = Field(ge=0)
+
+
+class SyntheticSessionTurnUsage(_StrictModel):
+    turn_id: str
+    requested_model_id: str
+    actual_model_id: str
+    execution_mode: Literal["live_gemini", "mock_injected"]
+    finish_reason: str
+    attempts: int = Field(ge=1)
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    thoughts_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+    latency_ms: int = Field(ge=0)
+    final_text_thought_signature_present: bool
+    validation_passed: bool
+
+
+class FounderPlannerSyntheticSessionStatusResponse(_StrictModel):
+    auth_mode: Literal["cookie", "bearer"]
+    permission_epoch: int = Field(ge=1)
+    pinned_model: str
+    active_model_route: Literal[
+        "live_gemini_synthetic_only",
+        "live_gemini_real_data",
+        "mock_injected",
+        "live_model_disabled",
+        "blocked_by_environment",
+        "blocked_by_kill_switch",
+    ]
+    live_model_enabled: bool
+    real_founder_data_allowed: bool
+    synthetic_only_enforced: bool
+    adult_audience_verified: Literal[True] = True
+    egress_consent_granted: bool
+    approved_synthetic_scenario_ids: list[str]
+    case_bound: bool = False
+    case_ref: PlannerCaseRef | None = None
+    synthetic_approved: bool | None = None
+    synthetic_scenario_id: str | None = None
+    turns_recorded: int = Field(default=0, ge=0)
+    live_gemini_turns: int = Field(default=0, ge=0)
+    mock_injected_turns: int = Field(default=0, ge=0)
+    actual_live_gemini_verified: bool = False
+    total_input_tokens: int = Field(default=0, ge=0)
+    total_output_tokens: int = Field(default=0, ge=0)
+    total_thoughts_tokens: int = Field(default=0, ge=0)
+    total_tokens: int = Field(default=0, ge=0)
+    last_turn: SyntheticSessionTurnUsage | None = None
