@@ -1,0 +1,571 @@
+"""Strict validation, PII screening, anti-hallucination & Track 2 contract parity checks."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any
+
+from pydantic import ValidationError
+
+from app.schemas.founder_planner import (
+    PLANNER_CONTRACT_VERSION,
+    ROADMAP_PHASE_KEYS,
+    EstablishmentRoadmap,
+    PlannerCaseRef,
+    PlannerEvidence,
+    PlannerHypothesis,
+    PlannerLocale,
+    PlannerOptionsInteraction,
+    PlannerQuestionInteraction,
+    PlannerStage,
+    PlannerTask,
+    PlannerTaskInteraction,
+    PlannerTurn,
+    RoadmapPhaseItem,
+    is_valid_day,
+    is_valid_token,
+    normalize_option_title,
+)
+from app.services.docs.action_packet_pdf import contains_private_id
+
+_CTRL_BIDI_RE = re.compile(r"[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]")
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097f]")
+_TELUGU_RE = re.compile(r"[\u0c00-\u0c7f]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_URL_RE = re.compile(r"(?:https?://|www\.)", re.IGNORECASE)
+_PRIVATE_CONTACT_RE = re.compile(
+    r"(?:"
+    r"@[a-z0-9._-]+\.[a-z]{2,}|"
+    r"\b[a-z0-9._%+-]+@(?:ybl|ibl|axl|okaxis|okhdfcbank|okicici|oksbi|upi|paytm)\b|"
+    r"\b(?:aadha{1,2}r|pan\s*card|passport|voter\s*id|otp|cvv|ifsc|bank\s*account|account\s*number)\b|"
+    r"(?<!\d)[6-9]\d{9}(?!\d)|"
+    r"\b(?:house|door|flat|plot)\s*(?:no\.?|number|#)?\s*[:#-]?\s*\d{1,5}[a-z/-]*\b|"
+    r"आधार\s*(?:कार्ड|नंबर|संख्या|नं)|पैन\s*कार्ड|ओटीपी|बैंक\s*खाता|"
+    r"ఫోన్\s*నంబర్|ఆధార్\s*(?:కార్డ్|కార్డు|నంబర్|సంఖ్య)|ఓటీపీ|బ్యాంక్\s*ఖాతా"
+    r")",
+    re.IGNORECASE,
+)
+_FORBIDDEN_GUARANTEE_RE = re.compile(
+    r"(?:"
+    r"\b(?:guaranteed\s+profit|loan\s+(?:is\s+)?approved|loan\s+sanctioned|automatically\s+registered|"
+    r"order\s+is\s+placed|payment\s+completed|we\s+(?:booked|submitted|filed|registered|applied)\s+for\s+you|"
+    r"100%\s+(?:profit|success|approval)|sure-shot\s+demand|definite\s+buyers)\b|"
+    r"गारंटीड\s+मुनाफ़ा|कर्ज़\s+मंज़ूर\s+हो\s+गया|लोन\s+पक्का\s+मिल\s+जाएगा|आवेदन\s+जमा\s+कर\s+दिया|"
+    r"ఖచ్చితంగా\s+లాభం|రుణం\s+మంజూరు\s+అయింది|దరఖాస్తు\s+సమర్పించాము|లోన్\s+ఖచ్చితంగా\s+వస్తుంది"
+    r")",
+    re.IGNORECASE,
+)
+_LOAN_PUSH_RE = re.compile(
+    r"(?:"
+    r"\b(?:apply\s+for\s+(?:a\s+)?(?:loan|mudra|svanidhi|credit)|take\s+(?:a\s+)?loan|borrow\s+(?:money|rs|₹|\d))\b|"
+    r"लोन\s+ले\s+लें|कर्ज़\s+के\s+लिए\s+आवेदन|मुद्रा\s+लोन\s+लें|"
+    r"రుణం\s+తీసుకోండి|లోన్\s+అప్లై\s+చేయండి"
+    r")",
+    re.IGNORECASE,
+)
+_NEGATED_LOAN_RE = re.compile(
+    r"(?:"
+    r"\b(?:no\s+loan|not\s+a\s+loan|don'?t\s+want\s+(?:a\s+)?loan|without\s+(?:a\s+)?loan|avoid\s+(?:a\s+)?loan)\b|"
+    r"कर्ज़\s+नहीं|लोन\s+नहीं|रुण\s+नहीं|रुణం\s+వద్దు|లోన్\s+వద్దు"
+    r")",
+    re.IGNORECASE,
+)
+_ALLOWED_BASIS = frozenset(
+    {"founder_reported", "model_hypothesis", "verified_evidence", "checked_calculation", "unknown"}
+)
+_ALLOWED_PHASE_STATUS = frozenset({"pending", "ready_to_review", "blocked", "reviewed", "stale"})
+_ALLOWED_STAGES = frozenset(
+    {"discover", "compare", "establish", "finance", "first_customer", "launch", "operate"}
+)
+
+
+def contains_disallowed_private_data(text: str) -> bool:
+    """Block sensitive personal identifiers and contact details without rejecting business numbers."""
+    if not text:
+        return False
+    view = unicodedata.normalize("NFKC", text)
+    if contains_private_id(view):
+        return True
+    if _URL_RE.search(view):
+        return True
+    if _PRIVATE_CONTACT_RE.search(view):
+        return True
+    return False
+
+
+def sanitize_planner_text(value: Any, max_len: int) -> str:
+    """Normalize NFC, strip control/bidi chars, collapse whitespace, and cap length safely."""
+    if not isinstance(value, str):
+        return ""
+    norm = unicodedata.normalize("NFC", value)
+    cleaned = _CTRL_BIDI_RE.sub(" ", norm)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[: max_len - 1].rstrip()
+    if " " in cut and len(cut) > max_len // 2:
+        cut = cut.rsplit(" ", 1)[0].rstrip()
+    return cut + "…"
+
+
+def _safe_token_list(raw: Any, allowed: set[str], max_count: int = 8) -> tuple[list[str], list[str]]:
+    if not isinstance(raw, list):
+        return [], []
+    kept: list[str] = []
+    invalid: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            invalid.append(str(item))
+            continue
+        tok = item.strip()
+        if not tok or not is_valid_token(tok):
+            invalid.append(tok)
+            continue
+        if tok not in allowed:
+            invalid.append(tok)
+            continue
+        if tok not in seen:
+            seen.add(tok)
+            kept.append(tok)
+            if len(kept) >= max_count:
+                break
+    return kept, invalid
+
+
+def _safe_text_list(raw: Any, max_count: int, max_len: int) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        txt = sanitize_planner_text(item, max_len)
+        if txt and txt not in seen:
+            seen.add(txt)
+            out.append(txt)
+            if len(out) >= max_count:
+                break
+    return out
+
+
+def _matches_locale_script(text: str, locale: PlannerLocale) -> bool:
+    if not text:
+        return False
+    if locale == "hi":
+        return bool(_DEVANAGARI_RE.search(text))
+    if locale == "te":
+        return bool(_TELUGU_RE.search(text))
+    return bool(_LATIN_RE.search(text))
+
+
+def _has_multiple_questions(text: str) -> bool:
+    # Reject chained questions containing more than one '?' mark
+    return text.count("?") > 1
+
+
+def _default_unknown_note(locale: PlannerLocale) -> str:
+    if locale == "te":
+        return "స్థానిక డిమాండ్, ధరలు, అనుమతులు ఇంకా ధృవీకరించలేదు."
+    if locale == "hi":
+        return "स्थानीय माँग, कीमतें और अनुमतियाँ अभी जाँची नहीं गई हैं।"
+    return "Local demand, prices, and permissions are not yet verified."
+
+
+def _default_cash_block_unknown(locale: PlannerLocale, zero_capital: bool) -> str:
+    if zero_capital:
+        if locale == "te":
+            return "పెట్టుబడి ₹0 అని చెప్పారు; ముందుగా డబ్బు ఖర్చు లేని దశనే చూడాలి."
+        if locale == "hi":
+            return "पूँजी ₹0 बताई गई है; पहले बिना खर्च वाला कदम ही देखें।"
+        return "Explicit ₹0 capital reported; upfront spend is blocked until revenue or another plan is confirmed."
+    if locale == "te":
+        return "గడువు ప్రకారం నగదు లోటు గుర్తించబడింది; ఖర్చు చేసే ముందు సరిచేయాలి."
+    if locale == "hi":
+        return "तारीख़वार नकदी कमी है; खर्च से पहले इसे सुलझाना होगा।"
+    return "Dated cash shortfall detected by deterministic check; resolve gap before committing spend."
+
+
+def _make_slug_token(prefix: str, raw: Any, fallback_idx: int) -> str:
+    if isinstance(raw, str):
+        candidate = re.sub(r"[^A-Za-z0-9._:-]+", "-", raw.strip()).strip("-._:")
+        if candidate and is_valid_token(candidate):
+            return candidate[:96]
+    return f"{prefix}-{fallback_idx}"
+
+
+def validate_and_project_model_output(
+    *,
+    raw_payload: dict[str, Any],
+    turn_id: str,
+    case_ref: PlannerCaseRef,
+    locale: PlannerLocale,
+    evidence_catalog: list[PlannerEvidence],
+    allowed_stage_fallback: PlannerStage,
+    chosen_hypothesis_id: str | None,
+    chosen_model_title: str | None,
+    financing_requested: bool,
+    zero_capital_mode: bool,
+    has_cash_shortfall: bool,
+    previous_turn: PlannerTurn | None,
+    seen_turn_ids: set[str],
+    seen_snapshot_ids: set[str],
+) -> tuple[PlannerTurn | None, EstablishmentRoadmap | None, list[str]]:
+    """Validate raw model JSON against safety, provenance, locale, and Track 2 contract invariants.
+
+    Returns `(turn, roadmap, errors)`. When `errors` is non-empty, `turn` is None and the caller
+    may perform at most 1 bounded repair call or fail transparently without mutating case state.
+    """
+    errors: list[str] = []
+    if not isinstance(raw_payload, dict):
+        return None, None, ["payload_not_object"]
+
+    stage_raw = raw_payload.get("stage")
+    stage: PlannerStage = (
+        stage_raw if isinstance(stage_raw, str) and stage_raw in _ALLOWED_STAGES else allowed_stage_fallback
+    )
+    if stage_raw not in _ALLOWED_STAGES:
+        errors.append("invalid_stage")
+
+    reply = sanitize_planner_text(raw_payload.get("reply"), 500)
+    if not reply:
+        errors.append("missing_reply")
+    else:
+        if not _matches_locale_script(reply, locale):
+            errors.append(f"reply_locale_script_mismatch:{locale}")
+        if _URL_RE.search(reply):
+            errors.append("reply_contains_url")
+        if _FORBIDDEN_GUARANTEE_RE.search(reply):
+            errors.append("reply_contains_forbidden_guarantee")
+        if not financing_requested and _LOAN_PUSH_RE.search(reply) and not _NEGATED_LOAN_RE.search(reply):
+            errors.append("reply_pushes_unrequested_loan")
+
+    # Select up to 12 evidence items strictly from the server-owned evidence catalog.
+    # Never allow model-invented source_ref or future checked_on dates.
+    allowed_evidence_ids = {ev.id for ev in evidence_catalog}
+    evidence_by_id = {ev.id: ev for ev in evidence_catalog}
+    reviewed_ids = {ev.id for ev in evidence_catalog if ev.status == "reviewed_source"}
+
+    raw_unknowns = _safe_text_list(raw_payload.get("unknowns"), 8, 240)
+    if any(_URL_RE.search(u) for u in raw_unknowns):
+        errors.append("unknowns_contain_url")
+
+    referenced_ids: list[str] = []
+    interaction_kind = raw_payload.get("interaction_kind")
+    interaction_obj: PlannerQuestionInteraction | PlannerOptionsInteraction | PlannerTaskInteraction | None = None
+
+    if interaction_kind == "question":
+        q_raw = raw_payload.get("question")
+        if not isinstance(q_raw, dict):
+            errors.append("missing_question_object")
+        else:
+            q_id = _make_slug_token("q", q_raw.get("id") or f"q-{case_ref.revision}", case_ref.revision)
+            q_text = sanitize_planner_text(q_raw.get("text"), 240)
+            if not q_text:
+                errors.append("missing_question_text")
+            elif _has_multiple_questions(q_text):
+                errors.append("multiple_questions_in_single_turn")
+            elif not _matches_locale_script(q_text, locale):
+                errors.append(f"question_locale_script_mismatch:{locale}")
+            elif _FORBIDDEN_GUARANTEE_RE.search(q_text):
+                errors.append("question_contains_forbidden_guarantee")
+            else:
+                if not financing_requested and _LOAN_PUSH_RE.search(q_text) and not _NEGATED_LOAN_RE.search(q_text):
+                    errors.append("question_pushes_unrequested_loan")
+                else:
+                    interaction_obj = PlannerQuestionInteraction(kind="question", id=q_id, text=q_text)
+
+    elif interaction_kind == "options":
+        opts_raw = raw_payload.get("options")
+        if not isinstance(opts_raw, list) or not 1 <= len(opts_raw) <= 2:
+            errors.append("options_count_must_be_1_or_2")
+        else:
+            built_opts: list[PlannerHypothesis] = []
+            seen_opt_ids: set[str] = set()
+            seen_opt_titles: set[str] = set()
+            for idx, item in enumerate(opts_raw, start=1):
+                if not isinstance(item, dict):
+                    errors.append(f"option_{idx}_not_object")
+                    continue
+                o_id = _make_slug_token("opt", item.get("id"), idx)
+                if o_id in seen_opt_ids:
+                    o_id = f"opt-{case_ref.revision}-{idx}"
+                o_title = sanitize_planner_text(item.get("title"), 100)
+                o_reason = sanitize_planner_text(item.get("reason"), 280)
+                if not o_title or not o_reason:
+                    errors.append(f"option_{idx}_missing_text")
+                    continue
+                norm_title = normalize_option_title(o_title)
+                if norm_title in seen_opt_titles:
+                    errors.append("duplicate_option_titles")
+                    continue
+                if not _matches_locale_script(o_title + " " + o_reason, locale):
+                    errors.append(f"option_{idx}_locale_script_mismatch:{locale}")
+                if _URL_RE.search(o_title + " " + o_reason):
+                    errors.append(f"option_{idx}_contains_url")
+                if _FORBIDDEN_GUARANTEE_RE.search(o_title + " " + o_reason):
+                    errors.append(f"option_{idx}_contains_forbidden_guarantee")
+                if not financing_requested and _LOAN_PUSH_RE.search(o_title + " " + o_reason) and not _NEGATED_LOAN_RE.search(o_title + " " + o_reason):
+                    errors.append(f"option_{idx}_pushes_unrequested_loan")
+
+                ev_refs, invalid_refs = _safe_token_list(item.get("evidence_refs"), allowed_evidence_ids, 8)
+                if invalid_refs:
+                    errors.append(f"option_{idx}_fabricated_evidence_ref:{','.join(invalid_refs[:3])}")
+                    continue
+                o_unknowns = _safe_text_list(item.get("unknowns"), 8, 220)
+                if not any(r in reviewed_ids for r in ev_refs) and not o_unknowns:
+                    o_unknowns = [_default_unknown_note(locale)]
+                seen_opt_ids.add(o_id)
+                seen_opt_titles.add(norm_title)
+                referenced_ids.extend(ev_refs)
+                built_opts.append(
+                    PlannerHypothesis(
+                        id=o_id,
+                        title=o_title,
+                        reason=o_reason,
+                        evidence_refs=ev_refs,
+                        unknowns=o_unknowns,
+                    )
+                )
+            if built_opts and not errors:
+                interaction_obj = PlannerOptionsInteraction(kind="options", options=built_opts)
+
+    elif interaction_kind == "task":
+        t_raw = raw_payload.get("task")
+        if not isinstance(t_raw, dict):
+            errors.append("missing_task_object")
+        else:
+            t_id = _make_slug_token("task", t_raw.get("id") or f"task-{case_ref.revision}", case_ref.revision)
+            t_title = sanitize_planner_text(t_raw.get("title"), 120)
+            t_reason = sanitize_planner_text(t_raw.get("reason"), 280)
+            t_status_raw = t_raw.get("status")
+            t_status = t_status_raw if t_status_raw in ("ready_to_review", "blocked") else "blocked"
+            requires_spend = bool(t_raw.get("requires_upfront_spend", False))
+            if not t_title or not t_reason:
+                errors.append("task_missing_text")
+            else:
+                if not _matches_locale_script(t_title + " " + t_reason, locale):
+                    errors.append(f"task_locale_script_mismatch:{locale}")
+                if _URL_RE.search(t_title + " " + t_reason):
+                    errors.append("task_contains_url")
+                if _FORBIDDEN_GUARANTEE_RE.search(t_title + " " + t_reason):
+                    errors.append("task_contains_forbidden_guarantee")
+                if not financing_requested and _LOAN_PUSH_RE.search(t_title + " " + t_reason) and not _NEGATED_LOAN_RE.search(t_title + " " + t_reason):
+                    errors.append("task_pushes_unrequested_loan")
+
+                ev_refs, invalid_refs = _safe_token_list(t_raw.get("evidence_refs"), allowed_evidence_ids, 8)
+                if invalid_refs:
+                    errors.append(f"task_fabricated_evidence_ref:{','.join(invalid_refs[:3])}")
+                t_unknowns = _safe_text_list(t_raw.get("unknowns"), 8, 220)
+
+                # Deterministic spend containment: zero capital or dated cash shortfall blocks upfront spend tasks.
+                if requires_spend and (zero_capital_mode or has_cash_shortfall):
+                    t_status = "blocked"
+                    block_note = _default_cash_block_unknown(locale, zero_capital_mode)
+                    if block_note not in t_unknowns:
+                        t_unknowns.insert(0, block_note)
+                        t_unknowns = t_unknowns[:8]
+
+                if (t_status == "blocked" or not any(r in reviewed_ids for r in ev_refs)) and not t_unknowns:
+                    t_unknowns = [_default_unknown_note(locale)]
+
+                referenced_ids.extend(ev_refs)
+                if not errors:
+                    interaction_obj = PlannerTaskInteraction(
+                        kind="task",
+                        task=PlannerTask(
+                            id=t_id,
+                            title=t_title,
+                            reason=t_reason,
+                            status=t_status,
+                            evidence_refs=ev_refs,
+                            unknowns=t_unknowns,
+                        ),
+                    )
+    else:
+        errors.append("invalid_interaction_kind")
+
+    # Validate phased establishment roadmap when a business model is selected
+    roadmap_obj: EstablishmentRoadmap | None = None
+    raw_roadmap = raw_payload.get("roadmap")
+    if isinstance(raw_roadmap, list) and len(raw_roadmap) > 0:
+        if chosen_hypothesis_id is None and not raw_payload.get("selected_hypothesis_id"):
+            # Only persist a roadmap once a business model is selected
+            roadmap_obj = None
+        else:
+            phases_by_key: dict[str, RoadmapPhaseItem] = {}
+            for p_raw in raw_roadmap:
+                if not isinstance(p_raw, dict):
+                    continue
+                p_key = p_raw.get("phase_key")
+                if p_key not in ROADMAP_PHASE_KEYS:
+                    continue
+                p_title = sanitize_planner_text(p_raw.get("title"), 120)
+                p_guidance = sanitize_planner_text(p_raw.get("guidance"), 400)
+                if not p_title or not p_guidance:
+                    continue
+                if _FORBIDDEN_GUARANTEE_RE.search(p_guidance):
+                    errors.append(f"roadmap_phase_forbidden_guarantee:{p_key}")
+                    continue
+                if _URL_RE.search(p_guidance):
+                    errors.append(f"roadmap_phase_contains_url:{p_key}")
+                    continue
+                p_basis = p_raw.get("basis")
+                basis = p_basis if p_basis in _ALLOWED_BASIS else "model_hypothesis"
+                p_status_raw = p_raw.get("status")
+                p_status = p_status_raw if p_status_raw in _ALLOWED_PHASE_STATUS else "pending"
+                p_refs, p_invalid_refs = _safe_token_list(p_raw.get("evidence_refs"), allowed_evidence_ids, 8)
+                if p_invalid_refs:
+                    errors.append(f"roadmap_phase_fabricated_evidence_ref:{p_key}")
+                    continue
+                p_unknowns = _safe_text_list(p_raw.get("unknowns"), 6, 220)
+                if p_key == "financing" and not financing_requested:
+                    p_status = "pending"
+                    if _LOAN_PUSH_RE.search(p_guidance) and not _NEGATED_LOAN_RE.search(p_guidance):
+                        errors.append("roadmap_financing_pushes_unrequested_loan")
+                        continue
+                phases_by_key[p_key] = RoadmapPhaseItem(
+                    phase_key=p_key,
+                    title=p_title,
+                    guidance=p_guidance,
+                    basis=basis,
+                    status=p_status,
+                    evidence_refs=p_refs,
+                    unknowns=p_unknowns,
+                )
+            missing_keys = [k for k in ROADMAP_PHASE_KEYS if k not in phases_by_key]
+            if missing_keys:
+                errors.append(f"roadmap_missing_phases:{','.join(missing_keys)}")
+            elif not errors:
+                eff_hyp_id = str(chosen_hypothesis_id or raw_payload.get("selected_hypothesis_id"))
+                eff_title = chosen_model_title or sanitize_planner_text(
+                    raw_payload.get("selected_model_title") or eff_hyp_id, 100
+                )
+                roadmap_obj = EstablishmentRoadmap(
+                    chosen_hypothesis_id=eff_hyp_id,
+                    chosen_model_title=eff_title,
+                    generated_at_revision=case_ref.revision,
+                    stale=False,
+                    phases=[phases_by_key[k] for k in ROADMAP_PHASE_KEYS],
+                )
+    elif chosen_hypothesis_id is not None and interaction_kind == "task":
+        errors.append("selected_model_requires_12_phase_roadmap")
+
+    if errors or interaction_obj is None:
+        return None, None, list(dict.fromkeys(errors or ["invalid_interaction"]))
+
+    # Assemble bounded evidence list (<= 12): include every referenced ID first, then remaining catalog items.
+    ordered_ev_ids: list[str] = []
+    for eid in referenced_ids:
+        if eid not in ordered_ev_ids and eid in evidence_by_id:
+            ordered_ev_ids.append(eid)
+    for ev in evidence_catalog:
+        if ev.id not in ordered_ev_ids:
+            ordered_ev_ids.append(ev.id)
+        if len(ordered_ev_ids) >= 12:
+            break
+    turn_evidence = [evidence_by_id[eid] for eid in ordered_ev_ids[:12]]
+
+    try:
+        turn = PlannerTurn(
+            version=PLANNER_CONTRACT_VERSION,
+            turn_id=turn_id,
+            case_ref=case_ref,
+            locale=locale,
+            stage=stage,
+            reply=reply,
+            evidence=turn_evidence,
+            unknowns=raw_unknowns,
+            interaction=interaction_obj,
+        )
+    except ValidationError as exc:
+        return None, None, [f"contract_validation_failed:{len(exc.errors())}"]
+
+    parity_errors = verify_track2_turn_contract(
+        turn,
+        locale=locale,
+        previous_turn=previous_turn,
+        seen_turn_ids=seen_turn_ids,
+        seen_snapshot_ids=seen_snapshot_ids,
+        snapshot_day=case_ref.as_of,
+    )
+    if parity_errors:
+        return None, None, parity_errors
+
+    return turn, roadmap_obj, []
+
+
+def verify_track2_turn_contract(
+    turn: PlannerTurn,
+    *,
+    locale: PlannerLocale,
+    previous_turn: PlannerTurn | None,
+    seen_turn_ids: set[str],
+    seen_snapshot_ids: set[str],
+    snapshot_day: str,
+) -> list[str]:
+    """Python mirror of every check in `ca153be:planner-ui-contract.ts` `admitPlannerTurn`."""
+    errs: list[str] = []
+    dump = turn.model_dump(mode="json")
+
+    expected_top = {
+        "version",
+        "turn_id",
+        "case_ref",
+        "locale",
+        "stage",
+        "reply",
+        "evidence",
+        "unknowns",
+        "interaction",
+    }
+    if set(dump.keys()) != expected_top:
+        errs.append("top_level_keys_mismatch")
+    if dump.get("version") != "founder-planner-ui-v1":
+        errs.append("version_mismatch")
+    if dump.get("locale") != locale:
+        errs.append("locale_mismatch")
+    if not is_valid_token(turn.turn_id) or turn.turn_id in seen_turn_ids:
+        errs.append("invalid_or_reused_turn_id")
+    if not is_valid_day(snapshot_day) or turn.case_ref.as_of != snapshot_day:
+        errs.append("as_of_mismatch")
+    if turn.case_ref.snapshot_id in seen_snapshot_ids:
+        errs.append("reused_snapshot_id")
+    if previous_turn is not None:
+        if turn.case_ref.case_id != previous_turn.case_ref.case_id:
+            errs.append("case_id_switched")
+        if turn.case_ref.revision < previous_turn.case_ref.revision:
+            errs.append("revision_regressed")
+        if turn.case_ref.snapshot_id == previous_turn.case_ref.snapshot_id:
+            errs.append("snapshot_id_not_fresh")
+
+    if set(dump["case_ref"].keys()) != {"case_id", "snapshot_id", "revision", "as_of"}:
+        errs.append("case_ref_keys_mismatch")
+
+    for ev in dump["evidence"]:
+        if set(ev.keys()) != {"id", "status", "label", "source_ref", "checked_on"}:
+            errs.append("evidence_keys_mismatch")
+        if ev["checked_on"] is not None and ev["checked_on"] > snapshot_day:
+            errs.append("evidence_future_date")
+
+    inter = dump["interaction"]
+    if inter["kind"] == "question":
+        if set(inter.keys()) != {"kind", "id", "text"}:
+            errs.append("question_keys_mismatch")
+    elif inter["kind"] == "options":
+        if set(inter.keys()) != {"kind", "options"}:
+            errs.append("options_keys_mismatch")
+        if not 1 <= len(inter["options"]) <= 2:
+            errs.append("options_len_invalid")
+        for opt in inter["options"]:
+            if set(opt.keys()) != {"id", "title", "reason", "evidence_refs", "unknowns"}:
+                errs.append("hypothesis_keys_mismatch")
+    elif inter["kind"] == "task":
+        if set(inter.keys()) != {"kind", "task"}:
+            errs.append("task_wrapper_keys_mismatch")
+        if set(inter["task"].keys()) != {"id", "title", "reason", "status", "evidence_refs", "unknowns"}:
+            errs.append("task_keys_mismatch")
+    else:
+        errs.append("unknown_interaction_kind")
+
+    return errs

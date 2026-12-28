@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     venture_creation_enabled: bool = False
     venture_expense_enabled: bool = False
     offline_expense_recovery_enabled: bool = False
+    founder_planner_enabled: bool = False
+    founder_planner_live_model_enabled: bool = False
+    founder_planner_pinned_model: str = "gemini-3.5-flash-lite"
+    founder_planner_allow_real_founder_data: bool = False
 
     # Database URLs (runtime app uses non-superuser sahayak_app for true Postgres RLS)
     database_url: str = "postgresql+asyncpg://sahayak_app:sahayak_app_dev@localhost:5432/sahayakai"

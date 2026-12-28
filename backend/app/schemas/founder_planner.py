@@ -1,0 +1,588 @@
+"""Canonical Pydantic v2 schemas for the model-backed Founder Planning Service.
+
+The `PlannerRequest` / `PlannerTurn` wire contract matches Track 2's reviewed
+`frontend/src/features/cofounder_context/planner-ui-contract.ts` (commit ca153be)
+field-for-field with zero extra keys.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.decision_receipt import (
+    DecisionReceiptBuildRequest,
+    DecisionReceiptV1,
+    ScenarioEstimateRequest,
+)
+
+PLANNER_CONTRACT_VERSION: Literal["founder-planner-ui-v1"] = "founder-planner-ui-v1"
+
+PlannerLocale = Literal["en", "te", "hi"]
+PlannerStage = Literal[
+    "discover",
+    "compare",
+    "establish",
+    "finance",
+    "first_customer",
+    "launch",
+    "operate",
+]
+PlannerEntryMode = Literal["discover_skill", "challenge_idea", "existing_operator"]
+PlannerCaseStatus = Literal["active", "paused", "revoked"]
+
+FactField = Literal[
+    "skills",
+    "education",
+    "experience",
+    "work_place",
+    "sell_place",
+    "channel",
+    "resources_equipment",
+    "help_available",
+    "available_time",
+    "available_capital",
+    "cash_pool",
+    "household_reserve",
+    "potential_customers",
+    "buyer_observations",
+    "business_idea",
+    "premises",
+    "sourcing_notes",
+    "pricing_notes",
+    "financing_requested",
+    "dated_cash_event",
+    "constraint",
+    "other",
+]
+
+RoadmapPhaseKey = Literal[
+    "target_customers",
+    "market_validation",
+    "premises",
+    "equipment",
+    "sourcing",
+    "startup_and_working_capital",
+    "pricing",
+    "financing",
+    "rules_to_verify",
+    "selling_strategy",
+    "staged_launch",
+    "next_practical_action",
+]
+
+ROADMAP_PHASE_KEYS: tuple[RoadmapPhaseKey, ...] = (
+    "target_customers",
+    "market_validation",
+    "premises",
+    "equipment",
+    "sourcing",
+    "startup_and_working_capital",
+    "pricing",
+    "financing",
+    "rules_to_verify",
+    "selling_strategy",
+    "staged_launch",
+    "next_practical_action",
+)
+
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$")
+_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DISALLOWED_CHARS_RE = re.compile(r"[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]")
+
+
+def is_valid_token(value: str) -> bool:
+    return isinstance(value, str) and bool(_TOKEN_RE.fullmatch(value))
+
+
+def is_valid_day(value: str) -> bool:
+    if not isinstance(value, str) or not _DAY_RE.fullmatch(value):
+        return False
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return False
+    return parsed.isoformat() == value
+
+
+def is_valid_contract_text(value: str, max_len: int) -> bool:
+    return (
+        isinstance(value, str)
+        and value.strip() == value
+        and 0 < len(value) <= max_len
+        and not _DISALLOWED_CHARS_RE.search(value)
+    )
+
+
+def normalize_option_title(value: str) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", value)).strip().casefold()
+
+
+class _StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ---------------------------------------------------------------------------
+# A. Exact Track 2 Wire Contract (founder-planner-ui-v1)
+# ---------------------------------------------------------------------------
+
+
+class PlannerCaseRef(_StrictModel):
+    case_id: str
+    snapshot_id: str
+    revision: int = Field(ge=1)
+    as_of: str
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerCaseRef:
+        if not is_valid_token(self.case_id):
+            raise ValueError("case_id must be a safe token")
+        if not is_valid_token(self.snapshot_id):
+            raise ValueError("snapshot_id must be a safe token")
+        if not is_valid_day(self.as_of):
+            raise ValueError("as_of must be YYYY-MM-DD")
+        return self
+
+
+class PlannerEvidence(_StrictModel):
+    id: str
+    status: Literal["founder_reported", "reviewed_source", "unknown"]
+    label: str
+    source_ref: str | None
+    checked_on: str | None
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerEvidence:
+        if not is_valid_token(self.id):
+            raise ValueError("evidence id must be a safe token")
+        if not is_valid_contract_text(self.label, 200):
+            raise ValueError("evidence label invalid")
+        if self.status == "reviewed_source":
+            if self.source_ref is None or not is_valid_token(self.source_ref):
+                raise ValueError("reviewed_source requires source_ref token")
+            if self.checked_on is None or not is_valid_day(self.checked_on):
+                raise ValueError("reviewed_source requires checked_on YYYY-MM-DD")
+        elif self.status == "unknown":
+            if self.source_ref is not None or self.checked_on is not None:
+                raise ValueError("unknown evidence cannot have source_ref or checked_on")
+        else:
+            if self.source_ref is not None:
+                raise ValueError("founder_reported evidence cannot have source_ref")
+            if self.checked_on is not None and not is_valid_day(self.checked_on):
+                raise ValueError("checked_on must be YYYY-MM-DD when provided")
+        return self
+
+
+def _check_unique_tokens(items: list[str], max_len: int, field_name: str) -> None:
+    if len(items) > max_len:
+        raise ValueError(f"{field_name} exceeds max length {max_len}")
+    if len(set(items)) != len(items):
+        raise ValueError(f"{field_name} must contain unique items")
+    for item in items:
+        if not is_valid_token(item):
+            raise ValueError(f"{field_name} contains invalid token")
+
+
+def _check_unique_texts(items: list[str], max_count: int, max_len: int, field_name: str) -> None:
+    if len(items) > max_count:
+        raise ValueError(f"{field_name} exceeds max length {max_count}")
+    if len(set(items)) != len(items):
+        raise ValueError(f"{field_name} must contain unique items")
+    for item in items:
+        if not is_valid_contract_text(item, max_len):
+            raise ValueError(f"{field_name} contains invalid text")
+
+
+class PlannerHypothesis(_StrictModel):
+    id: str
+    title: str
+    reason: str
+    evidence_refs: list[str]
+    unknowns: list[str]
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerHypothesis:
+        if not is_valid_token(self.id):
+            raise ValueError("hypothesis id must be a safe token")
+        if not is_valid_contract_text(self.title, 100):
+            raise ValueError("hypothesis title invalid")
+        if not is_valid_contract_text(self.reason, 280):
+            raise ValueError("hypothesis reason invalid")
+        _check_unique_tokens(self.evidence_refs, 8, "evidence_refs")
+        _check_unique_texts(self.unknowns, 8, 220, "unknowns")
+        if not self.evidence_refs and not self.unknowns:
+            raise ValueError("hypothesis requires evidence_refs or unknowns")
+        return self
+
+
+class PlannerTask(_StrictModel):
+    id: str
+    title: str
+    reason: str
+    status: Literal["ready_to_review", "blocked"]
+    evidence_refs: list[str]
+    unknowns: list[str]
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerTask:
+        if not is_valid_token(self.id):
+            raise ValueError("task id must be a safe token")
+        if not is_valid_contract_text(self.title, 120):
+            raise ValueError("task title invalid")
+        if not is_valid_contract_text(self.reason, 280):
+            raise ValueError("task reason invalid")
+        _check_unique_tokens(self.evidence_refs, 8, "evidence_refs")
+        _check_unique_texts(self.unknowns, 8, 220, "unknowns")
+        if not self.evidence_refs and not self.unknowns:
+            raise ValueError("task requires evidence_refs or unknowns")
+        if self.status == "blocked" and not self.unknowns:
+            raise ValueError("blocked task requires at least one unknown")
+        return self
+
+
+class PlannerQuestionInteraction(_StrictModel):
+    kind: Literal["question"]
+    id: str
+    text: str
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerQuestionInteraction:
+        if not is_valid_token(self.id):
+            raise ValueError("question id must be a safe token")
+        if not is_valid_contract_text(self.text, 240):
+            raise ValueError("question text invalid")
+        return self
+
+
+class PlannerOptionsInteraction(_StrictModel):
+    kind: Literal["options"]
+    options: list[PlannerHypothesis]
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerOptionsInteraction:
+        if not 1 <= len(self.options) <= 2:
+            raise ValueError("options interaction must contain 1 or 2 hypotheses")
+        ids = [o.id for o in self.options]
+        titles = [normalize_option_title(o.title) for o in self.options]
+        if len(set(ids)) != len(ids):
+            raise ValueError("option ids must be distinct")
+        if len(set(titles)) != len(titles):
+            raise ValueError("option titles must be distinct")
+        return self
+
+
+class PlannerTaskInteraction(_StrictModel):
+    kind: Literal["task"]
+    task: PlannerTask
+
+
+PlannerInteraction = Annotated[
+    PlannerQuestionInteraction | PlannerOptionsInteraction | PlannerTaskInteraction,
+    Field(discriminator="kind"),
+]
+
+
+class PlannerTurn(_StrictModel):
+    version: Literal["founder-planner-ui-v1"] = PLANNER_CONTRACT_VERSION
+    turn_id: str
+    case_ref: PlannerCaseRef
+    locale: PlannerLocale
+    stage: PlannerStage
+    reply: str
+    evidence: list[PlannerEvidence]
+    unknowns: list[str]
+    interaction: PlannerInteraction
+
+    @model_validator(mode="after")
+    def _validate_contract(self) -> PlannerTurn:
+        if not is_valid_token(self.turn_id):
+            raise ValueError("turn_id must be a safe token")
+        if not is_valid_contract_text(self.reply, 500):
+            raise ValueError("reply invalid")
+        if len(self.evidence) > 12:
+            raise ValueError("evidence exceeds max length 12")
+        ev_by_id: dict[str, PlannerEvidence] = {}
+        for ev in self.evidence:
+            if ev.id in ev_by_id:
+                raise ValueError("duplicate evidence id")
+            if ev.checked_on is not None and ev.checked_on > self.case_ref.as_of:
+                raise ValueError("evidence checked_on cannot be in the future")
+            ev_by_id[ev.id] = ev
+        _check_unique_texts(self.unknowns, 8, 240, "unknowns")
+
+        def _check_basis(refs: list[str], unknowns: list[str]) -> None:
+            for ref in refs:
+                if ref not in ev_by_id:
+                    raise ValueError(f"dangling evidence_ref: {ref}")
+            has_reviewed = any(ev_by_id[ref].status == "reviewed_source" for ref in refs)
+            if not has_reviewed and not unknowns:
+                raise ValueError("item without reviewed_source must disclose at least one unknown")
+
+        if isinstance(self.interaction, PlannerOptionsInteraction):
+            for opt in self.interaction.options:
+                _check_basis(opt.evidence_refs, opt.unknowns)
+        elif isinstance(self.interaction, PlannerTaskInteraction):
+            _check_basis(self.interaction.task.evidence_refs, self.interaction.task.unknowns)
+        return self
+
+
+class PlannerStartAction(_StrictModel):
+    kind: Literal["start"]
+    text: str
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerStartAction:
+        if not is_valid_contract_text(self.text, 600):
+            raise ValueError("start text invalid")
+        return self
+
+
+class PlannerAnswerAction(_StrictModel):
+    kind: Literal["answer"]
+    question_id: str
+    text: str
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerAnswerAction:
+        if not is_valid_token(self.question_id):
+            raise ValueError("question_id must be a safe token")
+        if not is_valid_contract_text(self.text, 600):
+            raise ValueError("answer text invalid")
+        return self
+
+
+class PlannerConsiderAction(_StrictModel):
+    kind: Literal["consider"]
+    hypothesis_id: str
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerConsiderAction:
+        if not is_valid_token(self.hypothesis_id):
+            raise ValueError("hypothesis_id must be a safe token")
+        return self
+
+
+class PlannerReviewTaskAction(_StrictModel):
+    kind: Literal["review_task"]
+    task_id: str
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerReviewTaskAction:
+        if not is_valid_token(self.task_id):
+            raise ValueError("task_id must be a safe token")
+        return self
+
+
+PlannerAction = Annotated[
+    PlannerStartAction | PlannerAnswerAction | PlannerConsiderAction | PlannerReviewTaskAction,
+    Field(discriminator="kind"),
+]
+
+
+class PlannerRequest(_StrictModel):
+    version: Literal["founder-planner-ui-v1"] = PLANNER_CONTRACT_VERSION
+    locale: PlannerLocale
+    case_ref: PlannerCaseRef | None = None
+    action: PlannerAction
+
+
+# ---------------------------------------------------------------------------
+# B. Server-Owned Case Detail, Phased Roadmap, Edit/Withdrawal & Review-Save
+# ---------------------------------------------------------------------------
+
+
+class FounderStatementRecord(_StrictModel):
+    fact_id: str
+    field: FactField
+    value: str
+    status: Literal["current", "superseded", "withdrawn"] = "current"
+    is_unknown: bool = False
+    reported_at_revision: int = Field(ge=1)
+    paise_value: int | None = None
+
+
+class ModelHypothesisRecord(_StrictModel):
+    id: str
+    title: str
+    business_model_type: str
+    reason: str
+    target_customers: str
+    evidence_refs: list[str] = Field(default_factory=list)
+    unknowns: list[str] = Field(default_factory=list)
+    status: Literal["proposed", "selected", "rejected", "stale"] = "proposed"
+    proposed_at_revision: int = Field(ge=1)
+
+
+class VerifiedEvidenceRecord(_StrictModel):
+    id: str
+    source_kind: Literal[
+        "reviewed_guidance",
+        "policy_rule_lead",
+        "location_boundary",
+        "written_quote",
+    ]
+    provenance_status: Literal[
+        "reviewed_source",
+        "unverified_lead",
+        "stale_or_paused",
+        "withdrawn",
+        "missing",
+    ]
+    title: str
+    summary: str
+    source_ref: str | None = None
+    source_url: str | None = None
+    checked_on: str | None = None
+    scope_note: str | None = None
+
+
+class CheckedCalculationSummary(_StrictModel):
+    engine_source: Literal["blueprint_cash", "dated_cash", "moq_converter", "finance_engine"]
+    available_business_cash_paise: int | None = None
+    zero_capital_mode: bool = False
+    has_cash_shortfall: bool = False
+    first_shortfall_day: int | None = None
+    first_shortfall_paise: int | None = None
+    peak_shortfall_paise: int | None = None
+    missing_facts: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class RoadmapPhaseItem(_StrictModel):
+    phase_key: RoadmapPhaseKey
+    title: str
+    guidance: str
+    basis: Literal[
+        "founder_reported",
+        "model_hypothesis",
+        "verified_evidence",
+        "checked_calculation",
+        "unknown",
+    ]
+    status: Literal["pending", "ready_to_review", "blocked", "reviewed", "stale"]
+    evidence_refs: list[str] = Field(default_factory=list)
+    unknowns: list[str] = Field(default_factory=list)
+
+
+class EstablishmentRoadmap(_StrictModel):
+    chosen_hypothesis_id: str
+    chosen_model_title: str
+    generated_at_revision: int = Field(ge=1)
+    stale: bool = False
+    phases: list[RoadmapPhaseItem] = Field(default_factory=list)
+
+
+class PlannerTurnTelemetry(_StrictModel):
+    turn_id: str
+    actual_model_id: str
+    requested_model_id: str
+    execution_mode: Literal["live_gemini", "mock_injected"]
+    attempts: int = Field(ge=1)
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    latency_ms: int = Field(ge=0)
+    validation_passed: bool
+    repair_attempted: bool = False
+
+
+class FounderPlannerCaseDetail(_StrictModel):
+    case_ref: PlannerCaseRef
+    entry_mode: PlannerEntryMode
+    business_category: str
+    locale: PlannerLocale
+    stage: PlannerStage
+    status: PlannerCaseStatus
+    persisted_venture_id: UUID | None = None
+    founder_statements: list[FounderStatementRecord] = Field(default_factory=list)
+    model_hypotheses: list[ModelHypothesisRecord] = Field(default_factory=list)
+    verified_evidence: list[VerifiedEvidenceRecord] = Field(default_factory=list)
+    checked_calculations: list[CheckedCalculationSummary] = Field(default_factory=list)
+    establishment_roadmap: EstablishmentRoadmap | None = None
+    decision_receipt: DecisionReceiptV1 | None = None
+    latest_turn: PlannerTurn
+    telemetry: list[PlannerTurnTelemetry] = Field(default_factory=list)
+
+
+class FactEditPatch(_StrictModel):
+    field: FactField
+    action: Literal["set", "withdraw", "mark_unknown"]
+    value: str | None = Field(default=None, max_length=240)
+    paise_value: int | None = Field(default=None, ge=0)
+    reason: str | None = Field(default=None, max_length=200)
+
+
+class FounderPlannerEditRequest(_StrictModel):
+    expected_revision: int = Field(ge=1)
+    expected_snapshot_id: str
+    locale: PlannerLocale
+    updates: list[FactEditPatch] = Field(default_factory=list, max_length=20)
+    withdraw_chosen_plan: bool = False
+    next_status: PlannerCaseStatus | None = None
+
+    @model_validator(mode="after")
+    def _validate(self) -> FounderPlannerEditRequest:
+        if not is_valid_token(self.expected_snapshot_id):
+            raise ValueError("expected_snapshot_id must be a safe token")
+        return self
+
+
+class FounderPlannerReviewSaveRequest(_StrictModel):
+    expected_revision: int = Field(ge=1)
+    expected_snapshot_id: str
+    founder_confirmed: Literal[True]
+    plan_label: str = Field(min_length=1, max_length=80)
+    operation_id: str | None = Field(default=None, max_length=80)
+    link_existing_venture_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _validate(self) -> FounderPlannerReviewSaveRequest:
+        if not is_valid_token(self.expected_snapshot_id):
+            raise ValueError("expected_snapshot_id must be a safe token")
+        label = self.plan_label.strip()
+        if not label or _DISALLOWED_CHARS_RE.search(label):
+            raise ValueError("plan_label invalid")
+        self.plan_label = label
+        if self.operation_id is not None and not is_valid_token(self.operation_id):
+            raise ValueError("operation_id must be a safe token")
+        return self
+
+
+class PlannerDownstreamHandoff(_StrictModel):
+    venture_id: UUID
+    venture_case_revision: int = Field(ge=1)
+    decision_receipt_request: DecisionReceiptBuildRequest
+    scenario_estimate_request: ScenarioEstimateRequest | None = None
+    policy_screen_category: str
+    policy_screen_facts: dict[str, Any] = Field(default_factory=dict)
+    rehearsal_bridge_seed: dict[str, Any] = Field(default_factory=dict)
+    next_practical_action: str | None = None
+    rules_to_verify: list[str] = Field(default_factory=list)
+    open_unknowns: list[str] = Field(default_factory=list)
+    committed_money_or_order: Literal[False] = False
+    requires_separate_approval: Literal[True] = True
+
+
+class FounderPlannerReviewSaveResponse(_StrictModel):
+    saved: Literal[True] = True
+    already_saved: bool = False
+    venture_id: UUID
+    venture_case_revision: int = Field(ge=1)
+    case_ref: PlannerCaseRef
+    downstream_handoff: PlannerDownstreamHandoff
+
+
+class FounderPlannerStatusResponse(_StrictModel):
+    planner_enabled: bool
+    live_model_enabled: bool
+    pinned_model: str
+    real_founder_data_allowed: bool
+    emergency_stop_egress: bool
+    emergency_stop_writes: bool
+    real_calls_observed: int = Field(ge=0)
+    mock_calls_observed: int = Field(ge=0)
+    failed_calls_observed: int = Field(ge=0)
