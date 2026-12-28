@@ -24,25 +24,28 @@ const copy = {
     source:"Source record", checked:"Source checked on",
   },
   te: {
-    open:"నా పనికి ఏ కౌంటర్ సంబంధించినది?", paper:"ఈ ప్రశ్నను కాగితంపై రాసుకోండి. ఏమీ పంపబడదు.",
+    open:"ఈ పని గురించి ఏ ప్రభుత్వ కార్యాలయంలో అడగాలి?", paper:"ఈ ప్రశ్న రాసుకోండి. ఎవరికీ పంపం.",
     q:"నేను ఎంచుకున్న తేదీన నా పని ప్రాంతంలో ఈ విషయం చూసే ప్రభుత్వ కౌంటర్ ఏదైనా ఉందా?",
-    review:"నా ఎంపికలు చూసుకుంటాను", confirm:"ఈ వివరాలతో కౌంటర్ గురించి చూడండి", edit:"వివరాలు మార్చండి", back:"కాగితంపై రాసుకుంటాను",
-    reading:"పరిశీలించిన ఆధారాన్ని చూస్తున్నాం…",
-    plan:"ముందు ప్లాన్‌లో మీ వ్యాపార వివరాలు చూసుకోండి. ఏమీ మార్చలేదు.", unavailable:"వచ్చిన జవాబు ఈ వివరాలకు సరిపోలలేదు. కాగితంపై ప్రశ్న రాసుకోండి.",
-    empty:"ఈ వివరాలకు సరిపడే కౌంటర్ గురించి పరిశీలించిన ఆధారం లేదు.", demo:"అభ్యాసం కోసం మాత్రమే: మీరు ఎంచుకున్న పనికి, తేదీకి సరిపడే ఉదాహరణ కౌంటర్ ఇది. ఈ రోజు ఏ కౌంటర్‌కు వెళ్లాలో ఇది నిర్ధారించదు, పని చేయడానికి అనుమతి కూడా కాదు.",
-    source:"ఆధార పత్రం", checked:"ఆధారం చూసిన తేదీ",
+    review:"ఎంచుకున్న వివరాలు చూడండి", confirm:"చూసిన వివరాలతో ప్రభుత్వ సమాచారం చూడండి", edit:"వివరాలు మార్చండి", back:"ప్రశ్న మాత్రమే రాసుకుందాం",
+    reading:"ఇప్పటికే పరిశీలించిన సమాచారం చూస్తున్నాం.",
+    plan:"ముందు మీ వ్యాపార ప్లాన్ వివరాలు చూడండి. ఏదీ మార్చలేదు.", unavailable:"ఈ సమాచారం మీ వివరాలకు సరిపోతుందో చెప్పలేం. ప్రశ్న రాసుకోండి.",
+    empty:"ఈ వివరాలకు సరిపడే కార్యాలయం నిర్ధారించబడలేదు.", demo:"ఇది ఉదాహరణ మాత్రమే. మీ పని, తేదీకి ఈ ఉదాహరణ సరిపోతోంది. నిజంగా ఏ కార్యాలయానికి వెళ్లాలో లేదా అనుమతి ఉందో నిర్ధారించదు.",
+    source:"సమాచారం ఎక్కడి నుంచి", checked:"సమాచారం చూసిన తేదీ",
   },
   hi: {
-    open:"मेरे काम के लिए कौन सा काउंटर है?", paper:"यह सवाल कागज़ पर लिख लें। कुछ भेजा नहीं जाएगा।",
+    open:"मेरे काम के लिए किस सरकारी दफ़्तर में पूछना चाहिए?", paper:"यह सवाल लिख लें। कुछ भेजा नहीं जाएगा।",
     q:"चुनी हुई तारीख पर मेरे काम के इलाके में यह काम कौन सा सरकारी काउंटर देखता है, अगर कोई है?",
-    review:"अपने विकल्प देखें", confirm:"इन विवरणों के लिए काउंटर का स्रोत देखें", edit:"विवरण बदलें", back:"कागज़ वाला सवाल इस्तेमाल करें",
-    reading:"जाँचा हुआ स्रोत देख रहे हैं…",
-    plan:"पहले प्लान में अपने कारोबार की जानकारी देखें। कुछ बदला नहीं गया।", unavailable:"यह जवाब आपके विवरणों से मेल नहीं खाता। कागज़ वाला सवाल इस्तेमाल करें।",
-    empty:"इन विवरणों के लिए किसी काउंटर का जाँचा हुआ स्रोत नहीं मिला।", demo:"सिर्फ़ अभ्यास के लिए: यह उदाहरण वाला काउंटर चुने हुए काम और तारीख से मेल खाता है। इससे आज किस काउंटर पर जाना है, इसकी पुष्टि नहीं होती और काम करने की अनुमति भी नहीं मिलती।",
-    source:"स्रोत दस्तावेज़", checked:"स्रोत जाँचने की तारीख",
+    review:"चुनी हुई जानकारी देखें", confirm:"जाँची हुई जानकारी से सरकारी स्रोत देखें", edit:"जानकारी बदलें", back:"सिर्फ़ सवाल लिखें",
+    reading:"पहले जाँचे गए स्रोत देख रहे हैं।",
+    plan:"पहले अपने कारोबार के प्लान की जानकारी देखें। कुछ नहीं बदला।", unavailable:"इस जवाब को आपकी जानकारी से मिला नहीं पाए। सवाल लिख लें।",
+    empty:"इन जानकारियों के लिए कोई सरकारी दफ़्तर पक्का नहीं हुआ।", demo:"यह सिर्फ़ उदाहरण है। इसमें आपका चुना काम और तारीख़ मिलते हैं। इससे सच में कौन से दफ़्तर जाना है या इजाज़त है, तय नहीं होता।",
+    source:"जानकारी का स्रोत", checked:"स्रोत जाँचा गया",
   },
 } as const;
 
+// Keep the server's exact paper_question contract above for response validation.
+// Only the user-facing wording is simplified; this never changes source admission.
+const readablePaperQuestion={en:"On this date, which government office, if any, should I ask about this work in my area?",te:"ఈ తేదీన, నా ప్రాంతంలో ఈ పని గురించి ఏ ప్రభుత్వ కార్యాలయంలో అడగాలి? అలాంటి కార్యాలయం ఉందా?",hi:"इस तारीख़ को मेरे इलाके में इस काम के लिए किस सरकारी दफ़्तर में पूछना चाहिए, अगर कोई है?"} as const;
 type Fields = { st:string; area:string; act:string; day:string };
 type Basis = ReviewedDeskRequest["expected_profile"];
 type Result = {kind:"empty";fictionalReason?:DemoEvidenceHold} | {kind:"demo"; label:string; doc:string; revision:string; checked:string;stamp:string};
@@ -195,10 +198,10 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
     <dt>{o.act}</dt><dd>{activity?.label}</dd><dt>{o.date}</dt><dd>{v.day}</dd></dl>;
  return <section data-testid="work-area-desk" className="space-y-3 rounded-2xl border border-borderSubtle p-4">
   <h2 className="font-bold">{c.open}</h2>{fictional&&<div data-testid="desk-demo-scope" className="space-y-1"><p>{dcopy.scope}</p><p>{dcopy.matrix}</p></div>}
-  {v.phase==="paper"&&<><p>{c.paper}</p><p data-testid="desk-question">{c.q}</p>{btn("names",o.start,()=>clear("date"))}</>}
+  {v.phase==="paper"&&<><p>{c.paper}</p><p data-testid="desk-question">{readablePaperQuestion[language]}</p>{btn("names",o.start,()=>clear("date"))}</>}
   {(v.phase==="date"||v.phase==="loading"||v.phase==="select"||v.phase==="noNames")&&dateField}
   {v.phase==="date"&&<><p>{o.local}</p>{btn("load",o.load,()=>void load())}</>}
-  {v.phase==="noNames"&&<><p role="status" data-testid="desk-no-names">{o.missing}</p><p data-testid="desk-question">{c.q}</p>
+  {v.phase==="noNames"&&<><p role="status" data-testid="desk-no-names">{o.missing}</p><p data-testid="desk-question">{readablePaperQuestion[language]}</p>
      {btn("reload",o.start,()=>clear("date"))}</>}
   {v.phase==="select"&&v.choice&&<><p>{o.local}</p><label className="block">{o.area}
     <select className={classes} data-testid="desk-area" value={v.areaIndex} onChange={e=>move(v,{...v,areaIndex:e.currentTarget.value,issue:false})}>
@@ -211,11 +214,11 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
   {v.phase==="review"&&<><p data-testid="desk-notice">{fictional?dcopy.consent:getTranslations(language).founderHelp.deskConsent}</p>{btn("check",c.confirm,()=>void check())}</>}
   {(v.phase==="loading"||v.phase==="waiting")&&<p role="status">{c.reading}</p>}
   {(v.phase==="plan"||v.phase==="unavailable")&&<><p role="status" data-testid="desk-hold">{v.phase==="plan"?c.plan:o.reload}</p>
-      <p data-testid="desk-question">{c.q}</p></>}
-  {v.phase==="recheck"&&<><p data-testid="desk-stale" role="status">{recheckCopy[language][0]}</p><p data-testid="desk-question">{c.q}</p>{btn("recheck",recheckCopy[language][1],()=>clear("date"))}</>}
+      <p data-testid="desk-question">{readablePaperQuestion[language]}</p></>}
+  {v.phase==="recheck"&&<><p data-testid="desk-stale" role="status">{recheckCopy[language][0]}</p><p data-testid="desk-question">{readablePaperQuestion[language]}</p>{btn("recheck",recheckCopy[language][1],()=>clear("date"))}</>}
   {v.phase==="result"&&v.result&&<div role="status" data-testid="desk-result">{v.result.kind==="empty"?<><p>{c.empty}</p>{fictional&&v.result.fictionalReason&&<p role="status" data-testid="desk-demo-hold-reason">{dcopy[v.result.fictionalReason]}</p>}</>:<>
      <p>{c.demo}</p><p data-testid="desk-as-of">{o.date}: {v.day}</p><p data-testid="desk-label">{v.result.label}</p><p>{c.source}: {v.result.doc} ({v.result.revision})</p><p>{c.checked}: {v.result.checked}</p><p data-testid="desk-display-day">{recheckCopy[language][2]}: {v.choice?.displayDay}</p></>}
-     <p data-testid="desk-question">{c.q}</p></div>}
+     <p data-testid="desk-question">{readablePaperQuestion[language]}</p></div>}
   {["review","waiting","plan","unavailable","result"].includes(v.phase)&&btn("edit",c.edit,()=>clear("date"))}
   {v.phase!=="paper"&&btn("paper",c.back,()=>clear("paper"))}{btn("close",getTranslations(language).closeLabel,()=>clear("closed"))}
  </section>;

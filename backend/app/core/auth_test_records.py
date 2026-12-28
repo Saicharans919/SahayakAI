@@ -6,6 +6,7 @@ actual cookie authentication/CSRF and one of the two provisioned test owners.
 """
 import os
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
@@ -18,7 +19,6 @@ _SCOPE_KEY = "sahayak.auth_test.record_lease"
 _TEST_OWNERS = frozenset({UUID("a1000000-0000-4000-8000-000000000001"),UUID("a1000000-0000-4000-8000-000000000002")})
 _ID = r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
 _OP = re.compile(r"op-"+_ID)
-_SAFE_LABEL = re.compile(r"Test [\w .\-]{1,72}",re.UNICODE)
 _CHANNELS = {"cash","digital","credit","advance_applied","credit_reduction","mixed"}
 
 def operation(method,path):
@@ -34,7 +34,26 @@ def operation(method,path):
 def _label(v):
     # Policy-of-use boundary, not a claim that arbitrary text is truly synthetic.
     # No raw contact fields, URLs, control chars, multiline or long digits.
-    return isinstance(v,str) and bool(_SAFE_LABEL.fullmatch(v)) and not re.search(r"\d{7,}|https?\.|www\.",v,re.I)
+    if not isinstance(v,str) or not v.startswith("Test ") or not 1<=len(v[5:])<=72 or unicodedata.normalize("NFC",v)!=v:
+        return False
+    if re.search(r"\d{7,}|https?\.|www\.",v,re.I):
+        return False
+    # Python's \w excludes Indic vowel signs/virama. Admit only script-local
+    # combining marks immediately following an Indic letter or mark, not
+    # arbitrary invisible format controls, isolated marks or foreign marks.
+    previous=None
+    for char in v[5:]:
+        code=ord(char)
+        script="te" if 0x0C00<=code<=0x0C7F else "hi" if 0x0900<=code<=0x097F else None
+        category=unicodedata.category(char)
+        if category.startswith("M"):
+            if script is None or previous!=script:
+                return False
+        elif char.isalnum() or char in "_ .-":
+            previous=script if category.startswith("L") else None
+        else:
+            return False
+    return True
 
 def _optional_label(v):return v is None or v=="" or _label(v)
 def _whole(v,lo=0,hi=1_000_000):return type(v) is int and lo<=v<=hi

@@ -21,6 +21,7 @@ vi.mock("../app/coFounderStore",async load=>{
   return {...r,loadCoFounderState:()=>r.EMPTY_COFOUNDER_STATE,saveCoFounderState:()=>{}};
 });
 const empty=()=>{}, profile={profile_id:"00000000-0000-0000-0000-000000000084",version:23};
+const displayQuestions={en:"On this date, which government office, if any, should I ask about this work in my area?",te:"ఈ తేదీన, నా ప్రాంతంలో ఈ పని గురించి ఏ ప్రభుత్వ కార్యాలయంలో అడగాలి? అలాంటి కార్యాలయం ఉందా?",hi:"इस तारीख़ को मेरे इलाके में इस काम के लिए किस सरकारी दफ़्तर में पूछना चाहिए, अगर कोई है?"} as const;
 const qs={en:"Which public desk, if any, handles this activity in my work area on the selected date?",
  te:"నేను ఎంచుకున్న తేదీన నా పని ప్రాంతంలో ఈ విషయం చూసే ప్రభుత్వ కౌంటర్ ఏదైనా ఉందా?",
  hi:"चुनी हुई तारीख पर मेरे काम के इलाके में यह काम कौन सा सरकारी काउंटर देखता है, अगर कोई है?"};
@@ -78,9 +79,9 @@ beforeEach(()=>{vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2
 afterEach(()=>{try{expect(f.forbid).not.toHaveBeenCalled();}finally{cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();f.s=null;history.replaceState(null,"","/");}});
 
 test.each(["en","te","hi"] as const)("founder explicitly checks only four scoped work details in %s",async lang=>{
- wire();await mount(session(lang));click("open");expect(get("question")).toHaveTextContent(qs[lang]);click("close");await prep();
+ wire();await mount(session(lang));click("open");expect(get("question")).toHaveTextContent(displayQuestions[lang]);click("close");await prep();
  expect(get("reviewed")).toHaveTextContent(fakeNames(lang).areas[0].civil_area_label);expect(get("notice")).toBeVisible();expect(f.wire).not.toHaveBeenCalled();
- click("check");await screen.findByTestId("desk-result");expect(get("question")).toHaveTextContent(qs[lang]);expect(f.wire).toHaveBeenCalledTimes(2);
+ click("check");await screen.findByTestId("desk-result");expect(get("question")).toHaveTextContent(displayQuestions[lang]);expect(f.wire).toHaveBeenCalledTimes(2);
  expect(JSON.parse(f.wire.mock.calls[1][1].body).request).toEqual({expected_profile:profile,place_role:"work",work_area:{state_key:"demo-state",civil_area_key:"demo-authority"},
   activity_key:"repair-bags",as_of:"2026-02-10",founder_confirmed_scope:true,language:lang});
  expect(screen.queryByTestId("desk-label")).toBeNull();
@@ -118,5 +119,5 @@ test.each([{phase:"guest",authToken:null,founderId:null},{practiceMode:true},{hi
 });
 test("blank and PIN/place text cannot become code and paper exits without requests",async()=>{
  await mount(session());click("open");click("names");expect(get("day")).toHaveValue("");expect(screen.queryByTestId("desk-area")).toBeNull();click("load");
- expect(screen.queryByTestId("desk-check")).toBeNull();click("paper");expect(get("question")).toHaveTextContent(qs.en);expect(f.wire).not.toHaveBeenCalled();
+ expect(screen.queryByTestId("desk-check")).toBeNull();click("paper");expect(get("question")).toHaveTextContent(displayQuestions.en);expect(f.wire).not.toHaveBeenCalled();
 });

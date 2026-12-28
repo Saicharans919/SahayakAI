@@ -59,8 +59,8 @@
       "desc": "Basic rules, nearby prices, 7-day trial"
     },
     "f03": {
-      "title": "My Money",
-      "desc": "Real profit, cash in hand, hourly pay"
+      "title": "My money and profit",
+      "desc": "Check estimated profit, cash and money per hour"
     },
     "f04": {
       "title": "Daily Work",
@@ -200,9 +200,9 @@
     },
     "f03": {
       "inputsHeading": "Check Profit & Costs",
-      "profitLabel": "Real Profit",
-      "cashLabel": "Cash in Hand",
-      "hourlyPayLabel": "Hourly Pay",
+      "profitLabel": "Estimated profit",
+      "cashLabel": "Estimated cash (not actual balance)",
+      "hourlyPayLabel": "Estimated earnings per hour",
       "shockBtn": "Material Cost +20%",
       "teachBackHeading": "Quick Check (Optional)",
       "saveBtn": "Save",
@@ -228,17 +228,17 @@
       "turnoverLabel": "{value}x turnover",
       "budgetUsedLabel": "Business Budget Used",
       "lossAfterBuyAlert": "Orders were cancelled after buying stock, causing a loss.",
-      "teachBackQuestion": "Is a customer's ₹200 advance already your profit, or money you still owe until you deliver the {unit}?",
+      "teachBackQuestion": "Is a customer's ₹200 advance profit already, or money held against a delivery of the {unit}?",
       "tbLiabilityBtn": "Still owed until delivered",
       "tbProfitBtn": "Already my profit",
       "tbSimplerBtn": "Explain Simply",
       "tbSkipBtn": "Skip",
-      "tbCorrectFeedback": "Right! An advance becomes income only after delivery.",
+      "tbCorrectFeedback": "Right. Advance is cash received, not profit before delivery.",
       "tbSkippedFeedback": "Skipped — continue anytime.",
-      "tbWrongFeedback": "If the customer cancels, you must return that ₹200 — so it is not profit yet.",
+      "tbWrongFeedback": "An advance is cash already received, but it is not profit before delivery. A cancellation can require a refund.",
       "guestPreviewNote": "Sign in to check and save your figures.",
-      "savedScenariosHeading": "Saved Scenarios",
-      "noSavedScenarios": "No saved scenarios yet.",
+      "savedScenariosHeading": "Saved estimates",
+      "noSavedScenarios": "No saved estimates yet.",
       "localSummary": "{units} {unit} sales ₹{revenue}, cost ₹{cost}, net {profitWord} ₹{profit}. Cash in hand ₹{cash}.",
       "profitWord": "profit",
       "lossWord": "loss",
@@ -388,7 +388,7 @@
   },
   "auth": {
     "title": "Sign In to Your Account",
-    "subtitle": "Your business records stay private on this phone.",
+    "subtitle": "Records are linked to your account, not only to this device.",
     "tabLogin": "Sign In",
     "tabRegister": "New Account",
     "phoneLabel": "Phone Number",
@@ -669,10 +669,10 @@
   "myBusiness": {
     "title": "My Business",
     "subtitle": "Everything you approved — calm, organized, and ready to review.",
-    "tabPlan": "My Plan & Safe Cash",
-    "tabLedger": "Daily Ledger & Credit",
-    "tabProfit": "Profit Check",
-    "tabSchemes": "Schemes & Local Help",
+    "tabPlan": "My plans and business money",
+    "tabLedger": "Orders, payments and credit",
+    "tabProfit": "Price and profit",
+    "tabSchemes": "Rules and help",
     "approvedPlanHeading": "Approved Business Plan",
     "noPlanYet": "No business plan saved yet. Tell your Co-Founder your idea or skill.",
     "askCoFounderBtn": "Ask Co-Founder",
@@ -694,7 +694,7 @@
     "apiIssue": "We couldn’t confirm the result. Check before trying again.",
     "checkExpense": "Check whether this expense was saved before recording it again.",
     "earlierExpense": "Check the earlier expense before recording another.",
-    "deskConsent": "We’ll send references for your chosen area and work, the date and language, which list you chose from, and a reference to the business details you last reviewed. We won’t send your name, contact details, amounts or documents.",
+    "deskConsent": "For this check, we send your chosen work area, activity, date, language, list revision and reviewed business reference. No name, contact, amounts or documents. This does not authorize an action.",
     "entryLabel": "Entry",
     "orderCancelled": "Cancelled order"
   }

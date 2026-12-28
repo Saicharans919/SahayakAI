@@ -102,8 +102,8 @@ afterEach(() => {
 
 test.each([
   ["en", "No current rules have been checked", "Andhra Pradesh", "what would I pay in total"],
-  ["te", "నియమాలు ఏవో పరిశీలించలేదు", "ఆంధ్రప్రదేశ్", "మొత్తంగా ఎంత చెల్లించాలి"],
-  ["hi", "इसकी जाँच नहीं हुई है", "आंध्र प्रदेश", "कुल कितना चुकाना होगा"],
+  ["te", "ఇప్పటి ప్రభుత్వ నియమాలు ఇంకా చూడలేదు", "ఆంధ్రప్రదేశ్", "మొత్తంగా ఎంత చెల్లించాలి"],
+  ["hi", "मौजूदा सरकारी नियम अभी जाँचे नहीं गए हैं", "आंध्र प्रदेश", "कुल कितना चुकाना होगा"],
 ] as const)("owner in %s prepares a question without screening or inheriting suggested facts", async (locale, unknown, andhra, finance) => {
   fixture.session = own({ language: locale, effectiveLanguage: locale });
   let finish!: (value: unknown) => void;

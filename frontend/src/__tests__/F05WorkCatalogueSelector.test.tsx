@@ -21,6 +21,7 @@ vi.mock("../app/coFounderStore",async load=>{
   return {...r,loadCoFounderState:()=>r.EMPTY_COFOUNDER_STATE,saveCoFounderState:()=>{}};
 });
 const empty=()=>{}, profile={profile_id:"00000000-0000-0000-0000-000000000084",version:23};
+const displayQuestions={en:"On this date, which government office, if any, should I ask about this work in my area?",te:"ఈ తేదీన, నా ప్రాంతంలో ఈ పని గురించి ఏ ప్రభుత్వ కార్యాలయంలో అడగాలి? అలాంటి కార్యాలయం ఉందా?",hi:"इस तारीख़ को मेरे इलाके में इस काम के लिए किस सरकारी दफ़्तर में पूछना चाहिए, अगर कोई है?"} as const;
 const qs={en:"Which public desk, if any, handles this activity in my work area on the selected date?",
  te:"నేను ఎంచుకున్న తేదీన నా పని ప్రాంతంలో ఈ విషయం చూసే ప్రభుత్వ కౌంటర్ ఏదైనా ఉందా?",
  hi:"चुनी हुई तारीख पर मेरे काम के इलाके में यह काम कौन सा सरकारी काउंटर देखता है, अगर कोई है?"};
@@ -95,11 +96,11 @@ test.each(["en","te","hi"] as const)("actual %s typed options and exact label se
  expect(f.wire).toHaveBeenCalledTimes(3);const b=JSON.parse(f.wire.mock.calls[2][1].body);
  expect(b).toEqual({catalogue:{release_revision:o.release_revision,as_of:o.as_of,language:l},request:{expected_profile:profile,place_role:"work",
   work_area:{state_key:"demo-state",civil_area_key:"demo-authority"},activity_key:"repair-bags",as_of:o.as_of,founder_confirmed_scope:true,language:l}});
- expect(get("question")).toHaveTextContent(qs[l]);expect(screen.queryByTestId("desk-label")).toBeNull();
+ expect(get("question")).toHaveTextContent(displayQuestions[l]);expect(screen.queryByTestId("desk-label")).toBeNull();
 });
 test.each(["empty","expired","partial","bad-date","duplicate","no-revision"] as const)("nonready %s is just a paper question",async style=>{
  service(style);await mount(session());await begin();await screen.findByTestId("desk-no-names");
- expect(get("question")).toHaveTextContent(qs.en);expect(screen.queryByTestId("desk-area")).toBeNull();expect(screen.queryByTestId("desk-check")).toBeNull();
+ expect(get("question")).toHaveTextContent(displayQuestions.en);expect(screen.queryByTestId("desk-area")).toBeNull();expect(screen.queryByTestId("desk-check")).toBeNull();
  expect(f.wire).toHaveBeenCalledTimes(1);expect(screen.getByTestId("work-area-desk")).not.toHaveTextContent("Fictional State");
 });
 test.each(["echo-release","echo-area","hold"] as const)("retired/changed selection %s is never a desk response",async style=>{

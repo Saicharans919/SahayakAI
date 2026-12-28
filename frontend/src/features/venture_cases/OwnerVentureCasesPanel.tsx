@@ -9,6 +9,7 @@ import {
 import { formatApiError } from "../../api/requestPolicy";
 import { pickLocalized } from "../../i18n/localize";
 import { formatInr } from "../../i18n/humanize";
+import {receiptActionText,receiptCalculationLabel,receiptDisplayValue,receiptFactLabel,receiptMissingQuestion,receiptRiskText} from "./receipt-display-copy";
 
 type SupportedLocale = "te" | "hi" | "en";
 type ReceiptVerdict = DecisionReceiptBuildResponse["receipt"]["verdict"];
@@ -48,129 +49,85 @@ function formatPaiseDisplay(paise: number, hidden: boolean): string {
 }
 
 const COPY = {
-  heading: {
-    en: "Venture cases & decision receipts",
-    te: "వ్యాపార కేసులు, నిర్ణయ రసీదులు",
-    hi: "कारोबार केस और निर्णय रसीदें",
-  },
-  sub: {
-    en: "Keep separate work and selling places, private written quotes, and verified-source checks. Nothing here records a payment or order.",
-    te: "పని చేసే, అమ్మే ప్రాంతాలు, ప్రైవేట్ రాతపూర్వక కోట్‌లు, ఆధారాల పరిశీలనలను విడిగా ఉంచండి. ఇక్కడ ఏ చెల్లింపు లేదా ఆర్డర్ నమోదు కాదు.",
-    hi: "काम और बिक्री की जगह, निजी लिखित कोट और स्रोत की जाँच अलग रखें। यहाँ कोई भुगतान या ऑर्डर दर्ज नहीं होता।",
-  },
-  newCaseTitle: {
-    en: "Start a new venture case",
-    te: "కొత్త వ్యాపార కేసు ప్రారంభించండి",
-    hi: "नया कारोबार केस शुरू करें",
-  },
-  entryModeLabel: { en: "Starting point", te: "ప్రారంభ విధానం", hi: "शुरुआत का तरीका" },
-  modeChallenge: { en: "Challenge my idea", te: "నా ఆలోచనను పరిశీలించండి", hi: "मेरा विचार परखें" },
-  modeDiscover: { en: "Discover using a skill", te: "నైపుణ్యంతో అవకాశాలు వెతకండి", hi: "हुनर से विकल्प खोजें" },
-  modeExisting: { en: "Already operating", te: "ఇప్పటికే నడుపుతున్న వ్యాపారం", hi: "पहले से चल रहा कारोबार" },
-  labelField: { en: "Case name", te: "కేసు పేరు", hi: "केस का नाम" },
-  labelPlaceholder: { en: "e.g., Bag repair stall", te: "ఉదా., బ్యాగ్ మరమ్మత్తు పని", hi: "उदा., बैग मरम्मत काम" },
-  workPlaceField: { en: "Work / prep place (district or area)", te: "పని చేసే ప్రాంతం (జిల్లా / ఏరియా)", hi: "काम की जगह (जिला / क्षेत्र)" },
-  sellPlaceField: { en: "Selling / buyer place (keep separate)", te: "అమ్మే ప్రాంతం (విడిగా రాయండి)", hi: "बिक्री की जगह (अलग लिखें)" },
-  channelField: { en: "Selling channel (optional)", te: "అమ్మే విధానం (ఐచ్ఛికం)", hi: "बिक्री का माध्यम (वैकल्पिक)" },
-  authoredField: {
-    en: "Your exact words (Telugu, Hindi, English, or mixed Roman)",
-    te: "మీ సొంత మాటలు (తెలుగు, హిందీ, ఇంగ్లీష్ లేదా మిశ్రమ రోమన్)",
-    hi: "आपके अपने शब्द (तेलुगु, हिंदी, अंग्रेज़ी या मिश्रित रोमन)",
-  },
-  skillField: { en: "Your skill or tools (kept on scope change)", te: "మీ నైపుణ్యం / పరికరాలు (పరిధి మారినా భద్రంగా ఉంటాయి)", hi: "आपका हुनर / औज़ार (दायरा बदलने पर सुरक्षित)" },
-  buyerNoteField: { en: "Observed buyer note (optional)", te: "గమనించిన కొనుగోలుదారుల గమనిక (ఐచ్ఛికం)", hi: "देखी गई ग्राहक टिप्पणी (वैकल्पिक)" },
-  createBtn: { en: "Create venture case", te: "కేసు సృష్టించండి", hi: "केस बनाएं" },
-  existingCases: { en: "Your saved venture cases", te: "మీ భద్రపరిచిన కేసులు", hi: "आपके सहेजे गए केस" },
-  noCases: { en: "No venture cases yet. Create one above to test a decision receipt.", te: "ఇంకా కేసులు లేవు. పైన కొత్త కేసు సృష్టించండి.", hi: "अभी कोई केस नहीं है। ऊपर नया केस बनाएं।" },
-  revLabel: { en: "Revision", te: "వెర్షన్", hi: "संस्करण" },
-  workTag: { en: "Work", te: "పని", hi: "काम" },
-  sellTag: { en: "Sell", te: "అమ్మకం", hi: "बिक्री" },
-  quotesTitle: { en: "Private written quotes", te: "ప్రైవేట్ రాతపూర్వక కోట్‌లు", hi: "निजी लिखित कोट" },
-  quoteLabel: { en: "Quote item or supplier note", te: "కోట్ వివరాలు", hi: "कोट विवरण" },
-  quoteAmount: { en: "Amount (₹)", te: "మొత్తం (₹)", hi: "रकम (₹)" },
-  quoteDistrict: { en: "Quote district (optional)", te: "కోట్ జిల్లా (ఐచ్ఛికం)", hi: "कोट जिला (वैकल्पिक)" },
-  quoteExpiry: { en: "Valid until (optional)", te: "గడువు తేదీ (ఐచ్ఛికం)", hi: "मान्य तिथि (वैकल्पिक)" },
-  addQuoteBtn: { en: "Save private quote", te: "కోట్ భద్రపరచండి", hi: "कोट सहेजें" },
-  withdrawQuoteBtn: { en: "Withdraw quote", te: "కోట్ ఉపసంహరించండి", hi: "कोट वापस लें" },
-  noQuotes: { en: "No written quotes added to this case.", te: "ఈ కేసులో కోట్‌లు లేవు.", hi: "इस केस में कोई कोट नहीं है।" },
-  revokeScopeBtn: { en: "Revoke selling scope (keep skills & notes)", te: "అమ్మకపు పరిధిని రద్దు చేయండి (నైపుణ్యాలు భద్రం)", hi: "बिक्री दायरा हटाएं (हुनर व नोट सुरक्षित)" },
-  scenarioToggle: {
-    en: "Optional scenario math check (minimum order / dated cash / EMI)",
-    te: "ఐచ్ఛిక అంచనా లెక్క (కనీస కొనుగోలు పరిమాణం / తేదీల వారీ నగదు / వాయిదా)",
-    hi: "वैकल्पिक अनुमान गणना (न्यूनतम खरीद मात्रा / तारीख अनुसार नकदी / किस्त)",
-  },
-  cashOpening: { en: "Opening business cash (₹)", te: "ప్రారంభ వ్యాపార నగదు (₹)", hi: "शुरुआती कारोबार नकदी (₹)" },
-  cashOutflowDay: { en: "Outflow day", te: "ఖర్చు రోజు", hi: "खर्च का दिन" },
-  cashOutflowAmt: { en: "Outflow amount (₹)", te: "ఖర్చు మొత్తం (₹)", hi: "खर्च रकम (₹)" },
-  emiDay: { en: "Monthly EMI / commitment day (optional)", te: "నెలవారీ వాయిదా / చెల్లింపు రోజు (ఐచ్ఛికం)", hi: "मासिक किस्त / देनदारी का दिन (वैकल्पिक)" },
-  emiAmt: { en: "Monthly EMI / commitment amount (₹)", te: "నెలవారీ వాయిదా / చెల్లింపు మొత్తం (₹)", hi: "मासिक किस्त / देनदारी रकम (₹)" },
-  moqRequiredQty: { en: "Needed quantity (optional)", te: "కావలసిన పరిమాణం (ఐచ్ఛికం)", hi: "ज़रूरी मात्रा (वैकल्पिक)" },
-  moqCoverage: { en: "Quantity per pack", te: "ఒక్క ప్యాక్‌లో పరిమాణం", hi: "एक पैक में मात्रा" },
-  moqPacks: { en: "Minimum packs to buy", te: "కనీస ప్యాక్‌ల సంఖ్య", hi: "न्यूनतम पैक संख्या" },
-  moqPricePerPack: { en: "Price per pack (₹)", te: "ఒక్క ప్యాక్ ధర (₹)", hi: "एक पैक की कीमत (₹)" },
-  financeClarityNote: {
-    en: "Scenario calculation only — projections do not change actual cash held, do not assume recovery on cancelled work, and do not approve any loan or payment.",
-    te: "ఇది అంచనా లెక్క మాత్రమే — చేతిలో ఉన్న అసలు నగదును మార్చదు, రద్దయిన పనికి తిరిగి వస్తుందని అనుకోదు, ఏ రుణం లేదా చెల్లింపునకు అనుమతి కాదు.",
-    hi: "यह केवल अनुमान गणना है — हाथ में मौजूद असली नकदी नहीं बदलती, रद्द काम की वसूली मानकर नहीं चलती, और किसी ऋण या भुगतान की मंज़ूरी नहीं है।",
-  },
-  buildReceiptBtn: { en: "Build decision receipt", te: "నిర్ణయ రసీదు తయారు చేయండి", hi: "निर्णय रसीद बनाएं" },
-  receiptTitle: { en: "Decision Receipt", te: "నిర్ణయ రసీదు", hi: "निर्णय रसीद" },
-  notTransaction: {
-    en: "Decision review only — nothing was purchased, borrowed, or recorded in the ledger.",
-    te: "ఇది నిర్ణయ సమీక్ష మాత్రమే — ఏదీ కొనలేదు, అప్పు తీసుకోలేదు, లెక్కలో నమోదు కాలేదు.",
-    hi: "यह केवल निर्णय समीक्षा है — कुछ खरीदा, उधार लिया या खाते में दर्ज नहीं हुआ।",
-  },
-  confirmedTitle: { en: "Confirmed facts", te: "నిర్ధారించిన వాస్తవాలు", hi: "पुष्टि किए गए तथ्य" },
-  missingTitle: { en: "Missing facts to check", te: "తెలుసుకోవాల్సిన వివరాలు", hi: "जाँचने योग्य अधूरे तथ्य" },
-  calcTitle: { en: "Exact scenario calculations", te: "ఖచ్చితమైన అంచనా లెక్కలు", hi: "सटीक अनुमान गणना" },
-  risksTitle: { en: "Risks & constraints", te: "జాగ్రత్తలు, పరిమితులు", hi: "जोखिम और सीमाएँ" },
-  evidenceTitle: { en: "Evidence & policy leads", te: "ఆధారాలు, పథక సూచనలు", hi: "साक्ष्य और योजना संकेत" },
-  unverifiedLead: {
-    en: "Unverified lead — confirm at the official office or portal before spending.",
-    te: "నిర్ధారించని సూచన — ఖర్చు చేసే ముందు అధికారిక కార్యాలయం లేదా పోర్టల్‌లో సరిచూసుకోండి.",
-    hi: "असत्यापित संकेत — खर्च करने से पहले आधिकारिक दफ़्तर या पोर्टल पर पुष्टि करें।",
-  },
-  verifiedSource: { en: "Verified source", te: "నిర్ధారించిన ఆధారం", hi: "सत्यापित स्रोत" },
-  nextStepTitle: { en: "Cheapest safe next step", te: "తక్కువ ఖర్చుతో సురక్షితమైన తదుపరి అడుగు", hi: "सबसे सस्ता सुरक्षित अगला कदम" },
-  staleReceiptNotice: {
-    en: "Inputs or quotes changed. Rebuild the decision receipt to review the updated status.",
-    te: "వివరాలు లేదా కోట్‌లు మారాయి. కొత్త స్థితిని చూడడానికి నిర్ణయ రసీదును మళ్లీ తయారు చేయండి.",
-    hi: "विवरण या कोट बदल गए हैं। नई स्थिति देखने के लिए निर्णय रसीद दोबारा बनाएं।",
-  },
-  invalidAmount: {
-    en: "Enter a valid rupee amount (up to 2 decimals).",
-    te: "సరైన రూపాయి మొత్తాన్ని నమోదు చేయండి (2 దశాంశాల వరకు).",
-    hi: "सही रुपये की रकम दर्ज करें (2 दशमलव तक)।",
-  },
-  preservedTitle: { en: "Preserved independent facts", te: "భద్రంగా ఉన్న స్వతంత్ర వివరాలు", hi: "सुरक्षित स्वतंत्र तथ्य" },
-  loading: { en: "Loading...", te: "లోడ్ అవుతోంది...", hi: "लोड हो रहा है..." },
-  refresh: { en: "Refresh", te: "మళ్లీ లోడ్ చేయండి", hi: "ताज़ा करें" },
-  close: { en: "Close", te: "మూసివేయండి", hi: "बंद करें" },
-  hiddenNotice: {
-    en: "Amounts and case details are hidden. Show amounts to review venture cases.",
-    te: "మొత్తాలు, కేసు వివరాలు దాచబడ్డాయి. చూడటానికి మొత్తాలను చూపించండి.",
-    hi: "रकम और केस विवरण छिपे हैं। देखने के लिए रकम दिखाएं।",
-  },
+  heading: { en: "Business plans and decision checks", te: "వ్యాపార ఆలోచనలు, లెక్కలు", hi: "कारोबार के प्लान और फैसले" },
+  sub: { en: "Record where you work, where you sell and the prices you have in writing. This does not record a payment or order.", te: "పని చేసే చోటు, అమ్మే చోటు, రాతపూర్వకంగా తెలిసిన ధరలు రాయండి. ఇక్కడ చెల్లింపు లేదా ఆర్డర్ నమోదు కాదు.", hi: "काम की जगह, बिक्री की जगह और लिखित भाव दर्ज करें। यहाँ भुगतान या ऑर्डर दर्ज नहीं होता।" },
+  newCaseTitle: { en: "Start a business plan", te: "కొత్త వ్యాపార ప్లాన్", hi: "नया कारोबार प्लान" },
+  entryModeLabel: { en: "Where are you now?", te: "మీరు ఇప్పుడు ఏ దశలో ఉన్నారు?", hi: "आप अभी किस स्थिति में हैं?" },
+  modeChallenge: { en: "I have an idea", te: "నాకు ఒక వ్యాపార ఆలోచన ఉంది", hi: "मेरे पास कारोबार का विचार है" },
+  modeDiscover: { en: "Find an idea from my skills", te: "నాకు వచ్చే పనితో వ్యాపారం చూడాలి", hi: "अपने हुनर से कारोबार ढूँढें" },
+  modeExisting: { en: "I already sell or work", te: "నేను ఇప్పటికే పని చేస్తున్నాను / అమ్ముతున్నాను", hi: "मैं पहले से काम या बिक्री करता हूँ" },
+  labelField: { en: "Name for this plan", te: "ఈ ప్లాన్ పేరు", hi: "इस प्लान का नाम" },
+  labelPlaceholder: { en: "e.g. Bag repair", te: "ఉదా: బ్యాగులు బాగు చేయడం", hi: "जैसे: बैग की मरम्मत" },
+  workPlaceField: { en: "Where you work (district or area)", te: "ఏ ఊరు లేదా ప్రాంతంలో పని చేస్తారు?", hi: "काम कहाँ करते हैं (ज़िला या इलाका)?" },
+  sellPlaceField: { en: "Where you sell (specify separately)", te: "ఎక్కడ అమ్ముతారు? పని చేసే చోటు కాకపోతే విడిగా చెప్పండి.", hi: "कहाँ बेचते हैं? काम की जगह से अलग है तो अलग लिखें।" },
+  channelField: { en: "How you sell (optional)", te: "ఎలా అమ్ముతారు? (అవసరమైతే)", hi: "कैसे बेचते हैं? (अगर पता है)" },
+  authoredField: { en: "Your idea in your own words", te: "మీ ఆలోచన మీ మాటల్లో రాయండి", hi: "अपना विचार अपने शब्दों में लिखें" },
+  skillField: { en: "Skills or tools you have (kept if selling place changes)", te: "మీకు వచ్చే పని లేదా మీ దగ్గర ఉన్న పరికరాలు (అమ్మే చోటు మారినా ఉంటాయి)", hi: "हुनर या सामान (बिक्री की जगह बदले तो भी रहेगा)" },
+  buyerNoteField: { en: "What you actually saw customers do (optional)", te: "కొనేవారు ఏం చేస్తున్నారో మీరు చూసింది (అవసరమైతే)", hi: "ग्राहकों को आपने सच में क्या करते देखा? (अगर पता है)" },
+  createBtn: { en: "Save this plan", te: "ఈ ప్లాన్ సేవ్ చేయండి", hi: "यह प्लान सेव करें" },
+  existingCases: { en: "Your saved plans", te: "మీరు సేవ్ చేసిన ప్లాన్లు", hi: "आपके सेव किए गए प्लान" },
+  noCases: { en: "No plan saved yet. Add a plan to check it.", te: "ఇంకా ప్లాన్ సేవ్ చేయలేదు. ఒక ప్లాన్ రాసి దాని లెక్క చూద్దాం.", hi: "अभी कोई प्लान सेव नहीं है। प्लान जोड़कर उसकी जाँच करें।" },
+  revLabel: { en: "Version", te: "మార్పు సంఖ్య", hi: "बदलाव संख्या" },
+  workTag: { en: "Work place", te: "పని చేసే చోటు", hi: "काम की जगह" },
+  sellTag: { en: "Selling place", te: "అమ్మే చోటు", hi: "बिक्री की जगह" },
+  quotesTitle: { en: "Your written price quotes", te: "మీ దగ్గర రాతపూర్వకంగా ఉన్న ధరలు", hi: "आपके लिखित भाव" },
+  quoteLabel: { en: "Material or supplier price note", te: "ఏ సరుకు లేదా సరఫరాదారు ధర?", hi: "किस सामान या सप्लायर का भाव?" },
+  quoteAmount: { en: "Quoted amount (₹)", te: "చెప్పిన ధర (₹)", hi: "बताया गया भाव (₹)" },
+  quoteDistrict: { en: "Where this price applies (optional)", te: "ఈ ధర ఏ ప్రాంతానికి? (తెలిస్తే)", hi: "यह भाव किस इलाके का है? (अगर पता है)" },
+  quoteExpiry: { en: "Quote valid through (if known)", te: "ఈ ధర ఏ తేదీ వరకు వర్తిస్తుంది?", hi: "यह भाव किस तारीख़ तक है?" },
+  addQuoteBtn: { en: "Save written price", te: "రాతలో ఉన్న ధర సేవ్ చేయండి", hi: "लिखित भाव सेव करें" },
+  withdrawQuoteBtn: { en: "Stop using this price", te: "ఈ ధరను ఇక వాడొద్దు", hi: "अब यह भाव इस्तेमाल न करें" },
+  noQuotes: { en: "No written prices added to this plan.", te: "ఈ ప్లాన్‌లో ఇంకా ధరలు రాయలేదు.", hi: "इस प्लान में कोई लिखित भाव नहीं है।" },
+  revokeScopeBtn: { en: "Stop using selling details (keep skills and notes)", te: "అమ్మే చోటు వివరాలు ఇక వాడొద్దు (మీ పని, నోట్స్ ఉంటాయి)", hi: "बिक्री की जगह की जानकारी अब न लें (हुनर व नोट रहें)" },
+  scenarioToggle: { en: "Extra cost check: minimum purchase, dates, instalment", te: "మరింత లెక్క: కనీస కొనుగోలు, తేదీల వారీగా డబ్బు, నెల వాయిదా", hi: "और हिसाब: कम से कम खरीद, तारीख़ के हिसाब से पैसे, किस्त" },
+  cashOpening: { en: "Business money at the start (₹)", te: "మొదట వ్యాపారానికి ఉన్న డబ్బు (₹)", hi: "शुरू में कारोबार के पास पैसे (₹)" },
+  cashOutflowDay: { en: "Day you need to pay", te: "డబ్బు చెల్లించే రోజు", hi: "पैसे देने का दिन" },
+  cashOutflowAmt: { en: "Amount to pay (₹)", te: "చెల్లించాల్సిన మొత్తం (₹)", hi: "देने वाली रकम (₹)" },
+  emiDay: { en: "Day of monthly instalment or other payment (optional)", te: "నెల వాయిదా లేదా ఇతర చెల్లింపు రోజు (ఉంటే)", hi: "महीने की किस्त या अन्य भुगतान का दिन (अगर है)" },
+  emiAmt: { en: "Monthly instalment or other payment (₹)", te: "నెల వాయిదా లేదా ఇతర చెల్లింపు (₹)", hi: "महीने की किस्त या अन्य भुगतान (₹)" },
+  moqRequiredQty: { en: "How much material you need (optional)", te: "ఎంత సరుకు కావాలి? (తెలిస్తే)", hi: "कितना सामान चाहिए? (अगर पता है)" },
+  moqCoverage: { en: "How much in one pack", te: "ఒక ప్యాకెట్‌లో ఎంత సరుకు?", hi: "एक पैकेट में कितना सामान?" },
+  moqPacks: { en: "Minimum number of packs you must buy", te: "కనీసం ఎన్ని ప్యాకెట్లు కొనాలి?", hi: "कम से कम कितने पैकेट लेने पड़ेंगे?" },
+  moqPricePerPack: { en: "Price of one pack (₹)", te: "ఒక ప్యాకెట్ ధర (₹)", hi: "एक पैकेट का भाव (₹)" },
+  financeClarityNote: { en: "These are estimates only. Your actual cash does not change. We do not assume you recover money from cancelled work or approve any loan or payment.", te: "ఇవి అంచనా లెక్కలు మాత్రమే. మీ చేతిలో నిజంగా ఉన్న డబ్బు మారదు. రద్దైన పనికి డబ్బు తిరిగి వస్తుందని అనుకోం. అప్పు, చెల్లింపు మంజూరు కాదు.", hi: "यह सिर्फ़ अनुमान है। आपके असली पैसे नहीं बदलते। रद्द काम का पैसा वापस मिलेगा, ऐसा नहीं मानते। कर्ज़ या भुगतान मंज़ूर नहीं होता।" },
+  buildReceiptBtn: { en: "Check this plan", te: "ఈ ప్లాన్ లెక్క చూద్దాం", hi: "इस प्लान की जाँच करें" },
+  receiptTitle: { en: "What the check tells you", te: "లెక్క చూసిన తర్వాత ఏం చేయాలి?", hi: "जाँच के बाद क्या करें?" },
+  notTransaction: { en: "Only a decision check. Nothing was bought, borrowed or entered in the ledger.", te: "ఇది లెక్క చూసుకోవడం మాత్రమే. ఏదీ కొనలేదు, అప్పు తీసుకోలేదు, ఖాతాలో నమోదు చేయలేదు.", hi: "सिर्फ़ जाँच हुई है। कुछ खरीदा नहीं, उधार नहीं लिया, खाते में दर्ज नहीं हुआ।" },
+  confirmedTitle: { en: "Details confirmed so far", te: "ఇప్పటివరకు తెలిసిన వివరాలు", hi: "अब तक पक्की जानकारी" },
+  missingTitle: { en: "What you still need to find out", te: "ఇంకా తెలుసుకోవాల్సినవి", hi: "अभी क्या पता करना है" },
+  calcTitle: { en: "The calculation", te: "లెక్కలు", hi: "पूरा हिसाब" },
+  risksTitle: { en: "What could cause a problem", te: "ఏవి సమస్య కావచ్చు?", hi: "कहाँ दिक्कत हो सकती है" },
+  evidenceTitle: { en: "Sources and possible official help", te: "సమాచారం ఎక్కడి నుంచి? ప్రభుత్వ సహాయం గురించి", hi: "जानकारी के स्रोत और सरकारी मदद" },
+  unverifiedLead: { en: "Not verified. Check with the official office or website before spending.", te: "ఇంకా నిర్ధారించలేదు. డబ్బు ఖర్చు చేసే ముందు అధికారిక కార్యాలయం లేదా వెబ్‌సైట్‌లో అడగండి.", hi: "पुष्टि नहीं हुई है। खर्च से पहले सरकारी दफ़्तर या वेबसाइट पर जाँचें।" },
+  verifiedSource: { en: "Source checked", te: "చూసి నిర్ధారించిన సమాచారం", hi: "जाँचा गया स्रोत" },
+  nextStepTitle: { en: "Next step with the least cost", te: "తక్కువ ఖర్చుతో తర్వాత ఏం చేయాలి?", hi: "कम खर्च में अगला कदम" },
+  staleReceiptNotice: { en: "Your details or prices changed. Check the plan again before using this result.", te: "మీ వివరాలు లేదా ధరలు మారాయి. ఈ పాత లెక్క వాడకుండా మళ్లీ చూడండి.", hi: "जानकारी या भाव बदल गए हैं। पुराना हिसाब इस्तेमाल करने से पहले फिर जाँचें।" },
+  invalidAmount: { en: "Enter rupees and up to two digits after the decimal.", te: "రూపాయలు, పైసలు రాయండి (దశాంశం తర్వాత రెండు అంకెల వరకు).", hi: "रुपये और पैसे सही लिखें (दशमलव के बाद अधिकतम दो अंक)।" },
+  preservedTitle: { en: "Details that remain unchanged", te: "మారకుండా ఉన్న వివరాలు", hi: "जो जानकारी नहीं बदली" },
+  loading: { en: "Loading…", te: "చూస్తున్నాం…", hi: "देख रहे हैं…" },
+  refresh: { en: "Refresh saved plans", te: "సేవ్ చేసిన ప్లాన్లు మళ్లీ చూడండి", hi: "सेव किए प्लान फिर देखें" },
+  close: { en: "Close", te: "మూసేయండి", hi: "बंद करें" },
+  hiddenNotice: { en: "Plan details and amounts are hidden. Show them before reviewing.", te: "ప్లాన్ వివరాలు, డబ్బు లెక్కలు కనిపించకుండా ఉన్నాయి. చూడాలంటే మళ్లీ చూపించండి.", hi: "प्लान की जानकारी और रकम छिपी है। देखने के लिए फिर दिखाएँ।" },
 } as const;
 
 const VERDICT_LABEL: Record<ReceiptVerdict, { en: string; te: string; hi: string }> = {
-  go: { en: "Ready to try small", te: "చిన్నగా ప్రయత్నించవచ్చు", hi: "छोटे स्तर पर शुरू करें" },
-  caution: { en: "Proceed with caution", te: "జాగ్రత్తగా ముందుకు సాగండి", hi: "सावधानी से आगे बढ़ें" },
-  hold: { en: "Hold before spending", te: "ఖర్చు చేసే ముందు ఆగండి", hi: "खर्च से पहले रुकें" },
-  do_not_spend: { en: "Do not spend yet", te: "ఇంకా డబ్బు ఖర్చు చేయవద్దు", hi: "अभी पैसे खर्च न करें" },
-  needs_more_facts: { en: "More facts needed", te: "మరిన్ని వివరాలు కావాలి", hi: "और जानकारी चाहिए" },
+  go: { en: "Ready to try small", te: "చిన్నగా ప్రయత్నించి చూడొచ్చు", hi: "छोटे स्तर पर कोशिश कर सकते हैं" },
+  caution: { en: "Proceed with caution", te: "ముందు జాగ్రత్తగా చూసుకోవాలి", hi: "पहले सावधानी से जाँचें" },
+  hold: { en: "Hold before spending", te: "ఖర్చు చేయడానికి ముందు ఆగండి", hi: "खर्च से पहले रुकें" },
+  do_not_spend: { en: "Do not spend yet", te: "ఇప్పుడు ఖర్చు చేయొద్దు", hi: "अभी खर्च न करें" },
+  needs_more_facts: { en: "More facts needed", te: "ఇంకా తెలుసుకోవాల్సినవి ఉన్నాయి", hi: "अभी कुछ बातें पता करनी हैं" },
 };
 
 const STATUS_LABEL: Record<VentureCaseResponse["status"], { en: string; te: string; hi: string }> = {
-  active: { en: "Active", te: "సక్రియం", hi: "सक्रिय" },
-  paused: { en: "Paused", te: "నిలిపివేయబడింది", hi: "रोका गया" },
-  revoked: { en: "Scope revoked", te: "పరిధి రద్దు", hi: "दायरा हटाया गया" },
+  active: { en: "Active", te: "ఇప్పటికీ వర్తిస్తుంది", hi: "अभी मान्य है" },
+  paused: { en: "Paused", te: "ప్రస్తుతం ఆపాం", hi: "अभी रोका है" },
+  revoked: { en: "Scope revoked", te: "ఈ వివరాలు ఇక వాడకూడదు", hi: "यह जानकारी अब इस्तेमाल न करें" },
 };
 
 const QUOTE_STATUS_LABEL: Record<VentureQuoteResponse["effective_status"], { en: string; te: string; hi: string }> = {
   active: { en: "Active quote", te: "సక్రియ కోట్", hi: "सक्रिय कोट" },
-  withdrawn: { en: "Withdrawn", te: "ఉపసంహరించబడింది", hi: "वापस लिया गया" },
-  expired: { en: "Expired", te: "గడువు ముగిసింది", hi: "समाप्त" },
+  withdrawn: { en: "Withdrawn", te: "ఈ ధర ఇక వాడొద్దు", hi: "यह भाव अब इस्तेमाल न करें" },
+  expired: { en: "Expired", te: "ధర గడువు అయిపోయింది", hi: "भाव की तारीख़ बीत गई" },
 };
 
 const ENTRY_MODE_LABELS: Record<VentureEntryMode, { en: string; te: string; hi: string }> = {
@@ -190,6 +147,7 @@ export default function OwnerVentureCasesPanel({
   const mountedRef = useRef(true);
 
   const authTestRecords=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+  const authorText=(v:string)=>authTestRecords?v.trim().normalize("NFC"):v.trim();
   const quoteRetry=useRef<{basis:string;code:string}|null>(null);
   const [cases, setCases] = useState<VentureCaseResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -227,6 +185,7 @@ export default function OwnerVentureCasesPanel({
   const [moqMinPacks, setMoqMinPacks] = useState("1");
   const [moqPricePerPack, setMoqPricePerPack] = useState("");
 
+  const quoteExpiryLabel=authTestRecords?({en:"Quote valid through (required for test)",te:"ఈ ధర ఏ తేదీ వరకు? (పరీక్షకు తప్పనిసరి)",hi:"भाव किस तारीख़ तक है? (टेस्ट में ज़रूरी)"})[locale]:c(COPY.quoteExpiry);
   const selectedCase = cases.find((item) => item.venture_id === selectedId) ?? null;
 
   const makeSignal = () => {
@@ -304,22 +263,22 @@ export default function OwnerVentureCasesPanel({
 
   async function handleCreateCase(e: FormEvent) {
     e.preventDefault();
-    if (!caseLabel.trim() || hideAmounts) return;
+    if (!authorText(caseLabel) || hideAmounts) return;
     setBusy(true);
     setErrorMsg(null);
     try {
       const confirmedFacts: Record<string, unknown> = {};
-      if (skillNote.trim()) confirmedFacts.founder_skill = skillNote.trim();
-      if (buyerNote.trim()) confirmedFacts.buyer_observation = buyerNote.trim();
+      if (authorText(skillNote)) confirmedFacts.founder_skill = authorText(skillNote);
+      if (authorText(buyerNote)) confirmedFacts.buyer_observation = authorText(buyerNote);
       const created = await apiClient.createVentureCase(
         {
-          label: caseLabel.trim(),
+          label: authorText(caseLabel),
           entry_mode: entryMode,
           business_category: "custom",
-          work_place: workPlace.trim() || null,
-          sell_place: sellPlace.trim() || null,
-          channel: channel.trim() || null,
-          authored_text: authoredText.trim() || null,
+          work_place: authorText(workPlace) || null,
+          sell_place: authorText(sellPlace) || null,
+          channel: authorText(channel) || null,
+          authored_text: authorText(authoredText) || null,
           confirmed_facts: confirmedFacts,
         },
         token,
@@ -344,7 +303,7 @@ export default function OwnerVentureCasesPanel({
 
   async function handleAddQuote(e: FormEvent) {
     e.preventDefault();
-    if (!selectedCase || !quoteLabel.trim() || hideAmounts) return;
+    if (!selectedCase || !authorText(quoteLabel) || hideAmounts) return;
     if(authTestRecords&&!quoteExpiresOn){setErrorMsg(({en:"Choose a fictional quote expiry date before recording.",te:"నమోదు చేసే ముందు పరీక్ష కోట్ గడువు తేదీని ఎంచుకోండి.",hi:"दर्ज करने से पहले परीक्षण भाव की समाप्ति तारीख चुनें।"} as const)[locale]);return;}
     const paise = parseRupeesToPaise(quoteAmountRupees);
     if (paise === null) {
@@ -354,16 +313,16 @@ export default function OwnerVentureCasesPanel({
     setBusy(true);
     setErrorMsg(null);
     try {
-      const basis=JSON.stringify([selectedCase.venture_id,quoteLabel.trim(),paise,quoteDistrict.trim(),quoteExpiresOn]);
+      const basis=JSON.stringify([selectedCase.venture_id,authorText(quoteLabel),paise,authorText(quoteDistrict),quoteExpiresOn]);
       const quoteCode = authTestRecords && quoteRetry.current?.basis===basis ? quoteRetry.current.code : `q-${Date.now().toString(36)}`;
       if(authTestRecords)quoteRetry.current={basis,code:quoteCode};
       const created = await apiClient.createVentureQuote(
         selectedCase.venture_id,
         {
           quote_code: quoteCode,
-          label: quoteLabel.trim(),
+          label: authorText(quoteLabel),
           amount_paise: paise,
-          scope_district: quoteDistrict.trim() || null,
+          scope_district: authorText(quoteDistrict) || null,
           expires_on: quoteExpiresOn || null,
           required: true,
         },
@@ -557,7 +516,7 @@ export default function OwnerVentureCasesPanel({
       data-testid="venture-cases-panel"
       className="space-y-4 rounded-2xl border border-borderStrong bg-surfaceRaised p-4"
     >
-      {authTestRecords&&<p role="note" data-testid="test-venture-record-scope" className="rounded-xl bg-primarySoft/40 p-3 text-sm">{({en:"Use invented Test-prefixed labels and notes (e.g. Test Retail, Test work site). Test quotes need an expiry date. Duplicate case labels are held; refresh the list before starting another.",te:"కల్పిత పేర్లు, గమనికలు Test తో మొదలుపెట్టండి. పరీక్ష కోట్‌కు గడువు తేదీ అవసరం. అదే కేసు పేరు మళ్లీ నమోదు కాదు; జాబితాను చూడండి.",hi:"काल्पनिक नाम और नोट Test से शुरू करें। परीक्षण भाव की समाप्ति तारीख ज़रूरी है। एक जैसा मामला दोबारा दर्ज नहीं होगा; सूची देखें।"} as const)[locale]}</p>}
+      {authTestRecords&&<p role="note" data-testid="test-venture-record-scope" className="rounded-xl bg-primarySoft/40 p-3 text-sm">{({en:"Use invented names and notes starting with Test. A test quote needs a valid-through date. If that plan name already exists, open it instead.",te:"Test తో మొదలయ్యే ఊహించిన పేర్లు, నోట్స్ రాయండి. ధర ఏ తేదీ వరకు వర్తిస్తుందో తప్పకుండా చెప్పండి. అదే పేరు ఉన్న ప్లాన్‌ను తెరవండి.",hi:"बनाए हुए नाम और नोट Test से शुरू करें। भाव किस तारीख़ तक है, ज़रूर लिखें। वही प्लान पहले से है तो उसे खोलें।"} as const)[locale]}</p>}
 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -715,7 +674,7 @@ export default function OwnerVentureCasesPanel({
 
         <button
           type="submit"
-          disabled={busy || !caseLabel.trim()}
+          disabled={busy || !authorText(caseLabel)}
           data-testid="venture-case-create-btn"
           className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primaryInk disabled:opacity-60"
         >
@@ -845,11 +804,11 @@ export default function OwnerVentureCasesPanel({
                 />
               </label>
               <label className="block space-y-1 text-xs font-bold text-ink">
-                <span>{c(COPY.quoteExpiry)}</span>
+                <span>{quoteExpiryLabel}</span>
                 <input
                   type="date"
                   data-testid="venture-quote-expiry-input"
-                  aria-label={c(COPY.quoteExpiry)}
+                  aria-label={quoteExpiryLabel}
                   value={quoteExpiresOn}
                   onChange={(e) => setQuoteExpiresOn(e.target.value)}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-base text-ink"
@@ -857,7 +816,7 @@ export default function OwnerVentureCasesPanel({
               </label>
               <button
                 type="submit"
-                disabled={busy || !quoteLabel.trim() || !quoteAmountRupees.trim()}
+                disabled={busy || !authorText(quoteLabel) || !quoteAmountRupees.trim()}
                 data-testid="venture-quote-add-btn"
                 className="min-h-[48px] rounded-xl border border-primary bg-primarySoft px-4 py-2 text-sm font-bold text-primary sm:col-span-2 disabled:opacity-60"
               >
@@ -1090,14 +1049,15 @@ export default function OwnerVentureCasesPanel({
                   data-testid="venture-receipt-verdict"
                   className="rounded-full bg-primarySoft px-3 py-1 text-xs font-extrabold text-primary"
                 >
-                  {c(VERDICT_LABEL[receipt.receipt.verdict])}
+                  {c(VERDICT_LABEL[receipt.receipt.verdict]??VERDICT_LABEL.hold)}
                 </span>
               </div>
 
-              <p className="font-semibold text-ink">{receipt.receipt.summary}</p>
+              <p className="font-semibold text-ink">{receiptActionText(locale,receipt.receipt,(receipt.dependency_pin.withdrawn_or_expired_quote_ids?.length??0)>0&&receipt.receipt.calculations?.some(row=>row.display_value==="unknown (dependent quote invalidated)")===true).summary}</p>
               <p className="rounded-lg bg-canvas p-2 text-xs font-semibold text-inkMuted">
                 {c(COPY.notTransaction)}
               </p>
+              {locale!=="en"&&<details className="rounded-xl border border-borderSubtle px-3"><summary className="min-h-[48px] font-semibold cursor-pointer">{locale==="te"?"అసలు నిర్ణయ సమాచారం":"मूल फैसले की जानकारी"}</summary><p>{receipt.receipt.summary}</p><p>{receipt.receipt.cheapest_safe_next_step}</p></details>}
 
               {(receipt.receipt.confirmed_facts?.length ?? 0) > 0 && (
                 <div>
@@ -1105,7 +1065,7 @@ export default function OwnerVentureCasesPanel({
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-ink">
                     {receipt.receipt.confirmed_facts!.map((fact, idx) => (
                       <li key={idx}>
-                        <span className="font-semibold">{fact.label}:</span> {fact.value}
+                        <span className="font-semibold">{receiptFactLabel(locale,fact.key,fact.label)}:</span> {fact.value}
                       </li>
                     ))}
                   </ul>
@@ -1117,7 +1077,7 @@ export default function OwnerVentureCasesPanel({
                   <p className="font-bold text-ink">{c(COPY.missingTitle)}</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-inkMuted">
                     {receipt.receipt.missing_facts!.map((mf, idx) => (
-                      <li key={idx}>{mf.question}</li>
+                      <li key={idx}>{receiptMissingQuestion(locale,mf)}</li>
                     ))}
                   </ul>
                 </div>
@@ -1129,13 +1089,13 @@ export default function OwnerVentureCasesPanel({
                   <ul className="mt-1 space-y-1">
                     {receipt.receipt.calculations!.map((line, idx) => (
                       <li key={idx} className="flex flex-wrap justify-between gap-2 tabular-nums">
-                        <span className="text-inkMuted">{line.label}</span>
+                        <span className="text-inkMuted">{receiptCalculationLabel(locale,line.label)}</span>
                         <span className="font-bold text-ink" data-amount="true">
                           {hideAmounts
                             ? "₹ ••••"
                             : line.amount_paise != null
                               ? formatPaiseDisplay(line.amount_paise, false)
-                              : line.display_value}
+                              : receiptDisplayValue(locale,line.display_value)}
                         </span>
                       </li>
                     ))}
@@ -1148,7 +1108,7 @@ export default function OwnerVentureCasesPanel({
                   <p className="font-bold text-ink">{c(COPY.risksTitle)}</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-inkMuted">
                     {receipt.receipt.risks_and_constraints!.map((risk, idx) => (
-                      <li key={idx}>{risk}</li>
+                      <li key={idx}>{receiptRiskText(locale,risk)}</li>
                     ))}
                   </ul>
                 </div>
@@ -1172,7 +1132,7 @@ export default function OwnerVentureCasesPanel({
 
               <div className="border-t border-borderSubtle pt-2">
                 <p className="text-xs font-bold text-inkMuted">{c(COPY.nextStepTitle)}</p>
-                <p className="font-bold text-primary">{receipt.receipt.cheapest_safe_next_step}</p>
+                <p className="font-bold text-primary">{receiptActionText(locale,receipt.receipt,(receipt.dependency_pin.withdrawn_or_expired_quote_ids?.length??0)>0&&receipt.receipt.calculations?.some(row=>row.display_value==="unknown (dependent quote invalidated)")===true).next}</p>
               </div>
             </div>
           )}

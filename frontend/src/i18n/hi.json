@@ -51,27 +51,27 @@
   "navSpeak": "बोलें",
   "cards": {
     "f01": {
-      "title": "शुरुआत",
-      "desc": "काम चुनें, घर की बचत बचाएं, ₹100 अभ्यास"
+      "title": "कारोबार शुरू करें",
+      "desc": "अपना काम चुनें, घर का पैसा अलग रखें, ₹100 का उदाहरण देखें"
     },
     "f02": {
-      "title": "मांग जांचें",
-      "desc": "जरूरी नियम, पास के दाम, 7-दिन जांच"
+      "title": "कौन खरीदेगा?",
+      "desc": "नियम, आसपास के भाव और एक हफ़्ते की छोटी कोशिश"
     },
     "f03": {
-      "title": "मेरा पैसा",
-      "desc": "असली मुनाफा, हाथ में नकद, घंटे की कमाई"
+      "title": "मेरा पैसा और मुनाफ़ा",
+      "desc": "मुनाफ़ा, हाथ में पैसे और प्रति घंटे की कमाई का अनुमान"
     },
     "f04": {
-      "title": "रोज़ का काम",
-      "desc": "बिक्री-खर्च लिखें, उधार खाता, कल के काम"
+      "title": "रोज़ का हिसाब",
+      "desc": "बिक्री, खर्च, बाकी पैसे और कल का काम"
     },
     "f05": {
       "title": "बिल पढ़ें",
       "desc": "बिल पढ़ें, सरकारी योजनाएं, काम का सारांश"
     },
     "connect": {
-      "title": "स्थानीय मदद",
+      "title": "आसपास मदद",
       "desc": "मेंटर, SHG, CSC, बैंक मदद"
     }
   },
@@ -199,19 +199,19 @@
       "outcomeUnknown": "इस नतीजे की पुष्टि नहीं हुई है"
     },
     "f03": {
-      "inputsHeading": "मुनाफा और खर्च जांचें",
-      "profitLabel": "असली मुनाफा",
-      "cashLabel": "हाथ में नकद",
-      "hourlyPayLabel": "प्रति घंटा कमाई",
-      "shockBtn": "सामान का दाम +20%",
-      "teachBackHeading": "छोटा सवाल (वैकल्पिक)",
-      "saveBtn": "सेव करें",
-      "savedNotice": "हिसाब सेव हुआ ✓",
-      "loadingCalc": "सर्वर से सत्यापित हिसाब ला रहे हैं…",
-      "calcError": "सर्वर से हिसाब अभी लोड नहीं हुआ। कृपया फिर से कोशिश करें।",
-      "retryBtn": "फिर कोशिश करें",
-      "salesCostBreakdown": "बिक्री ₹{revenue} − खर्च ₹{cost} (₹{unitCost}/{unit})",
-      "cashBreakdown": "एडवांस ₹{advance} − घर खर्च ₹{draw}",
+      "inputsHeading": "भाव, खर्च और मुनाफ़े का हिसाब",
+      "profitLabel": "अंदाज़ित मुनाफ़ा",
+      "cashLabel": "बचने वाले पैसे का अनुमान (असली रकम नहीं)",
+      "hourlyPayLabel": "हर घंटे की अंदाज़ित कमाई",
+      "shockBtn": "सामान का खर्च 20% बढ़े तो?",
+      "teachBackHeading": "एक छोटा सवाल (अगर चाहें)",
+      "saveBtn": "हिसाब सेव करें",
+      "savedNotice": "हिसाब सेव हो गया ✓",
+      "loadingCalc": "हिसाब लगा रहे हैं…",
+      "calcError": "हिसाब पक्का नहीं कर पाए। फिर देखें।",
+      "retryBtn": "फिर देखें",
+      "salesCostBreakdown": "बिक्री ₹{revenue} − खर्च ₹{cost} (₹{unitCost} प्रति {unit})",
+      "cashBreakdown": "एडवांस ₹{advance} − घर के लिए निकाले ₹{draw}",
       "hourlyWithHours": "{label} ({hours} घं)",
       "zeroHours": "0 घंटे",
       "perHourSuffix": "/घंटा",
@@ -226,25 +226,25 @@
       "supplierCreditOn": "₹500 उधार चालू ✓",
       "supplierCreditAdd": "+₹500 उधार",
       "turnoverLabel": "{value}x टर्नओवर",
-      "budgetUsedLabel": "व्यापार बजट उपयोग",
+      "budgetUsedLabel": "कारोबार के लिए अलग किए पैसे में से खर्च",
       "lossAfterBuyAlert": "सामान खरीदने के बाद ऑर्डर रद्द होने से नुकसान हुआ।",
-      "teachBackQuestion": "क्या ग्राहक का ₹200 एडवांस अभी आपका मुनाफा है, या {unit} देने तक आपकी ज़िम्मेदारी?",
-      "tbLiabilityBtn": "देने तक मेरी ज़िम्मेदारी",
-      "tbProfitBtn": "अभी मेरा मुनाफा",
-      "tbSimplerBtn": "आसान भाषा में बताओ",
-      "tbSkipBtn": "छोड़ें",
-      "tbCorrectFeedback": "बिल्कुल सही! सामान/सेवा देने के बाद ही एडवांस आय बनता है।",
-      "tbSkippedFeedback": "ठीक है, आप आगे बढ़ सकते हैं।",
-      "tbWrongFeedback": "यदि ग्राहक रद्द करे तो ₹200 लौटाने होंगे — इसलिए देने तक यह मुनाफा नहीं है।",
-      "guestPreviewNote": "अपना हिसाब जाँचने और सहेजने के लिए साइन इन करें।",
-      "savedScenariosHeading": "सेव किए गए हिसाब",
-      "noSavedScenarios": "अभी कोई सेव किया गया हिसाब नहीं है।",
+      "teachBackQuestion": "ग्राहक ने ₹200 एडवांस दिया। {unit} देने से पहले यह मुनाफ़ा है या ऑर्डर के लिए रखा पैसा?",
+      "tbLiabilityBtn": "सामान देने तक ऑर्डर का पैसा",
+      "tbProfitBtn": "पहले से मुनाफ़ा",
+      "tbSimplerBtn": "आसान शब्दों में बताएँ",
+      "tbSkipBtn": "छोड़कर आगे बढ़ें",
+      "tbCorrectFeedback": "सही। एडवांस पैसा मिला है, पर सामान देने से पहले मुनाफ़ा नहीं।",
+      "tbSkippedFeedback": "सवाल छोड़ दिया। आगे बढ़ें।",
+      "tbWrongFeedback": "एडवांस मिला है, पर सामान देने से पहले मुनाफ़ा नहीं। ऑर्डर रद्द होने पर लौटाना पड़ सकता है।",
+      "guestPreviewNote": "अपने हिसाब को देखने और सेव करने के लिए साइन इन करें।",
+      "savedScenariosHeading": "सेव किए हुए हिसाब",
+      "noSavedScenarios": "अभी कोई हिसाब सेव नहीं है।",
       "localSummary": "{units} {unit} बिक्री ₹{revenue}, खर्च ₹{cost}, शुद्ध {profitWord} ₹{profit}। हाथ में नकद ₹{cash}।",
       "profitWord": "मुनाफा",
       "lossWord": "नुकसान",
-      "priceLabel": "एक {unit} का दाम (₹)",
+      "priceLabel": "एक {unit} का बिक्री भाव (₹)",
       "costLabel": "एक {unit} का खर्च (₹)",
-      "unitsLabel": "आज के {unit}",
+      "unitsLabel": "आज कितने {unit}?",
       "updatingBadge": "हिसाब हो रहा है…"
     },
     "f04": {
@@ -252,8 +252,8 @@
       "parseBtn": "विवरण जांचें",
       "recordMicBtn": "बोलकर लिखें",
       "uploadAudioBtn": "ऑडियो फाइल",
-      "udhaarHeading": "किससे पैसा लेना है (उधार)",
-      "shoppingHeading": "आज क्या खरीदना है",
+      "udhaarHeading": "किससे पैसे आने बाकी हैं?",
+      "shoppingHeading": "आज कितना सामान चाहिए?",
       "planRepairHeading": "कल के 3 ज़रूरी काम",
       "showOfferCard": "ऑफ़र कार्ड साझा करें",
       "hideOfferCard": "कार्ड छुपाएँ",
@@ -262,27 +262,27 @@
       "dueBadge": "बाक़ी",
       "customerNamePlaceholder": "ग्राहक का नाम",
       "addDueBtn": "+ उधार लिखें",
-      "udhaarTotalLabel": "कुल",
-      "udhaarPaidLabel": "मिला",
+      "udhaarTotalLabel": "कुल उधार",
+      "udhaarPaidLabel": "अब तक मिले पैसे",
       "whatsappReminderBtn": "याद दिलाने का संदेश कॉपी करें",
       "copiedBtn": "कॉपी हुआ ✓",
       "copyOnlyReminderNote": "केवल कॉपी करें (अपने आप नहीं भेजा जाएगा):",
       "settleAmountLabel": "जमा ₹",
-      "markPaidBtn": "भुगतान दर्ज करें",
+      "markPaidBtn": "मिले पैसे दर्ज करें",
       "invalidSettleAmount": "₹1 से ₹{max} के बीच राशि लिखें।",
-      "noUdhaarPending": "अभी कोई उधार बाक़ी नहीं है।",
+      "noUdhaarPending": "बाकी पैसे वाला कोई उधार रिकॉर्ड नहीं मिला।",
       "needLabel": "चाहिए",
       "haveLabel": "पास है",
       "buyLabel": "खरीदें",
       "shoppingTotalLabel": "अनुमानित कुल",
       "shoppingEmpty": "अभी स्टॉक नहीं है। सूची बनाने के लिए नीचे स्टॉक जोड़ें।",
-      "stockHeading": "स्टॉक और सामग्री",
+      "stockHeading": "सामान और स्टॉक का हिसाब",
       "stockNamePlaceholder": "सामग्री का नाम",
       "stockQtyPlaceholder": "मौजूद मात्रा",
       "stockPerUnitPlaceholder": "प्रति ऑर्डर",
       "stockCostPlaceholder": "₹/इकाई",
       "saveStockBtn": "स्टॉक सेव करें",
-      "ordersHeading": "ग्राहक ऑर्डर",
+      "ordersHeading": "ग्राहकों के ऑर्डर",
       "orderCustomerPlaceholder": "ग्राहक का नाम",
       "orderQtyPlaceholder": "मात्रा",
       "orderTotalPlaceholder": "कुल ₹",
@@ -308,7 +308,7 @@
     },
     "f05": {
       "docScanHeading": "बिल या पत्र पढ़ें",
-      "schemesHeading": "आपके लिए सरकारी योजनाएं",
+      "schemesHeading": "सरकारी योजनाओं की जानकारी",
       "businessPackHeading": "मेरे काम का सारांश",
       "downloadPdfBtn": "PDF सेव करें",
       "connectHeading": "स्थानीय मदद के चरण",
@@ -346,8 +346,8 @@
       "pdfErrorNotice": "अभी PDF डाउनलोड नहीं हो सका।",
       "sharedPhoneWarning": "सलाह: यदि यह साझा फ़ोन है, तो देखने के बाद PDF फ़ाइल हटा दें।",
       "pitchTemplate": "नमस्ते! मेरा नाम {name} है। मैं {domain} का काम ₹{limit} के सुरक्षित बजट में चलाती/चलाता हूँ और घर की बचत अलग रखती/रखता हूँ।",
-      "directoryHeading": "सत्यापित स्थानीय केंद्र",
-      "noDirectoryItems": "अभी कोई स्थानीय केंद्र लोड नहीं हुआ है।",
+      "directoryHeading": "जाँचे हुए मदद केंद्र",
+      "noDirectoryItems": "अभी जाँचे हुए स्थानीय केंद्रों की जानकारी नहीं है।",
       "consentSharingLabel": "मदद के लिए मेरा विवरण साझा करने की अनुमति",
       "nextStepBtn": "अगला चरण",
       "needBackupBtn": "मदद नहीं मिली — दूसरा संपर्क दिखाएँ",
@@ -365,18 +365,18 @@
         "PMMY_MUDRA": "शिशु (₹50,000 तक), किशोर व तरुण ऋण — स्थानीय बैंक से।",
         "PMEGP_KVIC_STATUS": "अभी स्थगित — सक्रिय PMMY (MUDRA) विकल्प देखें।"
       },
-      "tabSchemes": "सरकारी योजनाएं",
-      "tabLocalHelp": "स्थानीय मदद और सारांश",
-      "turnoverLabel": "सालाना बिक्री (₹)"
+      "tabSchemes": "सरकारी नियम और योजनाएँ",
+      "tabLocalHelp": "आसपास कहाँ पूछें?",
+      "turnoverLabel": "साल भर की कुल बिक्री (₹)"
     }
   },
   "languageStart": {
     "title": "अपनी भाषा चुनें",
     "subtitle": "पहले एक उदाहरण सुनें — माइक की ज़रूरत नहीं है।",
     "listenExample": "उदाहरण सुनें",
-    "selectBtn": "{language} चुनें",
+    "selectBtn": "{language} में आगे बढ़ें",
     "moreLanguages": "अन्य भाषाएँ (बीटा)",
-    "exampleSentence": "सहायक एआई में आपका स्वागत है। घर की बचत सुरक्षित रखें और काम का हिसाब आसानी से लिखें।"
+    "exampleSentence": "नमस्ते! आपके हुनर से कारोबार शुरू करने के बारे में सोचते हैं। घर का पैसा अलग रखें और काम का हिसाब लिखें।"
   },
   "home": {
     "signInCta": "साइन इन",
@@ -387,8 +387,8 @@
     "summaryVoiceTemplate": "{budgetLabel}: {budget} रुपये। {savingsLabel}: {savings} रुपये {safe}।"
   },
   "auth": {
-    "title": "अपने खाते में साइन इन करें",
-    "subtitle": "आपका व्यापारिक हिसाब इस फ़ोन पर निजी रहता है।",
+    "title": "अपने खाते में जाएँ",
+    "subtitle": "हिसाब आपके खाते में रहता है, सिर्फ़ इस फ़ोन में नहीं।",
     "tabLogin": "साइन इन",
     "tabRegister": "नया खाता",
     "phoneLabel": "फ़ोन नंबर",
@@ -399,13 +399,13 @@
     "passwordPlaceholder": "कम से कम 6 अक्षर",
     "pinOptionalLabel": "4-अंकों का फ़ोन लॉक PIN (वैकल्पिक)",
     "loginBtn": "साइन इन",
-    "registerBtn": "खाता बनाएं",
+    "registerBtn": "खाता खोलें",
     "demoSectionTitle": "डेमो खाते से आज़माएं",
     "demoLakshmi": "लक्ष्मी · घर का खाना (तेलुगु)",
     "demoRamesh": "रमेश · किराना दुकान (हिन्दी)",
     "demoAnitha": "अनिता · सिलाई (कन्नड़)",
     "demoPasswordNote": "एक टैप से लोकल डेमो खाते में साइन इन होगा।",
-    "continueGuest": "बिना साइन इन के आगे बढ़ें"
+    "continueGuest": "खाते के बिना आगे बढ़ें"
   },
   "preferences": {
     "title": "गोपनीयता, PIN और अभ्यास",
@@ -669,19 +669,19 @@
   "myBusiness": {
     "title": "मेरा बिज़नेस",
     "subtitle": "आपके द्वारा मंज़ूर सभी जानकारी एक जगह साफ़ और सुरक्षित।",
-    "tabPlan": "मेरा प्लान व सुरक्षित नकद",
-    "tabLedger": "रोज़ाना खाता व उधार",
-    "tabProfit": "मुनाफा जाँच",
-    "tabSchemes": "योजनाएं व स्थानीय मदद",
-    "approvedPlanHeading": "मंज़ूर बिज़नेस प्लान",
+    "tabPlan": "मेरे प्लान और कारोबार का पैसा",
+    "tabLedger": "ऑर्डर, भुगतान और उधार",
+    "tabProfit": "भाव और मुनाफ़ा",
+    "tabSchemes": "नियम और मदद",
+    "approvedPlanHeading": "आपका जाँचा हुआ प्लान",
     "noPlanYet": "अभी कोई बिज़नेस प्लान सेव नहीं है। अपने सह-संस्थापक को आइडिया बताएं।",
     "askCoFounderBtn": "सह-संस्थापक से पूछें",
     "editManuallyBtn": "हाथ से बदलें",
     "hideManualBtn": "फ़ॉर्म छिपाएं",
     "recentEntriesHeading": "मंज़ूर एंट्री",
     "noEntriesYet": "अभी कोई एंट्री नहीं है। आज का काम सह-संस्थापक को बताएं।",
-    "latestProfitHeading": "सेव मुनाफा जाँच",
-    "latestSchemesHeading": "जाँची गई योजनाएं व लाइसेंस"
+    "latestProfitHeading": "सेव किए मुनाफ़े के हिसाब",
+    "latestSchemesHeading": "जाँची योजनाएँ और अनुमतियाँ"
   },
   "founderHelp": {
     "missingVoice": "अभी हिन्दी में आवाज़ उपलब्ध नहीं है। ऊपर लिखा सार पढ़ सकते हैं।",
@@ -694,7 +694,7 @@
     "apiIssue": "नतीजे की पुष्टि नहीं हो पाई। फिर कोशिश करने से पहले जाँच लें।",
     "checkExpense": "यह खर्च फिर से दर्ज करने से पहले देख लें कि यह पहले ही सहेजा गया है या नहीं।",
     "earlierExpense": "दूसरा खर्च दर्ज करने से पहले पिछला खर्च जाँच लें।",
-    "deskConsent": "आपके चुने हुए इलाके और काम की पहचान, तारीख, भाषा, आपने किस सूची से चुना और कारोबार की जिन जानकारियों को आपने आखिरी बार जाँचा था उनका संदर्भ भेजेंगे। आपका नाम, संपर्क विवरण, रकम या दस्तावेज़ नहीं भेजेंगे।",
+    "deskConsent": "इस जाँच के लिए चुना हुआ काम का इलाका, काम, तारीख़, भाषा, सूची की जानकारी और जाँचे कारोबार का रेफ़रेंस भेजेंगे। नाम, संपर्क, रकम या दस्तावेज़ नहीं भेजेंगे। कोई कार्रवाई मंज़ूर नहीं है।",
     "entryLabel": "एंट्री",
     "orderCancelled": "रद्द हुआ ऑर्डर"
   }

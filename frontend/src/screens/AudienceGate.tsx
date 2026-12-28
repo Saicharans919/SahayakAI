@@ -41,7 +41,7 @@ export function AudienceGate({ locale, onAdult, onLearning, onLanguage, onSignIn
   locale: CanvasLocale; onAdult: () => void; onLearning: () => void; onLanguage: () => void; onSignIn?:()=>void;
 }) {
   const c = copy[locale];
-  const direct={en:{title:"What do you want to do?",note:"Adults can sign in or think through an idea privately. Under 18 or unsure? Choose learning.",owner:"I run a business — sign in",guide:"I want to start or check an idea (adult)"},te:{title:"మీరు ఏం చేయాలనుకుంటున్నారు?",note:"పెద్దవారు సైన్ ఇన్ చేయవచ్చు లేదా ఆలోచనను చిన్నగా చూసుకోవచ్చు. 18 ఏళ్లు నిండలేదా? నేర్చుకునే భాగం ఎంచుకోండి.",owner:"నాకు వ్యాపారం ఉంది — సైన్ ఇన్",guide:"కొత్త వ్యాపారం మొదలుపెట్టాలి (పెద్దవారు)"},hi:{title:"आप क्या करना चाहते हैं?",note:"वयस्क साइन इन कर सकते हैं या निजी तौर पर कारोबार का विचार देख सकते हैं। 18 से कम या पक्का नहीं? सीखना चुनें।",owner:"मेरा कारोबार है — साइन इन",guide:"नया कारोबार शुरू करना है (वयस्क)"}} as const;
+  const direct={en:{title:"What would you like to do?",note:"Adults can sign in or check an idea privately. Under 18 or unsure? Choose learning.",owner:"I run a business — sign in (18+)",guide:"I want to start or check a business (adult)",learning:"Learn about business (under 18 or unsure)"},te:{title:"మీరు ఏం చేయాలనుకుంటున్నారు?",note:"18 ఏళ్లు నిండితే ఖాతాలోకి వెళ్లండి లేదా వ్యాపార ఆలోచనను ఇక్కడ చూసుకుందాం. 18 లోపు ఉంటే లేదా వయసు గురించి సందేహముంటే నేర్చుకునే భాగాన్ని ఎంచుకోండి.",owner:"నాకు వ్యాపారం ఉంది — సైన్ ఇన్ (18+)",guide:"వ్యాపార ఆలోచనను చూద్దాం (18+)",learning:"వ్యాపారం గురించి నేర్చుకోవాలి (18 లోపు / తెలియదు)"},hi:{title:"आप क्या करना चाहते हैं?",note:"18 साल या उससे ज़्यादा उम्र है तो साइन इन करें या अपने विचार पर बात करें। कम उम्र या तय नहीं? सीखने वाला विकल्प चुनें।",owner:"मेरा कारोबार है — साइन इन (18+)",guide:"कारोबार शुरू करना है या विचार जाँचना है (18+)",learning:"कारोबार के बारे में सीखें (18 से कम / पता नहीं)"}} as const;
   const d=direct[locale];
   return <main data-testid="audience-gate" lang={locale} className="practice-page">
     <header className="practice-heading">
@@ -54,7 +54,7 @@ export function AudienceGate({ locale, onAdult, onLearning, onLanguage, onSignIn
         <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{onSignIn?d.guide:c.adult}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
       <button type="button" data-testid="audience-learning" className={audienceButton} onClick={onLearning}>
-        <BookOpen aria-hidden="true" focusable="false" /><span>{c.learning}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
+        <BookOpen aria-hidden="true" focusable="false" /><span>{onSignIn?d.learning:c.learning}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
     </div>
     <button type="button" data-testid="audience-language" className="practice-back" onClick={onLanguage}>

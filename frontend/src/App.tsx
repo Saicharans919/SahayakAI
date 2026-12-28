@@ -452,8 +452,8 @@ function AppShell({
             className="flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-xl text-left"
           >
             <BrandMark size="sm" />
-            <span className="min-w-0 truncate text-lg font-extrabold text-ink">
-              {authenticated && session.founderName ? session.founderName : t.appTitle}
+            <span className={authTest&&authenticated?"min-w-0 whitespace-nowrap text-sm font-extrabold text-ink":"min-w-0 truncate text-lg font-extrabold text-ink"}>
+              {authTest&&authenticated&&session.founderId==="a1000000-0000-4000-8000-000000000001"?"Test A":authTest&&authenticated&&session.founderId==="a1000000-0000-4000-8000-000000000002"?"Test B":authenticated && session.founderName ? session.founderName : t.appTitle}
             </span>
           </button>
 

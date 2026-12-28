@@ -26,74 +26,50 @@ interface OrderLedgerPanelProps {
 }
 
 const COPY = {
-  heading: {
-    en: "Order ledger & conservation review",
-    te: "ఆర్డర్ లెడ్జర్, ఖచ్చితమైన లెక్కల సమీక్ష",
-    hi: "ऑर्डर लेज़र और सटीक मिलान समीक्षा",
-  },
-  sub: {
-    en: "Every entry uses a unique reference and explicit review before recording. Amounts are never guessed or clamped.",
-    te: "ప్రతి నమోదుకు ప్రత్యేక రిఫరెన్స్ ఉంటుంది, నమోదు చేసే ముందు స్పష్టమైన సమీక్ష అవసరం. మొత్తాలను ఎప్పుడూ ఊహించరు లేదా తగ్గించరు.",
-    hi: "हर प्रविष्टि की अलग पहचान होती है और दर्ज करने से पहले साफ़ समीक्षा ज़रूरी है। रकम कभी अपने-आप नहीं बदली जाती।",
-  },
-  orderIdLabel: { en: "Order ID", te: "ఆర్డర్ ఐడి", hi: "ऑर्डर आईडी" },
-  loadBtn: { en: "Load projection", te: "లెక్కలు తెరవండి", hi: "हिसाब लोड करें" },
+  heading: { en: "Order ledger & conservation review", te: "ఆర్డర్లు, చెల్లింపులు", hi: "ऑर्डर और भुगतान" },
+  sub: { en: "Every entry uses a unique reference and explicit review before recording. Amounts are never guessed or clamped.", te: "ప్రతి లెక్క సేవ్ చేసే ముందు చూడండి. డబ్బు ఊహించి రాయం.", hi: "हर एंट्री सेव करने से पहले जाँचें। रकम का अंदाज़ा नहीं लगाते।" },
+  orderIdLabel: { en: "Order ID", te: "ఏ ఆర్డర్?", hi: "कौन सा ऑर्डर?" },
+  loadBtn: { en: "Load projection", te: "లెక్క మళ్లీ చూడండి", hi: "हिसाब फिर देखें" },
   close: { en: "Close", te: "మూసివేయండి", hi: "बंद करें" },
-  orderTotal: { en: "Order total", te: "ఆర్డర్ మొత్తం", hi: "ऑर्डर कुल रकम" },
-  recognizedSales: { en: "Recognized sales", te: "గుర్తించిన అమ్మకాలు", hi: "दर्ज बिक्री" },
-  advanceLiability: { en: "Advance held", te: "ఉన్న అడ్వాన్స్", hi: "रखा गया एडवांस" },
-  cashReceived: { en: "Physical cash received", te: "చేతికి వచ్చిన నగదు", hi: "हाथ में मिली नकदी" },
-  digitalReceived: { en: "Digital received", te: "డిజిటల్ చెల్లింపు", hi: "डिजिटल भुगतान" },
-  outstandingCredit: { en: "Outstanding credit", te: "రావాల్సిన బాకీ", hi: "बाकी उधार" },
-  netReturns: { en: "Returns against credit", te: "బాకీపై తగ్గిన రిటర్న్", hi: "उधार से घटाई वापसी" },
-  balanced: { en: "Totals match exactly", te: "లెక్కలు ఖచ్చితంగా సరిపోలాయి", hi: "हिसाब पूरी तरह बराबर है" },
-  unbalanced: { en: "Needs review — totals do not match", te: "సమీక్ష అవసరం — లెక్కలు సరిపోలలేదు", hi: "जाँच ज़रूरी — हिसाब मेल नहीं खाया" },
-  eventTypeLabel: { en: "Entry type", te: "నమోదు రకం", hi: "प्रविष्टि प्रकार" },
-  channelLabel: { en: "Payment mode", te: "చెల్లింపు విధానం", hi: "भुगतान माध्यम" },
-  amountLabel: { en: "Amount (₹)", te: "మొత్తం (₹)", hi: "रकम (₹)" },
-  allocAdvance: { en: "Advance applied (₹)", te: "సర్దుబాటు చేసిన అడ్వాన్స్ (₹)", hi: "लगाया गया एडवांस (₹)" },
-  allocCash: { en: "Cash now (₹)", te: "ఇప్పుడు నగదు (₹)", hi: "अभी नकदी (₹)" },
-  allocDigital: { en: "Digital now (₹)", te: "ఇప్పుడు డిజిటల్ (₹)", hi: "अभी डिजिटल (₹)" },
-  allocCredit: { en: "Unpaid credit (₹)", te: "బాకీగా ఉన్న మొత్తం (₹)", hi: "बाकी उधार (₹)" },
-  linkedEventLabel: { en: "Linked recorded entry", te: "సంబంధించిన గత నమోదు", hi: "जुड़ी पिछली प्रविष्टि" },
-  reviewBtn: { en: "Review entry before recording", te: "నమోదు చేసే ముందు సమీక్షించండి", hi: "दर्ज करने से पहले समीक्षा करें" },
-  confirmBtn: { en: "Confirm & record entry", te: "నిర్ధారించి నమోదు చేయండి", hi: "पुष्टि करके दर्ज करें" },
-  cancelReviewBtn: { en: "Cancel review", te: "సమీక్ష రద్దు చేయండి", hi: "समीक्षा रद्द करें" },
-  reviewBanner: {
-    en: "Review exact details carefully. Once recorded, corrections use a linked reversal instead of overwriting.",
-    te: "వివరాలను జాగ్రత్తగా పరిశీలించండి. ఒకసారి నమోదయ్యాక మార్పులు పాతదాన్ని చెరపకుండా కొత్త రద్దు నమోదుతో చేస్తారు.",
-    hi: "विवरण ध्यान से देखें। एक बार दर्ज होने पर सुधार पुरानी प्रविष्टि मिटाकर नहीं, जुड़ी वापसी प्रविष्टि से होगा।",
-  },
-  historyTitle: { en: "Recorded receipts in this session", te: "ఈ సెషన్‌లో నమోదైన రసీదులు", hi: "इस सत्र की दर्ज रसीदें" },
-  reconcileTitle: { en: "Check an uncertain reference", te: "సందేహాస్పద రిఫరెన్స్‌ను సరిచూడండి", hi: "अनिश्चित संदर्भ की जाँच करें" },
-  reconcileBtn: { en: "Check status", te: "స్థితి చూడండి", hi: "स्थिति जाँचें" },
-  reconcileInput: { en: "Reference ID to check", te: "చూడాల్సిన రిఫరెన్స్ ఐడి", hi: "जाँचने की संदर्भ आईडी" },
-  reconcileCommitted: { en: "Confirmed as recorded — no retry needed.", te: "నమోదైనట్లు నిర్ధారించబడింది — మళ్లీ ప్రయత్నించాల్సిన అవసరం లేదు.", hi: "दर्ज होना पक्का है — दोबारा भेजने की ज़रूरत नहीं।" },
-  reconcileUnknown: { en: "Status not confirmed yet. Check again before recording a duplicate.", te: "స్థితి ఇంకా నిర్ధారణ కాలేదు. మళ్లీ నమోదు చేసే ముందు మరోసారి చూడండి.", hi: "स्थिति अभी पक्की नहीं हुई। दोबारा दर्ज करने से पहले फिर जाँचें।" },
-  hiddenNotice: {
-    en: "Amounts are hidden. Show amounts to review order ledger records.",
-    te: "మొత్తాలు దాచబడ్డాయి. ఆర్డర్ లెడ్జర్ చూడటానికి మొత్తాలను చూపించండి.",
-    hi: "रकम छिपी है। ऑर्डर लेज़र देखने के लिए रकम दिखाएं।",
-  },
-  invalidAmount: {
-    en: "Enter a valid rupee amount (up to 2 decimals).",
-    te: "సరైన రూపాయి మొత్తాన్ని నమోదు చేయండి (2 దశాంశాల వరకు).",
-    hi: "सही रुपये की रकम दर्ज करें (2 दशमलव तक)।",
-  },
-  missingLinked: {
-    en: "Choose the recorded entry to reverse or replace first.",
-    te: "ముందుగా రద్దు చేయాల్సిన లేదా మార్చాల్సిన నమోదును ఎంచుకోండి.",
-    hi: "पहले वह दर्ज प्रविष्टि चुनें जिसे वापस या बदलना है।",
-  },
+  orderTotal: { en: "Order total", te: "ఆర్డర్ మొత్తం", hi: "ऑर्डर की रकम" },
+  recognizedSales: { en: "Sales after handover, minus returns", te: "సరుకు ఇచ్చిన అమ్మకాల విలువ (తిరిగి వచ్చినవి తీసేసి)", hi: "सामान देने के बाद की बिक्री (वापसी घटाकर)" },
+  advanceLiability: { en: "Advance not yet applied", te: "ఆర్డర్ లెక్కలో ఇంకా కలపని అడ్వాన్స్", hi: "ऑर्डर में अभी न जोड़ा गया एडवांस" },
+  cashReceived: { en: "Physical cash received", te: "చేతికి వచ్చిన నగదు", hi: "नकद मिला" },
+  digitalReceived: { en: "Digital received", te: "ఫోన్ ద్వారా వచ్చిన డబ్బు", hi: "ऑनलाइन मिला" },
+  outstandingCredit: { en: "Outstanding credit", te: "ఇంకా రావాల్సిన డబ్బు", hi: "अब भी बाकी पैसे" },
+  netReturns: { en: "Credit reduced by returns", te: "తిరిగి వచ్చిన సరుకుతో తగ్గిన బాకీ", hi: "सामान वापस आने से घटा उधार" },
+  balanced: { en: "Totals match exactly", te: "ఆర్డర్, డబ్బు లెక్కలు సరిపోతున్నాయి", hi: "ऑर्डर और भुगतान का हिसाब मिलता है" },
+  unbalanced: { en: "Needs review — totals do not match", te: "లెక్కలు సరిపోలేదు. మళ్లీ నమోదు చేసే ముందు చూడండి.", hi: "हिसाब नहीं मिलता। फिर दर्ज करने से पहले जाँचें।" },
+  eventTypeLabel: { en: "Entry type", te: "ఏం జరిగింది?", hi: "क्या हुआ?" },
+  channelLabel: { en: "Payment mode", te: "డబ్బు ఎలా వచ్చింది?", hi: "पैसे कैसे मिले?" },
+  amountLabel: { en: "Amount (₹)", te: "డబ్బు ఎంత? (₹)", hi: "कितने पैसे? (₹)" },
+  allocAdvance: { en: "Advance applied (₹)", te: "ఇప్పటికే వచ్చిన అడ్వాన్స్‌లో కలిపే డబ్బు (₹)", hi: "पहले मिले एडवांस में से जोड़ने वाली रकम (₹)" },
+  allocCash: { en: "Cash now (₹)", te: "ఇప్పుడు చేతికి వచ్చిన నగదు (₹)", hi: "अभी नया नकद मिला (₹)" },
+  allocDigital: { en: "Digital now (₹)", te: "ఇప్పుడు ఫోన్ ద్వారా వచ్చిన డబ్బు (₹)", hi: "अभी नया ऑनलाइन भुगतान (₹)" },
+  allocCredit: { en: "Unpaid credit (₹)", te: "సరుకు ఇచ్చాక ఇంకా రావాల్సిన డబ్బు (₹)", hi: "सामान देने के बाद बाकी पैसे (₹)" },
+  linkedEventLabel: { en: "Linked recorded entry", te: "సరిచేయాల్సిన పాత చెల్లింపు ఎంట్రీ", hi: "सुधारने वाली पहले की भुगतान एंट्री" },
+  reviewBtn: { en: "Review entry before recording", te: "ఈ లెక్క సేవ్ చేసే ముందు చూడండి", hi: "इस एंट्री को सेव करने से पहले जाँचें" },
+  confirmBtn: { en: "Confirm & record entry", te: "చూసి ఒప్పుకున్న లెక్క సేవ్ చేయండి", hi: "जाँची हुई एंट्री सेव करें" },
+  cancelReviewBtn: { en: "Cancel review", te: "సేవ్ చేయకుండా వెనక్కి", hi: "सेव किए बिना लौटें" },
+  reviewBanner: { en: "Review exact details carefully. Once recorded, corrections use a linked reversal instead of overwriting.", te: "లెక్క సరిగ్గా ఉందో చూడండి. సేవ్ చేసిన తర్వాత తప్పుంటే పాత ఎంట్రీతో కలిపి సరిచేయాలి. పాత లెక్కను మార్చడం, డబ్బు తిరిగి పంపడం కాదు.", hi: "ठीक से हिसाब देखें। सेव होने के बाद गलती को पुरानी एंट्री से जोड़कर सुधारें। पुरानी एंट्री बदलना या पैसे लौटाना नहीं।" },
+  historyTitle: { en: "Recorded receipts in this session", te: "ఈసారి సేవ్ చేసిన లెక్కలు", hi: "इस बार सेव की गई एंट्रियाँ" },
+  reconcileTitle: { en: "Check an uncertain reference", te: "పాత లెక్క సేవ్ అయిందా?", hi: "पहले की एंट्री सेव हुई थी?" },
+  reconcileBtn: { en: "Check status", te: "సేవ్ అయిందా చూడండి", hi: "सेव हुई या नहीं देखें" },
+  reconcileInput: { en: "Reference ID to check", te: "పాత ఎంట్రీ నంబర్", hi: "पहली एंट्री का रेफ़रेंस" },
+  reconcileCommitted: { en: "Confirmed as recorded — no retry needed.", te: "సేవ్ అయింది. మళ్లీ నమోదు చేయొద్దు.", hi: "सेव हो गई थी। दोबारा दर्ज न करें।" },
+  reconcileUnknown: { en: "Status not confirmed yet. Check again before recording a duplicate.", te: "సేవ్ అయిందో తెలియలేదు. మళ్లీ నమోదు చేసే ముందు చూడండి.", hi: "पक्का नहीं हुआ कि सेव हुई। दोबारा दर्ज करने से पहले जाँचें।" },
+  hiddenNotice: { en: "Amounts are hidden. Show amounts to review order ledger records.", te: "ఆర్డర్ డబ్బు లెక్కలు కనిపించకుండా ఉన్నాయి. చూడాలంటే మళ్లీ చూపించండి.", hi: "ऑर्डर की रकम छिपी है। हिसाब देखने के लिए फिर दिखाएँ।" },
+  invalidAmount: { en: "Enter a valid rupee amount (up to 2 decimals).", te: "రూపాయలు, పైసలు సరిగ్గా రాయండి (దశాంశం తర్వాత రెండు అంకెల వరకు).", hi: "रुपये और पैसे सही लिखें (दशमलव के बाद अधिकतम दो अंक)।" },
+  missingLinked: { en: "Choose the recorded entry to reverse or replace first.", te: "సరిచేయాల్సిన పాత చెల్లింపు ఎంట్రీ ఎంచుకోండి.", hi: "जिस पुरानी भुगतान एंट्री को सुधारना है, उसे चुनें।" },
 } as const;
 
 const EVENT_LABELS: Record<LedgerEventType, { en: string; te: string; hi: string }> = {
-  advance: { en: "Advance received", te: "అడ్వాన్స్ తీసుకున్నాం", hi: "एडवांस मिला" },
-  handover_settlement: { en: "Handover settlement", te: "వస్తువు అప్పగింత & లెక్క", hi: "सामान सौंपना और हिसाब" },
-  credit_return: { en: "Return against credit", te: "బాకీపై రిటర్న్", hi: "उधार पर वापसी" },
-  credit_collection: { en: "Credit payment received", te: "బాకీ వసూలైంది", hi: "उधार की वसूली" },
-  collection_reversal: { en: "Reverse wrong collection", te: "తప్పు వసూలును రద్దు చేయండి", hi: "गलत वसूली वापस करें" },
-  collection_replacement: { en: "Record corrected collection", te: "సరిచేసిన వసూలు నమోదు", hi: "सही वसूली दर्ज करें" },
+  advance: { en: "Advance received", te: "అడ్వాన్స్ వచ్చింది", hi: "एडवांस मिला" },
+  handover_settlement: { en: "Handover settlement", te: "సరుకు ఇచ్చారు — ఆర్డర్ లెక్క", hi: "सामान दे दिया — ऑर्डर का हिसाब" },
+  credit_return: { en: "Goods returned; amount owed decreases", te: "సరుకు తిరిగి వచ్చింది — బాకీ తగ్గింది", hi: "सामान वापस आया — उधार घटा" },
+  credit_collection: { en: "Credit payment received", te: "రావాల్సిన డబ్బు వచ్చింది", hi: "बाकी पैसे मिले" },
+  collection_reversal: { en: "Undo wrongly recorded credit payment (no refund)", te: "తప్పుగా రాసిన బాకీ చెల్లింపు ఎంట్రీ రద్దు (డబ్బు పంపడం కాదు)", hi: "गलत दर्ज उधार भुगतान की एंट्री रद्द करें (पैसे वापस नहीं भेजे जाते)" },
+  collection_replacement: { en: "Record corrected payment", te: "సరిచేసిన చెల్లింపు లెక్క రాయండి", hi: "सुधारी हुई भुगतान एंट्री दर्ज करें" },
 };
 
 const CHANNEL_LABELS: Record<LedgerChannel, { en: string; te: string; hi: string }> = {
@@ -131,10 +107,10 @@ export default function OrderLedgerPanel({
 }: OrderLedgerPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
   const testRecords=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
-  const focusCopy=({en:{heading:"Order and payment",hint:"Choose an order or add a test order. Review before saving.",select:"Which order?",load:"Refresh amounts",cancel:"Back to orders",history:"Check a saved reference or earlier payment",review:"Check this entry",confirm:"Save reviewed entry",cash:"Cash received",digital:"Online payments",due:"Still owed",advance:"Advance held",total:"Order value",action:"What happened?"},te:{heading:"ఆర్డర్, చెల్లింపులు",hint:"ఒక ఆర్డర్ ఎంచుకోండి లేదా కొత్త పరీక్ష ఆర్డర్ రాయండి. దాచే ముందు లెక్క చూడండి.",select:"ఏ ఆర్డర్?",load:"లెక్క మళ్లీ చూడండి",cancel:"ఆర్డర్ల దగ్గరకు",history:"పాత చెల్లింపు వివరాలు, నమోదు అయ్యిందా చూడండి",review:"ఈ వివరాలు చూడండి",confirm:"చూసిన వివరాలు దాచండి",cash:"చేతికి వచ్చిన డబ్బు",digital:"ఫోన్ ద్వారా వచ్చిన డబ్బు",due:"ఇంకా రావాల్సిన డబ్బు",advance:"ముందుగా తీసుకున్న మొత్తం",total:"ఆర్డర్ మొత్తం",action:"ఏం జరిగింది?"},hi:{heading:"ऑर्डर और भुगतान",hint:"ऑर्डर चुनें या नया नमूना ऑर्डर लिखें। सहेजने से पहले जाँचें।",select:"कौन सा ऑर्डर?",load:"हिसाब फिर देखें",cancel:"ऑर्डर पर लौटें",history:"पुराना भुगतान या सहेजी गई एंट्री देखें",review:"ये विवरण जाँचें",confirm:"जाँचे हुए विवरण सहेजें",cash:"नकद मिला",digital:"ऑनलाइन मिला",due:"अब भी बाकी",advance:"अग्रिम मिला",total:"ऑर्डर का मूल्य",action:"क्या हुआ?"}} as const)[locale];
-  const testCopy=({en:{choose:"Choose an owned test order",newOrder:"Record a new test order",customer:"Invented customer label (start with Test Customer)",qty:"Test packs (1–100)",total:"Reviewed order total (₹)",day:"Planned date",review:"Review test order",confirm:"Confirm test order",edit:"Edit/clear review",scope:"This records only a test order; no payment, stock movement or link to the venture case. Record simulated advance and handover separately.",invalid:"Enter Test Customer label, 1–100 packs, a date and a valid amount up to ₹10,000.",reviewTarget:"Reviewed order",refresh:"Refresh test orders"},
-    te:{choose:"మీ పరీక్ష ఆర్డర్‌ను ఎంచుకోండి",newOrder:"కొత్త పరీక్ష ఆర్డర్ నమోదు",customer:"కల్పిత పేరు (Test Customer తో మొదలు)",qty:"పరీక్ష ప్యాక్‌లు (1–100)",total:"ఆర్డర్ మొత్తం (₹)",day:"పని తేదీ",review:"పరీక్ష ఆర్డర్ పరిశీలించండి",confirm:"పరీక్ష ఆర్డర్ నిర్ధారించండి",edit:"మార్చండి",scope:"ఇది పరీక్ష ఆర్డర్ మాత్రమే. చెల్లింపు, స్టాక్ మార్పు లేదా వ్యాపార కేసుకు లింక్ కాదు. ముందస్తు మరియు అందజేతను విడిగా నమోదు చేయండి.",invalid:"Test Customer పేరు, 1–100 ప్యాక్‌లు, తేదీ, ₹10,000 లోపు మొత్తం ఇవ్వండి.",reviewTarget:"పరిశీలించిన ఆర్డర్",refresh:"పరీక్ష ఆర్డర్లు తిరిగి చూడండి"},
-    hi:{choose:"अपना परीक्षण ऑर्डर चुनें",newOrder:"नया परीक्षण ऑर्डर दर्ज करें",customer:"काल्पनिक नाम (Test Customer से शुरू)",qty:"परीक्षण पैक (1–100)",total:"ऑर्डर कुल (₹)",day:"तय तारीख",review:"परीक्षण ऑर्डर की समीक्षा",confirm:"परीक्षण ऑर्डर की पुष्टि",edit:"बदलें",scope:"केवल परीक्षण ऑर्डर दर्ज होगा। भुगतान, स्टॉक बदलाव या कारोबार मामले से लिंक नहीं। अग्रिम और सुपुर्दगी अलग दर्ज करें।",invalid:"Test Customer नाम, 1–100 पैक, तारीख और ₹10,000 तक की राशि दें।",reviewTarget:"समीक्षित ऑर्डर",refresh:"परीक्षण ऑर्डर फिर देखें"}} as const)[locale];
+  const focusCopy=({en:{heading:"Order details",hint:"Choose an order or add a test order. Check before saving.",select:"Which order?",load:"Refresh amounts",cancel:"Back to orders",history:"Check a saved reference or earlier payment",review:"Check this entry",confirm:"Save reviewed entry",cash:"Cash received",digital:"Online payments",due:"Still owed",advance:"Advance not yet applied",total:"Order value",action:"What happened?"},te:{heading:"ఆర్డర్ వివరాలు",hint:"ఆర్డర్ ఎంచుకోండి లేదా కొత్త పరీక్ష ఆర్డర్ రాయండి. సేవ్ చేసే ముందు లెక్క చూడండి.",select:"ఏ ఆర్డర్?",load:"లెక్క మళ్లీ చూడండి",cancel:"ఆర్డర్ల దగ్గరకు",history:"పాత చెల్లింపు లేదా సేవ్ అయిందో చూడండి",review:"ఈ లెక్క చూడండి",confirm:"చూసిన లెక్క సేవ్ చేయండి",cash:"చేతికి వచ్చిన నగదు",digital:"ఫోన్ ద్వారా వచ్చిన డబ్బు",due:"ఇంకా రావాల్సిన డబ్బు",advance:"ఆర్డర్ లెక్కలో ఇంకా కలపని అడ్వాన్స్",total:"ఆర్డర్ మొత్తం",action:"ఏం జరిగింది?"},hi:{heading:"ऑर्डर की जानकारी",hint:"ऑर्डर चुनें या नया टेस्ट ऑर्डर लिखें। सेव करने से पहले जाँचें।",select:"कौन सा ऑर्डर?",load:"हिसाब फिर देखें",cancel:"ऑर्डर पर लौटें",history:"पहला भुगतान या सेव की गई एंट्री देखें",review:"ये विवरण जाँचें",confirm:"जाँची हुई एंट्री सेव करें",cash:"नकद मिला",digital:"ऑनलाइन मिला",due:"अब भी बाकी",advance:"ऑर्डर में अभी न जोड़ा गया एडवांस",total:"ऑर्डर की रकम",action:"क्या हुआ?"}} as const)[locale];
+  const testCopy=({en:{choose:"Choose an owned test order",newOrder:"Record a new test order",customer:"Made-up name (start with Test Customer)",qty:"Packs (1–100)",total:"Agreed order amount (₹)",day:"Planned delivery date",review:"Check new order",confirm:"Save reviewed order",edit:"Change details",scope:"Only a test order is saved. It does not record money received or stock used. Record an advance and handover separately.",invalid:"Start with Test Customer, enter 1–100 packs, a date and an amount up to ₹10,000.",reviewTarget:"Order being checked",refresh:"Refresh orders"},
+    te:{choose:"మీ పరీక్ష ఆర్డర్ ఎంచుకోండి",newOrder:"కొత్త పరీక్ష ఆర్డర్ రాయండి",customer:"ఊహించిన పేరు (Test Customer తో మొదలు)",qty:"ఎన్ని ప్యాకెట్లు? (1–100)",total:"ఆర్డర్ మొత్తం (₹)",day:"సరుకు ఇచ్చే తేదీ",review:"కొత్త ఆర్డర్ లెక్క చూడండి",confirm:"చూసిన ఆర్డర్ సేవ్ చేయండి",edit:"వివరాలు మార్చండి",scope:"ఇది పరీక్ష ఆర్డర్ మాత్రమే సేవ్ అవుతుంది. డబ్బు వచ్చిందని, సరుకు తగ్గిందని నమోదు కాదు. అడ్వాన్స్, సరుకు ఇచ్చిన లెక్క విడిగా రాయండి.",invalid:"Test Customer తో మొదలుపెట్టి 1–100 ప్యాకెట్లు, తేదీ, ₹10,000 లోపు మొత్తం రాయండి.",reviewTarget:"మీరు చూస్తున్న ఆర్డర్",refresh:"ఆర్డర్లు మళ్లీ చూడండి"},
+    hi:{choose:"अपना टेस्ट ऑर्डर चुनें",newOrder:"नया टेस्ट ऑर्डर लिखें",customer:"बनाया हुआ नाम (Test Customer से शुरू)",qty:"कितने पैकेट? (1–100)",total:"ऑर्डर की रकम (₹)",day:"सामान देने की तारीख़",review:"नया ऑर्डर जाँचें",confirm:"जाँचा ऑर्डर सेव करें",edit:"जानकारी बदलें",scope:"सिर्फ़ टेस्ट ऑर्डर सेव होगा। पैसे मिले या स्टॉक घटा, ऐसा दर्ज नहीं होगा। एडवांस और सामान देने का हिसाब अलग लिखें।",invalid:"Test Customer से शुरू नाम, 1–100 पैकेट, तारीख़ और ₹10,000 तक की रकम लिखें।",reviewTarget:"जिस ऑर्डर को जाँच रहे हैं",refresh:"ऑर्डर फिर देखें"}} as const)[locale];
   const [createOpen,setCreateOpen]=useState(false);
   const [ownedOrders,setOwnedOrders]=useState<OrderResponse[]>([]);
   const [newCustomer,setNewCustomer]=useState("");
@@ -186,7 +162,7 @@ export default function OrderLedgerPanel({
     const qty=/^[1-9][0-9]?$|^100$/.test(newQty)?Number(newQty):0;
     if(!newCustomer.startsWith("Test Customer ")||!qty||paise===null||paise<=0||paise>1_000_000||!newDay){setErrorMsg(testCopy.invalid);return;}
     const total=(Math.floor(paise/100)).toString()+"."+String(paise%100).padStart(2,"0");
-    const body:OrderCreateRequest={operation_id:makeOpId(),customer_label:newCustomer.trim(),items:[{name:"Test pack",qty,unit:"pack"}],total_amount_inr:total,business_category:"retail_vending",unit_label:"pack",status:"confirmed",scheduled_for:newDay,advance_paid_inr:"0",amount_paid_inr:"0",udhaar_due_inr:"0",customer_phone_hint:null,udhaar_due_date:null};
+    const body:OrderCreateRequest={operation_id:makeOpId(),customer_label:newCustomer.trim().normalize("NFC"),items:[{name:"Test pack",qty,unit:"pack"}],total_amount_inr:total,business_category:"retail_vending",unit_label:"pack",status:"confirmed",scheduled_for:newDay,advance_paid_inr:"0",amount_paid_inr:"0",udhaar_due_inr:"0",customer_phone_hint:null,udhaar_due_date:null};
     orderDraftLease.current=body;setOrderDraft(body);setErrorMsg(null);
   }
   async function confirmTestOrder(){

@@ -17,7 +17,7 @@ interface AuthScreenProps {
 }
 
 const authTestStage=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
-const testText={en:{id:"Test account",password:"Generated test password",choose:"Select your assigned test account"},te:{id:"పరీక్ష ఖాతా",password:"ఇచ్చిన పరీక్ష పాస్‌వర్డ్",choose:"మీ పరీక్ష ఖాతాను ఎంచుకోండి"},hi:{id:"परीक्षण खाता",password:"दिया गया परीक्षण पासवर्ड",choose:"अपना परीक्षण खाता चुनें"}} as const;
+const testText={en:{id:"Test account",password:"Test account password",choose:"Choose your assigned account",subtitle:"Choose your test account and use the password given by the test owner. Do not use a personal account password."},te:{id:"పరీక్ష ఖాతా",password:"పరీక్ష ఖాతా పాస్‌వర్డ్",choose:"మీకు ఇచ్చిన ఖాతా ఎంచుకోండి",subtitle:"మీకు ఇచ్చిన పరీక్ష ఖాతా ఎంచుకోండి. పరీక్ష కోసం ఇచ్చిన పాస్‌వర్డ్ వాడండి. మీ సొంత పాస్‌వర్డ్ కాదు."},hi:{id:"टेस्ट खाता",password:"टेस्ट खाते का पासवर्ड",choose:"अपना दिया हुआ खाता चुनें",subtitle:"दिया हुआ टेस्ट खाता चुनें। टेस्ट का दिया पासवर्ड लगाएँ, अपना निजी पासवर्ड नहीं।"}} as const;
 const devDemoBuildEnabled = import.meta.env.VITE_ENABLE_QA_INSPECTOR === "true";
 const DEMO_ACCOUNTS = devDemoBuildEnabled ? [
   { key: "lakshmi", phone: "9000000001", labelKey: "demoLakshmi" as const },
@@ -84,7 +84,7 @@ export function AuthScreen({
     <div data-testid="auth-screen" className="space-y-4">
       <ScreenHeader
         title={t.auth.title}
-        subtitle={t.auth.subtitle}
+        subtitle={authTestStage?testCopy.subtitle:t.auth.subtitle}
         backLabel={t.backHome}
         onBack={onBack}
       />
