@@ -253,3 +253,19 @@
 .stage-preview-note[data-all-languages=true] .stage-preview-details[open] { grid-column:1/-1; max-inline-size:none; }
 .stage-preview-note[data-all-languages=true] .stage-preview-details summary { font-size:.76rem; line-height:1.25; }
 @media(max-width:359px){.stage-preview-note[data-all-languages=true] .stage-preview-content{grid-template-columns:minmax(0,1fr) 70px;gap:4px 8px}.stage-preview-note[data-all-languages=true] .stage-preview-details{max-inline-size:70px}.stage-preview-note[data-all-languages=true] .stage-preview-details[open]{max-inline-size:none}.stage-preview-languages{gap:2px}}
+
+/* Authenticated test's focused private guide: hierarchy is task, then action, then optional details. */
+.focused-trial { max-inline-size: 48rem; }
+.focused-trial .trial-heading { margin-block-start: 0; }
+.focused-trial .trial-entry { display: block; margin-block-start: 0; }
+.focused-trial .trial-intent-grid { display: grid; grid-template-columns: 1fr; }
+.focused-trial .trial-intent-grid > button { grid-template-columns: 40px minmax(0,1fr); align-items: center; min-height: 64px; padding: 10px 14px; box-shadow: none; }
+.focused-trial .trial-heading h1 { font-size: clamp(1.5rem, 3.5vw, 2.2rem); }
+.focused-trial .trial-review-details:not([open]) { padding: 0; }
+.focused-trial .trial-decision-actions { padding: 0; }
+.focused-trial .trial-privacy p { max-inline-size: 100%; }
+.auth-test-notice{display:grid!important;grid-template-columns:minmax(0,1fr);gap:0!important}
+.auth-test-notice .stage-preview-details{min-width:0;max-width:100%}
+.auth-test-notice .stage-preview-details summary{max-width:100%;min-height:48px;width:fit-content}
+.focused-trial .trial-heading:has(.sr-only):not(:has(p)){margin:0;padding:0}
+.focused-trial .trial-heading:has(.sr-only):not(:has(p))::before{display:none}

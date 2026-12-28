@@ -12,10 +12,10 @@ const copy = {
 } as const;
 type Stage="off"|"intro"|"checking"|"ready"|"starting"|"recording"|"finishing"|"review"|"no"|"bad";
 type View={stage:Stage;words:string;basis:object;locale:CanvasLocale};
-type Props={ locale:CanvasLocale; audience:"adult"|"child"|"unknown"; allowed:boolean; basis:object; onUse:(s:string)=>void; isCurrent?:()=>boolean; onReturnToTyping?:()=>void; allowPhrase?:boolean; fieldReview?:{id:string;prefix?:string;suggestion?:(value:string)=>string|null;limit:number;label:string;invalid:string;accept:(value:unknown)=>string|null}; intents?:{labels:Record<Mode,string>;choose:(mode:Mode)=>void;returnFocus?:()=>void}; host?:VoiceHost };
-export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurrent,onReturnToTyping,allowPhrase=true,fieldReview,intents,host=browserVoiceHost}:Props) {
+type Props={ locale:CanvasLocale; audience:"adult"|"child"|"unknown"; allowed:boolean; basis:object; onUse:(s:string)=>void; isCurrent?:()=>boolean; onReturnToTyping?:()=>void; allowPhrase?:boolean; localQuality?:"command"|"dictation"; initialIntentReady?:boolean; fieldReview?:{id:string;prefix?:string;suggestion?:(value:string)=>string|null;limit:number;label:string;invalid:string;accept:(value:unknown)=>string|null}; intents?:{labels:Record<Mode,string>;choose:(mode:Mode)=>void;returnFocus?:()=>void}; host?:VoiceHost };
+export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurrent,onReturnToTyping,allowPhrase=true,localQuality="command",initialIntentReady=false,fieldReview,intents,host=browserVoiceHost}:Props) {
  const c=copy[locale], [v,render]=useState<View>({stage:"off",words:"",basis,locale}), current=useRef(v);
- const purpose=useRef<"phrase"|"intent">("phrase");
+ const purpose=useRef<"phrase"|"intent">(initialIntentReady?"intent":"phrase");
  const panel=useRef<HTMLElement>(null),focusStages=useRef<Stage[]>([]);
  const active=useRef(false), controller=useRef<AbortController|null>(null), take=useRef<LocalTake|null>(null);
  const checkBasis=(f?:()=>boolean)=>{try{return !f||f()===true;}catch{return false;}};
@@ -26,16 +26,16 @@ export function OpeningPhraseReview({locale,audience,allowed,basis,onUse,isCurre
  const set=(stage:Stage,words="")=>{const next={stage,words,basis,locale};current.current=next;render(next);};
  const dispose=()=>{controller.current?.abort();controller.current=null;take.current?.discard();take.current=null;};
  useLayoutEffect(()=>{
-   active.current=permitted;focusStages.current=fieldReview?["intro"]:[];dispose();set(fieldReview?"intro":"off");
+   active.current=permitted;focusStages.current=fieldReview?["intro"]:[];dispose();purpose.current=initialIntentReady?"intent":"phrase";set(initialIntentReady&&hasIntents?"ready":fieldReview?"intro":"off");
    const retire=()=>{focusStages.current=[];dispose();set("off");};
    const leftPanel=(event:FocusEvent)=>{if(event.target instanceof Node&&!panel.current?.contains(event.target))focusStages.current=[];};
    const hide=()=>{if(document.visibilityState!=="visible")retire();};
    document.addEventListener("focusin",leftPanel);document.addEventListener("visibilitychange",hide);window.addEventListener("pagehide",retire);
    return ()=>{active.current=false;focusStages.current=[];dispose();document.removeEventListener("focusin",leftPanel);document.removeEventListener("visibilitychange",hide);window.removeEventListener("pagehide",retire);};
- },[basis,locale,permitted,host,allowPhrase,hasIntents,fieldReview?.id]);
+ },[basis,locale,permitted,host,allowPhrase,hasIntents,fieldReview?.id,initialIntentReady]);
  const ok=()=>!!(active.current && permitted && current.current===v && v.basis===basis && v.locale===locale &&
    document.visibilityState==="visible" && validNow());
- const context=(signal:AbortSignal)=>({audience,policy:"allowed" as const,consent:"granted" as const,locale:({en:"en-IN",te:"te-IN",hi:"hi-IN"} as const)[locale],signal});
+ const context=(signal:AbortSignal)=>({audience,policy:"allowed" as const,consent:"granted" as const,locale:({en:"en-IN",te:"te-IN",hi:"hi-IN"} as const)[locale],quality:purpose.current==="intent"?"command" as const:localQuality,signal});
  async function check(){
    if(!ok())return;focusStages.current=["ready","no"];dispose();const ctl=new AbortController();controller.current=ctl;set("checking");
    const ready=await localPhraseAvailable(context(ctl.signal),()=>validNow()?host():{secure:false,foreground:false,policy:false});

@@ -21,7 +21,7 @@ const fictionalStage = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 const authTestStage = import.meta.env.VITE_RENDER_AUTH_TEST === "true";
 const testNotice={"en":"Test accounts only. Reviewed test records really save to the isolated test database. Start invented labels and notes with Test; never use real personal, customer or business details. No live AI, uploads, money transfer or outreach.","te":"పరీక్ష ఖాతాలు మాత్రమే. పరిశీలించిన పరీక్ష రికార్డులు ప్రత్యేక పరీక్ష డేటాబేస్‌లో సేవ్ అవుతాయి. కల్పిత పేర్లు, గమనికలు Test తో ప్రారంభించండి. నిజమైన వ్యక్తిగత, కస్టమర్ లేదా వ్యాపార వివరాలు వద్దు. ప్రత్యక్ష AI, ఫైళ్లు, డబ్బు పంపడం లేదా సందేశాలు లేవు.","hi":"केवल परीक्षण खाते। समीक्षा किए गए परीक्षण रिकॉर्ड अलग परीक्षण डेटाबेस में सच में सहेजे जाते हैं। काल्पनिक नाम और नोट Test से शुरू करें; वास्तविक निजी, ग्राहक या कारोबार के विवरण न दें। लाइव AI, फ़ाइल, पैसे भेजना या संदेश नहीं।"} as const;
 function TestNotice({locale,owner=false}:{locale:CanvasLocale;owner?:boolean}) {
- const compact=({en:{owner:"Test database. Reviewed records really save. Use invented Test labels only. No real details, payments, uploads or outreach.",guest:"Use invented examples. Private practice does not save.",details:"Test account details"},te:{owner:"ఇవి పరీక్ష ఖాతాలు. నమోదు చేసిన వివరాలు దాచబడతాయి. Test తో మొదలయ్యే కల్పిత వివరాలే రాయండి. నిజమైన వివరాలు, డబ్బు పంపడం, ఫైళ్లు పంపడం వద్దు.",guest:"కల్పిత ఉదాహరణలే వాడండి. అభ్యాసం దాచబడదు.",details:"పరీక్ష ఖాతా వివరాలు"},hi:{owner:"ये टेस्ट खाते हैं। जाँचे हुए रिकॉर्ड सहेजे जाते हैं। Test से शुरू होने वाली काल्पनिक जानकारी ही लिखें। असली जानकारी, भुगतान या फ़ाइल न भेजें।",guest:"काल्पनिक उदाहरण लें। निजी अभ्यास सहेजा नहीं जाता।",details:"टेस्ट खाते की जानकारी"}} as const)[locale];
+ const compact=({en:{owner:"Test records are saved. Use invented Test labels only. No real identities, payments, uploads or outreach.",guest:"Use invented examples. Private practice does not save.",details:"Test account details"},te:{owner:"పరీక్ష ఖాతా. రాసినవి దాచబడతాయి. Test తో మొదలయ్యే కల్పిత వివరాలే వాడండి. నిజమైన వివరాలు, చెల్లింపులు, ఫైళ్లు వద్దు.",guest:"కల్పిత ఉదాహరణలే వాడండి. అభ్యాసం దాచబడదు.",details:"పరీక్ష ఖాతా వివరాలు"},hi:{owner:"टेस्ट रिकॉर्ड सहेजे जाते हैं। Test से शुरू काल्पनिक जानकारी ही लिखें। असली पहचान, भुगतान या फ़ाइल न भेजें।",guest:"काल्पनिक उदाहरण लें। निजी अभ्यास सहेजा नहीं जाता।",details:"टेस्ट खाते की जानकारी"}} as const)[locale];
  return <aside role="note" data-testid="authenticated-test-notice" className="stage-preview-note auth-test-notice" lang={locale}><p>{owner?compact.owner:compact.guest}</p><details className="stage-preview-details"><summary>{compact.details}</summary><p>{testNotice[locale]}</p></details></aside>;
 }
 const stageNotice = {
@@ -104,7 +104,7 @@ export function BlueprintApp() {
 
   return <div className={"min-h-dvh w-full min-w-0 bg-canvas text-ink"+(fictionalStage?" stage-entry":"")} data-testid="blueprint-entry">
     {fictionalStage && <StagePreviewNotice locale={frame.locale} allLanguages={frame.step==="language"} />}
-    {authTestStage && frame.step!=="language" && <TestNotice locale={frame.locale}/>}
+    {authTestStage && frame.step!=="language" && frame.step!=="journey" && <TestNotice locale={frame.locale}/>}
     {frame.step !== "language" && <header className="trial-utility"><span className="trial-wordmark"><BrandMark/><strong>SahayakAI</strong></span>
       <DisplayChoice key={frame.step} c={c} theme={theme} choose={value=>{if(active.current===frame)setTheme(value);}}/>
     </header>}

@@ -119,7 +119,7 @@ class AuthTest:
             if message["type"]=="http.response.start":
                 h=MutableHeaders(scope=message)
                 h["Content-Security-Policy"]=CSP
-                h["Permissions-Policy"]="microphone=(), camera=(), geolocation=()"
+                h["Permissions-Policy"]="microphone=(self), on-device-speech-recognition=(self), camera=(), geolocation=()"
                 h["X-Content-Type-Options"]="nosniff"
                 h["Referrer-Policy"]="no-referrer"
                 h["X-Frame-Options"]="DENY"

@@ -7,7 +7,7 @@ import type {CanvasLocale} from "../features/founder_canvas/model";
 import {caseTextLimits,isPlaceRole,safeCaseText,type CaseTextField} from "../features/founder_local_journey/case-packet";
 import {OpeningPhraseReview} from "./OpeningPhraseReview";
 export type SpokenSlot={id:CaseTextField;label:string};
-type Props={locale:CanvasLocale;basis:object;slots:readonly SpokenSlot[];isCurrent:()=>boolean;onUse:(slot:CaseTextField,words:string)=>void;onReturn:()=>void;navigation:{anchor:RefObject<HTMLDivElement>;step:IntakePosition;forward:boolean;onMove:(move:IntakeMove)=>void}};
+type Props={localDictation?:boolean;allowNavigation?:boolean;locale:CanvasLocale;basis:object;slots:readonly SpokenSlot[];isCurrent:()=>boolean;onUse:(slot:CaseTextField,words:string)=>void;onReturn:()=>void;navigation:{anchor:RefObject<HTMLDivElement>;step:IntakePosition;forward:boolean;onMove:(move:IntakeMove)=>void}};
 const c={
  en:["Speak a detail","Which blank field do you want to fill?","Field","Use these words for","These words can’t be used for this field. Edit them or type instead.","Choose a different field","Close"],
  te:["ఒక వివరాన్ని చెప్పండి","ఏ ఖాళీ వివరాన్ని నింపాలి?","వివరం","ఈ మాటలను ఇక్కడ పెట్టండి","ఈ మాటలు ఈ వివరానికి సరిపోవు. మార్చండి లేదా టైప్ చేయండి.","వేరే వివరాన్ని ఎంచుకోండి","మూసివేయండి"],
@@ -20,7 +20,7 @@ export function validFieldWords(id:CaseTextField,raw:unknown):string|null{
  if((id==="unit"||isPlaceRole(id))&&(!/\p{L}/u.test(raw)||/[₹$€£]/u.test(raw)))return null;
  const result=safeCaseText(id,raw);return result.ok&&result.value?result.value:null;
 }
-export function GuidedFieldVoice({locale,basis,slots,isCurrent,onUse,onReturn,navigation}:Props){
+export function GuidedFieldVoice({locale,basis,slots,isCurrent,onUse,onReturn,navigation,localDictation=false,allowNavigation=true}:Props){
  const [view,setView]=useState<{basis:object;open:boolean;slot:CaseTextField|"navigation"|null}>({basis,open:false,slot:null});
  const live=useRef(view),panel=useRef<HTMLElement>(null),opener=useRef<HTMLButtonElement>(null);
  useLayoutEffect(()=>{live.current=view;return()=>{if(live.current===view)live.current={basis,slot:null,open:false};};},[view,basis]);
@@ -55,7 +55,7 @@ export function GuidedFieldVoice({locale,basis,slots,isCurrent,onUse,onReturn,na
  },[basis,view.basis,view.open]);
  useLayoutEffect(()=>{if(active&&!target)panel.current?.querySelector<HTMLButtonElement>('[data-voice-slot]')?.focus();},[active,view.slot,target?.id]);
  const navCurrent=()=>caseCurrent()&&!!anchor?.isConnected;
- const nav=anchor&&createPortal(navigating?<IntakeMoveReview locale={locale} step={navigation.step} forward={navigation.forward} basis={view} isCurrent={navCurrent}
+ const nav=allowNavigation&&anchor&&createPortal(navigating?<IntakeMoveReview locale={locale} step={navigation.step} forward={navigation.forward} basis={view} isCurrent={navCurrent}
    onCancel={()=>{if(navCurrent()){change(false,null);onReturn();}}}
    onMove={move=>{if(!navCurrent())return;change(false,null);navigation.onMove(move);}}/>:
    <button type="button" className="cf-utility min-h-[48px]" data-testid="intake-voice-open" onClick={()=>{if(navCurrent())change(true,"navigation");}}>{intakeMoveCopy[locale].open}</button>,anchor);
@@ -64,7 +64,7 @@ export function GuidedFieldVoice({locale,basis,slots,isCurrent,onUse,onReturn,na
     onClick={()=>{if(current())change(true,null);}}>{words[0]}</button>:<>
    {!target?<><p>{words[1]}</p><div className="flex flex-wrap gap-2">{slots.map(s=><button type="button" key={s.id} className="cf-utility min-h-[48px]" data-voice-slot={s.id} data-testid={"guided-field-voice-"+s.id} onClick={()=>choose(s.id)}>{s.label}</button>)}</div></>:<>
     <p data-testid="guided-field-voice-target"><strong>{words[2]}:</strong> {target.label}</p>
-    <OpeningPhraseReview key={target.id} locale={locale} audience="adult" allowed basis={view}
+    <OpeningPhraseReview key={target.id} localQuality={localDictation?"dictation":"command"} locale={locale} audience="adult" allowed basis={view}
       fieldReview={{id:target.id,limit:caseTextLimits[target.id],label:words[3]+": "+target.label,invalid:words[4],accept:s=>validFieldWords(target.id,s)}}
       isCurrent={current} onReturnToTyping={()=>{if(current()){change(false,null);onReturn();}}}
       onUse={s=>{if(!current()||!slots.some(row=>row.id===target.id))return;const text=validFieldWords(target.id,s);if(!text)return;change(false,null);onUse(target.id,text);}}/>

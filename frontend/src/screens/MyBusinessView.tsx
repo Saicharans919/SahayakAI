@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BookOpen,
   Compass,
   IndianRupee,
@@ -191,7 +192,7 @@ export function MyBusinessView({
   const ventureBlock=(eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
             (language === "en" || language === "te" || language === "hi") && (
               <div className="space-y-3">
-                <button
+                {!focused&&<button
                   type="button"
                   data-testid="biz-venture-cases-toggle"
                   aria-expanded={ventureCasesOpen}
@@ -206,15 +207,15 @@ export function MyBusinessView({
                         ? ventureCasesOpen ? "कारोबार केस छिपाएं" : "कारोबार केस व निर्णय रसीदें"
                         : ventureCasesOpen ? "Hide venture cases & receipts" : "Venture cases & decision receipts"}
                   </span>
-                </button>
-                {ventureCasesOpen && (
+                </button>}
+                {(focused||ventureCasesOpen) && (
                   <Suspense fallback={<ScreenLoading language={language} />}>
                     <OwnerVentureCasesPanel
                       key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
                       locale={language}
                       token={authToken}
                       hideAmounts={hideAmounts || session.hideAmounts}
-                      onClose={() => setVentureCasesOpen(false)}
+                      onClose={focused?undefined:()=>setVentureCasesOpen(false)}
                     />
                   </Suspense>
                 )}
@@ -222,13 +223,13 @@ export function MyBusinessView({
             ));
   return (
     <div data-testid="my-business-view" className={"daybook-business"+(focused?" focused-business":"")}>
-      <header className="daybook-mast">
+      {focused?<header className="space-y-1"><button type="button" data-testid="auth-task-back" className="min-h-[48px] inline-flex gap-2 items-center text-primary font-semibold" onClick={onAskCoFounder}><ArrowLeft size={18} aria-hidden="true"/>{w.back}</button><h1 className="focused-task-title" id="focused-task-heading">{w.labels[testTask][0]}</h1></header>:<header className="daybook-mast">
         <span className="daybook-symbol" aria-hidden="true"><BookOpen /></span>
-        <div><h1>{focused?w.business:mb.title}</h1>{!focused&&<p>{mb.subtitle}</p>}</div>
-      </header>
+        <div><h1>{mb.title}</h1><p>{mb.subtitle}</p></div>
+      </header>}
       <div className="daybook-business-layout">
       {/* 4 Clean Sub-Tabs (all >= 48px) */}
-      <div
+      {!focused&&<div
         role="tablist"
         aria-label={mb.title}
         className="daybook-tabs grid min-w-0 max-w-full grid-cols-2 gap-2 sm:grid-cols-4"
@@ -268,7 +269,7 @@ export function MyBusinessView({
             </button>
           );
         })}
-      </div>
+      </div>}
 
         {(!focused||activeTab==="plan"&&budgetOpen)&&<aside className="daybook-folio" data-testid="home-money-summary" aria-label={t.homeSavingsLabel}>
           <p className="daybook-eyebrow">{confirmed ? ceilingLabel[language] : plannedLabel}</p>
@@ -281,8 +282,8 @@ export function MyBusinessView({
           </button>
         </aside>}
         <div className="daybook-content">
-      <div role="tabpanel" id={`business-panel-${activeTab}`} aria-labelledby={`business-tab-${activeTab}`} className="daybook-panel">
-      <h2 className="daybook-section-heading">{focused?w.labels[testTask][0]:selectedTitle}</h2>
+      <div role={focused?"region":"tabpanel"} id={`business-panel-${activeTab}`} aria-labelledby={focused?"focused-task-heading":`business-tab-${activeTab}`} className="daybook-panel">
+      {!focused&&<h2 className="daybook-section-heading">{selectedTitle}</h2>}
       {/* A slow tab must not retain a previous visit’s private draft on quick return. */}
       <Suspense key={tabVisit + ":" + language} fallback={<ScreenLoading language={language} />}>
       {receipt?.status==="unknown"?<ReceiptReviewOnly tab={receipt.tab} state={savedState} t={t} language={language} hidden={hideAmounts||session.hideAmounts}/>:<>
@@ -338,7 +339,7 @@ export function MyBusinessView({
               <DecisionReadiness locale={language} token={authToken} capKnown={confirmed} scope={scope}
                 isCurrent={() => currentTab.current === "plan" && visitEpoch.current === visit}
                 openPlan={() => { retirePlanVisit(); setManualPlanOpen(true); }}
-                focusProfit={() => document.getElementById("business-tab-profit")?.focus()} />
+                focusProfit={() => {if(focused)selectTab("profit");else document.getElementById("business-tab-profit")?.focus();}} />
             )}
           {!focused&&ventureBlock}
           {VentureContext !== null && eligible && authToken && !manualPlanOpen &&
@@ -391,7 +392,7 @@ export function MyBusinessView({
       {/* TAB 2: DAILY LEDGER & CREDIT */}
       {activeTab === "ledger" && (
         <div className="space-y-4">
-          {focused&&<div className="flex flex-wrap gap-2">{(["orders","cash","stock"] as const).map(next=><button type="button" data-testid={"biz-task-"+next} key={next} aria-pressed={testTask===next} className={"min-h-[48px] rounded-xl border px-3 "+(testTask===next?"bg-primarySoft border-primary font-bold":"")} onClick={()=>{setTestTask(next);setOtherChecks(false);setOrderLedgerOpen(next!=="stock");}}>{w.labels[next][0]}</button>)}</div>}
+
           {!focused&&<>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
             <h2 className="text-base font-extrabold text-ink">{mb.recentEntriesHeading}</h2>
@@ -430,7 +431,7 @@ export function MyBusinessView({
           {(!focused||testTask!=="stock")&&OrderLedgerPanel !== null && eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
             (language === "te" || language === "hi" || language === "en") && (
               <div className="space-y-3">
-                <button
+                {!focused&&<button
                   type="button"
                   data-testid="biz-order-ledger-toggle"
                   aria-expanded={orderLedgerOpen}
@@ -445,8 +446,8 @@ export function MyBusinessView({
                         ? orderLedgerOpen ? "ऑर्डर लेज़र छिपाएं" : "ऑर्डर लेज़र व मिलान"
                         : orderLedgerOpen ? "Hide order ledger review" : "Order ledger & conservation review"}
                   </span>
-                </button>
-                {orderLedgerOpen && (
+                </button>}
+                {(focused||orderLedgerOpen) && (
                   <Suspense fallback={<ScreenLoading language={language} />}>
                     <OrderLedgerPanel
                       initialOrderId={import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? "11111111-1111-4111-8111-000000000002" : undefined}
@@ -454,7 +455,7 @@ export function MyBusinessView({
                       locale={language}
                       token={authToken}
                       hideAmounts={hideAmounts || session.hideAmounts}
-                      onClose={() => setOrderLedgerOpen(false)}
+                      onClose={focused?undefined:()=>setOrderLedgerOpen(false)}
                     />
                   </Suspense>
                 )}
@@ -469,7 +470,6 @@ export function MyBusinessView({
           )}
 
           {focused&&testTask==="stock"&&<p className="text-sm text-inkMuted" role="note">{({en:"Recorded test stock and materials only. Stock is not changed by this check.",te:"నమోదైన పరీక్ష సరుకు మాత్రమే. ఈ లెక్కతో స్టాక్ మారదు.",hi:"सिर्फ दर्ज परीक्षण स्टॉक और सामान। इस जाँच से स्टॉक नहीं बदलता।"})[language==="te"||language==="hi"?language:"en"]}</p>}
-          {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" onClick={()=>setOtherChecks(v=>!v)}>{w.more}</button>}
           {(!focused||testTask==="stock"||otherChecks)&&(hideAmounts ? hiddenPanel : (
           <F04OperateShell
             privateCustomerOfferSlot
@@ -489,6 +489,7 @@ export function MyBusinessView({
             onCaptionUpdate={onCaptionUpdate}
           />
           ))}
+          {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" aria-expanded={otherChecks} data-testid="auth-task-more-checks" onClick={()=>setOtherChecks(v=>!v)}>{w.more}</button>}
         </div>
       )}
 

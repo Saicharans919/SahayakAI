@@ -8,7 +8,7 @@ export type LocalAsrLocale = "te-IN" | "hi-IN" | "en-IN";
 export type LocalAsrOptions = Readonly<{
   langs: readonly [LocalAsrLocale];
   processLocally: true;
-  quality: "command";
+  quality: "command" | "dictation";
 }>;
 
 // A future integration may inject only the verified local availability API.
@@ -20,6 +20,7 @@ export type LocalAsrContext = Readonly<{
   consent: "granted" | "not-granted" | "revoked";
   policy: "allowed" | "denied" | "unknown";
   locale: string;
+  quality?: "command" | "dictation";
   // Caller must abort on revoke, lock, exit/background, audience/policy/locale change.
   signal: AbortSignal;
 }>;
@@ -56,7 +57,7 @@ const isSupportedLocale = (value: string): value is LocalAsrLocale =>
  * enforce processLocally before any future device test can start.
  */
 export async function checkLocalAsrReadiness(
-  { audience, consent, policy, locale, signal }: LocalAsrContext,
+  { audience, consent, policy, locale, signal, quality = "command" }: LocalAsrContext,
   query?: QueryLocalAsrAvailability,
 ): Promise<LocalAsrReadiness> {
   if (signal.aborted) return tap("cancelled");
@@ -80,7 +81,7 @@ export async function checkLocalAsrReadiness(
       timer = setTimeout(() => resolve(timedOut), AVAILABILITY_TIMEOUT_MS);
     });
     const result = await Promise.race([
-      query({ langs: [locale], processLocally: true, quality: "command" }),
+      query({ langs: [locale], processLocally: true, quality }),
       cancellation,
       timeout,
     ]);

@@ -1,6 +1,7 @@
 import {useLayoutEffect,useReducer,useRef,useState} from "react";
 import type {CanvasLocale} from "../features/founder_canvas/model";
 import type {TrialRationale} from "../features/founder_local_journey/private-trial-rationale";
+import {focusedSpokenRationale} from "./focusedSpokenRationale";
 import {privateTrialCopy} from "../features/founder_local_journey/private-trial-rationale-copy";
 
 const tags={en:"en-IN",te:"te-IN",hi:"hi-IN"} as const;
@@ -12,11 +13,11 @@ const labels={
 type State="idle"|"playing"|"unavailable"|"busy";
 type Job={synth:SpeechSynthesis;utterance:SpeechSynthesisUtterance;timer?:number};
 // Accept closed, local rationale codes only; never read the DOM, founder text, or monetary values to choose spoken content.
-export function DecisionReadAloud({locale,reason,next,basis,current}:{locale:CanvasLocale;reason:TrialRationale["reason"];next:TrialRationale["next"];basis:number;current:()=>boolean}){
+export function DecisionReadAloud({locale,reason,next,basis,current,inline=false}:{inline?:boolean;locale:CanvasLocale;reason:TrialRationale["reason"];next:TrialRationale["next"];basis:number;current:()=>boolean}){
  const [state,set]=useState<State>("idle"),host=useRef<HTMLDivElement>(null),job=useRef<Job|null>(null),generation=useRef(0),ready=useRef(false);
  const [,retireView]=useReducer((n:number)=>n+1,0),pageActive=useRef(true);
  const latest=useRef(current);useLayoutEffect(()=>{latest.current=current;});
- const can=()=>{try{return ready.current&&pageActive.current&&latest.current()&&document.visibilityState!=="hidden"&&host.current?.closest("details")?.open===true;}catch{return false;}};
+ const can=()=>{try{return ready.current&&pageActive.current&&latest.current()&&document.visibilityState!=="hidden"&&(inline?!!host.current?.isConnected&&!host.current.closest("details:not([open])"):host.current?.closest("details")?.open===true);}catch{return false;}};
  function detach(j:Job){j.utterance.onend=null;j.utterance.onerror=null;if(j.timer!==undefined)window.clearTimeout(j.timer);}
  function release(cancel:boolean){const j=job.current;if(!j)return;job.current=null;detach(j);if(cancel)try{j.synth.cancel();}catch{/* no alternate transport */}}
  useLayoutEffect(()=>{
@@ -27,7 +28,7 @@ export function DecisionReadAloud({locale,reason,next,basis,current}:{locale:Can
    const disclosure=host.current?.closest("details");const toggle=()=>{if(!disclosure?.open)stop();};
    window.addEventListener("pagehide",pageHide);window.addEventListener("pageshow",pageShow);document.addEventListener("visibilitychange",hide);disclosure?.addEventListener("toggle",toggle);
    return ()=>{ready.current=false;generation.current++;release(true);window.removeEventListener("pagehide",pageHide);window.removeEventListener("pageshow",pageShow);document.removeEventListener("visibilitychange",hide);disclosure?.removeEventListener("toggle",toggle);};
- },[basis,locale,reason,next]);
+ },[basis,locale,reason,next,inline]);
  useLayoutEffect(()=>{if(job.current&&!can()){generation.current++;release(true);set("idle");}});
  const thisFrame=useRef<{basis:number;locale:CanvasLocale;reason:TrialRationale["reason"];next:TrialRationale["next"]}|null>(null);
  const frame={basis,locale,reason,next};
@@ -41,7 +42,7 @@ export function DecisionReadAloud({locale,reason,next,basis,current}:{locale:Can
      if(synth.speaking||synth.pending||synth.paused){set("busy");return;}
      const v=synth.getVoices().find(v=>v?.localService===true&&typeof v.lang==="string"&&v.lang.toLowerCase()===tag.toLowerCase());
      if(!v){set("unavailable");return;}
-     const copy=privateTrialCopy[locale],u=new window.SpeechSynthesisUtterance(copy.reasons[reason]+" "+copy.steps[next]);
+     const copy=inline?focusedSpokenRationale[locale]:privateTrialCopy[locale],u=new window.SpeechSynthesisUtterance(copy.reasons[reason]+" "+copy.steps[next]);
      u.lang=tag;u.voice=v;if(u.voice!==v||u.lang!==tag||v.localService!==true||!can()) {set("unavailable");return;}
      const j:Job={synth,utterance:u},epoch=++generation.current;job.current=j;
      const finish=(status:State)=>{if(job.current!==j||epoch!==generation.current)return;release(false);set(status);};
@@ -52,6 +53,7 @@ export function DecisionReadAloud({locale,reason,next,basis,current}:{locale:Can
  }
  const t=labels[locale],shownJob=job.current;
  return <div ref={host} className="space-y-1" data-testid="decision-read-aloud">
+   {inline&&<><p className="font-semibold" data-testid="focused-read-reason">{focusedSpokenRationale[locale].reasons[reason]}</p><p data-testid="focused-read-next">{focusedSpokenRationale[locale].steps[next]}</p></>}
    <p className="text-sm">{t.note}</p><button type="button" data-testid={state==="playing"?"decision-read-stop":"decision-read-listen"} className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-semibold"
     onClick={state==="playing"?()=>{if(thisFrame.current===frame&&shownJob&&job.current===shownJob){generation.current++;release(true);set("idle");}}:listen}>{state==="playing"?t.stop:t.listen}</button>
    {(state==="unavailable"||state==="busy")&&<p role="status" data-testid="decision-read-status">{t[state]}</p>}
