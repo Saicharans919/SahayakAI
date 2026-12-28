@@ -1,4 +1,4 @@
-"""Canonical multi-turn AI Co-Founder planning orchestrator."""
+"""Canonical multi-turn AI Co-Founder planning orchestrator (hardened per C2 review)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from fastapi import status
 
@@ -17,7 +17,7 @@ from app.schemas.decision_receipt import DatedCashEventInputDTO
 from app.schemas.founder_planner import (
     PLANNER_CONTRACT_VERSION,
     ROADMAP_PHASE_KEYS,
-    EstablishmentRoadmap,
+    DraftFactSuggestion,
     FactField,
     FounderPlannerCaseDetail,
     FounderPlannerEditRequest,
@@ -40,6 +40,11 @@ from app.schemas.founder_planner import (
     PlannerTurn,
     PlannerTurnTelemetry,
 )
+from app.services.cofounder.planner.authority import (
+    PlannerAuthorityContext,
+    PlannerAuthorityVerifier,
+)
+from app.services.cofounder.planner.budget import PlannerAttemptBudget
 from app.services.cofounder.planner.gateway import (
     PlannerGateway,
     PlannerProviderError,
@@ -86,8 +91,7 @@ _ALLOWED_CATEGORIES = frozenset(
 )
 _ALLOWED_ENTRY_MODES = frozenset({"discover_skill", "challenge_idea", "existing_operator"})
 
-# Flat OpenAPI-3.0-subset schema compatible with Gemini v1beta responseSchema
-# (no $defs, anyOf, additionalProperties, or const).
+# Flat OpenAPI-3.0-subset schema compatible with Gemini v1beta responseSchema.
 PLANNER_MODEL_RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
     "required": [
@@ -241,18 +245,16 @@ CORE RULES:
    - `te`: natural, everyday Telugu script (తెలుగు).
    - `hi`: natural, everyday Hindi Devanagari script (हिन्दी).
    Understand Romanized/code-mixed EN/TE/HI founder inputs (e.g., Hinglish, Tenglish), but ALWAYS write `reply`, `question.text`, `options`, `task`, `unknowns`, and `roadmap` in the requested locale's native script.
-2. Entry modes (set `entry_mode` appropriately):
-   - `discover_skill`: founder has no business idea yet (start from skills/resources/time/capital).
-   - `challenge_idea`: founder has an existing business idea to validate (e.g., kirana shop, tailoring shop).
-   - `existing_operator`: founder already runs a business (e.g., dairy business with cashflow/spoilage problem).
-3. Fact gathering & contradictions:
-   - Extract founder facts into `fact_updates` ONLY from what the founder actually stated. Include `paise_value` (integer paise: ₹1 = 100 paise) for rupee amounts (explicit ₹0 -> `paise_value: 0`).
-   - Understand skills, education, experience, location (work_place / sell_place / channel), resources_equipment, help_available, available_time, available_capital, cash_pool (`business_only` or `includes_household`), household_reserve, potential_customers, buyer_observations, premises, sourcing_notes, pricing_notes.
-   - Accept unknowns honestly (`action: "mark_unknown"`, `is_unknown: true`).
-   - If the founder corrects or withdraws a previous statement (e.g., lost a borrowed sewing machine, lower cash, changed place), emit `action: "withdraw"` or updated `action: "set"` for that field. NEVER erase unrelated skills or buyer notes.
-   - If the founder mentions dated cash inflows/outflows (e.g., opening ₹2,000, ₹1,800 due day 1, ₹700 due day 2, ₹900 later receipt day 4; or opening ₹600, ₹300/day due days 1-3, conditional receipt day 4), populate `dated_cash_opening_paise` and `dated_cash_events` in integer paise so the server's deterministic engine checks the first shortfall!
+2. Entry modes (set `entry_mode` appropriately as a suggestion for founder confirmation):
+   - `discover_skill`: founder has no business idea yet.
+   - `challenge_idea`: founder has an existing business idea to validate.
+   - `existing_operator`: founder already runs a business.
+3. Draft fact extractions (NEVER treated as confirmed without founder confirmation):
+   - Record proposed extractions in `fact_updates` cleanly with `paise_value` (integer paise: ₹1 = 100 paise) only when stated in founder input.
+   - Mark missing details explicitly as unknown (`action: "mark_unknown"`, `is_unknown: true`).
+   - Do not treat unconfirmed suggestions (`proposed_fact_extractions`) as verified facts or confirmed math. Ask the founder to confirm key numbers/facts.
 4. One interaction per turn (`interaction_kind`):
-   - `"question"`: Ask EXACTLY ONE short, useful missing question (no multi-question chains, only ONE `?` mark in `question.text`).
+   - `"question"`: Ask EXACTLY ONE short, useful missing question (only ONE `?` mark in `question.text`).
    - `"options"`: Propose 2 DISTINCT plausible business models (NOT first-customer exercises!) with `business_model_type`, `reason`, `target_customers`, `evidence_refs` (ONLY IDs from `grounding_packet.evidence_catalog`), and honest `unknowns`. Do NOT invent demand, suppliers, prices, permits, eligibility, or profits.
    - `"task"`: After the founder selects an option (`action.kind == "consider"` or `chosen_hypothesis_id` is set), return ONE practical next action at a time AND populate the FULL 12-phase `roadmap` covering ALL 12 `phase_key` values:
      `target_customers`, `market_validation`, `premises`, `equipment`, `sourcing`, `startup_and_working_capital`, `pricing`, `financing`, `rules_to_verify`, `selling_strategy`, `staged_launch`, `next_practical_action`.
@@ -260,10 +262,8 @@ CORE RULES:
    - Use ONLY `evidence_refs` IDs present in `grounding_packet.evidence_catalog`. Never invent URLs, phone numbers, source IDs, or local prices.
    - Never claim guaranteed profit, definite buyers, approved/sanctioned loans, or completed registrations/orders/payments.
    - Never push a loan or financing unless `financing_requested` is true.
-   - If `zero_capital_mode` is true or `has_cash_shortfall` is true, keep the next task no-spend / staged, OR mark `requires_upfront_spend: true` and `status: "blocked"` with the exact cash constraint in `unknowns`.
-   - Keep `reply` <= 420 chars, `question.text` <= 200 chars, option `title` <= 80 chars, `reason` <= 240 chars, task `title` <= 100 chars, and each `unknown` <= 180 chars.
+   - If `zero_capital_mode` is true or `has_cash_shortfall` is true, keep the next task no-spend / staged, OR mark `requires_upfront_spend: true` and `status: "blocked"`.
    - Do not include URLs (`http://`, `https://`, `www.`) anywhere in your output.
-   - Distinguish clearly between founder statements, model hypotheses, verified evidence (`reviewed_source`), checked calculations, and unknowns.
 """
 
 
@@ -279,28 +279,40 @@ def _new_snapshot_id(rev: int) -> str:
     return f"snap-{rev}-{uuid4().hex[:12]}"
 
 
-def _apply_model_fact_updates(
+def _response_schema_for_turn(*, require_roadmap: bool) -> dict[str, Any]:
+    schema = copy.deepcopy(PLANNER_MODEL_RESPONSE_SCHEMA)
+    if require_roadmap:
+        req = list(schema["required"])
+        for field_name in ("task", "roadmap"):
+            if field_name not in req:
+                req.append(field_name)
+        schema["required"] = req
+        schema["properties"]["interaction_kind"]["enum"] = ["task"]
+    return schema
+
+
+def _record_unconfirmed_model_suggestions(
     state: PlannerCaseState,
     raw_payload: dict[str, Any],
     *,
-    next_rev: int,
+    source_turn_id: str,
+    proposed_at_revision: int,
 ) -> bool:
-    """Apply validated fact updates & dated cash statements cleanly without wiping unrelated facts."""
-    changed = False
+    """Store model-extracted facts ONLY as `unconfirmed_model_suggestion` drafts.
+
+    NEVER auto-promotes model outputs to confirmed founder statements, verified evidence,
+    business_category, entry_mode, financing_requested, or checked calculations!
+    """
+    added = False
     em = raw_payload.get("entry_mode")
-    if isinstance(em, str) and em in _ALLOWED_ENTRY_MODES and em != state.entry_mode:
-        state.entry_mode = em  # type: ignore[assignment]
-        changed = True
+    if isinstance(em, str) and em in _ALLOWED_ENTRY_MODES:
+        state.suggested_entry_mode = em  # type: ignore[assignment]
+        added = True
 
     cat = raw_payload.get("business_category")
-    if isinstance(cat, str) and cat in _ALLOWED_CATEGORIES and cat != state.business_category:
-        state.business_category = cat
-        changed = True
-
-    fin_req = raw_payload.get("financing_requested")
-    if isinstance(fin_req, bool) and fin_req != state.financing_requested:
-        state.financing_requested = fin_req
-        changed = True
+    if isinstance(cat, str) and cat in _ALLOWED_CATEGORIES:
+        state.suggested_category = cat
+        added = True
 
     updates = raw_payload.get("fact_updates")
     if isinstance(updates, list):
@@ -311,79 +323,39 @@ def _apply_model_fact_updates(
             action = item.get("action")
             if field_name not in _FACT_FIELDS or action not in ("set", "withdraw", "mark_unknown"):
                 continue
-            if contains_disallowed_private_data(str(item.get("value") or "")):
+            raw_val = str(item.get("value") or "")
+            if contains_disallowed_private_data(raw_val):
                 continue
-            val = sanitize_planner_text(item.get("value") or "", 240)
+            val = sanitize_planner_text(raw_val, 240)
             is_unk = bool(item.get("is_unknown", False)) or action == "mark_unknown"
+            if not val:
+                if is_unk:
+                    val = "unknown"
+                else:
+                    continue
             raw_paise = item.get("paise_value")
             paise_val = (
                 int(raw_paise)
                 if type(raw_paise) is int and 0 <= raw_paise <= 1_000_000_000_00
                 else None
             )
-
-            if field_name == "financing_requested" and action == "set":
-                low_v = val.lower()
-                if any(w in low_v for w in ("no", "false", "not", "none", "వద్దు", "नहीं")):
-                    state.financing_requested = False
-                elif any(w in low_v for w in ("yes", "true", "loan", "mudra", "రుణం", "लोन", "कर्ज़")):
-                    state.financing_requested = True
-
-            # Mark previous current records for this field superseded/withdrawn
-            for prev in state.founder_statements:
-                if prev.field == field_name and prev.status == "current":
-                    prev.status = "withdrawn" if action == "withdraw" else "superseded"
-                    changed = True
-
-            if action == "withdraw":
-                # If equipment/premises/capital/place is withdrawn, mark existing roadmap stale
-                if state.establishment_roadmap is not None and field_name in {
-                    "resources_equipment",
-                    "premises",
-                    "available_capital",
-                    "cash_pool",
-                    "work_place",
-                    "sell_place",
-                    "channel",
-                    "sourcing_notes",
-                    "pricing_notes",
-                }:
-                    state.establishment_roadmap.stale = True
-                if field_name == "available_capital":
-                    state.dated_cash_opening_paise = None
-                    state.dated_cash_events = []
-                state.founder_statements.append(
-                    FounderStatementRecord(
-                        fact_id=f"fact-{uuid4().hex[:10]}",
-                        field=field_name,  # type: ignore[arg-type]
-                        value=val or "withdrawn by founder",
-                        status="withdrawn",
-                        is_unknown=True,
-                        reported_at_revision=next_rev,
-                        paise_value=None,
-                    )
-                )
-                changed = True
-                continue
-
-            if not val:
-                if is_unk:
-                    val = "unknown"
-                else:
-                    continue
-
-            state.founder_statements.append(
-                FounderStatementRecord(
-                    fact_id=f"fact-{uuid4().hex[:10]}",
+            for prev in state.proposed_fact_extractions:
+                if prev.field == field_name and prev.status == "unconfirmed_model_suggestion":
+                    prev.status = "superseded"
+            state.proposed_fact_extractions.append(
+                DraftFactSuggestion(
+                    draft_id=f"draft-{uuid4().hex[:12]}",
                     field=field_name,  # type: ignore[arg-type]
+                    action=action,  # type: ignore[arg-type]
                     value=val,
-                    status="current",
                     is_unknown=is_unk,
-                    reported_at_revision=next_rev,
                     paise_value=paise_val if not is_unk else None,
+                    status="unconfirmed_model_suggestion",
+                    proposed_at_revision=proposed_at_revision,
+                    source_turn_id=source_turn_id,
                 )
             )
-            changed = True
+            added = True
 
     opening = raw_payload.get("dated_cash_opening_paise")
     raw_events = raw_payload.get("dated_cash_events")
@@ -414,23 +386,27 @@ def _apply_model_fact_updates(
                     )
                 )
         if parsed_events:
-            state.dated_cash_opening_paise = opening
-            state.dated_cash_events = parsed_events
-            changed = True
+            for prev in state.proposed_fact_extractions:
+                if prev.field == "dated_cash_event" and prev.status == "unconfirmed_model_suggestion":
+                    prev.status = "superseded"
+            state.proposed_fact_extractions.append(
+                DraftFactSuggestion(
+                    draft_id=f"draft-cash-{uuid4().hex[:10]}",
+                    field="dated_cash_event",
+                    action="set",
+                    value=f"Opening ₹{opening / 100:.2f} with {len(parsed_events)} suggested cash events (unconfirmed)",
+                    is_unknown=False,
+                    paise_value=opening,
+                    dated_cash_opening_paise=opening,
+                    dated_cash_events=parsed_events,
+                    status="unconfirmed_model_suggestion",
+                    proposed_at_revision=proposed_at_revision,
+                    source_turn_id=source_turn_id,
+                )
+            )
+            added = True
 
-    return changed
-
-
-def _response_schema_for_turn(*, require_roadmap: bool) -> dict[str, Any]:
-    schema = copy.deepcopy(PLANNER_MODEL_RESPONSE_SCHEMA)
-    if require_roadmap:
-        req = list(schema["required"])
-        for field_name in ("task", "roadmap"):
-            if field_name not in req:
-                req.append(field_name)
-        schema["required"] = req
-        schema["properties"]["interaction_kind"]["enum"] = ["task"]
-    return schema
+    return added
 
 
 def _build_user_payload(
@@ -438,26 +414,37 @@ def _build_user_payload(
     state: PlannerCaseState,
     action: PlannerStartAction | PlannerAnswerAction | PlannerConsiderAction | PlannerReviewTaskAction,
     grounding_dict: dict[str, Any],
-    repair_errors: list[str] | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "locale": state.locale,
         "as_of": state.as_of,
-        "entry_mode": state.entry_mode,
-        "business_category": state.business_category,
+        "confirmed_entry_mode": state.entry_mode,
+        "confirmed_business_category": state.business_category,
         "current_stage": state.stage,
         "case_revision": state.revision,
         "financing_requested": state.financing_requested,
         "action": action.model_dump(mode="json"),
-        "founder_statements": [
+        "confirmed_founder_statements": [
             {
                 "field": s.field,
                 "value": s.value,
                 "status": s.status,
+                "provenance": s.provenance,
                 "is_unknown": s.is_unknown,
                 "paise_value": s.paise_value,
             }
             for s in state.founder_statements[-30:]
+        ],
+        "unconfirmed_model_suggestions": [
+            {
+                "draft_id": d.draft_id,
+                "field": d.field,
+                "value": d.value,
+                "paise_value": d.paise_value,
+                "status": d.status,
+            }
+            for d in state.proposed_fact_extractions[-15:]
+            if d.status == "unconfirmed_model_suggestion"
         ],
         "model_hypotheses": [
             {
@@ -484,15 +471,6 @@ def _build_user_payload(
                 "in the requested locale script. Use only evidence_refs from grounding_packet.evidence_catalog."
             ),
         }
-    if repair_errors:
-        payload["repair_instructions"] = {
-            "previous_validation_errors": repair_errors[:12],
-            "instruction": (
-                "Fix every listed validation error while keeping the response strictly grounded "
-                "in founder_statements and grounding_packet.evidence_catalog. "
-                "If chosen_hypothesis_id is set and interaction_kind is 'task', include all 12 roadmap phases."
-            ),
-        }
     return payload
 
 
@@ -517,17 +495,30 @@ def _stale_state_error(detail: str, current_ref: PlannerCaseRef) -> SahayakError
     )
 
 
+def _concurrent_modification_error() -> SahayakError:
+    return SahayakError(
+        code="PLANNER_CONCURRENT_MODIFICATION",
+        message_en="This case was updated or revoked while the planning turn was running. Reload before retrying.",
+        message_te="ప్లానింగ్ నడుస్తున్నప్పుడే కేసు వివరాలు మారాయి. మళ్లీ లోడ్ చేసి ప్రయత్నించండి.",
+        message_hi="प्लानिंग चलते समय केस बदल गया था। कृपया ताज़ा स्थिति देखकर फिर कोशिश करें।",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
 def _state_to_detail(state: PlannerCaseState) -> FounderPlannerCaseDetail:
     assert state.latest_turn is not None
     return FounderPlannerCaseDetail(
         case_ref=state.current_case_ref(),
         entry_mode=state.entry_mode,
         business_category=state.business_category,
+        suggested_entry_mode=state.suggested_entry_mode,
+        suggested_category=state.suggested_category,
         locale=state.locale,
         stage=state.stage,
         status=state.status,
         persisted_venture_id=state.persisted_venture_id,
         founder_statements=list(state.founder_statements),
+        proposed_fact_extractions=list(state.proposed_fact_extractions),
         model_hypotheses=list(state.model_hypotheses),
         verified_evidence=list(state.verified_evidence),
         checked_calculations=list(state.checked_calculations),
@@ -541,17 +532,18 @@ def _state_to_detail(state: PlannerCaseState) -> FounderPlannerCaseDetail:
 async def run_planner_turn(
     *,
     payload: PlannerRequest,
-    founder_id: UUID,
-    permission_epoch: int,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
+    budget: PlannerAttemptBudget,
+    pinned_model: str,
+    max_attempts_per_case: int,
+    max_attempts_per_owner_hour: int,
     gateway: PlannerGateway,
     check_authorized: Callable[[], None],
     store: PlannerSessionStore = planner_session_store,
     as_of_date: date | None = None,
 ) -> PlannerTurn:
-    """Execute one canonical, owner-bound, model-backed planner turn.
-
-    Never writes to PostgreSQL and never mutates stored session state on provider or validation failure.
-    """
+    """Execute exactly ONE single-attempt model call with pre/post authority checks & atomic CAS."""
     action = payload.action
     if isinstance(action, (PlannerStartAction, PlannerAnswerAction)):
         if contains_disallowed_private_data(action.text):
@@ -563,10 +555,20 @@ async def run_planner_turn(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             )
 
+    # Pre-flight server-verified authority check (never relies on caller headers alone)
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=True,
+    )
+
     eval_date = as_of_date or datetime.now(UTC).date()
     today_iso = eval_date.isoformat()
+    is_start = isinstance(action, PlannerStartAction)
 
-    if isinstance(action, PlannerStartAction):
+    if is_start:
         if payload.case_ref is not None:
             raise SahayakError(
                 code="PLANNER_INVALID_START",
@@ -575,9 +577,10 @@ async def run_planner_turn(
                 message_hi="नई बातचीत शुरू करते समय पुराना case_ref नहीं भेजना चाहिए।",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
-        state = PlannerCaseState(
-            owner_id=founder_id,
-            permission_epoch=permission_epoch,
+        base_state = PlannerCaseState(
+            owner_id=authority.founder_id,
+            session_id=authority.session_id,
+            permission_epoch=authority.permission_epoch,
             case_id=f"plan-{uuid4().hex[:16]}",
             as_of=today_iso,
             entry_mode="discover_skill",
@@ -588,7 +591,21 @@ async def run_planner_turn(
             revision=1,
             current_snapshot_id=_new_snapshot_id(1),
         )
-        state.append_history("founder", action.text)
+        expected_rev = 1
+        expected_snap = base_state.current_snapshot_id
+        working = base_state.clone()
+        working.founder_statements.append(
+            FounderStatementRecord(
+                fact_id=f"utt-{uuid4().hex[:10]}",
+                field="authored_utterance",
+                value=sanitize_planner_text(action.text, 240),
+                status="current",
+                provenance="founder_verbatim",
+                is_unknown=False,
+                reported_at_revision=1,
+            )
+        )
+        working.append_history("founder", action.text)
     else:
         if payload.case_ref is None:
             raise SahayakError(
@@ -599,9 +616,10 @@ async def run_planner_turn(
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         existing = store.get(
-            founder_id,
+            authority.founder_id,
             payload.case_ref.case_id,
-            permission_epoch=permission_epoch,
+            session_id=authority.session_id,
+            permission_epoch=authority.permission_epoch,
         )
         if existing is None:
             raise _case_not_found_error()
@@ -622,19 +640,37 @@ async def run_planner_turn(
         if existing.latest_turn is None:
             raise _stale_state_error("missing latest turn", cur_ref)
 
-        # Verify action targets match the exact current interaction
+        base_state = existing
+        expected_rev = cur_ref.revision
+        expected_snap = cur_ref.snapshot_id
+        working = existing.clone()
         last_inter = existing.latest_turn.interaction
+
         if isinstance(action, PlannerAnswerAction):
             if not isinstance(last_inter, PlannerQuestionInteraction) or last_inter.id != action.question_id:
                 raise _stale_state_error("stale question_id", cur_ref)
-            existing.append_history("founder", action.text)
+            for prev in working.founder_statements:
+                if prev.field == "authored_utterance" and prev.status == "current":
+                    prev.status = "superseded"
+            working.founder_statements.append(
+                FounderStatementRecord(
+                    fact_id=f"utt-{uuid4().hex[:10]}",
+                    field="authored_utterance",
+                    value=sanitize_planner_text(action.text, 240),
+                    status="current",
+                    provenance="founder_verbatim",
+                    is_unknown=False,
+                    reported_at_revision=expected_rev + 1,
+                )
+            )
+            working.append_history("founder", action.text)
         elif isinstance(action, PlannerConsiderAction):
             if not isinstance(last_inter, PlannerOptionsInteraction) or not any(
                 o.id == action.hypothesis_id for o in last_inter.options
             ):
                 raise _stale_state_error("stale hypothesis_id", cur_ref)
-            existing.chosen_hypothesis_id = action.hypothesis_id
-            for hyp in existing.model_hypotheses:
+            working.chosen_hypothesis_id = action.hypothesis_id
+            for hyp in working.model_hypotheses:
                 if hyp.id == action.hypothesis_id:
                     hyp.status = "selected"
                 elif hyp.status == "proposed":
@@ -643,34 +679,39 @@ async def run_planner_turn(
                 (o.title for o in last_inter.options if o.id == action.hypothesis_id),
                 action.hypothesis_id,
             )
-            existing.append_history("founder", f"Selected business model option: {chosen_title}")
-            existing.stage = "establish"
+            working.append_history("founder", f"Selected business model option: {chosen_title}")
+            working.stage = "establish"
         elif isinstance(action, PlannerReviewTaskAction):
             if not isinstance(last_inter, PlannerTaskInteraction) or last_inter.task.id != action.task_id:
                 raise _stale_state_error("stale task_id", cur_ref)
-            existing.append_history("founder", f"Reviewed task: {last_inter.task.title}")
-            if existing.establishment_roadmap is not None:
-                for p in existing.establishment_roadmap.phases:
+            working.append_history("founder", f"Reviewed task: {last_inter.task.title}")
+            if working.establishment_roadmap is not None:
+                for p in working.establishment_roadmap.phases:
                     if p.phase_key == "next_practical_action" and p.status != "blocked":
                         p.status = "reviewed"
 
-        existing.locale = payload.locale
-        existing.as_of = today_iso
-        state = existing
+        working.locale = payload.locale
+        working.as_of = today_iso
 
-    # Never mutate the stored object until model output validates completely
-    working = state.clone()
-    initial_grounding = build_grounding_packet(working, as_of=eval_date)
+    # Durable bounded attempt reservation BEFORE any outbound provider call
+    reservation = await budget.reserve_attempt(
+        founder_id=authority.founder_id,
+        case_id=working.case_id,
+        pinned_model=pinned_model,
+        max_per_case=max_attempts_per_case,
+        max_per_owner_hour=max_attempts_per_owner_hour,
+    )
 
-    # First model call
-    t_start = time.perf_counter()
+    grounding = build_grounding_packet(working, as_of=eval_date)
     user_payload = _build_user_payload(
         state=working,
         action=action,
-        grounding_dict=initial_grounding.to_prompt_dict(),
+        grounding_dict=grounding.to_prompt_dict(),
     )
-    require_roadmap = working.chosen_hypothesis_id is not None
-    turn_schema = _response_schema_for_turn(require_roadmap=require_roadmap)
+    turn_schema = _response_schema_for_turn(require_roadmap=working.chosen_hypothesis_id is not None)
+
+    t_start = time.perf_counter()
+    # Single gateway call strictly — NO hidden automatic retry or repair multiplication!
     gw_res = await gateway.generate_plan_turn(
         system_prompt=_SYSTEM_PROMPT,
         user_payload=user_payload,
@@ -678,118 +719,92 @@ async def run_planner_turn(
         check_authorized=check_authorized,
     )
 
-    repair_attempted = False
-    final_turn: PlannerTurn | None = None
-    final_roadmap: EstablishmentRoadmap | None = None
-    final_grounding = initial_grounding
-    last_errors: list[str] = []
-    candidate_state: PlannerCaseState | None = None
-    total_in_tokens = gw_res.input_tokens
-    total_out_tokens = gw_res.output_tokens
-    total_attempts = gw_res.attempts
-    actual_model_id = gw_res.actual_model_id
-    requested_model_id = gw_res.requested_model
-    execution_mode = gw_res.execution_mode
+    # Post-model / pre-commit re-authorization: catch in-flight logout, consent revocation, epoch bump, or stop switch!
+    check_authorized()
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=True,
+    )
 
-    for attempt_idx in range(2):
-        candidate = state.clone()
-        next_rev = state.revision + (0 if isinstance(action, PlannerStartAction) else 1)
-        changed = _apply_model_fact_updates(candidate, gw_res.raw_payload, next_rev=next_rev)
+    candidate = working.clone()
+    turn_id = _new_turn_id()
+    next_rev = 1 if is_start else expected_rev + 1
+    candidate.revision = next_rev
 
-        if isinstance(action, PlannerConsiderAction):
-            changed = True
-        if isinstance(action, PlannerStartAction):
-            candidate.revision = 1
-        elif changed or gw_res.raw_payload.get("roadmap"):
-            candidate.revision = state.revision + 1
+    # Record model extractions STRICTLY as unconfirmed draft suggestions (never confirmed facts!)
+    _record_unconfirmed_model_suggestions(
+        candidate,
+        gw_res.raw_payload,
+        source_turn_id=turn_id,
+        proposed_at_revision=next_rev,
+    )
 
-        # Re-run deterministic engines on updated founder facts BEFORE validating the turn
-        cand_grounding = build_grounding_packet(candidate, as_of=eval_date)
-        turn_id = _new_turn_id()
-        snapshot_id = _new_snapshot_id(candidate.revision)
-        next_case_ref = PlannerCaseRef(
-            case_id=candidate.case_id,
-            snapshot_id=snapshot_id,
-            revision=candidate.revision,
-            as_of=candidate.as_of,
+    # Grounding stays strictly bound to confirmed founder statements & confirmed cash/category
+    cand_grounding = build_grounding_packet(candidate, as_of=eval_date)
+    snapshot_id = _new_snapshot_id(next_rev)
+    next_case_ref = PlannerCaseRef(
+        case_id=candidate.case_id,
+        snapshot_id=snapshot_id,
+        revision=next_rev,
+        as_of=candidate.as_of,
+    )
+
+    chosen_title = (
+        next(
+            (h.title for h in candidate.model_hypotheses if h.id == candidate.chosen_hypothesis_id),
+            None,
         )
+        if candidate.chosen_hypothesis_id
+        else None
+    )
 
-        chosen_title: str | None = None
-        if candidate.chosen_hypothesis_id:
-            chosen_title = next(
-                (h.title for h in candidate.model_hypotheses if h.id == candidate.chosen_hypothesis_id),
-                None,
-            )
+    final_turn, final_roadmap, errs = validate_and_project_model_output(
+        raw_payload=gw_res.raw_payload,
+        turn_id=turn_id,
+        case_ref=next_case_ref,
+        locale=candidate.locale,
+        evidence_catalog=cand_grounding.evidence_catalog,
+        allowed_stage_fallback=candidate.stage,
+        chosen_hypothesis_id=candidate.chosen_hypothesis_id,
+        chosen_model_title=chosen_title,
+        financing_requested=candidate.financing_requested,
+        zero_capital_mode=cand_grounding.zero_capital_mode,
+        has_cash_shortfall=cand_grounding.has_cash_shortfall,
+        previous_turn=None if is_start else base_state.latest_turn,
+        seen_turn_ids=candidate.seen_turn_ids,
+        seen_snapshot_ids=candidate.seen_snapshot_ids,
+    )
 
-        turn_obj, roadmap_obj, errs = validate_and_project_model_output(
-            raw_payload=gw_res.raw_payload,
-            turn_id=turn_id,
-            case_ref=next_case_ref,
-            locale=candidate.locale,
-            evidence_catalog=cand_grounding.evidence_catalog,
-            allowed_stage_fallback=candidate.stage,
-            chosen_hypothesis_id=candidate.chosen_hypothesis_id,
-            chosen_model_title=chosen_title,
-            financing_requested=candidate.financing_requested,
-            zero_capital_mode=cand_grounding.zero_capital_mode,
-            has_cash_shortfall=cand_grounding.has_cash_shortfall,
-            previous_turn=state.latest_turn,
-            seen_turn_ids=candidate.seen_turn_ids,
-            seen_snapshot_ids=candidate.seen_snapshot_ids,
-        )
-        if not errs and turn_obj is not None:
-            final_turn = turn_obj
-            final_roadmap = roadmap_obj
-            final_grounding = cand_grounding
-            candidate_state = candidate
-            last_errors = []
-            break
-
-        last_errors = errs
-        if attempt_idx == 0:
-            repair_attempted = True
-            repair_payload = _build_user_payload(
-                state=working,
-                action=action,
-                grounding_dict=cand_grounding.to_prompt_dict(),
-                repair_errors=errs,
-            )
-            gw_res = await gateway.generate_plan_turn(
-                system_prompt=_SYSTEM_PROMPT,
-                user_payload=repair_payload,
-                response_schema=copy.deepcopy(turn_schema),
-                check_authorized=check_authorized,
-            )
-            total_in_tokens += gw_res.input_tokens
-            total_out_tokens += gw_res.output_tokens
-            total_attempts += gw_res.attempts
-            actual_model_id = gw_res.actual_model_id
-
-    if final_turn is None or candidate_state is None:
+    if errs or final_turn is None:
         raise PlannerProviderError(
             code="PLANNER_OUTPUT_REJECTED",
             status_code=502,
             retryable=True,
-            requested_model=requested_model_id,
-            attempts=total_attempts,
+            requested_model=gw_res.requested_model,
+            observed_model=gw_res.actual_model_id,
+            finish_reason=gw_res.finish_reason,
+            attempts=1,
+            budget_remaining=min(reservation.case_remaining, reservation.owner_hour_remaining),
             message_en=(
-                f"The planning model response did not pass safety checks ({', '.join(last_errors[:3])}). "
-                "Nothing was saved. You can retry this exact request."
+                f"The planning model output failed safety validation ({', '.join(errs[:3])}). "
+                "Placed on hold; nothing was saved."
             ),
         )
 
-    # Commit validated state atomically in session store
-    candidate_state.stage = final_turn.stage
-    candidate_state.current_snapshot_id = final_turn.case_ref.snapshot_id
-    candidate_state.seen_turn_ids.add(final_turn.turn_id)
-    candidate_state.seen_snapshot_ids.add(final_turn.case_ref.snapshot_id)
-    candidate_state.verified_evidence = final_grounding.verified_evidence
-    candidate_state.checked_calculations = final_grounding.checked_calculations
-    candidate_state.decision_receipt = final_grounding.decision_receipt
-    candidate_state.last_receipt_request = final_grounding.receipt_request
-    candidate_state.last_scenario_request = final_grounding.scenario_request
-    candidate_state.last_policy_facts = final_grounding.policy_facts
-    candidate_state.catchment_warnings = final_grounding.catchment_warnings
+    candidate.stage = final_turn.stage
+    candidate.current_snapshot_id = final_turn.case_ref.snapshot_id
+    candidate.seen_turn_ids.add(final_turn.turn_id)
+    candidate.seen_snapshot_ids.add(final_turn.case_ref.snapshot_id)
+    candidate.verified_evidence = cand_grounding.verified_evidence
+    candidate.checked_calculations = cand_grounding.checked_calculations
+    candidate.decision_receipt = cand_grounding.decision_receipt
+    candidate.last_receipt_request = cand_grounding.receipt_request
+    candidate.last_scenario_request = cand_grounding.scenario_request
+    candidate.last_policy_facts = cand_grounding.policy_facts
+    candidate.catchment_warnings = cand_grounding.catchment_warnings
 
     if isinstance(final_turn.interaction, PlannerOptionsInteraction):
         raw_opts = gw_res.raw_payload.get("options")
@@ -806,7 +821,8 @@ async def run_planner_turn(
                     id=opt.id,
                     title=opt.title,
                     business_model_type=sanitize_planner_text(
-                        meta.get("business_model_type") or candidate_state.business_category, 80
+                        meta.get("business_model_type") or candidate.suggested_category or candidate.business_category,
+                        80,
                     ),
                     reason=opt.reason,
                     target_customers=sanitize_planner_text(
@@ -815,88 +831,128 @@ async def run_planner_turn(
                     evidence_refs=list(opt.evidence_refs),
                     unknowns=list(opt.unknowns),
                     status="proposed",
-                    proposed_at_revision=candidate_state.revision,
+                    proposed_at_revision=candidate.revision,
                 )
             )
-        # Keep prior rejected/stale records out of active proposals
-        for old_h in candidate_state.model_hypotheses:
+        for old_h in candidate.model_hypotheses:
             if old_h.status == "proposed":
                 old_h.status = "stale"
-        candidate_state.model_hypotheses.extend(new_hyps)
+        candidate.model_hypotheses.extend(new_hyps)
 
     if final_roadmap is not None:
-        candidate_state.establishment_roadmap = final_roadmap
+        candidate.establishment_roadmap = final_roadmap
 
-    candidate_state.latest_turn = final_turn
-    candidate_state.append_history("assistant", final_turn.reply)
+    candidate.latest_turn = final_turn
+    candidate.append_history("assistant", final_turn.reply)
 
     total_latency_ms = max(0, int((time.perf_counter() - t_start) * 1000))
-    candidate_state.telemetry.append(
+    candidate.telemetry.append(
         PlannerTurnTelemetry(
             turn_id=final_turn.turn_id,
-            actual_model_id=actual_model_id,
-            requested_model_id=requested_model_id,
-            execution_mode=execution_mode,
-            attempts=total_attempts,
-            input_tokens=total_in_tokens,
-            output_tokens=total_out_tokens,
+            actual_model_id=gw_res.actual_model_id,
+            requested_model_id=gw_res.requested_model,
+            execution_mode=gw_res.execution_mode,
+            finish_reason=gw_res.finish_reason,
+            attempts=1,
+            input_tokens=gw_res.input_tokens,
+            output_tokens=gw_res.output_tokens,
             latency_ms=total_latency_ms,
             validation_passed=True,
-            repair_attempted=repair_attempted,
+            repair_attempted=False,
         )
     )
 
-    store.put(candidate_state)
+    # Atomic compare-and-set prevents overwriting concurrent edits or revoked sessions
+    if is_start:
+        committed = store.insert_if_absent(candidate)
+    else:
+        committed = store.compare_and_set(
+            expected_owner_id=authority.founder_id,
+            expected_session_id=authority.session_id,
+            expected_permission_epoch=authority.permission_epoch,
+            case_id=candidate.case_id,
+            expected_revision=expected_rev,
+            expected_snapshot_id=expected_snap,
+            new_state=candidate,
+            require_active=True,
+        )
+    if not committed:
+        raise _concurrent_modification_error()
 
     record_pipeline_trace(
         stage="cofounder.planner.turn",
-        business_category=candidate_state.business_category,
+        business_category=candidate.business_category,
         asr_model="none",
-        llm_model=actual_model_id,
+        llm_model=gw_res.actual_model_id,
         tts_model="none",
         vlm_model="none",
         latency_ms=total_latency_ms,
         payload={
-            "execution_mode": execution_mode,
-            "locale": candidate_state.locale,
-            "stage": candidate_state.stage,
+            "execution_mode": gw_res.execution_mode,
+            "finish_reason": gw_res.finish_reason,
+            "locale": candidate.locale,
+            "stage": candidate.stage,
             "interaction_kind": final_turn.interaction.kind,
-            "revision": candidate_state.revision,
-            "attempts": total_attempts,
-            "repair_attempted": repair_attempted,
-            "input_tokens": total_in_tokens,
-            "output_tokens": total_out_tokens,
-            "has_roadmap": candidate_state.establishment_roadmap is not None,
+            "revision": candidate.revision,
+            "attempts": 1,
+            "repair_attempted": False,
+            "input_tokens": gw_res.input_tokens,
+            "output_tokens": gw_res.output_tokens,
+            "has_roadmap": candidate.establishment_roadmap is not None,
         },
     )
 
     return final_turn
 
 
-def get_planner_case_detail(
+async def get_planner_case_detail(
     *,
     case_id: str,
-    founder_id: UUID,
-    permission_epoch: int,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
     store: PlannerSessionStore = planner_session_store,
 ) -> FounderPlannerCaseDetail:
-    state = store.get(founder_id, case_id, permission_epoch=permission_epoch)
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    state = store.get(
+        authority.founder_id,
+        case_id,
+        session_id=authority.session_id,
+        permission_epoch=authority.permission_epoch,
+    )
     if state is None or state.latest_turn is None:
         raise _case_not_found_error()
     return _state_to_detail(state)
 
 
-def edit_planner_case(
+async def edit_planner_case(
     *,
     case_id: str,
     payload: FounderPlannerEditRequest,
-    founder_id: UUID,
-    permission_epoch: int,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
     store: PlannerSessionStore = planner_session_store,
     as_of_date: date | None = None,
 ) -> FounderPlannerCaseDetail:
-    """Apply explicit founder edits/withdrawals with scoped invalidation (zero unrelated wipe)."""
-    state = store.get(founder_id, case_id, permission_epoch=permission_epoch)
+    """Explicit founder edit/confirmation/withdrawal with atomic CAS & scoped invalidation."""
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    state = store.get(
+        authority.founder_id,
+        case_id,
+        session_id=authority.session_id,
+        permission_epoch=authority.permission_epoch,
+    )
     if state is None or state.latest_turn is None:
         raise _case_not_found_error()
     cur_ref = state.current_case_ref()
@@ -923,51 +979,110 @@ def edit_planner_case(
     state.locale = payload.locale
     invalidated_fields: list[str] = []
 
-    for patch in payload.updates:
-        invalidated_fields.append(patch.field)
+    def _apply_confirmed_statement(
+        field_name: FactField,
+        action_kind: str,
+        val: str,
+        paise_val: int | None,
+        is_unk: bool,
+    ) -> None:
+        invalidated_fields.append(field_name)
         for prev in state.founder_statements:
-            if prev.field == patch.field and prev.status == "current":
-                prev.status = "withdrawn" if patch.action == "withdraw" else "superseded"
-
-        if patch.action == "withdraw":
-            if patch.field == "available_capital":
+            if prev.field == field_name and prev.status == "current":
+                prev.status = "withdrawn" if action_kind == "withdraw" else "superseded"
+        if action_kind == "withdraw":
+            if field_name == "available_capital":
                 state.dated_cash_opening_paise = None
                 state.dated_cash_events = []
             state.founder_statements.append(
                 FounderStatementRecord(
                     fact_id=f"fact-{uuid4().hex[:10]}",
-                    field=patch.field,
-                    value=sanitize_planner_text(patch.reason or "Withdrawn by founder", 200),
+                    field=field_name,
+                    value=sanitize_planner_text(val or "Withdrawn by founder", 200),
                     status="withdrawn",
+                    provenance="founder_confirmed_edit",
                     is_unknown=True,
                     reported_at_revision=next_rev,
                 )
             )
-        elif patch.action == "mark_unknown":
+        elif action_kind == "mark_unknown":
             state.founder_statements.append(
                 FounderStatementRecord(
                     fact_id=f"fact-{uuid4().hex[:10]}",
-                    field=patch.field,
-                    value=sanitize_planner_text(patch.value or "Unknown", 200),
+                    field=field_name,
+                    value=sanitize_planner_text(val or "Unknown", 200),
                     status="current",
+                    provenance="founder_confirmed_edit",
                     is_unknown=True,
                     reported_at_revision=next_rev,
                 )
             )
         else:
-            val = sanitize_planner_text(patch.value or "", 240)
-            if val:
+            clean_v = sanitize_planner_text(val, 240)
+            if clean_v:
                 state.founder_statements.append(
                     FounderStatementRecord(
                         fact_id=f"fact-{uuid4().hex[:10]}",
-                        field=patch.field,
-                        value=val,
+                        field=field_name,
+                        value=clean_v,
                         status="current",
-                        is_unknown=False,
+                        provenance="founder_confirmed_edit",
+                        is_unknown=is_unk,
                         reported_at_revision=next_rev,
-                        paise_value=patch.paise_value,
+                        paise_value=paise_val if not is_unk else None,
                     )
                 )
+
+    # 1. Explicit founder confirmations/rejections of draft model extractions
+    drafts_by_id = {d.draft_id: d for d in state.proposed_fact_extractions}
+    for did in payload.reject_draft_ids:
+        draft = drafts_by_id.get(did)
+        if draft is not None and draft.status == "unconfirmed_model_suggestion":
+            draft.status = "rejected"
+    for did in payload.confirm_draft_ids:
+        draft = drafts_by_id.get(did)
+        if draft is None or draft.status != "unconfirmed_model_suggestion":
+            raise _stale_state_error("draft suggestion missing or stale", cur_ref)
+        draft.status = "confirmed"
+        if draft.field == "dated_cash_event" and draft.dated_cash_opening_paise is not None and draft.dated_cash_events:
+            state.dated_cash_opening_paise = draft.dated_cash_opening_paise
+            state.dated_cash_events = list(draft.dated_cash_events)
+            invalidated_fields.append("dated_cash_event")
+        else:
+            _apply_confirmed_statement(
+                draft.field,
+                draft.action,
+                draft.value,
+                draft.paise_value,
+                draft.is_unknown,
+            )
+
+    # 2. Explicit founder metadata confirmations
+    if payload.confirm_business_category is not None:
+        cat = payload.confirm_business_category.strip().lower()
+        if cat in _ALLOWED_CATEGORIES:
+            state.business_category = cat
+            invalidated_fields.append("business_category")
+    if payload.confirm_entry_mode is not None:
+        state.entry_mode = payload.confirm_entry_mode
+        invalidated_fields.append("entry_mode")
+    if payload.confirm_financing_requested is not None:
+        state.financing_requested = payload.confirm_financing_requested
+        invalidated_fields.append("financing_requested")
+    if payload.dated_cash_opening_paise is not None and payload.dated_cash_events is not None:
+        state.dated_cash_opening_paise = payload.dated_cash_opening_paise
+        state.dated_cash_events = list(payload.dated_cash_events)
+        invalidated_fields.append("dated_cash_event")
+
+    # 3. Direct founder edits/withdrawals
+    for patch in payload.updates:
+        _apply_confirmed_statement(
+            patch.field,
+            patch.action,
+            patch.reason if patch.action == "withdraw" else (patch.value or ""),
+            patch.paise_value,
+            patch.action == "mark_unknown",
+        )
 
     if payload.withdraw_chosen_plan:
         for h in state.model_hypotheses:
@@ -979,18 +1094,19 @@ def edit_planner_case(
         state.stage = "compare"
     elif state.establishment_roadmap is not None and invalidated_fields:
         state.establishment_roadmap.stale = True
-        affected_map: dict[FactField, set[str]] = {
+        affected_map: dict[str, set[str]] = {
             "resources_equipment": {"equipment", "startup_and_working_capital", "next_practical_action"},
             "premises": {"premises", "rules_to_verify", "startup_and_working_capital", "next_practical_action"},
             "available_capital": {"startup_and_working_capital", "financing", "staged_launch", "next_practical_action"},
             "cash_pool": {"startup_and_working_capital", "financing", "next_practical_action"},
+            "dated_cash_event": {"startup_and_working_capital", "financing", "staged_launch", "next_practical_action"},
             "work_place": {"premises", "rules_to_verify", "sourcing"},
             "sell_place": {"target_customers", "market_validation", "selling_strategy", "rules_to_verify"},
             "channel": {"selling_strategy", "rules_to_verify"},
         }
         stale_keys: set[str] = set()
         for f_name in invalidated_fields:
-            stale_keys |= affected_map.get(f_name, set())  # type: ignore[arg-type]
+            stale_keys |= affected_map.get(f_name, set())
         for phase in state.establishment_roadmap.phases:
             if phase.phase_key in stale_keys:
                 phase.status = "stale"
@@ -1065,7 +1181,20 @@ def edit_planner_case(
     state.seen_turn_ids.add(new_turn_id)
     state.seen_snapshot_ids.add(new_snap)
     state.latest_turn = turn
-    store.put(state)
+
+    # Atomic CAS prevents silent clobber of concurrent turns/edits
+    committed = store.compare_and_set(
+        expected_owner_id=authority.founder_id,
+        expected_session_id=authority.session_id,
+        expected_permission_epoch=authority.permission_epoch,
+        case_id=state.case_id,
+        expected_revision=cur_ref.revision,
+        expected_snapshot_id=cur_ref.snapshot_id,
+        new_state=state,
+        require_active=False,
+    )
+    if not committed:
+        raise _concurrent_modification_error()
     return _state_to_detail(state)
 
 
@@ -1073,12 +1202,24 @@ async def review_and_save_planner_case(
     *,
     case_id: str,
     payload: FounderPlannerReviewSaveRequest,
-    founder_id: UUID,
-    permission_epoch: int,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
     store: PlannerSessionStore = planner_session_store,
 ) -> FounderPlannerReviewSaveResponse:
-    """Explicitly save a founder-reviewed planner case into VentureCase tables."""
-    state = store.get(founder_id, case_id, permission_epoch=permission_epoch)
+    """Explicitly save a founder-reviewed plan with durable transactional idempotency."""
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    state = store.get(
+        authority.founder_id,
+        case_id,
+        session_id=authority.session_id,
+        permission_epoch=authority.permission_epoch,
+    )
     if state is None or state.latest_turn is None:
         raise _case_not_found_error()
     cur_ref = state.current_case_ref()
@@ -1099,7 +1240,17 @@ async def review_and_save_planner_case(
     res = await persist_reviewed_plan_to_db(
         state=state,
         payload=payload,
-        founder_id=founder_id,
+        founder_id=authority.founder_id,
     )
-    store.put(state)
+    # Best-effort CAS update to record persisted_venture_id on live session state
+    store.compare_and_set(
+        expected_owner_id=authority.founder_id,
+        expected_session_id=authority.session_id,
+        expected_permission_epoch=authority.permission_epoch,
+        case_id=state.case_id,
+        expected_revision=cur_ref.revision,
+        expected_snapshot_id=cur_ref.snapshot_id,
+        new_state=state,
+        require_active=False,
+    )
     return res

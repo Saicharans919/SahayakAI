@@ -1,4 +1,4 @@
-"""Canonical, gated, owner-bound Founder Planning Service HTTP API."""
+"""Canonical, gated, server-verified Founder Planning Service HTTP API."""
 
 from __future__ import annotations
 
@@ -25,9 +25,20 @@ from app.schemas.founder_planner import (
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
     FounderPlannerStatusResponse,
+    PlannerAnswerAction,
     PlannerRequest,
+    PlannerStartAction,
     PlannerTurn,
     is_valid_token,
+)
+from app.services.cofounder.planner.authority import (
+    PlannerAuthorityContext,
+    PlannerAuthorityVerifier,
+    PostgresPlannerAuthorityVerifier,
+)
+from app.services.cofounder.planner.budget import (
+    PlannerAttemptBudget,
+    PostgresPlannerAttemptBudget,
 )
 from app.services.cofounder.planner.gateway import (
     PinnedGeminiPlannerGateway,
@@ -42,9 +53,7 @@ from app.services.cofounder.planner.service import (
     review_and_save_planner_case,
     run_planner_turn,
 )
-
-INPUT_CLASSIFICATION_HEADER = "X-Sahayak-Input-Classification"
-SYNTHETIC_DEV_ONLY_VALUE = "synthetic_dev_only"
+from app.services.cofounder.planner.synthetic_corpus import is_permitted_synthetic_input
 
 
 class _PrivatePlannerRoute(APIRoute):
@@ -86,6 +95,16 @@ async def get_planner_gateway() -> PlannerGateway | None:
     return None
 
 
+async def get_planner_authority_verifier() -> PlannerAuthorityVerifier:
+    """Authoritative PostgreSQL verifier (overridable strictly in non-DB unit tests)."""
+    return PostgresPlannerAuthorityVerifier()
+
+
+async def get_planner_budget() -> PlannerAttemptBudget:
+    """Durable PostgreSQL bounded attempt budget (overridable strictly in non-DB unit tests)."""
+    return PostgresPlannerAttemptBudget()
+
+
 def _require_planner_enabled() -> None:
     if not get_settings().founder_planner_enabled:
         raise SahayakError(
@@ -97,9 +116,35 @@ def _require_planner_enabled() -> None:
         )
 
 
-def _permission_epoch(request: Request) -> int:
-    raw = getattr(request.state, "permission_epoch", 1)
-    return raw if isinstance(raw, int) and raw >= 1 else 1
+def _authority_context(request: Request, founder_id: UUID) -> PlannerAuthorityContext:
+    raw_epoch = getattr(request.state, "permission_epoch", 1)
+    epoch = raw_epoch if isinstance(raw_epoch, int) and raw_epoch >= 1 else 1
+    auth_mode = str(getattr(request.state, "auth_mode", "") or "")
+    session_id = ""
+    session_token_hash: str | None = None
+    if auth_mode == "cookie":
+        sid = getattr(request.state, "session_id", None)
+        session_id = f"cookie:{sid}" if sid else ""
+        tok_hash = getattr(request.state, "session_token_hash", None)
+        session_token_hash = str(tok_hash) if tok_hash else None
+    elif auth_mode == "bearer":
+        jti = getattr(request.state, "jwt_jti", None)
+        session_id = f"bearer:{jti}" if jti else ""
+    if not session_id:
+        raise SahayakError(
+            code="SESSION_REQUIRED",
+            message_en="An identifiable authenticated session is required.",
+            message_te="చెల్లుబాటు అయ్యే లాగిన్ సెషన్ అవసరం.",
+            message_hi="मान्य लॉगिन सत्र आवश्यक है।",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+        )
+    return PlannerAuthorityContext(
+        founder_id=founder_id,
+        session_id=session_id,
+        permission_epoch=epoch,
+        auth_mode=auth_mode,
+        session_token_hash=session_token_hash,
+    )
 
 
 def _validate_case_id(case_id: str) -> str:
@@ -142,7 +187,7 @@ async def get_founder_planner_status(
     "/turn",
     dependencies=[Depends(rate_limit_dependency("cofounder.planner.turn", max_requests=40))],
     response_model=PlannerTurn,
-    summary="Run one canonical model-backed founder planning turn (exact founder-planner-ui-v1 contract)",
+    summary="Run one canonical single-attempt model-backed founder planning turn (exact founder-planner-ui-v1)",
 )
 async def post_founder_planner_turn(
     payload: PlannerRequest,
@@ -150,14 +195,19 @@ async def post_founder_planner_turn(
     response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
     injected_gateway: Annotated[PlannerGateway | None, Depends(get_planner_gateway)],
+    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
+    budget: Annotated[PlannerAttemptBudget, Depends(get_planner_budget)],
 ) -> PlannerTurn | JSONResponse:
     _require_planner_enabled()
+    # Caller headers may ONLY narrow/deny, NEVER grant access.
     require_adult_audience(request)
     require_egress_allowed(request, purpose="founder_planner_turn")
     response.headers["Cache-Control"] = "private, no-store"
 
+    authority = _authority_context(request, founder_id)
     cfg = get_settings()
-    gateway: PlannerGateway
+    pinned_model = cfg.founder_planner_pinned_model
+
     if injected_gateway is not None:
         gateway = injected_gateway
     else:
@@ -170,20 +220,28 @@ async def post_founder_planner_turn(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         if not cfg.founder_planner_allow_real_founder_data:
-            classification = (request.headers.get(INPUT_CLASSIFICATION_HEADER) or "").strip().lower()
-            if classification != SYNTHETIC_DEV_ONLY_VALUE:
+            if cfg.app_env not in ("development", "test"):
                 raise SahayakError(
                     code="REAL_FOUNDER_DATA_BLOCKED",
-                    message_en=(
-                        "Real founder data egress is gated off. Supply synthetic developer-only "
-                        f"inputs with header '{INPUT_CLASSIFICATION_HEADER}: {SYNTHETIC_DEV_ONLY_VALUE}'."
-                    ),
-                    message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
-                    message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
+                    message_en="Synthetic developer-only planner testing is restricted to development/test.",
+                    message_te="డెవలపర్ పరీక్షా ఇన్‌పుట్‌లు మాత్రమే అనుమతించబడతాయి.",
+                    message_hi="सिंथेटिक परीक्षण केवल विकास वातावरण में अनुमत है।",
                     status_code=status.HTTP_403_FORBIDDEN,
                 )
+            if isinstance(payload.action, (PlannerStartAction, PlannerAnswerAction)):
+                if not is_permitted_synthetic_input(payload.action.text):
+                    raise SahayakError(
+                        code="REAL_FOUNDER_DATA_BLOCKED",
+                        message_en=(
+                            "Real founder data egress is gated off. Only server-allowlisted "
+                            "synthetic developer-only inputs are permitted."
+                        ),
+                        message_te="నిజమైన వ్యక్తిగత డేటా పంపడం ప్రస్తుతం నిలిపివేయబడింది.",
+                        message_hi="असली संस्थापक डेटा भेजना अभी बंद है।",
+                        status_code=status.HTTP_403_FORBIDDEN,
+                    )
         try:
-            pinned = validate_pinned_gemini_model(cfg.founder_planner_pinned_model)
+            pinned_model = validate_pinned_gemini_model(cfg.founder_planner_pinned_model)
         except ValueError as exc:
             raise SahayakError(
                 code="PLANNER_MODEL_PIN_INVALID",
@@ -192,16 +250,21 @@ async def post_founder_planner_turn(
                 message_hi="मॉडल पिन सेटिंग सही नहीं है।",
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             ) from exc
-        gateway = PinnedGeminiPlannerGateway(cfg, pinned_model=pinned)
+        gateway = PinnedGeminiPlannerGateway(cfg, pinned_model=pinned_model)
 
     def check_authorized() -> None:
+        require_adult_audience(request)
         require_egress_allowed(request, purpose="founder_planner_turn")
 
     try:
         turn = await run_planner_turn(
             payload=payload,
-            founder_id=founder_id,
-            permission_epoch=_permission_epoch(request),
+            authority=authority,
+            authority_verifier=authority_verifier,
+            budget=budget,
+            pinned_model=pinned_model,
+            max_attempts_per_case=cfg.founder_planner_max_attempts_per_case,
+            max_attempts_per_owner_hour=cfg.founder_planner_max_attempts_per_owner_hour,
             gateway=gateway,
             check_authorized=check_authorized,
         )
@@ -211,10 +274,14 @@ async def post_founder_planner_turn(
             headers={"Cache-Control": "private, no-store"},
             content={
                 "error_code": exc.code,
+                "status": "hold",
                 "message": exc.localized_message(payload.locale),
                 "retryable": exc.retryable,
                 "requested_model": exc.requested_model,
+                "observed_model": exc.observed_model,
+                "finish_reason": exc.finish_reason,
                 "attempts": exc.attempts,
+                "budget_remaining": exc.budget_remaining,
                 "provider_status": exc.provider_status,
                 "state_mutated": False,
             },
@@ -225,28 +292,29 @@ async def post_founder_planner_turn(
 @router.get(
     "/cases/{case_id}",
     response_model=FounderPlannerCaseDetail,
-    summary="Read full server-owned planner case state, phased roadmap, receipt, and telemetry",
+    summary="Read full server-owned planner case state, draft suggestions, roadmap, receipt, and telemetry",
 )
 async def get_founder_planner_case(
     case_id: str,
     request: Request,
     response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
 ) -> FounderPlannerCaseDetail:
     _require_planner_enabled()
     require_adult_audience(request)
     response.headers["Cache-Control"] = "private, no-store"
-    return get_planner_case_detail(
+    return await get_planner_case_detail(
         case_id=_validate_case_id(case_id),
-        founder_id=founder_id,
-        permission_epoch=_permission_epoch(request),
+        authority=_authority_context(request, founder_id),
+        authority_verifier=authority_verifier,
     )
 
 
 @router.post(
     "/cases/{case_id}/edit",
     response_model=FounderPlannerCaseDetail,
-    summary="Apply scoped edits or withdrawals to founder statements without wiping independent facts",
+    summary="Apply explicit founder confirmations, edits, or withdrawals with atomic CAS",
 )
 async def post_founder_planner_edit(
     case_id: str,
@@ -254,22 +322,23 @@ async def post_founder_planner_edit(
     request: Request,
     response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
 ) -> FounderPlannerCaseDetail:
     _require_planner_enabled()
     require_adult_audience(request)
     response.headers["Cache-Control"] = "private, no-store"
-    return edit_planner_case(
+    return await edit_planner_case(
         case_id=_validate_case_id(case_id),
         payload=payload,
-        founder_id=founder_id,
-        permission_epoch=_permission_epoch(request),
+        authority=_authority_context(request, founder_id),
+        authority_verifier=authority_verifier,
     )
 
 
 @router.post(
     "/cases/{case_id}/review-save",
     response_model=FounderPlannerReviewSaveResponse,
-    summary="Explicitly save a founder-reviewed plan into VentureCase and return downstream operation handoff",
+    summary="Explicitly save a founder-reviewed plan with durable transactional idempotency",
 )
 async def post_founder_planner_review_save(
     case_id: str,
@@ -277,6 +346,7 @@ async def post_founder_planner_review_save(
     request: Request,
     response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
 ) -> FounderPlannerReviewSaveResponse:
     _require_planner_enabled()
     require_adult_audience(request)
@@ -285,6 +355,6 @@ async def post_founder_planner_review_save(
     return await review_and_save_planner_case(
         case_id=_validate_case_id(case_id),
         payload=payload,
-        founder_id=founder_id,
-        permission_epoch=_permission_epoch(request),
+        authority=_authority_context(request, founder_id),
+        authority_verifier=authority_verifier,
     )

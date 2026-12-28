@@ -1,4 +1,4 @@
-"""Pinned Gemini planner gateway with bounded authorized retries and zero model substitution."""
+"""Strict single-attempt pinned Gemini planner gateway with verified identity, finishReason, and usage."""
 
 from __future__ import annotations
 
@@ -17,10 +17,6 @@ from app.core.config import Settings, get_settings
 from app.schemas.founder_planner import PlannerLocale
 
 _PINNED_MODEL_RE = re.compile(r"^gemini-[0-9]+(?:\.[0-9]+)*-[a-z0-9-]+$")
-_RETRYABLE_STATUS_CODES = frozenset({429, 503, 504})
-_MAX_RETRIES = 2
-_MAX_RETRY_AFTER_SEC = 4.0
-_DEFAULT_BACKOFF_SEC = (0.8, 1.8)
 _DEFAULT_TIMEOUT_SEC = 35.0
 
 _counter_lock = Lock()
@@ -72,6 +68,7 @@ class PlannerGatewayResult:
     raw_payload: dict[str, Any]
     requested_model: str
     actual_model_id: str
+    finish_reason: str
     execution_mode: Literal["live_gemini", "mock_injected"]
     attempts: int
     input_tokens: int
@@ -80,7 +77,7 @@ class PlannerGatewayResult:
 
 
 class PlannerProviderError(Exception):
-    """Sanitized, transparent model-provider failure (never leaks keys or upstream bodies)."""
+    """Sanitized, transparent hold-on-failure error (never leaks keys or upstream bodies)."""
 
     def __init__(
         self,
@@ -91,6 +88,9 @@ class PlannerProviderError(Exception):
         requested_model: str,
         attempts: int = 1,
         provider_status: int | None = None,
+        observed_model: str | None = None,
+        finish_reason: str | None = None,
+        budget_remaining: int | None = None,
         message_en: str | None = None,
         message_te: str | None = None,
         message_hi: str | None = None,
@@ -101,17 +101,20 @@ class PlannerProviderError(Exception):
         self.requested_model = requested_model
         self.attempts = attempts
         self.provider_status = provider_status
+        self.observed_model = observed_model
+        self.finish_reason = finish_reason
+        self.budget_remaining = budget_remaining
         self.message_en = message_en or (
             "The planning model could not confirm a valid response right now. "
-            "Nothing was saved. You can retry this exact request."
+            "Placed on hold; nothing was saved."
         )
         self.message_te = message_te or (
             "ప్లానింగ్ మోడల్ ఇప్పుడు సరైన జవాబు ఇవ్వలేకపోయింది. "
-            "ఏమీ సేవ్ కాలేదు. ఇదే ప్రశ్నను మళ్లీ ప్రయత్నించవచ్చు."
+            "తాత్కాలికంగా నిలిపివేయబడింది; ఏమీ సేవ్ కాలేదు."
         )
         self.message_hi = message_hi or (
             "प्लानिंग मॉडल अभी सही जवाब नहीं दे पाया। "
-            "कुछ भी सेव नहीं हुआ। आप यही अनुरोध फिर से भेज सकते हैं।"
+            "फिलहाल रोका गया है; कुछ भी सेव नहीं हुआ।"
         )
         super().__init__(self.message_en)
 
@@ -136,35 +139,30 @@ class PlannerGateway(Protocol):
     ) -> PlannerGatewayResult: ...
 
 
-def _parse_retry_after(resp: httpx.Response, attempt: int) -> float:
-    raw = resp.headers.get("Retry-After")
-    if raw:
-        try:
-            return min(_MAX_RETRY_AFTER_SEC, max(0.05, float(raw.strip())))
-        except ValueError:
-            pass
-    idx = min(attempt, len(_DEFAULT_BACKOFF_SEC) - 1)
-    return min(_MAX_RETRY_AFTER_SEC, _DEFAULT_BACKOFF_SEC[idx])
-
-
-def _extract_gemini_text(payload: dict[str, Any]) -> str:
+def _extract_candidate(payload: dict[str, Any]) -> tuple[str, str | None]:
     candidates = payload.get("candidates")
     if not isinstance(candidates, list) or not candidates:
-        return ""
+        return "", None
     first = candidates[0]
     if not isinstance(first, dict):
-        return ""
+        return "", None
+    finish_raw = first.get("finishReason")
+    finish_reason = finish_raw.strip() if isinstance(finish_raw, str) and finish_raw.strip() else None
     content = first.get("content")
     if not isinstance(content, dict):
-        return ""
+        return "", finish_reason
     parts = content.get("parts")
     if not isinstance(parts, list):
-        return ""
+        return "", finish_reason
     chunks: list[str] = []
     for part in parts:
         if isinstance(part, dict) and isinstance(part.get("text"), str):
             chunks.append(part["text"])
-    return "".join(chunks).strip()
+    return "".join(chunks).strip(), finish_reason
+
+
+def _is_positive_int(val: Any) -> bool:
+    return type(val) is int and val >= 1
 
 
 def _parse_json_object(raw_text: str) -> dict[str, Any] | None:
@@ -190,13 +188,15 @@ def _parse_json_object(raw_text: str) -> dict[str, Any] | None:
 
 
 class PinnedGeminiPlannerGateway:
-    """Calls exactly one pinned Gemini model via v1beta generateContent.
+    """Single-attempt pinned Gemini gateway with strict response attestation.
 
     Invariants:
-    - Never substitutes another model ID or alias.
-    - Never falls back to mock or Ollama.
-    - Re-runs `check_authorized()` before every outbound attempt (including after backoff sleep).
-    - Bounded retries strictly for 429 / 503 / 504 / timeout / connect errors.
+    - Exactly ONE outbound HTTP attempt per call (no automatic retry loops).
+    - NEVER backfills missing `modelVersion` with `self.pinned_model`.
+    - Rejects any `modelVersion != self.pinned_model`.
+    - Rejects any `finishReason != "STOP"`.
+    - Rejects missing, boolean, or zero `usageMetadata` token counts.
+    - Never substitutes another model ID, mock, or Ollama.
     """
 
     def __init__(
@@ -206,8 +206,6 @@ class PinnedGeminiPlannerGateway:
         pinned_model: str | None = None,
         http_client: httpx.AsyncClient | None = None,
         timeout_sec: float = _DEFAULT_TIMEOUT_SEC,
-        max_retries: int = _MAX_RETRIES,
-        backoff_sleeper: Callable[[float], Any] | None = None,
     ) -> None:
         cfg = settings or get_settings()
         self.settings = cfg
@@ -216,8 +214,6 @@ class PinnedGeminiPlannerGateway:
         )
         self._http_client = http_client
         self._timeout_sec = timeout_sec
-        self._max_retries = max(0, min(max_retries, _MAX_RETRIES))
-        self._sleep = backoff_sleeper or asyncio.sleep
 
     async def generate_plan_turn(
         self,
@@ -240,6 +236,11 @@ class PinnedGeminiPlannerGateway:
                 message_te="ప్లానింగ్ మోడల్ సర్వర్‌లో సెట్ చేయబడలేదు.",
                 message_hi="प्लानिंग मॉडल सर्वर पर सेट नहीं किया गया है।",
             )
+
+        check_authorized()
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():
+            raise asyncio.CancelledError()
 
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -268,11 +269,6 @@ class PinnedGeminiPlannerGateway:
         }
 
         t0 = time.perf_counter()
-        attempts = 0
-        last_status: int | None = None
-        last_code = "PLANNER_PROVIDER_UNAVAILABLE"
-        last_http_status = 503
-
         own_client = self._http_client is None
         client = (
             self._http_client
@@ -281,148 +277,163 @@ class PinnedGeminiPlannerGateway:
         )
 
         try:
-            for attempt in range(self._max_retries + 1):
-                # Re-check authorization, emergency stop & task cancellation BEFORE every attempt.
-                check_authorized()
-                task = asyncio.current_task()
-                if task is not None and task.cancelling():
-                    raise asyncio.CancelledError()
-
-                attempts = attempt + 1
-                try:
-                    resp = await client.post(
-                        url,
-                        headers={"x-goog-api-key": api_key},
-                        json=body,
-                        timeout=self._timeout_sec,
-                    )
-                except httpx.TimeoutException:
-                    last_code = "PLANNER_PROVIDER_TIMEOUT"
-                    last_http_status = 504
-                    last_status = None
-                    if attempt < self._max_retries:
-                        await self._sleep(min(_MAX_RETRY_AFTER_SEC, _DEFAULT_BACKOFF_SEC[attempt]))
-                        continue
-                    record_planner_call(execution_mode="live_gemini", failed=True)
-                    raise PlannerProviderError(
-                        code=last_code,
-                        status_code=last_http_status,
-                        retryable=True,
-                        requested_model=self.pinned_model,
-                        attempts=attempts,
-                    ) from None
-                except httpx.ConnectError:
-                    last_code = "PLANNER_PROVIDER_UNAVAILABLE"
-                    last_http_status = 503
-                    last_status = None
-                    if attempt < self._max_retries:
-                        await self._sleep(min(_MAX_RETRY_AFTER_SEC, _DEFAULT_BACKOFF_SEC[attempt]))
-                        continue
-                    record_planner_call(execution_mode="live_gemini", failed=True)
-                    raise PlannerProviderError(
-                        code=last_code,
-                        status_code=last_http_status,
-                        retryable=True,
-                        requested_model=self.pinned_model,
-                        attempts=attempts,
-                    ) from None
-
-                last_status = resp.status_code
-                if resp.status_code in _RETRYABLE_STATUS_CODES:
-                    last_code = (
-                        "PLANNER_PROVIDER_TIMEOUT"
-                        if resp.status_code == 504
-                        else "PLANNER_PROVIDER_UNAVAILABLE"
-                    )
-                    last_http_status = 504 if resp.status_code == 504 else 503
-                    if attempt < self._max_retries:
-                        await self._sleep(_parse_retry_after(resp, attempt))
-                        continue
-                    record_planner_call(execution_mode="live_gemini", failed=True)
-                    raise PlannerProviderError(
-                        code=last_code,
-                        status_code=last_http_status,
-                        retryable=True,
-                        requested_model=self.pinned_model,
-                        attempts=attempts,
-                        provider_status=resp.status_code,
-                    )
-
-                if resp.status_code >= 400:
-                    # Non-retryable upstream status (400/401/403/404/422 etc.)
-                    record_planner_call(execution_mode="live_gemini", failed=True)
-                    raise PlannerProviderError(
-                        code="PLANNER_PROVIDER_ERROR",
-                        status_code=502 if resp.status_code >= 500 else 503,
-                        retryable=False,
-                        requested_model=self.pinned_model,
-                        attempts=attempts,
-                        provider_status=resp.status_code,
-                    )
-
-                try:
-                    envelope = resp.json()
-                except ValueError:
-                    record_planner_call(execution_mode="live_gemini", failed=True)
-                    raise PlannerProviderError(
-                        code="PLANNER_OUTPUT_MALFORMED",
-                        status_code=502,
-                        retryable=True,
-                        requested_model=self.pinned_model,
-                        attempts=attempts,
-                        provider_status=resp.status_code,
-                    ) from None
-
-                if not isinstance(envelope, dict):
-                    record_planner_call(execution_mode="live_gemini", failed=True)
-                    raise PlannerProviderError(
-                        code="PLANNER_OUTPUT_MALFORMED",
-                        status_code=502,
-                        retryable=True,
-                        requested_model=self.pinned_model,
-                        attempts=attempts,
-                        provider_status=resp.status_code,
-                    )
-
-                raw_text = _extract_gemini_text(envelope)
-                parsed_obj = _parse_json_object(raw_text)
-                if parsed_obj is None:
-                    record_planner_call(execution_mode="live_gemini", failed=True)
-                    raise PlannerProviderError(
-                        code="PLANNER_OUTPUT_MALFORMED",
-                        status_code=502,
-                        retryable=True,
-                        requested_model=self.pinned_model,
-                        attempts=attempts,
-                        provider_status=resp.status_code,
-                    )
-
-                usage = envelope.get("usageMetadata") or {}
-                if not isinstance(usage, dict):
-                    usage = {}
-                actual_model = str(envelope.get("modelVersion") or self.pinned_model).strip()
-                elapsed_ms = max(0, int((time.perf_counter() - t0) * 1000))
-                record_planner_call(execution_mode="live_gemini", failed=False)
-                return PlannerGatewayResult(
-                    raw_payload=parsed_obj,
-                    requested_model=self.pinned_model,
-                    actual_model_id=actual_model or self.pinned_model,
-                    execution_mode="live_gemini",
-                    attempts=attempts,
-                    input_tokens=int(usage.get("promptTokenCount", 0) or 0),
-                    output_tokens=int(usage.get("candidatesTokenCount", 0) or 0),
-                    latency_ms=elapsed_ms,
+            try:
+                resp = await client.post(
+                    url,
+                    headers={"x-goog-api-key": api_key},
+                    json=body,
+                    timeout=self._timeout_sec,
                 )
+            except httpx.TimeoutException:
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_PROVIDER_TIMEOUT",
+                    status_code=504,
+                    retryable=True,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                ) from None
+            except httpx.ConnectError:
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_PROVIDER_UNAVAILABLE",
+                    status_code=503,
+                    retryable=True,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                ) from None
+
+            if resp.status_code in (429, 503, 504):
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_PROVIDER_TIMEOUT" if resp.status_code == 504 else "PLANNER_PROVIDER_UNAVAILABLE",
+                    status_code=504 if resp.status_code == 504 else 503,
+                    retryable=True,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                )
+
+            if resp.status_code >= 400:
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_PROVIDER_ERROR",
+                    status_code=502 if resp.status_code >= 500 else 503,
+                    retryable=False,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                )
+
+            try:
+                envelope = resp.json()
+            except ValueError:
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_OUTPUT_MALFORMED",
+                    status_code=502,
+                    retryable=True,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                ) from None
+
+            if not isinstance(envelope, dict):
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_OUTPUT_MALFORMED",
+                    status_code=502,
+                    retryable=True,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                )
+
+            # 1. Strict modelVersion attestation (never backfill with self.pinned_model!)
+            raw_model = envelope.get("modelVersion")
+            if not isinstance(raw_model, str) or not raw_model.strip():
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_PROVIDER_IDENTITY_UNVERIFIED",
+                    status_code=502,
+                    retryable=False,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    observed_model=None,
+                )
+            observed_model = raw_model.strip()
+            if observed_model != self.pinned_model:
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_MODEL_MISMATCH",
+                    status_code=502,
+                    retryable=False,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    observed_model=observed_model,
+                )
+
+            # 2. Strict finishReason attestation
+            raw_text, finish_reason = _extract_candidate(envelope)
+            if finish_reason != "STOP":
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_PROVIDER_INCOMPLETE",
+                    status_code=502,
+                    retryable=False,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    observed_model=observed_model,
+                    finish_reason=finish_reason,
+                )
+
+            # 3. Strict usageMetadata attestation
+            usage = envelope.get("usageMetadata")
+            prompt_tokens = usage.get("promptTokenCount") if isinstance(usage, dict) else None
+            candidate_tokens = usage.get("candidatesTokenCount") if isinstance(usage, dict) else None
+            if not _is_positive_int(prompt_tokens) or not _is_positive_int(candidate_tokens):
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_USAGE_UNVERIFIED",
+                    status_code=502,
+                    retryable=False,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    observed_model=observed_model,
+                    finish_reason=finish_reason,
+                )
+
+            parsed_obj = _parse_json_object(raw_text)
+            if parsed_obj is None:
+                record_planner_call(execution_mode="live_gemini", failed=True)
+                raise PlannerProviderError(
+                    code="PLANNER_OUTPUT_MALFORMED",
+                    status_code=502,
+                    retryable=True,
+                    requested_model=self.pinned_model,
+                    attempts=1,
+                    provider_status=resp.status_code,
+                    observed_model=observed_model,
+                    finish_reason=finish_reason,
+                )
+
+            elapsed_ms = max(0, int((time.perf_counter() - t0) * 1000))
+            record_planner_call(execution_mode="live_gemini", failed=False)
+            return PlannerGatewayResult(
+                raw_payload=parsed_obj,
+                requested_model=self.pinned_model,
+                actual_model_id=observed_model,
+                finish_reason=finish_reason,
+                execution_mode="live_gemini",
+                attempts=1,
+                input_tokens=int(prompt_tokens),
+                output_tokens=int(candidate_tokens),
+                latency_ms=elapsed_ms,
+            )
         finally:
             if own_client:
                 await client.aclose()
-
-        record_planner_call(execution_mode="live_gemini", failed=True)
-        raise PlannerProviderError(
-            code=last_code,
-            status_code=last_http_status,
-            retryable=True,
-            requested_model=self.pinned_model,
-            attempts=attempts,
-            provider_status=last_status,
-        )

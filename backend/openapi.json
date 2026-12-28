@@ -7140,7 +7140,8 @@
               "voice_transcription",
               "business_analytics",
               "referral_sharing",
-              "document_processing"
+              "document_processing",
+              "founder_planner_egress"
             ],
             "title": "Purpose",
             "type": "string"
@@ -10050,6 +10051,122 @@
         "title": "DpdpExportResponse",
         "type": "object"
       },
+      "DraftFactSuggestion": {
+        "additionalProperties": false,
+        "description": "Unconfirmed model extraction awaiting explicit founder review/confirmation.",
+        "properties": {
+          "action": {
+            "enum": [
+              "set",
+              "withdraw",
+              "mark_unknown"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "dated_cash_events": {
+            "items": {
+              "$ref": "#/components/schemas/DatedCashEventInputDTO"
+            },
+            "title": "Dated Cash Events",
+            "type": "array"
+          },
+          "dated_cash_opening_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dated Cash Opening Paise"
+          },
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "authored_utterance",
+              "skills",
+              "education",
+              "experience",
+              "work_place",
+              "sell_place",
+              "channel",
+              "resources_equipment",
+              "help_available",
+              "available_time",
+              "available_capital",
+              "cash_pool",
+              "household_reserve",
+              "potential_customers",
+              "buyer_observations",
+              "business_idea",
+              "premises",
+              "sourcing_notes",
+              "pricing_notes",
+              "financing_requested",
+              "dated_cash_event",
+              "constraint",
+              "other"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "is_unknown": {
+            "default": false,
+            "title": "Is Unknown",
+            "type": "boolean"
+          },
+          "paise_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paise Value"
+          },
+          "proposed_at_revision": {
+            "minimum": 1.0,
+            "title": "Proposed At Revision",
+            "type": "integer"
+          },
+          "source_turn_id": {
+            "title": "Source Turn Id",
+            "type": "string"
+          },
+          "status": {
+            "default": "unconfirmed_model_suggestion",
+            "enum": [
+              "unconfirmed_model_suggestion",
+              "confirmed",
+              "rejected",
+              "superseded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id",
+          "field",
+          "action",
+          "value",
+          "proposed_at_revision",
+          "source_turn_id"
+        ],
+        "title": "DraftFactSuggestion",
+        "type": "object"
+      },
       "EstablishmentRoadmap": {
         "additionalProperties": false,
         "properties": {
@@ -10553,6 +10670,7 @@
           },
           "field": {
             "enum": [
+              "authored_utterance",
               "skills",
               "education",
               "experience",
@@ -11117,6 +11235,13 @@
             ],
             "title": "Persisted Venture Id"
           },
+          "proposed_fact_extractions": {
+            "items": {
+              "$ref": "#/components/schemas/DraftFactSuggestion"
+            },
+            "title": "Proposed Fact Extractions",
+            "type": "array"
+          },
           "stage": {
             "enum": [
               "discover",
@@ -11138,6 +11263,33 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "suggested_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Category"
+          },
+          "suggested_entry_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discover_skill",
+                  "challenge_idea",
+                  "existing_operator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Entry Mode"
           },
           "telemetry": {
             "items": {
@@ -11169,6 +11321,79 @@
       "FounderPlannerEditRequest": {
         "additionalProperties": false,
         "properties": {
+          "confirm_business_category": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Business Category"
+          },
+          "confirm_draft_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Confirm Draft Ids",
+            "type": "array"
+          },
+          "confirm_entry_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discover_skill",
+                  "challenge_idea",
+                  "existing_operator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Entry Mode"
+          },
+          "confirm_financing_requested": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Financing Requested"
+          },
+          "dated_cash_events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DatedCashEventInputDTO"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dated Cash Events"
+          },
+          "dated_cash_opening_paise": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dated Cash Opening Paise"
+          },
           "expected_revision": {
             "minimum": 1.0,
             "title": "Expected Revision",
@@ -11202,6 +11427,14 @@
               }
             ],
             "title": "Next Status"
+          },
+          "reject_draft_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Reject Draft Ids",
+            "type": "array"
           },
           "updates": {
             "items": {
@@ -11255,16 +11488,10 @@
             "title": "Link Existing Venture Id"
           },
           "operation_id": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Operation Id"
+            "maxLength": 80,
+            "minLength": 4,
+            "title": "Operation Id",
+            "type": "string"
           },
           "plan_label": {
             "maxLength": 80,
@@ -11277,7 +11504,8 @@
           "expected_revision",
           "expected_snapshot_id",
           "founder_confirmed",
-          "plan_label"
+          "plan_label",
+          "operation_id"
         ],
         "title": "FounderPlannerReviewSaveRequest",
         "type": "object"
@@ -11513,6 +11741,7 @@
           },
           "field": {
             "enum": [
+              "authored_utterance",
               "skills",
               "education",
               "experience",
@@ -11554,6 +11783,15 @@
               }
             ],
             "title": "Paise Value"
+          },
+          "provenance": {
+            "default": "founder_confirmed_edit",
+            "enum": [
+              "founder_verbatim",
+              "founder_confirmed_edit"
+            ],
+            "title": "Provenance",
+            "type": "string"
           },
           "reported_at_revision": {
             "minimum": 1.0,
@@ -15171,6 +15409,11 @@
               "mock_injected"
             ],
             "title": "Execution Mode",
+            "type": "string"
+          },
+          "finish_reason": {
+            "default": "STOP",
+            "title": "Finish Reason",
             "type": "string"
           },
           "input_tokens": {
@@ -19045,8 +19288,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "challenge_idea",
                   "discover_skill",
+                  "challenge_idea",
                   "existing_operator"
                 ],
                 "type": "string"
@@ -22253,7 +22496,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Read full server-owned planner case state, phased roadmap, receipt, and telemetry",
+        "summary": "Read full server-owned planner case state, draft suggestions, roadmap, receipt, and telemetry",
         "tags": [
           "cofounder-planner"
         ]
@@ -22310,7 +22553,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Apply scoped edits or withdrawals to founder statements without wiping independent facts",
+        "summary": "Apply explicit founder confirmations, edits, or withdrawals with atomic CAS",
         "tags": [
           "cofounder-planner"
         ]
@@ -22367,7 +22610,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Explicitly save a founder-reviewed plan into VentureCase and return downstream operation handoff",
+        "summary": "Explicitly save a founder-reviewed plan with durable transactional idempotency",
         "tags": [
           "cofounder-planner"
         ]
@@ -22434,7 +22677,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Run one canonical model-backed founder planning turn (exact founder-planner-ui-v1 contract)",
+        "summary": "Run one canonical single-attempt model-backed founder planning turn (exact founder-planner-ui-v1)",
         "tags": [
           "cofounder-planner"
         ]

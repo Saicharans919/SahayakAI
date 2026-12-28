@@ -133,6 +133,7 @@ ConsentPurpose = Literal[
     "business_analytics",
     "referral_sharing",
     "document_processing",
+    "founder_planner_egress",
 ]
 
 

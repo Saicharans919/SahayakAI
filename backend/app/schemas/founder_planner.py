@@ -16,6 +16,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.decision_receipt import (
+    DatedCashEventInputDTO,
     DecisionReceiptBuildRequest,
     DecisionReceiptV1,
     ScenarioEstimateRequest,
@@ -37,6 +38,7 @@ PlannerEntryMode = Literal["discover_skill", "challenge_idea", "existing_operato
 PlannerCaseStatus = Literal["active", "paused", "revoked"]
 
 FactField = Literal[
+    "authored_utterance",
     "skills",
     "education",
     "experience",
@@ -401,9 +403,31 @@ class FounderStatementRecord(_StrictModel):
     field: FactField
     value: str
     status: Literal["current", "superseded", "withdrawn"] = "current"
+    provenance: Literal["founder_verbatim", "founder_confirmed_edit"] = "founder_confirmed_edit"
     is_unknown: bool = False
     reported_at_revision: int = Field(ge=1)
     paise_value: int | None = None
+
+
+class DraftFactSuggestion(_StrictModel):
+    """Unconfirmed model extraction awaiting explicit founder review/confirmation."""
+
+    draft_id: str
+    field: FactField
+    action: Literal["set", "withdraw", "mark_unknown"]
+    value: str
+    is_unknown: bool = False
+    paise_value: int | None = None
+    dated_cash_opening_paise: int | None = None
+    dated_cash_events: list[DatedCashEventInputDTO] = Field(default_factory=list)
+    status: Literal[
+        "unconfirmed_model_suggestion",
+        "confirmed",
+        "rejected",
+        "superseded",
+    ] = "unconfirmed_model_suggestion"
+    proposed_at_revision: int = Field(ge=1)
+    source_turn_id: str
 
 
 class ModelHypothesisRecord(_StrictModel):
@@ -482,6 +506,7 @@ class PlannerTurnTelemetry(_StrictModel):
     actual_model_id: str
     requested_model_id: str
     execution_mode: Literal["live_gemini", "mock_injected"]
+    finish_reason: str = "STOP"
     attempts: int = Field(ge=1)
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
@@ -494,11 +519,14 @@ class FounderPlannerCaseDetail(_StrictModel):
     case_ref: PlannerCaseRef
     entry_mode: PlannerEntryMode
     business_category: str
+    suggested_entry_mode: PlannerEntryMode | None = None
+    suggested_category: str | None = None
     locale: PlannerLocale
     stage: PlannerStage
     status: PlannerCaseStatus
     persisted_venture_id: UUID | None = None
     founder_statements: list[FounderStatementRecord] = Field(default_factory=list)
+    proposed_fact_extractions: list[DraftFactSuggestion] = Field(default_factory=list)
     model_hypotheses: list[ModelHypothesisRecord] = Field(default_factory=list)
     verified_evidence: list[VerifiedEvidenceRecord] = Field(default_factory=list)
     checked_calculations: list[CheckedCalculationSummary] = Field(default_factory=list)
@@ -521,6 +549,13 @@ class FounderPlannerEditRequest(_StrictModel):
     expected_snapshot_id: str
     locale: PlannerLocale
     updates: list[FactEditPatch] = Field(default_factory=list, max_length=20)
+    confirm_draft_ids: list[str] = Field(default_factory=list, max_length=20)
+    reject_draft_ids: list[str] = Field(default_factory=list, max_length=20)
+    confirm_business_category: str | None = Field(default=None, max_length=40)
+    confirm_entry_mode: PlannerEntryMode | None = None
+    confirm_financing_requested: bool | None = None
+    dated_cash_opening_paise: int | None = Field(default=None, ge=0)
+    dated_cash_events: list[DatedCashEventInputDTO] | None = None
     withdraw_chosen_plan: bool = False
     next_status: PlannerCaseStatus | None = None
 
@@ -528,6 +563,9 @@ class FounderPlannerEditRequest(_StrictModel):
     def _validate(self) -> FounderPlannerEditRequest:
         if not is_valid_token(self.expected_snapshot_id):
             raise ValueError("expected_snapshot_id must be a safe token")
+        for did in (*self.confirm_draft_ids, *self.reject_draft_ids):
+            if not is_valid_token(did):
+                raise ValueError("draft id must be a safe token")
         return self
 
 
@@ -536,7 +574,7 @@ class FounderPlannerReviewSaveRequest(_StrictModel):
     expected_snapshot_id: str
     founder_confirmed: Literal[True]
     plan_label: str = Field(min_length=1, max_length=80)
-    operation_id: str | None = Field(default=None, max_length=80)
+    operation_id: str = Field(min_length=4, max_length=80)
     link_existing_venture_id: UUID | None = None
 
     @model_validator(mode="after")
@@ -547,7 +585,7 @@ class FounderPlannerReviewSaveRequest(_StrictModel):
         if not label or _DISALLOWED_CHARS_RE.search(label):
             raise ValueError("plan_label invalid")
         self.plan_label = label
-        if self.operation_id is not None and not is_valid_token(self.operation_id):
+        if not is_valid_token(self.operation_id):
             raise ValueError("operation_id must be a safe token")
         return self
 

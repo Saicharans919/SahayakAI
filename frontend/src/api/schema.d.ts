@@ -250,7 +250,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read full server-owned planner case state, phased roadmap, receipt, and telemetry */
+        /** Read full server-owned planner case state, draft suggestions, roadmap, receipt, and telemetry */
         get: operations["get_founder_planner_case_v1_cofounder_planner_cases__case_id__get"];
         put?: never;
         post?: never;
@@ -269,7 +269,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Apply scoped edits or withdrawals to founder statements without wiping independent facts */
+        /** Apply explicit founder confirmations, edits, or withdrawals with atomic CAS */
         post: operations["post_founder_planner_edit_v1_cofounder_planner_cases__case_id__edit_post"];
         delete?: never;
         options?: never;
@@ -286,7 +286,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Explicitly save a founder-reviewed plan into VentureCase and return downstream operation handoff */
+        /** Explicitly save a founder-reviewed plan with durable transactional idempotency */
         post: operations["post_founder_planner_review_save_v1_cofounder_planner_cases__case_id__review_save_post"];
         delete?: never;
         options?: never;
@@ -320,7 +320,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run one canonical model-backed founder planning turn (exact founder-planner-ui-v1 contract) */
+        /** Run one canonical single-attempt model-backed founder planning turn (exact founder-planner-ui-v1) */
         post: operations["post_founder_planner_turn_v1_cofounder_planner_turn_post"];
         delete?: never;
         options?: never;
@@ -4958,7 +4958,7 @@ export interface components {
              * Purpose
              * @enum {string}
              */
-            purpose: "voice_transcription" | "business_analytics" | "referral_sharing" | "document_processing";
+            purpose: "voice_transcription" | "business_analytics" | "referral_sharing" | "document_processing" | "founder_planner_egress";
         };
         /** CritiqueClarificationV2 */
         CritiqueClarificationV2: {
@@ -6251,6 +6251,47 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /**
+         * DraftFactSuggestion
+         * @description Unconfirmed model extraction awaiting explicit founder review/confirmation.
+         */
+        DraftFactSuggestion: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "set" | "withdraw" | "mark_unknown";
+            /** Dated Cash Events */
+            dated_cash_events?: components["schemas"]["DatedCashEventInputDTO"][];
+            /** Dated Cash Opening Paise */
+            dated_cash_opening_paise?: number | null;
+            /** Draft Id */
+            draft_id: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "authored_utterance" | "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
+            /**
+             * Is Unknown
+             * @default false
+             */
+            is_unknown: boolean;
+            /** Paise Value */
+            paise_value?: number | null;
+            /** Proposed At Revision */
+            proposed_at_revision: number;
+            /** Source Turn Id */
+            source_turn_id: string;
+            /**
+             * Status
+             * @default unconfirmed_model_suggestion
+             * @enum {string}
+             */
+            status: "unconfirmed_model_suggestion" | "confirmed" | "rejected" | "superseded";
+            /** Value */
+            value: string;
+        };
         /** EstablishmentRoadmap */
         EstablishmentRoadmap: {
             /** Chosen Hypothesis Id */
@@ -6450,7 +6491,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
+            field: "authored_utterance" | "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
             /** Paise Value */
             paise_value?: number | null;
             /** Reason */
@@ -6642,6 +6683,8 @@ export interface components {
             model_hypotheses?: components["schemas"]["ModelHypothesisRecord"][];
             /** Persisted Venture Id */
             persisted_venture_id?: string | null;
+            /** Proposed Fact Extractions */
+            proposed_fact_extractions?: components["schemas"]["DraftFactSuggestion"][];
             /**
              * Stage
              * @enum {string}
@@ -6652,6 +6695,10 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "paused" | "revoked";
+            /** Suggested Category */
+            suggested_category?: string | null;
+            /** Suggested Entry Mode */
+            suggested_entry_mode?: ("discover_skill" | "challenge_idea" | "existing_operator") | null;
             /** Telemetry */
             telemetry?: components["schemas"]["PlannerTurnTelemetry"][];
             /** Verified Evidence */
@@ -6659,6 +6706,18 @@ export interface components {
         };
         /** FounderPlannerEditRequest */
         FounderPlannerEditRequest: {
+            /** Confirm Business Category */
+            confirm_business_category?: string | null;
+            /** Confirm Draft Ids */
+            confirm_draft_ids?: string[];
+            /** Confirm Entry Mode */
+            confirm_entry_mode?: ("discover_skill" | "challenge_idea" | "existing_operator") | null;
+            /** Confirm Financing Requested */
+            confirm_financing_requested?: boolean | null;
+            /** Dated Cash Events */
+            dated_cash_events?: components["schemas"]["DatedCashEventInputDTO"][] | null;
+            /** Dated Cash Opening Paise */
+            dated_cash_opening_paise?: number | null;
             /** Expected Revision */
             expected_revision: number;
             /** Expected Snapshot Id */
@@ -6670,6 +6729,8 @@ export interface components {
             locale: "en" | "te" | "hi";
             /** Next Status */
             next_status?: ("active" | "paused" | "revoked") | null;
+            /** Reject Draft Ids */
+            reject_draft_ids?: string[];
             /** Updates */
             updates?: components["schemas"]["FactEditPatch"][];
             /**
@@ -6692,7 +6753,7 @@ export interface components {
             /** Link Existing Venture Id */
             link_existing_venture_id?: string | null;
             /** Operation Id */
-            operation_id?: string | null;
+            operation_id: string;
             /** Plan Label */
             plan_label: string;
         };
@@ -6782,7 +6843,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
+            field: "authored_utterance" | "skills" | "education" | "experience" | "work_place" | "sell_place" | "channel" | "resources_equipment" | "help_available" | "available_time" | "available_capital" | "cash_pool" | "household_reserve" | "potential_customers" | "buyer_observations" | "business_idea" | "premises" | "sourcing_notes" | "pricing_notes" | "financing_requested" | "dated_cash_event" | "constraint" | "other";
             /**
              * Is Unknown
              * @default false
@@ -6790,6 +6851,12 @@ export interface components {
             is_unknown: boolean;
             /** Paise Value */
             paise_value?: number | null;
+            /**
+             * Provenance
+             * @default founder_confirmed_edit
+             * @enum {string}
+             */
+            provenance: "founder_verbatim" | "founder_confirmed_edit";
             /** Reported At Revision */
             reported_at_revision: number;
             /**
@@ -8188,6 +8255,11 @@ export interface components {
              * @enum {string}
              */
             execution_mode: "live_gemini" | "mock_injected";
+            /**
+             * Finish Reason
+             * @default STOP
+             */
+            finish_reason: string;
             /** Input Tokens */
             input_tokens: number;
             /** Latency Ms */
@@ -9721,7 +9793,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /** Entry Mode */
-            entry_mode?: ("challenge_idea" | "discover_skill" | "existing_operator") | null;
+            entry_mode?: ("discover_skill" | "challenge_idea" | "existing_operator") | null;
             /** Expected Case Revision */
             expected_case_revision: number;
             /** Label */

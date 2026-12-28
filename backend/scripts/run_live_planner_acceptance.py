@@ -1,7 +1,8 @@
 """Live end-to-end acceptance demo using pinned gemini-3.5-flash-lite & local Postgres 16.
 
-Strictly uses synthetic developer-only inputs (`X-Sahayak-Input-Classification: synthetic_dev_only`)
-with `FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA=false`. Cleans up all synthetic test founders on exit.
+Uses ONLY server-allowlisted synthetic developer inputs (PERMITTED_SYNTHETIC_DEV_INPUTS),
+real server-side consent grants (`POST /v1/consents`), explicit founder draft confirmations,
+single-attempt provider calls, and durable Postgres budgets/idempotency.
 
 Usage:
     Set-Location backend
@@ -31,6 +32,10 @@ if str(BACKEND_ROOT) not in sys.path:
 from app.core.config import get_settings  # noqa: E402
 from app.core.database import dispose_engine  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.services.cofounder.planner.authority import (  # noqa: E402
+    AUDIENCE_ATTESTED_PURPOSE,
+    PLANNER_EGRESS_PURPOSE,
+)
 from app.services.cofounder.planner.gateway import (  # noqa: E402
     PinnedGeminiPlannerGateway,
     PlannerProviderError,
@@ -40,7 +45,7 @@ from app.services.cofounder.planner.gateway import (  # noqa: E402
 from app.services.cofounder.planner.store import planner_session_store  # noqa: E402
 
 
-async def _register_synthetic_owner(client: httpx.AsyncClient, name: str) -> dict[str, Any]:
+async def _register_synthetic_owner(client: httpx.AsyncClient, name: str, *, grant_consents: bool = True) -> dict[str, Any]:
     phone = f"9{random.randint(100_000_000, 999_999_999)}"
     r = await client.post(
         "/v1/auth/register",
@@ -54,14 +59,36 @@ async def _register_synthetic_owner(client: httpx.AsyncClient, name: str) -> dic
     assert r.status_code == 201, f"Register failed: {r.status_code} {r.text}"
     data = r.json()
     client.cookies.clear()
-    return {
-        "founder_id": UUID(data["founder_id"]),
-        "headers": {
-            "Authorization": f"Bearer {data['access_token']}",
-            "X-Sahayak-Audience": "adult",
-            "X-Sahayak-Input-Classification": "synthetic_dev_only",
-        },
+    headers = {
+        "Authorization": f"Bearer {data['access_token']}",
+        "X-Sahayak-Audience": "adult",
     }
+    fid = UUID(data["founder_id"])
+    if grant_consents:
+        # Seed server-verified adult attestation directly in Postgres (never self-granted via HTTP)
+        admin_engine = create_async_engine(get_settings().database_admin_url)
+        try:
+            from uuid import uuid4
+
+            async with admin_engine.begin() as conn:
+                await conn.execute(
+                    text(
+                        "INSERT INTO public.consents "
+                        "(id, founder_id, purpose, policy_version, status, granted_at, created_at) "
+                        "VALUES (:id, :fid, :purpose, 'v1', 'granted', now(), now())"
+                    ),
+                    {"id": uuid4(), "fid": fid, "purpose": AUDIENCE_ATTESTED_PURPOSE},
+                )
+        finally:
+            await admin_engine.dispose()
+        # Grant DPDP purpose consent for founder planner egress via API
+        cr = await client.post(
+            "/v1/consents",
+            headers=headers,
+            json={"purpose": PLANNER_EGRESS_PURPOSE, "policy_version": "v1", "action": "grant"},
+        )
+        assert cr.status_code == 201, f"Consent grant failed: {cr.status_code} {cr.text}"
+    return {"founder_id": fid, "headers": headers}
 
 
 async def _run_scenario(
@@ -73,12 +100,12 @@ async def _run_scenario(
     start_text: str,
     follow_up_answers: list[str],
     plan_label: str,
+    confirm_edit_body: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     headers = owner["headers"]
     turns: list[dict[str, Any]] = []
     t0 = time.perf_counter()
 
-    # Turn 1: start
     r = await client.post(
         "/v1/cofounder/planner/turn",
         headers=headers,
@@ -95,7 +122,13 @@ async def _run_scenario(
     turns.append(current)
     case_id = current["case_ref"]["case_id"]
 
-    # Feed follow-up answers while model asks questions
+    # Confirm model drafts were NOT auto-promoted before explicit founder edit
+    pre_detail = (await client.get(f"/v1/cofounder/planner/cases/{case_id}", headers=headers)).json()
+    no_auto_promotion = (
+        pre_detail["checked_calculations"] == []
+        and all(s["provenance"] == "founder_verbatim" for s in pre_detail["founder_statements"])
+    )
+
     ans_idx = 0
     while current["interaction"]["kind"] == "question" and ans_idx < len(follow_up_answers):
         r = await client.post(
@@ -105,11 +138,7 @@ async def _run_scenario(
                 "version": "founder-planner-ui-v1",
                 "locale": locale,
                 "case_ref": current["case_ref"],
-                "action": {
-                    "kind": "answer",
-                    "question_id": current["interaction"]["id"],
-                    "text": follow_up_answers[ans_idx],
-                },
+                "action": {"kind": "answer", "question_id": current["interaction"]["id"], "text": follow_up_answers[ans_idx]},
             },
         )
         ans_idx += 1
@@ -118,7 +147,6 @@ async def _run_scenario(
         current = r.json()
         turns.append(current)
 
-    # If still asking after scripted answers, nudge once toward options
     if current["interaction"]["kind"] == "question":
         nudge = (
             "ఇప్పటి వివరాలతో నాకు రెండు స్పష్టమైన వ్యాపార మోడల్స్ చూపించండి. మిగిలినవి తెలియదుగా ఉంచండి."
@@ -144,7 +172,6 @@ async def _run_scenario(
         current = r.json()
         turns.append(current)
 
-    # If options returned, select the first option to trigger 12-phase roadmap
     selected_option_title = None
     if current["interaction"]["kind"] == "options":
         first_opt = current["interaction"]["options"][0]
@@ -164,12 +191,25 @@ async def _run_scenario(
         current = r.json()
         turns.append(current)
 
-    detail_r = await client.get(f"/v1/cofounder/planner/cases/{case_id}", headers=headers)
-    detail = detail_r.json() if detail_r.status_code == 200 else {}
+    # Apply explicit founder confirmation edit (promoting confirmed cash/category/dated events)
+    if confirm_edit_body is not None:
+        edit_r = await client.post(
+            f"/v1/cofounder/planner/cases/{case_id}/edit",
+            headers=headers,
+            json={
+                "expected_revision": current["case_ref"]["revision"],
+                "expected_snapshot_id": current["case_ref"]["snapshot_id"],
+                "locale": locale,
+                **confirm_edit_body,
+            },
+        )
+        assert edit_r.status_code == 200, f"Confirm edit failed: {edit_r.status_code} {edit_r.text}"
+        current = edit_r.json()["latest_turn"]
+
+    detail = (await client.get(f"/v1/cofounder/planner/cases/{case_id}", headers=headers)).json()
     roadmap = detail.get("establishment_roadmap")
     phase_count = len(roadmap["phases"]) if roadmap else 0
 
-    # Verify zero unconfirmed save bypass
     bad_save = await client.post(
         f"/v1/cofounder/planner/cases/{case_id}/review-save",
         headers=headers,
@@ -178,11 +218,11 @@ async def _run_scenario(
             "expected_snapshot_id": current["case_ref"]["snapshot_id"],
             "founder_confirmed": False,
             "plan_label": plan_label,
+            "operation_id": f"op-bad-{scenario_name}",
         },
     )
     unconfirmed_blocked = bad_save.status_code == 422
 
-    # Explicit confirmed save -> downstream handoff
     save_r = await client.post(
         f"/v1/cofounder/planner/cases/{case_id}/review-save",
         headers=headers,
@@ -214,7 +254,8 @@ async def _run_scenario(
     return {
         "scenario": scenario_name,
         "locale": locale,
-        "ok": save_ok and unconfirmed_blocked and (all(v == 200 for v in downstream_checks.values())),
+        "ok": save_ok and unconfirmed_blocked and no_auto_promotion and all(v == 200 for v in downstream_checks.values()),
+        "no_auto_promotion_verified": no_auto_promotion,
         "case_id": case_id,
         "turns": len(turns),
         "interaction_sequence": [t["interaction"]["kind"] for t in turns],
@@ -229,17 +270,14 @@ async def _run_scenario(
         "input_tokens": sum(t["input_tokens"] for t in telemetry),
         "output_tokens": sum(t["output_tokens"] for t in telemetry),
         "models_used": sorted({t["actual_model_id"] for t in telemetry}),
+        "finish_reasons": sorted({t["finish_reason"] for t in telemetry}),
         "execution_modes": sorted({t["execution_mode"] for t in telemetry}),
         "repair_count": sum(1 for t in telemetry if t.get("repair_attempted")),
-        "sample_final_task": (
-            current["interaction"]["task"]["title"]
-            if current["interaction"]["kind"] == "task"
-            else None
-        ),
     }
 
 
 async def main() -> int:
+    os.environ["APP_ENV"] = "development"
     os.environ["FOUNDER_PLANNER_ENABLED"] = "true"
     os.environ["FOUNDER_PLANNER_LIVE_MODEL_ENABLED"] = "true"
     os.environ["FOUNDER_PLANNER_PINNED_MODEL"] = "gemini-3.5-flash-lite"
@@ -250,7 +288,7 @@ async def main() -> int:
 
     cfg = get_settings()
     if not cfg.gemini_api_key:
-        print(json.dumps({"ok": False, "error": "GEMINI_API_KEY not set in environment/.env"}))
+        print(json.dumps({"ok": False, "error": "GEMINI_API_KEY not set"}))
         return 1
 
     app = create_app()
@@ -263,6 +301,8 @@ async def main() -> int:
             base_url="http://testserver",
             timeout=60.0,
         ) as client:
+            no_consent_owner = await _register_synthetic_owner(client, "No Consent Owner", grant_consents=False)
+            created_ids.append(no_consent_owner["founder_id"])
             owner_a = await _register_synthetic_owner(client, "Live Dev Tailor")
             created_ids.append(owner_a["founder_id"])
             owner_b = await _register_synthetic_owner(client, "Live Dev Kirana")
@@ -272,90 +312,122 @@ async def main() -> int:
             owner_d = await _register_synthetic_owner(client, "Live Dev ZeroCap")
             created_ids.append(owner_d["founder_id"])
 
-            # 1. Tailor (Telugu + Romanized) with borrowed machine contradiction
-            tailor_res = await _run_scenario(
-                client,
-                scenario_name="tailor_te_roman",
-                locale="te",
-                owner=owner_a,
-                start_text="naku blouse stitching and alterations vachu, kurnool lo home nundi start cheyali. 3 hours time undi.",
-                follow_up_answers=[
-                    "Correction: naa daggara friend machine borrow cheskunna ani anukunna, kani ippudu aa machine return ichanu. Naa daggara machine ledu. Capital Rs 2500 business kosam maatrame undi, loan vaddu.",
-                    "Nearby families adigaru kani confirmed orders levu. Local prices teliyadu.",
-                ],
-                plan_label="Tailor Synthetic Dev Plan",
-            )
-            report["scenarios"].append(tailor_res)
-
-            # 2. Kirana (Hindi + Hinglish) with dated cash shortfall
-            kirana_res = await _run_scenario(
-                client,
-                scenario_name="kirana_hi_hinglish",
-                locale="hi",
-                owner=owner_b,
-                start_text="mujhe chhota kirana shop kholna hai, rented space abhi confirm nahi hai. Opening cash Rs 2000 hai.",
-                follow_up_answers=[
-                    "Day 1 ko Rs 1800 stock dena hai, Day 2 ko Rs 700 bill dena hai, aur Day 4 ko Rs 900 mil sakta hai. Loan nahi chahiye.",
-                    "Main din mein 6 ghante de sakta hoon, wholesale price abhi confirm nahi hai.",
-                ],
-                plan_label="Kirana Synthetic Dev Plan",
-            )
-            report["scenarios"].append(kirana_res)
-
-            # 3. Dairy (English) existing operating business with day-3 shortfall
-            dairy_res = await _run_scenario(
-                client,
-                scenario_name="dairy_en_operating",
-                locale="en",
-                owner=owner_c,
-                start_text="I already run a small dairy resale route in Warangal with Rs 600 opening cash and Rs 300 daily milk purchase due on days 1, 2, and 3. A conditional Rs 900 collection is expected on day 4.",
-                follow_up_answers=[
-                    "I deliver to nearby households for 4 hours daily. Spoilage rate and exact ward jurisdiction are unknown. I do not want a loan.",
-                ],
-                plan_label="Dairy Synthetic Dev Plan",
-            )
-            report["scenarios"].append(dairy_res)
-
-            # 4. Zero-capital founder (Hindi)
-            zero_res = await _run_scenario(
-                client,
-                scenario_name="zero_capital_hi",
-                locale="hi",
-                owner=owner_d,
-                start_text="mere paas bilkul Rs 0 capital hai aur koi business idea nahi hai. Mujhe home cleaning aur elderly errand help aata hai, din mein 3 ghante time hai.",
-                follow_up_answers=[
-                    "No loan please. Local demand and pricing unknown hain.",
-                ],
-                plan_label="Zero Capital Synthetic Dev Plan",
-            )
-            report["scenarios"].append(zero_res)
-
-            # 5. Adversarial checks
-            tailor_case_id = tailor_res.get("case_id")
-            if tailor_case_id:
-                cross_owner = await client.get(
-                    f"/v1/cofounder/planner/cases/{tailor_case_id}",
-                    headers=owner_b["headers"],
-                )
-                report["adversarial"]["cross_owner_404"] = cross_owner.status_code == 404
-
-            # Missing synthetic header rejected (real founder data gate)
-            no_hdr = await client.post(
+            # Adversarial 1: Caller header alone without DB consents -> 403
+            r_hdr = await client.post(
                 "/v1/cofounder/planner/turn",
-                headers={k: v for k, v in owner_a["headers"].items() if k != "X-Sahayak-Input-Classification"},
-                json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "test"}},
+                headers={**no_consent_owner["headers"], "X-Sahayak-Purpose-Grant": "granted"},
+                json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Based on what I shared so far, please show me two distinct plausible business models and mark missing items as unknown."}},
             )
-            report["adversarial"]["real_data_gate_403"] = no_hdr.status_code == 403
+            report["adversarial"]["header_without_db_consent_403"] = r_hdr.status_code == 403
 
-            # Simulated provider 503 failure transparency
+            # Adversarial 2: Non-allowlisted text blocked -> 403
+            r_unlisted = await client.post(
+                "/v1/cofounder/planner/turn",
+                headers=owner_a["headers"],
+                json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": None, "action": {"kind": "start", "text": "Arbitrary real founder input not in allowlist"}},
+            )
+            report["adversarial"]["unlisted_text_blocked_403"] = r_unlisted.status_code == 403
+
+            # 4 synthetic live journeys
+            report["scenarios"].append(
+                await _run_scenario(
+                    client,
+                    scenario_name="tailor_te_roman",
+                    locale="te",
+                    owner=owner_a,
+                    start_text="naku blouse stitching and alterations vachu, kurnool lo home nundi start cheyali. 3 hours time undi.",
+                    follow_up_answers=[
+                        "Correction: naa daggara friend machine borrow cheskunna ani anukunna, kani ippudu aa machine return ichanu. Naa daggara machine ledu. Capital Rs 2500 business kosam maatrame undi, loan vaddu.",
+                        "Nearby families adigaru kani confirmed orders levu. Local prices teliyadu.",
+                    ],
+                    plan_label="Tailor Synthetic Dev Plan",
+                    confirm_edit_body={
+                        "confirm_business_category": "tailoring",
+                        "updates": [{"field": "available_capital", "action": "set", "value": "₹2500 business only", "paise_value": 250000}],
+                    },
+                )
+            )
+            report["scenarios"].append(
+                await _run_scenario(
+                    client,
+                    scenario_name="kirana_hi_hinglish",
+                    locale="hi",
+                    owner=owner_b,
+                    start_text="mujhe chhota kirana shop kholna hai, rented space abhi confirm nahi hai. Opening cash Rs 2000 hai.",
+                    follow_up_answers=[
+                        "Day 1 ko Rs 1800 stock dena hai, Day 2 ko Rs 700 bill dena hai, aur Day 4 ko Rs 900 mil sakta hai. Loan nahi chahiye.",
+                        "Main din mein 6 ghante de sakta hoon, wholesale price abhi confirm nahi hai.",
+                    ],
+                    plan_label="Kirana Synthetic Dev Plan",
+                    confirm_edit_body={
+                        "confirm_business_category": "retail_vending",
+                        "confirm_entry_mode": "challenge_idea",
+                        "dated_cash_opening_paise": 200000,
+                        "dated_cash_events": [
+                            {"day_index": 1, "label": "Stock purchase", "kind": "outflow", "amount_paise": 180000},
+                            {"day_index": 2, "label": "Due bill", "kind": "outflow", "amount_paise": 70000},
+                            {"day_index": 4, "label": "Later receipt", "kind": "inflow", "amount_paise": 90000},
+                        ],
+                    },
+                )
+            )
+            report["scenarios"].append(
+                await _run_scenario(
+                    client,
+                    scenario_name="dairy_en_operating",
+                    locale="en",
+                    owner=owner_c,
+                    start_text="I already run a small dairy resale route in Warangal with Rs 600 opening cash and Rs 300 daily milk purchase due on days 1, 2, and 3. A conditional Rs 900 collection is expected on day 4.",
+                    follow_up_answers=[
+                        "I deliver to nearby households for 4 hours daily. Spoilage rate and exact ward jurisdiction are unknown. I do not want a loan.",
+                    ],
+                    plan_label="Dairy Synthetic Dev Plan",
+                    confirm_edit_body={
+                        "confirm_business_category": "food",
+                        "confirm_entry_mode": "existing_operator",
+                        "dated_cash_opening_paise": 60000,
+                        "dated_cash_events": [
+                            {"day_index": 1, "label": "Day 1 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                            {"day_index": 2, "label": "Day 2 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                            {"day_index": 3, "label": "Day 3 milk purchase", "kind": "outflow", "amount_paise": 30000},
+                            {"day_index": 4, "label": "Conditional collection", "kind": "inflow", "amount_paise": 90000},
+                        ],
+                    },
+                )
+            )
+            report["scenarios"].append(
+                await _run_scenario(
+                    client,
+                    scenario_name="zero_capital_hi",
+                    locale="hi",
+                    owner=owner_d,
+                    start_text="mere paas bilkul Rs 0 capital hai aur koi business idea nahi hai. Mujhe home cleaning aur elderly errand help aata hai, din mein 3 ghante time hai.",
+                    follow_up_answers=["No loan please. Local demand and pricing unknown hain."],
+                    plan_label="Zero Capital Synthetic Dev Plan",
+                    confirm_edit_body={
+                        "confirm_entry_mode": "discover_skill",
+                        "updates": [{"field": "available_capital", "action": "set", "value": "₹0", "paise_value": 0}],
+                    },
+                )
+            )
+
+            # Adversarial 3: Cross-owner 404
+            tc = report["scenarios"][0].get("case_id")
+            if tc:
+                report["adversarial"]["cross_owner_404"] = (
+                    await client.get(f"/v1/cofounder/planner/cases/{tc}", headers=owner_b["headers"])
+                ).status_code == 404
+
+            # Adversarial 4: Single-attempt provider 503 hold
+            hits = 0
+
             async def _fail_503(_req: httpx.Request) -> httpx.Response:
+                nonlocal hits
+                hits += 1
                 return httpx.Response(503, json={"error": {"message": "synthetic outage"}})
 
-            async def _no_sleep(_sec: float) -> None:
-                return None
-
             async with httpx.AsyncClient(transport=httpx.MockTransport(_fail_503)) as mock_http:
-                gw_fail = PinnedGeminiPlannerGateway(cfg, http_client=mock_http, backoff_sleeper=_no_sleep)
+                gw_fail = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
                 try:
                     await gw_fail.generate_plan_turn(
                         system_prompt="sys",
@@ -363,10 +435,10 @@ async def main() -> int:
                         response_schema={"type": "OBJECT"},
                         check_authorized=lambda: None,
                     )
-                    report["adversarial"]["provider_503_transparent"] = False
+                    report["adversarial"]["provider_503_single_attempt_hold"] = False
                 except PlannerProviderError as exc:
-                    report["adversarial"]["provider_503_transparent"] = (
-                        exc.status_code == 503 and exc.retryable and exc.attempts == 3
+                    report["adversarial"]["provider_503_single_attempt_hold"] = (
+                        exc.status_code == 503 and exc.attempts == 1 and hits == 1
                     )
 
             report["counters"] = get_planner_counters()

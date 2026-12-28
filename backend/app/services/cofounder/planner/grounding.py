@@ -169,7 +169,13 @@ def build_grounding_packet(
     checked_calcs: list[CheckedCalculationSummary] = []
     decision_facts: list[DecisionFactItem] = []
 
-    # 1. Founder-reported statements (strictly labeled founder_reported or unknown)
+    # 1. Founder-reported statements (strictly verbatim utterances or founder-confirmed edits)
+    # Never promote `state.proposed_fact_extractions` into evidence or calculations!
+    confirmed_cur = {
+        k: s
+        for k, s in cur.items()
+        if s.provenance == "founder_confirmed_edit"
+    }
     for idx, stmt in enumerate(cur.values(), start=1):
         ev_id = _slug_id("f", stmt.field, idx)
         if any(e.id == ev_id for e in evidence_catalog):
@@ -194,19 +200,20 @@ def build_grounding_packet(
                     checked_on=None,
                 )
             )
-            decision_facts.append(
-                DecisionFactItem(
-                    key=stmt.field,
-                    label=stmt.field.replace("_", " ").title(),
-                    value=_short(stmt.value, 220),
-                    source="founder_stated",
+            if stmt.provenance == "founder_confirmed_edit":
+                decision_facts.append(
+                    DecisionFactItem(
+                        key=stmt.field,
+                        label=stmt.field.replace("_", " ").title(),
+                        value=_short(stmt.value, 220),
+                        source="founder_stated",
+                    )
                 )
-            )
 
-    # 2. Deterministic finance & dated cash checks
-    cap_stmt = cur.get("available_capital")
-    reserve_stmt = cur.get("household_reserve")
-    pool_stmt = cur.get("cash_pool")
+    # 2. Deterministic finance & dated cash checks (strictly from founder-confirmed edits!)
+    cap_stmt = confirmed_cur.get("available_capital")
+    reserve_stmt = confirmed_cur.get("household_reserve")
+    pool_stmt = confirmed_cur.get("cash_pool")
     avail_cash_paise: int | None = None
     zero_capital_mode = False
     has_cash_shortfall = False
@@ -331,7 +338,7 @@ def build_grounding_packet(
 
     # 3. Reviewed public guidance (`guidance_v1.json`) — ONLY exact admitted items become `reviewed_source`
     place_text = " ".join(
-        s.value for k, s in cur.items() if k in ("work_place", "sell_place") and not s.is_unknown
+        s.value for k, s in confirmed_cur.items() if k in ("work_place", "sell_place") and not s.is_unknown
     ).lower()
     is_hyd_district = "hyderabad" in place_text and "telangana" in place_text
 
@@ -385,8 +392,8 @@ def build_grounding_packet(
 
     # 4. Fail-closed policy rule triage — unverified seed rules stay `unverified_lead` / `stale_or_paused`
     policy_facts: dict[str, Any] = {"business_category": state.business_category}
-    if "premises" in cur and not cur["premises"].is_unknown:
-        low_prem = cur["premises"].value.lower()
+    if "premises" in confirmed_cur and not confirmed_cur["premises"].is_unknown:
+        low_prem = confirmed_cur["premises"].value.lower()
         if any(w in low_prem for w in ("shop", "storefront", "commercial", "rented", "దుకాణం", "दुकान")):
             policy_facts["has_physical_commercial_shop"] = True
         elif any(w in low_prem for w in ("home", "house", "ఇంటి", "घर")):

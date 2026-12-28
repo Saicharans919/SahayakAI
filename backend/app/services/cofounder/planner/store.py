@@ -1,4 +1,4 @@
-"""Owner-bound, epoch-checked planner session store and explicit PostgreSQL review-save."""
+"""Owner/session/epoch-bound planner store with atomic CAS and durable PostgreSQL save idempotency."""
 
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ from sqlalchemy import select
 from app.core.database import (
     ensure_founder_exists_in_tx,
     founder_rls_transaction,
-    founder_venture_rls_transaction,
 )
 from app.core.exceptions import SahayakError
+from app.core.ledger import lock_owner_ledger
 from app.models.audit import AuditEvent
 from app.models.venture_case import VentureCase, VentureCaseRevision
 from app.schemas.decision_receipt import (
@@ -30,6 +30,7 @@ from app.schemas.decision_receipt import (
 )
 from app.schemas.founder_planner import (
     CheckedCalculationSummary,
+    DraftFactSuggestion,
     EstablishmentRoadmap,
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
@@ -48,11 +49,13 @@ from app.schemas.founder_planner import (
 
 MAX_PLANNER_SESSIONS = 512
 MAX_HISTORY_TURNS = 12
+REVIEW_SAVE_AUDIT_EVENT = "founder_planner_reviewed_save"
 
 
 @dataclass
 class PlannerCaseState:
     owner_id: UUID
+    session_id: str
     permission_epoch: int
     case_id: str
     as_of: str
@@ -63,9 +66,12 @@ class PlannerCaseState:
     status: PlannerCaseStatus
     revision: int
     current_snapshot_id: str
+    suggested_entry_mode: PlannerEntryMode | None = None
+    suggested_category: str | None = None
     seen_turn_ids: set[str] = field(default_factory=set)
     seen_snapshot_ids: set[str] = field(default_factory=set)
     founder_statements: list[FounderStatementRecord] = field(default_factory=list)
+    proposed_fact_extractions: list[DraftFactSuggestion] = field(default_factory=list)
     dated_cash_opening_paise: int | None = None
     dated_cash_events: list[DatedCashEventInputDTO] = field(default_factory=list)
     financing_requested: bool = False
@@ -83,7 +89,6 @@ class PlannerCaseState:
     telemetry: list[PlannerTurnTelemetry] = field(default_factory=list)
     persisted_venture_id: UUID | None = None
     persisted_venture_revision: int | None = None
-    saved_operation_ids: dict[str, tuple[str, UUID, int]] = field(default_factory=dict)
     catchment_warnings: list[str] = field(default_factory=list)
 
     def current_case_ref(self) -> PlannerCaseRef:
@@ -109,6 +114,7 @@ class PlannerCaseState:
     def clone(self) -> PlannerCaseState:
         return PlannerCaseState(
             owner_id=self.owner_id,
+            session_id=self.session_id,
             permission_epoch=self.permission_epoch,
             case_id=self.case_id,
             as_of=self.as_of,
@@ -119,9 +125,12 @@ class PlannerCaseState:
             status=self.status,
             revision=self.revision,
             current_snapshot_id=self.current_snapshot_id,
+            suggested_entry_mode=self.suggested_entry_mode,
+            suggested_category=self.suggested_category,
             seen_turn_ids=set(self.seen_turn_ids),
             seen_snapshot_ids=set(self.seen_snapshot_ids),
             founder_statements=[s.model_copy(deep=True) for s in self.founder_statements],
+            proposed_fact_extractions=[d.model_copy(deep=True) for d in self.proposed_fact_extractions],
             dated_cash_opening_paise=self.dated_cash_opening_paise,
             dated_cash_events=[e.model_copy(deep=True) for e in self.dated_cash_events],
             financing_requested=self.financing_requested,
@@ -157,13 +166,12 @@ class PlannerCaseState:
             telemetry=[t.model_copy(deep=True) for t in self.telemetry],
             persisted_venture_id=self.persisted_venture_id,
             persisted_venture_revision=self.persisted_venture_revision,
-            saved_operation_ids=dict(self.saved_operation_ids),
             catchment_warnings=list(self.catchment_warnings),
         )
 
 
 class PlannerSessionStore:
-    """Thread-safe bounded LRU in-memory store isolated strictly by (owner_id, case_id)."""
+    """Thread-safe bounded LRU store enforcing owner/session/epoch isolation and atomic CAS."""
 
     def __init__(self, max_sessions: int = MAX_PLANNER_SESSIONS) -> None:
         self._max = max(16, max_sessions)
@@ -175,6 +183,7 @@ class PlannerSessionStore:
         owner_id: UUID,
         case_id: str,
         *,
+        session_id: str,
         permission_epoch: int,
     ) -> PlannerCaseState | None:
         key = (owner_id, case_id)
@@ -182,12 +191,59 @@ class PlannerSessionStore:
             state = self._items.get(key)
             if state is None:
                 return None
-            if state.owner_id != owner_id or state.permission_epoch != permission_epoch:
+            if (
+                state.owner_id != owner_id
+                or state.session_id != session_id
+                or state.permission_epoch != permission_epoch
+            ):
                 return None
             self._items.move_to_end(key)
             return state.clone()
 
+    def insert_if_absent(self, state: PlannerCaseState) -> bool:
+        key = (state.owner_id, state.case_id)
+        with self._lock:
+            if key in self._items:
+                return False
+            self._items[key] = state.clone()
+            self._items.move_to_end(key)
+            while len(self._items) > self._max:
+                self._items.popitem(last=False)
+            return True
+
+    def compare_and_set(
+        self,
+        *,
+        expected_owner_id: UUID,
+        expected_session_id: str,
+        expected_permission_epoch: int,
+        case_id: str,
+        expected_revision: int,
+        expected_snapshot_id: str,
+        new_state: PlannerCaseState,
+        require_active: bool = True,
+    ) -> bool:
+        key = (expected_owner_id, case_id)
+        with self._lock:
+            current = self._items.get(key)
+            if current is None:
+                return False
+            if (
+                current.owner_id != expected_owner_id
+                or current.session_id != expected_session_id
+                or current.permission_epoch != expected_permission_epoch
+                or current.revision != expected_revision
+                or current.current_snapshot_id != expected_snapshot_id
+            ):
+                return False
+            if require_active and current.status != "active":
+                return False
+            self._items[key] = new_state.clone()
+            self._items.move_to_end(key)
+            return True
+
     def put(self, state: PlannerCaseState) -> None:
+        """Direct put retained for test setup only; service code uses insert_if_absent/compare_and_set."""
         key = (state.owner_id, state.case_id)
         with self._lock:
             self._items[key] = state.clone()
@@ -281,7 +337,11 @@ def build_downstream_handoff(
             if unk not in open_unknowns:
                 open_unknowns.append(unk)
 
-    cur = state.current_statement_map()
+    cur = {
+        k: s
+        for k, s in state.current_statement_map().items()
+        if s.provenance == "founder_confirmed_edit"
+    }
     rehearsal_seed: dict[str, Any] = {
         "language_code": state.locale,
         "entry_mode": state.entry_mode,
@@ -319,36 +379,17 @@ async def persist_reviewed_plan_to_db(
     payload: FounderPlannerReviewSaveRequest,
     founder_id: UUID,
 ) -> FounderPlannerReviewSaveResponse:
-    """Explicitly save a founder-reviewed planner snapshot into existing VentureCase tables.
+    """Save a founder-reviewed plan with DURABLE PostgreSQL transactional idempotency.
 
-    Zero new tables; reuses `venture_cases`, `venture_case_revisions`, and `audit_events` under RLS.
-    Supports idempotent `operation_id` replay & conflict detection.
+    Uses `lock_owner_ledger` + `audit_events` (`founder_planner_reviewed_save` + `operation_id`
+    + `save_digest`) inside a single transaction so idempotency survives restarts and cleared RAM.
     """
     op_digest = _save_digest(state, payload)
-    if payload.operation_id and payload.operation_id in state.saved_operation_ids:
-        prev_digest, prev_vid, prev_rev = state.saved_operation_ids[payload.operation_id]
-        if prev_digest != op_digest:
-            raise SahayakError(
-                code="OPERATION_CONFLICT",
-                message_en="This operation_id was already used for a different reviewed plan.",
-                message_te="ఈ ఆపరేషన్ ఐడీ వేరే ప్లాన్ కోసం ఇప్పటికే ఉపయోగించబడింది.",
-                message_hi="यह ऑपरेशन आईडी पहले ही किसी दूसरी योजना के लिए उपयोग हो चुकी है।",
-                status_code=status.HTTP_409_CONFLICT,
-            )
-        return FounderPlannerReviewSaveResponse(
-            saved=True,
-            already_saved=True,
-            venture_id=prev_vid,
-            venture_case_revision=prev_rev,
-            case_ref=state.current_case_ref(),
-            downstream_handoff=build_downstream_handoff(
-                state,
-                venture_id=prev_vid,
-                venture_case_revision=prev_rev,
-            ),
-        )
-
-    cur = state.current_statement_map()
+    cur = {
+        k: s
+        for k, s in state.current_statement_map().items()
+        if s.provenance == "founder_confirmed_edit"
+    }
     confirmed_facts: dict[str, Any] = {
         "planner_case_id": state.case_id,
         "planner_case_revision": state.revision,
@@ -397,13 +438,71 @@ async def persist_reviewed_plan_to_db(
     work_place = cur["work_place"].value[:120] if "work_place" in cur else None
     sell_place = cur["sell_place"].value[:120] if "sell_place" in cur else None
     channel = cur["channel"].value[:80] if "channel" in cur else None
-
     now = datetime.now(UTC)
     target_venture_id = payload.link_existing_venture_id
 
-    if target_venture_id is not None:
-        async with founder_venture_rls_transaction(founder_id, target_venture_id) as session:
-            await ensure_founder_exists_in_tx(session, founder_id)
+    async with founder_rls_transaction(founder_id) as session:
+        await ensure_founder_exists_in_tx(session, founder_id)
+        await lock_owner_ledger(session, founder_id)
+
+        # Durable transactional idempotency check (survives process restarts & RAM clears)
+        prior_audit = (
+            await session.execute(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.founder_id == founder_id,
+                    AuditEvent.event_type == REVIEW_SAVE_AUDIT_EVENT,
+                    AuditEvent.operation_id == payload.operation_id,
+                )
+                .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+        if prior_audit is not None:
+            prior_meta = prior_audit.payload_json or {}
+            if prior_meta.get("save_digest") != op_digest:
+                raise SahayakError(
+                    code="OPERATION_CONFLICT",
+                    message_en="This operation_id was already used for a different reviewed plan.",
+                    message_te="ఈ ఆపరేషన్ ఐడీ వేరే ప్లాన్ కోసం ఇప్పటికే ఉపయోగించబడింది.",
+                    message_hi="यह ऑपरेशन आईडी पहले ही किसी दूसरी योजना के लिए उपयोग हो चुकी है।",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            prev_vid = UUID(str(prior_audit.entity_id))
+            prev_rev = int(prior_meta.get("venture_case_revision") or 1)
+            existing_case = (
+                await session.execute(
+                    select(VentureCase).where(
+                        VentureCase.founder_id == founder_id,
+                        VentureCase.venture_id == prev_vid,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_case is None:
+                raise SahayakError(
+                    code="OPERATION_CONFLICT",
+                    message_en="Previously saved plan record is no longer available.",
+                    message_te="ముందు సేవ్ చేసిన ప్లాన్ అందుబాటులో లేదు.",
+                    message_hi="पहले सेव की गई योजना अब उपलब्ध नहीं है।",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            state.persisted_venture_id = prev_vid
+            state.persisted_venture_revision = prev_rev
+            return FounderPlannerReviewSaveResponse(
+                saved=True,
+                already_saved=True,
+                venture_id=prev_vid,
+                venture_case_revision=prev_rev,
+                case_ref=state.current_case_ref(),
+                downstream_handoff=build_downstream_handoff(
+                    state,
+                    venture_id=prev_vid,
+                    venture_case_revision=prev_rev,
+                ),
+            )
+
+        if target_venture_id is not None:
             row = (
                 await session.execute(
                     select(VentureCase)
@@ -435,37 +534,12 @@ async def persist_reviewed_plan_to_db(
             row.case_revision += 1
             row.updated_at = now
             saved_rev = row.case_revision
-            session.add(
-                VentureCaseRevision(
-                    id=uuid4(),
-                    founder_id=founder_id,
-                    venture_id=target_venture_id,
-                    case_revision=saved_rev,
-                    event_kind="updated",
-                    changed_fields_json=sorted(confirmed_facts.keys()),
-                    snapshot_json=_snapshot(row),
-                    created_at=now,
-                )
-            )
-            session.add(
-                AuditEvent(
-                    founder_id=founder_id,
-                    event_type="founder_planner_reviewed_save",
-                    entity_type="venture_cases",
-                    entity_id=str(target_venture_id),
-                    operation_id=payload.operation_id,
-                    payload_json={
-                        "planner_case_revision": state.revision,
-                        "venture_case_revision": saved_rev,
-                        "has_roadmap": state.establishment_roadmap is not None,
-                    },
-                )
-            )
-        venture_id = target_venture_id
-    else:
-        venture_id = uuid4()
-        async with founder_rls_transaction(founder_id) as session:
-            await ensure_founder_exists_in_tx(session, founder_id)
+            venture_id = target_venture_id
+            event_kind = "updated"
+            changed_fields = sorted(confirmed_facts.keys())
+            snap = _snapshot(row)
+        else:
+            venture_id = uuid4()
             case = VentureCase(
                 id=uuid4(),
                 founder_id=founder_id,
@@ -487,38 +561,41 @@ async def persist_reviewed_plan_to_db(
             session.add(case)
             await session.flush()
             saved_rev = 1
-            session.add(
-                VentureCaseRevision(
-                    id=uuid4(),
-                    founder_id=founder_id,
-                    venture_id=venture_id,
-                    case_revision=1,
-                    event_kind="created",
-                    changed_fields_json=sorted(_snapshot(case).keys()),
-                    snapshot_json=_snapshot(case),
-                    created_at=now,
-                )
+            event_kind = "created"
+            snap = _snapshot(case)
+            changed_fields = sorted(snap.keys())
+
+        session.add(
+            VentureCaseRevision(
+                id=uuid4(),
+                founder_id=founder_id,
+                venture_id=venture_id,
+                case_revision=saved_rev,
+                event_kind=event_kind,
+                changed_fields_json=changed_fields,
+                snapshot_json=snap,
+                created_at=now,
             )
-            session.add(
-                AuditEvent(
-                    founder_id=founder_id,
-                    event_type="founder_planner_reviewed_save",
-                    entity_type="venture_cases",
-                    entity_id=str(venture_id),
-                    operation_id=payload.operation_id,
-                    payload_json={
-                        "planner_case_revision": state.revision,
-                        "venture_case_revision": 1,
-                        "has_roadmap": state.establishment_roadmap is not None,
-                    },
-                )
+        )
+        session.add(
+            AuditEvent(
+                founder_id=founder_id,
+                event_type=REVIEW_SAVE_AUDIT_EVENT,
+                entity_type="venture_cases",
+                entity_id=str(venture_id),
+                operation_id=payload.operation_id,
+                payload_json={
+                    "save_digest": op_digest,
+                    "planner_case_id": state.case_id,
+                    "planner_case_revision": state.revision,
+                    "venture_case_revision": saved_rev,
+                    "has_roadmap": state.establishment_roadmap is not None,
+                },
             )
+        )
 
     state.persisted_venture_id = venture_id
     state.persisted_venture_revision = saved_rev
-    if payload.operation_id:
-        state.saved_operation_ids[payload.operation_id] = (op_digest, venture_id, saved_rev)
-
     return FounderPlannerReviewSaveResponse(
         saved=True,
         already_saved=False,
