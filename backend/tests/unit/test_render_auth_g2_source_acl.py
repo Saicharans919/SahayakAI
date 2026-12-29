@@ -158,6 +158,10 @@ class FakeAnchor:
         if query.startswith("SELECT oid FROM pg_roles"):
             return {"sahayak_app": 3, "sahayak_auth_test_g2_app": 5}[args[0]]
         if query.startswith("SELECT has_function_privilege"):
+            # Numeric OID from pg_proc must not be inferred as a function-name text.
+            assert query == self.m.FUNCTION_EXECUTE
+            assert query == "SELECT has_function_privilege($1::name,$2::oid,'EXECUTE')"
+            assert type(args[0]) is str and type(args[1]) is int
             role = args[0]
             if role == "sahayak_app":
                 return (self.change != "app_effective_missing" and

@@ -31,6 +31,9 @@ PHONE_TYPES = (
 )
 PHONE_MODES = ("i", "t", "t", "t", "t", "t", "t", "t", "t")
 REVOKE_PHONE_PUBLIC = "REVOKE EXECUTE ON FUNCTION public.auth_lookup_founder_by_phone_hash(text) FROM PUBLIC RESTRICT"
+# PostgreSQL overload resolution otherwise infers name/text for two unknown
+# parameters, whereas asyncpg supplies the catalog function OID as an integer.
+FUNCTION_EXECUTE = "SELECT has_function_privilege($1::name,$2::oid,'EXECUTE')"
 
 HOLD_CODES = frozenset({
     "source_lock_busy", "source_identity", "source_lineage", "source_phone_shape",
@@ -197,7 +200,7 @@ async def _explicit_app_grant(conn, row, acl):
     require(app_oid is not None and
             (row["owner_oid"], app_oid, "EXECUTE", False) in acl,
             "source_phone_grant")
-    require(await conn.fetchval("SELECT has_function_privilege($1,$2,'EXECUTE')", APP_ROLE, row["oid"]),
+    require(await conn.fetchval(FUNCTION_EXECUTE, APP_ROLE, row["oid"]),
             "source_phone_grant")
     return app_oid
 
@@ -242,7 +245,7 @@ async def repair_if_required(anchor, open_g2):
             g2_oid = await anchor.fetchval("SELECT oid FROM pg_roles WHERE rolname=$1", G2_ROLE)
             require(g2_oid is not None and not any(a[1] == g2_oid for a in acl),
                     "source_phone_grant")
-            require(await anchor.fetchval("SELECT has_function_privilege($1,$2,'EXECUTE')", G2_ROLE, before["oid"]),
+            require(await anchor.fetchval(FUNCTION_EXECUTE, G2_ROLE, before["oid"]),
                     "source_phone_grant")
             require(not await anchor.fetchval(SOURCE_OTHER_PRIVILEGE, G2_ROLE), "source_other_privilege")
             await anchor.execute(REVOKE_PHONE_PUBLIC)
