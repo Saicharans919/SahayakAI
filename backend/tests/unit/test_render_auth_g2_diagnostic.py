@@ -32,10 +32,10 @@ def test_closed_output_and_no_raw_error(diagnostic, capsys):
         diagnostic.emit("source", {"bad": "SECRET"})
 
 
-def test_startup_replaces_boot_and_cannot_serve():
+def test_diagnostic_remains_nonserving_and_normal_startup_is_restored():
     docker = (RENDER / "Dockerfile.auth-test").read_text()
-    assert 'CMD ["python", "/app/deploy/render/auth_test_g2_diagnostic.py"]' in docker
-    assert "auth_test_g2_diagnostic.py /app/deploy/render/" in docker
+    assert 'CMD ["python", "/app/deploy/render/auth_test_bootstrap.py"]' in docker
+    assert "auth_test_g2_diagnostic.py deploy/render/auth_test_g2_source_acl.py /app/deploy/render/" in docker
     module = ast.parse((RENDER / "auth_test_g2_diagnostic.py").read_text())
     calls = [n.func.attr if isinstance(n.func, ast.Attribute) else n.func.id
              for n in ast.walk(module) if isinstance(n, ast.Call)

@@ -14,6 +14,7 @@ from pathlib import Path
 from uuid import UUID
 
 from argon2 import PasswordHasher
+from auth_test_g2_source_acl import SOURCE_ANY_PRIVILEGE, SourceAclHold, repair_if_required
 from bootstrap import (ACTIVE_REVISIONS, BACKEND, HEAD, RLS, APPEND, SHARED,
                        FIXED, OFF_FLAGS, PROVIDER_CONFIG, connect, generated_secret,
                        make_url, password_literal, safe_origin)
@@ -190,8 +191,8 @@ async def verify_runtime(admin, runtime):
 
 
 async def prepare(source, admin, runtime, boot, key, passwords):
-    # Only cluster-level metadata/DDL on the original database connection. No
-    # existing demo tables, role credentials, permissions, or data are modified.
+    # Source catalog metadata and one narrowly guarded PUBLIC lookup ACL repair.
+    # No source rows, other permissions or original runtime credentials change.
     anchor=await connect(source)
     try:
         if not await anchor.fetchval("SELECT current_user=$1 AND current_database()=$2 AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999",ADMIN,SOURCE_DB):
@@ -207,7 +208,11 @@ async def prepare(source, admin, runtime, boot, key, passwords):
             WHERE rolname=current_user"""):
             raise RuntimeError("Managed administrator cannot create isolated generation")
         await anchor.execute("SELECT pg_advisory_lock($1::bigint)",BOOT_LOCK)
+        repaired = await repair_if_required(anchor, lambda: connect(admin))
+        print("AUTH_G2_STARTUP source_acl=" + ("corrected" if repaired else "unchanged"), flush=True)
         created=not await anchor.fetchval("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)",DB)
+        if repaired and created:
+            raise SourceAclHold("partial_generation")
         if created:
             if await anchor.fetchval("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$1)",ROLE):
                 raise RuntimeError("Test role name already occupied")
@@ -259,18 +264,12 @@ async def prepare(source, admin, runtime, boot, key, passwords):
             if (await conn.fetchval("SELECT has_database_privilege($1,$2,'CONNECT')",ROLE,LEGACY_DB)
                 or await conn.fetchval("SELECT has_database_privilege($1,current_database(),'CONNECT')",LEGACY_ROLE)):
                 raise RuntimeError("Cross-generation database connection refused")
-            # Original fictional source may retain PUBLIC CONNECT. Never change
-            # its ACLs; prove this new runtime has no sensitive table/lookup
-            # privileges there using only catalog metadata (no source rows).
-            if await anchor.fetchval("""SELECT EXISTS(
-                SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
-                AND has_table_privilege($1,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
-                OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                WHERE n.nspname='public' AND p.proname IN (
-                    'auth_lookup_founder_by_phone_hash','auth_lookup_session_by_token_hash')
-                AND has_function_privilege($1,p.oid,'EXECUTE'))""",ROLE):
+            # Original fictional source may retain PUBLIC CONNECT. Independent
+            # post-boot check: no sensitive table/lookup privileges from g2.
+            # No source rows are read.
+            if await anchor.fetchval(SOURCE_ANY_PRIVILEGE, ROLE):
                 raise RuntimeError("Unexpected source database data privilege")
+            print("AUTH_G2_STARTUP stage=migration_upgrade", flush=True)
             child_env=dict(os.environ)
             child_env.update(DATABASE_ADMIN_URL=admin.render_as_string(hide_password=False),
                              DATABASE_URL=runtime.render_as_string(hide_password=False))
@@ -280,6 +279,7 @@ async def prepare(source, admin, runtime, boot, key, passwords):
             except TimeoutError:
                 p.kill(); await p.wait(); raise RuntimeError("Migration timed out") from None
             if rc: raise RuntimeError("Active migration upgrade failed")
+            print("AUTH_G2_STARTUP stage=seed_and_grants", flush=True)
             async with conn.transaction():
                 await conn.execute("""REVOKE ALL ON ALL TABLES IN SCHEMA public FROM sahayak_app,sahayak_auth_test_app,sahayak_auth_test_g2_app;
                     REVOKE ALL ON SCHEMA public FROM sahayak_app;
@@ -333,6 +333,7 @@ async def prepare(source, admin, runtime, boot, key, passwords):
                           VALUES($1,$2,'Test pack material','pack',$3,1,80,now(),now()) ON CONFLICT(id) DO NOTHING""",stock,fid,24 if i==0 else 12)
                 await conn.execute("SELECT set_config('app.current_founder_id','',true)")
                 await conn.execute("UPDATE public.sahayak_auth_test_install_g2 SET boot=$1",boot)
+            print("AUTH_G2_STARTUP stage=runtime_verify", flush=True)
             await verify_runtime(conn,runtime)
         finally: await conn.close()
     finally: await anchor.close()
@@ -361,6 +362,9 @@ def main():
 
 if __name__=="__main__":
     try: main()
+    except SourceAclHold as exc:
+        print("AUTH_G2_STARTUP held=" + exc.code, file=sys.stderr, flush=True)
+        sys.exit(1)
     except Exception as exc:
         print("Authenticated test startup blocked: "+type(exc).__name__,file=sys.stderr,flush=True)
         sys.exit(1)
