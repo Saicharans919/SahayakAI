@@ -83,6 +83,7 @@ def render_guards(monkeypatch):
     auth_runtime = {
         **auth_base,
         "RENDER_AUTH_TEST_BOOTSTRAPPED": auth_bootstrap.MODE,
+        auth_bootstrap.GENERATION_ENV: auth_bootstrap.GENERATION,
         "RENDER_AUTH_TEST_BOOT": "f" * 64,
         "DATABASE_ADMIN_URL": "",
         "DATABASE_URL": (

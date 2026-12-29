@@ -1,14 +1,18 @@
 """Bounded normal-app auth ingress; real backend, no fictional adapter."""
 from __future__ import annotations
+import asyncio
 import json
 import os
 import re
 import secrets
+import time
 from pathlib import Path
+
+import asyncpg
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
-from auth_test_bootstrap import ACCOUNT_IDS, DB, MODE, ROLE, TEST_FIXED, PASSWORD_FIELDS
-from bootstrap import OFF_FLAGS, PROVIDER_CONFIG, connect, make_url, safe_origin
+from auth_test_bootstrap import ACCOUNT_IDS, DB, GENERATION, GENERATION_ENV, MODE, ROLE, TEST_FIXED, PASSWORD_FIELDS
+from bootstrap import OFF_FLAGS, PROVIDER_CONFIG, make_url, safe_origin
 from app.core.auth_test_records import operation,validate,grant_scope
 
 PUBLIC = {"/health","/v1/config/bootstrap"}
@@ -34,6 +38,7 @@ CSP=("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; f
 
 def assert_runtime(env):
     if (env.get("RENDER_AUTH_TEST_MODE")!=MODE or env.get("RENDER_AUTH_TEST_BOOTSTRAPPED")!=MODE
+        or env.get(GENERATION_ENV)!=GENERATION
         or not re.fullmatch("[a-f0-9]{64}",env.get("RENDER_AUTH_TEST_BOOT",""))
         or any(env.get(k) for k in ("RENDER_AUTH_TEST_SOURCE_ADMIN_URL","RENDER_AUTH_TEST_APP_PASSWORD",*PASSWORD_FIELDS))
         or any(env.get(k,"").lower()!=v for k,v in TEST_FIXED.items() if k!="REVOCATION_BARRIER_PATH")
@@ -58,18 +63,64 @@ def static_files(root):
     files["/"]=files["/index.html"]
     return files
 
+# Render's HTTP probe timeout is five seconds. Never cache a ready answer,
+# skip the barrier, or allow a slow DB connect/command to consume that budget.
+_READY_TIMEOUT_SECONDS = 3.5
+_last_ready_state = None
+
+
+def _ready_transition(reason: str, start: float) -> bool:
+    global _last_ready_state
+    ok = reason == "ready"
+    if reason != _last_ready_state:
+        elapsed = min(10000, max(0, round((time.monotonic() - start) * 1000)))
+        print(f"Auth-test g2 readiness: {'ready' if ok else 'held'} reason={reason} elapsed_ms={elapsed}", flush=True)
+        _last_ready_state = reason
+    return ok
+
+
 async def current_boot():
-    # Missing/barrier corruption must hold. The boot nonce also makes an old
-    # service instance during blue/green fail closed after the new startup.
-    path=Path(os.environ["REVOCATION_BARRIER_PATH"])
-    if not path.is_file() or path.is_symlink(): return False
-    from app.core.revocation_barrier import is_barrier_healthy
-    if not is_barrier_healthy(): return False
-    conn=await connect(make_url(os.environ["DATABASE_URL"]))
+    start = time.monotonic()
+    reason = "db_unavailable"
     try:
-        flag=await conn.fetchval("SELECT boot FROM public.sahayak_auth_test_install WHERE mode=$1",MODE)
-        return isinstance(flag,str) and secrets.compare_digest(flag,os.environ["RENDER_AUTH_TEST_BOOT"])
-    finally: await conn.close()
+        async with asyncio.timeout(_READY_TIMEOUT_SECONDS):
+            path = Path(os.environ["REVOCATION_BARRIER_PATH"])
+            if not path.is_file() or path.is_symlink():
+                return _ready_transition("barrier_missing", start)
+            from app.core.revocation_barrier import is_barrier_healthy
+            if not await asyncio.to_thread(is_barrier_healthy):
+                return _ready_transition("barrier_unhealthy", start)
+            if not path.is_file() or path.is_symlink():
+                return _ready_transition("barrier_missing", start)
+            url = make_url(os.environ["DATABASE_URL"])
+            conn = await asyncpg.connect(
+                host=url.host, port=url.port or 5432, user=url.username,
+                password=url.password, database=url.database,
+                ssl=url.query.get("ssl", "require"), timeout=2.5, command_timeout=2.0,
+            )
+            try:
+                row = await conn.fetchrow("""
+                    SELECT generation,boot,current_user AS runtime_role,current_database() AS runtime_db
+                    FROM public.sahayak_auth_test_install_g2 WHERE mode=$1""", MODE)
+                if not row or row["generation"] != GENERATION:
+                    reason = "generation_mismatch"
+                elif row["runtime_role"] != ROLE or row["runtime_db"] != DB:
+                    reason = "runtime_identity_mismatch"
+                elif not isinstance(row["boot"], str) or not secrets.compare_digest(
+                    row["boot"], os.environ["RENDER_AUTH_TEST_BOOT"]
+                ):
+                    reason = "boot_mismatch"
+                else:
+                    reason = "ready"
+            finally:
+                # Do not spend the health deadline on asynchronous close traffic.
+                conn.terminate()
+    except TimeoutError:
+        reason = "probe_timeout"
+    except Exception:
+        # Closed reason only. Do not log DSN, secrets, SQL errors or identifiers.
+        reason = "db_unavailable"
+    return _ready_transition(reason, start)
 
 def denied(code="TEST_ACTION_UNAVAILABLE",status=403):
     return JSONResponse({"error":{"code":code,"message_en":"Use the provided test accounts and reviewed test records only. Prefix invented labels and notes with Test. No personal details, real payments or external actions.",
@@ -136,7 +187,7 @@ class AuthTest:
         if not canonical: response=denied()
         elif method=="GET" and path=="/ready" and not scope.get("query_string"):
             ok=await healthy()
-            response=JSONResponse({"status":"ready" if ok else "unavailable","mode":MODE,"account_actions":"synthetic_login_logout_only"},status_code=200 if ok else 503)
+            response=JSONResponse({"status":"ready" if ok else "unavailable","mode":MODE,"generation":GENERATION,"account_actions":"synthetic_login_logout_only"},status_code=200 if ok else 503)
         elif method=="GET" and path=="/robots.txt": response=PlainTextResponse("User-agent: *\nDisallow: /\n")
         elif method in {"GET","HEAD"} and path in self.files: response=FileResponse(self.files[path])
         elif method=="GET" and path in PUBLIC and not scope.get("query_string"):

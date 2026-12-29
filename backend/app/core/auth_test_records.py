@@ -320,6 +320,7 @@ def authorized(request, founder_id):
     if (
         os.environ.get("RENDER_AUTH_TEST_MODE") != "authenticated-test-v1"
         or os.environ.get("RENDER_AUTH_TEST_BOOTSTRAPPED") != "authenticated-test-v1"
+        or os.environ.get("RENDER_AUTH_TEST_GENERATION") != "g2"
         or os.environ.get("RENDER_AUTH_TEST_RECORDS") != "true"
     ):
         return False
@@ -342,6 +343,6 @@ def authorized(request, founder_id):
         and settings.emergency_stop_writes
         and settings.emergency_stop_egress
         and settings.revocation_barrier_required
-        and url.database == "sahayakai_auth_test"
-        and url.username == "sahayak_auth_test_app"
+        and url.database == "sahayakai_auth_test_g2"
+        and url.username == "sahayak_auth_test_g2_app"
     )

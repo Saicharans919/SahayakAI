@@ -19,11 +19,15 @@ from bootstrap import (ACTIVE_REVISIONS, BACKEND, HEAD, RLS, APPEND, SHARED,
                        make_url, password_literal, safe_origin)
 
 MODE = "authenticated-test-v1"
-DB = "sahayakai_auth_test"
+GENERATION = "g2"
+GENERATION_ENV = "RENDER_AUTH_TEST_GENERATION"
+LEGACY_DB = "sahayakai_auth_test"
+LEGACY_ROLE = "sahayak_auth_test_app"
+DB = "sahayakai_auth_test_g2"
 SOURCE_DB = "sahayakai_staging"
 ADMIN = "sahayak_stage_admin"
-ROLE = "sahayak_auth_test_app"
-MARKER = "sahayak_auth_test_install"
+ROLE = "sahayak_auth_test_g2_app"
+MARKER = "sahayak_auth_test_install_g2"
 ACCOUNT_IDS = ("0000000001", "0000000002")
 FOUNDERS = (UUID("a1000000-0000-4000-8000-000000000001"), UUID("a1000000-0000-4000-8000-000000000002"))
 # Writes/egress remain stopped; the auth routes are an explicit, narrow exception.
@@ -31,7 +35,7 @@ TEST_FIXED = {**FIXED, "REVOCATION_BARRIER_PATH": "", "RENDER_AUTH_TEST_RECORDS"
 INSERT_TABLES={"auth_sessions","audit_events","venture_cases","venture_case_revisions","venture_written_quotes","orders","order_ledger_events"}
 UPDATE_COLS={"auth_sessions":{"revoked_at"},"venture_cases":{"status","case_revision","withdrawn_dependencies_json","updated_at"},"venture_written_quotes":{"status","withdrawn_at","withdrawn_reason","updated_at"},"orders":{"status","record_version","updated_at"}}
 PASSWORD_FIELDS = ("RENDER_AUTH_TEST_PASSWORD_A", "RENDER_AUTH_TEST_PASSWORD_B")
-BOOT_LOCK = 424818702
+BOOT_LOCK = 424818703  # Separate generation; v1 uses 424818702.
 
 LOOKUPS = """
 DROP POLICY IF EXISTS auth_test_phone_lookup ON public.founders;
@@ -87,12 +91,14 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.auth_lookup_founder_by_phone_hash(TEXT) FROM PUBLIC,sahayak_app;
 REVOKE ALL ON FUNCTION public.auth_lookup_session_by_token_hash(TEXT) FROM PUBLIC,sahayak_app;
-GRANT EXECUTE ON FUNCTION public.auth_lookup_founder_by_phone_hash(TEXT) TO sahayak_auth_test_app;
-GRANT EXECUTE ON FUNCTION public.auth_lookup_session_by_token_hash(TEXT) TO sahayak_auth_test_app;
+GRANT EXECUTE ON FUNCTION public.auth_lookup_founder_by_phone_hash(TEXT) TO sahayak_auth_test_g2_app;
+GRANT EXECUTE ON FUNCTION public.auth_lookup_session_by_token_hash(TEXT) TO sahayak_auth_test_g2_app;
 """
 
 
 def plan(env):
+    if any(k in env for k in (GENERATION_ENV, "RENDER_AUTH_TEST_BOOT", "RENDER_AUTH_TEST_BOOTSTRAPPED")):
+        raise RuntimeError("Runtime generation is minted only by isolated boot")
     if env.get("RENDER_AUTH_TEST_MODE") != MODE or env.get("RENDER_STAGING_MODE"):
         raise RuntimeError("Explicit distinct auth-test opt-in required")
     if any(env.get(k, "").lower() != v for k,v in TEST_FIXED.items()):
@@ -125,7 +131,10 @@ def plan(env):
         raise RuntimeError("Distinct generated test credentials required")
     origin_url=source.set(drivername="postgresql+asyncpg", query={"ssl":"require" if hosted else "disable"})
     admin=origin_url.set(database=DB)
-    runtime=admin.set(username=ROLE,password=pw)
+    # Reuse approved existing dashboard seed values without reusing the v1
+    # database password. Generation domain is fixed, not a configurable DB name.
+    derived=hmac.digest(pw.encode(),b"sahayak-auth-test-g2-runtime-password","sha256").hex()
+    runtime=admin.set(username=ROLE,password=derived)
     return origin_url,admin,runtime,origin,jwt,passwords
 
 
@@ -143,7 +152,10 @@ async def verify_runtime(admin, runtime):
          OR EXISTS(SELECT 1 FROM pg_database WHERE datname=current_database() AND datdba=$1)""",role["oid"]):
         raise RuntimeError("Test runtime owns protected data")
     if (await admin.fetchval("SELECT has_schema_privilege($1,'public','CREATE')",ROLE)
-        or await admin.fetchval("SELECT has_database_privilege('sahayak_app',current_database(),'CONNECT')")):
+        or await admin.fetchval("SELECT has_database_privilege($1,current_database(),'CREATE')",ROLE)
+        or await admin.fetchval("SELECT has_database_privilege('sahayak_app',current_database(),'CONNECT')")
+        or await admin.fetchval("SELECT has_database_privilege($1,current_database(),'CONNECT')",LEGACY_ROLE)
+        or await admin.fetchval("SELECT has_database_privilege($1,$2,'CONNECT')",ROLE,LEGACY_DB)):
         raise RuntimeError("Cross-role or creation privilege")
     heads={r["version_num"] for r in await admin.fetch("SELECT version_num FROM public.alembic_version")}
     if heads!={HEAD}: raise RuntimeError("Unexpected migration head")
@@ -184,6 +196,16 @@ async def prepare(source, admin, runtime, boot, key, passwords):
     try:
         if not await anchor.fetchval("SELECT current_user=$1 AND current_database()=$2 AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999",ADMIN,SOURCE_DB):
             raise RuntimeError("Wrong source instance")
+        # Prove this is the same existing synthetic cluster, and refuse an
+        # unknown anchor. No connection, DDL, ACL or data read in v1.
+        if not await anchor.fetchval("""SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)
+            AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$2 AND rolcanlogin
+            AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication)
+            AND NOT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=pg_roles.oid))""",LEGACY_DB,LEGACY_ROLE):
+            raise RuntimeError("Existing isolated v1 lineage/role required")
+        if not await anchor.fetchval("""SELECT rolcreatedb AND rolcreaterole FROM pg_roles
+            WHERE rolname=current_user"""):
+            raise RuntimeError("Managed administrator cannot create isolated generation")
         await anchor.execute("SELECT pg_advisory_lock($1::bigint)",BOOT_LOCK)
         created=not await anchor.fetchval("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)",DB)
         if created:
@@ -192,41 +214,51 @@ async def prepare(source, admin, runtime, boot, key, passwords):
             # The local disposable PG harness installs extensions in its fresh
             # template1; hosted boot always uses the clean managed template0.
             template="template1" if os.environ.get("RENDER_LOCAL_DISPOSABLE_SMOKE")=="true" else "template0"
-            await anchor.execute("CREATE DATABASE sahayakai_auth_test TEMPLATE "+template)
-            await anchor.execute("REVOKE CONNECT ON DATABASE sahayakai_auth_test FROM PUBLIC,sahayak_app")
+            # No interval with PUBLIC CONNECT before the generation ACL is set.
+            await anchor.execute("CREATE DATABASE sahayakai_auth_test_g2 TEMPLATE "+template+" ALLOW_CONNECTIONS false")
+            await anchor.execute("REVOKE CONNECT ON DATABASE sahayakai_auth_test_g2 FROM PUBLIC,sahayak_app,sahayak_auth_test_app")
+            await anchor.execute("ALTER DATABASE sahayakai_auth_test_g2 ALLOW_CONNECTIONS true")
         conn=await connect(admin)
         try:
             if not await conn.fetchval("SELECT current_user=$1 AND current_database()=$2",ADMIN,DB):
                 raise RuntimeError("Wrong test database")
-            marker=await conn.fetchval("SELECT to_regclass('public.sahayak_auth_test_install') IS NOT NULL")
+            if await conn.fetchval("SELECT to_regclass('public.sahayak_auth_test_install') IS NOT NULL"):
+                raise RuntimeError("Unexpected legacy marker in generation database")
+            marker=await conn.fetchval("SELECT to_regclass('public.sahayak_auth_test_install_g2') IS NOT NULL")
             if not marker:
                 if not created or await conn.fetchval("""SELECT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n
                   ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f'))"""):
                     raise RuntimeError("Refusing existing unknown logical database")
-                await conn.execute("""CREATE TABLE public.sahayak_auth_test_install
-                    (mode text PRIMARY KEY CHECK(mode='authenticated-test-v1'),boot text NOT NULL);
-                    INSERT INTO public.sahayak_auth_test_install VALUES ('authenticated-test-v1','held');
-                    REVOKE ALL ON public.sahayak_auth_test_install FROM PUBLIC,sahayak_app;""")
-            if [r["mode"] for r in await conn.fetch("SELECT mode FROM public.sahayak_auth_test_install")]!=[MODE]:
+                await conn.execute("""CREATE TABLE public.sahayak_auth_test_install_g2
+                    (mode text PRIMARY KEY CHECK(mode='authenticated-test-v1'),
+                     generation text NOT NULL CHECK(generation='g2'),boot text NOT NULL);
+                    INSERT INTO public.sahayak_auth_test_install_g2 VALUES ('authenticated-test-v1','g2','held');
+                    REVOKE ALL ON public.sahayak_auth_test_install_g2 FROM PUBLIC,sahayak_app,sahayak_auth_test_app;""")
+            if [(r["mode"],r["generation"]) for r in await conn.fetch(
+                "SELECT mode,generation FROM public.sahayak_auth_test_install_g2")]!=[(MODE,GENERATION)]:
                 raise RuntimeError("Test lineage not recognized")
             if await conn.fetchval("SELECT to_regclass('public.alembic_version') IS NOT NULL"):
                 heads=[r["version_num"] for r in await conn.fetch("SELECT version_num FROM public.alembic_version")]
                 if len(heads)!=1 or heads[0] not in ACTIVE_REVISIONS: raise RuntimeError("Unknown migration lineage")
-            # Hold prior boot before any seed/auth key changes.
-            await conn.execute("UPDATE public.sahayak_auth_test_install SET boot='held'")
+            # Hold only a previous g2 boot; the v1 generation is untouched.
+            await conn.execute("UPDATE public.sahayak_auth_test_install_g2 SET boot='held'")
             literal=await password_literal(conn,runtime.password)
             if not await conn.fetchval("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$1)",ROLE):
-                await conn.execute("CREATE ROLE sahayak_auth_test_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD "+literal)
+                await conn.execute("CREATE ROLE sahayak_auth_test_g2_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD "+literal)
             else:
                 # Do not reset an unexpected elevated or externally-owned role.
                 if not await conn.fetchval("""SELECT rolcanlogin AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication)
                    AND NOT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=pg_roles.oid)
                    FROM pg_roles WHERE rolname=$1""",ROLE): raise RuntimeError("Unexpected existing test role")
-                await conn.execute("ALTER ROLE sahayak_auth_test_app PASSWORD "+literal)
+                await conn.execute("ALTER ROLE sahayak_auth_test_g2_app PASSWORD "+literal)
             await conn.execute("""REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-              REVOKE CONNECT ON DATABASE sahayakai_auth_test FROM PUBLIC,sahayak_app;
-              GRANT CONNECT ON DATABASE sahayakai_auth_test TO sahayak_auth_test_app;
-              GRANT USAGE ON SCHEMA public TO sahayak_auth_test_app;""")
+              REVOKE CONNECT ON DATABASE sahayakai_auth_test_g2 FROM PUBLIC,sahayak_app,sahayak_auth_test_app;
+              GRANT CONNECT ON DATABASE sahayakai_auth_test_g2 TO sahayak_auth_test_g2_app;
+              GRANT USAGE ON SCHEMA public TO sahayak_auth_test_g2_app;""")
+            # Check both generation directions before migration or seed.
+            if (await conn.fetchval("SELECT has_database_privilege($1,$2,'CONNECT')",ROLE,LEGACY_DB)
+                or await conn.fetchval("SELECT has_database_privilege($1,current_database(),'CONNECT')",LEGACY_ROLE)):
+                raise RuntimeError("Cross-generation database connection refused")
             child_env=dict(os.environ)
             child_env.update(DATABASE_ADMIN_URL=admin.render_as_string(hide_password=False),
                              DATABASE_URL=runtime.render_as_string(hide_password=False))
@@ -237,15 +269,15 @@ async def prepare(source, admin, runtime, boot, key, passwords):
                 p.kill(); await p.wait(); raise RuntimeError("Migration timed out") from None
             if rc: raise RuntimeError("Active migration upgrade failed")
             async with conn.transaction():
-                await conn.execute("""REVOKE ALL ON ALL TABLES IN SCHEMA public FROM sahayak_app,sahayak_auth_test_app;
+                await conn.execute("""REVOKE ALL ON ALL TABLES IN SCHEMA public FROM sahayak_app,sahayak_auth_test_app,sahayak_auth_test_g2_app;
                     REVOKE ALL ON SCHEMA public FROM sahayak_app;
                     REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM sahayak_app;
-                    GRANT USAGE ON SCHEMA public TO sahayak_auth_test_app;""")
+                    GRANT USAGE ON SCHEMA public TO sahayak_auth_test_g2_app;""")
                 for table in sorted(RLS):
-                    await conn.execute(f"GRANT SELECT ON public.{table} TO sahayak_auth_test_app")
-                await conn.execute("GRANT SELECT ON public.sahayak_auth_test_install TO sahayak_auth_test_app")
-                for table in sorted(INSERT_TABLES): await conn.execute(f"GRANT INSERT ON public.{table} TO sahayak_auth_test_app")
-                for table,cols in UPDATE_COLS.items(): await conn.execute(f"GRANT UPDATE({','.join(sorted(cols))}) ON public.{table} TO sahayak_auth_test_app")
+                    await conn.execute(f"GRANT SELECT ON public.{table} TO sahayak_auth_test_g2_app")
+                await conn.execute("GRANT SELECT ON public.sahayak_auth_test_install_g2 TO sahayak_auth_test_g2_app")
+                for table in sorted(INSERT_TABLES): await conn.execute(f"GRANT INSERT ON public.{table} TO sahayak_auth_test_g2_app")
+                for table,cols in UPDATE_COLS.items(): await conn.execute(f"GRANT UPDATE({','.join(sorted(cols))}) ON public.{table} TO sahayak_auth_test_g2_app")
                 await conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_auth_test_owner_case_label ON public.venture_cases(founder_id,label)")
                 await conn.execute(LOOKUPS)
                 hasher=PasswordHasher()
@@ -288,7 +320,7 @@ async def prepare(source, admin, runtime, boot, key, passwords):
                     await conn.execute("""INSERT INTO public.inventory_stock(id,founder_id,ingredient_name,unit,stock_on_hand,per_meal_qty,unit_cost,created_at,updated_at)
                           VALUES($1,$2,'Test pack material','pack',$3,1,80,now(),now()) ON CONFLICT(id) DO NOTHING""",stock,fid,24 if i==0 else 12)
                 await conn.execute("SELECT set_config('app.current_founder_id','',true)")
-                await conn.execute("UPDATE public.sahayak_auth_test_install SET boot=$1",boot)
+                await conn.execute("UPDATE public.sahayak_auth_test_install_g2 SET boot=$1",boot)
             await verify_runtime(conn,runtime)
         finally: await conn.close()
     finally: await anchor.close()
@@ -299,8 +331,8 @@ def main():
     boot=secrets.token_hex(32)
     # Free test storage is not a durable revocation service: invalidate every
     # previous opaque token AND JWT on each boot. No real accounts/restore.
-    key=hmac.digest(base.encode(),("auth-test-boot:"+boot).encode(),"sha256").hex()
-    temp=Path(tempfile.mkdtemp(prefix="sahayak-auth-test-"))
+    key=hmac.digest(base.encode(),("auth-test-g2-boot:"+boot).encode(),"sha256").hex()
+    temp=Path(tempfile.mkdtemp(prefix="sahayak-auth-test-g2-"))
     barrier=temp/"barrier.jsonl"
     barrier.touch(mode=0o600,exist_ok=False)
     asyncio.run(prepare(source,admin,runtime,boot,key,passwords))
@@ -308,10 +340,10 @@ def main():
         os.environ.pop(name,None)
     os.environ.update(DATABASE_URL=runtime.render_as_string(hide_password=False),DATABASE_ADMIN_URL="",
         CORS_ORIGINS=origin,JWT_SECRET_KEY=key,REVOCATION_BARRIER_PATH=str(barrier),
-        RENDER_AUTH_TEST_BOOT=boot,RENDER_AUTH_TEST_BOOTSTRAPPED=MODE)
+        RENDER_AUTH_TEST_BOOT=boot,RENDER_AUTH_TEST_BOOTSTRAPPED=MODE,RENDER_AUTH_TEST_GENERATION=GENERATION)
     port=int(os.environ.get("PORT","10000"))
     if not 1<=port<=65535: raise RuntimeError("Invalid port")
-    print("Isolated authenticated test database and boot boundary verified. Only approved synthetic record routes; no real accounts or external actions.",flush=True)
+    print("Isolated authenticated test g2 database and boot boundary verified. Fresh synthetic workspace; prior generation preserved. Only approved synthetic record routes; no real accounts or external actions.",flush=True)
     os.execv(sys.executable,[sys.executable,"-m","uvicorn","auth_test:app","--host","0.0.0.0","--port",str(port),"--workers","1","--no-access-log"])
 
 
