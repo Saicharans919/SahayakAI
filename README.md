@@ -40,6 +40,24 @@ Separate authorized private local engineering runs used fixed invented Hindi/Hin
 
 Each live run was bounded by an explicit per-run cap, server-bound synthetic permission, exact case/revision readback, and explicit close. An earlier provider/validation hold was not presented as a successful result. Actual proofs were isolated developer diagnostics; the public application remains deny-by-default for live planner/voice and real founder data. The local fixture commands above intentionally do not recreate external calls.
 
+### Optional actual local Gemini API proof (adult operator only)
+
+The browser fixture commands above **never call a provider**. To reproduce the genuine planner contribution separately, use a fresh local checkout with Python 3.12 + backend dependencies, an installed **local** Docker Engine (Linux/WSL with `/var/run/docker.sock`), and the already cached official `pgvector/pgvector:pg16` image. The proof does not pull images or use an existing database. Do not run it with a repo-root or backend `.env`, a hosted/CI environment, or an operational egress stop. It is explicitly off by default.
+
+After verifying your own approved Gemini key's current free quota/spend limit (the tool caps attempts, not provider billing), run in a private interactive terminal:
+
+```sh
+cd backend
+uv sync --all-extras
+.venv/bin/python scripts/prove_synthetic_gemini.py --actual-synthetic-gemini
+```
+
+Read the egress notice, explicitly approve **only the fixed fictional kirana scenario**, then enter the key at the hidden prompt. No key is written to source, logs, Docker, a command argument or a file. Choose a relevant numbered server-allowed utterance/option after each admitted reply; choose 0 to stop if the question is inappropriate. There is no arbitrary text field and no automatic retry or repeat run. Up to three real attempts per explicitly authorized disposable run are reserved durably, and every admitted turn must match the exact pinned model, STOP finish, verified tokens, current lease, snapshot and case readback. A selected establishment task may display its 12 proposed phases with zero founder-reviewed steps. These are suggestions, not business approval.
+
+This is an **in-process canonical HTTP/ASGI API** proof, not a new Chrome, voice, hosted, or real-founder proof. Output is admitted planner projection plus safe model/usage and direct database count evidence, not raw provider replies. The actual auth-cookie/CSRF, server consent, synthetic scenario, attempt budget, and provider gateway are used. Business writes are stopped; edit/save/finance/operations routes are excluded. A non-200, incomplete, stale, or unauthorized response ends the run, even if a retry might otherwise be possible.
+
+The script creates a uniquely named disposable PostgreSQL container and prints its exact ID; it closes the synthetic lease where possible, removes that container including its anonymous volume on normal completion or hold, and leaves existing databases untouched. If the process is forcibly killed or cleanup is unconfirmed, use the printed exact ID to inspect and remove only that newly created proof container (`docker --host unix:///var/run/docker.sock rm -f -v <exact-proof-container-id>`); never delete a pre-existing database/container. The script was checked offline with canonical app routes, a mocked provider HTTP transport and simulated container lifecycle; a fresh actual run requires separate operator authorization and working local Docker/Gemini access.
+
 ## Architecture
 
 One **feature-flagged modular monolith**, with React/TypeScript/Vite PWA, FastAPI, PostgreSQL 16 + pgvector and RLS, deterministic integer-paise/Decimal economic services, and swappable provider gateways. Core responsibilities remain separate:
