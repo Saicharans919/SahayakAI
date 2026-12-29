@@ -122,8 +122,8 @@ def wait_ready(web, generation):
 
 def row_labels(web, auth):
     r = request(web, "/v1/venture-cases", auth=auth, expected=200)["body"]
-    assert isinstance(r, list)
-    return {item["label"] for item in r}
+    assert isinstance(r, dict) and set(r) == {"cases"} and isinstance(r["cases"], list)
+    return {item["label"] for item in r["cases"]}
 
 
 def boot_marker(dbname, marker):
@@ -248,6 +248,7 @@ else:
     ready(old, "v1")
     ready(new, "g2")
     assert sql("sahayakai_staging", "SELECT id FROM public.untouched_anchor;") == "123"
+    assert sql("sahayakai_staging", f"SELECT has_table_privilege('{G2_ROLE}','public.untouched_anchor','SELECT');") == "f"
     assert sql(V1_DB, "SELECT count(*) FROM public.venture_cases;") == "3"
     assert sql(G2_DB, "SELECT count(*) FROM public.venture_cases;") == "3"
     print(json.dumps({"status": "PASS", "v1_initial_ms": old_ms, "g2_initial_ms": new_ms,

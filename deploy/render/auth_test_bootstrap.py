@@ -259,6 +259,18 @@ async def prepare(source, admin, runtime, boot, key, passwords):
             if (await conn.fetchval("SELECT has_database_privilege($1,$2,'CONNECT')",ROLE,LEGACY_DB)
                 or await conn.fetchval("SELECT has_database_privilege($1,current_database(),'CONNECT')",LEGACY_ROLE)):
                 raise RuntimeError("Cross-generation database connection refused")
+            # Original fictional source may retain PUBLIC CONNECT. Never change
+            # its ACLs; prove this new runtime has no sensitive table/lookup
+            # privileges there using only catalog metadata (no source rows).
+            if await anchor.fetchval("""SELECT EXISTS(
+                SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
+                AND has_table_privilege($1,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
+                OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='public' AND p.proname IN (
+                    'auth_lookup_founder_by_phone_hash','auth_lookup_session_by_token_hash')
+                AND has_function_privilege($1,p.oid,'EXECUTE'))""",ROLE):
+                raise RuntimeError("Unexpected source database data privilege")
             child_env=dict(os.environ)
             child_env.update(DATABASE_ADMIN_URL=admin.render_as_string(hide_password=False),
                              DATABASE_URL=runtime.render_as_string(hide_password=False))
