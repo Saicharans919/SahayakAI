@@ -2,8 +2,20 @@
 // test accounts. No provider keys, external requests, or production route.
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {chromium}=require("playwright"),{expect}=require("@playwright/test");
+async function verifyPlannerMockNotice(q){
+ const summary=q("planner-fixture-notice"),detail=summary.locator("..").locator("p");
+ await expect(summary).toHaveText("Test · no live AI",{timeout:25000});
+ await expect(detail).toHaveCount(1);
+ await expect(detail).not.toBeVisible();
+ await summary.click();
+ await expect(detail).toBeVisible();
+ await expect(detail).toHaveText("Local synthetic planner test. Responses are from an injected mock, not a live AI response. Use invented details only. Reviewed drafts can be saved in the test database; no purchase, payment or order is made.");
+ await summary.click();
+ await expect(detail).not.toBeVisible();
+}
 const fullApp=process.argv.includes("--app-entry"),approvedDairy=process.argv.includes("--approved-dairy-no-write"),ciProof=process.argv.includes("--ci-reviewed-save");assert(!approvedDairy||fullApp);assert(!ciProof||(fullApp&&!approvedDairy&&process.env.SAHAYAK_RUN_BROWSER_PROOF==="1"));
 let ciStage="setup";
+const ciEvidence={loginStatus:null,loginOwnerMatches:false,httpOnlySession:false,readableMatchingCsrf:false,bootstrapStatus:null,meStatus:null,businessProfileStatus:null,consentsStatus:null,countsStatus:null};
 const cwd=process.cwd(),root=path.join(cwd,"node_modules",".planner-proof",ciProof?"planner-browser-ci-proof":"planner-local-api-fixture"),dist=path.join(root,"dist");
 assert(fs.existsSync(path.join(cwd,"src/screens/CoFounderWorkspace.tsx")));
 fs.mkdirSync(root,{recursive:true});
@@ -41,17 +53,43 @@ function zero(counts,owner){assert.equal(counts.owner,owner);assert.equal(counts
   await a.route("**/*",route=>{const req=route.request(),u=new URL(req.url()),method=req.method();const allowed=u.origin===origin&&(method==="GET"&&(u.pathname==="/"||u.pathname.startsWith("/assets/")||fullApp&&!u.pathname.startsWith("/v1/")&&!u.pathname.startsWith("/private-fixture/")||fullApp&&["/v1/config/bootstrap","/v1/context/business-profile","/v1/context/capital-firewall","/v1/consents","/v1/auth/session","/v1/venture-cases"].includes(u.pathname)||fullApp&&/^\/v1\/venture-cases\/[A-Za-z0-9._:-]+\/quotes$/u.test(u.pathname)||/^\/v1\/venture-cases\/[0-9a-f-]{36}(?:\/reviewed-plan)?$/u.test(u.pathname)||u.pathname==="/v1/auth/me"||u.pathname==="/v1/cofounder/planner/status"||/^\/v1\/cofounder\/planner\/cases\/[A-Za-z0-9._:-]+$/u.test(u.pathname))||method==="POST"&&(fullApp&&u.pathname==="/v1/auth/login"||u.pathname==="/v1/finance/scenario-estimate"||u.pathname==="/v1/cofounder/planner/turn"||/^\/v1\/cofounder\/planner\/cases\/[A-Za-z0-9._:-]+\/(?:edit|review-save)$/u.test(u.pathname)));if(!allowed||approvedDairy&&method==="POST"&&u.pathname!=="/v1/auth/login"&&u.pathname!=="/v1/cofounder/planner/turn"){denied.push(method+" "+u.pathname);return route.abort()}if(u.pathname.startsWith("/v1/")){requests.push(method+" "+u.pathname);if(method==="POST"&&(u.pathname.startsWith("/v1/cofounder/planner/")||u.pathname==="/v1/finance/scenario-estimate")){const headers=req.headers();assert(headers["x-csrf-token"]);assert.equal(headers["x-sahayak-audience"],"adult");assert(!headers["x-sahayak-input-classification"]);assert(!headers.authorization&&!headers["x-llm-model"]);if(u.pathname.endsWith("/turn"))turnBodies.push(req.postDataJSON());}}return route.continue()});
   await a.addInitScript(fullApp=>{const ops=[];Object.defineProperty(window,"__plannerUnexpected",{value:ops});for(const k of ["getItem","setItem","removeItem","clear"]){const f=Storage.prototype[k];Storage.prototype[k]=function(...args){if(fullApp){if(k==="setItem"&&args.length>1)ops.push(String(args[0])+"="+String(args[1]));}else ops.push("storage."+k);return f.apply(this,args)}};const deny=(o,k)=>{if(o&&typeof o[k]==="function")o[k]=()=>{ops.push(k);throw Error("Fixture disallows "+k)}};if(!fullApp){deny(indexedDB,"open");deny(indexedDB,"deleteDatabase");}deny(navigator.mediaDevices,"getUserMedia");deny(window.speechSynthesis,"speak");},fullApp);
   if(!fullApp){const login=await a.request.post(origin+"/private-fixture/login",{data:{owner:"A",nonce:h.login_nonce_a}});assert.equal(login.status(),200);}
-  const counts=async(ctx)=>{const r=await ctx.request.get(origin+"/private-fixture/counts",ciProof?{maxRedirects:0}:{});assert.equal(r.status(),200);return r.json()};
+  const counts=async(ctx)=>{const r=await ctx.request.get(origin+"/private-fixture/counts",ciProof?{maxRedirects:0}:{});if(ciProof)ciEvidence.countsStatus=r.status();assert.equal(r.status(),200);return r.json()};
   if(!fullApp)zero(await counts(a),ownerA);
   const p=await a.newPage();p.on("pageerror",e=>pageErrors.push("page-error"));p.setDefaultTimeout(15000);
+  // Closed diagnostic labels/statuses only; never record credentials, cookies,
+  // arbitrary response bodies, URLs, or page errors in CI output.
+  if(ciProof)p.on("response",r=>{
+   const u=new URL(r.url());if(u.origin!==origin||r.request().method()!=="GET")return;
+   const key={"/v1/config/bootstrap":"bootstrapStatus","/v1/auth/me":"meStatus","/v1/context/business-profile":"businessProfileStatus","/v1/consents":"consentsStatus"}[u.pathname];
+   if(key)ciEvidence[key]=r.status();
+  });
+  ciStage="entry-page";
   await p.goto(origin+"/");const q=id=>p.getByTestId(id);
   if(fullApp){
-   ciStage="synthetic-login";
-   await expect(q("language-start-screen")).toBeVisible();await q("start-select-en").click();await expect(q("audience-gate")).toBeVisible();await q("auth-test-sign-in").click();await expect(q("auth-screen")).toBeVisible();
+   ciStage="language";
+   await expect(q("language-start-screen")).toBeVisible();await q("start-select-en").click();
+   ciStage="audience";
+   await expect(q("audience-gate")).toBeVisible();await q("auth-test-sign-in").click();
+   ciStage="login-form";
+   await expect(q("auth-screen")).toBeVisible();
    const password=h.password_a;assert(typeof password==="string"&&password.length>=10);
-   await q("auth-phone-input").selectOption("0000000001");await q("auth-password-input").fill(password);await q("auth-submit-btn").click();
-   await expect(q("planner-fixture-notice")).toContainText("injected mock",{timeout:25000});await expect(q("cofounder-text-input")).toBeVisible();zero(await counts(a),ownerA);
-  }else await expect(q("planner-fixture-notice")).toContainText("injected mock");
+   await q("auth-phone-input").selectOption("0000000001");await q("auth-password-input").fill(password);
+   ciStage="login-http";
+   if(ciProof){
+    const [response]=await Promise.all([p.waitForResponse(r=>r.url()===origin+"/v1/auth/login"&&r.request().method()==="POST"),q("auth-submit-btn").click()]);
+    ciEvidence.loginStatus=response.status();assert.equal(response.status(),200);
+    const result=await response.json();ciEvidence.loginOwnerMatches=result.founder_id===ownerA;assert(ciEvidence.loginOwnerMatches);
+    ciStage="login-cookie";
+    const cookies=await a.cookies(origin),session=cookies.find(c=>c.name==="sahayak_session"),csrf=cookies.find(c=>c.name==="sahayak_csrf");
+    ciEvidence.httpOnlySession=!!session?.value&&session.httpOnly&&session.domain==="127.0.0.1"&&session.path==="/"&&!session.secure;
+    ciEvidence.readableMatchingCsrf=!!csrf?.value&&!csrf.httpOnly&&csrf.domain==="127.0.0.1"&&csrf.path==="/"&&!csrf.secure&&csrf.value===result.csrf_token;
+    assert(ciEvidence.httpOnlySession&&ciEvidence.readableMatchingCsrf);
+   }else await q("auth-submit-btn").click();
+   ciStage="mock-notice";
+   await verifyPlannerMockNotice(q);await expect(q("cofounder-text-input")).toBeVisible();
+   ciStage="initial-counts";
+   zero(await counts(a),ownerA);
+  }else await verifyPlannerMockNotice(q);
   const turn=async(action)=>{const response=p.waitForResponse(r=>r.url()===origin+"/v1/cofounder/planner/turn"&&r.request().method()==="POST");await action();const r=await response;assert.equal(r.status(),200);return r.json()};
   const submit=async(text)=>{await q("cofounder-text-input").fill(text);await q("cofounder-send-btn").click()};
   ciStage="mock-question";
@@ -161,4 +199,4 @@ function zero(counts,owner){assert.equal(counts.owner,owner);assert.equal(counts
   console.log(JSON.stringify({mode:"mock_injected",actualCanonicalHttp:true,fullAppEntry:fullApp,turns:4,durableAttemptReservations:4,datedCashPreview:{actualDeterministicRoute:true,firstShortfallDay:5,firstGapPaise:25000,peakGapPaise:25000,unsaved:true,noPlannerMutation:true},attachedSessionSchedule:{revision:1,expectedExcludedPaise:90000,authoritativeGapPaise:25000,memoEndingPaise:65000,memoEarlierGapPaise:25000,noBusinessRecord:true},explicitProposalConfirmed:true,phaseCount:12,saveProof:{saved:true,oneOwnedVenture:true,noMoneyOrOrder:true},editStale:true,foreignCaseDenied:true,realModelCalls:0,noUnexpectedBrowserIO:true,screenshotDirectory:root},null,2));
   await a.close();
  }finally{await b.close()}
-})().catch(e=>{console.error("Canonical local mock integration held:",ciProof?ciStage:e.message);process.exitCode=1});
+})().catch(e=>{console.error("Canonical local mock integration held:",ciProof?ciStage:e.message);if(ciProof)console.error("Closed login witness:",JSON.stringify(ciEvidence));process.exitCode=1});

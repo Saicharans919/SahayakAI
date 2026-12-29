@@ -14,6 +14,18 @@ function makePort(request:PlannerLocalApiPort["request"],readCase:PlannerLocalAp
 const input=(s:string)=>fireEvent.change(screen.getByTestId("cofounder-text-input"),{target:{value:s}});
 const click=(id:string)=>fireEvent.click(screen.getByTestId(id));
 afterEach(cleanup);
+it("keeps concise mock provenance visible and exposes the exact explanation only after opening the notice",()=>{
+ const request=vi.fn(),read=vi.fn();
+ render(<PlannerConversationSurface locale="en" port={makePort(request,read)} hideAmounts={false} sanitizeText={sanitize}/>);
+ const summary=screen.getByTestId("planner-fixture-notice"),details=summary.closest("details")!,paragraph=details.querySelector("p")!;
+ expect(summary).toHaveTextContent(/^Test · no live AI$/u);expect(details.open).toBe(false);
+ expect(paragraph).toHaveTextContent("Local synthetic planner test. Responses are from an injected mock, not a live AI response. Use invented details only. Reviewed drafts can be saved in the test database; no purchase, payment or order is made.");
+ expect(paragraph).not.toBeVisible();
+ fireEvent.click(summary);expect(details.open).toBe(true);expect(paragraph).toBeVisible();
+ fireEvent.click(summary);expect(details.open).toBe(false);expect(paragraph).not.toBeVisible();
+ expect(screen.getByTestId("cofounder-text-input")).toBeVisible();expect(request).not.toHaveBeenCalled();expect(read).not.toHaveBeenCalled();
+});
+
 it("retries only exact structured failure on deliberate action; stale error reloads current case, not original request",async()=>{
  const t1=question(1,"What space can you use?"),t2=question(2,"When can you work?");
  const request=vi.fn().mockRejectedValueOnce(new PlannerApiHold("retryable")).mockResolvedValueOnce(t1).mockRejectedValueOnce(new PlannerApiHold("stale"));
