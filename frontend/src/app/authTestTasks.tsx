@@ -31,7 +31,7 @@ export const authTestTaskCopy=(locale:CanvasLocale)=>copies[locale];
 export function AuthTestTaskMenu({locale,onChoose,compact=false}:{locale:CanvasLocale;onChoose:(t:AuthTestTask)=>void;compact?:boolean}){
  const w=copies[locale];
  return <section className="space-y-3 auth-task-menu" data-testid={compact?"private-owner-task-menu":"auth-test-task-menu"} lang={locale}>
-   <header><h1 className="text-xl font-extrabold">{w.title}</h1><p className="text-sm text-inkMuted">{w.sub}</p></header>
+   <header>{!compact&&<h1 className="text-xl font-extrabold">{w.title}</h1>}<p className="text-sm text-inkMuted">{w.sub}</p></header>
    <div className="grid gap-2 sm:grid-cols-2">
      {authTestTaskKeys.map(key=><button key={key} type="button" data-testid={"auth-task-"+key} onClick={()=>onChoose(key)} className="min-h-[56px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-3 text-start">
        <span className="block font-bold text-ink">{w.labels[key][0]}</span><span className="block text-sm text-inkMuted">{w.labels[key][1]}</span>
