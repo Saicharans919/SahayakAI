@@ -212,6 +212,7 @@ export type VentureCaseCreateRequest = components["schemas"]["VentureCaseCreateR
 export type VentureCaseUpdateRequest = components["schemas"]["VentureCaseUpdateRequest"];
 export type VentureCaseRevokeScopeRequest = components["schemas"]["VentureCaseRevokeScopeRequest"];
 export type VentureCaseResponse = components["schemas"]["VentureCaseResponse"];
+export type VentureReviewedPlanResponse = components["schemas"]["VentureReviewedPlanResponse"];
 export type VentureCaseListResponse = components["schemas"]["VentureCaseListResponse"];
 export type VentureQuoteCreateRequest = components["schemas"]["VentureQuoteCreateRequest"];
 export type VentureQuoteWithdrawRequest = components["schemas"]["VentureQuoteWithdrawRequest"];
@@ -2168,6 +2169,13 @@ const realApiClient = {
       { headers: { "X-Sahayak-Audience": "adult" } },
       token,
       signal,
+    ),
+  getReviewedVenturePlan: (ventureId: string, token: string, signal?: AbortSignal) =>
+    requestJson<VentureReviewedPlanResponse>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/reviewed-plan`,
+      { headers: { "X-Sahayak-Audience": "adult" }, redirect: "error" },
+      token, signal, 15_000,
+      headers => { if (!/\bno-store\b/iu.test(headers.get("cache-control") || "")) throw new ApiError("Private response not confirmed", 409); },
     ),
   updateVentureCase: (
     ventureId: string,

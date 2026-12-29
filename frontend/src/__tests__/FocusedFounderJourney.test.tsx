@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import FounderLocalJourney from "../features/founder_local_journey";
+import { focusedGuideCopy } from "../features/founder_local_journey/focused-guide-copy";
+import { hideAmountsCopy } from "../features/founder_local_journey/hide-amounts-copy";
+import { AuthTestTaskMenu, authTestTaskCopy } from "../app/authTestTasks";
 const id=(s:string)=>"local-founder-"+s;
 const el=(s:string)=>screen.getByTestId(id(s));
 const click=(s:string)=>fireEvent.click(el(s));
@@ -26,4 +29,99 @@ test("a fitting trial still checks one buyer, with a fresh question after the of
  expect(el("customer-result")).toHaveAttribute("data-evidence","noneAdmitted");
  click("edit");click("jump-0");write("offer","Stitch trousers");click("jump-2");click("review-offer");
  expect(screen.queryByTestId(id("customer-result"))).toBeNull();expect(fetcher).not.toHaveBeenCalled();
+});
+
+
+function currentHeading(title:string, focus=true) {
+  const route=el("route"), all=within(route).getAllByRole("heading",{level:1});
+  expect(all).toHaveLength(1);
+  expect(all[0]).toHaveTextContent(title);
+  expect(all[0]).not.toHaveClass("sr-only");
+  expect(all[0]).toBeVisible();
+  expect(within(route).getAllByRole("heading",{name:title})).toEqual(all);
+  if(focus) expect(all[0]).toHaveFocus();
+}
+const focusedIntakeModes=(["en","te","hi"] as const).flatMap(locale=>
+  (["discover","critique","operate"] as const).map(mode=>[locale,mode] as const));
+test.each(focusedIntakeModes)("%s %s shows and focuses only the current private intake heading, including Back", (locale,mode)=>{
+  const writes=vi.spyOn(Storage.prototype,"setItem");
+  const {task,records,fetcher}=mount(locale);
+  const c=focusedGuideCopy(locale);
+  currentHeading(c.modeTitle);
+  click("mode-"+mode);
+  if(mode==="operate") {
+    currentHeading(c.existing);
+    expect(screen.getByTestId("private-owner-task-menu")).toBeVisible();
+    expect(screen.queryByTestId(id("offer"))).toBeNull();
+    click("private-one-order");
+  }
+  const first=mode==="discover"?c.skill:mode==="operate"?c.operator:c.offer;
+  currentHeading(first);
+  expect(el("jump-0")).toHaveAttribute("aria-current","step");
+  if(mode==="discover"){
+    click("skill-cook");click("skill-idea-0");
+  }else write("offer","Fictional bag repair");
+  const offerText=(el("offer") as HTMLTextAreaElement).value;
+  expect(offerText).not.toBe("");
+  click("step-next");
+  currentHeading(c.time);
+  expect(el("jump-1")).toHaveAttribute("aria-current","step");
+  write("unit","bag");write("quantity","2");
+  click("step-next");
+  currentHeading(c.cost);
+  expect(el("jump-2")).toHaveAttribute("aria-current","step");
+  click("step-back");
+  currentHeading(c.time);
+  expect(el("quantity")).toHaveValue("2");
+  click("step-back");
+  currentHeading(first);
+  expect(el("offer")).toHaveValue(offerText);
+  click("jump-2");
+  currentHeading(c.cost);
+  expect(el("review-offer")).toBeVisible();
+  expect(el("route")).toHaveAttribute("data-stage","offer");
+  expect(screen.queryByTestId(id("accepted"))).toBeNull();
+  expect(task).not.toHaveBeenCalled();
+  expect(records).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(writes).not.toHaveBeenCalled();
+});
+test("focused invalid final review returns to the relevant heading and focuses the invalid field",()=>{
+  const {fetcher}=mount();
+  const c=focusedGuideCopy("en");
+  click("mode-critique");write("offer","Fictional bag repair");click("step-next");
+  write("quantity","abc");click("jump-2");currentHeading(c.cost);
+  click("review-offer");
+  currentHeading(c.time,false);
+  expect(el("quantity")).toHaveFocus();
+  expect(el("neutral-issue")).toBeVisible();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("focused optional comparison and privacy mask have a single contextual heading",()=>{
+  const {fetcher}=mount();
+  const c=focusedGuideCopy("en");
+  click("mode-discover");
+  fireEvent.click(screen.getByText(c.moreIdeas,{selector:"summary"}));
+  click("families-open");
+  currentHeading(c.moreIdeas,false);
+  expect(el("families-panel")).toBeVisible();
+  click("families-close");
+  currentHeading(c.skill);
+  click("step-next");currentHeading(c.time);
+  click("amounts-visibility");
+  currentHeading(hideAmountsCopy.en.hidden,false);
+  expect(screen.queryByTestId(id("quantity"))).toBeNull();
+  click("amounts-visibility");
+  currentHeading(c.skill);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+test("standalone authenticated task menu retains its own heading and the existing task action",()=>{
+  const choose=vi.fn();
+  render(<AuthTestTaskMenu locale="en" onChoose={choose}/>);
+  const menu=screen.getByTestId("auth-test-task-menu");
+  expect(within(menu).getAllByRole("heading",{level:1})).toHaveLength(1);
+  expect(within(menu).getByRole("heading",{level:1,name:authTestTaskCopy("en").title})).toBeVisible();
+  fireEvent.click(screen.getByTestId("auth-task-stock"));
+  expect(choose).toHaveBeenCalledWith("stock");
 });

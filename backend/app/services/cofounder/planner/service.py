@@ -69,6 +69,7 @@ from app.services.cofounder.planner.store import (
     SyntheticTurnClaim,
     persist_reviewed_plan_to_db,
     planner_session_store,
+    save_ready,
     synthetic_test_session_store,
     trusted_ist_today,
 )
@@ -2214,15 +2215,22 @@ async def review_and_save_planner_case(
     payload: FounderPlannerReviewSaveRequest,
     authority: PlannerAuthorityContext,
     authority_verifier: PlannerAuthorityVerifier,
+    csrf_hash: str,
     store: PlannerSessionStore = planner_session_store,
 ) -> FounderPlannerReviewSaveResponse:
-    """Explicitly save a founder-reviewed plan with durable transactional idempotency."""
+    """Save one current reviewed draft, or replay its durable exact receipt."""
+    if authority.auth_mode != "cookie" or not authority.session_token_hash or not csrf_hash or contains_disallowed_private_data(payload.plan_label):
+        raise SahayakError(
+            code="PLANNER_SAVE_HELD", message_en="Check the plan name and sign in before saving.",
+            message_te="ప్లాన్ పేరు చూసి లాగిన్ అయి సేవ్ చేయండి.", message_hi="प्लान का नाम जाँचें और साइन इन करके सेव करें।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
     await authority_verifier.verify_planner_access(
         founder_id=authority.founder_id,
         permission_epoch=authority.permission_epoch,
         session_id=authority.session_id,
         session_token_hash=authority.session_token_hash,
-        require_egress_grant=False,
+        require_egress_grant=True,
     )
     state = store.get(
         authority.founder_id,
@@ -2230,39 +2238,33 @@ async def review_and_save_planner_case(
         session_id=authority.session_id,
         permission_epoch=authority.permission_epoch,
     )
-    if state is None or state.latest_turn is None:
-        raise _case_not_found_error()
-    cur_ref = state.current_case_ref()
-    if (
-        payload.expected_revision != cur_ref.revision
-        or payload.expected_snapshot_id != cur_ref.snapshot_id
-        or payload.expected_as_of != cur_ref.as_of
-    ):
-        raise _stale_state_error("revision, snapshot, or as_of mismatch", cur_ref)
-    if payload.founder_confirmed is not True:
-        raise SahayakError(
-            code="CONFIRMATION_REQUIRED",
-            message_en="Explicit founder confirmation is required to save this plan.",
-            message_te="ఈ ప్లాన్‌ను సేవ్ చేయడానికి మీ స్పష్టమైన ఆమోదం అవసరం.",
-            message_hi="इस योजना को सेव करने के लिए आपकी स्पष्ट मंज़ूरी ज़रूरी है।",
-            status_code=status.HTTP_400_BAD_REQUEST,
+    claim = None
+    if state is not None:
+        ref = state.current_case_ref()
+        if (
+            payload.expected_revision != ref.revision
+            or payload.expected_snapshot_id != ref.snapshot_id
+            or payload.expected_as_of != ref.as_of
+            or not save_ready(state)
+            or payload.link_existing_venture_id is not None
+        ):
+            raise _stale_state_error("review a current selected plan before saving", ref)
+        claim = store.claim_review_save(state)
+        if claim is None:
+            raise _stale_state_error("review save already in progress or case changed", ref)
+    result = None
+    try:
+        result = await persist_reviewed_plan_to_db(
+            state=state,
+            case_id=case_id,
+            payload=payload,
+            authority=authority,
+            csrf_hash=csrf_hash,
+            is_current=lambda: (
+                state is not None and claim is not None and store.review_save_current(state, claim)
+            ),
         )
-
-    res = await persist_reviewed_plan_to_db(
-        state=state,
-        payload=payload,
-        founder_id=authority.founder_id,
-    )
-    # Best-effort CAS update to record persisted_venture_id on live session state
-    store.compare_and_set(
-        expected_owner_id=authority.founder_id,
-        expected_session_id=authority.session_id,
-        expected_permission_epoch=authority.permission_epoch,
-        case_id=state.case_id,
-        expected_revision=cur_ref.revision,
-        expected_snapshot_id=cur_ref.snapshot_id,
-        expected_as_of=cur_ref.as_of,
-        new_state=state,
-        require_active=False,
-    )
-    return res
+        return result
+    finally:
+        if state is not None and claim is not None:
+            store.finish_review_save(state, claim, result)

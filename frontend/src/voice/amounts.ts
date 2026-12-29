@@ -424,6 +424,50 @@ export function parseSpokenAmount(utterance: string, _language?: Language): numb
   return null;
 }
 
+/** A negative-control replacement may use an existing native/English whole
+ * number phrase, but not the general substring amount extractor on prose.
+ * This is a lexical admission guard; the established parser still owns the
+ * amount. Unsupported/ambiguous number sequences require manual review. */
+export function parseWholeCorrectionWords(raw: string, language?: Language): number | null {
+  const core=raw.trim().replace(/[.!।]$/u, "").trim()
+    .replace(/\s+(?:rupees?|rs|రూపాయి|రూపాయలు|రూపాయల|రూ|रुपये|रुपए|रुपया|रु)$/iu, "")
+    .toLowerCase().replace(/\s+/gu, " ");
+  if(!core||!/^\p{L}[\p{L}\p{M} ]*$/u.test(core))return null;
+  const tokens=core.split(" ");
+  if(tokens.length>8||tokens.some(word=>ENGLISH_UNITS[word]===0||HINDI_NUMBERS[word]===0||TELUGU_UNITS[word]===0))return null;
+  // A zero prefix must not inherit the substring parser's implicit-one
+  // scale default ("zero hundred" is not permission to substitute 100).
+  // The existing compound parser deliberately recognizes familiar phrases by
+  // substring. Never allow one of those phrases plus an extra amount here.
+  if(TELUGU_HUNDRED_COMPOUNDS.some(([phrase])=>core.includes(phrase)))
+    return TELUGU_HUNDRED_COMPOUNDS.some(([phrase])=>core===phrase)?parseSpokenAmount(core,language):null;
+  if(/(?:डेढ़|डेढ|ढाई|ढाइ|सवा|साढ़े|साढे)/u.test(core))
+    return /^(?:(?:डेढ़|डेढ|ढाई|ढाइ|सवा) (?:सौ|हजार|हज़ार)|साढ़े (?:दो|तीन|चार|पा[ँं]च|छ[हः]?) सौ)$/u.test(core)?parseSpokenAmount(core,language):null;
+  const owns=(values:Record<string,number>,token:string)=>Object.hasOwn(values,token);
+  const underHundred=(part:string[],units:Record<string,number>,tens:Record<string,number>)=>
+    part.length===1&&(owns(units,part[0]!)||owns(tens,part[0]!)) ||
+    part.length===2&&owns(tens,part[0]!)&&owns(units,part[1]!)&&units[part[1]!]!>0&&units[part[1]!]!<10;
+  const numberShape=(small:(part:string[])=>boolean,thousands:string[],hundreds:string[],english=false)=>{
+    let rest=tokens;let scale=false;
+    for(const forms of [thousands,hundreds]){
+      const i=rest.findIndex(word=>forms.includes(word));
+      if(i<0)continue;
+      let prefix=rest.slice(0,i);
+      if(english&&scale&&prefix[0]==="and")prefix=prefix.slice(1);
+      if((scale&&!prefix.length)||(prefix.length&&!small(prefix)))return false;
+      rest=rest.slice(i+1);scale=true;
+    }
+    if(english&&scale&&rest[0]==="and"){if(rest.length===1)return false;rest=rest.slice(1);}
+    return rest.length?small(rest):scale;
+  };
+  const valid=/^[\p{Script=Telugu}\p{M} ]+$/u.test(core)?
+    numberShape(part=>underHundred(part,TELUGU_UNITS,TELUGU_TENS),["వెయ్యి","వేయి","వేలు","వేల"],["నూట","వంద","నూరు","వందలు","వందల"]):
+    /^[\p{Script=Devanagari}\p{M} ]+$/u.test(core)?
+    numberShape(part=>part.length===1&&owns(HINDI_NUMBERS,part[0]!),["हजार","हज़ार"],["सौ"]):
+    numberShape(part=>underHundred(part,ENGLISH_UNITS,ENGLISH_TENS),["thousand"],["hundred"],true);
+  return valid?parseSpokenAmount(core,language):null;
+}
+
 /** Extracts the last spoken amount when an utterance contains a correction like "not 150, 120". */
 export function parseCorrectedAmount(utterance: string, language?: Language): number | null {
   const normalized = normalizeDigits(utterance);

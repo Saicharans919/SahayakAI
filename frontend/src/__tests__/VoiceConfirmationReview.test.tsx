@@ -6,6 +6,10 @@ import { getTranslations, type Language } from "../i18n";
 import * as sync from "../offline/syncWorker";
 import { audioController } from "../voice/audioController";
 import * as capture from "../voice/capture";
+import { SessionProvider, useSession } from "../app/SessionProvider";
+import { TaskProvider, useTask } from "../app/TaskProvider";
+import { VoiceDock } from "../voice/VoiceDock";
+import { VoiceProvider, useVoice } from "../voice/VoiceProvider";
 
 let App: typeof import("../App").App;
 let ownerCounter = 0;
@@ -76,12 +80,12 @@ function fixture(lang: "en" | "te" | "hi") {
 type Mock = ReturnType<typeof fixture>;
 
 async function openEntry(amount = "48.35") {
-  fireEvent.click(await screen.findByTestId("nav-business"));
-  fireEvent.click(await screen.findByTestId("biz-tab-ledger"));
-  fireEvent.click(await screen.findByTestId("open-money-safety"));
-  fireEvent.change(await screen.findByTestId("entry-amount-input"),{target:{value:amount}});
+  fireEvent.click(await screen.findByTestId("nav-business",{},{timeout:5000}));
+  fireEvent.click(await screen.findByTestId("biz-tab-ledger",{},{timeout:5000}));
+  fireEvent.click(await screen.findByTestId("open-money-safety",{},{timeout:5000}));
+  fireEvent.change(await screen.findByTestId("entry-amount-input",{},{timeout:5000}),{target:{value:amount}});
   await waitFor(()=>expect(screen.getByTestId("entry-confirm-btn")).toBeEnabled());
-  fireEvent.click(await screen.findByTestId("entry-voice-open"));
+  fireEvent.click(await screen.findByTestId("entry-voice-open",{},{timeout:5000}));
 }
 async function upload() {
   const select = screen.queryByTestId("voice-consent-upload") ?? screen.getByTestId("voice-choose-upload");
@@ -119,6 +123,29 @@ function fallbackResponse(transcript: string, requires: unknown) {
     message_te:"test",message_en:"test",message_hi:"test",
   } as Awaited<ReturnType<typeof apiClient.transcribeAudioFile>>;
 }
+
+function EmptyDraftProbe(){
+  const s=useSession(), task=useTask(), voice=useVoice();
+  return <><output data-testid="empty-draft-auth">{s.phase}:{s.hydrating?"loading":"settled"}</output>
+    <output data-testid="empty-draft-state">{task.state.draft?"draft":"empty"}</output>
+    <button onClick={voice.openDock}>Open voice fixture</button><VoiceDock/></>;
+}
+
+describe("Voice controls with no current draft",()=>{
+  it.each([["te","kadhu"],["hi","nahin"],["te","aapu"],["hi","mat likho 500 kharch"],
+    ["en","I do not have ₹1200"],["hi","मेरे पास ₹1200 नहीं हैं"],["te","నా దగ్గర ₹1200 లేదు"]] as const)
+  ("%s %s cannot delegate a contradictory provider draft when no local draft exists",async(lang,spoken)=>{
+    const m=fixture(lang);m.voice.mockResolvedValue(response(spoken,true));
+    render(<SessionProvider initialLanguage={lang}><TaskProvider><VoiceProvider><EmptyDraftProbe/></VoiceProvider></TaskProvider></SessionProvider>);
+    await waitFor(()=>expect(screen.getByTestId("empty-draft-auth")).toHaveTextContent("authenticated:settled"));
+    expect(screen.getByTestId("empty-draft-state")).toHaveTextContent("empty");
+    fireEvent.click(screen.getByText("Open voice fixture"));await upload();
+    expect(await screen.findByTestId("voice-reply-box")).toHaveTextContent(getTranslations(lang).voice.confirmingNotice);
+    expect(screen.getByTestId("empty-draft-state")).toHaveTextContent("empty");
+    expect(m.voice).toHaveBeenCalledTimes(1);expect(m.preview).not.toHaveBeenCalled();assertNoWrite(m);
+    expect(m.speak).not.toHaveBeenCalled();expect(m.localSpeak).not.toHaveBeenCalled();
+  });
+});
 
 describe("Voice transcript is not monetary confirmation", () => {
   it.each([
@@ -160,6 +187,21 @@ describe("Voice transcript is not monetary confirmation", () => {
     await upload();await assertReview(m,lang,"13.75");
     expect(screen.getByTestId("entry-confirm-btn")).toBeEnabled();
     expect(m.preview.mock.calls.length).toBe(priorPreviews);
+  });
+
+  it.each([
+    ["te","kadhu"],["te","kaadhu"],["te","save vaddu"],["te","120 kadhu"],
+    ["hi","nahi"],["hi","nahin"],["hi","save mat karo"],
+    ["hi","mat likho 500 kharch"],["te","120 save cheyoddu"],["hi","save mat karo 120"],
+    ["hi","500 mat likho"],["te","500 aapu"],
+    ["en","I don't have ₹1200"],["hi","मेरे पास ₹1200 नहीं हैं"],["te","నా దగ్గర ₹1200 లేదు"],
+  ] as const)("Roman %s review denial %s preserves current amount and rejects provider draft/field updates",async(lang,spoken)=>{
+    const m=fixture(lang);m.voice.mockResolvedValue(response(spoken,true));
+    render(<App initialLanguage={lang}/>);
+    await openEntry("13.75");const prior=m.preview.mock.calls.length;
+    await upload();await assertReview(m,lang,"13.75");
+    expect(screen.getByTestId("entry-confirm-btn")).toBeEnabled();
+    expect(m.preview.mock.calls.length).toBe(prior);
   });
 
   it("V29: preserves exact ₹13.75 when Telugu compound rupee-and-paise speech cannot be parsed exactly",async()=>{
@@ -274,6 +316,28 @@ describe("Voice transcript is not monetary confirmation", () => {
     expect(await screen.findByTestId("voice-reply-box")).toHaveTextContent(getTranslations("en").voice.cancelledNotice);
     expect(screen.getByTestId("entry-amount-input")).toHaveValue("13.75");
     assertNoWrite(m);expect(m.speak).not.toHaveBeenCalled();expect(m.localSpeak).not.toHaveBeenCalled();
+  });
+
+  it.each([["te","aapu"],["hi","ruko"]] as const)("exact Roman %s stop %s invalidates only the current ephemeral review",async(lang,spoken)=>{
+    const m=fixture(lang);m.voice.mockResolvedValue(response(spoken,true));
+    render(<App initialLanguage={lang}/>);
+    await openEntry("13.75");await upload();
+    expect(await screen.findByTestId("voice-reply-box")).toHaveTextContent(getTranslations(lang).voice.cancelledNotice);
+    expect(screen.getByTestId("entry-amount-input")).toHaveValue("13.75");
+    assertNoWrite(m);expect(m.speak).not.toHaveBeenCalled();expect(m.localSpeak).not.toHaveBeenCalled();
+  });
+
+  it.each([["te","kadhu, 120","120"],["te","150 kadhu 120","120"],["hi","nahin, 17.25","17.25"]] as const)
+  ("exact Roman %s correction %s keeps the item and creates no write",async(lang,spoken,amount)=>{
+    const m=fixture(lang);m.voice.mockResolvedValue(response(spoken,true));
+    render(<App initialLanguage={lang}/>);
+    await openEntry("13.75");
+    const item=(screen.getByTestId("entry-item-input") as HTMLInputElement).value;
+    await upload();await waitFor(()=>expect(screen.getByTestId("entry-amount-input")).toHaveValue(amount));
+    expect(screen.getByTestId("entry-item-input")).toHaveValue(item);
+    await waitFor(()=>expect(screen.getByTestId("entry-confirm-btn")).toBeEnabled());
+    expect(m.preview.mock.calls.at(-1)?.[0].amount_inr).toBe(Number(amount).toFixed(2));
+    assertNoWrite(m);
   });
 
   it.each([

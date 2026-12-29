@@ -117,7 +117,7 @@
 .trial-step-number { flex: none; color: var(--ink-muted); font-variant-numeric: tabular-nums; font-weight: 700; }
 .trial-progress button[aria-current=step] { background: var(--primary-soft); border-color: var(--primary); font-weight: 700; color: var(--ink); }
 .trial-progress button[aria-current=step] .trial-step-number { color: var(--primary); }
-.trial-step h2 { font-size: clamp(1.25rem, 2.6vw, 1.65rem); font-weight: 730; line-height: 1.35; }
+.trial-step h1, .trial-step h2 { font-size: clamp(1.25rem, 2.6vw, 1.65rem); font-weight: 730; line-height: 1.35; }
 .trial-shell .trial-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-ink); }
 .trial-shell .trial-clear { background: var(--surface); color: var(--danger); border-color: var(--danger); }
 @media (hover: hover) {
@@ -180,7 +180,7 @@
 .trial-progress button { align-items:center; font-size:.82rem; gap:4px; padding:6px 4px; border-radius:0; min-width:48px; line-height:1.35; }
 .trial-progress button[aria-current=step] { border-color:var(--primary); background:var(--primary-soft); }
 .trial-step { min-width:0; }
-.trial-step h2 { font-size:clamp(1.12rem,2.5vw,1.5rem); line-height:1.4; }
+.trial-step h1, .trial-step h2 { font-size:clamp(1.12rem,2.5vw,1.5rem); line-height:1.4; }
 .trial-step > header { border-block-end:1px solid var(--border); padding-bottom:10px; }
 .trial-step-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; padding-block-start:10px; border-block-start:1px solid var(--border); }
 .trial-step-actions .trial-primary { min-height:52px; flex:1 1 12rem; }
@@ -267,5 +267,3 @@
 .auth-test-notice{display:grid!important;grid-template-columns:minmax(0,1fr);gap:0!important}
 .auth-test-notice .stage-preview-details{min-width:0;max-width:100%}
 .auth-test-notice .stage-preview-details summary{max-width:100%;min-height:48px;width:fit-content}
-.focused-trial .trial-heading:has(.sr-only):not(:has(p)){margin:0;padding:0}
-.focused-trial .trial-heading:has(.sr-only):not(:has(p))::before{display:none}

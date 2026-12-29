@@ -1,4 +1,5 @@
 import {getTranslations} from "../../i18n";
+import { RegionalPublicLinks } from "./RegionalPublicLinks";
 import {localDeskDisplayDay,nextIndianDay} from "../../api/deskDisplayReceipt";
 import {noteDeskChange,observeDeskChanges} from "./deskDisplayChanges";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -199,6 +200,7 @@ export function WorkAreaDeskPreview({language,token,visit,currentVisit}:{languag
  return <section data-testid="work-area-desk" className="space-y-3 rounded-2xl border border-borderSubtle p-4">
   <h2 className="font-bold">{c.open}</h2>{fictional&&<div data-testid="desk-demo-scope" className="space-y-1"><p>{dcopy.scope}</p><p>{dcopy.matrix}</p></div>}
   {v.phase==="paper"&&<><p>{c.paper}</p><p data-testid="desk-question">{readablePaperQuestion[language]}</p>{btn("names",o.start,()=>clear("date"))}</>}
+  {!fictional&&(v.phase==="paper"||v.phase==="noNames")&&<RegionalPublicLinks language={language} visit={blank.visit} currentVisit={currentVisit}/>}
   {(v.phase==="date"||v.phase==="loading"||v.phase==="select"||v.phase==="noNames")&&dateField}
   {v.phase==="date"&&<><p>{o.local}</p>{btn("load",o.load,()=>void load())}</>}
   {v.phase==="noNames"&&<><p role="status" data-testid="desk-no-names">{o.missing}</p><p data-testid="desk-question">{readablePaperQuestion[language]}</p>

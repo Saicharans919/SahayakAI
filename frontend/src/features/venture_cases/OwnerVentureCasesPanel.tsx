@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   apiClient,
+  COOKIE_SESSION_SENTINEL,
   type DecisionReceiptBuildResponse,
   type VentureCaseResponse,
   type VentureQuoteResponse,
@@ -11,6 +12,7 @@ import { formatInr } from "../../i18n/humanize";
 import {receiptActionText,receiptCalculationLabel,receiptDisplayValue,receiptFactLabel,receiptMissingQuestion,receiptRiskText} from "./receipt-display-copy";
 import { emptyScenario, matchesReview, parseRupeesToPaise, reviewScenario } from "./receiptReview";
 import { VentureEvidence } from "./VentureEvidence";
+import ReviewedPlanSnapshot from "./ReviewedPlanSnapshot";
 
 type SupportedLocale = "te" | "hi" | "en";
 type ReceiptVerdict = DecisionReceiptBuildResponse["receipt"]["verdict"];
@@ -19,6 +21,7 @@ type VentureEntryMode = VentureCaseResponse["entry_mode"];
 interface OwnerVentureCasesPanelProps {
   locale: SupportedLocale;
   token: string;
+  ownerId?: string;
   hideAmounts: boolean;
   onClose?: () => void;
   initialSelectedId?: string;
@@ -191,7 +194,7 @@ export default function OwnerVentureCasesPanel(props: OwnerVentureCasesPanelProp
 
 function OwnerCaseReview({
   locale,
-  token,
+  token, ownerId,
   hideAmounts,
   onClose, initialSelectedId, onInitialSelected,
 }: OwnerVentureCasesPanelProps) {
@@ -814,6 +817,8 @@ function OwnerCaseReview({
               {selectedCase.sell_place ? ` · ${c(COPY.sellTag)}: ${selectedCase.sell_place}` : ""}
             </p>
           </div>
+
+          {ownerId&&token===COOKIE_SESSION_SENTINEL&&!hideAmounts&&selectedCase.status!=="revoked"&&<ReviewedPlanSnapshot key={selectedCase.venture_id+":"+selectedCase.case_revision+":"+ownerId+":"+locale} ownerId={ownerId} token={token} locale={locale} venture={selectedCase}/>}
 
           {independentEntries.length > 0 && (
             <div

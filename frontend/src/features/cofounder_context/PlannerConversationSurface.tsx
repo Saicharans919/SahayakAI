@@ -192,7 +192,7 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
    }catch(e){if(validCaseRequest(c,expected)){setError(true);setHold(e instanceof PlannerApiHold?e.kind:"uncertain")}}finally{finishCaseRequest(c)}
  }
  async function saveCase(expected:PlannerCaseView,body:PlannerSave){
-   if(!api||error||expected.status!=="active"||expected.savedVentureId||saved||!expected.roadmap||expected.roadmap.stale||expected.turn.interaction.kind!=="task"||body.founder_confirmed!==true||!body.operation_id||body.expected_revision!==expected.ref.revision||body.expected_snapshot_id!==expected.ref.snapshot_id||body.expected_as_of!==expected.ref.as_of)return;
+   if(!api||error||expected.status!=="active"||expected.savedVentureId||saved||!expected.roadmap||expected.roadmap.stale||expected.turn.interaction.kind!=="task"||expected.turn.interaction.task.status!=="ready_to_review"||body.link_existing_venture_id!=null||body.founder_confirmed!==true||!body.operation_id||body.expected_revision!==expected.ref.revision||body.expected_snapshot_id!==expected.ref.snapshot_id||body.expected_as_of!==expected.ref.as_of)return;
    const c=beginCaseRequest(expected);if(!c)return;setReloadId(expected.ref.case_id);
    try{
     const proof=admitPlannerSave(await api.saveCase(expected.ref.case_id,body,c.signal),expected.ref);

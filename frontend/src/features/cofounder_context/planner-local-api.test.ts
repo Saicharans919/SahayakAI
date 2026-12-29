@@ -168,3 +168,17 @@ it("admits only the exact new closed C1 diagnostic hold envelope without exposin
  await check({...malformed,provider_status:201},502,"uncertain");await check({...malformed,provider_status:302},502,"uncertain");await check({...candidate,provider_status:302},502,"uncertain");await check({...rejected,budget_remaining:null},502,"uncertain");await check({...rejected,budget_remaining:0},502,"uncertain");await check({...budget,budget_remaining:1},429,"uncertain");await check({...budget,diagnostics:notEvaluated},429,"uncertain");
  const {rejection_reason:_bReason,diagnostics:_bDiag,...legacyBudget}=budget;await check(legacyBudget,429,"budget");await check({...legacyBudget,budget_remaining:null},429,"uncertain");await check({...legacyBudget,observed_model:pin},429,"uncertain");await check({...legacyBudget,provider_status:429},429,"uncertain");await check(unavailable,503,"uncertain",false);await check(timeout,503,"uncertain");
 });
+
+
+it("review-save requires a matching actual owned venture read, and never retries a stale or mismatched receipt",async()=>{
+ const id="a1000000-0000-4000-8000-000000000003",ref=turn.case_ref;
+ const save={expected_revision:ref.revision,expected_snapshot_id:ref.snapshot_id,expected_as_of:ref.as_of,founder_confirmed:true as const,plan_label:"Test Kirana draft",operation_id:"op-save-1"};
+ const proof={saved:true,already_saved:false,venture_id:id,venture_case_revision:1,case_ref:ref,downstream_handoff:{venture_id:id,venture_case_revision:1,committed_money_or_order:false,requires_separate_approval:true}};
+ for(const wrong of [false,true]){
+  const urls:string[]=[];
+  const f=vi.fn(async(url:string,init:RequestInit)=>{urls.push(url);if(url.endsWith("/me"))return response({id:A,practice_mode_enabled:false});if(url.endsWith("/status"))return response(status);if(url.endsWith("/review-save")){expect(init.method).toBe("POST");return response(proof)}expect(init.method).toBe("GET");return response({venture_id:wrong?B:id,case_revision:1,status:"active",label:save.plan_label})});
+  vi.stubGlobal("fetch",f);const p=port();
+  if(wrong)await expect(p.saveCase(ref.case_id,save,signal())).rejects.toMatchObject({kind:"uncertain"});else await expect(p.saveCase(ref.case_id,save,signal())).resolves.toEqual(proof);
+  expect(urls.filter(u=>u.endsWith("/review-save"))).toHaveLength(1);expect(urls.filter(u=>u.includes("/v1/venture-cases/"))).toEqual(["/v1/venture-cases/"+id]);
+ }
+});

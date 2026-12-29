@@ -48,11 +48,11 @@ def _barrier_unavailable_error() -> SahayakError:
     )
 
 
-def _load_file_state(path: Path) -> tuple[set[str], dict[str, int], set[str]]:
+def _load_file_state(path: Path, *, require_existing: bool = False) -> tuple[set[str], dict[str, int], set[str]]:
     erased: set[str] = set()
     min_epochs: dict[str, int] = {}
     revoked_sessions: set[str] = set()
-    if not path.exists():
+    if not require_existing and not path.exists():
         return erased, min_epochs, revoked_sessions
     for line in path.read_text(encoding="utf-8").splitlines():
         raw = line.strip()
@@ -133,6 +133,7 @@ def check_barrier_allows(
     *,
     epoch: int,
     session_token_hash: str | None = None,
+    require_existing_file: bool = False,
 ) -> tuple[bool, str | None]:
     """Check in-memory + external durable barrier. Raises 503 if required barrier unreadable."""
     settings = get_settings()
@@ -148,7 +149,7 @@ def check_barrier_allows(
             raise _barrier_unavailable_error()
     else:
         try:
-            file_erased, file_epochs, file_sessions = _load_file_state(path)
+            file_erased, file_epochs, file_sessions = (_load_file_state(path, require_existing=True) if require_existing_file else _load_file_state(path))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             if settings.revocation_barrier_required:
                 raise _barrier_unavailable_error() from exc

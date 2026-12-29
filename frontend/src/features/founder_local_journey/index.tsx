@@ -105,6 +105,11 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const [step,setStep]=useState<IntakeStep>(0), [reviewAttempt,setReviewAttempt]=useState(0);
   const lastIssue=useRef(""), pendingIssueFocus=useRef<IntakeStep|null>(null);
   const stepLease=useRef(0),renderLease=stepLease.current,stepHeading=useRef<HTMLHeadingElement>(null);
+  const showOfferIntake=state.stage==="offer"&&!(state.mode==="discover"&&state.familyChoices)&&!(focused&&state.mode==="operate"&&!operatorPractice);
+  // The focused intake question owns the page heading and the step focus target.
+  const focusedIntakeHeading=focused&&showOfferIntake&&!state.amountsHidden;
+  const focusedHeadingLocale=focusedIntakeHeading?locale:null;
+  const focusedStepTitle=step===0?(state.mode==="discover"?fc.skill:state.mode==="operate"?fc.operator:fc.offer):step===1?fc.time:fc.cost;
   const words=intakeWords(locale);
   const languageChange = languageSwitchCopy[locale];
   const c = journeyCopy[locale], rc = handoverRecoveryCopy[locale], resources = resourceReadinessCopy[locale];
@@ -320,7 +325,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     if(next!==step){stepLease.current++;setStep(next);}
   };
   useLayoutEffect(()=>{const next=focused&&state.stage==="offer"?pendingFocusStep.current??0:0;pendingFocusStep.current=null;setStep(next);if(state.stage==="mode"){setOperatorPractice(false);setCustomSkill(false);setReducedReview(false);setDifferentSell(false);}},[state.stage,state.amountsHidden,locale,focused]);
-  useLayoutEffect(()=>{if(guided&&state.stage==="offer"&&!state.amountsHidden)stepHeading.current?.focus();},[guided,step,state.stage,state.amountsHidden]);
+  useLayoutEffect(()=>{if(guided&&state.stage==="offer"&&!state.amountsHidden)stepHeading.current?.focus();},[guided,step,state.stage,state.amountsHidden,focusedIntakeHeading,focusedHeadingLocale]);
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage, locale]);
   useLayoutEffect(() => { if (requestedLocale !== null) stayInLanguage.current?.focus(); }, [requestedLocale]);
   useLayoutEffect(() => {
@@ -494,7 +499,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const discovery = discoveryTrialCopy[locale];
   const entry = openingLineCopy[locale];
   const reuseTargets = availableOpeningReuseTargets(state), reuse = currentOpeningReuse(state);
-  const stageTitle = focused ? ({adult:fc.modeTitle,mode:fc.modeTitle,offer:state.mode==="operate"?fc.existing:state.mode==="discover"?fc.skill:fc.offer,observation:observationCopy.title,review:fc.reviewHeading,practice:fc.practiceHeading,receipt:fc.receiptHeading})[state.stage] : {
+  const stageTitle = focused ? ({adult:fc.modeTitle,mode:fc.modeTitle,offer:state.mode==="operate"?fc.existing:state.mode==="discover"?(state.familyChoices?fc.moreIdeas:fc.skill):fc.offer,observation:observationCopy.title,review:fc.reviewHeading,practice:fc.practiceHeading,receipt:fc.receiptHeading})[state.stage] : {
     adult: c.title, mode: c.modeTitle, offer: c.offer, observation: observationCopy.title, review: c.review, practice: c.handover, receipt: c.receipt,
   }[state.stage];
   const showOptions = hypotheses(state);
@@ -548,10 +553,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   return <main lang={locale} data-testid={name("route")} data-stage={state.stage} onClickCapture={continuedEditing}
     onChangeCapture={continuedEditing} onSubmitCapture={continuedEditing}
     className={(focused?"trial-page trial-shell focused-trial":guided?"trial-page trial-shell":"mx-auto max-w-2xl rounded-2xl border border-borderSubtle p-4 sm:p-6")+" min-w-0 space-y-4 break-words bg-canvas text-ink [&_summary]:min-h-[48px] [&_label:has(input[type=checkbox])]:min-h-[48px] [&_label:has(input[type=checkbox])]:cursor-pointer"}>
-    <div className={guided ? "trial-heading" : "space-y-2"}>
-    <h1 ref={heading} tabIndex={-1} className={focused&&state.stage==="offer"&&!state.amountsHidden?"sr-only":"text-xl font-extrabold outline-offset-4"}>{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
+    {!focusedIntakeHeading&&<div className={guided ? "trial-heading" : "space-y-2"}>
+    <h1 ref={heading} tabIndex={-1} className="text-xl font-extrabold outline-offset-4">{state.amountsHidden ? privacy.hidden : stageTitle}</h1>
     {(!focused||state.stage==="mode")&&<p className="text-sm text-inkMuted">{focused?fc.private:c.privatePractice}</p>}
-    </div>
+    </div>}
     <div className={guided ? "trial-controls" : "space-y-2"}>
     <details open={!guided||undefined} data-testid={name("language-menu")} data-language-control=""><summary className="max-w-fit font-semibold">{words.language}: {languageNames[locale]}</summary><div className="flex flex-wrap gap-2" data-language-control="">
       {locales.map(language => <button key={language} type="button" className={btn} aria-pressed={locale === language}
@@ -662,14 +667,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     </section>}
     {state.stage === "offer" && state.mode==="discover"&&state.familyChoices&&<FamilyComparison draft={state.familyChoices} locale={locale}
           onEdit={e=>send(current(e))} onChoose={family=>send(current({type:"familyPick",family,locale}))} onClose={()=>send(current({type:"familyClose"}))}/>}
-    {state.stage === "offer" && !(state.mode==="discover"&&state.familyChoices) && !(focused&&state.mode==="operate"&&!operatorPractice) && <form noValidate className={guided?"trial-intake":"space-y-4"} onSubmit={event => {
+    {showOfferIntake && <form noValidate className={guided?"trial-intake":"space-y-4"} onSubmit={event => {
       event.preventDefault(); if(guided&&step<2){moveStep(step===0?1:2);return;}
       if(guided){if(committedCommandRender.current!==commandRender||renderLease!==stepLease.current||queuedJourney.current)return;setReviewAttempt(n=>n+1);}
       send(current({ type: "checkOffer" }));
     }}>
       {guided&&<IntakeProgress locale={locale} step={step} onMove={moveStep}/>}
       <div className="trial-step space-y-4">
-      {guided&&<header><h2 tabIndex={-1} ref={stepHeading}>{focused?(step===0?(state.mode==="discover"?fc.skill:state.mode==="operate"?fc.operator:fc.offer):step===1?fc.time:fc.cost):words.questions[step]}</h2>{!focused&&<p className="text-inkMuted">{words.hints[step]}</p>}{focused&&step===2&&reducedReview&&<p className="text-sm" data-testid={name("reduced-review")}>{fc.smaller}</p>}</header>}
+      {guided&&<header>{focused?<h1 tabIndex={-1} ref={stepHeading} className="outline-offset-4">{focusedStepTitle}</h1>:<><h2 tabIndex={-1} ref={stepHeading}>{words.questions[step]}</h2><p className="text-inkMuted">{words.hints[step]}</p></>}{focused&&step===2&&reducedReview&&<p className="text-sm" data-testid={name("reduced-review")}>{fc.smaller}</p>}</header>}
       {(!guided||step===0)&&<>
       {batchHistory}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}

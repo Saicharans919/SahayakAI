@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { interpretUtterance, validateServerDraftAgainstUtterance } from "../voice/interpret";
+import { interpretUtterance, isExplicitVoiceStopCommand, validateServerDraftAgainstUtterance } from "../voice/interpret";
 import { INITIAL_VOICE_TURN_STATE, voiceTurnReducer } from "../voice/turnReducer";
 
 describe("VoiceTurns — intent interpretation & reducer (M5)", () => {
@@ -90,6 +90,67 @@ describe("VoiceTurns — intent interpretation & reducer (M5)", () => {
     expect(interpretUtterance("सेव मत करो।", { language: "hi", hasActiveDraft: true })).toEqual({type:"stop_cancel"});
     expect(interpretUtterance("नहीं, दो सौ", { language: "hi", hasActiveDraft: true })).toMatchObject({type:"correction",amountInr:"200"});
     expect(interpretUtterance("no, 120", { language: "en", hasActiveDraft: true })).toMatchObject({type:"correction",amountInr:"120"});
+  });
+
+  it("recognizes Roman negative replies without a provider projection or a missing-draft edit, without treating bare denial as an explicit discard", () => {
+    for(const [language,utterance] of [["te","kadhu"],["te","kaadhu"],["te","kadu"],["te","vaddu"],["hi","nahi"],["hi","nahin"]] as const){
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true})).toEqual({type:"stop_cancel"});
+      expect(isExplicitVoiceStopCommand(utterance)).toBe(false);
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:false})).toEqual({type:"review_required"});
+    }
+    for(const [language,utterance] of [["te","save vaddu"],["te","save cheyoddhu"],["hi","save mat karo"],["hi","mat likho"],["hi","nahi save karo"]] as const){
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true})).toEqual({type:"stop_cancel"});
+      expect(isExplicitVoiceStopCommand(utterance)).toBe(false);
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:false})).toEqual({type:"review_required"});
+    }
+    for(const [language,utterance] of [["te","aapu"],["te","aapandi"],["hi","ruko"],["hi","band karo"]] as const){
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true})).toEqual({type:"stop_cancel"});
+      expect(isExplicitVoiceStopCommand(utterance)).toBe(true);
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:false}).type).toBe("review_required");
+    }
+    expect(interpretUtterance("avunu",{language:"te",hasActiveDraft:true})).toEqual({type:"confirm"});
+  });
+
+  it("Roman numeric correction preserves the new amount and leaves the item's name unchanged; denial alone cannot create money", () => {
+    for(const [language,utterance,amountInr] of [["te","kadhu, 120","120"],["te","kaadhu ౧౭.౨౫","17.25"],["te","150 kadhu 120","120"],["hi","nahin, 120","120"],["hi","१५० nahi १२.५०","12.5"]] as const){
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true})).toEqual({type:"correction",amountInr});
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:false})).toEqual({type:"review_required"});
+    }
+    for(const [language,utterance] of [["te","120 kadhu"],["te","kadhu 120 to 150"],["te","kadhu -120"],["te","kadhu, 120.123"],["hi","₹1200 nahin"],["hi","nahi save 120"],["hi","nahi loan 120"]] as const){
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true})).toEqual({type:"review_required"});
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:false})).toEqual({type:"review_required"});
+    }
+  });
+
+  it("amount-bearing negative instructions and native/English possession denial never create or edit a draft",()=>{
+    for(const [language,utterance] of [
+      ["hi","mat likho 500 kharch"],["te","120 save cheyoddu"],["hi","save mat karo 120"],
+      ["hi","500 mat likho"],["te","500 aapu"],["hi","ruko 500"],
+      ["en","I don't have ₹1200"],["en","I do not have ₹1200"],["en","1200 not paid"],["en","not 1200"],
+      ["hi","मेरे पास ₹1200 नहीं हैं"],["hi","₹1200 नहीं"],["te","₹1200 కాదు"],
+      ["te","నా దగ్గర ₹1200 లేదు"],["te","Naaku 1200 leedu"],
+      ["hi","नहीं, दो सौ खर्च"],["te","కాదు, నూట యాభై ఖర్చు"],["en","no, one hundred loan"],
+      ["hi","नहीं, दो तीन"],["te","కాదు, నూట యాభై రెండు"],
+      ["en","no, zero hundred"],["en","no, zero thousand"],["en","no, zero hundred twenty"],
+      ["en","no, zero thousand twenty"],["hi","नहीं, शून्य सौ"],["en","no, thousand hundred"],
+      ["en","not150,120"],["en","not150"],["en","no120"],["en","120not"],["en","don't120"],
+      ["te","kadhu120"],["te","120kadhu"],["te","120vaddu"],["te","120ledhu"],
+      ["te","150kadhu120"],["hi","nahi120"],["hi","120nahin"],["hi","nahin₹१२०"],
+      ["te","500aapu"],["te","aapu500"],["hi","500mat likho"],["en","stop500"],
+    ] as const)for(const hasActiveDraft of [true,false]){
+      expect(["stop_cancel","review_required"]).toContain(interpretUtterance(utterance,{language,hasActiveDraft}).type);
+      expect(isExplicitVoiceStopCommand(utterance)).toBe(false);
+    }
+    for(const [language,utterance,amountInr] of [["en","no, 120","120"],["en","not 150, 120","120"],
+      ["en","no, one hundred twenty","120"],["te","కాదు, నూట ఇరవై","120"],["te","150 కాదు 120","120"],
+      ["hi","नहीं, दो सौ","200"],["hi","नहीं, डेढ़ सौ","150"],["hi","150 नहीं 120","120"]] as const){
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:true})).toEqual({type:"correction",amountInr});
+      expect(interpretUtterance(utterance,{language,hasActiveDraft:false})).toEqual({type:"review_required"});
+    }
+    for(const [language,utterance] of [["en","no"],["hi","नहीं"],["te","కాదు"],["en","stop"],["te","ఆపు"],["hi","रुको"]] as const)
+      expect(["stop_cancel","review_required"]).toContain(interpretUtterance(utterance,{language,hasActiveDraft:false}).type);
+    for(const utterance of ["milk 120","notebook 120","noodle 120"])
+      expect(interpretUtterance(utterance,{language:"en",hasActiveDraft:false})).toMatchObject({type:"create_entry",amountInr:"120"});
   });
 
   it("holds unsupported fractional speech, ranges, mixed precision and lossy digit tokens", () => {

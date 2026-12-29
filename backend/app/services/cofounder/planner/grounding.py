@@ -534,10 +534,10 @@ def build_grounding_packet(
         )
 
     # 3. Reviewed public guidance (`guidance_v1.json`) — ONLY exact admitted items become `reviewed_source`
-    place_text = " ".join(
-        s.value for k, s in confirmed_cur.items() if k in ("work_place", "sell_place") and not s.is_unknown
-    ).lower()
-    is_hyd_district = "hyderabad" in place_text and "telangana" in place_text
+    # Founder-reported free text is not a verified civil jurisdiction. Work
+    # and selling locations are distinct; do not derive a district from either.
+    # Until a verified structured jurisdiction is available, retrieve national
+    # reviewed guidance only.
 
     topics: list[str] = ["registration", "business_support"]
     if sector == "food":
@@ -553,8 +553,6 @@ def build_grounding_packet(
                 language=locale,
                 allow_english_fallback=False,
                 limit=2,
-                state="telangana" if is_hyd_district else None,
-                district="hyderabad" if is_hyd_district else None,
             ),
             as_of=eval_date,
         )

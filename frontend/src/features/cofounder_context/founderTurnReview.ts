@@ -174,15 +174,34 @@ function duration(reading:Reading,anchor:Anchor):{minutes:number;unit:"minutes"|
   return {minutes,unit};
 }
 
-function adjacentHold(raw:string,mark:Mark,literal:string):boolean{
+function adjacentHold(raw:string,mark:Mark,literal:string,money:boolean):boolean{
   const left=raw.slice(0,mark.start).normalize("NFKC");
   const right=raw.slice(mark.end).normalize("NFKC");
-  if(/^(?:unknown|not sure|nahi|kadu|kaadu|తెలియదు|पता नहीं)$/iu.test(literal))return true;
-  return /(?:\b(?:not|never|maybe|perhaps|hypothetical|about|roughly|approximately|nahi|kadu|kaadu)\b|(?:नहीं|शायद|लगभग|కాదు|కాదని|బహుశా|సుమారు))[\p{White_Space}\p{Cf}]+$/iu.test(left) ||
-    /^[\p{White_Space}\p{Cf}]+(?:\b(?:not|nahi|kadu|kaadu|maybe|approximately|roughly)\b|(?:नहीं|शायद|लगभग|కాదు|కాదని|బహుశా|సుమారు))(?=[\p{White_Space}\p{Cf}\p{P}]|$)/iu.test(right);
+  // These are bounded local denial/uncertainty cues, not a language detector
+  // or a translation. A model's literal mark cannot turn "₹1200 kadhu" into
+  // current cash merely because a common Roman spelling was not enumerated.
+  if(/^(?:unknown|not sure|nahi|nahin|kadu|kadhu|kaadu|kaadhu|ledu|ledhu|leedu|vaddu|vaddhu|oddu|telidu|teliyadu|pata nahi|pata nahin|avunu|avnu|telusu|tlusu|yes|haan|han|తెలియదు|లేదు|కాదు|అవును|पता नहीं|नहीं|हाँ)$/iu.test(literal.trim()))return true;
+  // A money mark may be followed by one currency/cash noun before the
+  // denial, or preceded by "no cash,". Do not scan past a clause boundary
+  // or a different object (e.g. "₹1200 but no loan").
+  if(money){
+    const noun="(?:cash|money|funds|savings|rupees?|rupaye|rupayalu|rupaya|dabbu|dabbulu|paise|paisa|డబ్బు|డబ్బులు|రూపాయి|రూపాయలు|రూపాయల|नकद|पैसे|पैसा|रुपये|रुपए|रुपया)";
+    const denial="(?:no|not|never|nahi|nahin|kadu|kadhu|kaadu|kaadhu|ledu|ledhu|leedu|vaddu|vaddhu|oddu|नहीं|नहिं|కాదు|లేదు|వద్దు)";
+    const sep="[\\p{White_Space}\\p{Cf}]+";
+    const boundary="(?=[\\p{White_Space}\\p{Cf}\\p{P}]|$)";
+    const comma="[\\p{White_Space}\\p{Cf}]*,[\\p{White_Space}\\p{Cf}]*";
+    // Negative comma before the marked value is not an independently
+    // affirmed correction. The next linked mark still requires its own
+    // positive wording and replacement confirmation.
+    if(new RegExp("(?:^|[^\\p{L}\\p{M}])"+denial+"(?:(?:"+sep+")"+noun+"){0,2}(?:"+sep+"|"+comma+")$","iu").test(left) ||
+       new RegExp("^"+sep+"(?:"+noun+sep+"){1,2}"+denial+boundary,"iu").test(right))return true;
+  }
+  const rightOwn=money&&/^[\p{White_Space}\p{Cf}]*,[\p{White_Space}\p{Cf}]*(?:no|not|nahi|nahin)\s+(?:loan|loans|udhaar|karz|debt)\b/iu.test(right)?"":right;
+  return /(?:\b(?:no|not|never|maybe|perhaps|hypothetical|about|roughly|approximately|nahi|nahin|kadu|kadhu|kaadu|kaadhu|ledu|ledhu|leedu|vaddu|vaddhu|oddu|telidu|teliyadu|pata nahi|pata nahin|(?:do not|don't|don’t|did not|didn't|didn’t) (?:have|hold|own)|(?:nahi|nahin) (?:hai|hain))\b|(?:नहीं है|नहीं हैं|नहीं|शायद|लगभग|కాదు|కాదని|లేదు|వద్దు|తెలియదు|బహుశా|సుమారు))[\p{White_Space}\p{Cf}]+$/iu.test(left) ||
+    /^(?:[\p{White_Space}\p{Cf}]+|[\p{White_Space}\p{Cf}]*,[\p{White_Space}\p{Cf}]*)(?:\b(?:no|not|nahi|nahin|kadu|kadhu|kaadu|kaadhu|ledu|ledhu|leedu|vaddu|vaddhu|oddu|telidu|teliyadu|pata nahi|pata nahin|maybe|approximately|roughly)\b|(?:नहीं|शायद|लगभग|కాదు|కాదని|లేదు|వద్దు|తెలియదు|బహుశా|సుమారు))(?=[\p{White_Space}\p{Cf}\p{P}]|$)/iu.test(rightOwn);
 }
 function checkValue(reading:Reading,claim:Claim,mark:Mark):CheckedClaim|null {
-  if(claim.role==="unknown"||claim.role==="deadline"||(claim.status==="current"&&adjacentHold(reading.raw,mark,claim.literal)))return null;
+  if(claim.role==="unknown"||claim.role==="deadline"||(claim.status==="current"&&adjacentHold(reading.raw,mark,claim.literal,claim.kind==="money")))return null;
   const kind=claim.kind==="money"?"rupees":claim.kind==="place"?"place":"text";
   const lexical=inspectLocalMarkedValue(reading.raw,reading.locale,mark,claim.literal,kind);
   if(lexical.kind!=="lexical")return null;

@@ -121,3 +121,16 @@ test("blank and PIN/place text cannot become code and paper exits without reques
  await mount(session());click("open");click("names");expect(get("day")).toHaveValue("");expect(screen.queryByTestId("desk-area")).toBeNull();click("load");
  expect(screen.queryByTestId("desk-check")).toBeNull();click("paper");expect(get("question")).toHaveTextContent(displayQuestions.en);expect(f.wire).not.toHaveBeenCalled();
 });
+
+test("manual official website is a separate optional link only after work-area confirmation",async()=>{
+ wire();await mount(session("en"));click("open");
+ expect(screen.getByTestId("regional-public-links")).toBeInTheDocument();
+ expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
+ fireEvent.change(screen.getByTestId("regional-public-area"),{target:{value:"vja"}});
+ expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
+ fireEvent.click(screen.getByTestId("regional-public-confirm"));
+ expect(screen.getByTestId("regional-public-link")).toHaveAttribute("href","https://vijayawada.cdma.ap.gov.in/ulbprofile/vijayawada/services/");
+ expect(f.wire).not.toHaveBeenCalled();click("close");
+ expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
+ click("open");expect(screen.queryByTestId("regional-public-link")).not.toBeInTheDocument();
+});
