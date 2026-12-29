@@ -7,6 +7,7 @@ import json
 import os
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -23,19 +24,24 @@ from app.api.v1.founder_planner import (
 )
 from app.core.config import get_settings
 from app.core.exceptions import SahayakError
-from app.core.security import create_access_token
+from app.core.security import create_access_token, hash_session_token
 from app.main import create_app
 from app.schemas.founder_planner import (
     ROADMAP_PHASE_KEYS,
     ConfirmedDatedCashSchedule,
+    EstablishmentRoadmap,
+    FounderPlannerReviewSaveRequest,
+    ModelHypothesisRecord,
     PlannerCaseRef,
     PlannerDatedCashEventInput,
     PlannerEvidence,
     PlannerTurn,
 )
+from app.services.cofounder.planner import store as save_store
 from app.services.cofounder.planner.authority import (
     AUDIENCE_ATTESTED_PURPOSE,
     PLANNER_EGRESS_PURPOSE,
+    PlannerAuthorityContext,
 )
 from app.services.cofounder.planner.budget import InMemoryPlannerAttemptBudget
 from app.services.cofounder.planner.gateway import (
@@ -50,7 +56,10 @@ from app.services.cofounder.planner.grounding import build_grounding_packet
 from app.services.cofounder.planner.store import (
     IST,
     PlannerCaseState,
+    PlannerSessionStore,
+    _save_request_digest,
     planner_session_store,
+    save_ready,
     synthetic_test_session_store,
     trusted_ist_today,
 )
@@ -1086,7 +1095,7 @@ async def test_boundary3_concurrent_edit_inflight_revocation_and_as_of_mismatch(
                 "operation_id": f"op-stale-{uuid4().hex[:8]}",
             },
         )
-        assert r_stale_save.status_code == 409 and r_stale_save.json()["error"]["code"] == "PLANNER_STALE_STATE"
+        assert r_stale_save.status_code == 403 and r_stale_save.json()["error"]["code"] == "PLANNER_SAVE_COOKIE_REQUIRED"
     finally:
         await c_init.aclose()
 
@@ -2003,6 +2012,95 @@ async def test_gate4_dated_cash_validation_monotonic_revision_and_inflow_authori
         await client.aclose()
 
 
+def test_review_save_current_selected_full_plan_claim_and_request_identity() -> None:
+    day = trusted_ist_today().isoformat()
+    owner = uuid4()
+    state = PlannerCaseState(owner_id=owner, session_id="bearer:fixture", permission_epoch=1,
+        case_id="plan-1", as_of=day, entry_mode="challenge_idea", business_category="retail_vending",
+        locale="en", stage="establish", status="active", revision=3, current_snapshot_id="snap-3")
+    state.latest_turn = PlannerTurn.model_validate({"turn_id":"turn-3", "case_ref":state.current_case_ref().model_dump(),
+        "locale":"en", "stage":"establish", "reply":"Check the plan first.", "evidence":[], "unknowns":["Demand unknown"],
+        "interaction":{"kind":"task", "task":{"id":"task-1", "title":"Ask customers", "reason":"Check demand",
+            "status":"ready_to_review", "evidence_refs":[], "unknowns":["Demand unknown"]}}})
+    state.model_hypotheses = [ModelHypothesisRecord(id="opt-1", title="Kirana corner", business_model_type="buy_resell",
+        reason="Check demand", target_customers="Nearby households", status="selected", proposed_at_revision=2)]
+    state.chosen_hypothesis_id = "opt-1"
+    state.establishment_roadmap = EstablishmentRoadmap.model_validate({"chosen_hypothesis_id":"opt-1",
+        "chosen_model_title":"Kirana corner", "generated_at_revision":3, "phases":_full_roadmap()})
+    assert save_ready(state)
+    for change in (lambda x: setattr(x,"status","paused"), lambda x: setattr(x,"synthetic_session_id","synth-fixture"),
+        lambda x: setattr(x,"chosen_hypothesis_id",None), lambda x: setattr(x.establishment_roadmap,"stale",True),
+        lambda x: setattr(x.establishment_roadmap,"generated_at_revision",2), lambda x: x.establishment_roadmap.phases.pop(),
+        lambda x: setattr(x.model_hypotheses[0],"status","proposed"), lambda x: setattr(x.latest_turn.interaction.task,"status","blocked")):
+        altered=state.clone(); change(altered); assert not save_ready(altered)
+    store = PlannerSessionStore(); assert store.insert_if_absent(state)
+    claim=store.claim_review_save(state); assert claim is not None and store.review_save_current(state,claim)
+    assert store.claim_review_save(state) is None
+    changed=state.clone(); changed.revision+=1
+    args=dict(expected_owner_id=owner,expected_session_id=state.session_id,expected_permission_epoch=1,
+        case_id=state.case_id,expected_revision=3,expected_snapshot_id="snap-3",expected_as_of=day)
+    assert not store.matches_expected_state(**args)
+    assert not store.compare_and_set(**args,new_state=changed)
+    assert store.finish_review_save(state,claim,None)
+    assert store.compare_and_set(**args,new_state=changed)
+    store.clear(); assert not store.review_save_current(state,claim)
+    payload=FounderPlannerReviewSaveRequest(expected_revision=3,expected_snapshot_id="snap-3",expected_as_of=day,
+        founder_confirmed=True,plan_label="Test Kirana draft",operation_id="test-op-1")
+    authority=PlannerAuthorityContext(owner,state.session_id,1,"bearer")
+    digest=_save_request_digest(state.case_id,payload,authority)
+    assert _save_request_digest(state.case_id,payload,authority)==digest
+    assert _save_request_digest(state.case_id,payload.model_copy(update={"plan_label":"Other"}),authority)!=digest
+    assert _save_request_digest(state.case_id,payload,PlannerAuthorityContext(owner,"bearer:other",1,"bearer"))!=digest
+
+
+def test_review_save_required_barrier_disappearance_holds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path=tmp_path/"barrier.jsonl"
+    path.write_text("",encoding="utf-8")
+    authority=PlannerAuthorityContext(uuid4(),"cookie:fixture",1,"cookie",hash_session_token("fixture-token"))
+    monkeypatch.setenv("REVOCATION_BARRIER_REQUIRED","true")
+    monkeypatch.setenv("REVOCATION_BARRIER_PATH",str(path))
+    get_settings.cache_clear()
+    save_store._check_save_barrier(authority)
+    path.unlink()
+    with pytest.raises(SahayakError) as held:
+        save_store._check_save_barrier(authority)
+    assert held.value.code=="REVOCATION_BARRIER_UNAVAILABLE"
+
+
+def test_review_save_required_barrier_removed_between_presence_and_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "barrier-race.jsonl"
+    path.write_text("", encoding="utf-8")
+    authority = PlannerAuthorityContext(uuid4(), "cookie:fixture", 1, "cookie", hash_session_token("fixture-token"))
+    monkeypatch.setenv("REVOCATION_BARRIER_REQUIRED", "true")
+    monkeypatch.setenv("REVOCATION_BARRIER_PATH", str(path))
+    get_settings.cache_clear()
+    real_read = Path.read_text
+    def deleted_at_read(candidate, *args, **kwargs):
+        if candidate == path:
+            # is_file() above observed the file, but its actual read loses it.
+            candidate.unlink()
+        return real_read(candidate, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", deleted_at_read)
+    assert path.is_file()
+    with pytest.raises(SahayakError) as held:
+        save_store._check_save_barrier(authority)
+    assert held.value.code == "REVOCATION_BARRIER_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_review_save_duplicate_confirmation_rejected_before_writes() -> None:
+    _owner, headers = _auth_headers()
+    client = _make_unit_client(None, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+    try:
+        day=trusted_ist_today().isoformat()
+        body=f'{{"expected_revision":1,"expected_snapshot_id":"snap1","expected_as_of":"{day}","founder_confirmed":false,"founder_confirmed":true,"plan_label":"Test plan","operation_id":"test-op-1"}}'
+        response=await client.post("/v1/cofounder/planner/cases/plan1/review-save",headers={**headers,"Content-Type":"application/json"},content=body)
+        assert response.status_code == 422
+        _assert_private_no_store_headers(response)
+    finally:
+        await client.aclose()
+
+
 # ---------------------------------------------------------------------------
 # Full Live PostgreSQL Integration (real consents, durable budget, durable idempotency)
 # ---------------------------------------------------------------------------
@@ -2013,12 +2111,12 @@ async def test_gate4_dated_cash_validation_monotonic_revision_and_inflow_authori
 async def test_live_db_server_consents_durable_budget_and_durable_review_save_idempotency(
     register_test_founder: Any,
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     monkeypatch.setenv("FOUNDER_PLANNER_MAX_ATTEMPTS_PER_CASE", "2")
     get_settings.cache_clear()
 
     founder = await register_test_founder(display_name="Hardened Planner DB")
-    headers = {**founder["headers"], "X-Sahayak-Audience": "adult"}
     fake_gw = _FakePlannerGateway(
         [
             {
@@ -2065,6 +2163,13 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
     client = _make_unit_client(fake_gw)
     fid = founder["founder_id"]
     try:
+        login = await client.post("/v1/auth/login", json={"phone": founder["phone"], "password": founder["password"]})
+        assert login.status_code == 200, login.text
+        csrf = login.json()["csrf_token"]
+        assert csrf and client.cookies.get("sahayak_csrf") == csrf
+        cookie = client.cookies.get("sahayak_session")
+        assert cookie
+        headers = {"X-Sahayak-Audience":"adult", "X-CSRF-Token":csrf, "Origin":"http://testserver"}
         r_no_consent = await client.post(
             "/v1/cofounder/planner/turn",
             headers=headers,
@@ -2117,22 +2222,50 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
             "plan_label": "Kirana Durable Plan",
             "operation_id": op_id,
         }
-        r_save = await client.post(f"/v1/cofounder/planner/cases/{cid}/review-save", headers=headers, json=save_body)
-        assert r_save.status_code == 200, r_save.text
+        path = f"/v1/cofounder/planner/cases/{cid}/review-save"
+        unsafe_link = await client.post(path, headers=headers, json={**save_body,"link_existing_venture_id":str(uuid4())})
+        assert unsafe_link.status_code == 409
+        denied_label = await client.post(path, headers=headers, json={**save_body,"plan_label":"Test ABCDE1234F"})
+        assert denied_label.status_code == 403
+        denied_lease = await client.post(path, headers={**headers,"X-Sahayak-Synthetic-Session-Id":"synth-0123456789abcdef"},json=save_body)
+        assert denied_lease.status_code == 403
+        # Missing required barrier after rows are flushed must roll back every
+        # record. Restore only this isolated test barrier (not a revocation).
+        barrier = tmp_path / "save-barrier.jsonl"
+        barrier.write_text("", encoding="utf-8")
+        with monkeypatch.context() as patch:
+            patch.setenv("REVOCATION_BARRIER_REQUIRED","true")
+            patch.setenv("REVOCATION_BARRIER_PATH",str(barrier))
+            get_settings.cache_clear()
+            original = save_store._check_save_barrier
+            calls = 0
+            def lose_barrier(authority):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    barrier.unlink()
+                original(authority)
+            patch.setattr(save_store,"_check_save_barrier",lose_barrier)
+            unavailable = await client.post(path,headers=headers,json=save_body)
+            assert unavailable.status_code == 503 and calls == 2
+        get_settings.cache_clear()
+        engine = create_async_engine(get_settings().database_admin_url)
+        try:
+            async with engine.begin() as db:
+                assert (await db.execute(text("SELECT COUNT(*) FROM public.venture_cases WHERE founder_id=:fid"),{"fid":fid})).scalar_one()==0
+        finally:
+            await engine.dispose()
+        simultaneous = await asyncio.gather(client.post(path, headers=headers, json=save_body),
+                                            client.post(path, headers=headers, json=save_body))
+        admitted = [r for r in simultaneous if r.status_code == 200]
+        assert admitted and all(r.status_code in (200,409) for r in simultaneous)
+        r_save=admitted[0]
         _assert_private_no_store_headers(r_save)
         saved_vid = r_save.json()["venture_id"]
+        assert all(r.json()["venture_id"] == saved_vid for r in admitted)
 
-        snapshot_state = planner_session_store.get(
-            fid,
-            cid,
-            session_id=f"bearer:{__import__('jwt').decode(founder['token'], options={'verify_signature': False})['jti']}",
-            permission_epoch=1,
-        )
-        assert snapshot_state is not None
         planner_session_store.clear()
-        snapshot_state.persisted_venture_id = None
-        planner_session_store.put(snapshot_state)
-
+        # Do not restore the session: idempotency must work after RAM loss.
         r_replay = await client.post(f"/v1/cofounder/planner/cases/{cid}/review-save", headers=headers, json=save_body)
         assert r_replay.status_code == 200, r_replay.text
         assert r_replay.json()["already_saved"] is True
@@ -2144,6 +2277,14 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
             json={**save_body, "plan_label": "Mutated Label"},
         )
         assert r_conflict.status_code == 409
+        r_duplicate = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/review-save", headers=headers,
+            json={**save_body,"operation_id":f"op-other-{uuid4().hex[:8]}"})
+        assert r_duplicate.status_code == 409
+        owned = await client.get(f"/v1/venture-cases/{saved_vid}",headers=headers)
+        assert owned.status_code == 200
+        assert owned.json()["venture_id"] == saved_vid and owned.json()["case_revision"] == 1
+        assert owned.json()["confirmed_facts"] == {} and owned.json()["authored_text"] is None
 
         admin_engine = create_async_engine(get_settings().database_admin_url)
         try:
@@ -2155,6 +2296,18 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
                     )
                 ).scalar_one()
                 assert int(cnt) == 1
+                revision = (await conn.execute(text("""SELECT snapshot_json FROM public.venture_case_revisions
+                    WHERE founder_id=:fid AND venture_id=:vid AND case_revision=1"""),
+                    {"fid":fid,"vid":UUID(saved_vid)})).scalar_one()
+                provisional = revision["planner_review"]
+                assert provisional["status"] == "provisional"
+                assert provisional["case_ref"] == t2["case_ref"]
+                assert [p["phase_key"] for p in provisional["phases"]] == list(ROADMAP_PHASE_KEYS)
+                assert all(p["status"] != "reviewed" for p in provisional["phases"])
+                assert provisional["next_task"]["id"] == "task-quotes"
+                assert (await conn.execute(text("SELECT COUNT(*) FROM public.audit_events WHERE founder_id=:fid AND event_type='founder_planner_reviewed_save'"),{"fid":fid})).scalar_one() == 1
+                for table in ("transactions","orders","financial_scenarios","venture_written_quotes"):
+                    assert (await conn.execute(text(f"SELECT COUNT(*) FROM public.{table} WHERE founder_id=:fid"),{"fid":fid})).scalar_one() == 0
         finally:
             await admin_engine.dispose()
 
@@ -2171,6 +2324,11 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         )
         assert r_after_wd.status_code == 403
         assert r_after_wd.json()["error"]["code"] == "PURPOSE_GRANT_REQUIRED"
+        logout=await client.post("/v1/auth/logout",headers=headers)
+        assert logout.status_code==200
+        # The earlier Cookie/CSRF pair must not resurrect a replay after logout.
+        revoked=await client.post(path,headers={**headers,"Cookie":f"sahayak_session={cookie}; sahayak_csrf={csrf}"},json=save_body)
+        assert revoked.status_code in (401,403)
     finally:
         await client.aclose()
 

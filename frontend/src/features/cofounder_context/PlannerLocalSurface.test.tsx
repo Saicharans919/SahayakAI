@@ -5,6 +5,7 @@ import PlannerConversationSurface from "./PlannerConversationSurface";
 import PlannerCaseReview,{PlannerRoadmapMap,plannerEntryContext} from "./PlannerCaseReview";
 import {redactFounderText} from "../../screens/CoFounderWorkspace";
 import {plannerDisplayTextSafe} from "./planner-ui-contract";
+import {roadmapPhaseKeys} from "./planner-roadmap";
 import {PlannerApiHold,type PlannerCaseView,type PlannerLocalApiPort} from "./planner-local-api";
 const day="2026-12-28",noop=()=>{},owner="a1000000-0000-4000-8000-000000000001",sanitize=(s:string)=>s;
 const question=(i:number,text:string)=>({version:"founder-planner-ui-v1",turn_id:"t"+i,case_ref:{case_id:"case",snapshot_id:"snap"+i,revision:i,as_of:day},locale:"en",stage:"discover",reply:"Synthetic test",evidence:[],unknowns:["Demand unknown"],interaction:{kind:"question",id:"q"+i,text}});
@@ -30,12 +31,32 @@ it("does not redispatch/reveal a turn if its companion case read is unknown or a
 });
 const ref={case_id:"case",snapshot_id:"snap1",revision:1,as_of:day};
 const view:PlannerCaseView={ref,turn:{version:"founder-planner-ui-v1",turn_id:"t1",case_ref:ref,locale:"en",stage:"establish",reply:"Review",evidence:[],unknowns:["Demand unknown"],interaction:{kind:"task",task:{id:"task",title:"Check buyer needs",reason:"Before stock",status:"blocked",evidence_refs:[],unknowns:["Demand unknown"]}}},status:"active",category:"custom",entryMode:"discover_skill",suggestedCategory:null,suggestedEntryMode:null,proposals:[],facts:[{id:"f1",field:"premises",value:"Spare room",unknown:false,provenance:"founder_confirmed_edit",paise:null}],roadmap:{title:"Home shop",stale:false,phases:[{key:"next_practical_action",title:"Check customers",guidance:"Check before spending",status:"blocked",unknowns:["Demand unknown"]}]},savedVentureId:null,attachedCash:null};
+const readyView:PlannerCaseView={...view,turn:{...view.turn,interaction:{kind:"task",task:{id:"task",title:"Check buyer needs",reason:"Before stock",status:"ready_to_review",evidence_refs:[],unknowns:["Demand unknown"]}}},roadmap:{title:"Home shop",stale:false,phases:roadmapPhaseKeys.map(key=>({key,title:"Check customers",guidance:"Check before spending",status:"ready_to_review",unknowns:["Demand unknown"]}))}};
 const oldClick=(el:HTMLElement)=>{const key=Object.keys(el).find(k=>k.startsWith("__reactProps$"))!;return (el as unknown as Record<string,{onClick:()=>void}>)[key].onClick};
 it("explicit current draft review, changed label retires old save click and new confirmation saves once",()=>{
- const onSave=vi.fn();render(<PlannerCaseReview view={view} locale="en" busy={false} sanitize={sanitize} onEdit={noop} onSave={onSave} saved={null}/>);
+ const onSave=vi.fn();render(<PlannerCaseReview view={readyView} locale="en" busy={false} sanitize={sanitize} onEdit={noop} onSave={onSave} saved={null}/>);
  const summary=screen.getByTestId("planner-save-details");summary.closest("details")!.setAttribute("open","");
+ fireEvent(summary.closest("details")!,new Event("toggle"));
  fireEvent.change(screen.getByTestId("planner-save-label"),{target:{value:"Test First"}});click("planner-save-confirm");const save=screen.getByTestId("planner-save-confirmed");expect(save).toBeEnabled();const stale=oldClick(save);
  fireEvent.change(screen.getByTestId("planner-save-label"),{target:{value:"Test Second"}});expect(save).toBeDisabled();stale();expect(onSave).not.toHaveBeenCalled();click("planner-save-confirm");click("planner-save-confirmed");expect(onSave).toHaveBeenCalledTimes(1);expect(onSave.mock.calls[0][1]).toMatchObject({plan_label:"Test Second",founder_confirmed:true,expected_revision:1,expected_snapshot_id:"snap1",operation_id:expect.any(String)});
+});
+it("cannot save from a collapsed or reopened disclosure using an old confirmation",()=>{
+ const onSave=vi.fn();let current=true;
+ render(<PlannerCaseReview view={readyView} locale="en" busy={false} sanitize={sanitize} onEdit={noop} onSave={onSave} saved={null} isCurrent={()=>current}/>);
+ const details=screen.getByTestId("planner-save-details").closest("details")!;
+ const confirm=screen.getByTestId("planner-save-confirm"),button=screen.getByTestId("planner-save-confirmed");
+ fireEvent.change(screen.getByTestId("planner-save-label"),{target:{value:"Test Plan"}});
+ click("planner-save-confirm");expect(button).toBeDisabled();expect(onSave).not.toHaveBeenCalled();
+ details.open=true;fireEvent(details,new Event("toggle"));click("planner-save-confirm");expect(button).toBeEnabled();
+ const stale=oldClick(button);details.open=false;stale();expect(onSave).not.toHaveBeenCalled();
+ fireEvent(details,new Event("toggle"));details.open=true;fireEvent(details,new Event("toggle"));
+ expect(button).toBeDisabled();stale();expect(onSave).not.toHaveBeenCalled();
+ click("planner-save-confirm");const ownerStale=oldClick(button);current=false;ownerStale();expect(onSave).not.toHaveBeenCalled();
+ expect(confirm).toBeChecked(); // still only a local check; scope cannot authorize a dispatch
+});
+it("does not offer a save for an unresolved blocked task",()=>{
+ render(<PlannerCaseReview view={view} locale="en" busy={false} sanitize={sanitize} onEdit={noop} onSave={noop} saved={null}/>);
+ expect(screen.queryByTestId("planner-save-details")).toBeNull();
 });
 it("scoped edit requires fresh confirmation; changed field invalidates stale callback, prior save is not current",()=>{
  const onEdit=vi.fn();render(<PlannerCaseReview view={{...view,savedVentureId:owner,roadmap:{...view.roadmap!,stale:true,phases:[{...view.roadmap!.phases[0],status:"stale",guidance:"Stale guidance not current"}]}}} locale="en" busy={false} sanitize={sanitize} onEdit={onEdit} onSave={noop} saved={null}/>);
