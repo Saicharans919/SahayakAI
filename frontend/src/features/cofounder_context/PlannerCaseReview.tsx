@@ -71,14 +71,17 @@ export default function PlannerCaseReview({view,locale,busy,sanitize,onEdit,onSa
  const [phase,setPhase]=useState<string>("next_practical_action");
  const [editField,setEditField]=useState<PlannerFactField|"">(""),[editText,setEditText]=useState(""),[editUnknown,setEditUnknown]=useState(false),[checkedEdit,setCheckedEdit]=useState(false);
  const [proposalId,setProposalId]=useState(""),proposalAuthority=useRef({}),proposalRender=proposalAuthority.current;
- const [label,setLabel]=useState(""),[confirmed,setConfirmed]=useState(false);
+ const [label,setLabel]=useState(""),[confirmed,setConfirmed]=useState(false),[,setSaveEpoch]=useState(0);
+ const saveDetails=useRef<HTMLDetailsElement>(null),saveSent=useRef(false),saveOp=useRef<string|null>(null);
+ const openSave=()=>!!saveDetails.current?.isConnected&&saveDetails.current.open&&isCurrent?.()!==false;
+ function retireSave(){saveAuthority.current={};setConfirmed(false);setSaveEpoch(n=>n+1)}
  const editAuthority=useRef({}),saveAuthority=useRef({}),editRender=editAuthority.current,saveRender=saveAuthority.current;
  const confirmedFacts=view.facts.filter(f=>f.provenance==="founder_confirmed_edit");
  const proposals=view.proposals.filter(p=>p.status==="unconfirmed_model_suggestion"),proposal=proposals.find(p=>p.id===proposalId)??proposals[0];
  const facts=confirmedFacts.filter(f=>editable(f.field)&&view.facts.filter(x=>x.field===f.field).length===1);
  const selected=facts.find(f=>f.field===editField),row=view.roadmap?.phases.find(p=>p.key===phase);
  const canEdit=view.status==="active"&&!busy&&selected&&checkedEdit&&(editUnknown||!!editText.trim()&&editText.trim().length<=240&&sanitize(editText.trim())===editText.trim())&&(editUnknown?!selected.unknown:editText.trim()!==selected.value);
- const canSave=view.status==="active"&&!busy&&view.roadmap&&!view.roadmap.stale&&view.turn.interaction.kind==="task"&&!view.savedVentureId&&!saved&&confirmed&&/^Test [^\r\n]{1,75}$/u.test(label.trim())&&sanitize(label.trim())===label.trim();
+ const canSave=view.status==="active"&&!busy&&!saveSent.current&&isCurrent?.()!==false&&view.roadmap&&!view.roadmap.stale&&view.turn.interaction.kind==="task"&&view.turn.interaction.task.status==="ready_to_review"&&!view.savedVentureId&&!saved&&confirmed&&/^Test [^\r\n]{1,75}$/u.test(label.trim())&&sanitize(label.trim())===label.trim();
  const persisted=saved?.ventureId??view.savedVentureId;
  const savedMessage=useRef<HTMLParagraphElement>(null);
  useLayoutEffect(()=>{
@@ -133,11 +136,11 @@ export default function PlannerCaseReview({view,locale,busy,sanitize,onEdit,onSa
      <button type="button" className={control} data-testid="planner-edit-apply" disabled={!canEdit} onClick={()=>{if(canEdit&&selected&&editAuthority.current===editRender){editAuthority.current={};onEdit(view,{expected_revision:ref.revision,expected_snapshot_id:ref.snapshot_id,expected_as_of:ref.as_of,locale,withdraw_chosen_plan:false,clear_dated_cash:false,updates:[{field:selected.field,action:editUnknown?"mark_unknown":"set",value:editUnknown?null:editText.trim()}]})}}}>{w.apply}</button></>}
    </div>}
   </details>}
-  {!persisted&&view.status==="active"&&view.roadmap&&!view.roadmap.stale&&view.turn.interaction.kind==="task"&&<details name={detailsName} className="planner-tool planner-save-tool" onToggle={showOpened}><summary className="min-h-[48px] cursor-pointer" data-testid="planner-save-details">{mw.save}</summary>
+  {!persisted&&view.status==="active"&&view.roadmap&&!view.roadmap.stale&&view.turn.interaction.kind==="task"&&view.turn.interaction.task.status==="ready_to_review"&&<details ref={saveDetails} name={detailsName} className="planner-tool planner-save-tool" onToggle={event=>{retireSave();showOpened(event)}}><summary className="min-h-[48px] cursor-pointer" data-testid="planner-save-details" onClick={retireSave}>{mw.save}</summary>
     <div className="space-y-2 py-2"><p>{w.review}</p><p className="font-semibold">{view.roadmap.title}</p>{view.attachedCash&&<p data-testid="planner-save-cash-scope">{{en:"Cash dates stay in this session. Saving the draft creates no cash or payment record.",te:"ఈ డబ్బు తేదీలు ఇప్పటి ప్లాన్‌లో మాత్రమే ఉంటాయి. ఈ సేవ్‌తో డబ్బు లేదా చెల్లింపు లెక్క నమోదు కాదు.",hi:"ये पैसे की तारीख़ें सिर्फ मौजूदा प्लान में हैं। इस सेव से पैसे या भुगतान का रिकॉर्ड नहीं बनेगा।"}[locale]}</p>}{confirmedFacts.length>0&&<p className="font-semibold">{pw.reported}</p>}<ul>{confirmedFacts.map(f=><li key={f.id}>{captions[f.field][li]}: {f.unknown?w.unknownValue:f.value}{f.paise!==null&&<> · {rupees(f.paise)}</>}</li>)}</ul>{proposals.length>0&&<p data-testid="planner-save-unconfirmed">{pw.pending}</p>}
      <label className="block">{w.label}<input data-testid="planner-save-label" className={control} autoComplete="off" value={label} maxLength={80} disabled={busy} onChange={e=>{saveAuthority.current={};setLabel(e.target.value);setConfirmed(false)}}/></label>
-     <label className="flex items-center gap-2 min-h-[48px]"><input data-testid="planner-save-confirm" type="checkbox" checked={confirmed} disabled={busy} onChange={e=>{saveAuthority.current={};setConfirmed(e.target.checked)}}/>{w.confirmSave}</label>
-     <button type="button" className={control+" planner-primary"} data-testid="planner-save-confirmed" disabled={!canSave} onClick={()=>{if(canSave&&saveAuthority.current===saveRender){saveAuthority.current={};onSave(view,{expected_revision:ref.revision,expected_snapshot_id:ref.snapshot_id,expected_as_of:ref.as_of,founder_confirmed:true,operation_id:crypto.randomUUID(),plan_label:label.trim()})}}}>{w.saveButton}</button>
+     <label className="flex items-center gap-2 min-h-[48px]"><input data-testid="planner-save-confirm" type="checkbox" checked={confirmed} disabled={busy} onChange={e=>{if(!openSave()||busy||saveSent.current||saveAuthority.current!==saveRender){e.currentTarget.checked=false;retireSave();return}saveAuthority.current={};setConfirmed(e.target.checked)}}/>{w.confirmSave}</label>
+     <button type="button" className={control+" planner-primary"} data-testid="planner-save-confirmed" disabled={!canSave} onClick={()=>{if(canSave&&openSave()&&!saveSent.current&&saveAuthority.current===saveRender){saveSent.current=true;saveAuthority.current={};setConfirmed(false);saveOp.current??=crypto.randomUUID();onSave(view,{expected_revision:ref.revision,expected_snapshot_id:ref.snapshot_id,expected_as_of:ref.as_of,founder_confirmed:true,operation_id:saveOp.current,plan_label:label.trim()})}}}>{w.saveButton}</button>
     </div>
    </details>}
  </section>;

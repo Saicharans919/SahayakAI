@@ -238,7 +238,17 @@ export function createLocalPlannerPort({ownerId,sessionGeneration,authToken,loca
   request:(body:PlannerRequest,signal:AbortSignal)=>scoped("/v1/cofounder/planner/turn",signal,body,true),
   readCase:(id:string,signal:AbortSignal)=>scoped(casePath(id),signal),
   editCase:(id:string,body:PlannerEdit,signal:AbortSignal)=>{if(body.expected_as_of!==day||body.clear_dated_cash||body.dated_cash_schedule!=null&&(!admitAttachRequest(body.dated_cash_schedule,day,locale)||!nonnegative(body.expected_dated_cash_schedule_revision)||!!body.updates?.length||!!body.confirm_draft_ids?.length||!!body.reject_draft_ids?.length||body.confirm_business_category!=null||body.confirm_entry_mode!=null||body.confirm_financing_requested!=null||body.withdraw_chosen_plan||body.next_status!=null))return Promise.reject(new PlannerApiHold("authority"));return scoped(casePath(id)+"/edit",signal,body)},
-  saveCase:(id:string,body:PlannerSave,signal:AbortSignal)=>body.expected_as_of!==day?Promise.reject(new PlannerApiHold("authority")):scoped(casePath(id)+"/review-save",signal,body,false,true),
+  saveCase:async(id:string,body:PlannerSave,signal:AbortSignal)=>{
+   const expected={case_id:id,snapshot_id:body.expected_snapshot_id,revision:body.expected_revision,as_of:body.expected_as_of};
+   if(body.expected_as_of!==day||cashReviewDay()!==day||body.founder_confirmed!==true||body.link_existing_venture_id!=null||!token(id)||!token(body.expected_snapshot_id)||!positive(body.expected_revision)||!token(body.operation_id))throw new PlannerApiHold("authority");
+   const raw=await scoped(casePath(id)+"/review-save",signal,body,false,true),proof=admitPlannerSave(raw,expected);
+   if(!proof||proof.ventureRevision!==1)throw new PlannerApiHold("uncertain");
+   // The actual owner-scoped record, not a planner receipt alone, is the
+   // verified handoff into My Business. No mutation or substitute ID on hold.
+   const owned=obj(await scoped("/v1/venture-cases/"+encodeURIComponent(proof.ventureId),signal));
+   if(!owned||owned.venture_id!==proof.ventureId||owned.case_revision!==proof.ventureRevision||owned.status!=="active"||owned.label!==body.plan_label||cashReviewDay()!==day)throw new PlannerApiHold("uncertain");
+   return raw;
+  },
   previewCash,
  });
 }

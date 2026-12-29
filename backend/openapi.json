@@ -18183,6 +18183,100 @@
         "title": "ReviewedMaterialResponse",
         "type": "object"
       },
+      "ReviewedPlanNextTask": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "const": "ready_to_review",
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknowns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "reason",
+          "status",
+          "unknowns"
+        ],
+        "title": "ReviewedPlanNextTask",
+        "type": "object"
+      },
+      "ReviewedPlanPhase": {
+        "additionalProperties": false,
+        "properties": {
+          "guidance": {
+            "title": "Guidance",
+            "type": "string"
+          },
+          "phase_key": {
+            "enum": [
+              "target_customers",
+              "market_validation",
+              "premises",
+              "equipment",
+              "sourcing",
+              "startup_and_working_capital",
+              "pricing",
+              "financing",
+              "rules_to_verify",
+              "selling_strategy",
+              "staged_launch",
+              "next_practical_action"
+            ],
+            "title": "Phase Key",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "ready_to_review",
+              "blocked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknowns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "phase_key",
+          "title",
+          "guidance",
+          "status",
+          "unknowns"
+        ],
+        "title": "ReviewedPlanPhase",
+        "type": "object"
+      },
       "RoadmapPhaseItem": {
         "additionalProperties": false,
         "properties": {
@@ -21531,6 +21625,83 @@
           "receipt"
         ],
         "title": "VentureRecorded",
+        "type": "object"
+      },
+      "VentureReviewedPlanResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "action_authorized": {
+            "const": false,
+            "default": false,
+            "title": "Action Authorized",
+            "type": "boolean"
+          },
+          "chosen_model_title": {
+            "title": "Chosen Model Title",
+            "type": "string"
+          },
+          "current_venture_revision": {
+            "minimum": 1.0,
+            "title": "Current Venture Revision",
+            "type": "integer"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "next_task": {
+            "$ref": "#/components/schemas/ReviewedPlanNextTask"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewedPlanPhase"
+            },
+            "maxItems": 12,
+            "minItems": 12,
+            "title": "Phases",
+            "type": "array"
+          },
+          "planner_ref": {
+            "$ref": "#/components/schemas/PlannerCaseRef"
+          },
+          "saved_venture_revision": {
+            "const": 1,
+            "title": "Saved Venture Revision",
+            "type": "integer"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "const": "provisional",
+            "title": "Status",
+            "type": "string"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "saved_venture_revision",
+          "current_venture_revision",
+          "planner_ref",
+          "locale",
+          "status",
+          "stale",
+          "chosen_model_title",
+          "phases",
+          "next_task"
+        ],
+        "title": "VentureReviewedPlanResponse",
         "type": "object"
       },
       "VentureRevokeRequest": {
@@ -29859,6 +30030,54 @@
           }
         ],
         "summary": "Withdraw a written quote and bump venture case_revision (EVID-10)",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/reviewed-plan": {
+      "get": {
+        "operationId": "get_venture_reviewed_plan_v1_venture_cases__venture_id__reviewed_plan_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureReviewedPlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read a saved provisional founder plan without writes or action authority",
         "tags": [
           "venture-cases"
         ]

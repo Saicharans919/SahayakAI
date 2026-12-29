@@ -8,20 +8,24 @@ from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, timezone
+from pathlib import Path
 from threading import Lock
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import status
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import (
-    ensure_founder_exists_in_tx,
     founder_rls_transaction,
 )
 from app.core.exceptions import SahayakError
 from app.core.ledger import lock_owner_ledger
+from app.core.revocation_barrier import _barrier_unavailable_error, check_barrier_allows
 from app.models.audit import AuditEvent
+from app.models.founder import AuthSession, Consent, Founder
 from app.models.venture_case import VentureCase, VentureCaseRevision
 from app.schemas.decision_receipt import (
     DatedCashEventInputDTO,
@@ -30,6 +34,7 @@ from app.schemas.decision_receipt import (
     ScenarioEstimateRequest,
 )
 from app.schemas.founder_planner import (
+    ROADMAP_PHASE_KEYS,
     CheckedCalculationSummary,
     ConfirmedDatedCashSchedule,
     DraftFactSuggestion,
@@ -48,6 +53,11 @@ from app.schemas.founder_planner import (
     PlannerTurnTelemetry,
     SyntheticSessionTurnUsage,
     VerifiedEvidenceRecord,
+)
+from app.services.cofounder.planner.authority import (
+    AUDIENCE_ATTESTED_PURPOSE,
+    PLANNER_EGRESS_PURPOSE,
+    PlannerAuthorityContext,
 )
 
 MAX_PLANNER_SESSIONS = 512
@@ -204,6 +214,7 @@ class PlannerSessionStore:
         self._max = max(16, max_sessions)
         self._lock = Lock()
         self._items: OrderedDict[tuple[UUID, str], PlannerCaseState] = OrderedDict()
+        self._saving: dict[tuple[UUID, str], object] = {}
 
     def get(
         self,
@@ -235,7 +246,11 @@ class PlannerSessionStore:
             self._items[key] = state.clone()
             self._items.move_to_end(key)
             while len(self._items) > self._max:
-                self._items.popitem(last=False)
+                oldest = next((k for k in self._items if k not in self._saving), None)
+                if oldest is None or oldest == key:
+                    self._items.pop(key, None)
+                    return False
+                self._items.pop(oldest)
             return True
 
     def matches_expected_state(
@@ -253,7 +268,7 @@ class PlannerSessionStore:
         key = (expected_owner_id, case_id)
         with self._lock:
             current = self._items.get(key)
-            if current is None:
+            if current is None or key in self._saving:
                 return False
             if (
                 current.owner_id != expected_owner_id
@@ -285,7 +300,7 @@ class PlannerSessionStore:
         key = (expected_owner_id, case_id)
         with self._lock:
             current = self._items.get(key)
-            if current is None:
+            if current is None or key in self._saving:
                 return False
             if (
                 current.owner_id != expected_owner_id
@@ -303,6 +318,55 @@ class PlannerSessionStore:
             self._items.move_to_end(key)
             return True
 
+    def claim_review_save(self, state: PlannerCaseState) -> object | None:
+        """Pin an exact current case until the owner transaction has resolved."""
+        key = (state.owner_id, state.case_id)
+        with self._lock:
+            cur = self._items.get(key)
+            if key in self._saving or not self._same_save_state(cur, state):
+                return None
+            claim = object()
+            self._saving[key] = claim
+            return claim
+
+    @staticmethod
+    def _same_save_state(cur: PlannerCaseState | None, expected: PlannerCaseState) -> bool:
+        return (
+            cur is not None
+            and cur.session_id == expected.session_id
+            and cur.permission_epoch == expected.permission_epoch
+            and cur.status == "active"
+            and cur.current_case_ref() == expected.current_case_ref()
+            and cur.persisted_venture_id == expected.persisted_venture_id
+        )
+
+    def review_save_current(self, state: PlannerCaseState, claim: object) -> bool:
+        key = (state.owner_id, state.case_id)
+        with self._lock:
+            return self._saving.get(key) is claim and self._same_save_state(
+                self._items.get(key), state
+            )
+
+    def finish_review_save(
+        self,
+        state: PlannerCaseState,
+        claim: object,
+        result: FounderPlannerReviewSaveResponse | None,
+    ) -> bool:
+        key = (state.owner_id, state.case_id)
+        with self._lock:
+            if self._saving.get(key) is not claim:
+                return False
+            self._saving.pop(key)
+            cur = self._items.get(key)
+            if not self._same_save_state(cur, state):
+                return False  # durable receipt is still authoritative; never restore a retired case
+            if result is not None:
+                assert cur is not None
+                cur.persisted_venture_id = result.venture_id
+                cur.persisted_venture_revision = result.venture_case_revision
+            return True
+
     def put(self, state: PlannerCaseState) -> None:
         """Direct put retained for test setup only; service code uses insert_if_absent/compare_and_set."""
         key = (state.owner_id, state.case_id)
@@ -315,6 +379,7 @@ class PlannerSessionStore:
     def clear(self) -> None:
         with self._lock:
             self._items.clear()
+            self._saving.clear()
 
 
 planner_session_store = PlannerSessionStore()
@@ -603,312 +668,351 @@ def _snapshot(row: VentureCase) -> dict[str, Any]:
     }
 
 
-def _save_digest(
-    state: PlannerCaseState,
-    payload: FounderPlannerReviewSaveRequest,
+def _save_hold(code: str = "PLANNER_SAVE_HELD") -> SahayakError:
+    return SahayakError(
+        code=code,
+        message_en="This reviewed plan cannot be saved now. Check the current plan and My Business before trying again.",
+        message_te="ఈ ప్లాన్‌ను ఇప్పుడు సేవ్ చేయలేం. మళ్లీ ప్రయత్నించే ముందు ఇప్పటి ప్లాన్‌, నా వ్యాపారం చూడండి.",
+        message_hi="यह योजना अभी सेव नहीं हो सकती। फिर कोशिश करने से पहले मौजूदा योजना और मेरा कारोबार देखें।",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+def save_ready(state: PlannerCaseState) -> bool:
+    """Only an active, explicitly selected, current full plan may create a draft."""
+    turn, roadmap = state.latest_turn, state.establishment_roadmap
+    chosen = [
+        h
+        for h in state.model_hypotheses
+        if h.id == state.chosen_hypothesis_id and h.status == "selected"
+    ]
+    return bool(
+        state.status == "active"
+        and state.synthetic_session_id is None
+        and state.as_of == trusted_ist_today().isoformat()
+        and turn is not None
+        and turn.case_ref == state.current_case_ref()
+        and turn.interaction.kind == "task"
+        and turn.interaction.task.status == "ready_to_review"
+        and roadmap is not None
+        and not roadmap.stale
+        and roadmap.generated_at_revision == state.revision
+        and len(chosen) == 1
+        and roadmap.chosen_hypothesis_id == chosen[0].id
+        and roadmap.chosen_model_title == chosen[0].title
+        and tuple(p.phase_key for p in roadmap.phases) == ROADMAP_PHASE_KEYS
+        and all(p.status != "stale" for p in roadmap.phases)
+    )
+
+
+def _save_request_digest(
+    case_id: str, payload: FounderPlannerReviewSaveRequest, authority: PlannerAuthorityContext
 ) -> str:
+    # Store only a digest, never raw session identifiers or founder wording in audit metadata.
     canonical = {
-        "case_id": state.case_id,
-        "revision": payload.expected_revision,
-        "snapshot_id": payload.expected_snapshot_id,
-        "as_of": payload.expected_as_of,
-        "dated_cash_schedule_revision": (
-            state.confirmed_dated_cash_schedule.schedule_revision
-            if state.confirmed_dated_cash_schedule is not None
-            else None
-        ),
-        "plan_label": payload.plan_label,
-        "link_existing_venture_id": (
-            str(payload.link_existing_venture_id) if payload.link_existing_venture_id else None
-        ),
-        "chosen_hypothesis_id": state.chosen_hypothesis_id,
+        "v": 2,
+        "case_id": case_id,
+        "request": payload.model_dump(mode="json"),
+        "owner": str(authority.founder_id),
+        "session": authority.session_id,
+        "epoch": authority.permission_epoch,
+        "auth_mode": authority.auth_mode,
     }
-    encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return hashlib.sha256(
+        json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
-def build_downstream_handoff(
-    state: PlannerCaseState,
+def _check_save_barrier(authority: PlannerAuthorityContext) -> None:
+    settings = get_settings()
+    # A configured required barrier must be present, not silently treated as
+    # an empty file if it disappears between authentication and final commit.
+    if settings.revocation_barrier_required and (
+        not settings.revocation_barrier_path or not Path(settings.revocation_barrier_path).is_file()
+    ):
+        raise _barrier_unavailable_error()
+    allowed, _ = check_barrier_allows(authority.founder_id, epoch=authority.permission_epoch,
+        session_token_hash=authority.session_token_hash, require_existing_file=settings.revocation_barrier_required)
+    if not allowed:
+        raise _save_hold("SESSION_REVOKED")
+
+
+async def _lock_save_authority(
+    session: AsyncSession, authority: PlannerAuthorityContext, csrf_hash: str
+) -> AuthSession:
+    """Recheck in the write transaction. Founder FK/row and cookie row locks
+    serialize consent append, logout and epoch changes with the commit fence."""
+    founder_id = authority.founder_id
+    founder = (
+        await session.execute(select(Founder).where(Founder.id == founder_id).with_for_update())
+    ).scalar_one_or_none()
+    if (
+        founder is None
+        or founder.erased_at is not None
+        or founder.practice_mode_enabled
+        or founder.permission_epoch != authority.permission_epoch
+    ):
+        raise _save_hold()
+    if authority.auth_mode != "cookie" or not authority.session_token_hash or not csrf_hash:
+        raise _save_hold()
+    auth = (
+        await session.execute(
+            select(AuthSession)
+            .where(
+                AuthSession.founder_id == founder_id,
+                AuthSession.session_token_hash == authority.session_token_hash,
+            )
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if (
+        auth is None
+        or authority.session_id != f"cookie:{auth.id}"
+        or auth.revoked_at is not None
+        or auth.expires_at <= datetime.now(UTC)
+        or auth.permission_epoch != authority.permission_epoch
+        or auth.csrf_token_hash != csrf_hash
+    ):
+        raise _save_hold()
+    for purpose in (AUDIENCE_ATTESTED_PURPOSE, PLANNER_EGRESS_PURPOSE):
+        consent = (
+            await session.execute(
+                select(Consent.status)
+                .where(
+                    Consent.founder_id == founder_id,
+                    Consent.purpose == purpose,
+                )
+                .order_by(Consent.created_at.desc(), Consent.id.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if consent != "granted":
+            raise _save_hold()
+    _check_save_barrier(authority)
+    return auth
+
+
+def _receipt(
     *,
+    ref: PlannerCaseRef,
     venture_id: UUID,
-    venture_case_revision: int,
-) -> PlannerDownstreamHandoff:
-    receipt_req = state.last_receipt_request or DecisionReceiptBuildRequest(
-        language_code=state.locale,
-        entry_mode=state.entry_mode,
-        business_category=state.business_category,
-        case_revision=venture_case_revision,
-        as_of=date.fromisoformat(state.as_of),
-    )
-    receipt_req = receipt_req.model_copy(update={"case_revision": venture_case_revision})
-
-    chosen = next(
-        (h for h in state.model_hypotheses if h.id == state.chosen_hypothesis_id),
-        None,
-    )
-    next_action: str | None = None
-    rules_to_verify: list[str] = []
-    open_unknowns: list[str] = []
-    if state.establishment_roadmap is not None:
-        for phase in state.establishment_roadmap.phases:
-            if phase.phase_key == "next_practical_action":
-                next_action = phase.guidance
-            if phase.phase_key == "rules_to_verify":
-                rules_to_verify.append(phase.guidance)
-            for unk in phase.unknowns:
-                if unk not in open_unknowns:
-                    open_unknowns.append(unk)
-    for ev in state.verified_evidence:
-        if ev.source_kind == "policy_rule_lead" and ev.provenance_status in (
-            "unverified_lead",
-            "stale_or_paused",
-            "missing",
-        ):
-            if ev.source_ref and ev.source_ref not in rules_to_verify:
-                rules_to_verify.append(ev.source_ref)
-
-    if state.latest_turn is not None:
-        for unk in state.latest_turn.unknowns:
-            if unk not in open_unknowns:
-                open_unknowns.append(unk)
-
-    cur = {
-        k: s
-        for k, s in state.current_statement_map().items()
-        if s.provenance == "founder_confirmed_edit"
-    }
-    rehearsal_seed: dict[str, Any] = {
-        "language_code": state.locale,
-        "entry_mode": state.entry_mode,
-        "audience_mode": "adult",
-        "offer_label": chosen.title if chosen else None,
-        "work_place": cur["work_place"].value if "work_place" in cur else None,
-        "sell_place": cur["sell_place"].value if "sell_place" in cur else None,
-        "channel": cur["channel"].value if "channel" in cur else None,
-        "available_business_cash_paise": (
-            state.checked_calculations[0].available_business_cash_paise
-            if state.checked_calculations
-            else None
-        ),
-    }
-
-    return PlannerDownstreamHandoff(
+    revision: int,
+    locale: PlannerLocale,
+    entry_mode: PlannerEntryMode,
+    category: str,
+    replay: bool,
+) -> FounderPlannerReviewSaveResponse:
+    # A saved draft is not a checked financing/operations instruction. No
+    # model fact, cash schedule, order or permission is promoted downstream.
+    return FounderPlannerReviewSaveResponse(
+        saved=True,
+        already_saved=replay,
         venture_id=venture_id,
-        venture_case_revision=venture_case_revision,
-        decision_receipt_request=receipt_req,
-        scenario_estimate_request=state.last_scenario_request,
-        policy_screen_category=state.business_category,
-        policy_screen_facts=dict(state.last_policy_facts),
-        rehearsal_bridge_seed=rehearsal_seed,
-        next_practical_action=next_action,
-        rules_to_verify=rules_to_verify[:12],
-        open_unknowns=open_unknowns[:16],
-        committed_money_or_order=False,
-        requires_separate_approval=True,
+        venture_case_revision=revision,
+        case_ref=ref,
+        downstream_handoff=PlannerDownstreamHandoff(
+            venture_id=venture_id,
+            venture_case_revision=revision,
+            decision_receipt_request=DecisionReceiptBuildRequest(
+                language_code=locale,
+                entry_mode=entry_mode,
+                business_category=category,
+                case_revision=revision,
+                as_of=date.fromisoformat(ref.as_of),
+            ),
+            policy_screen_category=category,
+            committed_money_or_order=False,
+            requires_separate_approval=True,
+        ),
     )
 
 
 async def persist_reviewed_plan_to_db(
     *,
-    state: PlannerCaseState,
+    state: PlannerCaseState | None,
+    case_id: str,
     payload: FounderPlannerReviewSaveRequest,
-    founder_id: UUID,
+    authority: PlannerAuthorityContext,
+    csrf_hash: str,
+    is_current: Callable[[], bool],
 ) -> FounderPlannerReviewSaveResponse:
-    """Save a founder-reviewed plan with DURABLE PostgreSQL transactional idempotency.
+    """One new owner draft; durable request replay under owner advisory lock.
 
-    Uses `lock_owner_ledger` + `audit_events` (`founder_planner_reviewed_save` + `operation_id`
-    + `save_digest`) inside a single transaction so idempotency survives restarts and cleared RAM.
+    No RAM is needed for an exact replay. Old audit formats cannot establish
+    identity, and a different operation for the same planner case cannot mint
+    another venture. The current case claim remains pinned until commit.
     """
-    op_digest = _save_digest(state, payload)
-    cur = {
-        k: s
-        for k, s in state.current_statement_map().items()
-        if s.provenance == "founder_confirmed_edit"
-    }
-    confirmed_facts: dict[str, Any] = {
-        "planner_case_id": state.case_id,
-        "planner_case_revision": state.revision,
-        "planner_snapshot_id": state.current_snapshot_id,
-        "planner_stage": state.stage,
-    }
-    for key in (
-        "skills",
-        "experience",
-        "education",
-        "resources_equipment",
-        "help_available",
-        "available_time",
-        "potential_customers",
-        "buyer_observations",
-        "business_idea",
-        "premises",
+    if (
+        payload.founder_confirmed is not True
+        or payload.link_existing_venture_id is not None
+        or payload.expected_as_of != trusted_ist_today().isoformat()
     ):
-        stmt = cur.get(key)
-        if stmt is not None and not stmt.is_unknown:
-            confirmed_facts[key] = stmt.value[:240]
-    if state.chosen_hypothesis_id:
-        confirmed_facts["chosen_hypothesis_id"] = state.chosen_hypothesis_id
-        chosen = next((h for h in state.model_hypotheses if h.id == state.chosen_hypothesis_id), None)
-        if chosen:
-            confirmed_facts["chosen_model_title"] = chosen.title[:100]
-    if state.establishment_roadmap is not None:
-        confirmed_facts["roadmap_phase_count"] = len(state.establishment_roadmap.phases)
-        next_phase = next(
-            (p for p in state.establishment_roadmap.phases if p.phase_key == "next_practical_action"),
-            None,
-        )
-        if next_phase:
-            confirmed_facts["next_practical_action"] = next_phase.guidance[:240]
-
-    authored_text = (
-        cur["business_idea"].value[:2000]
-        if "business_idea" in cur
-        else (
-            next(
-                (h.title for h in state.model_hypotheses if h.id == state.chosen_hypothesis_id),
-                payload.plan_label,
-            )[:2000]
-        )
+        raise _save_hold()
+    founder_id = authority.founder_id
+    digest = _save_request_digest(case_id, payload, authority)
+    ref = PlannerCaseRef(
+        case_id=case_id,
+        revision=payload.expected_revision,
+        snapshot_id=payload.expected_snapshot_id,
+        as_of=payload.expected_as_of,
     )
-    work_place = cur["work_place"].value[:120] if "work_place" in cur else None
-    sell_place = cur["sell_place"].value[:120] if "sell_place" in cur else None
-    channel = cur["channel"].value[:80] if "channel" in cur else None
-    now = datetime.now(UTC)
-    target_venture_id = payload.link_existing_venture_id
-
     async with founder_rls_transaction(founder_id) as session:
-        await ensure_founder_exists_in_tx(session, founder_id)
         await lock_owner_ledger(session, founder_id)
-
-        # Durable transactional idempotency check (survives process restarts & RAM clears)
-        prior_audit = (
+        auth = await _lock_save_authority(session, authority, csrf_hash)
+        rows = (
+            (
+                await session.execute(
+                    select(AuditEvent)
+                    .where(
+                        AuditEvent.founder_id == founder_id,
+                        AuditEvent.event_type == REVIEW_SAVE_AUDIT_EVENT,
+                        AuditEvent.operation_id == payload.operation_id,
+                    )
+                    .limit(2)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if rows:
+            meta = rows[0].payload_json or {}
+            if len(rows) != 1 or meta.get("version") != 2 or meta.get("save_digest") != digest:
+                raise _save_hold("OPERATION_CONFLICT")
+            try:
+                venture_id = UUID(str(rows[0].entity_id))
+                revision = int(meta["venture_case_revision"])
+                if meta["planner_ref"] != ref.model_dump(mode="json"):
+                    raise ValueError("different ref")
+                existing = (
+                    await session.execute(
+                        select(VentureCase).where(
+                            VentureCase.founder_id == founder_id,
+                            VentureCase.venture_id == venture_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if existing is None or existing.case_revision < revision or revision != 1:
+                    raise ValueError("missing saved revision")
+                witness = (await session.execute(select(VentureCaseRevision).where(
+                    VentureCaseRevision.founder_id == founder_id,
+                    VentureCaseRevision.venture_id == venture_id,
+                    VentureCaseRevision.case_revision == revision,
+                    VentureCaseRevision.event_kind == "created",
+                ))).scalar_one_or_none()
+                if (witness is None or (witness.snapshot_json or {}).get("planner_review", {}).get("case_ref") != ref.model_dump(mode="json")
+                        or trusted_ist_today().isoformat() != ref.as_of
+                        or (auth is not None and auth.expires_at <= datetime.now(UTC))):
+                    raise ValueError("missing current receipt witness")
+                _check_save_barrier(authority)
+                return _receipt(
+                    ref=ref,
+                    venture_id=venture_id,
+                    revision=revision,
+                    locale=meta["locale"],
+                    entry_mode=meta["entry_mode"],
+                    category=meta["category"],
+                    replay=True,
+                )
+            except (KeyError, ValueError, TypeError):
+                raise _save_hold("OPERATION_CONFLICT") from None
+        duplicate = (
             await session.execute(
-                select(AuditEvent)
+                select(AuditEvent.id)
                 .where(
                     AuditEvent.founder_id == founder_id,
                     AuditEvent.event_type == REVIEW_SAVE_AUDIT_EVENT,
-                    AuditEvent.operation_id == payload.operation_id,
+                    AuditEvent.payload_json["planner_case_id"].astext == case_id,
                 )
-                .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
                 .limit(1)
             )
         ).scalar_one_or_none()
-
-        if prior_audit is not None:
-            prior_meta = prior_audit.payload_json or {}
-            if prior_meta.get("save_digest") != op_digest:
-                raise SahayakError(
-                    code="OPERATION_CONFLICT",
-                    message_en="This operation_id was already used for a different reviewed plan.",
-                    message_te="ఈ ఆపరేషన్ ఐడీ వేరే ప్లాన్ కోసం ఇప్పటికే ఉపయోగించబడింది.",
-                    message_hi="यह ऑपरेशन आईडी पहले ही किसी दूसरी योजना के लिए उपयोग हो चुकी है।",
-                    status_code=status.HTTP_409_CONFLICT,
-                )
-            prev_vid = UUID(str(prior_audit.entity_id))
-            prev_rev = int(prior_meta.get("venture_case_revision") or 1)
-            existing_case = (
-                await session.execute(
-                    select(VentureCase).where(
-                        VentureCase.founder_id == founder_id,
-                        VentureCase.venture_id == prev_vid,
-                    )
-                )
-            ).scalar_one_or_none()
-            if existing_case is None:
-                raise SahayakError(
-                    code="OPERATION_CONFLICT",
-                    message_en="Previously saved plan record is no longer available.",
-                    message_te="ముందు సేవ్ చేసిన ప్లాన్ అందుబాటులో లేదు.",
-                    message_hi="पहले सेव की गई योजना अब उपलब्ध नहीं है।",
-                    status_code=status.HTTP_409_CONFLICT,
-                )
-            state.persisted_venture_id = prev_vid
-            state.persisted_venture_revision = prev_rev
-            return FounderPlannerReviewSaveResponse(
-                saved=True,
-                already_saved=True,
-                venture_id=prev_vid,
-                venture_case_revision=prev_rev,
-                case_ref=state.current_case_ref(),
-                downstream_handoff=build_downstream_handoff(
-                    state,
-                    venture_id=prev_vid,
-                    venture_case_revision=prev_rev,
-                ),
+        if duplicate is not None:
+            raise _save_hold("OPERATION_CONFLICT")
+        if (
+            state is None
+            or state.owner_id != founder_id
+            or state.session_id != authority.session_id
+            or state.permission_epoch != authority.permission_epoch
+            or state.current_case_ref() != ref
+            or state.persisted_venture_id is not None
+            or not is_current()
+            or not save_ready(state)
+        ):
+            raise _save_hold()
+        cur = {
+            k: v
+            for k, v in state.current_statement_map().items()
+            if v.provenance == "founder_confirmed_edit" and not v.is_unknown
+        }
+        facts = {
+            k: cur[k].value[:240]
+            for k in (
+                "skills",
+                "experience",
+                "education",
+                "resources_equipment",
+                "help_available",
+                "available_time",
+                "potential_customers",
+                "buyer_observations",
+                "business_idea",
+                "premises",
             )
-
-        if target_venture_id is not None:
-            row = (
-                await session.execute(
-                    select(VentureCase)
-                    .where(
-                        VentureCase.founder_id == founder_id,
-                        VentureCase.venture_id == target_venture_id,
-                    )
-                    .with_for_update()
-                )
-            ).scalar_one_or_none()
-            if row is None:
-                raise SahayakError(
-                    code="VENTURE_CASE_NOT_FOUND",
-                    message_en="Target venture case not found for this account.",
-                    message_te="ఈ ఖాతాలో సంబంధిత వ్యాపార కేసు కనుగొనబడలేదు.",
-                    message_hi="इस खाते में यह कारोबार केस नहीं मिला।",
-                    status_code=status.HTTP_404_NOT_FOUND,
-                )
-            row.label = payload.plan_label
-            row.entry_mode = state.entry_mode
-            row.business_category = state.business_category
-            row.work_place = work_place
-            row.sell_place = sell_place
-            row.channel = channel
-            row.authored_text = authored_text
-            merged = dict(row.confirmed_facts_json or {})
-            merged.update(confirmed_facts)
-            row.confirmed_facts_json = merged
-            row.case_revision += 1
-            row.updated_at = now
-            saved_rev = row.case_revision
-            venture_id = target_venture_id
-            event_kind = "updated"
-            changed_fields = sorted(confirmed_facts.keys())
-            snap = _snapshot(row)
-        else:
-            venture_id = uuid4()
-            case = VentureCase(
-                id=uuid4(),
-                founder_id=founder_id,
-                venture_id=venture_id,
-                label=payload.plan_label,
-                entry_mode=state.entry_mode,
-                business_category=state.business_category,
-                status="active",
-                case_revision=1,
-                work_place=work_place,
-                sell_place=sell_place,
-                channel=channel,
-                authored_text=authored_text,
-                confirmed_facts_json=confirmed_facts,
-                withdrawn_dependencies_json=[],
-                created_at=now,
-                updated_at=now,
-            )
-            session.add(case)
-            await session.flush()
-            saved_rev = 1
-            event_kind = "created"
-            snap = _snapshot(case)
-            changed_fields = sorted(snap.keys())
-
+            if k in cur
+        }
+        now = datetime.now(UTC)
+        venture_id = uuid4()
+        row = VentureCase(
+            id=uuid4(),
+            founder_id=founder_id,
+            venture_id=venture_id,
+            label=payload.plan_label,
+            entry_mode=state.entry_mode,
+            business_category=state.business_category,
+            status="active",
+            case_revision=1,
+            work_place=cur["work_place"].value[:120] if "work_place" in cur else None,
+            sell_place=cur["sell_place"].value[:120] if "sell_place" in cur else None,
+            channel=cur["channel"].value[:80] if "channel" in cur else None,
+            authored_text=cur["business_idea"].value[:2000] if "business_idea" in cur else None,
+            confirmed_facts_json=facts,
+            withdrawn_dependencies_json=[],
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(row)
+        await session.flush()
+        assert state.establishment_roadmap is not None
+        snapshot = _snapshot(row)
+        # Keep the selected suggestion as explicit provisional provenance in
+        # the immutable revision, not a founder-confirmed fact or authored text.
+        snapshot["planner_review"] = {
+            "case_ref": ref.model_dump(mode="json"),
+            "status": "provisional",
+            "chosen_hypothesis_id": state.chosen_hypothesis_id,
+            "chosen_model_title": state.establishment_roadmap.chosen_model_title,
+            "roadmap_phase_count": len(state.establishment_roadmap.phases),
+            "phases": [
+                {"phase_key": phase.phase_key, "title": phase.title, "guidance": phase.guidance,
+                 "unknowns": phase.unknowns, "status": "ready_to_review" if phase.status == "reviewed" else phase.status}
+                for phase in state.establishment_roadmap.phases
+            ],
+        }
+        # Preserve the selected task without converting its wording into an
+        # operation or checked financial record.
+        if state.latest_turn is not None and state.latest_turn.interaction.kind == "task":
+            task = state.latest_turn.interaction.task
+            snapshot["planner_review"]["next_task"] = {"id": task.id, "title": task.title,
+                "reason": task.reason, "unknowns": task.unknowns, "status": "ready_to_review"}
         session.add(
             VentureCaseRevision(
                 id=uuid4(),
                 founder_id=founder_id,
                 venture_id=venture_id,
-                case_revision=saved_rev,
-                event_kind=event_kind,
-                changed_fields_json=changed_fields,
-                snapshot_json=snap,
+                case_revision=1,
+                event_kind="created",
+                changed_fields_json=sorted(snapshot.keys()),
+                snapshot_json=snapshot,
                 created_at=now,
             )
         )
@@ -920,26 +1024,33 @@ async def persist_reviewed_plan_to_db(
                 entity_id=str(venture_id),
                 operation_id=payload.operation_id,
                 payload_json={
-                    "save_digest": op_digest,
-                    "planner_case_id": state.case_id,
-                    "planner_case_revision": state.revision,
-                    "venture_case_revision": saved_rev,
-                    "has_roadmap": state.establishment_roadmap is not None,
+                    "version": 2,
+                    "save_digest": digest,
+                    "planner_case_id": case_id,
+                    "planner_ref": ref.model_dump(mode="json"),
+                    "venture_case_revision": 1,
+                    "locale": state.locale,
+                    "entry_mode": state.entry_mode,
+                    "category": state.business_category,
                 },
             )
         )
-
-    state.persisted_venture_id = venture_id
-    state.persisted_venture_revision = saved_rev
-    return FounderPlannerReviewSaveResponse(
-        saved=True,
-        already_saved=False,
-        venture_id=venture_id,
-        venture_case_revision=saved_rev,
-        case_ref=state.current_case_ref(),
-        downstream_handoff=build_downstream_handoff(
-            state,
+        await session.flush()
+        # Last synchronous in-memory check before commit, while owner/session
+        # locks and current case claim are held; rollback on revocation/stale day.
+        if (
+            not is_current()
+            or not save_ready(state)
+            or (auth is not None and auth.expires_at <= datetime.now(UTC))
+        ):
+            raise _save_hold()
+        _check_save_barrier(authority)
+        return _receipt(
+            ref=ref,
             venture_id=venture_id,
-            venture_case_revision=saved_rev,
-        ),
-    )
+            revision=1,
+            locale=state.locale,
+            entry_mode=state.entry_mode,
+            category=state.business_category,
+            replay=False,
+        )

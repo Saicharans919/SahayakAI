@@ -2014,6 +2014,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/venture-cases/{venture_id}/reviewed-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a saved provisional founder plan without writes or action authority */
+        get: operations["get_venture_reviewed_plan_v1_venture_cases__venture_id__reviewed_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/venture-cases/{venture_id}/revoke-scope": {
         parameters: {
             query?: never;
@@ -9387,6 +9404,41 @@ export interface components {
              */
             work_day: string;
         };
+        /** ReviewedPlanNextTask */
+        ReviewedPlanNextTask: {
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "ready_to_review";
+            /** Title */
+            title: string;
+            /** Unknowns */
+            unknowns: string[];
+        };
+        /** ReviewedPlanPhase */
+        ReviewedPlanPhase: {
+            /** Guidance */
+            guidance: string;
+            /**
+             * Phase Key
+             * @enum {string}
+             */
+            phase_key: "target_customers" | "market_validation" | "premises" | "equipment" | "sourcing" | "startup_and_working_capital" | "pricing" | "financing" | "rules_to_verify" | "selling_strategy" | "staged_launch" | "next_practical_action";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "ready_to_review" | "blocked";
+            /** Title */
+            title: string;
+            /** Unknowns */
+            unknowns: string[];
+        };
         /** RoadmapPhaseItem */
         RoadmapPhaseItem: {
             /**
@@ -10621,6 +10673,45 @@ export interface components {
              * @constant
              */
             status: "recorded";
+        };
+        /** VentureReviewedPlanResponse */
+        VentureReviewedPlanResponse: {
+            /**
+             * Action Authorized
+             * @default false
+             * @constant
+             */
+            action_authorized: false;
+            /** Chosen Model Title */
+            chosen_model_title: string;
+            /** Current Venture Revision */
+            current_venture_revision: number;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            next_task: components["schemas"]["ReviewedPlanNextTask"];
+            /** Phases */
+            phases: components["schemas"]["ReviewedPlanPhase"][];
+            planner_ref: components["schemas"]["PlannerCaseRef"];
+            /**
+             * Saved Venture Revision
+             * @constant
+             */
+            saved_venture_revision: 1;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Status
+             * @constant
+             */
+            status: "provisional";
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
         };
         /** VentureRevokeRequest */
         VentureRevokeRequest: {
@@ -15220,6 +15311,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VentureQuoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_venture_reviewed_plan_v1_venture_cases__venture_id__reviewed_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureReviewedPlanResponse"];
                 };
             };
             /** @description Validation Error */

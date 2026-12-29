@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Annotated
 from uuid import UUID
@@ -19,7 +20,7 @@ from app.core.guardrails import (
     require_writes_allowed,
 )
 from app.core.rate_limit import rate_limit_dependency
-from app.core.security import get_current_founder_id
+from app.core.security import get_current_founder_id, hash_session_token
 from app.schemas.founder_planner import (
     FounderPlannerCaseDetail,
     FounderPlannerEditRequest,
@@ -58,6 +59,7 @@ from app.services.cofounder.planner.service import (
     run_planner_turn,
 )
 from app.services.cofounder.planner.store import synthetic_test_session_store
+from app.services.gateways.interfaces import strict_founder_json
 
 
 class _PrivatePlannerRoute(APIRoute):
@@ -543,15 +545,47 @@ async def post_founder_planner_review_save(
     request: Request,
     response: Response,
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
-    authority_verifier: Annotated[PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)],
+    authority_verifier: Annotated[
+        PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)
+    ],
 ) -> FounderPlannerReviewSaveResponse:
     _require_planner_enabled()
     require_adult_audience(request)
     require_writes_allowed(request, founder_id)
     response.headers["Cache-Control"] = "private, no-store"
+    # FastAPI's decoded model alone cannot establish unambiguous explicit
+    # confirmation: JSON duplicate keys and coerced boolean/number values
+    # must not turn an earlier refusal into a save.
+    try:
+        raw = strict_founder_json(await request.body(), 4096)
+        json.dumps(raw, ensure_ascii=False).encode("utf-8")
+        if (
+            raw.get("founder_confirmed") is not True
+            or type(raw.get("expected_revision")) is not int
+        ):
+            raise ValueError("ambiguous confirmation")
+    except (ValueError, UnicodeError, RecursionError):
+        raise SahayakError(
+            code="CONFIRMATION_REQUIRED",
+            message_en="Check the current plan and explicitly confirm the save.",
+            message_te="ఇప్పటి ప్లాన్ చూసి స్పష్టంగా సేవ్ చేయడానికి అంగీకరించండి.",
+            message_hi="मौजूदा योजना जाँचें और सेव करने की स्पष्ट पुष्टि करें।",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        ) from None
+    # This is the normal reviewed handoff, never a private diagnostic lease.
+    # Cookie auth already checked origin/header/cookie; bind that exact CSRF
+    # witness again inside the locked save transaction.
+    authority = _authority_context(request, founder_id)
+    csrf = request.headers.get("x-csrf-token", "").strip()
+    if authority.auth_mode != "cookie" or not csrf or request.headers.getlist("x-sahayak-synthetic-session-id"):
+        raise SahayakError(
+            code="PLANNER_SAVE_COOKIE_REQUIRED",
+            message_en="Sign in normally and explicitly review the plan before saving.",
+            message_te="సాధారణంగా లాగిన్ అయి, ప్లాన్‌ను చూసి సేవ్ చేయండి.",
+            message_hi="सामान्य तौर पर साइन इन करके योजना जाँचें और सेव करें।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
     return await review_and_save_planner_case(
-        case_id=_validate_case_id(case_id),
-        payload=payload,
-        authority=_authority_context(request, founder_id),
-        authority_verifier=authority_verifier,
+        case_id=_validate_case_id(case_id), payload=payload, authority=authority,
+        authority_verifier=authority_verifier, csrf_hash=hash_session_token(csrf),
     )
