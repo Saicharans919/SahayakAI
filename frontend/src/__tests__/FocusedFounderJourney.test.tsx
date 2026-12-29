@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, expect, test, vi } from "vitest";
 import FounderLocalJourney from "../features/founder_local_journey";
 import { focusedDiscoveryInquiryCopy, focusedExistingTasksCopy, focusedGuideCopy } from "../features/founder_local_journey/focused-guide-copy";
+import { skillObservationCopy } from "../features/founder_local_journey/skill-observation-copy";
 import { hideAmountsCopy } from "../features/founder_local_journey/hide-amounts-copy";
 import { AuthTestTaskMenu, authTestTaskCopy, authTestTaskKeys } from "../app/authTestTasks";
 const id=(s:string)=>"local-founder-"+s;
@@ -48,6 +49,48 @@ test("reset and Leave retire the guest secondary task disclosure",()=>{
 });
 test.each(["en","te","hi"] as const)("a focused discovery begins with skill-based concrete ideas, not demand claims (%s)",locale=>{
  const {fetcher}=mount(locale);click("mode-discover");click("skill-cook");click("skill-idea-0");expect((el("offer") as HTMLTextAreaElement).value.length).toBeGreaterThan(10);click("resource-available");click("step-next");write("unit","meal");click("step-next");expect(el("work")).toBeVisible();expect(el("sell")).not.toBeVisible();click("cash-noSpend");click("review-offer");expect(el("focused-decision")).toBeVisible();expect(el("review-details").closest("details")).not.toHaveAttribute("open");expect(fetcher).not.toHaveBeenCalled();
+});
+test.each(["en","te","hi"] as const)("skill-only discovery cannot skip into blank batch inputs and offers a direct no-spend observation (%s)",locale=>{
+ const {task,records,fetcher}=mount(locale),writes=vi.spyOn(Storage.prototype,"setItem");
+ const copy=focusedDiscoveryInquiryCopy(locale),observation=skillObservationCopy[locale],c=focusedGuideCopy(locale);
+ const noBatch=()=>{for(const name of ["step-next","jump-0","jump-1","jump-2","unit","quantity","availableMinutes","review-offer","resource-available"])expect(screen.queryByTestId(id(name))).toBeNull();};
+ click("mode-discover");noBatch();expect(el("no-skill-observation-open")).toHaveTextContent(observation.noSkillOpen);
+ expect(el("no-skill-observation-open")).toBeVisible();
+ click("no-skill-observation-open");expect(el("skill-observation")).toBeVisible();
+ expect(el("skill-observation-basis")).toHaveTextContent(observation.basis.noNamedSkill);
+ expect(el("skill-observation-step")).toHaveTextContent(observation.steps.noNamedSkill);
+ click("no-skill-observation-back");currentHeading(c.skill);
+ click("skill-repair");expect(el("skill-idea-0")).toBeVisible();expect(el("skill-idea-1")).toBeVisible();
+ expect(el("choose-before-batch")).toHaveTextContent(copy.chooseFirst);
+ const observe=el("skill-observation-open"),retiredObserve=retainedClick(observe);
+ expect(observe).toHaveTextContent(copy.observeFirst);expect(observe).toBeVisible();noBatch();
+ fireEvent.submit(el("offer").closest("form")!);currentHeading(c.skill);noBatch();
+ click("skill-observation-open");expect(el("skill-observation")).toHaveTextContent(observation.boundary);
+ expect(el("skill-observation-basis")).toHaveTextContent(observation.basis.unknown);
+ expect(el("skill-observation-step")).toHaveTextContent(observation.steps.unknown);
+ expect(screen.queryByTestId(id("quantity"))).toBeNull();expect(screen.queryByTestId(id("accepted"))).toBeNull();
+ click("skill-observation-author");currentHeading(c.skill);click("skill-idea-1");
+ expect(el("buyer-open")).toHaveTextContent(copy.open);expect(el("step-next")).toHaveTextContent(copy.next);
+ retiredObserve();expect(screen.queryByTestId(id("skill-observation"))).toBeNull();
+ click("buyer-open");click("buyer-unknown");click("buyer-review");
+ expect(el("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+ expect(task).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+});
+test.each(["en","te","hi"] as const)("own idea enables optional batch; deleting it retires old Continue, progress and observation callbacks (%s)",locale=>{
+ const {task,records,fetcher}=mount(locale),writes=vi.spyOn(Storage.prototype,"setItem");
+ const c=focusedGuideCopy(locale),copy=focusedDiscoveryInquiryCopy(locale);
+ click("mode-discover");click("skill-repair");
+ const offer=locale==="te"?"బ్యాగు మరమ్మత్తు":locale==="hi"?"बैग की मरम्मत":"Bag repairs";
+ write("offer",offer);expect(el("buyer-open")).toHaveTextContent(copy.open);
+ expect(el("step-next")).toHaveTextContent(copy.next);
+ const next=retainedClick(el("step-next")) as unknown as (e:{preventDefault:()=>void})=>void;
+ const jump=retainedClick(el("jump-2"));
+ write("offer","");next({preventDefault:()=>{}});jump();fireEvent.submit(el("offer").closest("form")!);
+ currentHeading(c.skill,false);expect(screen.queryByTestId(id("quantity"))).toBeNull();expect(screen.queryByTestId(id("jump-2"))).toBeNull();
+ expect(el("skill-observation-open")).toBeVisible();
+ write("offer",offer);click("step-next");currentHeading(c.time);write("quantity","2");click("step-back");
+ currentHeading(c.skill);expect(el("offer")).toHaveValue(offer);click("jump-2");currentHeading(c.cost);
+ expect(task).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
 });
 test.each(["en","te","hi"] as const)("an authored interview offer has an immediate private no-spend check and optional batch planning (%s)",locale=>{
  const storage=vi.spyOn(Storage.prototype,"setItem"),{task,records,fetcher}=mount(locale),copy=focusedDiscoveryInquiryCopy(locale);
@@ -111,10 +154,11 @@ test.each(focusedIntakeModes)("%s %s shows and focuses only the current private 
   }
   const first=mode==="discover"?c.skill:mode==="operate"?c.operator:c.offer;
   currentHeading(first);
-  expect(el("jump-0")).toHaveAttribute("aria-current","step");
   if(mode==="discover"){
+    expect(screen.queryByTestId(id("jump-0"))).toBeNull();
     click("skill-cook");click("skill-idea-0");
   }else write("offer","Fictional bag repair");
+  expect(el("jump-0")).toHaveAttribute("aria-current","step");
   const offerText=(el("offer") as HTMLTextAreaElement).value;
   expect(offerText).not.toBe("");
   click("step-next");
@@ -162,6 +206,8 @@ test("focused optional comparison and privacy mask have a single contextual head
   expect(el("families-panel")).toBeVisible();
   click("families-close");
   currentHeading(c.skill);
+  expect(screen.queryByTestId(id("step-next"))).toBeNull();
+  write("offer","Fictional bag repair");
   click("step-next");currentHeading(c.time);
   click("amounts-visibility");
   currentHeading(hideAmountsCopy.en.hidden,false);
