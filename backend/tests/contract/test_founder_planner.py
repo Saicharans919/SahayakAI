@@ -17,6 +17,7 @@ from fastapi import status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.api.v1 import venture_cases as reviewed_route
 from app.api.v1.founder_planner import (
     get_planner_authority_verifier,
     get_planner_budget,
@@ -2285,6 +2286,21 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         assert owned.status_code == 200
         assert owned.json()["venture_id"] == saved_vid and owned.json()["case_revision"] == 1
         assert owned.json()["confirmed_facts"] == {} and owned.json()["authored_text"] is None
+        reviewed_path=f"/v1/venture-cases/{saved_vid}/reviewed-plan"
+        reviewed=await client.get(reviewed_path,headers=headers)
+        assert reviewed.status_code==200,reviewed.text
+        _assert_private_no_store_headers(reviewed)
+        saved_plan=reviewed.json()
+        assert saved_plan["venture_id"]==saved_vid and saved_plan["planner_ref"]==t2["case_ref"]
+        assert saved_plan["status"]=="provisional" and saved_plan["stale"] is False and saved_plan["action_authorized"] is False
+        assert len(saved_plan["phases"])==12 and saved_plan["next_task"]["id"]=="task-quotes"
+        other=await register_test_founder(display_name="Other synthetic founder")
+        async with _make_unit_client(None) as foreign:
+            other_login=await foreign.post("/v1/auth/login",json={"phone":other["phone"],"password":other["password"]})
+            assert other_login.status_code==200
+            foreign_read=await foreign.get(reviewed_path,headers={"X-Sahayak-Audience":"adult"})
+            assert foreign_read.status_code==404
+            assert "task-quotes" not in foreign_read.text
 
         admin_engine = create_async_engine(get_settings().database_admin_url)
         try:
@@ -2311,6 +2327,14 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         finally:
             await admin_engine.dispose()
 
+        changed=await client.patch(f"/v1/venture-cases/{saved_vid}",headers=headers,
+            json={"expected_case_revision":1,"label":"Test revised plan"})
+        assert changed.status_code==200,changed.text
+        historical=await client.get(reviewed_path,headers=headers)
+        assert historical.status_code==200 and historical.json()["stale"] is True
+        assert historical.json()["saved_venture_revision"]==1 and historical.json()["current_venture_revision"]==2
+        assert historical.json()["phases"]==saved_plan["phases"] and historical.json()["action_authorized"] is False
+
         r_wd = await client.post(
             "/v1/consents",
             headers=headers,
@@ -2324,8 +2348,22 @@ async def test_live_db_server_consents_durable_budget_and_durable_review_save_id
         )
         assert r_after_wd.status_code == 403
         assert r_after_wd.json()["error"]["code"] == "PURPOSE_GRANT_REQUIRED"
-        logout=await client.post("/v1/auth/logout",headers=headers)
-        assert logout.status_code==200
+        # Revoke the exact cookie after initial authentication and snapshot
+        # reads, before the final database read fence. Direct GET must not leak
+        # the saved guidance even if its frontend is absent.
+        actual_read_fence=reviewed_route._current_reviewed_plan_scope
+        logout_during_read=False
+        async def logout_before_read_fence(*args):
+            nonlocal logout_during_read
+            logout=await client.post("/v1/auth/logout",headers=headers)
+            assert logout.status_code==200
+            logout_during_read=True
+            return await actual_read_fence(*args)
+        with monkeypatch.context() as patch:
+            patch.setattr(reviewed_route,"_current_reviewed_plan_scope",logout_before_read_fence)
+            revoked_read=await client.get(reviewed_path,headers=headers)
+            assert logout_during_read and revoked_read.status_code in (401,403,404)
+            assert "task-quotes" not in revoked_read.text
         # The earlier Cookie/CSRF pair must not resurrect a replay after logout.
         revoked=await client.post(path,headers={**headers,"Cookie":f"sahayak_session={cookie}; sahayak_csrf={csrf}"},json=save_body)
         assert revoked.status_code in (401,403)

@@ -1,13 +1,16 @@
 """Multi-venture isolated case CRUD & scoped revocation API (DATA-02, CASE-01..04)."""
 
+import re
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth_test_records import authorized as auth_test_write
+from app.core.config import get_settings
 from app.core.database import (
     ensure_founder_exists_in_tx,
     founder_rls_transaction,
@@ -16,8 +19,10 @@ from app.core.database import (
 from app.core.exceptions import SahayakError
 from app.core.guardrails import require_adult_audience, require_writes_allowed
 from app.core.ledger import lock_owner_ledger
+from app.core.revocation_barrier import check_barrier_allows
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
+from app.models.founder import AuthSession, Founder
 from app.models.venture_case import VentureCase, VentureCaseRevision, VentureWrittenQuote
 from app.schemas.decision_receipt import (
     DecisionFactItem,
@@ -25,6 +30,7 @@ from app.schemas.decision_receipt import (
     DecisionReceiptBuildResponse,
     WrittenQuoteLineInput,
 )
+from app.schemas.founder_planner import is_valid_token
 from app.schemas.venture_cases import (
     VentureCaseCreateRequest,
     VentureCaseListResponse,
@@ -37,6 +43,8 @@ from app.schemas.venture_cases import (
     VentureQuoteResponse,
     VentureQuoteWithdrawRequest,
 )
+from app.schemas.venture_reviewed_plan import VentureReviewedPlanResponse
+from app.services.cofounder.planner.store import REVIEW_SAVE_AUDIT_EVENT, trusted_ist_today
 from app.services.decision.receipt_builder import build_deterministic_decision_receipt
 
 router = APIRouter(prefix="/venture-cases", tags=["venture-cases"])
@@ -221,6 +229,131 @@ async def get_venture_case(
         if row is None:
             raise _not_found()
         return _to_response(row)
+
+
+def _reviewed_plan_cookie_scope(request: Request) -> tuple[UUID, str, int]:
+    session_id = getattr(request.state, "session_id", None)
+    token_hash = getattr(request.state, "session_token_hash", None)
+    epoch = getattr(request.state, "permission_epoch", None)
+    if (
+        getattr(request.state, "auth_mode", None) != "cookie"
+        or not isinstance(session_id, UUID)
+        or not isinstance(token_hash, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", token_hash)
+        or type(epoch) is not int
+        or epoch < 1
+    ):
+        raise _not_found()
+    return session_id, token_hash, epoch
+
+
+async def _current_reviewed_plan_scope(
+    session: AsyncSession, founder_id: UUID, venture_id: UUID, scope: tuple[UUID, str, int],
+) -> tuple[int, str]:
+    """Point-in-time read fence, not authority for an action or later read.
+
+    Query scalar columns (not a previously loaded ORM identity) with exact
+    owner/session binding. No row locks, durable mutation, or resumed planner.
+    """
+    session_id, token_hash, epoch = scope
+    row = (await session.execute(
+        select(
+            VentureCase.case_revision, VentureCase.status, Founder.erased_at,
+            Founder.practice_mode_enabled, Founder.permission_epoch,
+            AuthSession.revoked_at, AuthSession.expires_at, AuthSession.permission_epoch,
+        )
+        .join(Founder, Founder.id == VentureCase.founder_id)
+        .join(AuthSession, AuthSession.founder_id == Founder.id)
+        .where(
+            VentureCase.founder_id == founder_id, VentureCase.venture_id == venture_id,
+            AuthSession.id == session_id, AuthSession.session_token_hash == token_hash,
+        )
+    )).one_or_none()
+    if row is None:
+        raise _not_found()
+    revision, venture_status, erased, practice, founder_epoch, revoked, expires, session_epoch = row
+    if (
+        venture_status == "revoked" or erased is not None or practice is not False
+        or founder_epoch != epoch or session_epoch != epoch or revoked is not None
+        or expires is None or expires <= datetime.now(UTC)
+    ):
+        raise _not_found()
+    allowed, _ = check_barrier_allows(
+        founder_id, epoch=epoch, session_token_hash=token_hash,
+        require_existing_file=get_settings().revocation_barrier_required,
+    )
+    if not allowed:
+        raise _not_found()
+    return revision, venture_status
+
+
+@router.get(
+    "/{venture_id}/reviewed-plan",
+    response_model=VentureReviewedPlanResponse,
+    summary="Read a saved provisional founder plan without writes or action authority",
+)
+async def get_venture_reviewed_plan(
+    venture_id: UUID,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureReviewedPlanResponse:
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    scope = _reviewed_plan_cookie_scope(request)
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        founder = await ensure_founder_exists_in_tx(session, founder_id)
+        if founder.practice_mode_enabled:
+            raise _not_found()
+        owned = (await session.execute(select(VentureCase.venture_id).where(
+            VentureCase.founder_id == founder_id, VentureCase.venture_id == venture_id,
+        ))).scalar_one_or_none()
+        if owned is None:
+            raise _not_found()
+        revision = (await session.execute(select(VentureCaseRevision).where(
+            VentureCaseRevision.founder_id == founder_id, VentureCaseRevision.venture_id == venture_id,
+            VentureCaseRevision.case_revision == 1, VentureCaseRevision.event_kind == "created",
+        ))).scalar_one_or_none()
+        audits = (await session.execute(select(AuditEvent).where(
+            AuditEvent.founder_id == founder_id, AuditEvent.event_type == REVIEW_SAVE_AUDIT_EVENT,
+            AuditEvent.entity_type == "venture_cases", AuditEvent.entity_id == str(venture_id),
+        ).limit(2))).scalars().all()
+        if revision is None or len(audits) != 1:
+            raise _not_found()
+        snapshot = revision.snapshot_json
+        meta = audits[0].payload_json
+        if not isinstance(snapshot, dict) or not isinstance(meta, dict):
+            raise _not_found()
+        plan = snapshot.get("planner_review")
+        if (not isinstance(plan, dict) or plan.get("status") != "provisional"
+                or type(meta.get("version")) is not int or meta["version"] != 2
+                or type(meta.get("venture_case_revision")) is not int or meta["venture_case_revision"] != 1
+                or not isinstance(meta.get("save_digest"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", meta["save_digest"])
+                or not is_valid_token(audits[0].operation_id)
+                or not 4 <= len(audits[0].operation_id) <= 80
+                or not isinstance(plan.get("case_ref"), dict)
+                or plan.get("case_ref") != meta.get("planner_ref")
+                or meta.get("planner_case_id") != plan["case_ref"].get("case_id")
+                or plan.get("roadmap_phase_count") != 12):
+            raise _not_found()
+        # Last database read binds the current owner/session, not just the
+        # initial auth dependency. The strict barrier is checked synchronously.
+        current = await _current_reviewed_plan_scope(session, founder_id, venture_id, scope)
+        today = trusted_ist_today().isoformat()
+        try:
+            if plan["case_ref"]["as_of"] > today:
+                raise ValueError("future snapshot")
+            return VentureReviewedPlanResponse.model_validate({
+                "venture_id": venture_id, "saved_venture_revision": 1, "current_venture_revision": current[0],
+                "planner_ref": plan["case_ref"], "locale": meta["locale"], "status": "provisional",
+                "chosen_model_title": plan["chosen_model_title"], "phases": plan["phases"],
+                "next_task": plan["next_task"], "action_authorized": False,
+                "stale": current[0] != 1 or current[1] != "active" or plan["case_ref"]["as_of"] != today,
+            })
+        except (KeyError, ValueError, TypeError):
+            # An old/malformed snapshot is not a synthetic or inferred plan.
+            raise _not_found() from None
 
 
 @router.patch(

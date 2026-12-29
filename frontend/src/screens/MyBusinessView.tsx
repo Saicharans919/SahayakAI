@@ -218,6 +218,7 @@ export function MyBusinessView({
                       key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
                       locale={language}
                       token={authToken}
+                      ownerId={!session.practiceMode?session.founderId??undefined:undefined}
                       hideAmounts={hideAmounts || session.hideAmounts}
                       initialSelectedId={initialHandoffCase}
                       onInitialSelected={initialHandoffCase?handoff?.consumeSelected:undefined}
