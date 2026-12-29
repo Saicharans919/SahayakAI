@@ -88,6 +88,48 @@ test("noncurrent/unknown or contradicted claims never become reviewable facts",(
   ])noClaim(prepare(x,locale,[claim(x,literal,kind,role,value)]));
 });
 
+test("Roman/native cash denial and uncertainty hold a mistaken current proposal; positive current cash is still reviewable",()=>{
+  const denied=[
+    ["te","Naaku ₹1200 kadhu"],["te","Naaku ₹1200 kaadhu"],["te","Naaku ₹1200 ledu"],
+    ["te","Naaku ₹1200 ledhu"],["te","Naaku ₹1200,kadhu"],["te","నా దగ్గర ₹1200 లేదు"],
+    ["hi","Mere paas ₹1200 nahin"],["hi","Mere paas nahi hai ₹1200"],["hi","मेरे पास ₹1200 नहीं हैं"],
+    ["en","I do not have ₹1200"],["en","I don't have ₹1200"],
+    ["te","Naaku ₹1200 cash ledhu"],["te","Naaku ₹1200 dabbu ledhu"],
+    ["te","Naaku ₹1200 leedu"],["te","నా దగ్గర ₹1200 డబ్బు లేదు"],
+    ["hi","Mere paas ₹1200 cash nahin hai"],["hi","मेरे पास ₹1200 रुपये नहीं हैं"],
+    ["en","I have no cash, ₹1200"],["en","No, ₹1200"],
+    ["hi","Nahi, ₹1200"],["te","Kadhu, ₹1200"],
+  ];
+  for(const [locale,raw] of denied)noClaim(prepare(raw,locale,[claim(raw,"₹1200","money","available_cash",{paise:"120000"})]));
+  for(const [locale,raw] of [["te","Naaku ₹1200 unnayi"],["hi","Mere paas ₹1200 hain"],["en","I have ₹1200"],
+    ["en","I have ₹1200 but no loan"],["en","I have ₹1200, no loan"],
+    ["te","Naaku ₹1200 unnayi; loan vaddu"],["hi","Mere paas ₹1200 hain; loan nahi chahiye"]]){
+    const f=prepare(raw,locale,[claim(raw,"₹1200","money","available_cash",{paise:"120000"})]);
+    assert.equal(f.result.kind,"needsReview",raw);
+    privateValue(confirm(f,f.result.items[0]),"available_cash","₹1200",{paise:120000});
+  }
+  for(const raw of ["telusu","tlusu","avunu","avnu","kadhu","nahin"]){
+    noClaim(prepare(raw,"te",[claim(raw,raw,"skill","skill")]));
+  }
+  const raw="Naaku bag repair telusu";
+  const known=prepare(raw,"te",[claim(raw,"bag repair","skill","skill")]);
+  assert.equal(known.result.kind,"needsReview");
+  privateValue(confirm(known,known.result.items[0]),"skill","bag repair",null);
+});
+
+test("Roman correction may review the new explicit value, never the denied old amount",()=>{
+  const raw="Naaku ₹1200 kadhu; ippudu ₹2000";
+  noClaim(prepare(raw,"te",[claim(raw,"₹1200","money","available_cash",{paise:"120000"})]));
+  const old=claim(raw,"₹1200","money","available_cash",{paise:"120000"},{status:"superseded"});
+  const next=claim(raw,"₹2000","money","available_cash",{paise:"200000"},{replaces:old.span});
+  const f=prepare(raw,"te",[old,next]);
+  assert.equal(f.result.kind,"needsReview");
+  assert.equal(f.result.items.length,1);
+  assert.equal(f.result.items[0].literal,"₹2000");
+  assert.deepEqual(f.result.items[0].earlier,{mark:old.span,literal:"₹1200"});
+  privateValue(confirm(f,f.result.items[0],{earlierMark:old.span,replacementAffirmed:true}),"available_cash","₹2000",{paise:200000},true);
+});
+
 test("money requires exact whole INR token and exact paise string; range/alias/prefix no review",()=>{
   for(const [raw,literal,value] of [
     ["I make bags; budget ₹100","₹100",{paise:"10001"}],

@@ -119,6 +119,27 @@ async(locale,raw,literal,script)=>{
   expect(q("readback-0")).toHaveAttribute("data-role","budget_cap");expect(q("literal-0").textContent).toBe(literal);
   expect(q("value-0").textContent).toBe("₹0.01");expect(input()).toHaveValue(raw);quiet();
 });
+
+test.each([
+  ["te","Naaku ₹1200 kadhu","roman_te"],
+  ["te","Naaku ₹1200 ledhu","roman_te"],
+  ["hi","Mere paas ₹1200 nahin","roman_hi"],
+  ["hi","मेरे पास ₹1200 नहीं हैं","native_hi"],
+  ["en","I do not have ₹1200","en"],
+  ["te","Naaku ₹1200 dabbu ledhu","roman_te"],
+  ["te","నా దగ్గర ₹1200 డబ్బు లేదు","native_te"],
+  ["hi","Mere paas ₹1200 cash nahin hai","roman_hi"],
+  ["hi","मेरे पास ₹1200 रुपये नहीं हैं","native_hi"],
+  ["en","I have no cash, ₹1200","en"],
+] as const)("actual %s App rejects mislabelled current cash when founder denied it: %s",async(locale,raw,script)=>{
+  const supplier=supply(candidate(script,[claim(raw,"₹1200","money","available_cash","current",{paise:"120000"})]));
+  const {quiet}=await mockApp(locale,{supplier});
+  change(raw);mark("₹1200");await open();
+  expect(supplier).toHaveBeenCalledTimes(1);
+  expect(q("question")).toBeVisible();
+  expect(find("role-0")).toBeNull();expect(find("readback-0")).toBeNull();expect(find("value-0")).toBeNull();
+  expect(input()).toHaveValue(raw);quiet();
+});
 test("exact multiple anchors remain independent and role mismatch cannot borrow another value",async()=>{
   const raw="My work area is Willow Yard; cash now ₹0.01";
   const supplier=supply(candidate("en",[claim(raw,"Willow Yard","place","work"),claim(raw,"₹0.01","money","available_cash","current",{paise:"1"})]));

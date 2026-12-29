@@ -2,7 +2,7 @@ import { matchActionByAlias, type AppViewId } from "../app/actions";
 import type { EntryKind } from "../app/taskReducer";
 import type { Language } from "../i18n";
 import { toPaise } from "../features/entries/draft";
-import { extractAllNumericMentions, normalizeDigits, parseCorrectedAmount, parseSpokenAmount } from "./amounts";
+import { extractAllNumericMentions, normalizeDigits, parseCorrectedAmount, parseSpokenAmount, parseWholeCorrectionWords } from "./amounts";
 
 export interface InterpretContext {
   language: Language;
@@ -46,9 +46,30 @@ const CONFIRM_MENTION_RE =
 const CONFIRM_QUESTION_OR_IMPERATIVE_RE =
   /(?:^(?:can|could|should|would|may|what|how|when|why|do|does|did|is|are|will)\b|क्या|कैसे|क्यों|ఎలా|ఎందుకు|చేయాలా|చేయవచ్చా|\b(?:kya|kaise|karu|karun|karoon|cheyala|cheyyala)\b|(?:सेव|दर्ज) कर दो|लिख दो)/iu;
 const EXPLICIT_STOP_RE = /^(?:stop|cancel|abort|discard|never mind|ఆపు|ఆపండి|రద్దు|మూసివేయి|रुको|रद्द|बंद करो)[.!।]?$/iu;
+// Roman forms are checked only as whole controls for the active local draft.
+// A bare "no" is a held review, not an instruction to discard or save.
+const ROMAN_EXPLICIT_STOP_RE = /^(?:aapu|aapandi|apu|raddu|raddhu|ruko|band karo)[.!।]?$/iu;
+const ROMAN_STOP_MENTION_RE = /\b(?:aapu|aapandi|apu|raddu|raddhu|ruko|band karo)\b/iu;
+const NEGATIVE_CUE_RE = /(?:\b(?:no|not|never|nahi|nahin|kadu|kadhu|kaadu|kaadhu|vaddu|vaddhu|oddu|ledu|ledhu|leedu|don't|don’t|didn't|didn’t|cannot|can't|can’t)\b|కాదు|లేదు|नहीं|नहिं)/iu;
+// ASR may omit a separator at a negative/digit boundary. Never let a
+// compact denial ("not150,120", "120kadhu") become a grouped amount.
+const COMPACT_NEGATIVE_DIGIT_RE = /(?:(?:^|[^\p{L}\p{M}\p{N}])(?:no|not|never|don't|don’t|didn't|didn’t|cannot|can't|can’t|nahi|nahin|kadu|kadhu|kaadu|kaadhu|vaddu|vaddhu|oddu|ledu|ledhu|leedu|aapu|aapandi|apu|raddu|raddhu|ruko|band karo|stop|cancel|abort|discard|mat likho|save mat karo|cheyoddu|cheyyoddu|cheyoddhu|cheyyoddhu)(?=[\p{Nd}₹])|[\p{Nd}](?:no|not|never|don't|don’t|didn't|didn’t|cannot|can't|can’t|nahi|nahin|kadu|kadhu|kaadu|kaadhu|vaddu|vaddhu|oddu|ledu|ledhu|leedu|aapu|aapandi|apu|raddu|raddhu|ruko|band karo|stop|cancel|abort|discard|mat likho|save mat karo|cheyoddu|cheyyoddu|cheyoddhu|cheyyoddhu)(?![\p{L}\p{M}]))/iu;
+const ROMAN_NEGATIVE_WRITE_RE = /\b(?:(?:save|rayi|raayi|record|likho)\s+(?:cheyoddu|cheyyoddu|cheyoddhu|cheyyoddhu|vaddu|vaddhu|oddu|mat karo|nahi karo|nahin karo)|mat\s+(?:likho|(?:save|record)(?:\s+karo)?)|(?:nahi|nahin)\s+(?:likho|(?:save|record)(?:\s+karo)?)|cheyoddu|cheyyoddu|cheyoddhu|cheyyoddhu)\b/iu;
+const BARE_NEGATIVE_RE = /^(?:no|not|kadu|kadhu|kaadu|kaadhu|vaddu|vaddhu|oddu|ledu|ledhu|leedu|nahi|nahin|కాదు|లేదు|नहीं|नहिं)[.!।]?$/iu;
+// Exact replacement syntax only: a negative prefix with an isolated new
+// amount, or old-number + negative + new-number. Arbitrary denial prose
+// must never enter the permissive first-number or item parser.
+const CORRECTION_NEGATION = "(?:no|not|kadu|kadhu|kaadu|kaadhu|nahi|nahin|కాదు|नहीं|नहिं)";
+const WHOLE_DIGIT_AMOUNT = "(?:(?:₹|rs\\.?|inr)\\s*)?(?:\\d+|[1-9]\\d{0,2}(?:,\\d{3})+|[1-9]\\d?(?:,\\d{2})+,\\d{3})(?:\\.\\d{1,2})?(?:\\s+(?:rupees?|rupaye|rupayalu|రూపాయి|రూపాయలు|रुपया|रुपये|रुपए))?";
+const NEGATIVE_PREFIX_CORRECTION_RE = new RegExp("^"+CORRECTION_NEGATION+"(?:\\s*[,;:]\\s*|\\s+)(.+)$","iu");
+const NEGATIVE_INLINE_CORRECTION_RE = new RegExp("^(?:"+WHOLE_DIGIT_AMOUNT+")\\s+"+CORRECTION_NEGATION+"(?:\\s*[,;:]\\s*|\\s+)("+WHOLE_DIGIT_AMOUNT+")[.!।]?$","iu");
+const WHOLE_DIGIT_AMOUNT_RE = new RegExp("^"+WHOLE_DIGIT_AMOUNT+"[.!।]?$","iu");
+// English "not 150, 120" explicitly identifies both old and new values.
+const NEGATIVE_OLD_NEW_RE = new RegExp("^"+CORRECTION_NEGATION+"\\s+("+WHOLE_DIGIT_AMOUNT+")\\s*[,;:]\\s*("+WHOLE_DIGIT_AMOUNT+")[.!।]?$","iu");
 
 export function isExplicitVoiceStopCommand(raw: string): boolean {
-  return EXPLICIT_STOP_RE.test(raw.trim().replace(/\s+/gu, " "));
+  const whole=raw.trim().replace(/\s+/gu, " ");
+  return EXPLICIT_STOP_RE.test(whole)||ROMAN_EXPLICIT_STOP_RE.test(whole);
 }
 
 // Bare negations evaluated strictly BEFORE CONFIRM_RE so "నहीं" / "no" / "వద్దు" NEVER confirm.
@@ -203,11 +224,45 @@ function looksComplexMultiPart(text: string): boolean {
 export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceIntent {
   const text = raw.trim();
   if (!text) return { type: "unknown", transcript: "" };
-
   // 1. Hard cancel ALWAYS wins (never commit on negative confirmations!)
   if (HARD_CANCEL_RE.test(text)) {
     return { type: "stop_cancel" };
   }
+  const whole=text.replace(/\s+/gu," ");
+  if(COMPACT_NEGATIVE_DIGIT_RE.test(whole))return {type:"review_required"};
+  if(ROMAN_EXPLICIT_STOP_RE.test(whole))return ctx.hasActiveDraft?{type:"stop_cancel"}:{type:"review_required"};
+  if(ROMAN_STOP_MENTION_RE.test(whole))return {type:"review_required"};
+  const negativeWrite=ROMAN_NEGATIVE_WRITE_RE.exec(whole);
+  if(negativeWrite){
+    const exact=whole.replace(/^please /iu,"").replace(/[.!।]$/u,"");
+    return ctx.hasActiveDraft&&negativeWrite[0].toLowerCase()===exact.toLowerCase()?{type:"stop_cancel"}:{type:"review_required"};
+  }
+  if(NEGATIVE_CUE_RE.test(whole)){
+    if(ctx.hasActiveDraft){
+      if(BARE_NEGATIVE_RE.test(whole))return {type:"stop_cancel"};
+      if(!needsManualAmountReview(text)){
+        const numeric=normalizeDigits(whole);
+        const oldNew=NEGATIVE_OLD_NEW_RE.exec(numeric);
+        const inline=NEGATIVE_INLINE_CORRECTION_RE.exec(numeric);
+        const prefix=NEGATIVE_PREFIX_CORRECTION_RE.exec(whole);
+        const tail=oldNew?.[2]??inline?.[1]??(/^not(?:\s|[,;:])/iu.test(whole)?undefined:prefix?.[1]);
+        if(tail){
+          const normalized=normalizeDigits(tail);
+          const corrected=WHOLE_DIGIT_AMOUNT_RE.test(normalized)?parseSpokenAmount(normalized,ctx.language):
+            parseWholeCorrectionWords(tail,ctx.language);
+          if(corrected!==null&&(!/\d/u.test(normalized)||parseCorrectedAmount(text,ctx.language)===corrected)&&preservesDigitAmount(text,corrected,true))return {type:"correction",amountInr:String(corrected)};
+        }
+      }
+      // Contextual denial is not a replacement, cancellation write or
+      // confirmation. Leave the amount and item alone for manual review.
+      return {type:"review_required"};
+    }
+    // No active draft means no target for any correction/cancellation.
+    // Never return unknown: that would delegate contradictory controls to
+    // the provider's field/draft projections.
+    return {type:"review_required"};
+  }
+
 
   const explicitConfirmation = CONFIRM_RE.test(text.replace(/\s+/gu, " "));
   // The closed whole-phrase grammar, not the generic amount extractor,

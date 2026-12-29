@@ -5,10 +5,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SessionContextValue } from "../app/SessionProvider";
 import { customerOfferCopy } from "../features/f04_operate/customer-offer-copy";
 import { getTranslations, type Language } from "../i18n";
+import { waitForNormalLedgerReadCompletion } from "./fixtures/ledgerReadiness";
 
 const fixture = vi.hoisted(() => ({
   session: null as SessionContextValue | null,
   existingReads: vi.fn(),
+  pendingOrders: null as Promise<[]> | null,
   mutation: vi.fn(),
   localWrite: vi.fn(),
   clipboard: vi.fn(),
@@ -24,13 +26,16 @@ vi.mock("../app/SessionProvider", () => ({
 }));
 vi.mock("../api/client", async load => {
   const original = await load<typeof import("../api/client")>();
-  const readRows = async () => { fixture.existingReads(); return []; };
+  const readRows = (endpoint: string) => async (token: string) => {
+    fixture.existingReads(endpoint, token);
+    return endpoint === "orders" && fixture.pendingOrders ? fixture.pendingOrders : [];
+  };
   const rejectWrite = async () => { fixture.mutation(); throw new Error("No mutations in preview tests"); };
   return { ...original, apiClient: {
     ...original.apiClient,
-    listOrders: readRows, listInventory: readRows, getDailyActions: readRows,
-    getShoppingList: async () => { fixture.existingReads(); return { confirmed_meals: 1, items: [] }; },
-    getUdhaarSummary: async () => { fixture.existingReads(); return { entries: [], total_owed_to_me_inr: "0" }; },
+    listOrders: readRows("orders"), listInventory: readRows("inventory"), getDailyActions: readRows("daily-actions"),
+    getShoppingList: async (token: string) => { fixture.existingReads("shopping-list", token); return { confirmed_meals: 1, items: [] }; },
+    getUdhaarSummary: async (token: string) => { fixture.existingReads("debt", token); return { entries: [], total_owed_to_me_inr: "0" }; },
     createOrder: rejectWrite, cancelOrder: rejectWrite, publishStorefront: rejectWrite,
     draftAction: rejectWrite, recordUdhaar: rejectWrite, settleUdhaar: rejectWrite, upsertInventory: rejectWrite,
   } };
@@ -96,6 +101,7 @@ afterEach(() => {
     vi.unstubAllEnvs();
     window.history.replaceState(null, "", "/");
     fixture.session = null;
+    fixture.pendingOrders = null;
   }
 });
 
@@ -136,6 +142,15 @@ async function orders() {
   expect(within(card).getByTestId("f04-order-customer-input")).toHaveValue("");
   return card;
 }
+async function waitForEmptyOrders(locale: "en" | "te" | "hi" = "en", card?: HTMLElement) {
+  const existing = card ?? await orders();
+  expect(await within(existing).findByText(getTranslations(locale).flows.f04.noOrdersYet)).toBeVisible();
+  expect(fixture.existingReads).toHaveBeenCalledWith("orders", "synthetic-session-not-a-token");
+}
+async function waitForEmptyLedger(locale: "en" | "te" | "hi" = "en") {
+  await waitForEmptyOrders(locale);
+  await waitForNormalLedgerReadCompletion(locale, fixture.existingReads, "synthetic-session-not-a-token");
+}
 async function openOffer() {
   const button = await screen.findByTestId(id("entry"));
   fireEvent.click(button);
@@ -151,6 +166,7 @@ test.each([[false, false], [true, false], [false, true], [true, true]] as const)
     noCash();
     await ledger();
     const existing = await orders();
+    await waitForEmptyOrders("en", existing);
     if (offerOn) {
       expect(await within(existing).findByTestId(id("entry"))).toBeVisible();
       noOffer("panel");
@@ -162,6 +178,29 @@ test.each([[false, false], [true, false], [false, true], [true, true]] as const)
     expect(fixture.existingReads).toHaveBeenCalled();
   },
 );
+
+test("real Ledger order card is mounted before a deferred owner read is ready", async () => {
+  fixture.session = session();
+  let resolveOrders!: (rows: []) => void;
+  const pending = new Promise<[]>(resolve => { resolveOrders = resolve; });
+  fixture.pendingOrders = pending;
+  try {
+    await renderApp(false, false);
+    await ledger();
+    const card = await orders();
+    await waitFor(() => expect(fixture.existingReads).toHaveBeenCalledWith("orders", "synthetic-session-not-a-token"));
+    expect(within(card).queryByText(getTranslations("en").flows.f04.noOrdersYet)).not.toBeInTheDocument();
+    noOffer();
+    noCash();
+    await act(async () => { resolveOrders([]); await pending; });
+    await waitForEmptyOrders("en", card);
+    expect(fixture.existingReads).toHaveBeenCalled();
+    noOffer();
+    noCash();
+  } finally {
+    resolveOrders([]);
+  }
+});
 
 test("the older direct F04 route still renders orders but no Offer or Cash entry", async () => {
   fixture.session = session();
@@ -218,7 +257,7 @@ test("review is explicitly unsent and side-effect-free; a second draft is not im
   fixture.session = session();
   await renderApp(true, true);
   await ledger();
-  await orders();
+  await waitForEmptyLedger();
   fireEvent.click(await screen.findByTestId(cashId("entry")));
   for (const [slot, value] of Object.entries({ opening: "100", received: "80", paid: "20", counted: "150" }))
     fireEvent.change(cash(slot), { target: { value } });
@@ -315,7 +354,7 @@ test.each([["en","6.00","0","0.01", "4", "₹0.01", "₹2.02"],
  ["te","౬.౦౦","౦","౦.౦౧","౪","₹౦.౦౧","₹౨.౦౨"],
  ["hi","६.००","०","०.०१","४","₹०.०१","₹२.०२"]] as const)("actual %s offer recovers a full-lot cost only from distinct paid units; revising price starts a fresh basis",async(locale,lot,prep,fee,needed,shortage,minimum)=>{
   fixture.session=session({language:locale,effectiveLanguage:locale});
-  await renderApp(true,false);await ledger(locale);await openOffer();enterOffer();
+  await renderApp(true,false);await ledger(locale);await waitForEmptyLedger(locale);await openOffer();enterOffer();
   setOffer("quantity","3");setOffer("unitPrice","2.01");review();
   const reads=fixture.existingReads.mock.calls.length,writes=fixture.localWrite.mock.calls.length;
   fireEvent.click(recovery("open"));checkCost(lot,prep,fee);

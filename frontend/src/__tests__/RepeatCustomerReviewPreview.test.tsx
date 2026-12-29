@@ -6,6 +6,7 @@ import type { SessionContextValue } from "../app/SessionProvider";
 import { repeatCopy } from "../features/repeat_customer_review/copy";
 import { getTranslations, type Language } from "../i18n";
 import { FALLBACK_DOMAIN_PACKS } from "../i18n/domainPacksFallback";
+import { waitForNormalLedgerReadCompletion } from "./fixtures/ledgerReadiness";
 
 const fixture = vi.hoisted(() => ({
   session: null as SessionContextValue | null,
@@ -21,15 +22,15 @@ vi.mock("../app/SessionProvider", () => ({
 }));
 vi.mock("../api/client", async load => {
   const original = await load<typeof import("../api/client")>();
-  const read = async () => { fixture.read(); return []; };
+  const read = (endpoint: string) => async (token: string) => { fixture.read(endpoint, token); return []; };
   const forbid = async () => { fixture.mutation(); throw new Error("No writes in repeat review"); };
   return { ...original, apiClient: {
     ...original.apiClient,
-    listOrders: async () => { fixture.read(); return [{ id: "synthetic-order", customer_label: "Synthetic customer from stored order", total_amount_inr: "419.25", status: "confirmed", advance_paid_inr: "0" }]; },
-    listInventory: read, getDailyActions: read, listFinancialScenarios: async () => [],
+    listOrders: async (token: string) => { fixture.read("orders", token); return [{ id: "synthetic-order", customer_label: "Synthetic customer from stored order", total_amount_inr: "419.25", status: "confirmed", advance_paid_inr: "0" }]; },
+    listInventory: read("inventory"), getDailyActions: read("daily-actions"), listFinancialScenarios: async () => [],
     runWhatIf: async () => { throw new Error("Existing profit scenario deliberately unavailable"); },
-    getShoppingList: async () => { fixture.read(); return { confirmed_meals: 1, items: [] }; },
-    getUdhaarSummary: async () => { fixture.read(); return { entries: [], total_owed_to_me_inr: "0" }; },
+    getShoppingList: async (token: string) => { fixture.read("shopping-list", token); return { confirmed_meals: 1, items: [] }; },
+    getUdhaarSummary: async (token: string) => { fixture.read("debt", token); return { entries: [], total_owed_to_me_inr: "0" }; },
     createOrder: forbid, cancelOrder: forbid, publishStorefront: forbid, draftAction: forbid,
     recordUdhaar: forbid, settleUdhaar: forbid, upsertInventory: forbid,
   } };
@@ -213,6 +214,7 @@ test.each([["en", "how many", "12", "3"], ["te", "ఎంతమంది", "౧�
     await app(true, false);
     await tab("ledger", locale);
     expect(await screen.findByText("Synthetic customer from stored order", { exact: false })).toBeVisible();
+    await waitForNormalLedgerReadCompletion(locale, fixture.read, "synthetic-host-session");
     const panel = await open();
     const c = repeatCopy[locale];
     expect(get("entry")).toHaveTextContent(howMany);
