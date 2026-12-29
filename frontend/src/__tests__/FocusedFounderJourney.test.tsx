@@ -2,17 +2,49 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import FounderLocalJourney from "../features/founder_local_journey";
-import { focusedDiscoveryInquiryCopy, focusedGuideCopy } from "../features/founder_local_journey/focused-guide-copy";
+import { focusedDiscoveryInquiryCopy, focusedExistingTasksCopy, focusedGuideCopy } from "../features/founder_local_journey/focused-guide-copy";
 import { hideAmountsCopy } from "../features/founder_local_journey/hide-amounts-copy";
-import { AuthTestTaskMenu, authTestTaskCopy } from "../app/authTestTasks";
+import { AuthTestTaskMenu, authTestTaskCopy, authTestTaskKeys } from "../app/authTestTasks";
 const id=(s:string)=>"local-founder-"+s;
 const el=(s:string)=>screen.getByTestId(id(s));
 const click=(s:string)=>fireEvent.click(el(s));
 const write=(s:string,value:string)=>fireEvent.change(el(s),{target:{value}});
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals()});
-function mount(locale:"en"|"te"|"hi"="en"){const task=vi.fn(), records=vi.fn(),fetcher=vi.fn().mockRejectedValue(new Error("Unexpected private network"));vi.stubGlobal("fetch",fetcher);render(<FounderLocalJourney initialLocale={locale} adultConfirmed presentation="focused" onExit={()=>{}} onOpenOwnerTask={task} onOpenRecords={records}/>);return {task,records,fetcher}}
-test.each(["en","te","hi"] as const)("a focused existing owner chooses a task instead of a startup questionnaire (%s)",locale=>{
- const {task,fetcher}=mount(locale);expect(screen.queryByTestId(id("opening-line"))).toBeNull();click("mode-operate");expect(screen.getByTestId("private-owner-task-menu")).toBeVisible();expect(screen.queryByTestId(id("offer"))).toBeNull();fireEvent.click(screen.getByTestId("auth-task-stock"));expect(task).toHaveBeenCalledWith("stock");expect(fetcher).not.toHaveBeenCalled();
+function mount(locale:"en"|"te"|"hi"="en"){const task=vi.fn(), records=vi.fn(),exit=vi.fn(),fetcher=vi.fn().mockRejectedValue(new Error("Unexpected private network"));vi.stubGlobal("fetch",fetcher);render(<FounderLocalJourney initialLocale={locale} adultConfirmed presentation="focused" onExit={exit} onOpenOwnerTask={task} onOpenRecords={records}/>);return {task,records,fetcher,exit}}
+const retainedClick=(item:HTMLElement)=>{const key=Object.keys(item).find(k=>k.startsWith("__reactProps$"))!;return (item as unknown as Record<string,{onClick:()=>void}>)[key].onClick};
+test.each(["en","te","hi"] as const)("a focused existing owner sees private practice first and can explicitly open all six signed-in tasks (%s)",locale=>{
+ const {task,records,fetcher}=mount(locale),copy=focusedExistingTasksCopy(locale);
+ expect(screen.queryByTestId(id("opening-line"))).toBeNull();click("mode-operate");
+ const practice=el("private-one-order"),toggle=el("existing-owner-tasks-toggle");
+ expect(practice).toBeVisible();expect(practice.compareDocumentPosition(toggle)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(toggle).toHaveTextContent(copy.show);expect(toggle).toHaveAttribute("aria-expanded","false");
+ expect(screen.queryByTestId("private-owner-task-menu")).toBeNull();expect(screen.queryByTestId(id("offer"))).toBeNull();
+ click("existing-owner-tasks-toggle");expect(toggle).toHaveTextContent(copy.hide);expect(toggle).toHaveAttribute("aria-expanded","true");
+ const menu=screen.getByTestId("private-owner-task-menu");expect(menu).toBeVisible();
+ expect(within(menu).getAllByRole("button").map(b=>b.getAttribute("data-testid"))).toEqual(authTestTaskKeys.map(k=>"auth-task-"+k));
+ fireEvent.click(screen.getByTestId("auth-task-stock"));expect(task).toHaveBeenCalledTimes(1);expect(task).toHaveBeenCalledWith("stock");expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
+});
+test.each(["en","te","hi"] as const)("retired secondary task clicks cannot leave private practice after close, Hide or practice start (%s)",locale=>{
+ const {task,records,fetcher}=mount(locale),writes=vi.spyOn(Storage.prototype,"setItem");
+ click("mode-operate");click("existing-owner-tasks-toggle");
+ const old=retainedClick(screen.getByTestId("auth-task-stock"));
+ click("existing-owner-tasks-toggle");expect(screen.queryByTestId("private-owner-task-menu")).toBeNull();old();expect(task).not.toHaveBeenCalled();
+ click("existing-owner-tasks-toggle");old();expect(task).not.toHaveBeenCalled();
+ const beforeHide=retainedClick(screen.getByTestId("auth-task-cash"));click("amounts-visibility");
+ beforeHide();expect(task).not.toHaveBeenCalled();expect(screen.queryByTestId("private-owner-task-menu")).toBeNull();
+ click("amounts-visibility");expect(el("existing-owner-tasks-toggle")).toHaveAttribute("aria-expanded","false");
+ click("existing-owner-tasks-toggle");const beforePractice=retainedClick(screen.getByTestId("auth-task-orders"));
+ click("private-one-order");beforePractice();currentHeading(focusedGuideCopy(locale).operator);
+ expect(screen.queryByTestId("private-owner-task-menu")).toBeNull();expect(el("offer")).toBeVisible();
+ expect(task).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+});
+test("reset and Leave retire the guest secondary task disclosure",()=>{
+ const {task,records,fetcher,exit}=mount();
+ click("mode-operate");click("existing-owner-tasks-toggle");const beforeReset=retainedClick(screen.getByTestId("auth-task-plan"));
+ click("clear");beforeReset();expect(task).not.toHaveBeenCalled();expect(screen.queryByTestId("private-owner-task-menu")).toBeNull();
+ click("adult");click("mode-operate");expect(el("existing-owner-tasks-toggle")).toHaveAttribute("aria-expanded","false");click("existing-owner-tasks-toggle");
+ const beforeLeave=retainedClick(screen.getByTestId("auth-task-schemes"));click("exit");beforeLeave();
+ expect(exit).toHaveBeenCalledTimes(1);expect(task).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
 });
 test.each(["en","te","hi"] as const)("a focused discovery begins with skill-based concrete ideas, not demand claims (%s)",locale=>{
  const {fetcher}=mount(locale);click("mode-discover");click("skill-cook");click("skill-idea-0");expect((el("offer") as HTMLTextAreaElement).value.length).toBeGreaterThan(10);click("resource-available");click("step-next");write("unit","meal");click("step-next");expect(el("work")).toBeVisible();expect(el("sell")).not.toBeVisible();click("cash-noSpend");click("review-offer");expect(el("focused-decision")).toBeVisible();expect(el("review-details").closest("details")).not.toHaveAttribute("open");expect(fetcher).not.toHaveBeenCalled();
@@ -72,7 +104,8 @@ test.each(focusedIntakeModes)("%s %s shows and focuses only the current private 
   click("mode-"+mode);
   if(mode==="operate") {
     currentHeading(c.existing);
-    expect(screen.getByTestId("private-owner-task-menu")).toBeVisible();
+    expect(screen.queryByTestId("private-owner-task-menu")).toBeNull();
+    expect(el("existing-owner-tasks-toggle")).toHaveAttribute("aria-expanded","false");
     expect(screen.queryByTestId(id("offer"))).toBeNull();
     click("private-one-order");
   }

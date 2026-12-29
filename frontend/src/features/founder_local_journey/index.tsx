@@ -49,7 +49,7 @@ import { cycleSalesCopy } from "./first-cycle-sales-view";
 import { customerCheckCopy, revisedTrialCopy } from "./customer-check-copy";
 import { RevisedTrialComparison } from "./revised-trial-comparison-view";
 import { AuthTestTaskMenu, type AuthTestTask } from "../../app/authTestTasks";
-import { focusedDiscoveryInquiryCopy, focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
+import { focusedDiscoveryInquiryCopy, focusedExistingTasksCopy, focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
 import { issueDemoTransfer, demoWords, type DemoTransfer } from "../../demo/joinedDecision";
 import { issueAuthTestPlanHandoff, type AuthTestPlanEnvelope } from "./auth-test-plan-handoff";
 
@@ -97,9 +97,18 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const { locale, journey: state, requestedLocale } = frame;
   const [stockGap, setStockGap] = useState<StockQuoteSeed | null>(null);
   const focused = presentation === "focused", guided = presentation === "guided" || focused;
-  const fc=focusedGuideCopy(locale), fo=focusedOutcomeCopy(locale), speechText=voiceCopy[locale], inquiryCopy=focusedDiscoveryInquiryCopy(locale);
+  const fc=focusedGuideCopy(locale), fo=focusedOutcomeCopy(locale), speechText=voiceCopy[locale], inquiryCopy=focusedDiscoveryInquiryCopy(locale), existingTasksCopy=focusedExistingTasksCopy(locale);
   const speech=useFocusedSpeechCapability(locale,focused&&import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&!!adultConfirmed&&state.audience==="adultPractice"&&!state.amountsHidden&&requestedLocale===null);
   const [operatorPractice,setOperatorPractice]=useState(false), [customSkill,setCustomSkill]=useState(false), [differentSell,setDifferentSell]=useState(false);
+  // Only this deliberate opening of the secondary owner-task disclosure
+  // can navigate away from private practice. Closing retires it synchronously.
+  const ownerTaskLeaseRef=useRef<object|null>(null);
+  const [ownerTaskLease,setOwnerTaskLease]=useState<object|null>(null);
+  const ownerChoiceAvailable=focused&&state.stage==="offer"&&state.mode==="operate"&&!operatorPractice&&
+    state.audience==="adultPractice"&&!state.amountsHidden&&requestedLocale===null;
+  useLayoutEffect(()=>{
+    if(!ownerChoiceAvailable){ownerTaskLeaseRef.current=null;setOwnerTaskLease(null);}
+  },[ownerChoiceAvailable,locale]);
   const pendingFocusStep=useRef<IntakeStep|null>(null);
   const [reducedReview,setReducedReview]=useState(false);
   const [step,setStep]=useState<IntakeStep>(0), [reviewAttempt,setReviewAttempt]=useState(0);
@@ -221,6 +230,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     send({ type: "clear" });
     return true;
   }
+  const currentOwnerChoice=()=>ownerChoiceAvailable&&committedCommandRender.current===commandRender&&
+    !queuedJourney.current&&!queuedLanguageDecision.current;
+  const closeOwnerTasks=()=>{ownerTaskLeaseRef.current=null;setOwnerTaskLease(null);};
+  const toggleOwnerTasks=()=>{
+    if(!currentOwnerChoice()||!onOpenOwnerTask)return;
+    const next=ownerTaskLeaseRef.current===null?{}:null;
+    ownerTaskLeaseRef.current=next;setOwnerTaskLease(next);
+  };
   function selectLanguage(language: CanvasLocale) {
     if (committedCommandRender.current !== commandRender || queuedJourney.current || queuedLanguageDecision.current ||
         language === locale || language === requestedLocale) return;
@@ -671,8 +688,22 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </>}
     </section>}
     {focused&&state.stage==="offer"&&state.mode==="operate"&&!operatorPractice&&<section className="space-y-3">
-      <p>{fc.existingNote}</p><AuthTestTaskMenu locale={locale} compact onChoose={target=>{if(!queuedJourney.current&&!queuedLanguageDecision.current&&clearFromCurrentRender())onOpenOwnerTask?.(target)}}/>
-      <button type="button" className={btn} data-testid={name("private-one-order")} onClick={()=>{if(committedCommandRender.current===commandRender)setOperatorPractice(true)}}>{fc.privateOrder}</button>
+      <p>{fc.existingNote}</p>
+      <button type="button" className={primary+" w-full"} data-testid={name("private-one-order")} disabled={!ownerChoiceAvailable} onClick={()=>{
+        if(!currentOwnerChoice())return;
+        closeOwnerTasks();committedCommandRender.current=null;setOperatorPractice(true);
+      }}>{fc.privateOrder}</button>
+      {onOpenOwnerTask&&<section className="space-y-2 rounded-xl border border-borderSubtle p-3">
+        <button type="button" className={btn+" w-full"} data-testid={name("existing-owner-tasks-toggle")}
+          aria-expanded={ownerTaskLease!==null} aria-controls={name("existing-owner-tasks")} disabled={!ownerChoiceAvailable}
+          onClick={toggleOwnerTasks}>{ownerTaskLease===null?existingTasksCopy.show:existingTasksCopy.hide}</button>
+        <div id={name("existing-owner-tasks")} hidden={ownerTaskLease===null}>
+          {ownerTaskLease!==null&&<AuthTestTaskMenu locale={locale} compact onChoose={target=>{
+            if(!currentOwnerChoice()||ownerTaskLeaseRef.current!==ownerTaskLease)return;
+            closeOwnerTasks();if(clearFromCurrentRender())onOpenOwnerTask(target);
+          }}/>}
+        </div>
+      </section>}
     </section>}
     {state.stage === "offer" && state.mode==="discover"&&state.familyChoices&&<FamilyComparison draft={state.familyChoices} locale={locale}
           onEdit={e=>send(current(e))} onChoose={family=>send(current({type:"familyPick",family,locale}))} onClose={()=>send(current({type:"familyClose"}))}/>}
