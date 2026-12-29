@@ -12,7 +12,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy.engine import make_url
 
-from app.core import auth_test_records, revocation_barrier
+from app.core import auth_test_records, revocation_barrier, security
 
 RENDER = Path(__file__).resolve().parents[3] / "deploy" / "render"
 
@@ -210,3 +210,122 @@ def test_g2_record_capability_remains_exact_generation_db_role_and_cookie(monkey
     request.state.auth_mode = "cookie"
     request.scope = {}
     assert not auth_test_records.authorized(request, owner)
+
+
+def test_installed_phone_digests_match_legacy_without_retaining_its_key(modules):
+    _, generation = modules
+    base, marker = "b" * 64, "a" * 64
+    legacy_key = hmac.digest(base.encode(), ("auth-test-g2-boot:" + marker).encode(), "sha256").hex()
+    digests = generation.installed_phone_digests(base, marker)
+    assert digests == tuple(hmac.digest(legacy_key.encode(), p.encode(), "sha256").hex()
+                            for p in generation.ACCOUNT_IDS)
+    assert legacy_key not in digests
+    assert digests != generation.installed_phone_digests(base, "c" * 64)
+    with pytest.raises(RuntimeError):
+        generation.installed_phone_digests(base, "held")
+
+
+@pytest.mark.parametrize("index", (0, 1))
+def test_bootstrap_refuses_external_phone_digest(modules, index):
+    bootstrap, generation = modules
+    with pytest.raises(RuntimeError):
+        generation.plan({**boot_env(bootstrap, generation), generation.PHONE_DIGEST_FIELDS[index]: "c" * 64})
+
+
+def test_phone_directory_scope_is_private_exact_and_immutable(monkeypatch):
+    settings = SimpleNamespace(
+        database_url="postgresql://sahayak_auth_test_g2_app:offline@127.0.0.1/sahayakai_auth_test_g2",
+        app_env="staging", require_cookie_session_auth=True, require_explicit_audience_gate=True,
+        emergency_stop_writes=True, emergency_stop_egress=True, revocation_barrier_required=True,
+        founder_planner_enabled=False, founder_planner_live_model_enabled=False,
+        founder_planner_allow_real_founder_data=False, jwt_secret_key="independent-process-key",
+        staging_demo_enabled=False,arena_allow_header_override=False,
+        asr_model="mock",tts_model="mock",llm_model="mock",vlm_model="mock",
+    )
+    monkeypatch.setattr(security, "get_settings", lambda: settings)
+    monkeypatch.setattr(security, "_test_phone_digests", None)
+    phone="0000000001"
+    old = security.hash_phone(phone)
+    assert old == hmac.digest(settings.jwt_secret_key.encode(), phone.encode(), "sha256").hex()
+    with pytest.raises(RuntimeError):
+        security._install_auth_test_phone_digests(("a" * 64, "b" * 64))
+    for k,v in {"RENDER_AUTH_TEST_MODE":"authenticated-test-v1",
+                "RENDER_AUTH_TEST_BOOTSTRAPPED":"authenticated-test-v1",
+                "RENDER_AUTH_TEST_GENERATION":"g2", "RENDER_AUTH_TEST_RECORDS":"true",
+                "RENDER_AUTH_TEST_BOOT":"e"*64}.items():
+        monkeypatch.setenv(k,v)
+    for invalid in (("a" * 64, "a" * 64), ("a" * 63, "b" * 64), ["a" * 64, "b" * 64]):
+        with pytest.raises(RuntimeError):
+            security._install_auth_test_phone_digests(invalid)
+    security._install_auth_test_phone_digests(("a" * 64, "b" * 64))
+    assert security.hash_phone(phone) == "a" * 64
+    assert security.hash_phone("0000000002") == "b" * 64
+    assert security.hash_session_token(phone) != "a" * 64
+    with pytest.raises(ValueError):
+        security.hash_phone("0000000003")
+    with pytest.raises(RuntimeError):
+        security._install_auth_test_phone_digests(("c" * 64, "d" * 64))
+    settings.founder_planner_enabled=True
+    with pytest.raises(ValueError):
+        security.hash_phone(phone)
+
+
+@pytest.mark.asyncio
+async def test_installed_exact_lookup_definitions_and_acl_hold_on_any_drift(modules):
+    _, m=modules
+    rows={}
+    for name,(args,types) in m.LOOKUP_SIGNATURES.items():
+        rows[name]={"oid": 100+len(rows),"proowner":42,"rolname":m.ADMIN,"signature":True,
+            "prosrc":m.canonical_lookup_body(name),"proconfig":["search_path=pg_catalog, public"],
+            "proargnames":args,"modes":["i"]+["t"]*(len(args)-1),"types":types}
+    grants=[dict(grantor=42,grantee=42,privilege_type="EXECUTE",is_grantable=False),
+            dict(grantor=42,grantee=43,privilege_type="EXECUTE",is_grantable=False)]
+    class Catalog:
+        async def fetch(self,query,arg):
+            if "FROM pg_proc p CROSS" in query:
+                return grants
+            return [rows[arg]]
+        async def fetchval(self,*args):
+            return True
+    c=Catalog()
+    await m.verify_installed_lookups(c,43)
+    phone=rows["auth_lookup_founder_by_phone_hash"]
+    body=phone["prosrc"]
+    for wrong in (body+" RETURN;", body.replace("LIMIT 1","LIMIT 0")):
+        phone["prosrc"]=wrong
+        with pytest.raises(RuntimeError,match="lookup definition"):
+            await m.verify_installed_lookups(c,43)
+    phone["prosrc"]=body
+    grants.append(dict(grantor=42,grantee=0,privilege_type="EXECUTE",is_grantable=False))
+    with pytest.raises(RuntimeError,match="lookup grant"):
+        await m.verify_installed_lookups(c,43)
+    grants.pop()
+    grants.pop()
+    with pytest.raises(RuntimeError,match="lookup grant"):
+        await m.verify_installed_lookups(c,43)
+
+
+@pytest.mark.asyncio
+async def test_installed_relation_rights_hold_on_unlisted_or_column_drift(modules):
+    _,m=modules
+    def row(table):
+        read=table in m.RLS|{m.MARKER}
+        insert=table in m.INSERT_TABLES
+        return dict(relname=table,can_select=read,can_insert=insert,other_table=False,
+            column_select=read,column_insert=insert,column_reference=False,
+            column_updates=list(m.UPDATE_COLS.get(table,set())))
+    rows=[row(table) for table in m.RLS|{m.MARKER,"alembic_version"}]
+    class Catalog:
+        async def fetch(self,*args):
+            return rows
+    c=Catalog()
+    await m.verify_installed_relation_grants(c)
+    extra=next(r for r in rows if r["relname"]=="alembic_version")
+    for field,value in (("other_table",True),("column_select",True),("column_insert",True),
+                       ("column_reference",True),("column_updates",["version_num"])):
+        original=extra[field]
+        extra[field]=value
+        with pytest.raises(RuntimeError,match="relation grant mismatch"):
+            await m.verify_installed_relation_grants(c)
+        extra[field]=original
+    await m.verify_installed_relation_grants(c)

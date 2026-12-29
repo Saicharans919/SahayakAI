@@ -14,7 +14,12 @@ from pathlib import Path
 from uuid import UUID
 
 from argon2 import PasswordHasher
-from auth_test_g2_source_acl import SOURCE_ANY_PRIVILEGE, SourceAclHold, repair_if_required
+from argon2.exceptions import InvalidHashError, VerificationError
+from auth_test_g2_source_acl import (
+    EXACT_CONTROL_TABLE, PUBLIC_PHONE_EXECUTE, ROLE_SAFE, SOURCE_ANY_PRIVILEGE,
+    SourceAclHold, assert_identity, assert_source_lineage, _explicit_app_grant,
+    _phone_snapshot, repair_if_required,
+)
 from bootstrap import (ACTIVE_REVISIONS, BACKEND, HEAD, RLS, APPEND, SHARED,
                        FIXED, OFF_FLAGS, PROVIDER_CONFIG, connect, generated_secret,
                        make_url, password_literal, safe_origin)
@@ -36,6 +41,8 @@ TEST_FIXED = {**FIXED, "REVOCATION_BARRIER_PATH": "", "RENDER_AUTH_TEST_RECORDS"
 INSERT_TABLES={"auth_sessions","audit_events","venture_cases","venture_case_revisions","venture_written_quotes","orders","order_ledger_events"}
 UPDATE_COLS={"auth_sessions":{"revoked_at"},"venture_cases":{"status","case_revision","withdrawn_dependencies_json","updated_at"},"venture_written_quotes":{"status","withdrawn_at","withdrawn_reason","updated_at"},"orders":{"status","record_version","updated_at"}}
 PASSWORD_FIELDS = ("RENDER_AUTH_TEST_PASSWORD_A", "RENDER_AUTH_TEST_PASSWORD_B")
+# Minted only by bootstrap after exact installed owner/credential readback.
+PHONE_DIGEST_FIELDS = ("RENDER_AUTH_TEST_PHONE_DIGEST_A", "RENDER_AUTH_TEST_PHONE_DIGEST_B")
 BOOT_LOCK = 424818703  # Separate generation; v1 uses 424818702.
 
 LOOKUPS = """
@@ -98,7 +105,7 @@ GRANT EXECUTE ON FUNCTION public.auth_lookup_session_by_token_hash(TEXT) TO saha
 
 
 def plan(env):
-    if any(k in env for k in (GENERATION_ENV, "RENDER_AUTH_TEST_BOOT", "RENDER_AUTH_TEST_BOOTSTRAPPED")):
+    if any(k in env for k in (GENERATION_ENV, "RENDER_AUTH_TEST_BOOT", "RENDER_AUTH_TEST_BOOTSTRAPPED", *PHONE_DIGEST_FIELDS)):
         raise RuntimeError("Runtime generation is minted only by isolated boot")
     if env.get("RENDER_AUTH_TEST_MODE") != MODE or env.get("RENDER_STAGING_MODE"):
         raise RuntimeError("Explicit distinct auth-test opt-in required")
@@ -139,6 +146,88 @@ def plan(env):
     return origin_url,admin,runtime,origin,jwt,passwords
 
 
+LOOKUP_SIGNATURES = {
+    "auth_lookup_founder_by_phone_hash": (
+        ("p_phone_hash","id","display_name","preferred_language","password_hash","pin_hash",
+         "pin_failed_attempts","pin_locked_until","practice_mode_enabled"),
+        ("text","uuid","character varying","character varying","text","text","integer",
+         "timestamp with time zone","boolean"),
+    ),
+    "auth_lookup_session_by_token_hash": (
+        ("p_token_hash","session_id","founder_id","csrf_token_hash","session_epoch",
+         "expires_at","revoked_at","founder_epoch","founder_erased_at"),
+        ("text","uuid","uuid","character varying","integer","timestamp with time zone",
+         "timestamp with time zone","integer","timestamp with time zone"),
+    ),
+}
+
+
+def canonical_lookup_body(name):
+    return LOOKUPS.split("CREATE OR REPLACE FUNCTION public."+name+"(",1)[1].split("AS $$",1)[1].split("$$;",1)[0]
+
+
+async def verify_installed_lookups(admin, runtime_oid):
+    for name,(args,types) in LOOKUP_SIGNATURES.items():
+        rows=await admin.fetch("""SELECT p.oid,p.proowner,r.rolname,p.prosrc,p.proargnames,p.proconfig,
+            ARRAY(SELECT mode::text FROM unnest(p.proargmodes) mode) AS modes,
+            ARRAY(SELECT format_type(arg,NULL) FROM unnest(p.proallargtypes) arg) AS types,
+            (p.pronargs=1 AND p.proargtypes[0]='text'::regtype
+             AND p.prorettype='record'::regtype AND p.proretset AND p.prosecdef
+             AND p.prokind='f' AND p.pronargdefaults=0 AND p.provariadic=0
+             AND NOT p.proleakproof AND NOT p.proisstrict AND p.provolatile='v'
+             AND p.proparallel='u' AND l.lanname='plpgsql') AS signature
+            FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            JOIN pg_roles r ON r.oid=p.proowner JOIN pg_language l ON l.oid=p.prolang
+            WHERE n.nspname='public' AND p.proname=$1""",name)
+        if len(rows)!=1:
+            raise RuntimeError("Installed lookup signature mismatch")
+        row=rows[0]
+        if (row["rolname"]!=ADMIN or not row["signature"]
+            or tuple(row["proconfig"] or ())!=("search_path=pg_catalog, public",)
+            or tuple(row["proargnames"] or ())!=args or tuple(row["types"] or ())!=types
+            or tuple(row["modes"] or ())!=("i",)+("t",)*(len(args)-1)
+            or " ".join(row["prosrc"].split())!=" ".join(canonical_lookup_body(name).split())):
+            raise RuntimeError("Installed lookup definition mismatch")
+        acl=await admin.fetch("""SELECT a.grantor,a.grantee,a.privilege_type,a.is_grantable
+            FROM pg_proc p CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+            WHERE p.oid=$1::oid""",row["oid"])
+        grants={(a["grantor"],a["grantee"],a["privilege_type"],a["is_grantable"]) for a in acl}
+        owner=row["proowner"]
+        if ((owner,runtime_oid,"EXECUTE",False) not in grants
+            or any(g[0]!=owner or g[1] not in {owner,runtime_oid} or g[2]!="EXECUTE"
+                   or (g[1]==runtime_oid and g[3]) for g in grants)
+            or not await admin.fetchval("SELECT has_function_privilege($1::name,$2::oid,'EXECUTE')",ROLE,row["oid"])):
+            raise RuntimeError("Installed lookup grant mismatch")
+
+
+async def verify_installed_relation_grants(admin):
+    # The old installer revoked all public relation grants and added only this
+    # closed runtime set. On reuse, verify effective rights (including grants
+    # via PUBLIC or individual columns) rather than silently repairing drift.
+    rows=await admin.fetch("""SELECT c.relname,
+        has_table_privilege($1::name,c.oid,'SELECT') AS can_select,
+        has_table_privilege($1::name,c.oid,'INSERT') AS can_insert,
+        has_table_privilege($1::name,c.oid,'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS other_table,
+        has_any_column_privilege($1::name,c.oid,'SELECT') AS column_select,
+        has_any_column_privilege($1::name,c.oid,'INSERT') AS column_insert,
+        has_any_column_privilege($1::name,c.oid,'REFERENCES') AS column_reference,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid=c.oid
+          AND a.attnum>0 AND NOT a.attisdropped
+          AND has_column_privilege($1::name,c.oid,a.attnum,'UPDATE')) AS column_updates
+        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')""",ROLE)
+    if not (RLS|{MARKER}) <= {r["relname"] for r in rows}:
+        raise RuntimeError("Installed relation missing")
+    for row in rows:
+        table=row["relname"]
+        read=table in RLS|{MARKER}
+        insert=table in INSERT_TABLES
+        if (row["can_select"]!=read or row["can_insert"]!=insert or row["other_table"]
+            or row["column_select"]!=read or row["column_insert"]!=insert
+            or row["column_reference"] or set(row["column_updates"])!=UPDATE_COLS.get(table,set())):
+            raise RuntimeError("Installed relation grant mismatch")
+
+
 async def verify_runtime(admin, runtime):
     role=await admin.fetchrow("""SELECT oid,rolcanlogin,rolsuper,rolbypassrls,rolcreatedb,
       rolcreaterole,rolinherit,rolreplication FROM pg_roles WHERE rolname=$1""",ROLE)
@@ -164,33 +253,129 @@ async def verify_runtime(admin, runtime):
       ON relnamespace=pg_namespace.oid WHERE nspname='public' AND relrowsecurity AND relforcerowsecurity
       AND EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=pg_class.oid)""")}
     if not RLS <= forced: raise RuntimeError("Forced RLS missing")
-    for fn in ("auth_lookup_founder_by_phone_hash","auth_lookup_session_by_token_hash"):
-        row=await admin.fetchrow("""SELECT p.prosecdef,r.rolname,p.proconfig
-            FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner JOIN pg_namespace n ON n.oid=p.pronamespace
-            WHERE n.nspname='public' AND p.proname=$1""",fn)
-        if not row or not row["prosecdef"] or row["rolname"]!=ADMIN or "search_path=pg_catalog, public" not in row["proconfig"]:
-            raise RuntimeError("Lookup authority mismatch")
-    for table in RLS:
-        for op in ("INSERT","UPDATE","DELETE","TRUNCATE"):
-            allowed=(table in INSERT_TABLES and op=="INSERT")
-            if bool(await admin.fetchval("SELECT has_table_privilege($1,$2,$3)",ROLE,"public."+table,op)) != allowed:
-                raise RuntimeError("Unexpected test table write grant")
-    for table in RLS:
-        columns=await admin.fetch("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1",table)
-        for row in columns:
-            col=row["column_name"]
-            actual=bool(await admin.fetchval("SELECT has_column_privilege($1,$2,$3,'UPDATE')",ROLE,"public."+table,col))
-            if actual!=(col in UPDATE_COLS.get(table,set())):raise RuntimeError("Unexpected test column update privilege")
+    await verify_installed_lookups(admin,role["oid"])
+    await verify_installed_relation_grants(admin)
     conn=await connect(runtime)
     try:
-        if not await conn.fetchval("SELECT current_user=$1 AND current_database()=$2",ROLE,DB):
-            raise RuntimeError("Runtime identity mismatch")
-        if await conn.fetchval("SELECT count(*) FROM public.founders")!=0:
-            raise RuntimeError("Unscoped founder read")
+        async with conn.transaction(readonly=True):
+            if not await conn.fetchval("""SELECT current_user=$1 AND current_database()=$2
+                AND current_setting('transaction_read_only')='on'""",ROLE,DB):
+                raise RuntimeError("Runtime identity mismatch")
+            if await conn.fetchval("SELECT count(*) FROM public.founders")!=0:
+                raise RuntimeError("Unscoped founder read")
     finally: await conn.close()
 
 
-async def prepare(source, admin, runtime, boot, key, passwords):
+def installed_phone_digests(base, marker):
+    # The original installer used this epoch-derived key for the two phone
+    # rows. Reproduce only those digests; never pass the old JWT key to serving.
+    if not re.fullmatch(r"[a-f0-9]{64}", marker):
+        raise RuntimeError("Installed generation marker unavailable")
+    legacy_key=hmac.digest(base.encode(),("auth-test-g2-boot:"+marker).encode(),"sha256").hex()
+    return tuple(hmac.new(legacy_key.encode(),phone.encode(),hashlib.sha256).hexdigest()
+                 for phone in ACCOUNT_IDS)
+
+
+async def verify_install_accounts(runtime, digests, passwords):
+    connection=await connect(runtime)
+    try:
+        async with connection.transaction(readonly=True):
+            if not await connection.fetchval("""SELECT current_user=$1 AND current_database()=$2
+                AND current_setting('transaction_read_only')='on'""",ROLE,DB):
+                raise RuntimeError("Installed runtime identity mismatch")
+            for i,(fid,digest,pw) in enumerate(zip(FOUNDERS,digests,passwords,strict=True)):
+                rows=await connection.fetch("""SELECT id,display_name,password_hash
+                    FROM public.auth_lookup_founder_by_phone_hash($1)""",digest)
+                if (len(rows)!=1 or rows[0]["id"]!=fid or
+                    rows[0]["display_name"]!="Test Owner "+("A" if i==0 else "B")):
+                    raise RuntimeError("Installed synthetic owner mismatch")
+                try:
+                    matched=PasswordHasher().verify(rows[0]["password_hash"],pw)
+                except (InvalidHashError,VerificationError):
+                    raise RuntimeError("Installed synthetic credential mismatch") from None
+                if not matched:
+                    raise RuntimeError("Installed synthetic credential mismatch")
+                await connection.execute("SELECT set_config('app.current_founder_id',$1,true)",str(fid))
+                if not await connection.fetchval("""SELECT EXISTS(SELECT 1 FROM public.founders
+                    WHERE id=$1 AND phone_hash=$2 AND erased_at IS NULL AND permission_epoch>=1)""",
+                    fid,digest):
+                    raise RuntimeError("Installed synthetic owner unavailable")
+                await connection.execute("SELECT set_config('app.current_founder_id','',true)")
+    finally:
+        await connection.close()
+
+
+async def inspect_installed_g2(source, admin, runtime, base, passwords, *, disposable=False):
+    # This is the ONLY hosted boot path. No persistent writes even when the
+    # existing deployment is already serving, and no repair/seed fallback.
+    anchor=await connect(source)
+    try:
+        async with anchor.transaction(readonly=True):
+            await assert_identity(anchor,SOURCE_DB,"source_identity")
+            if not await anchor.fetchval("SELECT pg_try_advisory_xact_lock($1::bigint)",BOOT_LOCK):
+                raise RuntimeError("Legacy install currently busy")
+            for db in (LEGACY_DB, DB):
+                if not await anchor.fetchval("""SELECT EXISTS(SELECT 1 FROM pg_database d
+                    JOIN pg_roles r ON r.oid=d.datdba WHERE datname=$1 AND datallowconn AND rolname=$2)""",
+                    db,ADMIN):
+                    raise RuntimeError("Installed database lineage mismatch")
+            for role in (LEGACY_ROLE,ROLE):
+                if not await anchor.fetchval(ROLE_SAFE,role):
+                    raise RuntimeError("Installed role mismatch")
+            if not disposable and not await anchor.fetchval(ROLE_SAFE,"sahayak_app"):
+                raise RuntimeError("Installed source role mismatch")
+            # A tiny source anchor without the full fictional install is
+            # supported only by the explicit local disposable Docker proof.
+            if not disposable or await anchor.fetchval("""SELECT EXISTS(SELECT 1 FROM pg_proc p
+                JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'
+                AND p.proname='auth_lookup_founder_by_phone_hash')"""):
+                await assert_source_lineage(anchor)
+                row,acl=await _phone_snapshot(anchor)
+                await _explicit_app_grant(anchor,row,acl)
+            if (await anchor.fetchval(PUBLIC_PHONE_EXECUTE) or
+                await anchor.fetchval(SOURCE_ANY_PRIVILEGE,ROLE)):
+                raise RuntimeError("Installed source privilege mismatch")
+            conn=await connect(admin)
+            try:
+                async with conn.transaction(readonly=True):
+                    await assert_identity(conn,DB,"partial_generation")
+                    if (await conn.fetchval("SELECT to_regclass('public.sahayak_auth_test_install') IS NOT NULL")
+                        or not await conn.fetchval(EXACT_CONTROL_TABLE,MARKER,ADMIN,["boot","generation","mode"])
+                        or not await conn.fetchval(EXACT_CONTROL_TABLE,"alembic_version",ADMIN,["version_num"])):
+                        raise RuntimeError("Installed control table mismatch")
+                    rows=await conn.fetch("SELECT mode,generation,boot FROM ONLY public.sahayak_auth_test_install_g2")
+                    if (len(rows)!=1 or rows[0]["mode"]!=MODE or rows[0]["generation"]!=GENERATION
+                        or not isinstance(rows[0]["boot"],str) or not re.fullmatch(r"[a-f0-9]{64}",rows[0]["boot"])):
+                        raise RuntimeError("Installed generation not ready")
+                    marker=rows[0]["boot"]
+                    if (not await conn.fetchval("SELECT has_table_privilege($1,'public.sahayak_auth_test_install_g2','SELECT')",ROLE)
+                        or await conn.fetchval("""SELECT has_table_privilege($1,'public.sahayak_auth_test_install_g2',
+                        'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
+                        OR has_any_column_privilege($1,'public.sahayak_auth_test_install_g2','INSERT,UPDATE,REFERENCES')""",ROLE)):
+                        raise RuntimeError("Installed marker privilege mismatch")
+                    await verify_runtime(conn,runtime)
+                    digests=installed_phone_digests(base,marker)
+                    await verify_install_accounts(runtime,digests,passwords)
+                    return marker,digests
+            finally:
+                await conn.close()
+    finally:
+        await anchor.close()
+
+
+async def local_initial_install_required(source):
+    # Fresh disposable-only installer. Never repair or overwrite an existing
+    # generation from the rolling boot entry point.
+    anchor=await connect(source)
+    try:
+        async with anchor.transaction(readonly=True):
+            await assert_identity(anchor,SOURCE_DB,"source_identity")
+            return not await anchor.fetchval("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)",DB)
+    finally:
+        await anchor.close()
+
+
+async def prepare(source, admin, runtime, boot, key, passwords, *, fresh_only=False):
     # Source catalog metadata and one narrowly guarded PUBLIC lookup ACL repair.
     # No source rows, other permissions or original runtime credentials change.
     anchor=await connect(source)
@@ -208,6 +393,8 @@ async def prepare(source, admin, runtime, boot, key, passwords):
             WHERE rolname=current_user"""):
             raise RuntimeError("Managed administrator cannot create isolated generation")
         await anchor.execute("SELECT pg_advisory_lock($1::bigint)",BOOT_LOCK)
+        if fresh_only and await anchor.fetchval("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)",DB):
+            raise RuntimeError("Disposable generation already exists")
         repaired = await repair_if_required(anchor, lambda: connect(admin))
         print("AUTH_G2_STARTUP source_acl=" + ("corrected" if repaired else "unchanged"), flush=True)
         created=not await anchor.fetchval("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=$1)",DB)
@@ -341,22 +528,31 @@ async def prepare(source, admin, runtime, boot, key, passwords):
 
 def main():
     source,admin,runtime,origin,base,passwords=plan(dict(os.environ))
-    boot=secrets.token_hex(32)
-    # Free test storage is not a durable revocation service: invalidate every
-    # previous opaque token AND JWT on each boot. No real accounts/restore.
-    key=hmac.digest(base.encode(),("auth-test-g2-boot:"+boot).encode(),"sha256").hex()
+    disposable=os.environ.get("RENDER_LOCAL_DISPOSABLE_SMOKE")=="true" and os.environ.get("RENDER")!="true"
+    async def install_or_inspect():
+        if disposable and await local_initial_install_required(source):
+            marker=secrets.token_hex(32)
+            # Legacy provisioning is needed only for a new disposable DB.
+            phone_seed_key=hmac.digest(base.encode(),("auth-test-g2-boot:"+marker).encode(),"sha256").hex()
+            await prepare(source,admin,runtime,marker,phone_seed_key,passwords,fresh_only=True)
+        return await inspect_installed_g2(source,admin,runtime,base,passwords,disposable=disposable)
+
+    boot,digests=asyncio.run(install_or_inspect())
+    # New and old processes share only installed identity. Every process gets
+    # independent session/CSRF HMAC and JWT key plus fresh local revocation file.
+    key=secrets.token_hex(32)
     temp=Path(tempfile.mkdtemp(prefix="sahayak-auth-test-g2-"))
     barrier=temp/"barrier.jsonl"
     barrier.touch(mode=0o600,exist_ok=False)
-    asyncio.run(prepare(source,admin,runtime,boot,key,passwords))
     for name in ("RENDER_AUTH_TEST_SOURCE_ADMIN_URL","RENDER_AUTH_TEST_APP_PASSWORD",*PASSWORD_FIELDS):
         os.environ.pop(name,None)
     os.environ.update(DATABASE_URL=runtime.render_as_string(hide_password=False),DATABASE_ADMIN_URL="",
         CORS_ORIGINS=origin,JWT_SECRET_KEY=key,REVOCATION_BARRIER_PATH=str(barrier),
         RENDER_AUTH_TEST_BOOT=boot,RENDER_AUTH_TEST_BOOTSTRAPPED=MODE,RENDER_AUTH_TEST_GENERATION=GENERATION)
+    os.environ.update(dict(zip(PHONE_DIGEST_FIELDS,digests,strict=True)))
     port=int(os.environ.get("PORT","10000"))
     if not 1<=port<=65535: raise RuntimeError("Invalid port")
-    print("Isolated authenticated test g2 database and boot boundary verified. Fresh synthetic workspace; prior generation preserved. Only approved synthetic record routes; no real accounts or external actions.",flush=True)
+    print("Isolated authenticated test g2 installed identity verified without rekeying. New process session boundary; prior records preserved. Only approved synthetic record routes; no real accounts or external actions.",flush=True)
     os.execv(sys.executable,[sys.executable,"-m","uvicorn","auth_test:app","--host","0.0.0.0","--port",str(port),"--workers","1","--no-access-log"])
 
 

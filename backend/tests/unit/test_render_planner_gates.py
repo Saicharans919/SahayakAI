@@ -85,6 +85,7 @@ def render_guards(monkeypatch):
         "RENDER_AUTH_TEST_BOOTSTRAPPED": auth_bootstrap.MODE,
         auth_bootstrap.GENERATION_ENV: auth_bootstrap.GENERATION,
         "RENDER_AUTH_TEST_BOOT": "f" * 64,
+        **dict(zip(auth_bootstrap.PHONE_DIGEST_FIELDS, ("a" * 64, "b" * 64), strict=True)),
         "DATABASE_ADMIN_URL": "",
         "DATABASE_URL": (
             f"postgresql://{auth_bootstrap.ROLE}:{'b' * 40}@"
@@ -115,3 +116,13 @@ def test_render_planner_flags_fail_closed(render_guards, gate, flag, unexpected)
     check(env)  # A positive baseline prevents a vacuous rejection.
     with pytest.raises(RuntimeError):
         check({**env, flag: unexpected})
+
+
+def test_auth_runtime_requires_two_distinct_fixed_format_internal_digests(render_guards):
+    check, env = render_guards["auth_runtime"]
+    a,b = "RENDER_AUTH_TEST_PHONE_DIGEST_A", "RENDER_AUTH_TEST_PHONE_DIGEST_B"
+    check(env)
+    for held in ({k:v for k,v in env.items() if k != a},
+                 {**env,b:"a" * 64}, {**env,a:"x" * 64}):
+        with pytest.raises(RuntimeError):
+            check(held)

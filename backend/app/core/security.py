@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 from app.core.config import get_settings
 from app.core.exceptions import SahayakError
@@ -30,6 +32,56 @@ _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 _password_hasher = PasswordHasher()
 _bearer_scheme = HTTPBearer(auto_error=False)
+
+# Private Render auth-test ingress installs only the two verified synthetic
+# digests. No key override for ordinary authentication, and no request or
+# general settings input can install this process-local directory.
+_TEST_PHONE_IDS = ("0000000001", "0000000002")
+_test_phone_digests: tuple[str, str] | None = None
+
+
+def _auth_test_phone_scope() -> bool:
+    settings = get_settings()
+    try:
+        url = make_url(settings.database_url)
+    except Exception:
+        return False
+    return (
+        os.environ.get("RENDER_AUTH_TEST_MODE") == "authenticated-test-v1"
+        and os.environ.get("RENDER_AUTH_TEST_BOOTSTRAPPED") == "authenticated-test-v1"
+        and os.environ.get("RENDER_AUTH_TEST_GENERATION") == "g2"
+        and os.environ.get("RENDER_AUTH_TEST_RECORDS") == "true"
+        and re.fullmatch(r"[a-f0-9]{64}", os.environ.get("RENDER_AUTH_TEST_BOOT", "")) is not None
+        and settings.app_env == "staging"
+        and settings.require_cookie_session_auth
+        and settings.require_explicit_audience_gate
+        and settings.emergency_stop_writes
+        and settings.emergency_stop_egress
+        and settings.revocation_barrier_required
+        and not settings.staging_demo_enabled
+        and not settings.arena_allow_header_override
+        and settings.asr_model == settings.tts_model == settings.llm_model == settings.vlm_model == "mock"
+        and not settings.founder_planner_enabled
+        and not settings.founder_planner_live_model_enabled
+        and not settings.founder_planner_allow_real_founder_data
+        and url.database == "sahayakai_auth_test_g2"
+        and url.username == "sahayak_auth_test_g2_app"
+    )
+
+
+def _install_auth_test_phone_digests(digests: tuple[str, str]) -> None:
+    global _test_phone_digests
+    if (
+        _test_phone_digests is not None
+        or not _auth_test_phone_scope()
+        or type(digests) is not tuple
+        or len(digests) != 2
+        or any(type(digest) is not str or re.fullmatch(r"[a-f0-9]{64}", digest) is None
+               for digest in digests)
+        or digests[0] == digests[1]
+    ):
+        raise RuntimeError("Synthetic phone directory unavailable")
+    _test_phone_digests = digests
 
 # Process-local revocation registry complementing server-side auth_sessions / founders.permission_epoch
 _revoked_jtis: set[str] = set()
@@ -79,6 +131,10 @@ def hash_phone(phone: str) -> str:
     """Deterministic HMAC-SHA256 hash of normalized phone digits (never stores raw phone)."""
     settings = get_settings()
     normalized = normalize_phone_digits(phone)
+    if _test_phone_digests is not None:
+        if not _auth_test_phone_scope() or normalized not in _TEST_PHONE_IDS:
+            raise ValueError("Synthetic phone directory unavailable")
+        return _test_phone_digests[_TEST_PHONE_IDS.index(normalized)]
     return hmac.new(
         settings.jwt_secret_key.encode("utf-8"),
         normalized.encode("utf-8"),

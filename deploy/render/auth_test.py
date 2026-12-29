@@ -11,7 +11,7 @@ from pathlib import Path
 import asyncpg
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
-from auth_test_bootstrap import ACCOUNT_IDS, DB, GENERATION, GENERATION_ENV, MODE, ROLE, TEST_FIXED, PASSWORD_FIELDS
+from auth_test_bootstrap import ACCOUNT_IDS, DB, GENERATION, GENERATION_ENV, MODE, ROLE, TEST_FIXED, PASSWORD_FIELDS, PHONE_DIGEST_FIELDS
 from bootstrap import OFF_FLAGS, PROVIDER_CONFIG, make_url, safe_origin
 from app.core.auth_test_records import operation,validate,grant_scope
 
@@ -49,6 +49,9 @@ def assert_runtime(env):
     url=make_url(env.get("DATABASE_URL",""))
     if url.database!=DB or url.username!=ROLE or not url.password:
         raise RuntimeError("Wrong test runtime URL")
+    digests=tuple(env.get(k,"") for k in PHONE_DIGEST_FIELDS)
+    if (any(not re.fullmatch(r"[a-f0-9]{64}",v) for v in digests) or digests[0]==digests[1]):
+        raise RuntimeError("Installed synthetic phone directory unavailable")
 
 def static_files(root):
     root=root.resolve()
@@ -238,5 +241,9 @@ class AuthTest:
         return await response(scope,receive,secured)
 
 assert_runtime(dict(os.environ))
+# Consume exactly two fixed-format digests minted by bootstrap. The legacy
+# signing key is never installed; no environment override reaches the core.
+from app.core.security import _install_auth_test_phone_digests
+_install_auth_test_phone_digests(tuple(os.environ.pop(k) for k in PHONE_DIGEST_FIELDS))
 from app.main import app as backend_app
 app=AuthTest(backend_app,Path(os.environ["STAGING_STATIC_DIR"]))

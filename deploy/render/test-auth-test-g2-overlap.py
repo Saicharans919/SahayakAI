@@ -211,7 +211,9 @@ def proof():
     docker(["restart", new])
     new_restart_ms = wait_ready(new, "g2")
     assert boot_marker(V1_DB, "sahayak_auth_test_install") == old_after
-    assert boot_marker(G2_DB, "sahayak_auth_test_install_g2") != new_before
+    # Rolling installed-g2 startup never mutates the generation marker.
+    # Session invalidation instead comes from the fresh per-process key.
+    assert boot_marker(G2_DB, "sahayak_auth_test_install_g2") == new_before
     ready(old, "v1")
     assert request(old, "/v1/auth/me", auth=old_a, expected=200)["body"]["id"] == A
     request(new, "/v1/auth/me", auth=new_a, expected=401)
@@ -256,6 +258,7 @@ else:
         "g2_barrier_hold_ms": barrier_ms, "g2_db_down_ms": db_down_ms,
         "g2_with_v1_simultaneous_ready": True, "cross_connect_denied_both": True,
         "cross_cookie_denied_both": True, "old_new_restarts_isolated": True,
+        "g2_marker_preserved_on_restart": True,
         "v1_records_preserved_g2_fresh_no_copy": True, "anchor_untouched": True,
         "business_rows_disposable_only": True, "provider_calls": 0}), flush=True)
 
