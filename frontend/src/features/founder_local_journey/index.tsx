@@ -118,6 +118,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   // The focused intake question owns the page heading and the step focus target.
   const focusedIntakeHeading=focused&&showOfferIntake&&!state.amountsHidden;
   const focusedHeadingLocale=focusedIntakeHeading?locale:null;
+  const discoveryNeedsIdea=focused&&showOfferIntake&&state.mode==="discover"&&!state.fields.offer;
   const earlyInquiry=focused&&showOfferIntake&&step===0&&state.mode==="discover"&&!!state.fields.offer;
   const focusedStepTitle=step===0?(state.mode==="discover"?fc.skill:state.mode==="operate"?fc.operator:fc.offer):step===1?fc.time:fc.cost;
   const words=intakeWords(locale);
@@ -326,6 +327,13 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     send({ ...action, timingStamp: cashTimingStamp(state), ...(datedCycleAuthority ? { datedCycleAuthority } : {}) });
   };
   const skillAction = (action: SkillObservationAction): Action => ({ ...action, skillObservationStamp: skillObservationStamp(state) });
+  const startDiscoveryObservation=()=>{
+    if(!discoveryNeedsIdea||step!==0||state.amountsHidden||requestedLocale!==null||
+       committedCommandRender.current!==commandRender||renderLease!==stepLease.current||
+       queuedJourney.current||queuedLanguageDecision.current)return;
+    if(canReviewSkillObservation(state))send(skillAction({type:"reviewSkillObservation"}));
+    else if(canReviewNoNamedSkillObservation(state))send(skillAction({type:"reviewNoNamedSkillObservation"}));
+  };
   const smaller = alternativeContext(state);
   const canRecover = recoveryContext(state) !== null;
   const recoveryAction = (action: RecoveryAction): Action => ({ ...action, recoveryStamp: recoveryStamp(state) });
@@ -347,7 +355,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     : cycle === "fitsThisCycle" && salesSelected ? salesCopy.conditionalFit : cycleEstimateCopy[locale].next[cycle];
   const moveStep=(next:IntakeStep)=>{
     if(!guided||committedCommandRender.current!==commandRender||renderLease!==stepLease.current||
-       queuedJourney.current||queuedLanguageDecision.current||state.amountsHidden||state.stage!=="offer")return;
+       queuedJourney.current||queuedLanguageDecision.current||state.amountsHidden||requestedLocale!==null||state.stage!=="offer"||
+       (discoveryNeedsIdea&&next!==0))return;
     if(next!==step){stepLease.current++;setStep(next);}
   };
   useLayoutEffect(()=>{const next=focused&&state.stage==="offer"?pendingFocusStep.current??0:0;pendingFocusStep.current=null;setStep(next);if(state.stage==="mode"){setOperatorPractice(false);setCustomSkill(false);setReducedReview(false);setDifferentSell(false);}},[state.stage,state.amountsHidden,locale,focused]);
@@ -403,7 +412,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     if(focused&&speech.command!=="available"&&!slots.length)return null;
     const currentVisit=()=>voiceGeneration.current===voiceBasis&&renderLease===stepLease.current&&committedCommandRender.current===commandRender&&!queuedJourney.current&&!queuedLanguageDecision.current;
     return <GuidedFieldVoice key={step} localDictation={focused} allowNavigation={!focused||speech.command==="available"} locale={locale} basis={frame} slots={slots} isCurrent={currentVisit}
-      navigation={{anchor:intakeVoiceAnchor,step,forward:!(step===0&&state.issue==="offer"||step===1&&["quantity","minutesPerUnit","availableMinutes"].includes(state.issueField??"")),onMove:move=>{
+      navigation={{anchor:intakeVoiceAnchor,step,forward:!discoveryNeedsIdea&&!(step===0&&state.issue==="offer"||step===1&&["quantity","minutesPerUnit","availableMinutes"].includes(state.issueField??"")),onMove:move=>{
         if(!currentVisit())return;if(move==="pause")toggleAmounts();else if(move==="next"&&step<2)moveStep(step===0?1:2);else if(move==="back"&&step>0)moveStep(step===2?1:0);
       }}}
       onReturn={()=>{if(currentVisit())stepHeading.current?.focus();}}
@@ -712,7 +721,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       if(guided){if(committedCommandRender.current!==commandRender||renderLease!==stepLease.current||queuedJourney.current)return;setReviewAttempt(n=>n+1);}
       send(current({ type: "checkOffer" }));
     }}>
-      {guided&&<IntakeProgress locale={locale} step={step} onMove={moveStep}/>}
+      {guided&&!discoveryNeedsIdea&&<IntakeProgress locale={locale} step={step} onMove={moveStep}/>}
       <div className="trial-step space-y-4">
       {guided&&<header>{focused?<h1 tabIndex={-1} ref={stepHeading} className="outline-offset-4">{focusedStepTitle}</h1>:<><h2 tabIndex={-1} ref={stepHeading}>{words.questions[step]}</h2><p className="text-inkMuted">{words.hints[step]}</p></>}{focused&&step===2&&reducedReview&&<p className="text-sm" data-testid={name("reduced-review")}>{fc.smaller}</p>}</header>}
       {(!guided||step===0)&&<>
@@ -722,7 +731,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <div className="grid gap-2 sm:grid-cols-2">{focusedSkills.map(skill=><button type="button" className={btn} key={skill} data-testid={name("skill-"+skill)} aria-pressed={skill==="other"?customSkill:state.fields.skill===skillLabel(locale,skill)} onClick={()=>{if(committedCommandRender.current!==commandRender)return;setCustomSkill(skill==="other");send(current({type:"text",field:"skill",value:skill==="other"?"":skillLabel(locale,skill)}))}}>{skillLabel(locale,skill)}</button>)}</div>
         {(customSkill||state.fields.skill&&focusedSkill==="other")&&field("skill",fc.otherSkill)}
         {!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current({type:"text",field:"offer",value:option}),state.fields.offer===option))}</div></section>}
-        <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}{canReviewNoNamedSkillObservation(state)&&action("no-skill-observation-open",observationCopy.noSkillOpen,skillAction({type:"reviewNoNamedSkillObservation"}))}{canReviewSkillObservation(state)&&action("skill-observation-open",observationCopy.open,skillAction({type:"reviewSkillObservation"}))}</details>
+        <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}</details>
       </section>}
       {state.mode === "discover" && !focused && <>
         {action("families-open",familyText("open",locale),current({type:"familyOpen"}))}
@@ -746,6 +755,11 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </p>}
       {field("offer", focused?(state.mode==="discover"?fc.editIdea:state.mode==="operate"?fc.operator:fc.offer):c.offer)}
       {spokenFields(state.mode==="discover"?[{id:"skill",label:focused?fc.skill:c.skill},{id:"offer",label:focused?fc.offer:c.offer}]:[{id:"offer",label:focused?fc.offer:c.offer}])}
+      {discoveryNeedsIdea&&<section className="space-y-2" data-testid={name("choose-before-batch")}>
+        <p className="text-sm">{inquiryCopy.chooseFirst}</p>
+        {canReviewSkillObservation(state)&&<button type="button" className={primary} data-testid={name("skill-observation-open")} onClick={startDiscoveryObservation}>{inquiryCopy.observeFirst}</button>}
+        {canReviewNoNamedSkillObservation(state)&&<button type="button" className={primary} data-testid={name("no-skill-observation-open")} onClick={startDiscoveryObservation}>{observationCopy.noSkillOpen}</button>}
+      </section>}
       {earlyInquiry?<section className="space-y-3" data-testid={name("early-buyer-inquiry")}>
         <p className="text-sm">{inquiryCopy.note}</p>
         {state.buyerBasis
@@ -814,7 +828,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&guided&&adultConfirmed&&<div ref={intakeVoiceAnchor} data-testid="intake-voice-tools"/>}
       <div className="flex flex-wrap justify-end gap-2">
       {guided && step>0&&<button type="button" className={btn} data-testid={name("step-back")} onClick={()=>moveStep(step===2?1:0)}>{words.back}</button>}
-      {guided&&step<2?<button key="continue" type="button" className={earlyInquiry?btn:primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{earlyInquiry?inquiryCopy.next:focused?fc.next:words.next}</button>:
+      {discoveryNeedsIdea?null:guided&&step<2?<button key="continue" type="button" className={earlyInquiry?btn:primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{earlyInquiry?inquiryCopy.next:focused?fc.next:words.next}</button>:
         <button key="review" type="submit" className={primary} data-testid={name("review-offer")}>{focused?fc.review:c.check}</button>}
       </div></div>
     </form>}
