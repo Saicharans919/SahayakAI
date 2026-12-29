@@ -40,8 +40,8 @@ COPY policy_corpus /app/policy_corpus
 COPY domain_packs /app/domain_packs
 COPY features.yaml /app/features.yaml
 COPY --from=frontend-build /build/frontend/dist /app/frontend/dist
-COPY deploy/render/bootstrap.py deploy/render/auth_test_bootstrap.py deploy/render/auth_test.py /app/deploy/render/
+COPY deploy/render/bootstrap.py deploy/render/auth_test_bootstrap.py deploy/render/auth_test.py deploy/render/auth_test_g2_diagnostic.py /app/deploy/render/
 RUN groupadd --system appuser && useradd --system --gid appuser --home-dir /nonexistent --no-create-home appuser
 USER appuser
 EXPOSE 10000
-CMD ["python", "/app/deploy/render/auth_test_bootstrap.py"]
+CMD ["python", "/app/deploy/render/auth_test_g2_diagnostic.py"]
