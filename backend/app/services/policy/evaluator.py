@@ -152,9 +152,9 @@ def _strict_bool(value: Any) -> bool | None:
 
 def rule_uses_unverified_guardrails(rule: AuditableRuleSeed) -> bool:
     if rule.rule_code == "FSSAI_REG_2026":
-        return not _has_verified_fssai_conditions(rule)
+        return not is_rule_provenance_verified(rule) or not _has_verified_fssai_conditions(rule)
     if rule.rule_code == "GST_TRIAGE_CGST":
-        return not _has_verified_gst_conditions(rule)
+        return not is_rule_provenance_verified(rule) or not _has_verified_gst_conditions(rule)
     return False
 
 
@@ -184,7 +184,8 @@ def evaluate_policy_rule(
     Fail-closed provenance (Blueprint v3 EVID-01 / EVID-03): when `require_verified_provenance`
     is True (default), any rule lacking a real 64-hex `source_sha256` or `reviewed_at` timestamp
     is NEVER returned as `applicable` — it is downgraded to `unverified_lead` with
-    `provenance_verified=False`.
+    `provenance_verified=False`. Populated but unverified FSSAI/GST authority also
+    cannot publish definitive tier/exception advice or its raw guardrails on other outcomes.
     """
     prov_ok = is_rule_provenance_verified(rule)
     result = _evaluate_policy_rule_core(
@@ -194,7 +195,18 @@ def evaluate_policy_rule(
         business_category=business_category,
         provenance_verified=prov_ok,
     )
-    if require_verified_provenance and not prov_ok and result.outcome == "applicable":
+    is_tax_or_food = rule.rule_code in {"FSSAI_REG_2026", "GST_TRIAGE_CGST"}
+    if require_verified_provenance and not prov_ok and is_tax_or_food:
+        guardrails = (
+            FSSAI_UNVERIFIED_GUARDRAILS
+            if rule.rule_code == "FSSAI_REG_2026"
+            else GST_UNVERIFIED_GUARDRAILS
+        )
+        result = result.model_copy(update={**guardrails, "fallback_rule_codes": []})
+    if require_verified_provenance and not prov_ok and (
+        result.outcome == "applicable"
+        or (is_tax_or_food and result.outcome == "not_applicable" and result.matched_tier is not None)
+    ):
         return result.model_copy(
             update={
                 "outcome": "unverified_lead",

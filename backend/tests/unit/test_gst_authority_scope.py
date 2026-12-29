@@ -67,11 +67,11 @@ def no_external_authority(monkeypatch):
     assert not denied
 
 
-def assert_neutral(result, expected):
+def assert_neutral(result, expected, *, effective_from=date(2020,1,1)):
     assert result.outcome==expected and result.matched_tier is None
     assert not result.fallback_rule_codes
     assert result.source_url=="https://synthetic-test.gov.in/not-a-real-source"
-    assert result.document_id=="Fixture document" and result.effective_from==date(2020,1,1)
+    assert result.document_id=="Fixture document" and result.effective_from==effective_from
     assert {k:getattr(result,k) for k in evaluator.GST_UNVERIFIED_GUARDRAILS}==evaluator.GST_UNVERIFIED_GUARDRAILS
     content=result.model_dump_json()
     for forbidden in (RAW_STATE, OLD_GUARD, OLD_CLAUSE, "PMMY_MUDRA", "Mandatory GST",
@@ -183,21 +183,30 @@ def install_app(monkeypatch,rule,*,other=True):
     return app,unrelated,chunks,traces
 
 
+@pytest.mark.parametrize("pending_populated", [False, True])
 @pytest.mark.parametrize("mode",["complete","missing","nonapplicable","paused","superseded","expired","future"])
-def test_registered_policy_routes_hold_and_preserve_unrelated(monkeypatch,mode):
+def test_registered_policy_routes_hold_and_preserve_unrelated(monkeypatch,mode,pending_populated):
+    authority = {"source_sha256": "PENDING_QA2_PDF_HASH", "reviewed_at": None,
+                 "conditions": {"general_state_goods_threshold_inr": 4000000,
+                                "general_state_service_threshold_inr": 2000000,
+                                "opt_out_20l_states": ["Telangana"]}} if pending_populated else {}
     rule=seed(
         status=mode if mode in {"paused","superseded"} else "active",
         applicable_categories=["food"] if mode=="nonapplicable" else ["all"],
         **({"effective_to":date(2021,1,1)} if mode=="expired" else
-           {"effective_from":date(2033,1,1)} if mode=="future" else {}),
+           {"effective_from":date(2033,1,1)} if mode=="future" else {}), **authority,
     )
     app,other,chunks,traces=install_app(monkeypatch,rule)
     category="crafts" if mode=="nonapplicable" else "food"
     facts={**COMPLETE,"plant_machinery_investment_inr":"50"}
+    if pending_populated:
+        facts.update(state="Telangana", annual_turnover_inr="1500000")
     if mode=="missing":facts.pop("uses_delivery_aggregator")
     expected={"complete":"stale_or_paused","missing":"missing_facts","nonapplicable":"not_applicable",
               "paused":"stale_or_paused","superseded":"stale_or_paused","expired":"stale_or_paused",
               "future":"stale_or_paused"}[mode]
+    if pending_populated and mode == "complete":
+        expected = "unverified_lead"
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://synthetic.invalid",trust_env=False) as client:
             listing=await client.get("/v1/policy/rules")
@@ -214,6 +223,9 @@ def test_registered_policy_routes_hold_and_preserve_unrelated(monkeypatch,mode):
     assert first["guardrail"]==evaluator.GST_UNVERIFIED_GUARDRAILS["guardrail"] and first["fallback_rule_codes"]==[]
     assert second["guardrail"]==other.guardrail and second["fallback_rule_codes"]==other.fallback_rule_codes
     eval_result=evaluator.PolicyEvaluationResult.model_validate(evaluated["evaluation"])
+    if pending_populated:
+        assert not first["provenance_verified"] and not eval_result.provenance_verified
+        assert_neutral(eval_result, expected, effective_from=rule.effective_from)
     assert eval_result.outcome==expected
     assert eval_result.guardrail==evaluator.GST_UNVERIFIED_GUARDRAILS["guardrail"]
     assert eval_result.matched_tier is None and not eval_result.fallback_rule_codes
@@ -242,3 +254,19 @@ def test_registered_legacy_malformed_values_are_neutral_without_raw_echo(monkeyp
     assert_neutral(evaluator.PolicyEvaluationResult.model_validate(item["evaluation"]),"stale_or_paused")
     assert item["citations"]==[f"{rule.document_id} ({rule.source_url})"] and not chunks
     assert "not-decimal" not in str(item) and RAW_STATE not in str(item)
+
+
+@pytest.mark.parametrize("turnover,old_outcome", [("1500000", "not_applicable"), ("2500000", "applicable")])
+def test_populated_pending_gst_holds_both_tiers_but_preserves_synthetic_opt_out(turnover, old_outcome):
+    rule = seed(source_sha256="PENDING_QA2_PDF_HASH", reviewed_at=None,
+                conditions={"general_state_goods_threshold_inr": 4000000,
+                            "general_state_service_threshold_inr": 2000000,
+                            "opt_out_20l_states": ["Telangana"]})
+    facts = {**COMPLETE, "state": "Telangana", "annual_turnover_inr": turnover}
+    held = evaluator.evaluate_policy_rule(rule, facts, business_category="retail_vending", as_of=DAY)
+    assert_neutral(held, "unverified_lead")
+    assert not held.provenance_verified
+    synthetic = evaluator.evaluate_policy_rule(rule, facts, business_category="retail_vending", as_of=DAY,
+                                               require_verified_provenance=False)
+    assert synthetic.outcome == old_outcome and synthetic.matched_tier
+    assert not synthetic.provenance_verified

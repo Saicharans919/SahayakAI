@@ -167,10 +167,13 @@ def install_api(monkeypatch, *, rule):
     return app, unrelated, chunks, traces
 
 
+@pytest.mark.parametrize("pending_populated", [False, True])
 @pytest.mark.parametrize("mode", ["complete","missing","nonapplicable","paused","expired"])
-def test_registered_policy_routes_keep_metadata_but_not_stale_raw_clauses(monkeypatch, mode):
+def test_registered_policy_routes_keep_metadata_but_not_stale_raw_clauses(monkeypatch, mode, pending_populated):
+    authority = {"source_sha256": "PENDING_QA2_PDF_HASH", "reviewed_at": None,
+                 "conditions": {"tiers": [{}]}} if pending_populated else {}
     rule = seed(status="paused" if mode=="paused" else "active", **(
-        {"effective_to":date(2021,1,1)} if mode=="expired" else {}))
+        {"effective_to":date(2021,1,1)} if mode=="expired" else {}), **authority)
     app, unrelated, chunks, traces = install_api(monkeypatch, rule=rule)
     category = "tailoring" if mode=="nonapplicable" else "food"
     facts = {**COMPLETE,"plant_machinery_investment_inr": "50"}
@@ -178,6 +181,8 @@ def test_registered_policy_routes_keep_metadata_but_not_stale_raw_clauses(monkey
         facts.pop("kind_of_business")
     expected = {"complete":"stale_or_paused","missing":"missing_facts","nonapplicable":"not_applicable",
                 "paused":"stale_or_paused","expired":"stale_or_paused"}[mode]
+    if pending_populated and mode == "complete":
+        expected = "unverified_lead"
     async def run():
         # Pure ASGI transport: no listener, network or real authentication.
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://synthetic.invalid") as client:
@@ -195,6 +200,9 @@ def test_registered_policy_routes_keep_metadata_but_not_stale_raw_clauses(monkey
     assert first["authority"]==rule.authority and first["document_id"]==rule.document_id
     assert first["source_url"]==str(rule.source_url) and first["effective_from"]==rule.effective_from.isoformat()
     assert first["guardrail"]==evaluator.FSSAI_UNVERIFIED_GUARDRAILS["guardrail"] and first["fallback_rule_codes"]==[]
+    if pending_populated:
+        assert not first["provenance_verified"]
+        assert not evaluated["evaluation"]["provenance_verified"]
     assert second["guardrail"]==unrelated.guardrail and second["fallback_rule_codes"]==unrelated.fallback_rule_codes
     assert_fssai(evaluator.PolicyEvaluationResult.model_validate(evaluated["evaluation"]),expected)
     fssai,other=screen["items"]
@@ -206,3 +214,11 @@ def test_registered_policy_routes_keep_metadata_but_not_stale_raw_clauses(monkey
     assert OTHER in other["citations"][1]
     assert other["evaluation"]==evaluator.evaluate_policy_rule(unrelated,facts,as_of=DAY,
         business_category=category).model_dump(mode="json")
+
+
+def test_populated_pending_fssai_synthetic_opt_out_preserves_fixture_triage():
+    rule = seed(source_sha256="PENDING_QA2_PDF_HASH", reviewed_at=None, conditions={"tiers": [{}]})
+    result = evaluator.evaluate_policy_rule(rule, COMPLETE, business_category="food", as_of=DAY,
+                                            require_verified_provenance=False)
+    assert result.outcome == "applicable" and result.matched_tier == "State Licence"
+    assert not result.provenance_verified
