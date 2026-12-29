@@ -58,6 +58,28 @@ This is an **in-process canonical HTTP/ASGI API** proof, not a new Chrome, voice
 
 The script creates a uniquely named disposable PostgreSQL container and prints its exact ID; it closes the synthetic lease where possible, removes that container including its anonymous volume on normal completion or hold, and leaves existing databases untouched. If the process is forcibly killed or cleanup is unconfirmed, use the printed exact ID to inspect and remove only that newly created proof container (`docker --host unix:///var/run/docker.sock rm -f -v <exact-proof-container-id>`); never delete a pre-existing database/container. The script was checked offline with canonical app routes, a mocked provider HTTP transport and simulated container lifecycle; a fresh actual run requires separate operator authorization and working local Docker/Gemini access.
 
+### Optional actual local speech + planner API proof (separate opt-in)
+
+The same operator CLI can additionally exercise the existing private speech fixture with **one independently reviewed synthetic opening WAV** and its known SHA-256. No such verified recording is bundled; **do not use a real person's voice, a microphone, downloaded recording, or an unreviewed generated substitute**. Obtain and listen to the separately authorized fixed synthetic recording first, and verify its exact digest and spoken text:
+
+> mujhe chhota kirana shop kholna hai, rented space abhi confirm nahi hai. Opening cash Rs 2000 hai.
+
+Then, in the same clean, local and disposable environment described above, run the following only with the exact reviewed clip path and digest (replace both placeholders):
+
+```sh
+cd backend
+.venv/bin/python scripts/prove_synthetic_gemini.py \
+  --actual-synthetic-gemini --actual-synthetic-voice \
+  --reviewed-voice-wav /path/to/approved-fixed-synthetic-opening.wav \
+  --reviewed-voice-sha256 <exact-reviewed-sha256>
+```
+
+The runner reads only that bounded, regular WAV and holds on a digest/PCM mismatch. It creates a distinct, newly owned disposable voice database inside its own loopback Docker container, not the planner-only database or any existing one. Explicitly approve the synthetic clip/egress, then `RECOGNIZE` for the one **Gemini Transcribe** attempt. The exact draft is shown as unconfirmed. Correct it manually to the fixed approved opening if needed; `CONFIRM READBACK` does not send anything. Only the separate `SEND` triggers the first **Gemini 3.5 Flash-Lite** planner attempt. Stop if the recognized amount, negation or meaning cannot be confirmed.
+
+After an admitted planner reply, `LISTEN` authorizes one **Gemini 3.8 Flash-Lite TTS** attempt for that exact checked reply, not arbitrary text. If a trusted preinstalled local `aplay` is available, separately type `PLAY`; Enter stops that player process and revokes speech. If no player is installed, the WAV is validated in memory but no audible playback is claimed. Audio is never saved beyond the private owned temporary playback file, removed after use. Revocation removes the process permit and requests exact current fixture revocation; on any uncertain result no further speech/model request is made. No automatic retry or microphone recording. One STT and one TTS immutable local fixture reservation, separate from the at-most-three durable planner attempts per explicitly authorized disposable run.
+
+This command proves **local canonical ASGI** speech-admission/readback/send/checked-reply synthesis and, only if explicitly requested and locally supported, player process playback/stop. It is not a browser-native voice, real-speaker, microphone, accent/noise, hosted live, or pricing proof. Offline contract tests use explicitly labeled mock transport/PCM and verify that a mock response is not admitted as genuine; **the new actual operator command has not been run**. A genuine reproduction still requires separate authorization, a reviewed synthetic WAV, an eligible key, and a working local Docker environment. The prior independently observed actual private browser journey is distinct evidence.
+
 ## Architecture
 
 One **feature-flagged modular monolith**, with React/TypeScript/Vite PWA, FastAPI, PostgreSQL 16 + pgvector and RLS, deterministic integer-paise/Decimal economic services, and swappable provider gateways. Core responsibilities remain separate:

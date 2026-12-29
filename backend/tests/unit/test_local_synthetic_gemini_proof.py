@@ -213,7 +213,8 @@ def test_default_no_tty_flag_does_not_create_or_read_key(monkeypatch):
         runner.main()
 
 
-def test_provisioning_owns_only_new_local_container(monkeypatch, tmp_path):
+@pytest.mark.parametrize("voice", [False, True])
+def test_provisioning_owns_only_new_local_container(monkeypatch, tmp_path, voice):
     calls = []
     cid = "b" * 64
     image_id = "sha256:" + "c" * 64
@@ -239,13 +240,18 @@ def test_provisioning_owns_only_new_local_container(monkeypatch, tmp_path):
             if action == "port":
                 assert cid in args
                 return "127.0.0.1:55432"
+            if action == "exec" and "psql" in args and args[-1] == "postgres":
+                assert voice and cid in args
+                assert kwargs["data"].startswith('ALTER DATABASE "sahayakai" RENAME TO "sahayak_private_voice_')
         return ""
 
     monkeypatch.setattr(runner, "command", command)
-    db = runner.DisposableDatabase({"PATH": "/test"})
+    db = runner.DisposableDatabase({"PATH": "/test"}, voice=voice)
     cfg = db.create(barrier)
     assert cfg["DATABASE_URL"].startswith("postgresql+asyncpg://sahayak_app:")
-    assert cfg["DATABASE_URL"].endswith("@127.0.0.1:55432/sahayakai")
+    assert cfg["DATABASE_URL"].endswith("@127.0.0.1:55432/" + db.database_name)
+    assert db.database_name.startswith("sahayak_private_voice_") if voice else db.database_name == "sahayakai"
+    assert sum("postgres" in args and "psql" in args and args[-1] == "postgres" for args in calls) == int(voice)
     assert cfg["FOUNDER_PLANNER_MAX_ATTEMPTS_PER_CASE"] == cfg["FOUNDER_PLANNER_MAX_ATTEMPTS_PER_OWNER_HOUR"] == "3"
     assert cfg["FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA"] == "false" and cfg["EMERGENCY_STOP_WRITES"] == "true"
     db.assert_owned(cfg)
