@@ -175,8 +175,13 @@ function localOrigin(){
  if(typeof window==="undefined"||window.location.hostname!=="127.0.0.1"||window.location.protocol!=="http:")return false;
  try{return new URL(API_BASE_URL||window.location.origin,window.location.origin).origin===window.location.origin;}catch{return false}
 }
+// Only the explicitly enabled, same-origin loopback synthetic owner lane
+// supports both canonical planner turns and their saved-plan readback.
+export function localPlannerFixtureOwnerAvailable(ownerId:string,authToken:string):boolean{
+ return localPlannerEnabled&&localOrigin()&&owners.has(ownerId)&&authToken===COOKIE_SESSION_SENTINEL&&isCookieSessionMode()&&getClientAudienceMode()==="adult";
+}
 export function createLocalPlannerPort({ownerId,sessionGeneration,authToken,locale,isCurrent,onOwnerMismatch}:{ownerId:string;sessionGeneration:number;authToken:string;locale:PlannerLocale;isCurrent:()=>boolean;onOwnerMismatch:()=>void}):PlannerLocalApiPort|null{
- if(!localPlannerEnabled||!localOrigin()||!owners.has(ownerId)||authToken!==COOKIE_SESSION_SENTINEL||!positive(sessionGeneration)||!isCookieSessionMode()||getClientAudienceMode()!=="adult")return null;
+ if(!localPlannerFixtureOwnerAvailable(ownerId,authToken)||!positive(sessionGeneration))return null;
  const day=currentDay();let retired=false;
  const live=()=>!retired&&isCurrent()&&localOrigin()&&isCookieSessionMode()&&getClientAudienceMode()==="adult"&&currentDay()===day;
  function requireLive(signal:AbortSignal){if(!live()||signal.aborted)throw new PlannerApiHold("authority")}

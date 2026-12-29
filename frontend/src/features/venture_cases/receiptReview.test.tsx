@@ -2,11 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   apiClient,
+  COOKIE_SESSION_SENTINEL,
   type DecisionReceiptBuildResponse,
   type VentureCaseResponse,
   type VentureQuoteResponse,
 } from "../../api/client";
 import OwnerVentureCasesPanel from "./OwnerVentureCasesPanel";
+import * as plannerLocal from "../cofounder_context/planner-local-api";
 import { emptyScenario, matchesReview, parseRupeesToPaise, reviewScenario } from "./receiptReview";
 import { VentureEvidence } from "./VentureEvidence";
 
@@ -65,6 +67,7 @@ async function ready() {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("Reviewed inputs and receipt scope", () => {
@@ -283,6 +286,21 @@ it.each([
   expect(container).toHaveTextContent("office.example.org");
   expect(container.textContent).not.toMatch(/TEST_INTERNAL_ONLY|private|javascript:|stale_or_paused/u);
   expect(screen.queryByRole("link")).toBeNull();
+});
+
+it("does not offer a dead reviewed-plan read on hosted test records, but keeps ordinary and exact local fixture owners",async()=>{
+ setup();
+ const ownerId="a1000000-0000-4000-8000-000000000001",read=vi.spyOn(apiClient,"getReviewedVenturePlan");
+ const capability=vi.spyOn(plannerLocal,"localPlannerFixtureOwnerAvailable").mockReturnValue(false);
+ const view=()=> <OwnerVentureCasesPanel token={COOKIE_SESSION_SENTINEL} ownerId={ownerId} hideAmounts={false} locale="en" initialSelectedId="shop"/>;
+ vi.stubEnv("VITE_RENDER_AUTH_TEST","true");
+ const mounted=render(view());await screen.findByTestId("venture-case-selected");
+ expect(screen.queryByTestId("venture-reviewed-plan-open")).toBeNull();expect(read).not.toHaveBeenCalled();
+ expect(capability).toHaveBeenCalledWith(ownerId,COOKIE_SESSION_SENTINEL);
+ capability.mockReturnValue(true);mounted.rerender(view());
+ expect(screen.getByTestId("venture-reviewed-plan-open")).toBeVisible();expect(read).not.toHaveBeenCalled();
+ capability.mockReturnValue(false);vi.stubEnv("VITE_RENDER_AUTH_TEST","false");mounted.rerender(view());
+ expect(screen.getByTestId("venture-reviewed-plan-open")).toBeVisible();expect(read).not.toHaveBeenCalled();
 });
 
 it("opens the exact transferred saved plan first; create form is only an explicit separate action",async()=>{

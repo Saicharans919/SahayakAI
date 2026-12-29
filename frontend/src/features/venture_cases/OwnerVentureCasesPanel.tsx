@@ -13,6 +13,7 @@ import {receiptActionText,receiptCalculationLabel,receiptDisplayValue,receiptFac
 import { emptyScenario, matchesReview, parseRupeesToPaise, reviewScenario } from "./receiptReview";
 import { VentureEvidence } from "./VentureEvidence";
 import ReviewedPlanSnapshot from "./ReviewedPlanSnapshot";
+import {localPlannerFixtureOwnerAvailable} from "../cofounder_context/planner-local-api";
 
 type SupportedLocale = "te" | "hi" | "en";
 type ReceiptVerdict = DecisionReceiptBuildResponse["receipt"]["verdict"];
@@ -203,6 +204,9 @@ function OwnerCaseReview({
   const mountedRef = useRef(true);
 
   const authTestRecords=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+  // Hosted test records have no canonical planner save/readback route. Keep
+  // it available in ordinary owner mode and the exact local planner fixture.
+  const reviewedPlanAvailable=!authTestRecords||!!ownerId&&localPlannerFixtureOwnerAvailable(ownerId,token);
   const authorText=(v:string)=>authTestRecords?v.trim().normalize("NFC"):v.trim();
   const quoteRetry=useRef<{basis:string;code:string}|null>(null);
   const [cases, setCases] = useState<VentureCaseResponse[]>([]);
@@ -818,7 +822,7 @@ function OwnerCaseReview({
             </p>
           </div>
 
-          {ownerId&&token===COOKIE_SESSION_SENTINEL&&!hideAmounts&&selectedCase.status!=="revoked"&&<ReviewedPlanSnapshot key={selectedCase.venture_id+":"+selectedCase.case_revision+":"+ownerId+":"+locale} ownerId={ownerId} token={token} locale={locale} venture={selectedCase}/>}
+          {reviewedPlanAvailable&&ownerId&&token===COOKIE_SESSION_SENTINEL&&!hideAmounts&&selectedCase.status!=="revoked"&&<ReviewedPlanSnapshot key={selectedCase.venture_id+":"+selectedCase.case_revision+":"+ownerId+":"+locale} ownerId={ownerId} token={token} locale={locale} venture={selectedCase}/>}
 
           {independentEntries.length > 0 && (
             <div
