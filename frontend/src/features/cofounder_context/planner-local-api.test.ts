@@ -1,7 +1,7 @@
 // @vitest-environment-options {"url":"http://127.0.0.1:42421/"}
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
 vi.hoisted(()=>{vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API","true");vi.stubEnv("VITE_API_BASE_URL","")});
-import {admitPlannerCase,admitPlannerSave,admitsReviewedEdit,proposalConfirmable,createLocalPlannerPort,PlannerApiHold} from "./planner-local-api";
+import {admitPlannerCase,admitPlannerSave,admitsReviewedEdit,proposalConfirmable,createLocalPlannerPort,localPlannerFixtureOwnerAvailable,PlannerApiHold} from "./planner-local-api";
 import {setActiveCsrfToken,setClientAudienceMode,setCookieSessionModeForTest,COOKIE_SESSION_SENTINEL} from "../../api/client";
 import {cashReviewDay} from "./cash-review-day";
 import type {PlannerRequest} from "./planner-ui-contract";
@@ -15,6 +15,20 @@ const port=(onOwnerMismatch=vi.fn())=>createLocalPlannerPort({ownerId:A,sessionG
 const signal=()=>new AbortController().signal;
 beforeEach(()=>{setCookieSessionModeForTest(true);setClientAudienceMode("adult");setActiveCsrfToken(csrf)});
 afterEach(()=>{setCookieSessionModeForTest(null);setClientAudienceMode(null);setActiveCsrfToken(null);vi.unstubAllGlobals()});
+it("allows synthetic saved-plan readback only for the exact local adult cookie-owner fixture",()=>{
+ expect(localPlannerFixtureOwnerAvailable(A,COOKIE_SESSION_SENTINEL)).toBe(true);
+ expect(localPlannerFixtureOwnerAvailable(B,COOKIE_SESSION_SENTINEL)).toBe(true);
+ expect(localPlannerFixtureOwnerAvailable("c1000000-0000-4000-8000-000000000003",COOKIE_SESSION_SENTINEL)).toBe(false);
+ expect(localPlannerFixtureOwnerAvailable(A,"legacy-bearer")).toBe(false);
+ setClientAudienceMode(null);expect(localPlannerFixtureOwnerAvailable(A,COOKIE_SESSION_SENTINEL)).toBe(false);
+ setClientAudienceMode("adult");setCookieSessionModeForTest(false);expect(localPlannerFixtureOwnerAvailable(A,COOKIE_SESSION_SENTINEL)).toBe(false);
+ setCookieSessionModeForTest(true);
+ vi.stubGlobal("window",{location:new URL("https://hosted-test.example/")});
+ expect(localPlannerFixtureOwnerAvailable(A,COOKIE_SESSION_SENTINEL)).toBe(false);
+ vi.stubGlobal("window",{location:new URL("http://localhost:42421/")});
+ expect(localPlannerFixtureOwnerAvailable(A,COOKIE_SESSION_SENTINEL)).toBe(false);
+});
+
 it("exact same-origin cookie/CSRF mock-only dispatch, current owner checked before and after, no model override",async()=>{
  const calls:RequestInit[]=[];const urls:string[]=[];
  const fetcher=vi.fn(async(url:string,init:RequestInit)=>{urls.push(url);calls.push(init);return response(url.endsWith("/me")?{id:A,practice_mode_enabled:false}:url.endsWith("/status")?status:turn)});
