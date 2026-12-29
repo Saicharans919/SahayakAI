@@ -24,13 +24,58 @@ CI_RUNTIME = "postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:5432/sa
 CI_GATE = os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUN_LIVE_DB_TESTS") == "1"
 ORIGIN = "http://127.0.0.1:18000"
 
+# The ordinary pytest session forces the legacy provider aliases to "mock";
+# neither deployed Render ingress accepts any legacy provider alias at all.
+LEGACY_MOCK_ALIASES = frozenset({"ASR_PROVIDER","TTS_PROVIDER","LLM_PROVIDER","VLM_PROVIDER"})
+WORKER_HOLD_STAGES = frozenset({"imports","app_import","request_loop"})
+WORKER_HOLD_CLASSES = frozenset({
+    "RuntimeError","ImportError","ModuleNotFoundError","OSError","ValueError","TypeError",
+    "KeyError","AttributeError","AssertionError","JSONDecodeError","TimeoutError",
+    "PermissionError","SystemExit","OtherError",
+})
+
+
+def isolated_worker_environment(inherited, generation):
+    # Never copy provider credentials even into a disposable worker. The only
+    # tolerated nonempty provider configuration is conftest's four mock aliases.
+    if any(inherited.get(k) not in (None,"","mock") for k in LEGACY_MOCK_ALIASES):
+        raise RuntimeError("Disposable worker inherited non-mock provider alias")
+    if any(inherited.get(k) for k in generation.PROVIDER_CONFIG if k not in LEGACY_MOCK_ALIASES):
+        raise RuntimeError("Disposable worker inherited provider configuration")
+    excluded=set(generation.PROVIDER_CONFIG)|set(generation.OFF_FLAGS)
+    env={k:v for k,v in inherited.items() if not k.startswith("RENDER_") and k not in excluded}
+    env.update(dict.fromkeys(generation.OFF_FLAGS,"false"))
+    env.update(generation.TEST_FIXED)
+    assert all(k not in env for k in generation.PROVIDER_CONFIG)
+    assert all(env[k]=="false" for k in generation.OFF_FLAGS)
+    assert all(env[k]=="mock" for k in ("ASR_MODEL","TTS_MODEL","LLM_MODEL","VLM_MODEL"))
+    return env
+
 # Private subprocess protocol, never print tokens, credentials, or database rows.
 # The actual old and new ASGI applications handle every request, not a mocked route.
 WORKER = r'''
 import asyncio, json, sys
 from http.cookies import SimpleCookie
-import httpx
-from auth_test import app
+
+def held(stage,exc):
+    # Only a closed stage and allowlisted exception class. Never emit message,
+    # traceback, request, environment, authentication, DB credentials or rows.
+    name=type(exc).__name__
+    if name not in {"RuntimeError","ImportError","ModuleNotFoundError","OSError","ValueError","TypeError",
+                    "KeyError","AttributeError","AssertionError","JSONDecodeError","TimeoutError",
+                    "PermissionError","SystemExit"}:
+        name="OtherError"
+    print("ROLLING_HOLD:"+json.dumps({"stage":stage,"class":name}),flush=True)
+    raise SystemExit(70) from None
+
+try:
+    import httpx
+except Exception as exc:
+    held("imports",exc)
+try:
+    from auth_test import app
+except (Exception,SystemExit) as exc:
+    held("app_import",exc)
 
 async def main():
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app,raise_app_exceptions=False),
@@ -55,7 +100,10 @@ async def main():
                 elif request["path"]=="/ready": out["generation"]=data["generation"]
                 elif request["path"]=="/v1/auth/logout": out["logged_out"]=data["logged_out"]
             print("ROLLING_PROOF:"+json.dumps(out),flush=True)
-asyncio.run(main())
+try:
+    asyncio.run(main())
+except (Exception,SystemExit) as exc:
+    held("request_loop",exc)
 '''
 
 
@@ -83,7 +131,14 @@ class Worker:
         async with asyncio.timeout(30):
             while True:
                 line = await self.process.stdout.readline()
-                assert line, "Disposable ASGI process exited"
+                if not line:
+                    code=await self.process.wait()
+                    raise AssertionError(f"Disposable ASGI process exited: code={code}")
+                if line.startswith(b"ROLLING_HOLD:"):
+                    hold=json.loads(line.removeprefix(b"ROLLING_HOLD:"))
+                    assert set(hold)=={"stage","class"}
+                    assert hold["stage"] in WORKER_HOLD_STAGES and hold["class"] in WORKER_HOLD_CLASSES
+                    raise AssertionError(f"Disposable ASGI process held: {hold['stage']} / {hold['class']}")
                 if line.startswith(b"ROLLING_PROOF:"):
                     result = json.loads(line.removeprefix(b"ROLLING_PROOF:"))
                     assert result["status"] in ((status,) if isinstance(status, int) else status), (
@@ -99,6 +154,23 @@ class Worker:
             except TimeoutError:
                 self.process.kill()
                 await self.process.wait()
+
+
+def test_rolling_worker_env_excludes_pytest_mock_legacy_provider_aliases(monkeypatch):
+    monkeypatch.syspath_prepend(str(RENDER))
+    m=import_module("auth_test_bootstrap")
+    inherited={**dict.fromkeys(LEGACY_MOCK_ALIASES,"mock"),
+               **dict.fromkeys(m.OFF_FLAGS,"true"),
+               "RENDER_AUTH_TEST_PHONE_DIGEST_A":"stale-synthetic","PATH":"/synthetic"}
+    env=isolated_worker_environment(inherited,m)
+    assert all(k not in env for k in m.PROVIDER_CONFIG)
+    assert all(env[k]=="false" for k in m.OFF_FLAGS)
+    assert "RENDER_AUTH_TEST_PHONE_DIGEST_A" not in env and env["PATH"]=="/synthetic"
+    assert all(env[k]=="mock" for k in ("ASR_MODEL","TTS_MODEL","LLM_MODEL","VLM_MODEL"))
+    with pytest.raises(RuntimeError,match="non-mock provider alias"):
+        isolated_worker_environment({**inherited,"ASR_PROVIDER":"not-mock"},m)
+    with pytest.raises(RuntimeError,match="inherited provider configuration"):
+        isolated_worker_environment({**inherited,"OPENAI_API_KEY":"synthetic-credential"},m)
 
 
 @pytest.mark.live_db
@@ -227,8 +299,8 @@ async def test_real_installed_g2_rolling_overlap_ci(monkeypatch, tmp_path):
         async def worker(name, key, digests=None, *, legacy=False):
             barrier=tmp_path / (name+".jsonl")
             barrier.touch()
-            env={k:v for k,v in os.environ.items() if not k.startswith("RENDER_")}
-            env.update(m.TEST_FIXED, RENDER_AUTH_TEST_MODE=m.MODE, RENDER_AUTH_TEST_BOOTSTRAPPED=m.MODE,
+            env=isolated_worker_environment(os.environ,m)
+            env.update(RENDER_AUTH_TEST_MODE=m.MODE, RENDER_AUTH_TEST_BOOTSTRAPPED=m.MODE,
                 RENDER_AUTH_TEST_GENERATION=m.GENERATION, RENDER_AUTH_TEST_BOOT=old_marker,
                 DATABASE_ADMIN_URL="", DATABASE_URL=runtime.render_as_string(hide_password=False),
                 CORS_ORIGINS=ORIGIN, JWT_SECRET_KEY=key, REVOCATION_BARRIER_PATH=str(barrier),
