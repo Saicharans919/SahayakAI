@@ -49,7 +49,7 @@ import { cycleSalesCopy } from "./first-cycle-sales-view";
 import { customerCheckCopy, revisedTrialCopy } from "./customer-check-copy";
 import { RevisedTrialComparison } from "./revised-trial-comparison-view";
 import { AuthTestTaskMenu, type AuthTestTask } from "../../app/authTestTasks";
-import { focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
+import { focusedDiscoveryInquiryCopy, focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
 import { issueDemoTransfer, demoWords, type DemoTransfer } from "../../demo/joinedDecision";
 import { issueAuthTestPlanHandoff, type AuthTestPlanEnvelope } from "./auth-test-plan-handoff";
 
@@ -97,7 +97,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const { locale, journey: state, requestedLocale } = frame;
   const [stockGap, setStockGap] = useState<StockQuoteSeed | null>(null);
   const focused = presentation === "focused", guided = presentation === "guided" || focused;
-  const fc=focusedGuideCopy(locale), fo=focusedOutcomeCopy(locale), speechText=voiceCopy[locale];
+  const fc=focusedGuideCopy(locale), fo=focusedOutcomeCopy(locale), speechText=voiceCopy[locale], inquiryCopy=focusedDiscoveryInquiryCopy(locale);
   const speech=useFocusedSpeechCapability(locale,focused&&import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&!!adultConfirmed&&state.audience==="adultPractice"&&!state.amountsHidden&&requestedLocale===null);
   const [operatorPractice,setOperatorPractice]=useState(false), [customSkill,setCustomSkill]=useState(false), [differentSell,setDifferentSell]=useState(false);
   const pendingFocusStep=useRef<IntakeStep|null>(null);
@@ -109,6 +109,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   // The focused intake question owns the page heading and the step focus target.
   const focusedIntakeHeading=focused&&showOfferIntake&&!state.amountsHidden;
   const focusedHeadingLocale=focusedIntakeHeading?locale:null;
+  const earlyInquiry=focused&&showOfferIntake&&step===0&&state.mode==="discover"&&!!state.fields.offer;
   const focusedStepTitle=step===0?(state.mode==="discover"?fc.skill:state.mode==="operate"?fc.operator:fc.offer):step===1?fc.time:fc.cost;
   const words=intakeWords(locale);
   const languageChange = languageSwitchCopy[locale];
@@ -276,6 +277,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision, customerRevision: state.customerRevision,
     timingRevision: state.timingRevision, firstHandoverRevision: state.firstHandover?.revision });
   const buyerAction = (action: BuyerAction) => send(current(action));
+  // The new explicit early entry must not revive a retired offer, hidden
+  // session or old step. The existing buyer reducer owns the review itself.
+  const earlyBuyerAction = (action: BuyerAction) => {
+    if(!earlyInquiry||state.amountsHidden||requestedLocale!==null||
+       committedCommandRender.current!==commandRender||renderLease!==stepLease.current||
+       queuedJourney.current||queuedLanguageDecision.current)return;
+    buyerAction(action);
+  };
   function chooseOpeningWords(target: OpeningReuseTarget) {
     const input = openingInput.current;
     if (!input || input.value !== state.openingLine.text) return;
@@ -682,7 +691,6 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <div className="grid gap-2 sm:grid-cols-2">{focusedSkills.map(skill=><button type="button" className={btn} key={skill} data-testid={name("skill-"+skill)} aria-pressed={skill==="other"?customSkill:state.fields.skill===skillLabel(locale,skill)} onClick={()=>{if(committedCommandRender.current!==commandRender)return;setCustomSkill(skill==="other");send(current({type:"text",field:"skill",value:skill==="other"?"":skillLabel(locale,skill)}))}}>{skillLabel(locale,skill)}</button>)}</div>
         {(customSkill||state.fields.skill&&focusedSkill==="other")&&field("skill",fc.otherSkill)}
         {!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current({type:"text",field:"offer",value:option}),state.fields.offer===option))}</div></section>}
-        {state.fields.offer&&group(fc.tools, resourceAvailabilities.map(value=>action("resource-"+value,fc.resource[value],current({type:"resource",value}),state.resource===value)))}
         <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}{canReviewNoNamedSkillObservation(state)&&action("no-skill-observation-open",observationCopy.noSkillOpen,skillAction({type:"reviewNoNamedSkillObservation"}))}{canReviewSkillObservation(state)&&action("skill-observation-open",observationCopy.open,skillAction({type:"reviewSkillObservation"}))}</details>
       </section>}
       {state.mode === "discover" && !focused && <>
@@ -707,7 +715,17 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </p>}
       {field("offer", focused?(state.mode==="discover"?fc.editIdea:state.mode==="operate"?fc.operator:fc.offer):c.offer)}
       {spokenFields(state.mode==="discover"?[{id:"skill",label:focused?fc.skill:c.skill},{id:"offer",label:focused?fc.offer:c.offer}]:[{id:"offer",label:focused?fc.offer:c.offer}])}
-      {focused?<details><summary>{fc.preSpend}</summary>{state.buyerBasis
+      {earlyInquiry?<section className="space-y-3" data-testid={name("early-buyer-inquiry")}>
+        <p className="text-sm">{inquiryCopy.note}</p>
+        {state.buyerBasis
+          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} onAction={earlyBuyerAction}/>
+          : <button type="button" className={primary} data-testid={name("buyer-open")} aria-expanded={false} onClick={()=>earlyBuyerAction({type:"openBuyer"})}>{inquiryCopy.open}</button>}
+        {state.buyerCheck&&<p className="font-semibold" role="status">{inquiryCopy.stop}</p>}
+        <section className="space-y-2" data-testid={name("optional-batch-tools")}>
+          <p className="font-semibold">{inquiryCopy.batch}</p>
+          {group(fc.tools, resourceAvailabilities.map(value=>action("resource-"+value,fc.resource[value],current({type:"resource",value}),state.resource===value)))}
+        </section>
+      </section>:focused?<details><summary>{fc.preSpend}</summary>{state.buyerBasis
         ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} onAction={buyerAction}/>
         : <button type="button" className={btn} data-testid={name("buyer-open")} aria-expanded={false} onClick={()=>buyerAction({type:"openBuyer"})}>{bc.title}</button>}</details>:state.buyerBasis
         ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale}
@@ -765,7 +783,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&guided&&adultConfirmed&&<div ref={intakeVoiceAnchor} data-testid="intake-voice-tools"/>}
       <div className="flex flex-wrap justify-end gap-2">
       {guided && step>0&&<button type="button" className={btn} data-testid={name("step-back")} onClick={()=>moveStep(step===2?1:0)}>{words.back}</button>}
-      {guided&&step<2?<button key="continue" type="button" className={primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{focused?fc.next:words.next}</button>:
+      {guided&&step<2?<button key="continue" type="button" className={earlyInquiry?btn:primary} data-testid={name("step-next")} onClick={event=>{event.preventDefault();moveStep(step===0?1:2);}}>{earlyInquiry?inquiryCopy.next:focused?fc.next:words.next}</button>:
         <button key="review" type="submit" className={primary} data-testid={name("review-offer")}>{focused?fc.review:c.check}</button>}
       </div></div>
     </form>}

@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import FounderLocalJourney from "../features/founder_local_journey";
-import { focusedGuideCopy } from "../features/founder_local_journey/focused-guide-copy";
+import { focusedDiscoveryInquiryCopy, focusedGuideCopy } from "../features/founder_local_journey/focused-guide-copy";
 import { hideAmountsCopy } from "../features/founder_local_journey/hide-amounts-copy";
 import { AuthTestTaskMenu, authTestTaskCopy } from "../app/authTestTasks";
 const id=(s:string)=>"local-founder-"+s;
@@ -16,6 +16,27 @@ test.each(["en","te","hi"] as const)("a focused existing owner chooses a task in
 });
 test.each(["en","te","hi"] as const)("a focused discovery begins with skill-based concrete ideas, not demand claims (%s)",locale=>{
  const {fetcher}=mount(locale);click("mode-discover");click("skill-cook");click("skill-idea-0");expect((el("offer") as HTMLTextAreaElement).value.length).toBeGreaterThan(10);click("resource-available");click("step-next");write("unit","meal");click("step-next");expect(el("work")).toBeVisible();expect(el("sell")).not.toBeVisible();click("cash-noSpend");click("review-offer");expect(el("focused-decision")).toBeVisible();expect(el("review-details").closest("details")).not.toHaveAttribute("open");expect(fetcher).not.toHaveBeenCalled();
+});
+test.each(["en","te","hi"] as const)("an authored interview offer has an immediate private no-spend check and optional batch planning (%s)",locale=>{
+ const storage=vi.spyOn(Storage.prototype,"setItem"),{task,records,fetcher}=mount(locale),copy=focusedDiscoveryInquiryCopy(locale);
+ click("mode-discover");click("skill-sell");click("skill-idea-0");
+ const early=el("early-buyer-inquiry"),start=el("buyer-open"),tools=el("optional-batch-tools");
+ expect(start).toHaveTextContent(copy.open);expect(start).toBeVisible();
+ expect(start.compareDocumentPosition(tools)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(el("step-next")).toHaveTextContent(copy.next);
+ for(const name of ["unit","quantity","availableMinutes","minutesPerUnit","unitCost","businessCash","review-offer"])expect(screen.queryByTestId(id(name))).toBeNull();
+ click("buyer-open");expect(el("buyer-panel")).toBeVisible();click("buyer-unknown");
+ const review=el("buyer-review"),prop=Object.keys(review).find(key=>key.startsWith("__reactProps$"))!;
+ const retained=(review as unknown as Record<string,{onClick:()=>void}>)[prop].onClick;
+ click("buyer-review");expect(el("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+ expect(el("buyer-result")).toHaveAttribute("data-check","noticeOneRepeatedTask");expect(early).toHaveTextContent(copy.stop);
+ expect(el("route")).toHaveAttribute("data-stage","offer");expect(screen.queryByTestId(id("accepted"))).toBeNull();
+ write("offer",locale==="te"?"కొత్త ఊహాత్మక పని":locale==="hi"?"दूसरा काल्पनिक काम":"A different fictional offer");
+ expect(screen.queryByTestId(id("buyer-result"))).toBeNull();retained();
+ expect(screen.queryByTestId(id("buyer-result"))).toBeNull();
+ click("buyer-review");expect(el("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
+ click("step-next");expect(el("quantity")).toBeVisible();
+ expect(task).not.toHaveBeenCalled();expect(records).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();
 });
 test("quantity reduction preserves reviewed inputs but takes a direct fresh cost review",()=>{
  const {fetcher}=mount();click("mode-critique");write("offer","repair shoes");click("step-next");write("unit","repair");write("quantity","10");write("availableMinutes","60");write("minutesPerUnit","10");click("step-next");write("work","Kurnool");expect(el("sell")).toHaveValue("");click("cash-estimate");click("sell-same-as-work");write("unitCost","80");write("fixedCost","100");write("businessCash","600");click("terms-complete");click("review-offer");expect(el("focused-decision")).toHaveTextContent("₹300.00");click("reduce");expect(el("reduced-review")).toBeVisible();expect(el("unitCost")).toHaveValue("80");expect(el("terms-partial")).toHaveAttribute("aria-pressed","true");expect(screen.queryByTestId(id("offer"))).toBeNull();click("terms-complete");click("review-offer");expect(el("focused-decision")).toHaveTextContent("₹580.00");expect(fetcher).not.toHaveBeenCalled();

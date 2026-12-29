@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {afterEach,beforeEach,expect,it,vi} from "vitest";
-import {deviceSpeechCapability} from "../voice/focusedSpeechCapability";
+import {deviceSpeechCapability,voiceCopy} from "../voice/focusedSpeechCapability";
 import type {LocalRecognizer} from "../voice/openingPhraseLocal";
 import {DecisionReadAloud} from "../voice/DecisionReadAloud";
 import {focusedSpokenRationale} from "../voice/focusedSpokenRationale";
@@ -32,6 +32,17 @@ it.each(["en","te","hi"] as const)("reports only current local command/dictation
  expect(Device.available).toHaveBeenCalledWith({langs:[locale+"-IN"],processLocally:true,quality:"dictation"});
  expect(Device.install).not.toHaveBeenCalled();expect(Device.last).toBeNull();
  fireEvent.click(screen.getByTestId("local-founder-mode-critique"));expect(screen.getByTestId("local-founder-offer")).toBeVisible();expect(screen.queryByTestId("guided-field-voice-open")).toBeNull();
+});
+it.each(["te","hi"] as const)("device-neutral local voice fallback in %s retains typing, no installation or capture",async locale=>{
+ Device.available.mockResolvedValue("unavailable");
+ mount(locale);const cap=screen.getByTestId("local-founder-voice-capability");
+ await waitFor(()=>expect(cap).toHaveAttribute("data-command","unavailable"));
+ expect(cap).toHaveTextContent(voiceCopy[locale].unavailable);expect(cap).toHaveAttribute("data-dictation","unavailable");
+ for(const label of [voiceCopy[locale].checking,voiceCopy[locale].unavailable,voiceCopy[locale].downloadable,voiceCopy[locale].downloading,voiceCopy[locale].detail,voiceCopy[locale].readUnavailable]){
+  expect(label).not.toMatch(/ఫోన్|फ़ोन|फोन/u);
+ }
+ expect(voiceCopy[locale].unavailable).toContain(locale==="te"?"టైప్":"लिखें");
+ expect(screen.queryByTestId("intent-voice-consent")).toBeNull();expect(Device.last).toBeNull();expect(Device.install).not.toHaveBeenCalled();
 });
 it("supported local command asks actual separate consent, validates edited transcript, then chooses one path",async()=>{
  const network=vi.fn();vi.stubGlobal("fetch",network);Device.available.mockImplementation(async (opt:{quality:string})=>opt.quality==="command"?"available":"unavailable");
