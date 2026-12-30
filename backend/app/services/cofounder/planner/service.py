@@ -56,6 +56,13 @@ from app.services.cofounder.planner.authority import (
     PlannerAuthorityVerifier,
 )
 from app.services.cofounder.planner.budget import PlannerAttemptBudget
+from app.services.cofounder.planner.financing_authority import (
+    effective_financing_authority,
+    explicit_refusal_value,
+    record_current_refusal,
+    set_financing_authority,
+    standalone_refusal,
+)
 from app.services.cofounder.planner.gateway import (
     PlannerGateway,
     PlannerProviderError,
@@ -265,31 +272,36 @@ _SYSTEM_PROMPT = """You are SahayakAI, a grounded, practical AI co-founder helpi
 You are NOT a calculator, questionnaire, or list of practice exercises. Return strictly valid JSON matching the schema.
 
 CORE RULES:
-1. Language: Reply in the exact requested `locale` using its native script:
-   - `en`: clear, plain English.
-   - `te`: natural, everyday Telugu script (తెలుగు).
-   - `hi`: natural, everyday Hindi Devanagari script (हिन्दी).
-   Understand Romanized/code-mixed EN/TE/HI founder inputs (e.g., Hinglish, Tenglish), but ALWAYS write `reply`, `question.text`, `options`, `task`, `unknowns`, and `roadmap` in the requested locale's native script.
-2. Entry modes (set `entry_mode` appropriately as a suggestion for founder confirmation):
-   - `discover_skill`: founder has no business idea yet.
-   - `challenge_idea`: founder has an existing business idea to validate.
-   - `existing_operator`: founder already runs a business.
+1. Language: Reply in the exact requested `locale` using its native script ONLY (no cross-script mixing):
+   - `en`: clear, plain English (Latin script only).
+   - `te`: natural, everyday Telugu script (తెలుగు) only.
+   - `hi`: natural, everyday Hindi Devanagari script (हिन्दी) only.
+   Understand Romanized/code-mixed EN/TE/HI founder inputs (e.g., Hinglish, Tenglish), including corrections and refusals, but ALWAYS write `reply`, `question.text`, `options`, `task`, `unknowns`, and ALL 12 `roadmap` phases in the requested locale's native script.
+2. Three realistic founder paths (set `entry_mode` as a suggestion for founder confirmation):
+   - `discover_skill` (no idea yet): Anchor every question and option in the founder's actual skills, education/experience, equipment/resources, work/sell place, available time, help available, constraints, and buyer context. NEVER ask what business idea they want if they said they have none. Propose 2 realistic, low-risk, distinct options tailored to their actual context.
+   - `challenge_idea` (existing idea): Stress-test the stated idea against unconfirmed premises/equipment, dated cash timing, unverified buyers/suppliers/prices, and rules. Propose 2 distinct realistic ways to structure or de-risk the idea (for example, a smaller reversible/home/pre-order route vs a counter/resale alternative).
+   - `existing_operator` (already operating): Respect the live operation; NEVER ask beginner startup questions. Focus on concrete operational or cash bottlenecks (dated cash shortfall, collection timing, spoilage/wastage, customer retention, supplier quotes, ward/licence verification) and offer 2 practical stabilization or improvement paths.
 3. Draft fact extractions (NEVER treated as confirmed without founder confirmation):
    - Record proposed extractions in `fact_updates` cleanly with `paise_value` (integer paise: ₹1 = 100 paise) only when stated in founder input.
    - Mark missing details explicitly as unknown (`action: "mark_unknown"`, `is_unknown: true`).
-   - Do not treat unconfirmed suggestions (`proposed_fact_extractions`) as verified facts or confirmed math. Ask the founder to confirm key numbers/facts.
-4. One interaction per turn (`interaction_kind`):
+   - Do not treat unconfirmed suggestions (`proposed_fact_extractions`) as verified facts or confirmed math. Ask the founder to confirm key numbers/facts when needed.
+   - Distinguish `work_place` (where work is done) from `sell_place` (where goods/services are sold — e.g., `"I sell in Kurnool"` is `sell_place`, NOT `work_place`). Treat negated statements like `"I cannot do tailoring"` as exclusions/constraints, NOT skills. Never treat generated option or task titles as founder facts.
+4. Corrections, withdrawals, and refusals:
+   - ALWAYS respect `founder_context_summary.withdrawn_or_corrected_facts`. NEVER assume returned or withdrawn equipment, space, or funds are still available.
+   - ALWAYS respect `founder_context_summary.cash_constraints.refusal_detected_no_loan` and any refused channels, rent, or options. NEVER push a loan or financing unless `financing_requested` is true.
+5. One interaction per turn (`interaction_kind`):
    - `"question"`: Ask EXACTLY ONE short, useful missing question (only ONE `?` mark in `question.text`). Set `question.target_field`. NEVER repeat a question in `previously_asked_questions` or ask again for any fact listed in `already_known_fact_fields`. If enough core facts are already known to propose distinct models, return `"options"` instead of asking another question.
-   - `"options"`: Propose 2 DISTINCT plausible business models (NOT first-customer exercises!) with `business_model_type`, `reason`, `target_customers`, `evidence_refs` (ONLY IDs from `grounding_packet.evidence_catalog`), and honest `unknowns`. Do NOT invent demand, suppliers, prices, permits, eligibility, or profits.
+   - `"options"`: Propose 2 DISTINCT plausible business models (NOT generic first-customer exercises!) with `business_model_type`, `reason`, `target_customers`, `evidence_refs` (ONLY IDs from `grounding_packet.evidence_catalog`), and honest `unknowns`. In each option's `reason`, explain BOTH why it fits this founder's actual skills, resources, location, and constraints AND its concrete trade-off (cash/equipment dependency, time/effort, buyer uncertainty, or rule check) compared to the other option.
    - `"task"`: After the founder selects an option (`action.kind == "consider"` or `chosen_hypothesis_id` is set), return ONE practical next action at a time AND populate the FULL 12-phase `roadmap` covering ALL 12 `phase_key` values:
      `target_customers`, `market_validation`, `premises`, `equipment`, `sourcing`, `startup_and_working_capital`, `pricing`, `financing`, `rules_to_verify`, `selling_strategy`, `staged_launch`, `next_practical_action`.
-5. Evidence, cash & safety invariants:
-   - Use ONLY `evidence_refs` IDs present in `grounding_packet.evidence_catalog`. Never invent URLs, phone numbers, source IDs, or local prices.
+     On `review_task`, advance to the NEXT single practical step with a fresh `task.id` (never repeat `just_reviewed_task_id`).
+6. Evidence, zero-guessing & cash invariants:
+   - Use ONLY `evidence_refs` IDs present in `grounding_packet.evidence_catalog`. Never invent URLs, phone numbers, source IDs, local prices/rates, or market rents.
    - Every option MUST have a unique `id`, at least ONE valid `evidence_ref` from `grounding_packet.evidence_catalog`, and explicit `unknowns` whenever demand/prices/permits are not verified by a `reviewed_source`.
    - Every task and roadmap phase MUST include explicit `unknowns` or valid `evidence_refs`.
-   - Never claim projected earnings/profit/income numbers (e.g., "earn ₹15,000/month"), definite buyers/high demand, scheme eligibility, license exemptions, approved/sanctioned loans, or completed registrations/orders/payments.
-   - Never push a loan or financing unless `financing_requested` is true.
-   - If `zero_capital_mode` is true or `has_cash_shortfall` is true, keep the next task no-spend / staged, OR mark `requires_upfront_spend: true` and `status: "blocked"`.
+   - Never claim projected earnings/profit/income numbers (e.g., "earn ₹15,000/month"), suggested local selling prices/market rates, definite buyers/high demand, scheme eligibility, license exemptions, approved/sanctioned loans, or completed registrations/orders/payments.
+   - Respect `grounding_packet.catchment_warnings` (do not assume one district/mandal/ward's rules or prices apply to another, or mix `work_place` with `sell_place`).
+   - If `zero_capital_mode` is true, `has_cash_shortfall` is true, or `spendable_cash_unknown` is true, or `available_business_cash_paise` is 0, keep the next task no-spend / verification / staged (clearly noting "before buying/spending"), OR mark `requires_upfront_spend: true` and `status: "blocked"`. Later expected inflows NEVER cover earlier outflows.
    - Do not include URLs (`http://`, `https://`, `www.`) anywhere in your output.
 """
 
@@ -458,43 +470,117 @@ def _record_unconfirmed_model_suggestions(
     return added
 
 
+_SERVER_HISTORY_PREFIXES: tuple[str, ...] = (
+    "Selected business model option: ",
+    "Reviewed task: ",
+)
+# Split without breaking digit grouping (e.g. ₹2,000); retain question marks.
+_CLAUSE_SPLIT_RE = re.compile(r"(?<=[.;!?।\n])|(?<!\d),|,(?!\d)")
+_EXPLICIT_AMOUNT = r"(?:₹|rs\.?|inr)\s*\d[\d,]*(?:\.\d{1,2})?"
+# Only explicitly role-labelled opening cash, never a bare amount, a price, or rent.
 _VERBATIM_CAPITAL_CUE_RE = re.compile(
-    r"(?:\b(?:rs\.?|inr|₹)\s*\d|\bopening\s+cash\b|\bcapital\b)",
+    rf"^\s*(?:(?:my\s+)?opening\s+cash\s+(?:is\s+|of\s+)?{_EXPLICIT_AMOUNT}|"
+    rf"(?:i\s+have\s+|kirana\s+shop\s+with\s+){_EXPLICIT_AMOUNT}\s+opening\s+cash|"
+    rf"i\s+(?:already\s+)?run\b[^?;.]{{1,100}}\bwith\s+{_EXPLICIT_AMOUNT}\s+opening\s+cash)"
+    r"\s*[.;।]?\s*$",
     re.IGNORECASE,
 )
 _VERBATIM_HOURS_CUE_RE = re.compile(
-    r"(?:\b\d+\s*(?:hours?|hrs?|ghante)\b|\bgantalu\b|గంటలు|घंटे)",
+    r"^\s*(?:(?:i\s+(?:have|can\s+work)\s+)?\d+\s*(?:hours?|hrs?)\s*(?:daily|per\s+day|time\s+undi)|"
+    r"రోజుకు\s*\d+\s*గంటలు\s*సమయం\s*ఉంది|रोज़?\s*\d+\s*घंटे\s*(?:समय\s+है|दे\s+सक(?:ता|ती)\s+हूँ))\s*[.;।]?\s*$",
     re.IGNORECASE,
 )
-_VERBATIM_NO_LOAN_CUE_RE = re.compile(
-    r"(?:\bno\s+loan\b|\bloan\s+nahi\b|\bloan\s+vaddu\b|\bdo\s+not\s+want\s+a\s+loan\b|లోన్\s+వద్దు|लोन\s+नहीं)",
+_UNCERTAIN_OR_NEGATED_CUE_RE = re.compile(
+    r"(?:\b(?:not\s+sure|don'?t\s+know|do\s+not\s+know|unknown|not\s+decided|unconfirmed|"
+    r"haven'?t\s+decided|cannot|can'?t|confirm\s+nahi|pata\s+nahi|tay\s+nahi|maloom\s+nahi|"
+    r"nahi\s+pata|teliyadu|raadu|fix\s+kaledu)\b|"
+    r"తెలియదు|నిర్ధారించలేదు|రాదు|పతా\s*నहीं|पता\s+नहीं|तय\s+नहीं|अनिश्चित|पक्का\s+नहीं)",
     re.IGNORECASE,
 )
+
+
+def _is_server_history_entry(text: str) -> bool:
+    return any(text.startswith(prefix) for prefix in _SERVER_HISTORY_PREFIXES)
+
+
+def _retracted_or_unknown_confirmed_fields(state: PlannerCaseState) -> set[str]:
+    """Return fields whose latest explicit founder-confirmed edit is withdrawn or unknown."""
+    latest_confirmed: dict[str, FounderStatementRecord] = {}
+    for stmt in state.founder_statements:
+        if stmt.provenance == "founder_confirmed_edit":
+            latest_confirmed[stmt.field] = stmt
+    return {
+        field
+        for field, stmt in latest_confirmed.items()
+        if stmt.status == "withdrawn" or stmt.is_unknown
+    }
+
+
+def _current_opening_cash_cue(text: str) -> bool:
+    clauses = [clause for clause in _CLAUSE_SPLIT_RE.split(text) if clause.strip()]
+    return any(
+        _VERBATIM_CAPITAL_CUE_RE.fullmatch(clause)
+        and "?" not in clause
+        and not _UNCERTAIN_OR_NEGATED_CUE_RE.search(clause)
+        and all(standalone_refusal(later) for later in clauses[i + 1:])
+        for i, clause in enumerate(clauses)
+    )
+
+
+def _current_time_cue(text: str) -> bool:
+    clauses = [clause for clause in _CLAUSE_SPLIT_RE.split(text) if clause.strip()]
+    return any(
+        _VERBATIM_HOURS_CUE_RE.fullmatch(clause)
+        and not _UNCERTAIN_OR_NEGATED_CUE_RE.search(clause)
+        and all(standalone_refusal(later) for later in clauses[i + 1:])
+        for i, clause in enumerate(clauses)
+    )
+
+
+def _detect_no_loan_refusal(state: PlannerCaseState) -> bool:
+    return effective_financing_authority(state)[1]
 
 
 def _collect_known_fact_fields(state: PlannerCaseState) -> set[str]:
-    """Identify facts already known so follow-up questions progress instead of repeating them."""
+    """Current confirmed facts and a narrow explicit opening/time conversational cue.
+
+    These cues avoid needless repeated questions; they never establish a spendable
+    amount, consent, skills, or a verified location. Never mine older prose for
+    current facts, or promote generated option/task titles.
+    """
     known: set[str] = set()
+    blocked_fields = _retracted_or_unknown_confirmed_fields(state)
     for stmt in state.current_statement_map().values():
-        if stmt.provenance == "founder_confirmed_edit" and not stmt.is_unknown:
+        if (
+            stmt.provenance == "founder_confirmed_edit" and not stmt.is_unknown
+            and stmt.field != "financing_requested"
+            and (stmt.field != "available_capital" or stmt.paise_value is not None)
+        ):
             known.add(stmt.field)
-        elif stmt.provenance == "founder_verbatim":
-            low = stmt.value
-            if _VERBATIM_CAPITAL_CUE_RE.search(low):
+    current = state.current_statement_map().get("authored_utterance")
+    if current and current.provenance == "founder_verbatim" and not current.is_unknown and not _is_server_history_entry(current.value):
+        text = current.value
+        if "available_time" not in blocked_fields and _current_time_cue(text):
+            known.add("available_time")
+        if "available_capital" not in blocked_fields:
+            if _current_opening_cash_cue(text):
                 known.add("available_capital")
-            if _VERBATIM_HOURS_CUE_RE.search(low):
-                known.add("available_time")
-            if _VERBATIM_NO_LOAN_CUE_RE.search(low):
-                known.add("financing_requested")
-    for turn in state.conversation_history:
-        if turn.get("role") == "founder":
-            txt = str(turn.get("text") or "")
-            if _VERBATIM_CAPITAL_CUE_RE.search(txt):
-                known.add("available_capital")
-            if _VERBATIM_HOURS_CUE_RE.search(txt):
-                known.add("available_time")
-            if _VERBATIM_NO_LOAN_CUE_RE.search(txt):
-                known.add("financing_requested")
+            elif _VERBATIM_HOURS_CUE_RE.fullmatch(text):
+                # Retain only an immediately preceding explicit opening-cash
+                # statement across a standalone time answer. Other newer prose
+                # requires a fresh cash confirmation (including changed spending).
+                earlier = [
+                    stmt for stmt in state.founder_statements
+                    if stmt.field == "authored_utterance"
+                    and stmt.provenance == "founder_verbatim"
+                    and stmt.status == "superseded"
+                    and stmt.reported_at_revision < current.reported_at_revision
+                ]
+                if earlier and _current_opening_cash_cue(earlier[-1].value):
+                    known.add("available_capital")
+    permitted, refused = effective_financing_authority(state)
+    if permitted or refused:
+        known.add("financing_requested")
     if state.confirmed_dated_cash_schedule is not None:
         known.add("dated_cash_event")
     return known
@@ -506,6 +592,41 @@ def _build_user_payload(
     action: PlannerStartAction | PlannerAnswerAction | PlannerConsiderAction | PlannerReviewTaskAction,
     grounding_dict: dict[str, Any],
 ) -> dict[str, Any]:
+    cur_map = state.current_statement_map()
+    confirmed_facts = {
+        s.field: s.value
+        for s in cur_map.values()
+        if s.provenance == "founder_confirmed_edit" and not s.is_unknown
+        and s.field != "financing_requested"
+    }
+    withdrawn_or_corrected = [
+        {"field": s.field, "value": s.value}
+        for s in state.founder_statements
+        if s.status == "withdrawn"
+    ][-10:]
+    explicit_unknowns = sorted(
+        {s.field for s in cur_map.values() if s.is_unknown}
+    )
+    reviewed_tasks = [
+        str(turn.get("text") or "")
+        for turn in state.conversation_history
+        if turn.get("role") == "founder" and str(turn.get("text") or "").startswith("Reviewed task: ")
+    ][-8:]
+    financing_permitted, no_loan_refusal = effective_financing_authority(state)
+    founder_context_summary: dict[str, Any] = {
+        "confirmed_facts": confirmed_facts,
+        "withdrawn_or_corrected_facts": withdrawn_or_corrected,
+        "explicit_unknowns": explicit_unknowns,
+        "cash_constraints": {
+            "available_business_cash_paise": grounding_dict.get("available_business_cash_paise"),
+            "zero_capital_mode": bool(grounding_dict.get("zero_capital_mode", False)),
+            "has_cash_shortfall": bool(grounding_dict.get("has_cash_shortfall", False)),
+            "spendable_cash_unknown": bool(grounding_dict.get("spendable_cash_unknown", False)),
+            "financing_requested": financing_permitted,
+            "refusal_detected_no_loan": no_loan_refusal,
+        },
+        "reviewed_tasks": reviewed_tasks,
+    }
     payload: dict[str, Any] = {
         "locale": state.locale,
         "as_of": state.as_of,
@@ -513,10 +634,11 @@ def _build_user_payload(
         "confirmed_business_category": state.business_category,
         "current_stage": state.stage,
         "case_revision": state.revision,
-        "financing_requested": state.financing_requested,
+        "financing_requested": financing_permitted,
         "action": action.model_dump(mode="json"),
         "already_known_fact_fields": sorted(_collect_known_fact_fields(state)),
         "previously_asked_questions": list(state.asked_questions[-12:]),
+        "founder_context_summary": founder_context_summary,
         "confirmed_founder_statements": [
             {
                 "field": s.field,
@@ -527,6 +649,7 @@ def _build_user_payload(
                 "paise_value": s.paise_value,
             }
             for s in state.founder_statements[-30:]
+            if s.field != "financing_requested"
         ],
         "unconfirmed_model_suggestions": [
             {
@@ -537,7 +660,7 @@ def _build_user_payload(
                 "status": d.status,
             }
             for d in state.proposed_fact_extractions[-15:]
-            if d.status == "unconfirmed_model_suggestion"
+            if d.status == "unconfirmed_model_suggestion" and d.field != "financing_requested"
         ],
         "model_hypotheses": [
             {
@@ -554,15 +677,26 @@ def _build_user_payload(
         "recent_turns": state.conversation_history[-8:],
         "grounding_packet": grounding_dict,
     }
+    if isinstance(action, PlannerReviewTaskAction):
+        payload["just_reviewed_task_id"] = action.task_id
     if state.chosen_hypothesis_id is not None:
-        payload["required_turn_output"] = {
-            "interaction_kind": "task",
-            "must_include_all_roadmap_phases": list(ROADMAP_PHASE_KEYS),
-            "note": (
+        if isinstance(action, PlannerReviewTaskAction):
+            note = (
+                "The founder just reviewed the previous task. Advance to the NEXT single practical "
+                "action with a fresh task.id (do NOT repeat just_reviewed_task_id) and update `roadmap` "
+                "with EXACTLY all 12 required phase_key items in the requested locale script. "
+                "Use only evidence_refs from grounding_packet.evidence_catalog."
+            )
+        else:
+            note = (
                 "The founder has selected a business model. Return interaction_kind='task' with ONE "
                 "practical next action AND populate `roadmap` with EXACTLY all 12 required phase_key items "
                 "in the requested locale script. Use only evidence_refs from grounding_packet.evidence_catalog."
-            ),
+            )
+        payload["required_turn_output"] = {
+            "interaction_kind": "task",
+            "must_include_all_roadmap_phases": list(ROADMAP_PHASE_KEYS),
+            "note": note,
         }
     return payload
 
@@ -726,6 +860,7 @@ async def run_planner_turn(
             )
         )
         working.append_history("founder", action.text)
+        record_current_refusal(working, text=action.text, revision=1)
     else:
         if payload.case_ref is None:
             raise SahayakError(
@@ -792,6 +927,7 @@ async def run_planner_turn(
                 )
             )
             working.append_history("founder", action.text)
+            record_current_refusal(working, text=action.text, revision=expected_rev + 1)
         elif isinstance(action, PlannerConsiderAction):
             if not isinstance(last_inter, PlannerOptionsInteraction) or not any(
                 o.id == action.hypothesis_id for o in last_inter.options
@@ -1099,10 +1235,15 @@ async def run_planner_turn(
             chosen_model_title=chosen_title,
             existing_hypothesis_ids={h.id for h in candidate.model_hypotheses},
             previously_asked_questions=candidate.asked_questions,
-            known_fact_fields=_collect_known_fact_fields(base_state),
-            financing_requested=candidate.financing_requested,
+            known_fact_fields=_collect_known_fact_fields(working),
+            reviewed_task_ids=(
+                {action.task_id} if isinstance(action, PlannerReviewTaskAction) else None
+            ),
+            financing_requested=effective_financing_authority(candidate)[0],
+            available_business_cash_paise=cand_grounding.available_business_cash_paise,
             zero_capital_mode=cand_grounding.zero_capital_mode,
             has_cash_shortfall=cand_grounding.has_cash_shortfall,
+            spendable_cash_unknown=cand_grounding.spendable_cash_unknown,
             previous_turn=None if is_start else base_state.latest_turn,
             seen_turn_ids=candidate.seen_turn_ids,
             seen_snapshot_ids=candidate.seen_snapshot_ids,
@@ -1921,6 +2062,13 @@ async def edit_planner_case(
         for prev in state.founder_statements:
             if prev.field == field_name and prev.status == "current":
                 prev.status = "withdrawn" if action_kind == "withdraw" else "superseded"
+        if field_name == "financing_requested":
+            # A generic edit or confirmed draft can revoke financing permission,
+            # never grant it. Only the dedicated explicit boolean can restore it.
+            set_financing_authority(
+                state, revision=next_rev, requested=False,
+                refused=action_kind == "set" and not is_unk and explicit_refusal_value(val),
+            )
         if action_kind == "withdraw":
             if field_name == "available_capital":
                 state.confirmed_dated_cash_schedule = None
@@ -2040,7 +2188,15 @@ async def edit_planner_case(
         state.entry_mode = payload.confirm_entry_mode
         invalidated_fields.append("entry_mode")
     if payload.confirm_financing_requested is not None:
-        state.financing_requested = payload.confirm_financing_requested
+        # The new explicit consent supersedes older prose/edits. Marking unknown
+        # or withdrawing in the same request runs later and revokes it.
+        set_financing_authority(
+            state, revision=next_rev, requested=payload.confirm_financing_requested,
+            refused=not payload.confirm_financing_requested,
+        )
+        for stmt in state.founder_statements:
+            if stmt.field == "financing_requested" and stmt.status == "current":
+                stmt.status = "superseded"
         invalidated_fields.append("financing_requested")
     if payload.clear_dated_cash:
         state.confirmed_dated_cash_schedule = None
@@ -2087,10 +2243,24 @@ async def edit_planner_case(
             "premises": {"premises", "rules_to_verify", "startup_and_working_capital", "next_practical_action"},
             "available_capital": {"startup_and_working_capital", "financing", "staged_launch", "next_practical_action"},
             "cash_pool": {"startup_and_working_capital", "financing", "next_practical_action"},
+            "household_reserve": {"startup_and_working_capital", "financing", "staged_launch", "next_practical_action"},
             "dated_cash_event": {"startup_and_working_capital", "financing", "staged_launch", "next_practical_action"},
+            "financing_requested": {"financing", "startup_and_working_capital", "next_practical_action"},
             "work_place": {"premises", "rules_to_verify", "sourcing"},
             "sell_place": {"target_customers", "market_validation", "selling_strategy", "rules_to_verify"},
             "channel": {"selling_strategy", "rules_to_verify"},
+            "skills": {"equipment", "selling_strategy", "staged_launch", "next_practical_action"},
+            "experience": {"staged_launch", "next_practical_action"},
+            "available_time": {"staged_launch", "selling_strategy", "next_practical_action"},
+            "help_available": {"staged_launch", "next_practical_action"},
+            "constraint": {"staged_launch", "premises", "equipment", "next_practical_action"},
+            "business_idea": {"target_customers", "market_validation", "staged_launch", "next_practical_action"},
+            "potential_customers": {"target_customers", "market_validation", "selling_strategy", "next_practical_action"},
+            "buyer_observations": {"target_customers", "market_validation", "pricing", "selling_strategy", "next_practical_action"},
+            "sourcing_notes": {"sourcing", "pricing", "startup_and_working_capital", "next_practical_action"},
+            "pricing_notes": {"pricing", "startup_and_working_capital", "next_practical_action"},
+            "business_category": {"rules_to_verify", "target_customers", "market_validation", "staged_launch", "next_practical_action"},
+            "entry_mode": {"target_customers", "market_validation", "staged_launch", "next_practical_action"},
         }
         stale_keys: set[str] = set()
         for f_name in invalidated_fields:

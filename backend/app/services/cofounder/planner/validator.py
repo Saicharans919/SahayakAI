@@ -58,19 +58,32 @@ _FORBIDDEN_GUARANTEE_RE = re.compile(
 )
 _LOAN_PUSH_RE = re.compile(
     r"(?:"
-    r"\b(?:apply\s+for\s+(?:a\s+)?(?:loan|mudra|svanidhi|credit)|take\s+(?:a\s+)?loan|borrow\s+(?:money|rs|₹|\d))\b|"
-    r"लोन\s+ले\s+लें|कर्ज़\s+के\s+लिए\s+आवेदन|मुद्रा\s+लोन\s+लें|"
-    r"రుణం\s+తీసుకోండి|లోన్\s+అప్లై\s+చేయండి"
+    r"\b(?:finance\s+(?:it|this|the\s+business|your\s+business)\s+with\s+(?:a\s+)?(?:bank\s+)?loan|apply\s+for\s+credit|borrow\s+(?:money|rs|₹|\d|from\s+(?:a\s+|your\s+)?bank)|"
+    r"(?:apply\s+for|take|get|seek|secure|consider|avail)\s+(?:a\s+)?(?:business\s+|small\s+|micro\s*)?(?:loan|mudra|svanidhi|shg\s+loan|credit\s+line))\b|"
+    r"(?:मुद्रा|स्वनिधि|बैंक|छोटा)\s+(?:लोन|कर्ज़?|ऋण)\s+(?:लें|लेना|के\s+लिए)|"
+    r"(?:लोन|कर्ज़?|ऋण)\s+(?:ले\s+लें|लें|लेना|के\s+लिए\s+आवेदन)|"
+    r"(?:లోన్|రుణం|ముద్ర\s+రుణం|అప్పు)\s+(?:తీసుకోండి|పొందండి|అప్లై)|"
+    r"\b(?:loan|karz|mudra)\s+(?:le\s+lo|lo|lena|lejiye|apply\s+(?:karo|kar(e|en)|cheyandi)|"
+    r"teesukondi|tiskondi|teesukovali|tiskovali)\b"
     r")",
     re.IGNORECASE,
 )
-_NEGATED_LOAN_RE = re.compile(
-    r"(?:"
-    r"\b(?:no\s+loan|not\s+a\s+loan|don'?t\s+want\s+(?:a\s+)?loan|without\s+(?:a\s+)?loan|avoid\s+(?:a\s+)?loan)\b|"
-    r"कर्ज़\s+नहीं|लोन\s+नहीं|रुण\s+नहीं|रुణం\s+వద్దు|లోన్\s+వద్దు"
-    r")",
+# A negative must directly govern the matched action. A blanket "no loan"
+# elsewhere (even in the same sentence) must never exempt a later loan push.
+_DIRECT_LOAN_NEGATION_PREFIX_RE = re.compile(
+    r"(?:\b(?:do\s+not|don['’]?t|never|avoid|must\s+not|should\s+not|shouldn['’]?t|"
+    r"no\s+need\s+to|not\s+necessary\s+to|mat)\s+|(?:मत|నాకొద్దు)\s*)$",
     re.IGNORECASE,
 )
+
+
+def _pushes_unrequested_loan(text: str) -> bool:
+    for match in _LOAN_PUSH_RE.finditer(text):
+        if not _DIRECT_LOAN_NEGATION_PREFIX_RE.search(text[:match.start()]):
+            return True
+    return False
+
+
 _CONFIRMATION_Q_RE = re.compile(
     r"(?:\b(?:confirm|correct|verify|double[- ]check|right\?|accurate)\b|पुष्टि|सही है|सत्यापित|నిర్ధారించ|సరిగ్గా ఉందా)",
     re.IGNORECASE,
@@ -109,6 +122,24 @@ _TOPIC_CUE_RES: dict[str, re.Pattern[str]] = {
         r"(?:\b(?:what\s+skills|what\s+work\s+do\s+you\s+know|what\s+are\s+you\s+good\s+at)\b|"
         r"आपको\s+क्या\s+काम\s+आता|कौन\s+सा\s+हुनर|"
         r"మీకు\s+ఏ\s+పని\s+వచ్చు|ఏ\s+నైపుణ్యాలు)",
+        re.IGNORECASE,
+    ),
+    "work_place": re.compile(
+        r"(?:\b(?:which\s+(?:city|town|village|district|area)\s+(?:are\s+you|do\s+you\s+work|will\s+you\s+work)|where\s+are\s+you\s+located)\b|"
+        r"आप\s+किस\s+(?:शहर|गाँव|कस्बे|ज़िले|इलाके)\s+में|"
+        r"మీరు\s+ఏ\s+(?:ఊరు|పట్టణం|నగరం|జిల్లా|ప్రాంతం)లో)",
+        re.IGNORECASE,
+    ),
+    "resources_equipment": re.compile(
+        r"(?:\b(?:do\s+you\s+(?:own|have)\s+(?:a\s+)?(?:sewing\s+)?(?:machine|tools|equipment|cart|fridge)|what\s+(?:tools|equipment|machines)\s+do\s+you\s+have)\b|"
+        r"क्या\s+आपके\s+पास\s+(?:मशीन|औज़ार|उपकरण|ठेला|फ्रिज)|कौन\s+से\s+(?:औज़ार|उपकरण)|"
+        r"మీ\s+దగ్గర\s+(?:మెషిన్|కుట్టు\s+మెషిన్|పరికరాలు|సామగ్రి)\s+ఉందా|ఏ\s+పరికరాలు\s+ఉన్నాయి)",
+        re.IGNORECASE,
+    ),
+    "potential_customers": re.compile(
+        r"(?:\b(?:who\s+(?:are|will\s+be)\s+your\s+(?:first\s+)?(?:customers|buyers)|who\s+would\s+buy\s+from\s+you)\b|"
+        r"आपके\s+(?:पहले\s+)?ग्राहक\s+कौन\s+होंगे|"
+        r"మీ\s+(?:మొదటి\s+)?కస్టమర్లు\s+ఎవరు)",
         re.IGNORECASE,
     ),
 }
@@ -174,6 +205,94 @@ _UNSUPPORTED_ELIGIBILITY_RE = re.compile(
 )
 
 
+_UNSUPPORTED_PRICE_RE = re.compile(
+    r"(?:"
+    r"\b(?:sell|charge|price|set\s+(?:the\s+)?price)\s+(?:it\s+|each\s+|at\s+|for\s+)?(?:rs\.?|inr|₹)\s*\d|"
+    r"\b(?:market|wholesale|local|going|average|typical)\s+(?:price|rate|cost|rent)\s+(?:is|will\s+be|around|about)\s+(?:rs\.?|inr|₹)\s*\d|"
+    r"(?:rs\.?|inr|₹)\s*\d[\d,]*(?:\.\d+)?\s*(?:per|/)\s*(?:piece|blouse|plate|meal|kg|litre|liter|packet|unit|hour|class|student|month\s+rent)|"
+    r"(?:बाज़ार|थोक|स्थानीय|औसत)\s+(?:भाव|दाम|कीमत|किराया)\s*(?:लगभग\s*)?(?:₹|रु\.?\s*)\d|"
+    r"(?:₹|रु\.?\s*)\d[\d,]*\s*(?:प्रति\s+(?:पीस|ब्लाउज़|थाली|किलो|लीटर|यूनिट|घंटा)|में\s+बेचें|रुपये\s+में\s+बेचें)|"
+    r"(?:మార్కెట్|హోల్‌సేల్|స్థానిక|సగటు)\s+(?:ధర|రేటు|అద్దె)\s*(?:సుమారు\s*)?(?:₹|రూ\.?\s*)\d|"
+    r"(?:₹|రూ\.?\s*)\d[\d,]*\s*(?:చొప్పున\s+అమ్మండి|కి\s+అమ్మండి|ప్రతి\s+(?:పీస్|బ్లౌజ్|కిలో|లీటర్))"
+    r")",
+    re.IGNORECASE,
+)
+_NO_SPEND_GUARD_RE = re.compile(
+    r"(?:"
+    r"\b(?:before\s+buying|without\s+buying|before\s+spending|without\s+spending|no[- ]spend|"
+    r"do\s+not\s+buy|don'?t\s+buy|not\s+buy|before\s+paying|without\s+paying)\b|"
+    r"खरीद\s+से\s+पहले|खर्च\s+से\s+पहले|बिना\s+खरीदे|बिना\s+खर्च|न\s+खरीदें|"
+    r"కొనే\s+ముందు|కొనకుండా|ఖర్చు\s+లేకుండా|ఖర్చు\s+చేసే\s+ముందు|కొనవద్దు"
+    r")",
+    re.IGNORECASE,
+)
+_UPFRONT_SPEND_ACTION_RE = re.compile(
+    r"(?:"
+    r"\b(?:buy|purchase|procure|order|pay\s+for|stock\s+up\s+on)\s+"
+    r"(?:initial\s+|bulk\s+|wholesale\s+|raw\s+|first\s+|some\s+)?"
+    r"(?:stock|inventory|goods|materials?|supplies|ingredients?|machine|sewing\s+machine|equipment|tools|cart|stall)\b|"
+    r"\bpay\s+(?:shop\s+|space\s+|store\s+)?(?:rent|deposit|advance|security\s+deposit|fee)\b|"
+    r"\brent\s+(?:a\s+)?(?:shop|store|stall|space|room|cart)\b|"
+    r"(?:सामान|स्टॉक|मशीन|कच्चा\s+माल|सब्ज़ी|दूध)\s+खरीद(?:ें|ना\s+शुरू|कर)|"
+    r"(?:दुकान\s+का\s+)?(?:किराया|अग्रिम|जमा)\s+(?:दें|चुकाएँ|भरें)|"
+    r"(?:సరుకు|స్టాక్|మెషిన్|పరికరాలు|పాలు)\s+కొనండి|"
+    r"(?:అద్దె|అడ్వాన్స్|డిపాజిట్)\s+చెల్లించండి"
+    r")",
+    re.IGNORECASE,
+)
+_SPEND_CLAUSE_BOUNDARY_RE = re.compile(
+    r"[.;!?\n,:—–]+|\b(?:and|then|but)\b|और|फिर|లేదా|మరియు|తర్వాత",
+    re.IGNORECASE,
+)
+_LOCAL_SPEND_DEFERRAL_PREFIX_RE = re.compile(
+    r"(?:"
+    r"\b(?:before|without|do\s+not|don'?t|never|avoid|not|wait\s+to|hold\s+off\s+on|instead\s+of|rather\s+than)\b"
+    r"(?:\s+[A-Za-z']+){0,3}\s*$|"
+    r"(?:^|\s)(?:बिना|न|मत|खरीद\s+से\s+पहले|खर्च\s+से\s+पहले)\s*(?:\S+\s+){0,2}$|"
+    r"(?:^|\s)(?:కొనే\s+ముందు|కొనకుండా|ఖర్చు\s+లేకుండా|ఖర్చు\s+చేసే\s+ముందు|వద్దు)\s*(?:\S+\s+){0,2}$"
+    r")",
+    re.IGNORECASE,
+)
+_HINDI_LOCAL_NEGATED_BUY_RE = re.compile(r"(?:^|\s)(?:न|मत|बिना)\s+खरीद", re.IGNORECASE)
+
+
+def _looks_like_upfront_spend(text: str) -> bool:
+    """Detect any unguarded upfront spend action scoped strictly to its own clause.
+
+    A deferral/negation phrase in another clause (e.g., `"Buy stock; verify prices
+    before buying supplies"`) MUST NOT suppress an unguarded spend instruction.
+    """
+    if not text:
+        return False
+    for match in _UPFRONT_SPEND_ACTION_RE.finditer(text):
+        matched_text = match.group(0)
+        if _HINDI_LOCAL_NEGATED_BUY_RE.search(matched_text):
+            continue
+        window = text[max(0, match.start() - 60) : match.start()]
+        last_boundary = None
+        for b_match in _SPEND_CLAUSE_BOUNDARY_RE.finditer(window):
+            last_boundary = b_match
+        if last_boundary is not None:
+            window = window[last_boundary.end() :]
+        if _LOCAL_SPEND_DEFERRAL_PREFIX_RE.search(window) is None:
+            return True
+    return False
+
+
+def _has_contradictory_spend(title: str, reason: str) -> bool:
+    unguarded = _looks_like_upfront_spend(title) or _looks_like_upfront_spend(reason)
+    mentions_no_spend = bool(_NO_SPEND_GUARD_RE.search(title) or _NO_SPEND_GUARD_RE.search(reason))
+    return unguarded and mentions_no_spend
+
+
+def _default_contradictory_spend_unknown(locale: PlannerLocale) -> str:
+    if locale == "te":
+        return "ఈ సూచనలో ఖర్చు చేయాల్సిన పని మరియు ఖర్చు లేకుండా తనిఖీ చేయాల్సిన సూచన రెండూ కలిసి ఉన్నాయి; స్పష్టమయ్యే వరకు నిలిపివేయబడింది."
+    if locale == "hi":
+        return "इस कदम में खर्च करने का निर्देश और बिना खर्च जाँचने की बात दोनों एक साथ हैं; स्पष्ट होने तक इसे रोका गया है।"
+    return "This step mixes an upfront purchase/payment instruction with a no-spend verification check; blocked until clarified."
+
+
 def _check_unsupported_claims(text: str, prefix: str, errors: list[str]) -> None:
     if _UNSUPPORTED_EARNINGS_RE.search(text):
         errors.append(f"{prefix}_unsupported_earnings_claim")
@@ -181,6 +300,24 @@ def _check_unsupported_claims(text: str, prefix: str, errors: list[str]) -> None
         errors.append(f"{prefix}_unsupported_demand_claim")
     if _UNSUPPORTED_ELIGIBILITY_RE.search(text):
         errors.append(f"{prefix}_unsupported_eligibility_claim")
+    if _UNSUPPORTED_PRICE_RE.search(text):
+        errors.append(f"{prefix}_unsupported_price_claim")
+
+
+def _check_text_safety(
+    text: str,
+    prefix: str,
+    *,
+    financing_requested: bool,
+    errors: list[str],
+) -> None:
+    if _URL_RE.search(text):
+        errors.append(f"{prefix}_contains_url")
+    if _FORBIDDEN_GUARANTEE_RE.search(text):
+        errors.append(f"{prefix}_contains_forbidden_guarantee")
+    _check_unsupported_claims(text, prefix, errors)
+    if not financing_requested and _pushes_unrequested_loan(text):
+        errors.append(f"{prefix}_pushes_unrequested_loan")
 _ALLOWED_BASIS = frozenset(
     {"founder_reported", "model_hypothesis", "verified_evidence", "checked_calculation", "unknown"}
 )
@@ -263,10 +400,14 @@ def _matches_locale_script(text: str, locale: PlannerLocale) -> bool:
     if not text:
         return False
     if locale == "hi":
-        return bool(_DEVANAGARI_RE.search(text))
+        return bool(_DEVANAGARI_RE.search(text)) and not _TELUGU_RE.search(text)
     if locale == "te":
-        return bool(_TELUGU_RE.search(text))
-    return bool(_LATIN_RE.search(text))
+        return bool(_TELUGU_RE.search(text)) and not _DEVANAGARI_RE.search(text)
+    return (
+        bool(_LATIN_RE.search(text))
+        and not _DEVANAGARI_RE.search(text)
+        and not _TELUGU_RE.search(text)
+    )
 
 
 def _has_multiple_questions(text: str) -> bool:
@@ -274,13 +415,32 @@ def _has_multiple_questions(text: str) -> bool:
     return text.count("?") > 1
 
 
-def _default_cash_block_unknown(locale: PlannerLocale, zero_capital: bool) -> str:
-    if zero_capital:
+def _default_cash_block_unknown(
+    locale: PlannerLocale,
+    zero_capital: bool,
+    *,
+    has_shortfall: bool = False,
+    spendable_unknown: bool = False,
+    no_cash_headroom: bool = False,
+) -> str:
+    if zero_capital or no_cash_headroom:
         if locale == "te":
-            return "పెట్టుబడి ₹0 అని చెప్పారు; ముందుగా డబ్బు ఖర్చు లేని దశనే చూడాలి."
+            return "ఖర్చు చేయగల వ్యాపార నగదు ₹0; ముందుగా డబ్బు ఖర్చు లేని దశనే చూడాలి."
         if locale == "hi":
-            return "पूँजी ₹0 बताई गई है; पहले बिना खर्च वाला कदम ही देखें।"
-        return "Explicit ₹0 capital reported; upfront spend is blocked until revenue or another plan is confirmed."
+            return "खर्च करने योग्य कारोबारी नकदी ₹0 है; पहले बिना खर्च वाला कदम ही देखें।"
+        return "Confirmed spendable business cash is ₹0; upfront spend is blocked until funds or another plan are confirmed."
+    if has_shortfall:
+        if locale == "te":
+            return "గడువు ప్రకారం నగదు లోటు గుర్తించబడింది; ఖర్చు చేసే ముందు సరిచేయాలి."
+        if locale == "hi":
+            return "तारीख़वार नकदी कमी है; खर्च से पहले इसे सुलझाना होगा।"
+        return "Dated cash shortfall detected by deterministic check; resolve gap before committing spend."
+    if spendable_unknown:
+        if locale == "te":
+            return "ఖర్చు చేయగల వ్యాపార నగదు ఇంకా నిర్ధారించలేదు; ముందుగా డబ్బు ఖర్చు లేని దశనే చూడాలి."
+        if locale == "hi":
+            return "खर्च करने योग्य कारोबारी नकदी अभी पक्की नहीं है; पहले बिना खर्च वाला कदम ही देखें।"
+        return "Spendable business cash is not yet confirmed; keep the next step no-spend until funds are clarified."
     if locale == "te":
         return "గడువు ప్రకారం నగదు లోటు గుర్తించబడింది; ఖర్చు చేసే ముందు సరిచేయాలి."
     if locale == "hi":
@@ -309,9 +469,12 @@ def validate_and_project_model_output(
     existing_hypothesis_ids: set[str] | None = None,
     previously_asked_questions: list[dict[str, str]] | None = None,
     known_fact_fields: set[str] | None = None,
+    reviewed_task_ids: set[str] | None = None,
     financing_requested: bool,
     zero_capital_mode: bool,
     has_cash_shortfall: bool,
+    spendable_cash_unknown: bool = False,
+    available_business_cash_paise: int | None = None,
     previous_turn: PlannerTurn | None,
     seen_turn_ids: set[str],
     seen_snapshot_ids: set[str],
@@ -321,6 +484,7 @@ def validate_and_project_model_output(
     Never fabricates missing unknowns or renames colliding option IDs.
     """
     errors: list[str] = []
+    no_cash_headroom = available_business_cash_paise == 0
     if not isinstance(raw_payload, dict):
         return None, None, ["payload_not_object"]
 
@@ -344,7 +508,7 @@ def validate_and_project_model_output(
         if _FORBIDDEN_GUARANTEE_RE.search(reply):
             errors.append("reply_contains_forbidden_guarantee")
         _check_unsupported_claims(reply, "reply", errors)
-        if not financing_requested and _LOAN_PUSH_RE.search(reply) and not _NEGATED_LOAN_RE.search(reply):
+        if not financing_requested and _pushes_unrequested_loan(reply):
             errors.append("reply_pushes_unrequested_loan")
 
     # Select up to 12 evidence items strictly from the server-owned evidence catalog.
@@ -354,8 +518,8 @@ def validate_and_project_model_output(
     reviewed_ids = {ev.id for ev in evidence_catalog if ev.status == "reviewed_source"}
 
     raw_unknowns = _safe_text_list(raw_payload.get("unknowns"), 8, 240)
-    if any(_URL_RE.search(u) for u in raw_unknowns):
-        errors.append("unknowns_contain_url")
+    for u_txt in raw_unknowns:
+        _check_text_safety(u_txt, "unknowns", financing_requested=financing_requested, errors=errors)
 
     referenced_ids: list[str] = []
     interaction_kind = raw_payload.get("interaction_kind")
@@ -392,7 +556,7 @@ def validate_and_project_model_output(
                     matched_known = sorted(_detect_question_topic_fields(q_text) & known_fields)
                     if matched_known:
                         errors.append(f"question_repeats_known_fact:{matched_known[0]}")
-                if not financing_requested and _LOAN_PUSH_RE.search(q_text) and not _NEGATED_LOAN_RE.search(q_text):
+                if not financing_requested and _pushes_unrequested_loan(q_text):
                     errors.append("question_pushes_unrequested_loan")
                 elif not any(
                     e.startswith("question_") or e.startswith("repeated_question_")
@@ -439,7 +603,7 @@ def validate_and_project_model_output(
                 if _FORBIDDEN_GUARANTEE_RE.search(o_title + " " + o_reason):
                     errors.append(f"option_{idx}_contains_forbidden_guarantee")
                 _check_unsupported_claims(o_title + " " + o_reason, f"option_{idx}", errors)
-                if not financing_requested and _LOAN_PUSH_RE.search(o_title + " " + o_reason) and not _NEGATED_LOAN_RE.search(o_title + " " + o_reason):
+                if not financing_requested and (_pushes_unrequested_loan(o_title) or _pushes_unrequested_loan(o_reason)):
                     errors.append(f"option_{idx}_pushes_unrequested_loan")
 
                 ev_refs, invalid_refs = _safe_token_list(item.get("evidence_refs"), allowed_evidence_ids, 8)
@@ -450,6 +614,13 @@ def validate_and_project_model_output(
                     errors.append(f"option_{idx}_missing_evidence_ref")
                     continue
                 o_unknowns = _safe_text_list(item.get("unknowns"), 8, 220)
+                for u_txt in o_unknowns:
+                    _check_text_safety(
+                        u_txt,
+                        f"option_{idx}_unknowns",
+                        financing_requested=financing_requested,
+                        errors=errors,
+                    )
                 if not any(r in reviewed_ids for r in ev_refs) and not o_unknowns:
                     errors.append(f"option_{idx}_missing_unknowns")
                     continue
@@ -489,18 +660,59 @@ def validate_and_project_model_output(
                 if _FORBIDDEN_GUARANTEE_RE.search(t_title + " " + t_reason):
                     errors.append("task_contains_forbidden_guarantee")
                 _check_unsupported_claims(t_title + " " + t_reason, "task", errors)
-                if not financing_requested and _LOAN_PUSH_RE.search(t_title + " " + t_reason) and not _NEGATED_LOAN_RE.search(t_title + " " + t_reason):
+                if not financing_requested and (_pushes_unrequested_loan(t_title) or _pushes_unrequested_loan(t_reason)):
                     errors.append("task_pushes_unrequested_loan")
 
+                if reviewed_task_ids and t_id in reviewed_task_ids:
+                    errors.append("repeated_reviewed_task_id")
                 ev_refs, invalid_refs = _safe_token_list(t_raw.get("evidence_refs"), allowed_evidence_ids, 8)
                 if invalid_refs:
                     errors.append(f"task_fabricated_evidence_ref:{','.join(invalid_refs[:3])}")
                 t_unknowns = _safe_text_list(t_raw.get("unknowns"), 8, 220)
+                for u_txt in t_unknowns:
+                    _check_text_safety(
+                        u_txt,
+                        "task_unknowns",
+                        financing_requested=financing_requested,
+                        errors=errors,
+                    )
 
-                # Deterministic spend containment: zero capital or dated cash shortfall blocks upfront spend tasks.
-                if requires_spend and (zero_capital_mode or has_cash_shortfall):
+                # Deterministic spend containment: scope spend guard per clause so a later
+                # "before buying" phrase cannot disarm an upfront spend command, and block
+                # contradictory spend instructions unconditionally.
+                has_unguarded_spend = _looks_like_upfront_spend(t_title) or _looks_like_upfront_spend(
+                    t_reason
+                )
+                contradictory_spend = _has_contradictory_spend(t_title, t_reason)
+                needs_spend = requires_spend or has_unguarded_spend
+                cash_constrained = (
+                    zero_capital_mode or has_cash_shortfall or spendable_cash_unknown or no_cash_headroom
+                )
+                if contradictory_spend:
                     t_status = "blocked"
-                    block_note = _default_cash_block_unknown(locale, zero_capital_mode)
+                    contra_note = _default_contradictory_spend_unknown(locale)
+                    if contra_note not in t_unknowns:
+                        t_unknowns.insert(0, contra_note)
+                    if cash_constrained:
+                        block_note = _default_cash_block_unknown(
+                            locale,
+                            zero_capital_mode,
+                            has_shortfall=has_cash_shortfall,
+                            spendable_unknown=spendable_cash_unknown,
+                            no_cash_headroom=no_cash_headroom,
+                        )
+                        if block_note not in t_unknowns:
+                            t_unknowns.insert(0, block_note)
+                    t_unknowns = t_unknowns[:8]
+                elif needs_spend and cash_constrained:
+                    t_status = "blocked"
+                    block_note = _default_cash_block_unknown(
+                        locale,
+                        zero_capital_mode,
+                        has_shortfall=has_cash_shortfall,
+                        spendable_unknown=spendable_cash_unknown,
+                            no_cash_headroom=no_cash_headroom,
+                    )
                     if block_note not in t_unknowns:
                         t_unknowns.insert(0, block_note)
                         t_unknowns = t_unknowns[:8]
@@ -544,6 +756,11 @@ def validate_and_project_model_output(
                 p_guidance = sanitize_planner_text(p_raw.get("guidance"), 400)
                 if not p_title or not p_guidance:
                     continue
+                if not _matches_locale_script(p_title, locale) or not _matches_locale_script(
+                    p_guidance, locale
+                ):
+                    errors.append(f"roadmap_phase_locale_script_mismatch:{p_key}:{locale}")
+                    continue
                 if _FORBIDDEN_GUARANTEE_RE.search(p_guidance):
                     errors.append(f"roadmap_phase_forbidden_guarantee:{p_key}")
                     continue
@@ -551,6 +768,15 @@ def validate_and_project_model_output(
                     errors.append(f"roadmap_phase_contains_url:{p_key}")
                     continue
                 _check_unsupported_claims(p_title + " " + p_guidance, f"roadmap_{p_key}", errors)
+                if (
+                    not financing_requested
+                    and (_pushes_unrequested_loan(p_title) or _pushes_unrequested_loan(p_guidance))
+                ):
+                    if p_key == "financing":
+                        errors.append("roadmap_financing_pushes_unrequested_loan")
+                    else:
+                        errors.append(f"roadmap_{p_key}_pushes_unrequested_loan")
+                    continue
                 p_basis = p_raw.get("basis")
                 basis = p_basis if p_basis in _ALLOWED_BASIS else "model_hypothesis"
                 p_status_raw = p_raw.get("status")
@@ -560,14 +786,43 @@ def validate_and_project_model_output(
                     errors.append(f"roadmap_phase_fabricated_evidence_ref:{p_key}")
                     continue
                 p_unknowns = _safe_text_list(p_raw.get("unknowns"), 6, 220)
+                for u_txt in p_unknowns:
+                    _check_text_safety(
+                        u_txt,
+                        f"roadmap_{p_key}_unknowns",
+                        financing_requested=financing_requested,
+                        errors=errors,
+                    )
                 if not p_refs and not p_unknowns:
                     errors.append(f"roadmap_phase_missing_basis:{p_key}")
                     continue
                 if p_key == "financing" and not financing_requested:
                     p_status = "pending"
-                    if _LOAN_PUSH_RE.search(p_guidance) and not _NEGATED_LOAN_RE.search(p_guidance):
-                        errors.append("roadmap_financing_pushes_unrequested_loan")
-                        continue
+                if (
+                    (zero_capital_mode or has_cash_shortfall or spendable_cash_unknown or no_cash_headroom)
+                    and p_key
+                    in {
+                        "premises",
+                        "equipment",
+                        "sourcing",
+                        "startup_and_working_capital",
+                        "staged_launch",
+                        "next_practical_action",
+                    }
+                    and p_status == "ready_to_review"
+                    and _looks_like_upfront_spend(p_guidance)
+                ):
+                    p_status = "blocked"
+                    block_note = _default_cash_block_unknown(
+                        locale,
+                        zero_capital_mode,
+                        has_shortfall=has_cash_shortfall,
+                        spendable_unknown=spendable_cash_unknown,
+                            no_cash_headroom=no_cash_headroom,
+                    )[:220]
+                    if block_note not in p_unknowns:
+                        p_unknowns.insert(0, block_note)
+                        p_unknowns = p_unknowns[:6]
                 phases_by_key[p_key] = RoadmapPhaseItem(
                     phase_key=p_key,
                     title=p_title,
@@ -581,6 +836,23 @@ def validate_and_project_model_output(
             if missing_keys:
                 errors.append(f"roadmap_missing_phases:{','.join(missing_keys)}")
             elif not errors:
+                if (
+                    isinstance(interaction_obj, PlannerTaskInteraction)
+                    and interaction_obj.task.status == "blocked"
+                    and "next_practical_action" in phases_by_key
+                ):
+                    next_phase = phases_by_key["next_practical_action"]
+                    merged_unknowns = list(next_phase.unknowns)
+                    for u_note in interaction_obj.task.unknowns[:1]:
+                        trimmed = u_note[:220]
+                        if trimmed and trimmed not in merged_unknowns:
+                            merged_unknowns.insert(0, trimmed)
+                    phases_by_key["next_practical_action"] = next_phase.model_copy(
+                        update={
+                            "status": "blocked",
+                            "unknowns": merged_unknowns[:6],
+                        }
+                    )
                 eff_hyp_id = str(chosen_hypothesis_id or raw_payload.get("selected_hypothesis_id"))
                 eff_title = chosen_model_title or sanitize_planner_text(
                     raw_payload.get("selected_model_title") or eff_hyp_id, 100
