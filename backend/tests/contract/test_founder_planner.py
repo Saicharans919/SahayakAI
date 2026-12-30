@@ -185,6 +185,38 @@ def _full_roadmap(locale: str = "en", *, extra_unknown: str = "Local demand not 
             }
             for k in ROADMAP_PHASE_KEYS
         ]
+    if locale == "hi":
+        hi_labels = {
+            "target_customers": ("लक्षित ग्राहक", "पहले स्थानीय ग्राहकों की ज़रूरत समझें।"),
+            "market_validation": ("बाज़ार जाँच", "खर्च से पहले पाँच परिवारों से बात करें।"),
+            "premises": ("काम की जगह", "जाँचें कि घर की जगह सुरक्षित और उपयुक्त है या नहीं।"),
+            "equipment": ("उपकरण", "केवल ज़रूरी औज़ार लिखें और स्वामित्व स्पष्ट करें।"),
+            "sourcing": ("सामान की खरीद", "खरीद से पहले दो लिखित स्थानीय भाव लें।"),
+            "startup_and_working_capital": ("शुरुआती और कार्यशील पूँजी", "घरेलू बचत को कारोबार की नकदी से अलग रखें।"),
+            "pricing": ("कीमत निर्धारण", "कीमत तय करने से पहले लागत, समय और बर्बादी जोड़ें।"),
+            "financing": ("कर्ज़ और वित्त", "जब तक संस्थापक न माँगे, कर्ज़ की सलाह नहीं दी जाती।"),
+            "rules_to_verify": ("जाँचने योग्य नियम", "सरकारी पोर्टल पर पंजीकरण और स्थानीय नियम जाँचें।"),
+            "selling_strategy": ("बिक्री का तरीका", "पक्के समय पर सीधे ऑर्डर से शुरुआत करें।"),
+            "staged_launch": ("चरणबद्ध शुरुआत", "बड़ा कदम उठाने से पहले छोटा परीक्षण करें।"),
+            "next_practical_action": ("अगला व्यावहारिक कदम", "आज बिना खर्च एक ग्राहक बातचीत करें।"),
+        }
+        hi_unknown = (
+            extra_unknown
+            if extra_unknown != "Local demand not yet checked"
+            else "स्थानीय माँग अभी जाँची नहीं गई है।"
+        )
+        return [
+            {
+                "phase_key": k,
+                "title": hi_labels[k][0],
+                "guidance": hi_labels[k][1],
+                "basis": "model_hypothesis" if k != "startup_and_working_capital" else "checked_calculation",
+                "status": "pending" if k != "next_practical_action" else "ready_to_review",
+                "evidence_refs": [],
+                "unknowns": [hi_unknown],
+            }
+            for k in ROADMAP_PHASE_KEYS
+        ]
     return [
         {
             "phase_key": k,

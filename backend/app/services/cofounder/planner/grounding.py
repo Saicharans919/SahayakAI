@@ -34,13 +34,62 @@ from app.services.location.pincode_router import _resolve_catchment_boundary, ex
 from app.services.policy.evaluator import evaluate_policy_rule, get_rules_for_category
 from app.services.policy.loader import load_policy_corpus
 
-_FOOD_CATEGORY_WORDS = ("food", "dairy", "milk", "tiffin", "catering", "bakery", "chai", "tea")
+_FOOD_CATEGORY_WORD_RE = re.compile(
+    r"(?:"
+    r"\b(?:food|dairy|milk|tiffin|catering|bakery|chai|tea|idli|dosa|snacks?|"
+    r"pickle|pachadi|papad|namkeen|samosa|khana|nashta|doodh|paneer)\b|"
+    r"పాలు|టిఫిన్|ఆహారం|వంట|టీ|పచ్చడి|"
+    r"दूध|खाना|टिफिन|नाश्ता|चाय|मिठाई"
+    r")",
+    re.IGNORECASE,
+)
 _CATCHMENT_PIN_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("hyderabad", "musheerabad", "ghmc", "హైదరాబాద్", "हैदराबाद"), "500020"),
-    (("warangal", "hanumakonda", "వరంగల్", "हनुमकोंडा", "वारंगल"), "506001"),
-    (("vijayawada", "vmc", "ntr district", "విజయవాడ", "विजयवाड़ा"), "520001"),
-    (("markapuram", "మార్కాపురం", "मरकापुरम"), "523316"),
-    (("kurnool", "కర్నూలు", "कुरनूल"), "518001"),
+    (
+        (
+            "hyderabad",
+            "musheerabad",
+            "ghmc",
+            "secunderabad",
+            "rangareddy",
+            "medchal",
+            "malkajgiri",
+            "హైదరాబాద్",
+            "సికింద్రాబాద్",
+            "हैदराबाद",
+        ),
+        "500020",
+    ),
+    (
+        (
+            "warangal",
+            "hanumakonda",
+            "hanamkonda",
+            "kazipet",
+            "వరంగల్",
+            "హనుమకొండ",
+            "కాజీపేట",
+            "हनुमकोंडा",
+            "वारंगल",
+        ),
+        "506001",
+    ),
+    (("vijayawada", "bezawada", "vmc", "ntr district", "విజయవాడ", "विजयवाड़ा"), "520001"),
+    (("markapuram", "prakasam", "మార్కాపురం", "ప్రకాశం", "मरकापुरम"), "523316"),
+    (("kurnool", "karnool", "కర్నూలు", "कुरनूल"), "518001"),
+)
+_PRIORITY_FOUNDER_FIELDS = frozenset(
+    {
+        "skills",
+        "resources_equipment",
+        "available_capital",
+        "cash_pool",
+        "work_place",
+        "sell_place",
+        "potential_customers",
+        "constraint",
+        "business_idea",
+        "authored_utterance",
+    }
 )
 
 
@@ -57,8 +106,15 @@ class GroundingPacket:
     zero_capital_mode: bool
     has_cash_shortfall: bool
     available_business_cash_paise: int | None
+    spendable_cash_unknown: bool = False
+    policy_lead_details: list[dict[str, Any]] | None = None
 
     def to_prompt_dict(self) -> dict[str, Any]:
+        details_by_id = {
+            str(item.get("id")): item
+            for item in (self.policy_lead_details or [])
+            if isinstance(item, dict) and item.get("id")
+        }
         return {
             "evidence_catalog": [e.model_dump(mode="json") for e in self.evidence_catalog],
             "policy_rule_leads": [
@@ -68,6 +124,8 @@ class GroundingPacket:
                     "provenance_status": v.provenance_status,
                     "title": v.title,
                     "summary": v.summary,
+                    "missing_facts": details_by_id.get(v.id, {}).get("missing_facts", []),
+                    "guardrail": details_by_id.get(v.id, {}).get("guardrail", ""),
                 }
                 for v in self.verified_evidence
                 if v.source_kind == "policy_rule_lead"
@@ -88,6 +146,7 @@ class GroundingPacket:
             "checked_calculations": [c.model_dump(mode="json") for c in self.checked_calculations],
             "zero_capital_mode": self.zero_capital_mode,
             "has_cash_shortfall": self.has_cash_shortfall,
+            "spendable_cash_unknown": self.spendable_cash_unknown,
             "available_business_cash_paise": self.available_business_cash_paise,
         }
 
@@ -110,10 +169,10 @@ def _detect_sector(category: str, text_blob: str) -> str:
     cat = (category or "").strip().lower()
     if cat == "food":
         return "food"
-    if any(w in text_blob.lower() for w in _FOOD_CATEGORY_WORDS):
-        return "food"
     if cat in {"tailoring", "retail_vending", "care_repair", "tuition", "crafts"}:
         return "nonfood"
+    if _FOOD_CATEGORY_WORD_RE.search(text_blob or ""):
+        return "food"
     return "unknown"
 
 
@@ -275,10 +334,22 @@ def build_grounding_packet(
             )
             avail_cash_paise = ceil.available_paise
             notes: list[str] = []
+            if ceil.available_paise == 0:
+                zero_capital_mode = True
+                notes.append(
+                    "Confirmed household reserve leaves ₹0 spendable business cash; "
+                    "upfront paid purchases are blocked."
+                )
+            if (ceil.obligations_shortfall_paise or 0) > 0:
+                has_cash_shortfall = True
             if pool_val is None:
                 notes.append(
                     "Cash-source classification (business_only vs includes_household) is not yet confirmed; "
                     "no spendable ceiling computed."
+                )
+            elif pool_val == "includes_household" and reserve_paise is None:
+                notes.append(
+                    "Household reserve is not yet confirmed; no spendable business cash ceiling computed."
                 )
             elif ceil.missing_facts:
                 notes.append("Upper-bound cash ceiling; remaining commitments not yet confirmed.")
@@ -346,6 +417,8 @@ def build_grounding_packet(
             events=dto_events,
             outflows_before_inflows=sched_in.outflows_before_inflows,
         )
+        if sched.opening_cash_paise == 0:
+            zero_capital_mode = True
         if sched.has_shortfall:
             has_cash_shortfall = True
         first_short_date = (
@@ -492,6 +565,8 @@ def build_grounding_packet(
             events=list(state.dated_cash_events),
             outflows_before_inflows=True,
         )
+        if sched.opening_cash_paise == 0:
+            zero_capital_mode = True
         if sched.has_shortfall:
             has_cash_shortfall = True
         notes_d = []
@@ -526,6 +601,21 @@ def build_grounding_packet(
             )
         )
 
+    cash_ceiling_unresolved = (
+        cap_stmt is not None
+        and not cap_stmt.is_unknown
+        and cap_stmt.paise_value is not None
+        and int(cap_stmt.paise_value) > 0
+        and avail_cash_paise is None
+    )
+    has_confirmed_dated_cash = (
+        state.confirmed_dated_cash_schedule is not None
+        or (state.dated_cash_opening_paise is not None and bool(state.dated_cash_events))
+    )
+    spendable_cash_unknown = cash_ceiling_unresolved or (
+        avail_cash_paise is None and not has_confirmed_dated_cash
+    )
+
     scenario_req: ScenarioEstimateRequest | None = None
     if cash_ceiling_dto is not None or dated_cash_dto is not None:
         scenario_req = ScenarioEstimateRequest(
@@ -542,7 +632,7 @@ def build_grounding_packet(
     topics: list[str] = ["registration", "business_support"]
     if sector == "food":
         topics.append("food_safety")
-    if state.financing_requested or has_cash_shortfall:
+    if state.financing_requested:
         topics.append("finance_preparation")
 
     for topic in topics:
@@ -597,10 +687,24 @@ def build_grounding_packet(
     corpus = load_policy_corpus()
     cat_rules = get_rules_for_category(corpus.rules, state.business_category)
     policy_rule_codes: list[str] = []
+    policy_lead_details: list[dict[str, Any]] = []
+    text_blob_lower = text_blob.lower()
     for rule in cat_rules:
+        if rule.rule_code == "DPDP_ACT_RULES_2025":
+            continue
         if rule.rule_code == "FSSAI_REG_2026" and sector != "food":
             continue
-        if rule.rule_code in ("PMMY_MUDRA", "PM_SVANIDHI_2020", "DAY_NRLM_SHG_CREDIT") and not state.financing_requested:
+        if (
+            rule.rule_code in ("PMMY_MUDRA", "PM_SVANIDHI_2020", "DAY_NRLM_SHG_CREDIT")
+            and not state.financing_requested
+        ):
+            continue
+        if (
+            rule.rule_code == "PMEGP_KVIC_STATUS"
+            and not state.financing_requested
+            and "pmegp" not in text_blob_lower
+            and "kvic" not in text_blob_lower
+        ):
             continue
         policy_rule_codes.append(rule.rule_code)
         ev = evaluate_policy_rule(
@@ -619,6 +723,11 @@ def build_grounding_packet(
         reason_loc = (
             ev.reason_te if locale == "te" else (ev.reason_hi if locale == "hi" else ev.reason_en)
         )
+        guardrail_loc = (
+            ev.guardrail_te
+            if locale == "te"
+            else (ev.guardrail_hi if locale == "hi" else ev.guardrail)
+        )
         verified_records.append(
             VerifiedEvidenceRecord(
                 id=p_id,
@@ -636,8 +745,15 @@ def build_grounding_packet(
                 ),
             )
         )
+        policy_lead_details.append(
+            {
+                "id": p_id,
+                "missing_facts": list(ev.missing_facts),
+                "guardrail": _short(guardrail_loc, 220),
+            }
+        )
 
-    # 5. Catchment / PIN boundary warnings (5 Blueprint-v3 catchments)
+    # 5. Catchment / PIN boundary warnings (5 Blueprint-v3 catchments) & work vs sell place split
     catchment_warnings = _detect_catchment_warnings(text_blob, locale)
     for idx, note in enumerate(catchment_warnings, start=1):
         c_id = f"unk-catchment-{idx}"
@@ -665,7 +781,53 @@ def build_grounding_packet(
                 )
             )
 
-    # Guarantee at least one explicit unknown anchor if catalog has no reviewed sources yet
+    work_stmt = cur.get("work_place")
+    sell_stmt = cur.get("sell_place")
+    if (
+        work_stmt is not None
+        and sell_stmt is not None
+        and not work_stmt.is_unknown
+        and not sell_stmt.is_unknown
+    ):
+        norm_work = re.sub(r"\s+", " ", work_stmt.value).strip().casefold()
+        norm_sell = re.sub(r"\s+", " ", sell_stmt.value).strip().casefold()
+        if norm_work and norm_sell and norm_work != norm_sell:
+            split_note = (
+                "పని చేసే స్థలం మరియు అమ్మే స్థలం వేర్వేరుగా ఉన్నాయి; ఒక చోటి నియమాలు లేదా ధరలు మరో చోటికి వర్తిస్తాయని ఊహించకండి."
+                if locale == "te"
+                else (
+                    "काम की जगह और बिक्री की जगह अलग-अलग हैं; एक जगह के नियम या भाव दूसरी जगह पर लागू न मानें।"
+                    if locale == "hi"
+                    else "Work location and selling location differ; do not assume one jurisdiction's rules or prices apply to the other."
+                )
+            )
+            split_id = "unk-work-sell-split"
+            catchment_warnings.append(_short(split_note, 220))
+            verified_records.append(
+                VerifiedEvidenceRecord(
+                    id=split_id,
+                    source_kind="location_boundary",
+                    provenance_status="missing",
+                    title="Separate work and selling jurisdictions",
+                    summary=_short(split_note, 300),
+                    source_ref=None,
+                    source_url=None,
+                    checked_on=None,
+                    scope_note="Verify rules and local prices independently for work_place and sell_place.",
+                )
+            )
+            if not any(e.id == split_id for e in evidence_catalog):
+                evidence_catalog.append(
+                    PlannerEvidence(
+                        id=split_id,
+                        status="unknown",
+                        label=_short(split_note, 180),
+                        source_ref=None,
+                        checked_on=None,
+                    )
+                )
+
+    # Guarantee at least one explicit unknown anchor if catalog has no unknowns yet
     if not any(e.status == "unknown" for e in evidence_catalog):
         unk_label = (
             "స్థానిక డిమాండ్, ధరలు, సరఫరాదారులు ఇంకా నిర్ధారించలేదు"
@@ -686,14 +848,28 @@ def build_grounding_packet(
             )
         )
 
-    # Keep catalog bounded and deterministic (prioritize reviewed sources, then founder facts, then unknowns)
-    evidence_catalog = sorted(
-        evidence_catalog,
-        key=lambda e: (
-            0 if e.status == "reviewed_source" else (1 if e.status == "founder_reported" else 2),
-            e.id,
-        ),
-    )[:12]
+    # Preserve up to 4 reviewed sources and up to 2 explicit unknowns inside the 12-item cap,
+    # filling remaining slots with priority founder facts first.
+    reviewed_items = sorted(
+        (e for e in evidence_catalog if e.status == "reviewed_source"),
+        key=lambda e: e.id,
+    )[:4]
+    unknown_items = sorted(
+        (e for e in evidence_catalog if e.status == "unknown"),
+        key=lambda e: (0 if e.id in {"unk-work-sell-split", "unk-local-market"} else 1, e.id),
+    )[:2]
+    founder_slots = max(0, 12 - len(reviewed_items) - len(unknown_items))
+
+    def _founder_priority(item: PlannerEvidence) -> tuple[int, str]:
+        prefix = item.id.removeprefix("f-")
+        is_prio = any(prefix == f or prefix.startswith(f + "-") for f in _PRIORITY_FOUNDER_FIELDS)
+        return (0 if is_prio else 1, item.id)
+
+    founder_items = sorted(
+        (e for e in evidence_catalog if e.status == "founder_reported"),
+        key=_founder_priority,
+    )[:founder_slots]
+    evidence_catalog = reviewed_items + founder_items + unknown_items
 
     # 6. Deterministic DecisionReceiptV1 (always unsaved here)
     receipt_req = DecisionReceiptBuildRequest(
@@ -728,4 +904,6 @@ def build_grounding_packet(
         zero_capital_mode=zero_capital_mode,
         has_cash_shortfall=has_cash_shortfall,
         available_business_cash_paise=avail_cash_paise,
+        spendable_cash_unknown=spendable_cash_unknown,
+        policy_lead_details=policy_lead_details,
     )
