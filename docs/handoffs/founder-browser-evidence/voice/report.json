@@ -1,0 +1,55 @@
+{
+  "started_utc": "2026-12-30T15:37:54.725311+00:00",
+  "scenario": "kirana_hi_hinglish",
+  "requested_model": "gemini-3.5-flash-lite",
+  "turns": [],
+  "screens": [
+    {
+      "file": "step-01.png",
+      "action": "transcribe"
+    },
+    {
+      "file": "step-02.png",
+      "action": "confirm"
+    },
+    {
+      "file": "step-03.png",
+      "action": "send"
+    }
+  ],
+  "speech": [
+    {
+      "execution_mode": "approved_synthetic",
+      "model": "gemini-transcribe-1",
+      "usage": {
+        "input_tokens": 261,
+        "output_tokens": 32,
+        "total_tokens": 293
+      },
+      "duration_ms": 10400,
+      "checked_request_ms": 2109
+    }
+  ],
+  "reviewed_voice_sha256": "57ac4bef561283d7452df0665caf64a6b529d0cbfcab3ccb6a0661c45538ea9d",
+  "database": {
+    "admitted_turns": 0,
+    "durable_attempt_reservations": 1,
+    "gateway_counters": {
+      "real_calls": 1,
+      "mock_calls": 0,
+      "failed_calls": 1
+    },
+    "business_writes": 0,
+    "closed": true
+  },
+  "planner_hold": {
+    "http_status": 503,
+    "attempt": 1,
+    "request_ms": 1547,
+    "reason": "provider_unavailable",
+    "provider_status": 503,
+    "state_mutated": false
+  },
+  "cleanup_confirmed": true,
+  "complete": false
+}

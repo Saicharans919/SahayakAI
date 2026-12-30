@@ -1,0 +1,67 @@
+{
+  "scope": "independent_canonical_finance_asgi_only",
+  "planner_linked": false,
+  "route": "/v1/finance/scenario-estimate",
+  "elapsed_ms": 78,
+  "status": 200,
+  "request": {
+    "dated_cash": {
+      "opening_cash_paise": 200000,
+      "events": [
+        {
+          "day_index": 1,
+          "label": "बाकी भुगतान 1",
+          "kind": "outflow",
+          "amount_paise": 180000,
+          "sequence": 0
+        },
+        {
+          "day_index": 2,
+          "label": "बाकी भुगतान 2",
+          "kind": "outflow",
+          "amount_paise": 70000,
+          "sequence": 1
+        }
+      ],
+      "outflows_before_inflows": true
+    }
+  },
+  "response": {
+    "saved": false,
+    "cash_ceiling": null,
+    "bill_preview": null,
+    "sales_summary": null,
+    "dated_cash": {
+      "opening_cash_paise": 200000,
+      "ending_balance_paise": -50000,
+      "lowest_balance_paise": -50000,
+      "lowest_balance_day": 2,
+      "has_shortfall": true,
+      "first_shortfall_day": 2,
+      "first_shortfall_event_label": "बाकी भुगतान 2",
+      "first_shortfall_paise": 50000,
+      "peak_shortfall_paise": 50000,
+      "minimum_extra_cash_needed_paise": 50000,
+      "steps": [
+        {
+          "day_index": 1,
+          "label": "बाकी भुगतान 1",
+          "kind": "outflow",
+          "delta_paise": -180000,
+          "balance_after_paise": 20000,
+          "is_shortfall": false
+        },
+        {
+          "day_index": 2,
+          "label": "बाकी भुगतान 2",
+          "kind": "outflow",
+          "delta_paise": -70000,
+          "balance_after_paise": -50000,
+          "is_shortfall": true
+        }
+      ]
+    },
+    "moq_purchase": null,
+    "missing_facts": []
+  }
+}

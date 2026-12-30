@@ -1,6 +1,38 @@
 # Local founder browser demo
 
-Run from the repository root in PowerShell. Branch `track1/local-founder-browser-demo` starts at `c218b4c`. This is a private operator window for the canonical FastAPI planner. It does not start Vite, expose a web server, or change a deployment.
+Run from the repository root in PowerShell. Branch `track1/local-founder-browser-demo` includes the original demo at `b27353d` and main at `89b4293` via merge `2f6af25`. This is a private operator window for the canonical FastAPI planner. It does not start Vite, expose a web server, or change a deployment.
+
+Start with [one offline rehearsal](#run-one-rehearsal). For a new provider attempt, follow the [live authorization steps](#optional-authorized-gemini-run). For judge evidence, [record the run](#record-one-live-run) and inspect the actual outcome.
+
+## Recorded results on 30 December 2026
+
+**Live speech recognition passed. Live planning stopped at the provider.** The two authorized runs below used runner `23cd9a2f7c5aef966c09897d6c5462b23a19b5e8`. Chrome captured the screens before each operator action. The JSON reports contain the results of the sends.
+
+| Run and evidence | Operator screens | Measured result |
+| --- | --- | --- |
+| [Typed report](founder-browser-evidence/typed/report.json) | [Opening](founder-browser-evidence/typed/step-01.png) → [Confirmed](founder-browser-evidence/typed/step-02.png) | First planner request held in 2,141 ms. Provider HTTP 503. |
+| [Reviewed WAV report](founder-browser-evidence/voice/report.json) | [Opening](founder-browser-evidence/voice/step-01.png) → [Hindi draft](founder-browser-evidence/voice/step-02.png) → [Confirmed](founder-browser-evidence/voice/step-03.png) | Recognition in 2,109 ms. First planner request held in 1,547 ms. Provider HTTP 503. |
+
+The speech gateway verified `gemini-transcribe-1` with 261 input and 32 output tokens. The Devanagari draft preserved the small kirana shop, unconfirmed rental and ₹2,000. The operator checked the meaning, restored the exact approved Roman-script wording and confirmed it before sending. Recognition time includes local checks. The independently reviewed 10.4 s synthetic clip was mono PCM16 at 24 kHz. Its SHA-256 was `57ac4bef561283d7452df0665caf64a6b529d0cbfcab3ccb6a0661c45538ea9d`. Keep the WAV private.
+
+Both planner requests targeted `gemini-3.5-flash-lite`. The API returned `provider_unavailable` with `provider_status=503` and `state_mutated=false` each time. Timings measure the failed API requests. Neither returned an attested planner model ID or admitted turn. No live comparison, next action, roadmap, linked cash review or reply synthesis was available. The provider's underlying reason remains unknown.
+
+Each run recorded one reserved attempt, one failed real planner call, zero mock calls, zero business writes, a closed session, confirmed cleanup and `complete=false`. Neither retried automatically. The speech run's terminal confirmed one transcription reservation, no synthesis, revocation and permit removal. New recordings also retain that summary in `speech_cleanup`. A separate Docker check by exact ID found both containers absent, including stopped containers (ID prefixes `b775fb073d86` and `e240d33a634a`).
+
+### Independent finance check
+
+The [separate request and response](founder-browser-evidence/standalone-finance.json) came from the canonical `POST /v1/finance/scenario-estimate` via local ASGI without dependency overrides. HTTP 200 in 78 ms, `no-store`, `saved=false`. The fixture excludes the uncertain ₹900 on day 4. Values in JSON are paise.
+
+| Day | Calculation | Closing cash |
+| --- | --- | ---: |
+| 1 | ₹2,000 − ₹1,800 | ₹200 |
+| 2 | ₹200 − ₹700 | −₹500 |
+
+The first and peak shortfall is ₹500 on day 2. Reproduce this check without a planner or key from `backend/`.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/unit/test_founder_browser_demo.py::test_standalone_unsaved_cash_schedule_without_planner
+```
 
 ## Judge walkthrough
 
@@ -43,6 +75,8 @@ For the targeted contract and unit tests, run from `backend/` with live-test env
 .\.venv\Scripts\python.exe -m pytest -q -rs tests/unit/test_founder_browser_demo.py tests/unit/test_local_synthetic_gemini_proof.py tests/unit/test_local_synthetic_voice_proof.py tests/contract/test_founder_planner.py tests/unit/test_google_speech_contract.py tests/unit/test_planner_joined_ci.py
 ```
 
+The reviewed branch passed both offline Chrome checks with three mock planner turns, all 12 roadmap phases and the expected unsaved cash result in each. The focused suite passed 160 tests. Its two database-gated tests passed separately against a fresh migrated disposable PostgreSQL instance with external connections blocked. Those tests exercise database behavior with test model responses. The nine C2 payment clarity tests, Ruff, Node syntax check, OpenAPI check and TypeScript regeneration without drift also passed.
+
 ## Optional authorized Gemini run
 
 Only an authorized adult operator may enable external execution for this fixed synthetic scenario. Verify the existing key's quota and spending limits first. Attempts can incur charges. Use a private interactive terminal. Do not pass a key in arguments, chat or the browser. The launcher copies allowlisted program inputs into a private temporary directory, excludes dotenv files and discards inherited provider settings. Approval is required for every invocation. The default key source is a hidden prompt after database setup.
@@ -53,7 +87,7 @@ For typed input only, use the following command from the repository root.
 .\backend\.venv\Scripts\python.exe -I -B .\backend\scripts\demo_founder.py --actual-synthetic-gemini
 ```
 
-For speech, first independently review a synthetic mono 16-bit PCM WAV of at most 15 seconds and its approved SHA-256. No reviewed recording ships here. Use no microphone, real speaker, personal data or generated substitute. The spoken words must match this exact opening.
+For speech, first obtain independent review and approval for a synthetic mono 16-bit PCM WAV of at most 15 seconds and its SHA-256. No reviewed recording ships here. Use no microphone, real speaker, personal data or unreviewed substitute. The spoken words must match this exact opening.
 
 > mujhe chhota kirana shop kholna hai, rented space abhi confirm nahi hai. Opening cash Rs 2000 hai.
 
