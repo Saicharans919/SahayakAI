@@ -21,6 +21,8 @@ def options(*argv):
     parser = argparse.ArgumentParser(allow_abbrev=False)
     runner.add_provider_options(parser)
     parser.add_argument("--check", choices=("typed", "voice"))
+    parser.add_argument("--approved-local-key", action="store_true")
+    parser.add_argument("--record")
     return parser.parse_args(argv)
 
 
@@ -36,6 +38,9 @@ def test_stage_uses_only_program_inputs_and_no_dotenv(tmp_path):
 def test_offline_default_and_no_combining_check_with_egress(monkeypatch):
     monkeypatch.delenv("CI", raising=False)
     assert browser.validate_options(options()) is False
+    for args in (("--approved-local-key",), ("--record", "report")):
+        with pytest.raises(runner.Held, match="live_option_requires_authorization"):
+            browser.validate_options(options(*args))
     for check in ("typed", "voice"):
         assert browser.validate_options(options("--check", check)) is False
         with pytest.raises(runner.Held, match="interactive_local_only"):
@@ -108,8 +113,56 @@ async def test_only_one_current_closed_choice_crosses_pipe(bad):
         return (row["nonce"] + " " + bad + "\n").encode("ascii")
 
     child = SimpleNamespace(stdin=stdin, stdout=SimpleNamespace(readline=read))
+    remote = SimpleNamespace(record=None)
     with pytest.raises(runner.Held, match="stale_browser_choice|browser_choice_denied"):
-        await browser.Browser.prompt(child, {"offline": True}, ["confirm"])
+        await browser.Browser.prompt(remote, child, {"offline": True}, ["confirm"])
+
+
+def test_selected_key_only_no_interpolation_or_ambiguity(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo_founder, "ROOT", tmp_path)
+    source = tmp_path / ".env"
+    source.write_text("OTHER=irrelevant\nGEMINI_API_KEY='synthetic-test-key'\n")
+    assert demo_founder.read_approved_key() == "synthetic-test-key"
+    for data in ("", "GEMINI_API_KEY=${OTHER}", "GEMINI_API_KEY=one\nGEMINI_API_KEY=two"):
+        source.write_text(data)
+        with pytest.raises(runner.Held, match="approved_key_missing_or_ambiguous"):
+            demo_founder.read_approved_key()
+
+
+@pytest.mark.parametrize("response", ["send", "end", "stale"])
+async def test_record_requires_operator_choice_matching_the_rendered_screen(response):
+    remote = SimpleNamespace(record=True, report={"screens": []},
+                             record_choice=AsyncMock(return_value=("step-01.png", "send")))
+    stdin = SimpleNamespace(write=Mock(), drain=AsyncMock())
+    async def read():
+        nonce = json.loads(stdin.write.call_args_list[0].args[0])["nonce"]
+        if stdin.write.call_count == 1:
+            return (nonce + " review\n").encode()
+        assert stdin.write.call_args.args[0] == (nonce + " send\n").encode()
+        return (nonce + " " + response + "\n").encode()
+    child = SimpleNamespace(stdin=stdin, stdout=SimpleNamespace(readline=read))
+    pending = browser.Browser.prompt(remote, child, {}, ["send", "end"])
+    if response == "send":
+        assert await pending == response and len(remote.report["screens"]) == 1
+    else:
+        with pytest.raises(runner.Held, match="browser_selection_mismatch"):
+            await pending
+        assert not remote.report["screens"]
+
+
+async def test_held_turn_reports_only_bounded_fields_without_retry(capsys):
+    calls = []
+    def hold(request):
+        calls.append(request)
+        return httpx.Response(503, json={"status": "hold", "rejection_reason": "provider_unavailable",
+            "message": "untrusted-body", "provider_status": 429, "state_mutated": False})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(hold), base_url=runner.ORIGIN) as client:
+        client.cookies.set("sahayak_csrf", "test-only")
+        proof = runner.Proof(client)
+        with pytest.raises(runner.Held, match="http_503"):
+            await proof.request("POST", runner.BASE + "/turn")
+        assert len(calls) == 1 and proof.hold["provider_status"] == 429
+        assert "untrusted-body" not in capsys.readouterr().out
 
 
 async def test_no_unconfirmed_send_or_incomplete_success():

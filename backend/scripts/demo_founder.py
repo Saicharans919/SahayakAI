@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import secrets
@@ -13,6 +14,20 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def read_approved_key():
+    """Explicit operator selection only. Never load dotenv into the proof environment."""
+    from dotenv.parser import parse_stream
+
+    from scripts.prove_synthetic_gemini import require
+
+    path = ROOT / ".env"
+    require(path.is_file() and not path.is_symlink() and path.resolve() == path, "approved_key_source")
+    with path.open(encoding="utf-8-sig") as source:
+        keys = [item.value for item in parse_stream(source) if item.key == "GEMINI_API_KEY"]
+    require(len(keys) == 1 and keys[0] and "$" not in keys[0], "approved_key_missing_or_ambiguous")
+    return keys[0]
 
 
 def stage(root: Path, target: Path):
@@ -49,20 +64,28 @@ def run(private):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     runner.add_provider_options(parser)
     parser.add_argument("--check", choices=("typed", "voice"), help="Headless offline browser verification")
+    parser.add_argument("--record", type=Path, help="New private output directory for a terminal-operated live Chrome run")
+    parser.add_argument("--approved-local-key", action="store_true",
+                        help="Use only the explicitly approved checkout GEMINI_API_KEY instead of the hidden prompt")
     args = parser.parse_args()
     env = runner.isolated_env()
     live = validate_options(args)
+    if args.approved_local_key:
+        print("Key source selected: only the repo-root GEMINI_API_KEY, without interpolation or other settings.")
+    if args.record:
+        print("Record admitted synthetic screens and a run report. Review each screenshot before selecting a terminal action.")
     raw = runner.authorize(args, browser=True) if live else None
     if not live:
         print("OFFLINE rehearsal: fixture responses and test PCM only. No provider.", flush=True)
     voice_enabled = args.actual_synthetic_voice or (not live and args.check != "typed")
     db = runner.DisposableDatabase(env, voice=voice_enabled, browser=True, offline=not live)
-    browser = Browser(ROOT, env, args.check)
+    browser = Browser(ROOT, env, args.check, record=args.record)
     try:
         barrier = private / "revocations"
         barrier.touch(mode=0o600)
         settings = db.create(barrier)
-        runner.install_environment(settings, live=live)
+        runner.install_environment(settings, live=live,
+                                   key_source=read_approved_key if args.approved_local_key else None)
         if not live and voice_enabled:
             from tests.contract.test_private_planner_voice_fixture import pcm
             raw = pcm(16000)
@@ -72,7 +95,16 @@ def run(private):
             voice = speech.LocalVoiceProof(raw, digest, private, env)
         asyncio.run(runner.run_proof(db, settings, secrets.token_urlsafe(24), voice=voice, browser=browser))
     finally:
-        db.clean()
+        completed = sys.exc_info()[0] is None
+        created = db.container is not None
+        try:
+            db.clean()
+        finally:
+            if browser.record:
+                removed = created and db.container is None
+                browser.report.update(cleanup_confirmed=removed, complete=completed and removed)
+                with (browser.record / "report.json").open("x", encoding="utf-8") as output:
+                    json.dump(browser.report, output, indent=2, ensure_ascii=False, allow_nan=False)
     print("Finished one synthetic browser run. Disposable database removed.", flush=True)
 
 

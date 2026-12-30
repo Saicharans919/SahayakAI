@@ -2,6 +2,12 @@
 
 Run from the repository root in PowerShell. Branch `track1/local-founder-browser-demo` starts at `c218b4c`. This is a private operator window for the canonical FastAPI planner. It does not start Vite, expose a web server, or change a deployment.
 
+## Judge walkthrough
+
+For an authorized live demonstration, use the [Gemini instructions](#optional-authorized-gemini-run). A live planner turn must show a checked model ID, STOP, tokens and latency. The initial badge identifies the selected mode only. If the provider is unavailable or a turn is rejected, report a hold. Never count rehearsal output as live evidence.
+
+Allow about three minutes. Start with the shop constraint, choose the Hindi request for two different business models, and read both options. Compare how each would work without confirmed premises and what stays unknown. Choose one option deliberately. Check that the suggested next step tests something relevant before money is spent. Open the roadmap, then review the two outflows separately. The model proposes the plan. The deterministic finance API checks the cash schedule.
+
 ## Run one rehearsal
 
 ```powershell
@@ -39,7 +45,7 @@ For the targeted contract and unit tests, run from `backend/` with live-test env
 
 ## Optional authorized Gemini run
 
-Only an authorized adult operator may enable external execution for this fixed synthetic scenario. Verify the existing key's quota and spending limits first. Attempts can incur charges. Use a private interactive terminal. Do not pass a key in arguments, chat, a file or the browser. The launcher copies allowlisted program inputs into a private temporary directory, excludes dotenv files and discards inherited provider settings. Approval is required for every invocation. The existing key is requested at a hidden prompt after database setup.
+Only an authorized adult operator may enable external execution for this fixed synthetic scenario. Verify the existing key's quota and spending limits first. Attempts can incur charges. Use a private interactive terminal. Do not pass a key in arguments, chat or the browser. The launcher copies allowlisted program inputs into a private temporary directory, excludes dotenv files and discards inherited provider settings. Approval is required for every invocation. The default key source is a hidden prompt after database setup.
 
 For typed input only, use the following command from the repository root.
 
@@ -60,6 +66,20 @@ Replace both placeholders before running.
 Read the notices and type `APPROVE SYNTHETIC EGRESS` and, for the reviewed clip only, `APPROVE SYNTHETIC VOICE`. Click to authorize each send. The cap is three pinned Gemini 3.5 Flash-Lite attempts in one 15-minute lease. Voice permits at most one Gemini Transcribe request and one Gemini 3.8 Flash-Lite TTS request for the exact current checked reply. There is no automatic retry, mock fallback or free-text send.
 
 The live model can ask different questions, return insufficient options, or fail validation. End if no offered answer fits. Only a checked option selection followed by a current reviewable task and roadmap unlocks the independent finance preview. A hold or incomplete sequence is not evidence of a completed demo.
+
+### Record one live run
+
+This command opens a fresh headless Chrome context operated from the terminal. Use a new output folder outside the checkout. The example uses an already configured, explicitly approved free-tier `GEMINI_API_KEY` in the repo-root `.env`. Only this exact entry is selected after approval, with no variable interpolation. Other settings, credentials and the file itself are excluded from the proof. Omit `--approved-local-key` to use the hidden prompt instead.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -I -B .\backend\scripts\demo_founder.py --actual-synthetic-gemini --approved-local-key --record "$env:TEMP\SahayakAI-$(Get-Date -Format yyyyMMdd-HHmmss)"
+```
+
+The same optional speech arguments apply only with the independently reviewed clip and approved digest. Select `transcribe` for one recognition. Read the screenshot before selecting `confirm`, which uses the fixed wording even when the transcript needs correction. Select `send` to authorize the first model turn. If enabled, `listen` requests synthesis of that exact checked reply and revokes speech. A screenshot of playback controls alone cannot establish audible playback.
+
+At each prompt inspect the new PNG first. Enter just one listed action. Each `chooseN` selects and sends that indexed response from the current screen. Check the expanded roadmap and amounts before entering `preview`, which confirms the reviewed schedule and runs the one unsaved calculation. Enter `end` after the cash result. Any earlier exit is incomplete.
+
+Retain `report.json` alongside the PNGs. It includes admitted projections, planner turn latency in milliseconds, the checked schedule and result, counters and cleanup. Speech request timings include authority checks and are distinct from audio duration. Inspect `complete`, `cleanup_confirmed`, `database.closed`, `database.gateway_counters` and `database.business_writes` before making claims. A failed turn may have a bounded `planner_hold` entry with HTTP status and rejection reason. Never substitute the requested model for a missing observed model. Recheck any material before sharing it. No audio, key, cookie, lease ID, raw provider envelope or database URL belongs in the evidence.
 
 ## Isolation and recovery
 

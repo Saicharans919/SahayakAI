@@ -232,6 +232,7 @@ class Proof:
         self.authored = []
         self.dispatched = 0
         self.closed = False
+        self.hold = None
 
     async def request(self, method, path, *, expected=200, schema=None, body=None, scoped=False, response_limit=524288):
         from app.services.gateways.interfaces import strict_founder_json
@@ -242,7 +243,27 @@ class Proof:
             csrf = self.client.cookies.get("sahayak_csrf")
             require(bool(csrf), "csrf_missing")
             headers["X-CSRF-Token"] = csrf
+        started = time.monotonic()
         response = await self.client.request(method, path, headers=headers, json=body)
+        if path == BASE + "/turn" and response.status_code != expected:
+            from app.services.cofounder.planner.gateway import PROVIDER_REJECTION_REASONS
+            # Admit only closed diagnostics from the canonical error envelope.
+            # Never persist provider messages, exception strings or raw payloads.
+            self.hold = {"http_status": response.status_code, "attempt": self.dispatched,
+                         "request_ms": round((time.monotonic() - started) * 1000)}
+            try:
+                error = strict_founder_json(response.content, 16384)
+                if type(error) is dict and error.get("status") == "hold":
+                    reason, status = error.get("rejection_reason"), error.get("provider_status")
+                    if type(reason) is str and reason in PROVIDER_REJECTION_REASONS:
+                        self.hold["reason"] = reason
+                    if type(status) is int and 100 <= status <= 599:
+                        self.hold["provider_status"] = status
+                    if error.get("state_mutated") is False:
+                        self.hold["state_mutated"] = False
+            except (ValueError, UnicodeError, RecursionError):
+                pass
+            print(json.dumps({"planner_hold": self.hold}), flush=True)
         require(response.status_code == expected,
                 f"http_{response.status_code}" if 100 <= response.status_code <= 599 else "http_invalid")
         require(response.headers.get("Cache-Control") == "private, no-store", "cache_contract")
@@ -635,9 +656,14 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, b
                     require(counters["real_calls" if db.offline else "mock_calls"] == 0
                             and counters["failed_calls"] <= calls <= reserved
                             and (proof is None or len(proof.history) <= calls), "gateway_counter_witness")
-                    print(json.dumps({"admitted_turns": len(proof.history) if proof else 0,
-                                      "durable_attempt_reservations": reserved, "gateway_counters": counters,
-                                      "business_writes": 0, "closed": bool(proof and proof.closed)}), flush=True)
+                    witness = {"admitted_turns": len(proof.history) if proof else 0,
+                               "durable_attempt_reservations": reserved, "gateway_counters": counters,
+                               "business_writes": 0, "closed": bool(proof and proof.closed)}
+                    print(json.dumps(witness), flush=True)
+                    if browser is not None:
+                        browser.report["database"] = witness
+                        if proof and proof.hold:
+                            browser.report["planner_hold"] = proof.hold
         finally:
             await dispose_engine()
             await runtime.dispose()
@@ -680,13 +706,13 @@ def authorize(args, *, browser=False):
     return raw
 
 
-def install_environment(settings, *, live):
+def install_environment(settings, *, live, key_source=None):
     isolated_env()
     key = ""
     if live:
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
-            key = getpass.getpass("Approved Gemini API key (hidden; never stored): ").strip()
+            key = (key_source() if key_source else getpass.getpass("Approved Gemini API key (hidden; never stored): ")).strip()
         require(16 <= len(key) <= 256 and not any(c.isspace() for c in key), "key_missing_or_invalid")
     os.environ.clear()
     os.environ.update(settings, GEMINI_API_KEY=key)

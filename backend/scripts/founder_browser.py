@@ -8,15 +8,19 @@ import json
 import os
 import secrets
 import shutil
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 from scripts import local_synthetic_voice as speech
-from scripts.prove_synthetic_gemini import BASE, CAP, LEASE, OWNER, Held, require
+from scripts.prove_synthetic_gemini import BASE, CAP, LEASE, MODEL, OWNER, SCENARIO, Held, require
 
 
 def validate_options(args):
     live = args.actual_synthetic_gemini
     require(not os.environ.get("CI") and not (args.check and live), "interactive_local_only")
+    require(live or not (getattr(args, "approved_local_key", False) or getattr(args, "record", None)),
+            "live_option_requires_authorization")
     require(live or not (args.actual_synthetic_voice or args.reviewed_voice_wav is not None
                          or args.reviewed_voice_sha256 is not None), "explicit_voice_manifest_required")
     return live
@@ -76,13 +80,22 @@ async def cash_preview(proof, admin, fixture):
 
 
 class Browser:
-    def __init__(self, root, env, check):
+    def __init__(self, root, env, check, *, record=None):
         self.root = root
         self.env = env
         self.check = check
         self.node = shutil.which("node", path=env.get("PATH"))
         require(self.node and (root / "frontend/node_modules/@playwright/test").is_dir(),
                 "node_or_playwright_missing")
+        self.record = None
+        self.report = {"started_utc": datetime.now(UTC).isoformat(), "scenario": SCENARIO,
+                       "requested_model": MODEL, "turns": [], "screens": [], "speech": []}
+        if record:
+            target = record.resolve()
+            require(not target.is_relative_to(root) and not target.exists()
+                    and target.parent.is_dir(), "new_external_directory_required")
+            target.mkdir(mode=0o700)
+            self.record = target
 
     def install_mock_fixtures(self, app, db, voice):
         import httpx
@@ -139,9 +152,13 @@ class Browser:
 
     async def run(self, proof, admin, voice):
         require(not self.check or proof.offline, "no_live_automation")
+        require(not self.record or (not proof.offline and not self.check), "live_record_only")
+        if self.record:
+            self.report["reviewed_voice_sha256"] = voice.sha if voice else None
+        mode = ["record", str(self.record)] if self.record else [self.check or "manual"]
         # Deliberately pass only pre-key OS settings to Node and its Chrome child.
         child = await asyncio.create_subprocess_exec(
-            self.node, str(self.root / "backend/scripts/founder_browser.cjs"), self.check or "manual",
+            self.node, str(self.root / "backend/scripts/founder_browser.cjs"), *mode,
             cwd=self.root / "frontend", env=self.env, stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=512,
         )
@@ -157,8 +174,31 @@ class Browser:
                 await child.wait()
         require(child.returncode == 0, "browser_verification_failed")
 
-    @staticmethod
-    async def prompt(child, screen, actions):
+    async def record_choice(self, actions, screen):
+        # The browser renders before the operator selects exactly one visible button.
+        # A daemon reader keeps an unattended terminal from extending the lease.
+        filename = f"step-{len(self.report['screens']) + 1:02}.png"
+        require((self.record / filename).is_file(), "screenshot_missing")
+        print("Review", self.record / filename, flush=True)
+        for i, label in enumerate(screen["choices"]):
+            print(f"choose{i}", json.dumps(label, ensure_ascii=False), flush=True)
+        loop = asyncio.get_running_loop()
+        choice = loop.create_future()
+
+        def read():
+            try:
+                answer = input("Select [" + " / ".join(actions) + "]: ")
+            except (EOFError, OSError):
+                answer = ""
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(lambda: None if choice.done() else choice.set_result(answer))
+
+        threading.Thread(target=read, daemon=True).start()
+        action = await choice
+        require(action in actions, "operator_selection")
+        return filename, action
+
+    async def prompt(self, child, screen, actions):
         # One fresh nonce per display. No action payload, arbitrary URL, text,
         # amount, session ID or audio crosses from Chrome to the Python process.
         nonce = secrets.token_hex(16)
@@ -166,11 +206,20 @@ class Browser:
         child.stdin.write(json.dumps(row, allow_nan=False).encode("ascii") + b"\n")
         await child.stdin.drain()
         line = await child.stdout.readline()
+        prefix = (nonce + " ").encode("ascii")
+        if self.record and line == prefix + b"review\n":
+            file, selected = await self.record_choice(actions, screen)
+            child.stdin.write(prefix + selected.encode("ascii") + b"\n")
+            await child.stdin.drain()
+            line = await child.stdout.readline()
+            require(line == prefix + selected.encode("ascii") + b"\n", "browser_selection_mismatch")
+            self.report["screens"].append({"file": file, "action": selected})
+        elif self.record and line not in {b"unavailable\n", b""}:
+            raise Held("browser_review_required")
         if line == b"unavailable\n":
             raise Held("chrome_or_playwright_unavailable")
         if not line:
             raise Held("browser_closed_or_check_failed")
-        prefix = (nonce + " ").encode("ascii")
         require(line.startswith(prefix) and line.endswith(b"\n"), "stale_browser_choice")
         action = line[len(prefix):-1].decode("ascii")
         require(action in actions, "browser_choice_denied")
@@ -225,12 +274,13 @@ class Browser:
                 return
             if action == "transcribe":
                 await voice.grant(proof, admin, OWNER)
+                started = time.monotonic()
                 raw, scope = await voice.dispatch(proof, OWNER, "transcribe", {
                     "clip_id": speech.CLIP_ID, "purpose": "recognize_synthetic_clip", "consent": True,
                 })
                 screen["draft"] = speech.admit_draft(raw, scope, proof.lease, offline=proof.offline)
                 voice.admitted.add("transcribe")
-                self.speech_witness(raw)
+                self.speech_witness(raw, started)
             elif action == "confirm":
                 screen["reviewed"] = True
             elif action == "listen":
@@ -238,13 +288,14 @@ class Browser:
                 if proof.offline:
                     self.voice_mock.expected_reply = reply
                 voice.fixture.approve_checked_reply(proof.ref, proof.last.turn_id, speech.digest(reply.encode()))
+                started = time.monotonic()
                 raw, scope = await voice.dispatch(proof, OWNER, "listen", {
                     "text": reply, "purpose": "listen_checked_reply", "consent": True,
                 })
                 wav = speech.admit_audio(raw, scope, proof.lease, reply, offline=proof.offline)
                 voice.admitted.add("listen")
+                self.speech_witness(raw, started)
                 await voice.stop(proof, OWNER)
-                self.speech_witness(raw)
                 voice.playback = "browser_controls_offered"
                 screen["audio"] = base64.b64encode(wav).decode("ascii")
             elif action == "revoke":
@@ -252,7 +303,10 @@ class Browser:
             elif action == "preview":
                 if voice:
                     await voice.stop(proof, OWNER)
+                started = time.monotonic()
                 screen["cash"] = await cash_preview(proof, admin, self.cash)
+                self.report["finance"] = {"request": approved_cash_body(), "result": screen["cash"],
+                                          "review_ms": round(1000 * (time.monotonic() - started)), "saved": False}
             else:
                 if action == "send" and voice and not voice.granted:
                     await voice.grant(proof, admin, OWNER)
@@ -260,9 +314,12 @@ class Browser:
                 if request["kind"] == "consider":
                     screen["selected"] = label
                 await proof.advance(request)
+                self.report["turns"].append(proof.projection)
                 screen.pop("draft", None)
                 require(len(proof.history) <= CAP, "attempt_cap")
 
-    @staticmethod
-    def speech_witness(raw):
-        print(json.dumps({k: raw[k] for k in ("execution_mode", "model", "usage", "duration_ms")}), flush=True)
+    def speech_witness(self, raw, started):
+        witness = {k: raw[k] for k in ("execution_mode", "model", "usage", "duration_ms")}
+        witness["checked_request_ms"] = round(1000 * (time.monotonic() - started))
+        self.report["speech"].append(witness)
+        print(json.dumps(witness), flush=True)
