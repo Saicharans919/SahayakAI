@@ -13,6 +13,7 @@ import {receiptActionText,receiptCalculationLabel,receiptDisplayValue,receiptFac
 import { emptyScenario, matchesReview, parseRupeesToPaise, reviewScenario } from "./receiptReview";
 import { VentureEvidence } from "./VentureEvidence";
 import ReviewedPlanSnapshot from "./ReviewedPlanSnapshot";
+import TestPlanNextCheck from "./TestPlanNextCheck";
 import {localPlannerFixtureOwnerAvailable} from "../cofounder_context/planner-local-api";
 
 type SupportedLocale = "te" | "hi" | "en";
@@ -212,6 +213,17 @@ function OwnerCaseReview({
   const [cases, setCases] = useState<VentureCaseResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId??null);
   const explicitSelection = useRef(initialSelectedId).current;
+  // MyBusiness's one-use selection comes from its existing owner-validated
+  // handoff. Bind this additional read-only check to that same mounted visit.
+  const testNextOrigin=useRef({id:initialSelectedId,ownerId,token}).current;
+  const testNextRetired=useRef(false);
+  // Only an exact successful case list can supply the one-use paper check.
+  // Never derive it from a retained local row after an uncertain request.
+  const testNextWitness=useRef<VentureCaseResponse|null>(null);
+  const retireTestNext=()=>{testNextRetired.current=true;testNextWitness.current=null};
+  useLayoutEffect(()=>{
+    if(testNextOrigin.ownerId!==ownerId||testNextOrigin.token!==token){testNextRetired.current=true;testNextWitness.current=null}
+  },[ownerId,token,testNextOrigin]);
   // A quote action belongs to one visible disclosure of one selected case.
   // Closing or switching case synchronously retires retained submit/click handlers.
   type QuoteLease = Readonly<{caseId:string|null;open:boolean}>;
@@ -226,9 +238,10 @@ function OwnerCaseReview({
     const next={caseId,open};quoteLeaseRef.current=next;setQuoteLease(next);
   },[]);
   const selectCase=useCallback((id:string|null)=>{
+    if(id!==testNextOrigin.id){testNextRetired.current=true;testNextWitness.current=null}
     if(id!==quoteLeaseRef.current.caseId){publishQuoteLease(id,!explicitSelection);setQuotesReady(false);}
     setSelectedId(id);
-  },[explicitSelection,publishQuoteLease]);
+  },[explicitSelection,publishQuoteLease,testNextOrigin]);
   const [showNewPlan,setShowNewPlan] = useState(!explicitSelection);
   const createVisible = useRef(!explicitSelection);
   const createVisibilityEpoch=useRef(0);
@@ -322,6 +335,7 @@ function OwnerCaseReview({
   }, []);
 
   const loadCases = useCallback(async () => {
+    testNextWitness.current=null;
     invalidateReview();
     publishQuoteLease(quoteLeaseRef.current.caseId,quoteLeaseRef.current.open,true);
     setQuotesReady(false);
@@ -331,6 +345,8 @@ function OwnerCaseReview({
     try {
       const res = await apiClient.listVentureCases(token, signal);
       if (!mountedRef.current || signal.aborted) return;
+      const exact=res.cases.filter(row=>row.venture_id===testNextOrigin.id);
+      testNextWitness.current=exact.length===1?exact[0]:null;
       setRefresh(value => value + 1);
       setCases(res.cases);
       if(handoffSelection.current){const id=handoffSelection.current;handoffSelection.current=undefined;
@@ -347,7 +363,7 @@ function OwnerCaseReview({
     } finally {
       if (mountedRef.current && !signal.aborted) setBusy(false);
     }
-  }, [invalidateReview, token, locale,publishQuoteLease,selectCase]);
+  }, [invalidateReview, token, locale,publishQuoteLease,selectCase,testNextOrigin]);
 
   useEffect(() => {
     void loadCases();
@@ -375,13 +391,14 @@ function OwnerCaseReview({
     void apiClient.listVentureQuotes(selectedId, token, signal).then(res => {
       if (signal.aborted) return;
       if (res.quotes.some(q => q.venture_id !== selectedId)) {
+        testNextWitness.current=null;
         setNotice("refreshReceipt");
         return;
       }
       setQuotes(res.quotes);
       setQuotesReady(true);
     }).catch(err => {
-      if (!signal.aborted) setErrorMsg(formatApiError(err, locale));
+      if (!signal.aborted){testNextWitness.current=null;setErrorMsg(formatApiError(err, locale));}
     });
     return () => controller.abort();
   }, [selectedId, token, locale, refresh, invalidateReview]);
@@ -389,6 +406,7 @@ function OwnerCaseReview({
   async function handleCreateCase(e: FormEvent, expectedVisibilityEpoch:number) {
     e.preventDefault();
     if (!authorText(caseLabel) || hideAmounts || !createVisible.current || !mountedRef.current || expectedVisibilityEpoch!==createVisibilityEpoch.current) return;
+    retireTestNext();
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -436,6 +454,7 @@ function OwnerCaseReview({
       setErrorMsg(c(COPY.invalidAmount));
       return;
     }
+    retireTestNext();
     quoteMutationPending.current=true;
     editReview();
     const signal=makeSignal();
@@ -475,6 +494,7 @@ function OwnerCaseReview({
 
   async function handleWithdrawQuote(quoteId: string,lease:QuoteLease) {
     if (!selectedCase || !quoteActionCurrent(lease,selectedCase)||!quotes.some(q=>q.id===quoteId&&q.venture_id===selectedCase.venture_id&&q.effective_status==="active")) return;
+    retireTestNext();
     quoteMutationPending.current=true;
     editReview();
     const signal = makeSignal();
@@ -510,6 +530,7 @@ function OwnerCaseReview({
 
   async function handleRevokeScope() {
     if (!selectedCase || hideAmounts) return;
+    retireTestNext();
     editReview();
     setBusy(true);
     setErrorMsg(null);
@@ -558,9 +579,9 @@ function OwnerCaseReview({
       );
       if (signal.aborted) return;
       if (matchesReview(result, selectedCase, quotes, locale)) setReceipt(result);
-      else setNotice("refreshReceipt");
+      else {testNextWitness.current=null;setNotice("refreshReceipt");}
     } catch (err) {
-      if (!signal.aborted) setErrorMsg(formatApiError(err, locale));
+      if (!signal.aborted){testNextWitness.current=null;setErrorMsg(formatApiError(err, locale));}
     } finally {
       if (reviewRef.current === controller) {
         reviewRef.current = null;
@@ -823,6 +844,13 @@ function OwnerCaseReview({
           </div>
 
           {reviewedPlanAvailable&&ownerId&&token===COOKIE_SESSION_SENTINEL&&!hideAmounts&&selectedCase.status!=="revoked"&&<ReviewedPlanSnapshot key={selectedCase.venture_id+":"+selectedCase.case_revision+":"+ownerId+":"+locale} ownerId={ownerId} token={token} locale={locale} venture={selectedCase}/>}
+          {/* A carried Test draft is not a canonical saved planner snapshot.
+              Offer one local paper check only for the exact newly selected owner case. */}
+          {authTestRecords&&!reviewedPlanAvailable&&!busy&&!hideAmounts&&!errorMsg&&!testNextRetired.current&&
+            testNextWitness.current===selectedCase&&
+            ownerId&&token===COOKIE_SESSION_SENTINEL&&testNextOrigin.ownerId===ownerId&&testNextOrigin.token===token&&
+            testNextOrigin.id===selectedId&&selectedCase.venture_id===testNextOrigin.id&&
+            <TestPlanNextCheck locale={locale} row={selectedCase}/>}
 
           {independentEntries.length > 0 && (
             <div
