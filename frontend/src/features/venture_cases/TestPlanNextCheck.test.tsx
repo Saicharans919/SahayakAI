@@ -117,3 +117,40 @@ it("does not select a duplicate exact ID as a fresh task witness",async()=>{
   await screen.findByTestId("venture-case-selected");expect(query()).toBeNull();
 });
 
+
+it("does not silently substitute another plan when a transferred case is missing on refresh; only deliberate selection can open it",async()=>{
+  const otherRecord={...record(),id:second,venture_id:second,label:"Test Another case"};
+  const f=fixture([record(),otherRecord]);render(panel());await show();
+  f.list.mockResolvedValue({cases:[otherRecord]});
+  fireEvent.click(screen.getByRole("button",{name:"Refresh saved plans"}));
+  await screen.findByTestId("handoff-case-unavailable");
+  expect(screen.queryByTestId("venture-case-selected")).toBeNull();
+  expect(query()).toBeNull();
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Refresh saved plans"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button",{name:"Refresh saved plans"}));
+  await waitFor(()=>expect(f.list).toHaveBeenCalledTimes(3));
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Refresh saved plans"})).toBeEnabled());
+  expect(screen.queryByTestId("venture-case-selected")).toBeNull();
+  for(const action of ["venture-build-receipt-btn","venture-revoke-scope-btn","venture-quote-add-btn"])
+    expect(screen.queryByTestId(action)).toBeNull();
+  expect(f.quotes.mock.calls.every(([caseId])=>caseId===id)).toBe(true);
+  fireEvent.click(await screen.findByTestId("venture-case-item-"+second));
+  expect(await screen.findByTestId("venture-case-selected")).toHaveTextContent("Test Another case");
+  expect(screen.queryByTestId("handoff-case-unavailable")).toBeNull();
+  expect(query()).toBeNull();
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+it("keeps a missing transferred case unselected on repeated refresh even if it returns",async()=>{
+  const otherRecord={...record(),id:second,venture_id:second,label:"Test Another case"};
+  const f=fixture([otherRecord]);render(panel());await screen.findByTestId("handoff-case-unavailable");
+  f.list.mockResolvedValue({cases:[record(),otherRecord]});
+  fireEvent.click(screen.getByRole("button",{name:"Refresh saved plans"}));
+  await waitFor(()=>expect(f.list).toHaveBeenCalledTimes(2));
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Refresh saved plans"})).toBeEnabled());
+  expect(screen.queryByTestId("venture-case-selected")).toBeNull();
+  expect(query()).toBeNull();
+  fireEvent.click(screen.getByTestId("venture-case-item-"+id));
+  expect(await screen.findByTestId("venture-case-selected")).toHaveTextContent("Test Shirts");
+  expect(query()).toBeNull();
+});

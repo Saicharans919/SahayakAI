@@ -8,6 +8,20 @@ Starting a business should not require fluency in English, spreadsheets, or navi
 
 Open the [hosted guided guest practice (invented examples only)](https://sahayakai-auth-test.onrender.com/) for a quick look. After inactivity, allow at least a minute for the free Render instance to wake and refresh once if needed; if it is still unavailable, use the local walkthrough below. The hosted guided/fictional demo is separately controlled: this link does not certify the exact source candidate, live GenAI or voice, or real owner data.
 
+**On a phone, no sign-in:** choose English → **I want to start or check a business (adult)** → **I have a business idea** → enter a fictional idea, such as repairing school bags → **Check what buyers need without spending**. Compare the buyer question and the decision before optional quantities or costs. This is the hosted guided practice, not a live-model response.
+
+### Evidence at a glance (30 December 2026)
+
+| Surface | What you can verify |
+|---|---|
+| Hosted guest practice | The customer-first flow above; no live GenAI, voice or account writes. |
+| Connected React app, offline | [Browser replay commands below](#connected-react-replay) exercise the real app with explicitly labeled mock HTTP responses and synthetic records. [Integrated browser CI](https://github.com/Saicharans919/SahayakAI/actions/runs/52797966841) passed on source `183bf6f`. |
+| Earlier private genuine runs (through 28 Dec) | [Historical observations below](#what-we-actually-demonstrated-with-genai): real planner turns and a separate fixed-clip speech test, not the hosted app or evidence of current availability. |
+| 30 Dec private operator rerun | [Runbook and recorded evidence](docs/handoffs/LOCAL_FOUNDER_BROWSER_DEMO.md#recorded-results-on-30-december-2026): recognition **2,109 ms**; typed and voice-originated planner sends both held with provider HTTP **503**, zero admitted turns, no mock fallback or business writes. |
+| Separate cash calculation | [Canonical finance API result](docs/handoffs/founder-browser-evidence/standalone-finance.json): ₹500 shortfall on day 2, uncertain receipt excluded; `saved=false`, `planner_linked=false`. Not an outcome of either held planner run. |
+
+The 30 December integrated source [ordinary CI](https://github.com/Saicharans919/SahayakAI/actions/runs/52797966871) also passed. These checks establish distinct pieces of evidence, not a completed live hosted journey.
+
 **Run the local guided demo without paid API keys or real founder data.** Use Node.js 22+ and an installed Chrome browser. From a fresh checkout:
 
 ```sh
@@ -17,6 +31,8 @@ npm run dev -- --host 127.0.0.1
 ```
 
 Open the localhost address Vite prints. Choose English, Telugu or Hindi, then the adult exploring-business path. Try a business idea or discover an option from your skills; review the customer check before committing money. This ordinary route is deliberately guided and safe — it is **not the private live-model test**, and does not need a real account.
+
+### Connected React replay
 
 To see the current connected planner journey end-to-end with reproducible **invented HTTP fixtures**, stop the dev server if desired and run from `frontend/`:
 
@@ -30,7 +46,7 @@ These launch real Chrome against a local build and controlled intercepted synthe
 
 ## What we actually demonstrated with GenAI
 
-Separate authorized private local engineering runs used fixed invented Hindi/Hinglish shop scenarios and disposable synthetic PostgreSQL accounts. No unrestricted user input, real founder data or business transaction was sent or saved.
+Earlier authorized private local engineering runs (reported by 28 December 2026) used fixed invented Hindi/Hinglish shop scenarios and disposable synthetic PostgreSQL accounts. These historical successes are separate from the 30 December provider holds linked above. No unrestricted user input, real founder data or business transaction was sent or saved.
 
 | Private observed run | Demonstrated outcome |
 |---|---|

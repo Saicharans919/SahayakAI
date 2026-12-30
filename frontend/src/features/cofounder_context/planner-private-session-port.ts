@@ -8,6 +8,8 @@ import type {PlannerRoadmap} from "./planner-roadmap";
 import {admitCashPreview,type PlannerCashRequest} from "./planner-dated-cash";
 import {admitPrivateCashRequest,privateCashHeaders,PRIVATE_CASH_PATH} from "./planner-private-cash-contract";
 import type {PlannerVoiceScope} from "./planner-voice-review";
+import {privateProviderUnavailable,PrivateSessionHold} from "./planner-local-api";
+export {PrivateSessionHold} from "./planner-local-api";
 
 const owner="a1000000-0000-4000-8000-000000000001";
 const base="/v1/cofounder/planner",statusPath=base+"/synthetic-session-status",sessionPath=base+"/synthetic-session",turnPath=base+"/turn";
@@ -47,7 +49,6 @@ export interface PlannerPrivateSessionPort{
  close:(signal:AbortSignal)=>Promise<boolean>;
  retire:()=>void;
 }
-export class PrivateSessionHold extends Error{constructor(){super("Private synthetic session held");this.name="PrivateSessionHold"}}
 type Props=Readonly<{
  ownerId:string;sessionGeneration:number;locale:string;authMode:"cookie";snapshotDay:string;
  /** Trusted private entry owns the page-scoped one-use run latch. */
@@ -96,7 +97,7 @@ export function createPrivateSessionPort(p:Props):PlannerPrivateSessionPort|null
  function end(op:Operation){op.outer.removeEventListener("abort",op.cancel);if(operation===op)operation=null}
  function clear(){voice=null;view=null;accepted=null;roadmap=null;history=Object.freeze([])}
  function retire(){phase="retired";operation?.abort.abort();clear()}
- function fail():never{if(phase!=="retired"&&phase!=="closed"){phase="held";clear()}throw new PrivateSessionHold()}
+ function fail(reason:PrivateSessionHold["reason"]="uncertain"):never{if(phase!=="retired"&&phase!=="closed"){phase="held";clear()}throw new PrivateSessionHold(reason)}
  function ownerMismatch(){retire();p.onOwnerMismatch();throw new PrivateSessionHold()}
  async function json(op:Operation,path:string,method:"GET"|"POST"|"DELETE",expected:number,body?:CreateBody|PlannerRequest,runId?:string,closing=false){
   require(op,closing);
@@ -105,7 +106,11 @@ export function createPrivateSessionPort(p:Props):PlannerPrivateSessionPort|null
   if(body)headers["Content-Type"]="application/json";
   if(runId)headers[PRIVATE_SESSION_HEADER]=runId;
   const r=await p.transport(Object.freeze({path,method,headers:Object.freeze(headers),signal:op.abort.signal,credentials:"same-origin",cache:"no-store",redirect:"error",maxResponseBytes:512000,timeoutMs:30000,...(body?{body}:{})}));
-  require(op,closing);return admitJson(r,expected);
+  require(op,closing);
+  if(path===turnPath&&method==="POST"&&expected===200&&exactPrivateRow(r,["status","cacheControl","contentType","body"])&&r.status===503){
+   if(privateProviderUnavailable(503,admitJson(r,503)))throw new PrivateSessionHold("provider_unavailable");
+  }
+  return admitJson(r,expected);
  }
  async function auth(op:Operation,closing=false){
   const me=await json(op,"/v1/auth/me","GET",200,undefined,undefined,closing);
@@ -165,11 +170,14 @@ export function createPrivateSessionPort(p:Props):PlannerPrivateSessionPort|null
    const nextRoadmap=admitSessionRoadmap(detail,next,p.sanitize);if(nextRoadmap===undefined)throw new PrivateSessionHold();
    remember(s);await auth(op);require(op);
    history=next;roadmap=nextRoadmap;return install(s);
-  }catch{
-   // No retry, re-dispatch, fallback or hidden output. If still current, a
-   // final identity check can retire stale local owner state.
-   if(ownsOperation(op)&&!op.abort.signal.aborted&&localAuthority()){try{await auth(op)}catch{/* terminal */}}
-   return fail();
+  }catch(e){
+   // No retry, re-dispatch, fallback or hidden output. Only a fresh successful
+   // owner check can retain the closed provider-unavailable classification.
+   let reason:PrivateSessionHold["reason"]="uncertain";
+   if(ownsOperation(op)&&!op.abort.signal.aborted&&localAuthority()){
+    try{await auth(op);require(op);if(e instanceof PrivateSessionHold)reason=e.reason}catch{/* terminal */}
+   }
+   return fail(reason);
   }finally{end(op)}
  }
  function voiceContext(expected:PrivateSessionView):PrivateVoiceContext|null{

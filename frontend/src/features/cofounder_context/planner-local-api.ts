@@ -27,6 +27,8 @@ export interface PlannerLocalApiPort extends Omit<PlannerFixturePort,"mode"> {
 export class PlannerApiHold extends Error {
  constructor(readonly kind:"retryable"|"budget"|"stale"|"authority"|"uncertain"){super("Planner request held");this.name="PlannerApiHold"}
 }
+/** Safe terminal hold for the private synthetic route, never a retry grant. */
+export class PrivateSessionHold extends Error{constructor(readonly reason:"uncertain"|"provider_unavailable"="uncertain"){super("Private synthetic session held");this.name="PrivateSessionHold"}}
 export const localPlannerEnabled=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API==="true";
 const owners=new Set(["a1000000-0000-4000-8000-000000000001","b1000000-0000-4000-8000-000000000002"]);
 const token=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/u.test(v);
@@ -158,7 +160,7 @@ function extendedRetryMatches(d:Record<string,unknown>):boolean{
   default:return false;
  }
 }
-function providerHold(status:number,raw:unknown):PlannerApiHold["kind"]|null{
+function providerHold(status:number,raw:unknown,allowExhausted=false):PlannerApiHold["kind"]|null{
  const d=obj(raw);if(!d)return null;
  // The exact 11-key C1 36086ea wire is still served by the already-verified
  // local mock baseline. Accept that complete legacy shape during integration,
@@ -167,9 +169,15 @@ function providerHold(status:number,raw:unknown):PlannerApiHold["kind"]|null{
  if((!legacy&&!extended)||typeof d.error_code!=="string"||d.status!=="hold"||typeof d.retryable!=="boolean"||d.state_mutated!==false||d.requested_model!=="gemini-3.5-flash-lite"||!(d.attempts===0||d.attempts===1)||!(d.observed_model===null||typeof d.observed_model==="string")||!(d.finish_reason===null||typeof d.finish_reason==="string")||!(d.budget_remaining===null||nonnegative(d.budget_remaining))||!(d.provider_status===null||positive(d.provider_status))||typeof d.message!=="string")return null;
  if(extended&&(typeof d.rejection_reason!=="string"||!rejectionReasons.has(d.rejection_reason)||!closedProviderDiagnostics(d.diagnostics)||(d.finish_reason!==null&&!safeFinishReasons.has(d.finish_reason as string))))return null;
  if(status===429&&d.error_code==="PLANNER_ATTEMPT_BUDGET_EXHAUSTED"&&d.retryable===false&&d.attempts===0)return d.budget_remaining===0&&d.observed_model===null&&d.finish_reason===null&&d.provider_status===null&&(!extended||d.rejection_reason==="attempt_budget_exhausted"&&d.diagnostics===null)?"budget":null;
- if(d.retryable!==true||d.attempts!==1||d.budget_remaining===0)return null;
+ if(d.retryable!==true||d.attempts!==1||!allowExhausted&&d.budget_remaining===0)return null;
  if(extended&&!extendedRetryMatches(d))return null;
  return status===502&&["PLANNER_OUTPUT_MALFORMED","PLANNER_OUTPUT_REJECTED"].includes(d.error_code)||status===503&&d.error_code==="PLANNER_PROVIDER_UNAVAILABLE"||status===504&&d.error_code==="PLANNER_PROVIDER_TIMEOUT"?"retryable":null;
+}
+/** Presentation-only classification for an exact, current private session hold.
+ * A spent final attempt remains a valid provider-unavailable report, never a retry grant. */
+export function privateProviderUnavailable(status:number,raw:unknown):boolean{
+ const d=obj(raw);
+ return !!d&&status===503&&exact(d,diagnosticHoldKeys)&&d.error_code==="PLANNER_PROVIDER_UNAVAILABLE"&&providerHold(status,d,true)==="retryable";
 }
 function localOrigin(){
  if(typeof window==="undefined"||window.location.hostname!=="127.0.0.1"||window.location.protocol!=="http:")return false;

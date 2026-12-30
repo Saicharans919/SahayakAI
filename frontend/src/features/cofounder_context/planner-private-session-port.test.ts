@@ -1,4 +1,7 @@
 import {expect,it,vi} from "vitest";
+import {createElement} from "react";
+import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
+import PlannerConversationSurface from "./PlannerConversationSurface";
 import {admitPlannerTurn,type PlannerAction,type PlannerTurn} from "./planner-ui-contract";
 import {PRIVATE_MODEL} from "./planner-private-live-api";
 import {PRIVATE_SESSION_PLAN,admitSessionPreflight,admitSessionStatus,admitSessionTurn,admitSessionDetail,admitSessionRoadmap,admitCloseLease,type SessionTurn} from "./planner-private-session-contract";
@@ -183,6 +186,45 @@ it.each(["cache","provider","post-status","detail","owner","csrf","retire","abor
  if(kind==="cache"){await expect(x.port.open(sig())).rejects.toThrow();expect(x.begins).toBe(0);expect(x.n).toBe(0);return}
  const v=await x.port.open(sig());await expect(x.port.advance(v.choices[0],controller.signal)).rejects.toThrow();expect(x.n).toBe(1);await expect(x.port.advance(v.choices[0],sig())).rejects.toThrow();expect(x.n).toBe(1);expect(x.port.isCurrent()).toBe(false);
  if(kind==="owner")expect(x.mismatch).toHaveBeenCalledOnce();
+});
+// The canonical API's current exact 13-key hold envelope. Raw provider copy
+// is deliberately not displayed. Last attempt may be exhausted.
+const unavailableHold={error_code:"PLANNER_PROVIDER_UNAVAILABLE",status:"hold",message:"RAW PROVIDER MESSAGE",retryable:true,requested_model:"gemini-3.5-flash-lite",observed_model:null,finish_reason:null,rejection_reason:"provider_unavailable",diagnostics:{candidate_completeness:"not_evaluated",finish_reason_status:"not_evaluated",thought_or_tool_content:"not_evaluated",final_text_thought_signature:"not_evaluated",token_accounting:"not_evaluated"},attempts:1,budget_remaining:0,provider_status:503,state_mutated:false};
+it.each([
+ {name:"exact hold",payload:unavailableHold,cache:"private, no-store",status:503,owner:false,specific:true},
+ {name:"partial hold",payload:{error_code:"PLANNER_PROVIDER_UNAVAILABLE"},cache:"private, no-store",status:503,owner:false,specific:false},
+ {name:"malformed diagnostics",payload:{...unavailableHold,diagnostics:{...unavailableHold.diagnostics,token_accounting:"verified"}},cache:"private, no-store",status:503,owner:false,specific:false},
+ {name:"mutation claimed",payload:{...unavailableHold,state_mutated:true},cache:"private, no-store",status:503,owner:false,specific:false},
+ {name:"untrusted cache",payload:unavailableHold,cache:"public",status:503,owner:false,specific:false},
+ {name:"wrong status",payload:unavailableHold,cache:"private, no-store",status:502,owner:false,specific:false},
+ {name:"owner replaced",payload:unavailableHold,cache:"private, no-store",status:503,owner:true,specific:false},
+])("mounted private surface: $name has terminal, authority-bound copy with no retry or raw message",async({payload,cache,status,owner,specific})=>{
+ let x:ReturnType<typeof fixture>;
+ x=fixture((req,r)=>{if(req.path===base+"/turn"){if(owner)x.setOwner(B);return reply(payload,status,cache)}return r});
+ const app=render(createElement(PlannerConversationSurface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));
+ try{
+  fireEvent.click(screen.getByTestId("private-session-open"));
+  await waitFor(()=>screen.getByTestId("private-session-choice-0"));
+  fireEvent.click(screen.getByTestId("private-session-choice-0"));
+  fireEvent.click(screen.getByTestId("private-session-send"));
+  await waitFor(()=>expect(screen.getByTestId("private-session-held")).toHaveTextContent(specific?"अभी AI सेवा से जवाब नहीं मिल पाया":"इस जवाब की पुष्टि नहीं हो पाई"));
+  expect(screen.queryByTestId("private-session-send")).toBeNull();expect(screen.queryByTestId("planner-retry")).toBeNull();expect(screen.queryByTestId("private-session-proof")).toBeNull();
+  expect(screen.queryByText("RAW PROVIDER MESSAGE")).toBeNull();expect(x.n).toBe(1);
+ }finally{app.unmount();cleanup()}
+});
+it("a second-turn provider hold retires the earlier admitted transcript and proof",async()=>{
+ const x=fixture((req,r,n)=>req.path===base+"/turn"&&n===2?reply(unavailableHold,503):r);
+ const app=render(createElement(PlannerConversationSurface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));
+ try{
+  fireEvent.click(screen.getByTestId("private-session-open"));
+  await waitFor(()=>screen.getByTestId("private-session-choice-0"));
+  fireEvent.click(screen.getByTestId("private-session-choice-0"));fireEvent.click(screen.getByTestId("private-session-send"));
+  await waitFor(()=>screen.getByTestId("private-session-proof"));expect(screen.getByTestId("planner-question")).toBeVisible();
+  fireEvent.click(screen.getByTestId("private-session-choice-0"));fireEvent.click(screen.getByTestId("private-session-send"));
+  await waitFor(()=>expect(screen.getByTestId("private-session-held")).toHaveTextContent("अभी AI सेवा से जवाब नहीं मिल पाया"));
+  for(const id of ["private-session-proof","planner-current-turn","private-session-history","private-session-send","planner-retry"])expect(screen.queryByTestId(id)).toBeNull();
+  expect(x.n).toBe(2);
+ }finally{app.unmount();cleanup()}
 });
 it("expired, hidden or different authenticated owner prevents further action; a new run cannot reuse page latch",async()=>{
  const x=fixture(),v=await x.port.open(sig());x.setNow(900_001);await expect(x.port.advance(v.choices[0],sig())).rejects.toThrow();expect(x.n).toBe(0);
