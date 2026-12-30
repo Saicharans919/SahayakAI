@@ -99,6 +99,8 @@ class PlannerCaseState:
     dated_cash_opening_paise: int | None = None
     dated_cash_events: list[DatedCashEventInputDTO] = field(default_factory=list)
     financing_requested: bool = False
+    financing_refused: bool = False
+    financing_authority_revision: int | None = None
     model_hypotheses: list[ModelHypothesisRecord] = field(default_factory=list)
     chosen_hypothesis_id: str | None = None
     establishment_roadmap: EstablishmentRoadmap | None = None
@@ -169,6 +171,8 @@ class PlannerCaseState:
             dated_cash_opening_paise=self.dated_cash_opening_paise,
             dated_cash_events=[e.model_copy(deep=True) for e in self.dated_cash_events],
             financing_requested=self.financing_requested,
+            financing_refused=self.financing_refused,
+            financing_authority_revision=self.financing_authority_revision,
             model_hypotheses=[h.model_copy(deep=True) for h in self.model_hypotheses],
             chosen_hypothesis_id=self.chosen_hypothesis_id,
             establishment_roadmap=(

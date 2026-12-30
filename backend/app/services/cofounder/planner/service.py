@@ -56,6 +56,13 @@ from app.services.cofounder.planner.authority import (
     PlannerAuthorityVerifier,
 )
 from app.services.cofounder.planner.budget import PlannerAttemptBudget
+from app.services.cofounder.planner.financing_authority import (
+    effective_financing_authority,
+    explicit_refusal_value,
+    record_current_refusal,
+    set_financing_authority,
+    standalone_refusal,
+)
 from app.services.cofounder.planner.gateway import (
     PlannerGateway,
     PlannerProviderError,
@@ -294,7 +301,7 @@ CORE RULES:
    - Every task and roadmap phase MUST include explicit `unknowns` or valid `evidence_refs`.
    - Never claim projected earnings/profit/income numbers (e.g., "earn ₹15,000/month"), suggested local selling prices/market rates, definite buyers/high demand, scheme eligibility, license exemptions, approved/sanctioned loans, or completed registrations/orders/payments.
    - Respect `grounding_packet.catchment_warnings` (do not assume one district/mandal/ward's rules or prices apply to another, or mix `work_place` with `sell_place`).
-   - If `zero_capital_mode` is true, `has_cash_shortfall` is true, or `spendable_cash_unknown` is true, keep the next task no-spend / verification / staged (clearly noting "before buying/spending"), OR mark `requires_upfront_spend: true` and `status: "blocked"`. Later expected inflows NEVER cover earlier outflows.
+   - If `zero_capital_mode` is true, `has_cash_shortfall` is true, or `spendable_cash_unknown` is true, or `available_business_cash_paise` is 0, keep the next task no-spend / verification / staged (clearly noting "before buying/spending"), OR mark `requires_upfront_spend: true` and `status: "blocked"`. Later expected inflows NEVER cover earlier outflows.
    - Do not include URLs (`http://`, `https://`, `www.`) anywhere in your output.
 """
 
@@ -467,25 +474,20 @@ _SERVER_HISTORY_PREFIXES: tuple[str, ...] = (
     "Selected business model option: ",
     "Reviewed task: ",
 )
-_CLAUSE_SPLIT_RE = re.compile(r"[.;!?\n]+")
+# Split without breaking digit grouping (e.g. ₹2,000); retain question marks.
+_CLAUSE_SPLIT_RE = re.compile(r"(?<=[.;!?।\n])|(?<!\d),|,(?!\d)")
+_EXPLICIT_AMOUNT = r"(?:₹|rs\.?|inr)\s*\d[\d,]*(?:\.\d{1,2})?"
+# Only explicitly role-labelled opening cash, never a bare amount, a price, or rent.
 _VERBATIM_CAPITAL_CUE_RE = re.compile(
-    r"(?:(?:₹|rs\.?|inr)\s*\d|\bopening\s+cash\s+(?:is\s+|of\s+)?(?:₹|rs\.?|inr)?\s*\d)",
+    rf"^\s*(?:(?:my\s+)?opening\s+cash\s+(?:is\s+|of\s+)?{_EXPLICIT_AMOUNT}|"
+    rf"(?:i\s+have\s+|kirana\s+shop\s+with\s+){_EXPLICIT_AMOUNT}\s+opening\s+cash|"
+    rf"i\s+(?:already\s+)?run\b[^?;.]{{1,100}}\bwith\s+{_EXPLICIT_AMOUNT}\s+opening\s+cash)"
+    r"\s*[.;।]?\s*$",
     re.IGNORECASE,
 )
 _VERBATIM_HOURS_CUE_RE = re.compile(
-    r"(?:\b\d+\s*(?:hours?|hrs?|ghante)\b|\bgantalu\b|గంటలు|घंटे)",
-    re.IGNORECASE,
-)
-_VERBATIM_NO_LOAN_CUE_RE = re.compile(
-    r"(?:\bno\s+loan\b|\bloan\s+nahi\b|\bloan\s+vaddu\b|\bdo\s+not\s+want\s+a\s+loan\b|"
-    r"\bwithout\s+a\s+loan\b|\bno\s+borrowing\b|\bno\s+financing\b|\bkarz\s+nahi\b|"
-    r"లోన్\s+వద్దు|రుణం\s+వద్దు|అప్పు\s+వద్దు|లోన్\s+అవసరం\s+లేదు|"
-    r"लोन\s+नहीं|कर्ज़\s+नहीं|ऋण\s+नहीं|उधार\s+नहीं)",
-    re.IGNORECASE,
-)
-_VERBATIM_LOAN_REQUEST_RE = re.compile(
-    r"(?:\bwant\s+(?:a\s+)?loan\b|\bneed\s+(?:a\s+)?loan\b|\bloan\s+chahiye\b|\bkarz\s+chahiye\b|"
-    r"\bloan\s+kavali\b|లోన్\s+కావాలి|రుణం\s+కావాలి|लोन\s+चाहिए|कर्ज़\s+चाहिए)",
+    r"^\s*(?:(?:i\s+(?:have|can\s+work)\s+)?\d+\s*(?:hours?|hrs?)\s*(?:daily|per\s+day|time\s+undi)|"
+    r"రోజుకు\s*\d+\s*గంటలు\s*సమయం\s*ఉంది|रोज़?\s*\d+\s*घंटे\s*(?:समय\s+है|दे\s+सक(?:ता|ती)\s+हूँ))\s*[.;।]?\s*$",
     re.IGNORECASE,
 )
 _UNCERTAIN_OR_NEGATED_CUE_RE = re.compile(
@@ -514,95 +516,71 @@ def _retracted_or_unknown_confirmed_fields(state: PlannerCaseState) -> set[str]:
     }
 
 
-def _scan_verbatim_cues(
-    text: str,
-    known: set[str],
-    *,
-    blocked_fields: set[str],
-    financing_requested: bool,
-) -> None:
-    for clause in _CLAUSE_SPLIT_RE.split(text):
-        clean = clause.strip()
-        if not clean:
-            continue
-        uncertain_or_negated = bool(_UNCERTAIN_OR_NEGATED_CUE_RE.search(clean))
-        if (
-            "available_capital" not in blocked_fields
-            and not uncertain_or_negated
-            and _VERBATIM_CAPITAL_CUE_RE.search(clean)
-        ):
-            known.add("available_capital")
-        if (
-            "available_time" not in blocked_fields
-            and not uncertain_or_negated
-            and _VERBATIM_HOURS_CUE_RE.search(clean)
-        ):
-            known.add("available_time")
-        if (
-            not financing_requested
-            and "financing_requested" not in blocked_fields
-            and _VERBATIM_NO_LOAN_CUE_RE.search(clean)
-        ):
-            known.add("financing_requested")
+def _current_opening_cash_cue(text: str) -> bool:
+    clauses = [clause for clause in _CLAUSE_SPLIT_RE.split(text) if clause.strip()]
+    return any(
+        _VERBATIM_CAPITAL_CUE_RE.fullmatch(clause)
+        and "?" not in clause
+        and not _UNCERTAIN_OR_NEGATED_CUE_RE.search(clause)
+        and all(standalone_refusal(later) for later in clauses[i + 1:])
+        for i, clause in enumerate(clauses)
+    )
+
+
+def _current_time_cue(text: str) -> bool:
+    clauses = [clause for clause in _CLAUSE_SPLIT_RE.split(text) if clause.strip()]
+    return any(
+        _VERBATIM_HOURS_CUE_RE.fullmatch(clause)
+        and not _UNCERTAIN_OR_NEGATED_CUE_RE.search(clause)
+        and all(standalone_refusal(later) for later in clauses[i + 1:])
+        for i, clause in enumerate(clauses)
+    )
 
 
 def _detect_no_loan_refusal(state: PlannerCaseState) -> bool:
-    if state.financing_requested:
-        return False
-    if "financing_requested" in _retracted_or_unknown_confirmed_fields(state):
-        return False
-    refused = False
-    for turn in state.conversation_history:
-        if turn.get("role") != "founder":
-            continue
-        txt = str(turn.get("text") or "")
-        if _is_server_history_entry(txt):
-            continue
-        if _VERBATIM_NO_LOAN_CUE_RE.search(txt):
-            refused = True
-        elif _VERBATIM_LOAN_REQUEST_RE.search(txt):
-            refused = False
-    for stmt in state.founder_statements:
-        if stmt.status != "current" or stmt.is_unknown:
-            continue
-        if _is_server_history_entry(stmt.value):
-            continue
-        if _VERBATIM_NO_LOAN_CUE_RE.search(stmt.value):
-            refused = True
-        elif _VERBATIM_LOAN_REQUEST_RE.search(stmt.value):
-            refused = False
-    return refused
+    return effective_financing_authority(state)[1]
 
 
 def _collect_known_fact_fields(state: PlannerCaseState) -> set[str]:
-    """Identify facts already known so follow-up questions progress without inventing facts.
+    """Current confirmed facts and a narrow explicit opening/time conversational cue.
 
-    Skills, work/sell locations, premises, equipment, and buyer notes are ONLY treated as
-    known from current non-unknown `founder_confirmed_edit` records — never from keyword
-    guesses or server-generated option/task history entries.
+    These cues avoid needless repeated questions; they never establish a spendable
+    amount, consent, skills, or a verified location. Never mine older prose for
+    current facts, or promote generated option/task titles.
     """
     known: set[str] = set()
     blocked_fields = _retracted_or_unknown_confirmed_fields(state)
     for stmt in state.current_statement_map().values():
-        if stmt.provenance == "founder_confirmed_edit" and not stmt.is_unknown:
+        if (
+            stmt.provenance == "founder_confirmed_edit" and not stmt.is_unknown
+            and stmt.field != "financing_requested"
+            and (stmt.field != "available_capital" or stmt.paise_value is not None)
+        ):
             known.add(stmt.field)
-        elif stmt.provenance == "founder_verbatim" and not _is_server_history_entry(stmt.value):
-            _scan_verbatim_cues(
-                stmt.value,
-                known,
-                blocked_fields=blocked_fields,
-                financing_requested=state.financing_requested,
-            )
-    for turn in state.conversation_history:
-        if turn.get("role") == "founder":
-            txt = str(turn.get("text") or "")
-            if not _is_server_history_entry(txt):
-                _scan_verbatim_cues(
-                    txt,
-                    known,
-                    blocked_fields=blocked_fields,
-                    financing_requested=state.financing_requested,
-                )
+    current = state.current_statement_map().get("authored_utterance")
+    if current and current.provenance == "founder_verbatim" and not current.is_unknown and not _is_server_history_entry(current.value):
+        text = current.value
+        if "available_time" not in blocked_fields and _current_time_cue(text):
+            known.add("available_time")
+        if "available_capital" not in blocked_fields:
+            if _current_opening_cash_cue(text):
+                known.add("available_capital")
+            elif _VERBATIM_HOURS_CUE_RE.fullmatch(text):
+                # Retain only an immediately preceding explicit opening-cash
+                # statement across a standalone time answer. Other newer prose
+                # requires a fresh cash confirmation (including changed spending).
+                earlier = [
+                    stmt for stmt in state.founder_statements
+                    if stmt.field == "authored_utterance"
+                    and stmt.provenance == "founder_verbatim"
+                    and stmt.status == "superseded"
+                    and stmt.reported_at_revision < current.reported_at_revision
+                ]
+                if earlier and _current_opening_cash_cue(earlier[-1].value):
+                    known.add("available_capital")
+    permitted, refused = effective_financing_authority(state)
+    if permitted or refused:
+        known.add("financing_requested")
     if state.confirmed_dated_cash_schedule is not None:
         known.add("dated_cash_event")
     return known
@@ -619,6 +597,7 @@ def _build_user_payload(
         s.field: s.value
         for s in cur_map.values()
         if s.provenance == "founder_confirmed_edit" and not s.is_unknown
+        and s.field != "financing_requested"
     }
     withdrawn_or_corrected = [
         {"field": s.field, "value": s.value}
@@ -633,7 +612,7 @@ def _build_user_payload(
         for turn in state.conversation_history
         if turn.get("role") == "founder" and str(turn.get("text") or "").startswith("Reviewed task: ")
     ][-8:]
-    no_loan_refusal = _detect_no_loan_refusal(state)
+    financing_permitted, no_loan_refusal = effective_financing_authority(state)
     founder_context_summary: dict[str, Any] = {
         "confirmed_facts": confirmed_facts,
         "withdrawn_or_corrected_facts": withdrawn_or_corrected,
@@ -643,7 +622,7 @@ def _build_user_payload(
             "zero_capital_mode": bool(grounding_dict.get("zero_capital_mode", False)),
             "has_cash_shortfall": bool(grounding_dict.get("has_cash_shortfall", False)),
             "spendable_cash_unknown": bool(grounding_dict.get("spendable_cash_unknown", False)),
-            "financing_requested": state.financing_requested,
+            "financing_requested": financing_permitted,
             "refusal_detected_no_loan": no_loan_refusal,
         },
         "reviewed_tasks": reviewed_tasks,
@@ -655,7 +634,7 @@ def _build_user_payload(
         "confirmed_business_category": state.business_category,
         "current_stage": state.stage,
         "case_revision": state.revision,
-        "financing_requested": state.financing_requested,
+        "financing_requested": financing_permitted,
         "action": action.model_dump(mode="json"),
         "already_known_fact_fields": sorted(_collect_known_fact_fields(state)),
         "previously_asked_questions": list(state.asked_questions[-12:]),
@@ -670,6 +649,7 @@ def _build_user_payload(
                 "paise_value": s.paise_value,
             }
             for s in state.founder_statements[-30:]
+            if s.field != "financing_requested"
         ],
         "unconfirmed_model_suggestions": [
             {
@@ -680,7 +660,7 @@ def _build_user_payload(
                 "status": d.status,
             }
             for d in state.proposed_fact_extractions[-15:]
-            if d.status == "unconfirmed_model_suggestion"
+            if d.status == "unconfirmed_model_suggestion" and d.field != "financing_requested"
         ],
         "model_hypotheses": [
             {
@@ -880,6 +860,7 @@ async def run_planner_turn(
             )
         )
         working.append_history("founder", action.text)
+        record_current_refusal(working, text=action.text, revision=1)
     else:
         if payload.case_ref is None:
             raise SahayakError(
@@ -946,6 +927,7 @@ async def run_planner_turn(
                 )
             )
             working.append_history("founder", action.text)
+            record_current_refusal(working, text=action.text, revision=expected_rev + 1)
         elif isinstance(action, PlannerConsiderAction):
             if not isinstance(last_inter, PlannerOptionsInteraction) or not any(
                 o.id == action.hypothesis_id for o in last_inter.options
@@ -1257,7 +1239,8 @@ async def run_planner_turn(
             reviewed_task_ids=(
                 {action.task_id} if isinstance(action, PlannerReviewTaskAction) else None
             ),
-            financing_requested=candidate.financing_requested,
+            financing_requested=effective_financing_authority(candidate)[0],
+            available_business_cash_paise=cand_grounding.available_business_cash_paise,
             zero_capital_mode=cand_grounding.zero_capital_mode,
             has_cash_shortfall=cand_grounding.has_cash_shortfall,
             spendable_cash_unknown=cand_grounding.spendable_cash_unknown,
@@ -2079,13 +2062,18 @@ async def edit_planner_case(
         for prev in state.founder_statements:
             if prev.field == field_name and prev.status == "current":
                 prev.status = "withdrawn" if action_kind == "withdraw" else "superseded"
+        if field_name == "financing_requested":
+            # A generic edit or confirmed draft can revoke financing permission,
+            # never grant it. Only the dedicated explicit boolean can restore it.
+            set_financing_authority(
+                state, revision=next_rev, requested=False,
+                refused=action_kind == "set" and not is_unk and explicit_refusal_value(val),
+            )
         if action_kind == "withdraw":
             if field_name == "available_capital":
                 state.confirmed_dated_cash_schedule = None
                 state.dated_cash_opening_paise = None
                 state.dated_cash_events = []
-            if field_name == "financing_requested":
-                state.financing_requested = False
             text_val = sanitize_planner_text(val or "Withdrawn by founder", 200)
             state.founder_statements.append(
                 FounderStatementRecord(
@@ -2113,14 +2101,6 @@ async def edit_planner_case(
             )
         else:
             clean_v = sanitize_planner_text(val, 240)
-            if field_name == "financing_requested" and clean_v.lower() in {
-                "false",
-                "no",
-                "no loan",
-                "loan vaddu",
-                "loan nahi",
-            }:
-                state.financing_requested = False
             if clean_v:
                 state.founder_statements.append(
                     FounderStatementRecord(
@@ -2208,7 +2188,15 @@ async def edit_planner_case(
         state.entry_mode = payload.confirm_entry_mode
         invalidated_fields.append("entry_mode")
     if payload.confirm_financing_requested is not None:
-        state.financing_requested = payload.confirm_financing_requested
+        # The new explicit consent supersedes older prose/edits. Marking unknown
+        # or withdrawing in the same request runs later and revokes it.
+        set_financing_authority(
+            state, revision=next_rev, requested=payload.confirm_financing_requested,
+            refused=not payload.confirm_financing_requested,
+        )
+        for stmt in state.founder_statements:
+            if stmt.field == "financing_requested" and stmt.status == "current":
+                stmt.status = "superseded"
         invalidated_fields.append("financing_requested")
     if payload.clear_dated_cash:
         state.confirmed_dated_cash_schedule = None

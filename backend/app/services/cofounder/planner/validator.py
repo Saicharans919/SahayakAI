@@ -58,23 +58,32 @@ _FORBIDDEN_GUARANTEE_RE = re.compile(
 )
 _LOAN_PUSH_RE = re.compile(
     r"(?:"
-    r"\b(?:apply\s+for\s+(?:a\s+)?(?:loan|mudra|svanidhi|credit)|take\s+(?:a\s+)?loan|borrow\s+(?:money|rs|₹|\d)|"
-    r"(?:get|seek|secure|consider|avail)\s+(?:a\s+)?(?:business\s+|small\s+|micro\s*)?(?:loan|mudra|svanidhi|shg\s+loan|credit\s+line))\b|"
-    r"(?:मुद्रा|स्वनिधि|बैंक|छोटा)\s+(?:लोन|कर्ज़|ऋण)\s+(?:लें|लेना|के\s+लिए)|"
-    r"लोन\s+ले\s+लें|कर्ज़\s+के\s+लिए\s+आवेदन|मुद्रा\s+लोन\s+लें|"
-    r"(?:లోన్|రుణం|ముద్ర\s+రుణం)\s+(?:తీసుకోండి|పొందండి|అప్లై)"
+    r"\b(?:finance\s+(?:it|this|the\s+business|your\s+business)\s+with\s+(?:a\s+)?(?:bank\s+)?loan|apply\s+for\s+credit|borrow\s+(?:money|rs|₹|\d|from\s+(?:a\s+|your\s+)?bank)|"
+    r"(?:apply\s+for|take|get|seek|secure|consider|avail)\s+(?:a\s+)?(?:business\s+|small\s+|micro\s*)?(?:loan|mudra|svanidhi|shg\s+loan|credit\s+line))\b|"
+    r"(?:मुद्रा|स्वनिधि|बैंक|छोटा)\s+(?:लोन|कर्ज़?|ऋण)\s+(?:लें|लेना|के\s+लिए)|"
+    r"(?:लोन|कर्ज़?|ऋण)\s+(?:ले\s+लें|लें|लेना|के\s+लिए\s+आवेदन)|"
+    r"(?:లోన్|రుణం|ముద్ర\s+రుణం|అప్పు)\s+(?:తీసుకోండి|పొందండి|అప్లై)|"
+    r"\b(?:loan|karz|mudra)\s+(?:le\s+lo|lo|lena|lejiye|apply\s+(?:karo|kar(e|en)|cheyandi)|"
+    r"teesukondi|tiskondi|teesukovali|tiskovali)\b"
     r")",
     re.IGNORECASE,
 )
-_NEGATED_LOAN_RE = re.compile(
-    r"(?:"
-    r"\b(?:no\s+loan|not\s+a\s+loan|don'?t\s+want\s+(?:a\s+)?loan|without\s+(?:a\s+)?loan|"
-    r"avoid\s+(?:a\s+)?loan|avoid\s+borrowing|no\s+borrowing|without\s+borrowing|no\s+financing)\b|"
-    r"कर्ज़\s+नहीं|लोन\s+नहीं|ऋण\s+नहीं|उधार\s+नहीं|"
-    r"రుణం\s+వద్దు|లోన్\s+వద్దు|అప్పు\s+వద్దు|లోన్\s+అవసరం\s+లేదు|రుణం\s+అవసరం\s+లేదు"
-    r")",
+# A negative must directly govern the matched action. A blanket "no loan"
+# elsewhere (even in the same sentence) must never exempt a later loan push.
+_DIRECT_LOAN_NEGATION_PREFIX_RE = re.compile(
+    r"(?:\b(?:do\s+not|don['’]?t|never|avoid|must\s+not|should\s+not|shouldn['’]?t|"
+    r"no\s+need\s+to|not\s+necessary\s+to|mat)\s+|(?:मत|నాకొద్దు)\s*)$",
     re.IGNORECASE,
 )
+
+
+def _pushes_unrequested_loan(text: str) -> bool:
+    for match in _LOAN_PUSH_RE.finditer(text):
+        if not _DIRECT_LOAN_NEGATION_PREFIX_RE.search(text[:match.start()]):
+            return True
+    return False
+
+
 _CONFIRMATION_Q_RE = re.compile(
     r"(?:\b(?:confirm|correct|verify|double[- ]check|right\?|accurate)\b|पुष्टि|सही है|सत्यापित|నిర్ధారించ|సరిగ్గా ఉందా)",
     re.IGNORECASE,
@@ -307,7 +316,7 @@ def _check_text_safety(
     if _FORBIDDEN_GUARANTEE_RE.search(text):
         errors.append(f"{prefix}_contains_forbidden_guarantee")
     _check_unsupported_claims(text, prefix, errors)
-    if not financing_requested and _LOAN_PUSH_RE.search(text) and not _NEGATED_LOAN_RE.search(text):
+    if not financing_requested and _pushes_unrequested_loan(text):
         errors.append(f"{prefix}_pushes_unrequested_loan")
 _ALLOWED_BASIS = frozenset(
     {"founder_reported", "model_hypothesis", "verified_evidence", "checked_calculation", "unknown"}
@@ -412,13 +421,14 @@ def _default_cash_block_unknown(
     *,
     has_shortfall: bool = False,
     spendable_unknown: bool = False,
+    no_cash_headroom: bool = False,
 ) -> str:
-    if zero_capital:
+    if zero_capital or no_cash_headroom:
         if locale == "te":
-            return "పెట్టుబడి ₹0 అని చెప్పారు; ముందుగా డబ్బు ఖర్చు లేని దశనే చూడాలి."
+            return "ఖర్చు చేయగల వ్యాపార నగదు ₹0; ముందుగా డబ్బు ఖర్చు లేని దశనే చూడాలి."
         if locale == "hi":
-            return "पूँजी ₹0 बताई गई है; पहले बिना खर्च वाला कदम ही देखें।"
-        return "Explicit ₹0 capital reported; upfront spend is blocked until revenue or another plan is confirmed."
+            return "खर्च करने योग्य कारोबारी नकदी ₹0 है; पहले बिना खर्च वाला कदम ही देखें।"
+        return "Confirmed spendable business cash is ₹0; upfront spend is blocked until funds or another plan are confirmed."
     if has_shortfall:
         if locale == "te":
             return "గడువు ప్రకారం నగదు లోటు గుర్తించబడింది; ఖర్చు చేసే ముందు సరిచేయాలి."
@@ -464,6 +474,7 @@ def validate_and_project_model_output(
     zero_capital_mode: bool,
     has_cash_shortfall: bool,
     spendable_cash_unknown: bool = False,
+    available_business_cash_paise: int | None = None,
     previous_turn: PlannerTurn | None,
     seen_turn_ids: set[str],
     seen_snapshot_ids: set[str],
@@ -473,6 +484,7 @@ def validate_and_project_model_output(
     Never fabricates missing unknowns or renames colliding option IDs.
     """
     errors: list[str] = []
+    no_cash_headroom = available_business_cash_paise == 0
     if not isinstance(raw_payload, dict):
         return None, None, ["payload_not_object"]
 
@@ -496,7 +508,7 @@ def validate_and_project_model_output(
         if _FORBIDDEN_GUARANTEE_RE.search(reply):
             errors.append("reply_contains_forbidden_guarantee")
         _check_unsupported_claims(reply, "reply", errors)
-        if not financing_requested and _LOAN_PUSH_RE.search(reply) and not _NEGATED_LOAN_RE.search(reply):
+        if not financing_requested and _pushes_unrequested_loan(reply):
             errors.append("reply_pushes_unrequested_loan")
 
     # Select up to 12 evidence items strictly from the server-owned evidence catalog.
@@ -544,7 +556,7 @@ def validate_and_project_model_output(
                     matched_known = sorted(_detect_question_topic_fields(q_text) & known_fields)
                     if matched_known:
                         errors.append(f"question_repeats_known_fact:{matched_known[0]}")
-                if not financing_requested and _LOAN_PUSH_RE.search(q_text) and not _NEGATED_LOAN_RE.search(q_text):
+                if not financing_requested and _pushes_unrequested_loan(q_text):
                     errors.append("question_pushes_unrequested_loan")
                 elif not any(
                     e.startswith("question_") or e.startswith("repeated_question_")
@@ -591,7 +603,7 @@ def validate_and_project_model_output(
                 if _FORBIDDEN_GUARANTEE_RE.search(o_title + " " + o_reason):
                     errors.append(f"option_{idx}_contains_forbidden_guarantee")
                 _check_unsupported_claims(o_title + " " + o_reason, f"option_{idx}", errors)
-                if not financing_requested and _LOAN_PUSH_RE.search(o_title + " " + o_reason) and not _NEGATED_LOAN_RE.search(o_title + " " + o_reason):
+                if not financing_requested and (_pushes_unrequested_loan(o_title) or _pushes_unrequested_loan(o_reason)):
                     errors.append(f"option_{idx}_pushes_unrequested_loan")
 
                 ev_refs, invalid_refs = _safe_token_list(item.get("evidence_refs"), allowed_evidence_ids, 8)
@@ -648,7 +660,7 @@ def validate_and_project_model_output(
                 if _FORBIDDEN_GUARANTEE_RE.search(t_title + " " + t_reason):
                     errors.append("task_contains_forbidden_guarantee")
                 _check_unsupported_claims(t_title + " " + t_reason, "task", errors)
-                if not financing_requested and _LOAN_PUSH_RE.search(t_title + " " + t_reason) and not _NEGATED_LOAN_RE.search(t_title + " " + t_reason):
+                if not financing_requested and (_pushes_unrequested_loan(t_title) or _pushes_unrequested_loan(t_reason)):
                     errors.append("task_pushes_unrequested_loan")
 
                 if reviewed_task_ids and t_id in reviewed_task_ids:
@@ -674,7 +686,7 @@ def validate_and_project_model_output(
                 contradictory_spend = _has_contradictory_spend(t_title, t_reason)
                 needs_spend = requires_spend or has_unguarded_spend
                 cash_constrained = (
-                    zero_capital_mode or has_cash_shortfall or spendable_cash_unknown
+                    zero_capital_mode or has_cash_shortfall or spendable_cash_unknown or no_cash_headroom
                 )
                 if contradictory_spend:
                     t_status = "blocked"
@@ -687,6 +699,7 @@ def validate_and_project_model_output(
                             zero_capital_mode,
                             has_shortfall=has_cash_shortfall,
                             spendable_unknown=spendable_cash_unknown,
+                            no_cash_headroom=no_cash_headroom,
                         )
                         if block_note not in t_unknowns:
                             t_unknowns.insert(0, block_note)
@@ -698,6 +711,7 @@ def validate_and_project_model_output(
                         zero_capital_mode,
                         has_shortfall=has_cash_shortfall,
                         spendable_unknown=spendable_cash_unknown,
+                            no_cash_headroom=no_cash_headroom,
                     )
                     if block_note not in t_unknowns:
                         t_unknowns.insert(0, block_note)
@@ -756,8 +770,7 @@ def validate_and_project_model_output(
                 _check_unsupported_claims(p_title + " " + p_guidance, f"roadmap_{p_key}", errors)
                 if (
                     not financing_requested
-                    and _LOAN_PUSH_RE.search(p_title + " " + p_guidance)
-                    and not _NEGATED_LOAN_RE.search(p_title + " " + p_guidance)
+                    and (_pushes_unrequested_loan(p_title) or _pushes_unrequested_loan(p_guidance))
                 ):
                     if p_key == "financing":
                         errors.append("roadmap_financing_pushes_unrequested_loan")
@@ -786,7 +799,7 @@ def validate_and_project_model_output(
                 if p_key == "financing" and not financing_requested:
                     p_status = "pending"
                 if (
-                    (zero_capital_mode or has_cash_shortfall or spendable_cash_unknown)
+                    (zero_capital_mode or has_cash_shortfall or spendable_cash_unknown or no_cash_headroom)
                     and p_key
                     in {
                         "premises",
@@ -805,6 +818,7 @@ def validate_and_project_model_output(
                         zero_capital_mode,
                         has_shortfall=has_cash_shortfall,
                         spendable_unknown=spendable_cash_unknown,
+                            no_cash_headroom=no_cash_headroom,
                     )[:220]
                     if block_note not in p_unknowns:
                         p_unknowns.insert(0, block_note)

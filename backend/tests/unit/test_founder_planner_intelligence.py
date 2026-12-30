@@ -116,6 +116,7 @@ def _validate(
     reviewed_task_ids: set[str] | None = None,
     known_fact_fields: set[str] | None = None,
     previous_turn: Any = None,
+    available_business_cash_paise: int | None = None,
 ) -> tuple[Any, Any, list[str]]:
     ev_cat = catalog or [
         PlannerEvidence(
@@ -153,6 +154,7 @@ def _validate(
         zero_capital_mode=zero_capital_mode,
         has_cash_shortfall=has_cash_shortfall,
         spendable_cash_unknown=spendable_cash_unknown,
+        available_business_cash_paise=available_business_cash_paise,
         previous_turn=previous_turn,
         seen_turn_ids=set(),
         seen_snapshot_ids=set(),
@@ -1282,3 +1284,121 @@ def test_incomplete_commitments_block_upfront_spend_via_grounding_and_validator(
     assert turn.interaction.task.status == "blocked"
     assert next(p for p in rm.phases if p.phase_key == "next_practical_action").status == "blocked"
 
+
+@pytest.mark.parametrize("text", [
+    "No loan? Take a loan from your bank today",
+    "No loan; finance it with a bank loan",
+    "Avoid borrowing now but secure a business loan next week",
+    "Do not take a loan. Apply for credit.",
+    "लोन नहीं चाहिए। बैंक लोन ले लें।",
+    "రుణం వద్దు. లోన్ తీసుకోండి.",
+    "loan vaddu, loan teesukondi",
+])
+def test_contradictory_loan_push_is_not_exempted(text: str) -> None:
+    from app.services.cofounder.planner.validator import _pushes_unrequested_loan
+    assert _pushes_unrequested_loan(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Do not take a loan", "Never seek a business loan",
+    "लोन मत लें", "రుణం తీసుకోవద్దు", "loan mat lo", "loan teesukovaddu",
+])
+def test_direct_negated_loan_advice_is_not_positive(text: str) -> None:
+    from app.services.cofounder.planner.validator import _pushes_unrequested_loan
+    assert not _pushes_unrequested_loan(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Will milk cost ₹30?", "I need an item that costs Rs 400",
+    "అద్దె ₹400 అవుతుందా?", "क्या किराया ₹400 होगा?",
+    "I know someone who works 4 hours",
+    "I can work 4 hours daily. I no longer have any time.",
+    "I had Rs 2000. I spent it on repairs.",
+    "I have Rs 2000 opening cash. I spent it on repairs.",
+])
+def test_question_price_third_party_and_stale_cash_not_known(text: str) -> None:
+    from app.services.cofounder.planner.service import _collect_known_fact_fields
+    st = _state(statements=[_stmt("authored_utterance", text, provenance="founder_verbatim")])
+    assert _collect_known_fact_fields(st).isdisjoint({"available_capital", "available_time"})
+
+
+@pytest.mark.parametrize("text", [
+    "I do not want a loan", "లొన్ కాదు, రుణం వద్దు", "लोन नहीं चाहिए", "loan vaddu",
+    "I don’t want a loan", "I do not want any loan", "I don’t want to borrow",
+    "నాకు అప్పు తీసుకోవడం ఇష్టం లేదు", "मुझे कर्ज लेना नहीं है",
+])
+def test_new_refusal_vetoes_prior_explicit_approval(text: str) -> None:
+    from app.services.cofounder.planner.financing_authority import (
+        effective_financing_authority,
+        record_current_refusal,
+        set_financing_authority,
+    )
+    st = _state(category="retail_vending")
+    set_financing_authority(st, revision=2, requested=True, refused=False)
+    record_current_refusal(st, text=text, revision=3)
+    assert effective_financing_authority(st) == (False, True)
+    assert "financing_requested" in __import__(
+        "app.services.cofounder.planner.service", fromlist=["_collect_known_fact_fields"]
+    )._collect_known_fact_fields(st)
+    set_financing_authority(st, revision=4, requested=True, refused=False)
+    assert effective_financing_authority(st) == (True, False)
+
+
+def _exact_schedule(opening: int, outflow: int) -> ConfirmedDatedCashSchedule:
+    return ConfirmedDatedCashSchedule(
+        schedule_revision=1, confirmed_at_case_revision=2,
+        confirmed_as_of=DAY.isoformat(), start_date=DAY.isoformat(),
+        opening_cash_paise=opening, events=[
+            PlannerDatedCashEventInput(event_date=DAY.isoformat(), label="Stock", kind="outflow",
+                                        amount_paise=outflow),
+        ],
+    )
+
+
+def test_dated_schedule_does_not_increase_household_reserve_ceiling() -> None:
+    st = _state(statements=[
+        _stmt("available_capital", "₹1000", paise_value=100000),
+        _stmt("cash_pool", "includes_household"),
+        _stmt("household_reserve", "₹900", paise_value=90000),
+    ], schedule=_exact_schedule(500000, 10000))
+    pkt = build_grounding_packet(st, as_of=DAY)
+    assert pkt.available_business_cash_paise is None
+    assert pkt.spendable_cash_unknown is True
+    dated = next(x for x in pkt.checked_calculations if x.engine_source == "dated_cash")
+    assert dated.available_business_cash_paise is None
+    assert "remaining_commitments" in dated.missing_facts
+
+
+def test_exact_dated_exhaustion_blocks_spending_without_zero_opening() -> None:
+    st = _state(schedule=_exact_schedule(10000, 10000))
+    pkt = build_grounding_packet(st, as_of=DAY)
+    assert pkt.available_business_cash_paise == 0
+    assert not pkt.zero_capital_mode and not pkt.has_cash_shortfall and not pkt.spendable_cash_unknown
+    turn, _rm, errs = _validate({
+        "stage": "establish", "reply": "Review the proposed step.",
+        "interaction_kind": "task", "task": {
+            "id": "task-rent-shop", "title": "Pay shop advance deposit",
+            "reason": "Lock in the storefront now.", "status": "ready_to_review",
+            "requires_upfront_spend": False, "evidence_refs": ["unk-local-market"],
+            "unknowns": ["Price unconfirmed"],
+        }, "unknowns": ["Price unconfirmed"], "roadmap": _full_roadmap("en"),
+    }, chosen_hypothesis_id="opt-1", available_business_cash_paise=pkt.available_business_cash_paise)
+    assert errs == []
+    assert turn.interaction.task.status == "blocked"
+    assert any("₹0" in u for u in turn.interaction.task.unknowns)
+
+@pytest.mark.parametrize("text", ["Can we discuss a bank loan?", "loan chahiye", "రుణం ఎలా వస్తుంది?"])
+def test_new_ambiguous_financing_topic_requires_explicit_reconfirmation(text: str) -> None:
+    from app.services.cofounder.planner.financing_authority import (
+        effective_financing_authority,
+        record_current_refusal,
+        set_financing_authority,
+    )
+    st = _state()
+    set_financing_authority(st, revision=2, requested=True, refused=False)
+    record_current_refusal(st, text="I sell vegetables", revision=3)
+    assert effective_financing_authority(st) == (True, False)
+    record_current_refusal(st, text=text, revision=4)
+    assert effective_financing_authority(st) == (False, False)
+    set_financing_authority(st, revision=5, requested=True, refused=False)
+    assert effective_financing_authority(st) == (True, False)

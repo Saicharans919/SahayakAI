@@ -25,6 +25,7 @@ from app.schemas.founder_planner import (
     VerifiedEvidenceRecord,
     is_valid_token,
 )
+from app.services.cofounder.planner.financing_authority import effective_financing_authority
 from app.services.cofounder.planner.store import PlannerCaseState
 from app.services.decision.receipt_builder import build_deterministic_decision_receipt
 from app.services.finance.blueprint_cash import cash_ceiling
@@ -229,8 +230,11 @@ def build_grounding_packet(
 ) -> GroundingPacket:
     """Assemble deterministic evidence, policy triage, catchment warnings, and cash checks."""
     eval_date = as_of or date.fromisoformat(state.as_of)
-    cur = state.current_statement_map()
+    # Financing authority is server metadata, not a free-form fact or model
+    # extraction. Keep its statements in the case audit, not the evidence catalog.
+    cur = {key: stmt for key, stmt in state.current_statement_map().items() if key != "financing_requested"}
     locale = state.locale
+    financing_permitted, financing_refused = effective_financing_authority(state)
 
     text_blob = " ".join(s.value for s in cur.values() if not s.is_unknown)
     sector = _detect_sector(state.business_category, text_blob)
@@ -614,30 +618,42 @@ def build_grounding_packet(
             )
         )
 
-    has_confirmed_dated_cash = (
-        state.confirmed_dated_cash_schedule is not None
-        or (state.dated_cash_opening_paise is not None and bool(state.dated_cash_events))
-    )
-    if zero_capital_mode and not cash_pool_or_reserve_unresolved:
+    # Independent ceilings can only narrow the headroom. A dated projection
+    # neither replaces a reserve-bounded ceiling nor confirms unlisted obligations.
+    cash_ceiling_bound = avail_cash_paise
+    dated_bound = max(0, dated_cash_lowest_paise) if dated_cash_lowest_paise is not None else None
+    bounds = [amount for amount in (cash_ceiling_bound, dated_bound) if amount is not None]
+    headroom_bound = min(bounds) if bounds else None
+    if cash_pool_or_reserve_unresolved:
+        spendable_cash_unknown = True
+        avail_cash_paise = None
+    elif zero_capital_mode or has_cash_shortfall:
         spendable_cash_unknown = False
         avail_cash_paise = 0
-    elif cash_pool_or_reserve_unresolved:
+    elif cash_commitments_incomplete:
+        # A known positive limit is only an upper bound when commitments are
+        # incomplete, even if a separate schedule contains listed cash events.
         spendable_cash_unknown = True
-        avail_cash_paise = None
-    elif cash_commitments_incomplete and not has_confirmed_dated_cash:
-        # An upper-bound ceiling with unconfirmed remaining commitments is unresolved,
-        # NEVER confirmed spendable cash.
-        spendable_cash_unknown = True
-        avail_cash_paise = None
-    elif has_confirmed_dated_cash:
+        avail_cash_paise = 0 if headroom_bound == 0 else None
+    elif dated_bound is not None:
         spendable_cash_unknown = False
-        if has_cash_shortfall:
-            avail_cash_paise = 0
-        elif dated_cash_lowest_paise is not None:
-            avail_cash_paise = max(0, dated_cash_lowest_paise)
+        avail_cash_paise = headroom_bound
     else:
         spendable_cash_unknown = True
         avail_cash_paise = None
+
+    for calc in checked_calcs:
+        if calc.engine_source == "dated_cash":
+            # Keep original opening/lowest projections as their own fields,
+            # but publish only the same reconciled available figure as the packet.
+            calc.available_business_cash_paise = avail_cash_paise
+            if cash_commitments_incomplete:
+                calc.missing_facts.append("remaining_commitments")
+                calc.notes.append("The dated schedule does not confirm remaining commitments.")
+            if cash_ceiling_bound is not None and dated_bound is not None and dated_bound > cash_ceiling_bound:
+                calc.notes.append("The dated balance cannot increase the separate confirmed cash ceiling.")
+            if dated_bound == 0:
+                calc.notes.append("No spendable headroom remains in the confirmed schedule; no upfront spend.")
 
     scenario_req: ScenarioEstimateRequest | None = None
     if cash_ceiling_dto is not None or dated_cash_dto is not None:
@@ -655,7 +671,7 @@ def build_grounding_packet(
     topics: list[str] = ["registration", "business_support"]
     if sector == "food":
         topics.append("food_safety")
-    if state.financing_requested:
+    if financing_permitted:
         topics.append("finance_preparation")
 
     for topic in topics:
@@ -719,14 +735,16 @@ def build_grounding_packet(
             continue
         if (
             rule.rule_code in ("PMMY_MUDRA", "PM_SVANIDHI_2020", "DAY_NRLM_SHG_CREDIT")
-            and not state.financing_requested
+            and not financing_permitted
         ):
             continue
         if (
             rule.rule_code == "PMEGP_KVIC_STATUS"
-            and not state.financing_requested
-            and "pmegp" not in text_blob_lower
-            and "kvic" not in text_blob_lower
+            and not financing_permitted
+            and (
+                financing_refused or state.financing_authority_revision is not None
+                or ("pmegp" not in text_blob_lower and "kvic" not in text_blob_lower)
+            )
         ):
             continue
         policy_rule_codes.append(rule.rule_code)
