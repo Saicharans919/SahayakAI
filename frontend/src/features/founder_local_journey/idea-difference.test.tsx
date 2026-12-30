@@ -58,6 +58,7 @@ async function app(locale: Locale, inputs: Inputs = {}) {
   const { App } = await import("../../App");
   render(<App initialLanguage={locale} />);
   await visit(locale,inputs.mode); reviewOffer(inputs);
+  await screen.findByTestId("local-founder-purchase-toggle");
   return () => { for (const spy of [network,db,worker,socket,xhr,writes,reads]) expect(spy).not.toHaveBeenCalled(); };
 }
 function compare(friction: "wait" | "access" | "rework", proposals = "yes") {

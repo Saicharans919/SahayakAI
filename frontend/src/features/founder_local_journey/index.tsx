@@ -40,7 +40,7 @@ import { DecisionReadAloud } from "../../voice/DecisionReadAloud";
 import { nextBatchCopy } from "./next-batch-copy";
 import { advanceJourneyLanguage, mustConfirmLanguageSwitch, openJourneyLanguage } from "./language-switch";
 import { languageSwitchCopy } from "./language-switch-copy";
-import { ReviewedPurchaseLine } from "./reviewed-purchase-line";
+import { OptionalReviewTool, lazyReviewTool } from "./optional-review-tool";
 import { cycleEstimateCopy, firstCycleDecisionCopy } from "./first-cycle-copy";
 import { firstCycleHasReviewedQuote, firstCycleSourceIsCurrent } from "./first-cycle-estimate";
 import { currentProcurementQuoteReader, localFixtureQuotePort, type FixtureQuotePort } from "./procurement-quote-port";
@@ -52,6 +52,9 @@ import { AuthTestTaskMenu, type AuthTestTask } from "../../app/authTestTasks";
 import { focusedDiscoveryInquiryCopy, focusedExistingTasksCopy, focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
 import { issueDemoTransfer, demoWords, type DemoTransfer } from "../../demo/joinedDecision";
 import { issueAuthTestPlanHandoff, type AuthTestPlanEnvelope } from "./auth-test-plan-handoff";
+
+type ReviewedPurchaseProps = Parameters<typeof import("./reviewed-purchase-line").ReviewedPurchaseLine>[0];
+const ReviewedPurchaseLine = lazyReviewTool<ReviewedPurchaseProps>(() => import("./reviewed-purchase-line").then(m => ({ default: m.ReviewedPurchaseLine })));
 
 const name = (field: string) => "local-founder-" + field;
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
@@ -509,7 +512,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           <p><strong>{sc.businessCash}:</strong> {formatPaise(plan.cash.businessCash, locale)}</p>
           <p data-testid={name("shortfall")}><strong>{sc.shortfall}:</strong> {formatPaise(plan.cash.shortfall, locale)}</p>
         </>)}
-      {trialCost && <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
+      {trialCost && <OptionalReviewTool key={trialCost.caseRevision + ":" + trialCost.displayRevision} locale={locale}>
+        <ReviewedPurchaseLine key={trialCost.caseRevision + ":" + trialCost.displayRevision}
         locale={locale} basis={trialCost} gap={stockGap} quotePort={quotePort} isCurrent={() => committedCommandRender.current === commandRender && !queuedJourney.current}
         cycleSelected={itemized} reviewCurrent={authority !== null} comparisonAuthority={authority}
         comparisonPlaces={{ sell: packet.places.sell, deliver: packet.places.deliver }}
@@ -523,7 +527,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         salesSelected={salesSelected}
         revisedSalesPrice={state.revisedTrialPrice?.locale === locale ? state.revisedTrialPrice.text : undefined}
         onSelectSales={() => send({ type: "selectFirstCycleSales", firstCycleStamp: firstCycleStamp(state), authority: null })}
-        onNoSpend={!itemized && canChooseNoSpendReview(state) ? () => send(current({ type: "switchToNoSpend" })) : undefined} />}
+        onNoSpend={!itemized && canChooseNoSpendReview(state) ? () => send(current({ type: "switchToNoSpend" })) : undefined} />
+      </OptionalReviewTool>}
       {itemized ? <p role="status" data-testid={name("cycle-authority")} data-status={cycle}>{cycleNote}</p>
         : !(handoverHold && plan.binding === "neither") && <p data-testid={name("constraint")} data-binding={plan.binding}>{plan.smallerPracticeDay
           ? <><strong>{ac.datedPractice}:</strong> {plan.smallerPracticeDay}</>

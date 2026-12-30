@@ -62,6 +62,7 @@ async function owner() {
   write("asOf", originalReviewDay);
   click("cash-estimate"); write("unitCost", "65"); click("terms-noOther"); write("businessCash", "310");
   click("review-offer");
+  await screen.findByTestId("local-founder-purchase-toggle");
   return () => { expect(fetch).not.toHaveBeenCalled(); expect(writes).not.toHaveBeenCalled(); };
 }
 

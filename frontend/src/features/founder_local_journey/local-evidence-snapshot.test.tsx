@@ -58,7 +58,7 @@ const click = (s: string) => fireEvent.click(get(s));
 const write = (s: string, value: string) => fireEvent.change(get(s), { target: { value } });
 const choose = (field: string, value: string) => write("cycle-" + field + "-basis", value);
 
-function mount(port: ReturnType<typeof createFixtureQuotePort>, cap: string) {
+async function mount(port: ReturnType<typeof createFixtureQuotePort>, cap: string) {
   const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(Error("Network forbidden in paper practice"));
   const writes = vi.spyOn(Storage.prototype, "setItem");
   render(<FounderLocalJourney initialLocale="en" adultConfirmed fixtureQuotes={port} onExit={() => {}} />);
@@ -72,6 +72,7 @@ function mount(port: ReturnType<typeof createFixtureQuotePort>, cap: string) {
   write("quantity", "2"); write("availableMinutes", "60"); write("minutesPerUnit", "20");
   click("cash-estimate"); write("unitCost", "95"); write("fixedCost", "25"); write("businessCash", "400");
   click("terms-complete"); click("review-offer");
+  await screen.findByTestId("local-founder-purchase-toggle");
   click("purchase-toggle");
   for (const [k,v] of Object.entries(scope)) write("purchase-" + k, v);
   write("purchase-quantity", "3"); click("purchase-review");
@@ -88,9 +89,9 @@ function mount(port: ReturnType<typeof createFixtureQuotePort>, cap: string) {
   return () => { expect(fetch).not.toHaveBeenCalled(); expect(writes).not.toHaveBeenCalled(); };
 }
 
-test.each(["withdrawal", "expiry"] as const)("open over-cap quote-backed review retires on %s while independent rows and offer survive", action => {
+test.each(["withdrawal", "expiry"] as const)("open over-cap quote-backed review retires on %s while independent rows and offer survive", async action => {
   const port = createFixtureQuotePort([record()], day);
-  const noIO = mount(port, "280");
+  const noIO = await mount(port, "280");
   expect(get("cycle-authority")).toHaveAttribute("data-status", "overCap");
   click("customer-open"); click("customer-hypothesis-repeatNeed"); write("customer-price", "90");
   click("customer-review-question"); click("customer-finding-observedNotAtPrice"); click("customer-review-finding");
@@ -124,9 +125,9 @@ test("owner entry requires the current explicit adult mode and cannot be reused 
   expect(screen.queryByTestId("blueprint-owner-entry")).not.toBeInTheDocument();
 });
 
-test("receipt cost authority retires on withdrawal without inventing a new payment or clearing the offer", () => {
+test("receipt cost authority retires on withdrawal without inventing a new payment or clearing the offer", async () => {
   const port = createFixtureQuotePort([record()], day);
-  const noIO = mount(port, "300");
+  const noIO = await mount(port, "300");
   expect(get("cycle-authority")).toHaveAttribute("data-status", "fitsThisCycle");
   click("begin-practice"); click("handover-handedOver"); click("payment-unpaid"); click("next-receipt");
   expect(get("receipt")).toHaveAttribute("data-reason", "collectionOpen");

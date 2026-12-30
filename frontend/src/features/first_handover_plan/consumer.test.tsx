@@ -39,6 +39,7 @@ async function setup() {
   write("work", "Example work area"); write("sell", "Example seller area"); write("asOf", "2031-05-04");
   click("cash-estimate"); write("unitCost", "30"); click("terms-noOther"); write("businessCash", "300");
   click("review-offer");
+  await screen.findByTestId("local-founder-purchase-toggle");
   return () => { expect(fetch).not.toHaveBeenCalled(); expect(writes).not.toHaveBeenCalled(); };
 }
 function shortOrFit(free: string) {

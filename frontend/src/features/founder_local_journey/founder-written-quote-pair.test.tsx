@@ -45,6 +45,7 @@ async function setup(locale: "en" | "hi" | "te") {
   write("work", "Example work area"); write("sell", "Example sales area"); write("asOf", "2031-05-04");
   click("cash-estimate"); write("unitCost", "40"); click("terms-noOther"); write("businessCash", "300");
   click("review-offer");
+  await screen.findByTestId("local-founder-purchase-toggle");
   click("purchase-toggle");
   return () => { for (const spy of [fetch, writes, reads, db, worker, socket, xhr]) expect(spy).not.toHaveBeenCalled(); };
 }
