@@ -201,7 +201,13 @@ async def test_offline_operator_sequence_disjoint_voice_and_planner(monkeypatch,
     assert calls == (["transcribe", "revoke"] if hold == "bad_readback" else
                      ["transcribe", "planner", "checked_reply_approval", "listen", "revoke"])
     assert not v.marker.exists() and v.revoked
-    v.witness()
+    summary = v.witness()
+    assert set(summary) == {"speech_reservations", "admitted_speech", "playback", "revoked", "permit_removed"}
+    assert summary["revoked"] and summary["permit_removed"]
+    assert summary["admitted_speech"] == (["transcribe"] if hold else ["listen", "transcribe"])
+    assert summary["speech_reservations"] == (
+        {"transcribe": 1} if hold == "bad_readback" else {"transcribe": 1, "listen": 1}
+    )
 
 
 def assert_reply(ref, tid, sha, p):

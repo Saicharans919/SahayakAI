@@ -100,6 +100,28 @@ async def test_ingress_finance_is_one_explicit_path_without_other_writes():
                 assert (await client.post(path)).status_code == 403
 
 
+async def test_standalone_unsaved_cash_schedule_without_planner():
+    """Reproduce the separate arithmetic check even if the live planner is held."""
+    from app.main import create_app
+    from app.schemas.decision_receipt import ScenarioEstimateResponse
+    from tests.fixtures.private_planner_cash import approved_cash_body
+
+    app = create_app()
+    assert not app.dependency_overrides
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=runner.ORIGIN,
+                                 trust_env=False) as client:
+        response = await client.post(PATH, json=approved_cash_body(), headers={"X-Sahayak-Audience": "adult"})
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    preview = ScenarioEstimateResponse.model_validate_json(response.content, strict=True)
+    cash = preview.dated_cash
+    assert preview.saved is False and cash is not None and cash.opening_cash_paise == 200_000
+    assert [(s.day_index, s.delta_paise, s.balance_after_paise) for s in cash.steps] == [
+        (1, -180_000, 20_000), (2, -70_000, -50_000),
+    ]
+    assert cash.first_shortfall_day == 2 and cash.ending_balance_paise == -50_000
+    assert cash.first_shortfall_paise == cash.peak_shortfall_paise == 50_000
+
+
 @pytest.mark.parametrize("bad", ["replay", "send", "confirm arbitrary", "confirm\nsend"])
 async def test_only_one_current_closed_choice_crosses_pipe(bad):
     stdin = SimpleNamespace(write=Mock(), drain=AsyncMock())

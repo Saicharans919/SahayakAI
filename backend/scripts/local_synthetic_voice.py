@@ -381,10 +381,11 @@ class LocalVoiceProof:
                             == f"purpose={purpose}\nmodel={model}\nrun_digest={digest(self.lease.encode())}\n", "voice_reservation_scope")
                     expected[kind] = 1
         require(len(files) == len(expected) <= 2 and self.admitted <= set(expected), "voice_reservation_scope")
-        print(json.dumps({"speech_reservations": expected, "admitted_speech": sorted(self.admitted),
-                          "playback": self.playback, "revoked": self.revoked, "permit_removed": not self.marker.exists()}),
-              flush=True)
+        summary = {"speech_reservations": expected, "admitted_speech": sorted(self.admitted),
+                   "playback": self.playback, "revoked": self.revoked, "permit_removed": not self.marker.exists()}
+        print(json.dumps(summary), flush=True)
         require(not self.marker.exists() and (not self.granted or self.revoked), "voice_revocation_unconfirmed")
+        return summary
 
 
 async def run_voice_once(voice, proof, admin, owner):

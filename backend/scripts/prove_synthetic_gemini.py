@@ -621,7 +621,9 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, b
                 voice.retire_marker()
                 # No successful voice claim without exact reservation/retirement
                 # witness, including when the planner/provider held.
-                voice.witness()
+                speech_summary = voice.witness()
+                if browser is not None:
+                    browser.report["speech_cleanup"] = speech_summary
             except Exception as exc:
                 # Still verify business/audit rows and dispose engines. Preserve
                 # the original provider/authority failure when already held.
