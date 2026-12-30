@@ -403,6 +403,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     return <button key={test} type="button" className={main ? primary : next.type === "clear" ? btn + " trial-clear" : btn} data-testid={name(test)}
       aria-pressed={pressed} onClick={() => {
         if (next.type === "clear") { clearFromCurrentRender(); return; }
+        if (next.type === "chooseFocusedSuggestion" && (committedCommandRender.current !== commandRender || queuedJourney.current || queuedLanguageDecision.current || requestedLocale !== null)) return;
         if ((next.type === "handover" || next.type === "payment" || next.type === "reviewResult" || next.type === "choice" || next.type === "editOffer") &&
             committedCommandRender.current !== commandRender) return;
         send(next);
@@ -735,7 +736,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {state.mode === "discover" && focused && <section className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-2">{focusedSkills.map(skill=><button type="button" className={btn} key={skill} data-testid={name("skill-"+skill)} aria-pressed={skill==="other"?customSkill:state.fields.skill===skillLabel(locale,skill)} onClick={()=>{if(committedCommandRender.current!==commandRender)return;setCustomSkill(skill==="other");send(current({type:"text",field:"skill",value:skill==="other"?"":skillLabel(locale,skill)}))}}>{skillLabel(locale,skill)}</button>)}</div>
         {(customSkill||state.fields.skill&&focusedSkill==="other")&&field("skill",fc.otherSkill)}
-        {!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current({type:"text",field:"offer",value:option}),state.fields.offer===option))}</div></section>}
+        {!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current(focusedSkill==="other"?{type:"text",field:"offer",value:option}:{type:"chooseFocusedSuggestion",suggestion:{skill:focusedSkill,option:i===0?0:1},locale}),focusedSkill==="other"?state.fields.offer===option:state.focusedSuggestion?.skill===focusedSkill&&state.focusedSuggestion.option===i))}</div></section>}
         <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}</details>
       </section>}
       {state.mode === "discover" && !focused && <>
@@ -768,7 +769,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {earlyInquiry?<section className="space-y-3" data-testid={name("early-buyer-inquiry")}>
         <p className="text-sm">{inquiryCopy.note}</p>
         {state.buyerBasis
-          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} onAction={earlyBuyerAction}/>
+          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} earlySuggestion={state.focusedSuggestion} onAction={earlyBuyerAction}/>
           : <button type="button" className={primary} data-testid={name("buyer-open")} aria-expanded={false} onClick={()=>earlyBuyerAction({type:"openBuyer"})}>{inquiryCopy.open}</button>}
         {state.buyerCheck&&<p className="font-semibold" role="status">{inquiryCopy.stop}</p>}
         <section className="space-y-2" data-testid={name("optional-batch-tools")}>

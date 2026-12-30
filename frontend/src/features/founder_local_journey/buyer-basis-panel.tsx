@@ -5,24 +5,30 @@ import { formatPaise } from "../../i18n/localNumbers";
 import { customerCheckCopy, reportedBuyerPriceCopy, revisedTrialCopy } from "./customer-check-copy";
 import { caseTextLimits } from "./case-packet";
 import { buyerCopy } from "./copy";
-import type { AcceptedBuyerCheck, BuyerAction, CustomerAction, CustomerDraft } from "./model";
+import { contextualBuyerInquiry } from "./buyer-inquiry-copy";
+import type { AcceptedBuyerCheck, BuyerAction, CustomerAction, CustomerDraft, KnownSuggestion } from "./model";
 
 const id = (suffix: string) => "local-founder-buyer-" + suffix;
 const customerId = (suffix: string) => "local-founder-customer-" + suffix;
 const customerInput = "w-full min-h-[48px] rounded-xl border border-borderStrong px-3 py-2";
 const btn = "min-h-[48px] max-w-full rounded-xl border border-borderStrong bg-surfaceRaised px-4 py-2 text-left font-semibold break-words";
 
-export function BuyerBasisCheck({ reviewed, locale }: { reviewed: AcceptedBuyerCheck; locale: CanvasLocale }) {
+export function BuyerBasisCheck({ reviewed, locale, earlySuggestion }: { reviewed: AcceptedBuyerCheck; locale: CanvasLocale; earlySuggestion?: KnownSuggestion | null }) {
   const c = buyerCopy[locale];
+  const inquiry = earlySuggestion === undefined ? null : contextualBuyerInquiry(locale, earlySuggestion);
   return <div className="space-y-1" data-testid={id("result")} data-basis={reviewed.basis.state}
     data-check={reviewed.next.check} data-source-status={reviewed.sourceStatus} aria-live="polite">
-    <p><strong>{c.checkTitle}:</strong> {c.checks[reviewed.next.check]}</p>
+    <p><strong>{c.checkTitle}:</strong> {inquiry?.question ?? c.checks[reviewed.next.check]}</p>
+    {inquiry && <>
+      <p data-testid={id("basis-next")}>{c.checks[reviewed.next.check]}</p>
+      <p data-testid={id("change-criterion")}>{inquiry.criterion}</p>
+    </>}
     <p className="text-sm">{c.notDemand}</p>
   </div>;
 }
 
-export function BuyerBasisPanel({ basis, check, locale, onAction }: {
-  basis: BuyerBasis; check: AcceptedBuyerCheck | null; locale: CanvasLocale; onAction: (action: BuyerAction) => void;
+export function BuyerBasisPanel({ basis, check, locale, earlySuggestion, onAction }: {
+  basis: BuyerBasis; check: AcceptedBuyerCheck | null; locale: CanvasLocale; earlySuggestion?: KnownSuggestion | null; onAction: (action: BuyerAction) => void;
 }) {
   const c = buyerCopy[locale];
   const [showSignals, setShowSignals] = useState(basis.state === "founderObserved");
@@ -51,7 +57,7 @@ export function BuyerBasisPanel({ basis, check, locale, onAction }: {
         onClick={() => onAction({ type: "reviewBuyer" })}>{c.review}</button>
       <button type="button" className={btn} data-testid={id("close")} onClick={() => onAction({ type: "closeBuyer" })}>{c.close}</button>
     </div>
-    {check && <BuyerBasisCheck locale={locale} reviewed={check} />}
+    {check && <BuyerBasisCheck locale={locale} reviewed={check} earlySuggestion={earlySuggestion} />}
   </section>;
 }
 
