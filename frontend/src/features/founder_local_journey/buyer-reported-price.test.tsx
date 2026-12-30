@@ -48,6 +48,7 @@ async function setup(locale: Locale, opts: { noSellingArea?: boolean; noChannel?
   write("asOf", "2031-05-04");
   click("cash-estimate"); write("unitCost", "40"); click("terms-noOther"); write("businessCash", "300");
   click("review-offer");
+  await screen.findByTestId("local-founder-purchase-toggle");
   return () => { for (const spy of [fetch, writes, reads, db, worker, socket, xhr]) expect(spy).not.toHaveBeenCalled(); };
 }
 

@@ -54,7 +54,7 @@ test("one reusable sample stays possible without a stated person; the selected n
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test("Hindi cost-review path keeps a Romanized skill verbatim and cannot assume cash or start without a fresh cost check", () => {
+test("Hindi cost-review path keeps a Romanized skill verbatim and cannot assume cash or start without a fresh cost check", async () => {
   route("hi", "Bag ki zip theek karna");
   click("discovery-time-yes");
   click("discovery-tools-yes");
@@ -69,7 +69,7 @@ test("Hindi cost-review path keeps a Romanized skill verbatim and cannot assume 
   click("review-offer");
   expect(get("scenario-cash")).toHaveAttribute("data-cash-state", "unknown");
   expect(get("cycle-authority")).toHaveAttribute("data-status", "reviewRequired");
-  expect(get("cycle-toggle")).toBeVisible();
+  expect(await screen.findByTestId("local-founder-cycle-toggle")).toBeVisible();
   expect(find("begin-practice")).toBeNull();
 });
 

@@ -31,6 +31,7 @@ async function start(noSpend = true) {
     type(get("unitCost"),"10");type(get("businessCash"),"100");click("terms-noOther");
   }
   click("review-offer");
+  await screen.findByTestId("local-founder-purchase-toggle");
   return { fetcher, writes };
 }
 const area = () => within(screen.getByRole("region", { name: c.title }));

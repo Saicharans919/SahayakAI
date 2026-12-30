@@ -73,6 +73,7 @@ async function mount(locale: Locale, reader?: (request: ConfirmedPurchase) => un
   write("businessCash", options.funds ?? "216");
   if (options.terms !== "partial") click("terms-complete");
   click("review-offer");
+  await screen.findByTestId("local-founder-purchase-toggle");
   expect(get("accepted")).toHaveAttribute("data-intent", options.mode ?? "critique");
   click("purchase-toggle");
   return () => {
