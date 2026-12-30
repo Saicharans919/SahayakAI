@@ -152,7 +152,9 @@ class PrivateCashFixture:
             and type(self.db_port) is int
             and 1024 < self.db_port < 65_536
             and self.db_port != 5432
-            and re.fullmatch(r"sahayak_private_cash_[a-z0-9_]+_synthetic", self.db_name)
+            # The joined disposable browser run also meets the speech permit's
+            # distinct database-name contract. Never accept a generic voice DB.
+            and re.fullmatch(r"sahayak_private_(?:cash_[a-z0-9_]+_synthetic|voice_browser_[a-f0-9]{24})", self.db_name)
             is not None,
             "cash_fixture_environment",
             403,

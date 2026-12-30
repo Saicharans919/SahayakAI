@@ -44,12 +44,15 @@ def digest(value):
 def reviewed_clip(path: Path, sha: str) -> bytes:
     """Only explicit locally selected immutable regular WAV, never a URL/device."""
     require(path.suffix.lower() == ".wav" and re.fullmatch(r"[a-f0-9]{64}", sha), "clip_manifest_required")
-    require(stat.S_ISREG(path.lstat().st_mode), "clip_file_type")
-    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    before = path.lstat()
+    require(stat.S_ISREG(before.st_mode) and not getattr(before, "st_file_attributes", 0)
+            & stat.FILE_ATTRIBUTE_REPARSE_POINT and 44 < before.st_size <= MAX_CLIP, "clip_file_type")
+    flags = os.O_RDONLY | (os.O_BINARY if os.name == "nt" else os.O_NOFOLLOW | os.O_NONBLOCK)
     fd = os.open(path, flags)
     with os.fdopen(fd, "rb") as handle:
         meta = os.fstat(handle.fileno())
-        require(stat.S_ISREG(meta.st_mode) and 44 < meta.st_size <= MAX_CLIP, "clip_file_type")
+        require(os.path.samestat(before, meta) and stat.S_ISREG(meta.st_mode)
+                and 44 < meta.st_size <= MAX_CLIP, "clip_file_type")
         raw = handle.read(MAX_CLIP + 1)
     require(len(raw) == meta.st_size and digest(raw) == sha, "clip_digest_mismatch")
     return raw
@@ -72,7 +75,7 @@ def same_scope(a, b):
     return type(a) is dict and type(b) is dict and json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
-def admit_draft(raw, scope, lease):
+def admit_draft(raw, scope, lease, *, offline=False):
     from app.services.cofounder.planner.validator import contains_disallowed_private_data
     from tests.fixtures.private_planner_voice import _bounded_text
 
@@ -82,7 +85,8 @@ def admit_draft(raw, scope, lease):
         "duration_ms", "usage", "execution_mode",
     } and raw["synthetic_session_id"] == lease and same_scope(raw["scope"], scope)
         and raw["clip_id"] == CLIP_ID and raw["status"] == "review"
-        and raw["execution_mode"] == "approved_synthetic" and raw["model"] == ASR and raw["locale_hint"] == "hi-IN"
+        and raw["execution_mode"] == ("synthetic_mock" if offline else "approved_synthetic")
+        and raw["model"] == ASR and raw["locale_hint"] == "hi-IN"
         and raw["confidence"] is None and raw["requires_readback_confirmation"] is True
         and bounded_ms(raw["duration_ms"], 15000) and usage_valid(raw["usage"])
         and _bounded_text(raw["transcript"], 300) and not contains_disallowed_private_data(raw["transcript"])
@@ -96,7 +100,7 @@ def admit_draft(raw, scope, lease):
     return raw["transcript"]
 
 
-def admit_audio(raw, scope, lease, reply):
+def admit_audio(raw, scope, lease, reply, *, offline=False):
     from app.services.gateways.google_speech import _pcm_wave
 
     require(type(raw) is dict and set(raw) == {
@@ -104,7 +108,8 @@ def admit_audio(raw, scope, lease, reply):
         "duration_ms", "sample_rate_hz", "mime_type", "usage", "audio_base64", "execution_mode",
     } and raw["synthetic_session_id"] == lease and same_scope(raw["scope"], scope) and raw["text"] == reply
         and raw["status"] == "ready" and raw["model"] == TTS and raw["locale_hint"] == "hi-IN"
-        and raw["execution_mode"] == "approved_synthetic" and type(raw["sample_rate_hz"]) is int
+        and raw["execution_mode"] == ("synthetic_mock" if offline else "approved_synthetic")
+        and type(raw["sample_rate_hz"]) is int
         and raw["sample_rate_hz"] == 24000
         and raw["mime_type"] == "audio/wav" and bounded_ms(raw["duration_ms"], 20000)
         and usage_valid(raw["usage"]) and type(raw["audio_base64"]) is str and len(raw["audio_base64"]) <= 1_280_060,
@@ -132,6 +137,30 @@ def readback(draft, ask=input):
     return reviewed
 
 
+async def current_cookie_run(proof, admin, owner):
+    """Bind a fixture grant to this exact synthetic owner's current cookie row."""
+    from sqlalchemy import text
+
+    from app.core.security import hash_session_token
+    from app.services.cofounder.planner.store import synthetic_test_session_store
+
+    await proof.auth()
+    await proof.status(len(proof.history))
+    token = proof.client.cookies.get("sahayak_session")
+    require(bool(token), "fixture_cookie_missing")
+    async with admin.connect() as conn:
+        row = (await conn.execute(text("""
+            SELECT id,permission_epoch,expires_at FROM auth_sessions
+            WHERE founder_id=:owner AND session_token_hash=:token_hash AND revoked_at IS NULL
+            AND expires_at > now()
+            """), {"owner": owner, "token_hash": hash_session_token(token)})).one_or_none()
+    require(row is not None and row.permission_epoch == 1, "fixture_cookie_mismatch")
+    session_id = f"cookie:{row.id}"
+    run = synthetic_test_session_store.get(owner, session_id, 1)
+    require(run is not None and run.synthetic_session_id == proof.lease, "fixture_run_mismatch")
+    return session_id, min(run.expires_at, row.expires_at)
+
+
 class LocalVoiceProof:
     def __init__(self, raw: bytes, sha: str, private: Path, env):
         self.raw = raw
@@ -154,9 +183,12 @@ class LocalVoiceProof:
     def bind_owned(self, db, settings):
         path = self.private.resolve(strict=True)
         meta = path.stat()
+        # Python 3.12.4+ applies a private ACL for a Windows mkdir(0700).
+        private = ((sys.version_info >= (3, 12, 4) and not self.private.is_junction()) if os.name == "nt"
+                   else meta.st_uid == os.getuid() and not meta.st_mode & 0o077)
         require(db.private == path == Path(settings["REVOCATION_BARRIER_PATH"]).parent.resolve(strict=True)
                 and self.private.is_absolute() and not self.private.is_symlink()
-                and stat.S_ISDIR(meta.st_mode) and meta.st_uid == os.getuid() and not meta.st_mode & 0o077
+                and stat.S_ISDIR(meta.st_mode) and private
                 and self.marker == self.private / "voice-permit" and self.journal == self.private / "voice-reservations"
                 and not os.path.lexists(self.marker) and not os.path.lexists(self.journal)
                 and not os.path.lexists(self.private / "checked-reply.wav"), "voice_private_scope")
@@ -166,7 +198,7 @@ class LocalVoiceProof:
         return (meta.st_dev, meta.st_ino)
 
     def create_marker(self, token):
-        fd = os.open(self.marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        fd = os.open(self.marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(fd, "w", encoding="ascii") as handle:
             self._marker_identity = self.identity(os.fstat(handle.fileno()))
             handle.write(token)
@@ -202,7 +234,7 @@ class LocalVoiceProof:
         self.bind_owned(db, settings)
         require(OPENING == VOICE_OPENING and db.origin == VOICE_ORIGIN
                 and db.voice is True and db.mapping is not None
-                and re.fullmatch(r"sahayak_private_voice_[a-f0-9]{24}", db.database_name),
+                and re.fullmatch(r"sahayak_private_voice_(?:browser_)?[a-f0-9]{24}", db.database_name),
                 "voice_disposable_db")
         _pcm_wave(self.raw, max_bytes=MAX_CLIP, max_seconds=15)
         clip = ApprovedClip(self.raw, self.sha, OPENING, "reviewed_synthetic_speech")
@@ -217,29 +249,12 @@ class LocalVoiceProof:
         self.expiry = permit.expires_at
 
     async def grant(self, proof, admin, owner):
-        from sqlalchemy import text
-
-        from app.core.security import hash_session_token
-        from app.services.cofounder.planner.store import synthetic_test_session_store
         from tests.fixtures.private_planner_voice import PrivateSpeechGrant
 
         require(self.fixture is not None and proof.lease is not None and not proof.history and not self.granted,
                 "voice_scope_missing")
-        await proof.auth()
-        await proof.status(0)
-        token = proof.client.cookies.get("sahayak_session")
-        require(bool(token), "voice_cookie_missing")
-        # Exact current real cookie row of our one newly seeded synthetic owner.
-        async with admin.connect() as conn:
-            row = (await conn.execute(text("""
-                SELECT id,permission_epoch,expires_at FROM auth_sessions
-                WHERE founder_id=:owner AND session_token_hash=:token_hash AND revoked_at IS NULL
-                """), {"owner": owner, "token_hash": hash_session_token(token)})).one_or_none()
-        require(row is not None and row.permission_epoch == 1, "voice_cookie_mismatch")
-        session_id = f"cookie:{row.id}"
-        run = synthetic_test_session_store.get(owner, session_id, 1)
-        require(run is not None and run.synthetic_session_id == proof.lease, "voice_run_mismatch")
-        expiry = min(run.expires_at, self.expiry, row.expires_at)
+        session_id, expiry = await current_cookie_run(proof, admin, owner)
+        expiry = min(expiry, self.expiry)
         self.fixture.install_grant(PrivateSpeechGrant(owner, session_id, 1, proof.lease, expiry,
                                                        frozenset({"transcribe_clip", "speak_checked_reply"}), self.sha))
         self.granted = True
@@ -277,7 +292,7 @@ class LocalVoiceProof:
             return
         # Only exact validated returned WAV, mode-0600 in this run's private temp directory.
         path = self.private / "checked-reply.wav"
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
         audio_identity = self.identity(os.fstat(fd))
         process = None
         try:

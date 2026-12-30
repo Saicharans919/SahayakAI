@@ -1,5 +1,7 @@
 """Offline-only operator/fixture contract; no real audio, Docker or provider."""
 import base64
+import os
+import stat
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,7 +39,7 @@ def audio(scope, lease, reply):
             "execution_mode": "approved_synthetic"}
 
 
-def test_reviewed_clip_digest_regular_file_and_no_recording(tmp_path):
+def test_reviewed_clip_digest_regular_file_and_no_recording(tmp_path, monkeypatch):
     raw = pcm(16000)  # test PCM only; no semantic speech claim
     path = tmp_path / "test-only.wav"
     path.write_bytes(raw)
@@ -45,7 +47,17 @@ def test_reviewed_clip_digest_regular_file_and_no_recording(tmp_path):
     with pytest.raises(voice.VoiceHeld, match="clip_digest_mismatch"):
         voice.reviewed_clip(path, "0" * 64)
     alias = tmp_path / "alias.wav"
-    alias.symlink_to(path)
+    try:
+        alias.symlink_to(path)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        # Unprivileged Windows cannot create links. Exercise the independent
+        # reparse-point rejection on the otherwise valid, matching WAV.
+        alias = path
+        meta = path.stat()
+        monkeypatch.setattr(Path, "lstat", lambda self: SimpleNamespace(
+            st_mode=meta.st_mode, st_size=meta.st_size, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT))
     with pytest.raises((OSError, voice.VoiceHeld)):
         voice.reviewed_clip(alias, voice.digest(raw))
 
@@ -219,7 +231,8 @@ def test_optional_player_stop_is_own_child_and_own_temporary_wav(monkeypatch, tm
     def popen(args, **kwargs):
         assert args[:2] == ["/test/aplay", "--quiet"] and kwargs["env"] == {"PATH": "/only-test"}
         assert Path(args[-1]).read_bytes() == raw
-        assert Path(args[-1]).stat().st_mode & 0o777 == 0o600
+        if os.name != "nt":  # Windows file permissions inherit the private directory ACL.
+            assert Path(args[-1]).stat().st_mode & 0o777 == 0o600
         return LocalProcess()
 
     monkeypatch.setattr(voice.subprocess, "Popen", popen)
