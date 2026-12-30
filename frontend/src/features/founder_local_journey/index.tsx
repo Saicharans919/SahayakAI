@@ -122,7 +122,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const focusedIntakeHeading=focused&&showOfferIntake&&!state.amountsHidden;
   const focusedHeadingLocale=focusedIntakeHeading?locale:null;
   const discoveryNeedsIdea=focused&&showOfferIntake&&state.mode==="discover"&&!state.fields.offer;
-  const earlyInquiry=focused&&showOfferIntake&&step===0&&state.mode==="discover"&&!!state.fields.offer;
+  // Both new-founder entry paths can check buyers before optional quantities and costs.
+  // The reducer stores only accepted offer text; an empty/rejected own idea remains blank.
+  const earlyInquiry=focused&&showOfferIntake&&step===0&&
+    (state.mode==="discover"||state.mode==="critique")&&!!state.fields.offer;
   const focusedStepTitle=step===0?(state.mode==="discover"?fc.skill:state.mode==="operate"?fc.operator:fc.offer):step===1?fc.time:fc.cost;
   const words=intakeWords(locale);
   const languageChange = languageSwitchCopy[locale];
@@ -422,11 +425,11 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       onReturn={()=>{if(currentVisit())stepHeading.current?.focus();}}
       onUse={(id,value)=>{if(!currentVisit()||!blank(id)||!slots.some(s=>s.id===id))return;
         const input=document.getElementById(name(id));if(!input?.isConnected||input.closest("details:not([open])"))return;
-        send(current({type:"text",field:id,value}));input.focus();
+        send(current(focused&&id==="skill"?{type:"editFocusedSkill",value}:{type:"text",field:id,value}));input.focus();
       }}/>;
   }
   function field(which: Exclude<TextField, PlaceRole>, label: string) {
-    const change = (value: string) => send(current({ type: "text", field: which, value }));
+    const change = (value: string) => send(current(focused&&which==="skill"?{type:"editFocusedSkill", value}:{type:"text", field:which, value}));
     const area = which === "skill" || which === "offer";
     return <div className="space-y-1">
       <label className="block font-semibold" htmlFor={name(which)}>{label}</label>
@@ -545,7 +548,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   }[state.stage];
   const showOptions = hypotheses(state);
   const localityCopy=({en:{same:"I will sell at my work place",different:"I sell somewhere else",question:"Where will you sell this?",scopeMissing:"Confirm where you work and sell before relying on cost estimates.",termsMissing:"Some costs are still missing; check them before relying on the total.",moneyMissing:"We need the cost and money available before deciding whether the batch is affordable."},te:{same:"పని చేసే చోటే అమ్ముతాను",different:"వేరే చోట అమ్ముతాను",question:"ఇది ఎక్కడ అమ్ముతారు?",scopeMissing:"ఖర్చు లెక్క చూసే ముందు పని చేసే చోటు, అమ్మే చోటు చెప్పండి.",termsMissing:"కొన్ని ఖర్చులు ఇంకా తెలియవు. మొత్తం ఖర్చు అనుకునే ముందు అవి చూడండి.",moneyMissing:"ఈ పని ఖర్చు, చేతిలో ఉన్న డబ్బు తెలిసిన తర్వాతే నిర్ణయిద్దాం."},hi:{same:"जहाँ काम करूँगा, वहीं बेचूँगा",different:"कहीं और बेचूँगा",question:"इसे कहाँ बेचेंगे?",scopeMissing:"खर्च के हिसाब से पहले काम और बिक्री की जगह बताएं।",termsMissing:"कुछ खर्च अभी छूटे हैं। कुल खर्च मानने से पहले उन्हें जाँचें।",moneyMissing:"खर्च और पास में रखे पैसे पता हों, तभी तय करें कि इतना बना सकते हैं या नहीं।"}} as const)[locale];
-  const focusedSkill=focusedSkills.find(x=>x!=="other"&&state.fields.skill===skillLabel(locale,x))??"other";
+  const focusedSkill=state.focusedSkill&&state.focusedSkill!=="authored"?state.focusedSkill:"other";
   const basis = currentDecisionBasis(state);
   const preSpend = state.audience === "adultPractice" && basis?.phase === "review" ? currentTrialCostBasis(state) : null;
   if (stockGap && (!preSpend || stockGap.reviewIdentity !== preSpend.reviewIdentity ||
@@ -734,9 +737,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {batchHistory}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {state.mode === "discover" && focused && <section className="space-y-3">
-        <div className="grid gap-2 sm:grid-cols-2">{focusedSkills.map(skill=><button type="button" className={btn} key={skill} data-testid={name("skill-"+skill)} aria-pressed={skill==="other"?customSkill:state.fields.skill===skillLabel(locale,skill)} onClick={()=>{if(committedCommandRender.current!==commandRender)return;setCustomSkill(skill==="other");send(current({type:"text",field:"skill",value:skill==="other"?"":skillLabel(locale,skill)}))}}>{skillLabel(locale,skill)}</button>)}</div>
+        <div className="grid gap-2 sm:grid-cols-2">{focusedSkills.map(skill=><button type="button" className={btn} key={skill} data-testid={name("skill-"+skill)} aria-pressed={skill==="other"?customSkill||state.focusedSkill==="authored":state.focusedSkill===skill} onClick={()=>{
+          if(committedCommandRender.current!==commandRender||queuedJourney.current||queuedLanguageDecision.current||requestedLocale!==null)return;
+          setCustomSkill(skill==="other");send(current(skill==="other"?{type:"editFocusedSkill",value:""}:{type:"chooseFocusedSkill",skill,locale}));
+        }}>{skillLabel(locale,skill)}</button>)}</div>
         {(customSkill||state.fields.skill&&focusedSkill==="other")&&field("skill",fc.otherSkill)}
-        {!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current(focusedSkill==="other"?{type:"text",field:"offer",value:option}:{type:"chooseFocusedSuggestion",suggestion:{skill:focusedSkill,option:i===0?0:1},locale}),focusedSkill==="other"?state.fields.offer===option:state.focusedSuggestion?.skill===focusedSkill&&state.focusedSuggestion.option===i))}</div></section>}
+        {focusedSkill!=="other"&&!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current({type:"chooseFocusedSuggestion",suggestion:{skill:focusedSkill,option:i===0?0:1},locale}),state.focusedSuggestion?.skill===focusedSkill&&state.focusedSuggestion.option===i))}</div></section>}
         <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}</details>
       </section>}
       {state.mode === "discover" && !focused && <>
@@ -762,14 +768,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {field("offer", focused?(state.mode==="discover"?fc.editIdea:state.mode==="operate"?fc.operator:fc.offer):c.offer)}
       {spokenFields(state.mode==="discover"?[{id:"skill",label:focused?fc.skill:c.skill},{id:"offer",label:focused?fc.offer:c.offer}]:[{id:"offer",label:focused?fc.offer:c.offer}])}
       {discoveryNeedsIdea&&<section className="space-y-2" data-testid={name("choose-before-batch")}>
-        <p className="text-sm">{inquiryCopy.chooseFirst}</p>
+        <p className="text-sm">{state.focusedSkill==="authored"&&state.fields.skill?inquiryCopy.authorOrObserve:inquiryCopy.chooseFirst}</p>
         {canReviewSkillObservation(state)&&<button type="button" className={primary} data-testid={name("skill-observation-open")} onClick={startDiscoveryObservation}>{inquiryCopy.observeFirst}</button>}
         {canReviewNoNamedSkillObservation(state)&&<button type="button" className={primary} data-testid={name("no-skill-observation-open")} onClick={startDiscoveryObservation}>{observationCopy.noSkillOpen}</button>}
       </section>}
       {earlyInquiry?<section className="space-y-3" data-testid={name("early-buyer-inquiry")}>
         <p className="text-sm">{inquiryCopy.note}</p>
         {state.buyerBasis
-          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} earlySuggestion={state.focusedSuggestion} onAction={earlyBuyerAction}/>
+          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} earlySuggestion={state.mode==="discover"?state.focusedSuggestion:null} onAction={earlyBuyerAction}/>
           : <button type="button" className={primary} data-testid={name("buyer-open")} aria-expanded={false} onClick={()=>earlyBuyerAction({type:"openBuyer"})}>{inquiryCopy.open}</button>}
         {state.buyerCheck&&<p className="font-semibold" role="status">{inquiryCopy.stop}</p>}
         <section className="space-y-2" data-testid={name("optional-batch-tools")}>
@@ -845,8 +851,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {observation.paused ? <p role="status">{observationCopy.paused}</p> : <>
         <p className="text-sm">{observationCopy.boundary}</p>
         <p data-testid={name("skill-observation-basis")}>{observationCopy.basis[observation.basis]}</p>
-        <p data-testid={name("skill-observation-step")}>{observationCopy.steps[observation.basis]}</p>
-        {state.discoveryTrial
+        <p data-testid={name("skill-observation-step")}>{state.focusedSkill==="authored"&&observation.basis!=="noNamedSkill"?observationCopy.steps.noNamedSkill:observationCopy.steps[observation.basis]}</p>
+        {state.focusedSkill==="authored"&&observation.basis!=="noNamedSkill"?null:state.discoveryTrial
           ? <DiscoveryTrialPanel draft={state.discoveryTrial}
             skill={observation.basis === "noNamedSkill" ? null : state.fields.skill} locale={locale}
             onAction={next => {

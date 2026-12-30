@@ -6,6 +6,8 @@ Starting a business should not require fluency in English, spreadsheets, or navi
 
 ## Judge walkthrough (start here)
 
+Open the [hosted guided guest practice (invented examples only)](https://sahayakai-auth-test.onrender.com/) for a quick look. After inactivity, allow at least a minute for the free Render instance to wake and refresh once if needed; if it is still unavailable, use the local walkthrough below. The hosted guided/fictional demo is separately controlled: this link does not certify the exact source candidate, live GenAI or voice, or real owner data.
+
 **Run the local guided demo without paid API keys or real founder data.** Use Node.js 22+ and an installed Chrome browser. From a fresh checkout:
 
 ```sh
@@ -25,8 +27,6 @@ node e2e/planner-private-session-replay.cjs --voice --aggregate-proof
 ```
 
 These launch real Chrome against a local build and controlled intercepted synthetic responses. They exercise the actual app screens, not separate slideware. The first covers normal planner entry / conversation / reviewed record across the three priority languages and viewport sizes. The second covers a private synthetic question, option comparison, current task, provisional 12-step establishment map and a reviewed no-write cash preview; it also exercises stale, owner mismatch and cancellation holds. The third exercises speech review and explicit playback with a synthetic fixture. **Fixture outputs are not new live model or speech results.** No provider key, real founder account, real microphone or external inference is needed. The temporary private test modes are excluded from ordinary and both Render builds.
-
-The existing hosted demo is an **older, separately controlled guided/fictional demonstration**, not this source candidate or a live model service. This release does not deploy or update it. Use the local walkthrough for reproducibility rather than depending on hosted availability.
 
 ## What we actually demonstrated with GenAI
 

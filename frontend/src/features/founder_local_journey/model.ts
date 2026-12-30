@@ -25,7 +25,8 @@ import { projectNoNamedSkillObservation, projectSkillObservation, sameSkillObser
 
 import { focusedSkills, skillLabel, skillOptions, type FocusedSkill } from "./focused-guide-copy.ts";
 
-export type KnownSuggestion = Readonly<{ skill: Exclude<FocusedSkill, "other">; option: 0 | 1 }>;
+type KnownSkill = Exclude<FocusedSkill, "other">;
+export type KnownSuggestion = Readonly<{ skill: KnownSkill; option: 0 | 1 }>;
 
 export const receiptVersion = "local-founder-receipt-v6" as const;
 export const numberFields = ["quantity", "availableMinutes", "minutesPerUnit", "unitCost", "fixedCost", "businessCash"] as const;
@@ -159,6 +160,7 @@ type State = Readonly<{
   places: Readonly<Record<PlaceRole, CasePlace>>;
   asOf: string; sellingChannel: SellingChannel | null;
   numbers: Numbers; cashChoice: CashChoice; costTerms: CostTerms; resource: ResourceAvailability | null;
+  focusedSkill: KnownSkill | "authored" | null;
   focusedSuggestion: KnownSuggestion | null;
   chosenHypothesis: Hypothesis | "none" | null; issue: Issue | null; issueField: NumericField | null;
   plan: Plan | null; handover: Handover | null; payment: Payment | null; receipt: Receipt | null;
@@ -179,6 +181,8 @@ export type CaseAction =
   | FamilyEdit | {type:"familyOpen"} | {type:"familyClose"} | {type:"familyCompareAgain"} | {type:"familyPick"; family:Family; locale:"en"|"te"|"hi"}
   | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" | "pauseFirstCyclePaper" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
+  | { type: "chooseFocusedSkill"; skill: KnownSkill; locale: "en" | "te" | "hi" }
+  | { type: "editFocusedSkill"; value: string }
   | { type: "chooseFocusedSuggestion"; suggestion: KnownSuggestion; locale: "en" | "te" | "hi" }
   | { type: "text"; field: TextField; value: string }
   | { type: "placeState"; role: PlaceRole; value: "notApplicable" | "unknown" }
@@ -217,7 +221,7 @@ function rejectedRevision(action: Action, current: number, displayRevision: numb
     // Every author-form input belongs to the exact current visible case,
     // including after the observation route returns to a newly authored draft.
     case "familyOpen": case "familyClose": case "familyEdit": case "familyPick": case "familyCompareAgain":
-    case "number": case "text": case "chooseFocusedSuggestion": case "placeState": case "asOf":
+    case "number": case "text": case "chooseFocusedSkill": case "editFocusedSkill": case "chooseFocusedSuggestion": case "placeState": case "asOf":
     case "openDeliveryCheck": case "closeDeliveryCheck":
     case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
     case "chooseOpeningReuse": case "cancelOpeningReuse": case "confirmOpeningReuse":
@@ -236,7 +240,7 @@ export function emptyJourney(revision = 0, displayRevision = 0): State {
     audience: "unconfirmed", stage: "adult", revision, mode: null, openingLine: blankOpeningLine,
     fields: { skill: "", offer: "", unit: "" }, places: { work: { state: "unknown" }, sell: { state: "unknown" },
       source: { state: "unknown" }, deliver: { state: "unknown" } }, asOf: "", sellingChannel: null, numbers: blankNumbers,
-    cashChoice: "unknown", costTerms: "partial", resource: null, focusedSuggestion: null, chosenHypothesis: null, issue: null, issueField: null,
+    cashChoice: "unknown", costTerms: "partial", resource: null, focusedSkill: null, focusedSuggestion: null, chosenHypothesis: null, issue: null, issueField: null,
     plan: null, handover: null, payment: null, receipt: null,
     outcomeRevision: 0, timingRevision: 0, receiptTiming: null, alternativeRevision: 0, alternative: null,
     recoveryRevision: 0, recovery: null, retryCue: null,
@@ -247,6 +251,7 @@ export function emptyJourney(revision = 0, displayRevision = 0): State {
 
 function invalidate(state: State, change: Partial<State>): State {
   return { ...state, ...change,
+    ...(change.fields && change.fields.skill !== state.fields.skill || change.mode && change.mode !== state.mode ? { focusedSkill: null } : {}),
     ...(change.fields && (change.fields.skill !== state.fields.skill || change.fields.offer !== state.fields.offer) || change.mode && change.mode !== state.mode ? { focusedSuggestion: null } : {}),
     revision: state.revision + 1, issue: null, issueField: null,
     firstHandover: retireFirstHandover(state), firstCycle: retireFirstCycle(state), firstCyclePaperPaused: false, ...retireCustomerCheck(state),
@@ -1164,6 +1169,9 @@ function advanceSkillObservation(state: State, action: SkillObservationAction & 
     skillObservationRevision: choiceRevision, skillObservation: { ...current, stamp: { ...stamp, choiceRevision } } });
   if (action.type === "pauseSkillObservation") return { ...change(null),
     skillObservation: { ...current, stamp: { ...stamp, choiceRevision }, paused: true } };
+  // The focused surface must never turn an uninterpreted authored skill into
+  // an offer by attaching a canned trial prefix. Keep its observation on paper.
+  if (state.focusedSkill === "authored" && current.basis !== "noNamedSkill") return state;
   if (action.type === "openDiscoveryTrial") return state.discoveryTrial ? state : change(emptyDiscoveryTrial);
   const draft = state.discoveryTrial;
   if (!draft) return state;
@@ -1460,18 +1468,38 @@ export function advanceJourney(state: State, action: Action): State {
     case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
     case "chooseOpeningReuse": case "cancelOpeningReuse": case "confirmOpeningReuse":
       return advanceOpeningLine(state, action);
+    case "chooseFocusedSkill": {
+      const { skill, locale } = action;
+      if (state.stage !== "offer" || state.mode !== "discover" || !["en", "te", "hi"].includes(locale) ||
+          !focusedSkills.some(preset => preset !== "other" && preset === skill)) return state;
+      const label = skillLabel(locale, skill);
+      if (state.focusedSkill === skill && state.fields.skill === label) return state;
+      const next = advanceJourney(state, { ...action, type: "text", field: "skill", value: label });
+      return next === state || next.issue || next.fields.skill !== label ? next : { ...next, focusedSkill: skill };
+    }
+    case "editFocusedSkill": {
+      if (state.stage !== "offer" || state.mode !== "discover") return state;
+      const next = advanceJourney(state, { ...action, type: "text", field: "skill" });
+      return next === state ? next : { ...next, focusedSkill: "authored" };
+    }
     case "chooseFocusedSuggestion": {
       const { suggestion, locale } = action;
       if (state.stage !== "offer" || state.mode !== "discover" || !suggestion ||
           !["en", "te", "hi"].includes(locale) || !focusedSkills.some(skill => skill !== "other" && skill === suggestion.skill) ||
           suggestion.option !== 0 && suggestion.option !== 1 ||
-          state.fields.skill !== skillLabel(locale, suggestion.skill)) return state;
+          state.focusedSkill !== suggestion.skill || state.fields.skill !== skillLabel(locale, suggestion.skill)) return state;
       const offer = skillOptions(locale, suggestion.skill, "")[suggestion.option];
       const next = advanceJourney(state, { ...action, type: "text", field: "offer", value: offer });
       return next === state || next.issue || next.fields.offer !== offer ? next : { ...next, focusedSuggestion: { skill: suggestion.skill, option: suggestion.option } };
     }
     case "text": {
       if (state.stage !== "offer" || action.field === "skill" && state.mode !== "discover") return state;
+      // A previous generated option belongs only to its selected skill. Retire
+      // that offer, not an independent founder-authored offer, on a skill edit.
+      if (action.field === "skill" && state.focusedSuggestion) {
+        const cleared = advanceJourney(state, { ...action, field: "offer", value: "" });
+        return cleared === state ? state : advanceJourney(cleared, { ...action, caseRevision: cleared.revision });
+      }
       const check = safeCaseText(action.field, action.value);
       if (isPlaceRole(action.field)) {
         const place: CasePlace = check.ok && check.value ? { state: "founderStated", label: check.value } : { state: "unknown" };
@@ -1491,6 +1519,7 @@ export function advanceJourney(state: State, action: Action): State {
       const next = invalidate(state, {
         ...(buyerField && value !== state.fields[action.field] ? buyerDependenciesChanged(state, buyerField) : {}),
         fields: { ...state.fields, ...(changesOffer ? { unit: "" } : {}), [action.field]: value },
+        ...(action.field === "skill" ? { focusedSkill: null } : {}),
         ...(buyerField ? { focusedSuggestion: null } : {}),
         ...(changesOffer ? { resource: null, familyPick:null, familyChoices:null } : {}),
         ...(changesUnitBasis ? { revisedTrialPrice: null } : {}),
