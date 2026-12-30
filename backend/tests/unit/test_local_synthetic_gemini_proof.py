@@ -26,12 +26,11 @@ from tests.contract.test_founder_planner import (
 
 
 @pytest.fixture
-def offline(monkeypatch):
+async def offline(monkeypatch):
+    # Windows asyncio needs a loopback socketpair to create the loop itself.
+    # Apply the full offline guard only for the lifetime of the running loop.
     def deny(*args, **kwargs):
         pytest.fail("offline boundary must never open a network connection")
-    monkeypatch.setattr(socket, "getaddrinfo", deny)
-    monkeypatch.setattr(socket.socket, "connect", deny)
-    monkeypatch.setattr(socket.socket, "connect_ex", deny)
     for k, v in runner.config({}, 55555, "test-admin", "test-runtime", "test-barrier").items():
         monkeypatch.setenv(k, v)
     monkeypatch.setenv("GEMINI_API_KEY", "offline-only-not-a-real-key")
@@ -39,7 +38,11 @@ def offline(monkeypatch):
     planner_session_store.clear()
     synthetic_test_session_store.clear()
     reset_planner_counters()
-    yield
+    with monkeypatch.context() as network:
+        network.setattr(socket, "getaddrinfo", deny)
+        network.setattr(socket.socket, "connect", deny)
+        network.setattr(socket.socket, "connect_ex", deny)
+        yield
     get_settings.cache_clear()
     planner_session_store.clear()
     synthetic_test_session_store.clear()

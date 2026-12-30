@@ -30,7 +30,8 @@ OWNER = UUID("a1000000-0000-4000-8000-000000000001")
 PHONE = "0000000001"
 CAP = 3
 IMAGE = "pgvector/pgvector:pg16"
-DOCKER = ("docker", "--host", "unix:///var/run/docker.sock")
+DOCKER = ("docker", "--host", "npipe:////./pipe/dockerDesktopLinuxEngine" if os.name == "nt"
+          else "unix:///var/run/docker.sock")
 DB_NAME = "sahayakai"
 BUSINESS = {"venture_cases", "venture_case_revisions", "financial_scenarios", "transactions",
             "orders", "venture_written_quotes", "venture_case_links", "order_ledger_events"}
@@ -45,13 +46,21 @@ def require(condition, code: str):
         raise Held(code)
 
 
-def isolated_env() -> dict[str, str]:
+def local_process_env() -> dict[str, str]:
     # No ambient app settings, proxy, provider credentials, Docker context or Python imports.
-    require(not any(os.path.lexists(p) for p in (BACKEND / ".env", BACKEND.parent / ".env")), "dotenv_present")
     require(os.environ.get("APP_ENV", "").strip().lower() in {"", "development", "test"}
             and os.environ.get("EMERGENCY_STOP_EGRESS", "").strip().lower() in {"", "false", "0", "off", "no"}
-            and not os.environ.get("RENDER") and not os.environ.get("GITHUB_ACTIONS"), "not_local_or_egress_stopped")
-    return {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR") if k in os.environ}
+            and not any(os.environ.get(k) for k in ("RENDER", "RENDER_SERVICE_ID", "GITHUB_ACTIONS")),
+            "not_local_or_egress_stopped")
+    keys = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "USERPROFILE",
+            "LOCALAPPDATA", "APPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR")
+    return {k: os.environ[k] for k in keys if k in os.environ}
+
+
+def isolated_env() -> dict[str, str]:
+    env = local_process_env()
+    require(not any(os.path.lexists(p) for p in (BACKEND / ".env", BACKEND.parent / ".env")), "dotenv_present")
+    return env
 
 
 def command(args, env, *, data=None, timeout=90) -> str:
@@ -63,7 +72,7 @@ def command(args, env, *, data=None, timeout=90) -> str:
 
 def config(env, port, admin_password, runtime_password, barrier, *, database_name=DB_NAME, origin=ORIGIN):
     base = f"127.0.0.1:{port}/{database_name}"
-    return {**env, "APP_ENV": "test",
+    return {**env, "APP_ENV": "test", "PYTHONIOENCODING": "utf-8",
             "DATABASE_ADMIN_URL": f"postgresql+asyncpg://postgres:{admin_password}@{base}",
             "DATABASE_URL": f"postgresql+asyncpg://sahayak_app:{runtime_password}@{base}",
             "JWT_SECRET_KEY": secrets.token_urlsafe(48), "CORS_ORIGINS": origin,
@@ -81,12 +90,15 @@ def config(env, port, admin_password, runtime_password, barrier, *, database_nam
 class DisposableDatabase:
     """Own exactly one newly-created local container; never accept external DB URLs."""
 
-    def __init__(self, env, *, voice=False):
+    def __init__(self, env, *, voice=False, browser=False, offline=False):
         from scripts.local_synthetic_voice import VOICE_ORIGIN
-        require(type(voice) is bool, "voice_mode_invalid")
+        require(all(type(x) is bool for x in (voice, browser, offline)) and (browser or not offline), "voice_mode_invalid")
         self.voice = voice
-        self.database_name = "sahayak_private_voice_" + secrets.token_hex(12) if voice else DB_NAME
-        self.origin = VOICE_ORIGIN if voice else ORIGIN
+        self.browser = browser
+        self.offline = offline
+        self.database_name = ("sahayak_private_voice_browser_" + secrets.token_hex(12) if browser
+                              else "sahayak_private_voice_" + secrets.token_hex(12) if voice else DB_NAME)
+        self.origin = VOICE_ORIGIN if voice or browser else ORIGIN
         self.env = env
         self.container = None
         self.image_id = None
@@ -137,19 +149,21 @@ class DisposableDatabase:
         self.mapping = self.docker("port", self.container, "5432/tcp")
         match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", self.mapping)
         require(match and 1024 <= int(match[1]) <= 65535, "database_not_loopback")
-        require(not self.voice or int(match[1]) != 5432, "voice_database_port")
+        require(int(match[1]) != 5432, "voice_database_port")
         self._settings = config(self.env, match[1], self.admin_password, self.runtime_password, barrier,
                                 database_name=self.database_name, origin=self.origin)
+        if self.offline:
+            self._settings["FOUNDER_PLANNER_LIVE_MODEL_ENABLED"] = "false"
         self.assert_owned(self._settings)
         # Run the repository's exact bootstrap SQL only inside our container.
         sql = (BACKEND / "docker/init-db.sql").read_text(encoding="utf-8")
         sql += f"\nALTER ROLE sahayak_app PASSWORD '{self.runtime_password}';\n"
         self.docker("exec", "-i", self.container, "psql", "-X", "-v", "ON_ERROR_STOP=1",
                     "-U", "postgres", "-d", DB_NAME, data=sql)
-        if self.voice:
+        if self.voice or self.browser:
             # Existing private fixture requires this distinct name. Rename only
             # the newly created DB inside our exact owned container, never a user DB.
-            require(re.fullmatch(r"sahayak_private_voice_[a-f0-9]{24}", self.database_name), "voice_database_name")
+            require(re.fullmatch(r"sahayak_private_voice_(?:browser_)?[a-f0-9]{24}", self.database_name), "voice_database_name")
             self.docker("exec", "-i", self.container, "psql", "-X", "-v", "ON_ERROR_STOP=1",
                         "-U", "postgres", "-d", "postgres",
                         data=f'ALTER DATABASE "{DB_NAME}" RENAME TO "{self.database_name}";')
@@ -181,9 +195,10 @@ class DisposableDatabase:
 class ClosedIngress:
     """No listening socket. Even in-process requests cannot reach writes or other gateways."""
 
-    def __init__(self, app, *, voice=False):
+    def __init__(self, app, *, voice=False, cash=False):
         self.app = app
         self.voice = voice is True
+        self.cash = cash is True
 
     async def __call__(self, scope, receive, send):
         from starlette.responses import Response
@@ -197,13 +212,18 @@ class ClosedIngress:
         if self.voice and method == "POST":
             from scripts.local_synthetic_voice import PREFIX
             allowed = allowed or path in {PREFIX + "/transcribe", PREFIX + "/listen", PREFIX + "/revoke"}
+        if self.cash and method == "POST":
+            from tests.fixtures.private_planner_cash import PATH
+            allowed = allowed or path == PATH
         if scope.get("type") != "http" or not allowed:
             return await Response(status_code=403, headers={"Cache-Control": "private, no-store"})(scope, receive, send)
         return await self.app(scope, receive, send)
 
 
 class Proof:
-    def __init__(self, client):
+    def __init__(self, client, *, offline=False, console=True):
+        self.offline = offline
+        self.console = console
         self.client = client
         self.lease = None
         self.ref = None
@@ -212,6 +232,7 @@ class Proof:
         self.authored = []
         self.dispatched = 0
         self.closed = False
+        self.hold = None
 
     async def request(self, method, path, *, expected=200, schema=None, body=None, scoped=False, response_limit=524288):
         from app.services.gateways.interfaces import strict_founder_json
@@ -222,7 +243,27 @@ class Proof:
             csrf = self.client.cookies.get("sahayak_csrf")
             require(bool(csrf), "csrf_missing")
             headers["X-CSRF-Token"] = csrf
+        started = time.monotonic()
         response = await self.client.request(method, path, headers=headers, json=body)
+        if path == BASE + "/turn" and response.status_code != expected:
+            from app.services.cofounder.planner.gateway import PROVIDER_REJECTION_REASONS
+            # Admit only closed diagnostics from the canonical error envelope.
+            # Never persist provider messages, exception strings or raw payloads.
+            self.hold = {"http_status": response.status_code, "attempt": self.dispatched,
+                         "request_ms": round((time.monotonic() - started) * 1000)}
+            try:
+                error = strict_founder_json(response.content, 16384)
+                if type(error) is dict and error.get("status") == "hold":
+                    reason, status = error.get("rejection_reason"), error.get("provider_status")
+                    if type(reason) is str and reason in PROVIDER_REJECTION_REASONS:
+                        self.hold["reason"] = reason
+                    if type(status) is int and 100 <= status <= 599:
+                        self.hold["provider_status"] = status
+                    if error.get("state_mutated") is False:
+                        self.hold["state_mutated"] = False
+            except (ValueError, UnicodeError, RecursionError):
+                pass
+            print(json.dumps({"planner_hold": self.hold}), flush=True)
         require(response.status_code == expected,
                 f"http_{response.status_code}" if 100 <= response.status_code <= 599 else "http_invalid")
         require(response.headers.get("Cache-Control") == "private, no-store", "cache_contract")
@@ -246,14 +287,16 @@ class Proof:
     async def counters(self, expected):
         from app.schemas.founder_planner import FounderPlannerStatusResponse
         s = await self.request("GET", BASE + "/status", schema=FounderPlannerStatusResponse)
-        require(s.planner_enabled and s.live_model_enabled and not s.real_founder_data_allowed
+        require(s.planner_enabled and s.live_model_enabled is not self.offline and not s.real_founder_data_allowed
                 and not s.emergency_stop_egress and s.emergency_stop_writes and s.pinned_model == MODEL
-                and (s.real_calls_observed, s.mock_calls_observed, s.failed_calls_observed) == (expected, 0, 0),
+                and (s.real_calls_observed, s.mock_calls_observed, s.failed_calls_observed)
+                == ((0, expected, 0) if self.offline else (expected, 0, 0)),
                 "live_counter_mismatch")
 
     def scope(self, s, n, *, closed=False):
         require(s.auth_mode == "cookie" and s.permission_epoch == 1 and s.pinned_model == MODEL
-                and s.active_model_route == "live_gemini_synthetic_only" and s.live_model_enabled
+                and s.active_model_route == ("mock_injected" if self.offline else "live_gemini_synthetic_only")
+                and s.live_model_enabled is not self.offline
                 and not s.real_founder_data_allowed and s.synthetic_only_enforced
                 and s.adult_audience_verified and s.egress_consent_granted and SCENARIO in s.approved_synthetic_scenario_ids,
                 "synthetic_authority")
@@ -264,8 +307,9 @@ class Proof:
                 and lease.attempts_used == n and lease.attempts_remaining == CAP - n
                 and lease.status == ("revoked" if closed else "budget_exhausted" if n == CAP else "active")
                 and (closed or 0 < lease.remaining_seconds <= 900), "lease_contract")
-        require(s.turns_recorded == n and s.live_gemini_turns == n and s.mock_injected_turns == 0
-                and s.actual_live_gemini_verified is bool(n), "live_attestation")
+        require(s.turns_recorded == n and (s.live_gemini_turns, s.mock_injected_turns)
+                == ((0, n) if self.offline else (n, 0))
+                and s.actual_live_gemini_verified is (bool(n) and not self.offline), "live_attestation")
         if n:
             require(s.case_bound and s.case_ref == self.ref and s.synthetic_approved is True
                     and s.synthetic_scenario_id == SCENARIO
@@ -340,7 +384,8 @@ class Proof:
     def usage(self, status, history):
         last = status.last_turn
         require(last is not None and last == history[-1] and all(
-            r.execution_mode == "live_gemini" and r.actual_model_id == r.requested_model_id == MODEL
+            r.requested_model_id == MODEL and (r.execution_mode, r.actual_model_id)
+            == (("mock_injected", "mock-cash-planner") if self.offline else ("live_gemini", MODEL))
             and r.finish_reason == "STOP" and r.attempts == 1 and r.validation_passed
             and 0 < r.input_tokens <= 65536 and 0 < r.output_tokens <= 4096 and 0 <= r.thoughts_tokens <= 16384
             and r.total_tokens == r.input_tokens + r.output_tokens + r.thoughts_tokens for r in history
@@ -422,12 +467,16 @@ class Proof:
         self.history.append(status.last_turn)
         self.last = turn
         # Render only validated, admitted projection, not raw provider or case DTO.
-        print(json.dumps({"mode": "actual_canonical_local_asgi", "turn": n + 1,
+        self.detail = detail
+        self.projection = {"mode": status.last_turn.execution_mode, "turn": n + 1,
                           "stage": turn.stage, "reply": turn.reply, "interaction": turn.interaction.model_dump(),
-                          "unknowns": turn.unknowns, "model": MODEL, "finish": "STOP",
+                          "unknowns": turn.unknowns, "model": status.last_turn.actual_model_id, "finish": "STOP",
                           "input_tokens": status.last_turn.input_tokens, "output_tokens": status.last_turn.output_tokens,
                           "thoughts_tokens": status.last_turn.thoughts_tokens, "latency_ms": status.last_turn.latency_ms,
-                          "suggestion_only": True, "roadmap": roadmap}, ensure_ascii=False), flush=True)
+                          "suggestion_only": True, "roadmap": roadmap}
+        if self.console:
+            print(json.dumps({**self.projection, "mode": "offline_fixture" if self.offline else "actual_canonical_local_asgi"},
+                             ensure_ascii=False), flush=True)
 
     async def close(self):
         if self.lease is None:
@@ -442,10 +491,11 @@ class Proof:
         self.closed = True
 
 
-async def run_proof(db: DisposableDatabase, settings, password, *, voice=None):
+async def run_proof(db: DisposableDatabase, settings, password, *, voice=None, browser=None):
     from scripts.local_synthetic_voice import LocalVoiceProof
     require(type(db) is DisposableDatabase, "owned_db_required")
     db.assert_owned(settings)
+    require(db.browser == (browser is not None) and (not db.offline or db.browser), "browser_mode_invalid")
     require((voice is None and not db.voice) or (type(voice) is LocalVoiceProof and db.voice), "voice_mode_invalid")
     if voice is not None:
         voice.bind_owned(db, settings)
@@ -465,17 +515,21 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None):
     from app.services.cofounder.planner.gateway import get_planner_counters
 
     cfg = get_settings()
+    # The cached settings object is sufficient for the gateway. No child needs
+    # this key, even if a future subprocess forgets its explicit environment.
+    os.environ.pop("GEMINI_API_KEY", None)
     require(cfg.database_admin_url == settings["DATABASE_ADMIN_URL"]
             and cfg.database_url == settings["DATABASE_URL"] and cfg.cors_origins_list == [db.origin],
             "owned_db_settings_changed")
     require(cfg.app_env == "test" and cfg.require_cookie_session_auth and cfg.require_explicit_audience_gate
             and cfg.revocation_barrier_required and cfg.emergency_stop_writes and not cfg.emergency_stop_egress
-            and cfg.founder_planner_enabled and cfg.founder_planner_live_model_enabled
+            and cfg.founder_planner_enabled and cfg.founder_planner_live_model_enabled is not db.offline
             and not cfg.founder_planner_allow_real_founder_data and cfg.founder_planner_pinned_model == MODEL
             and cfg.founder_planner_max_attempts_per_case == cfg.founder_planner_max_attempts_per_owner_hour == CAP
             and cfg.resolved_llm_model == cfg.resolved_asr_model == cfg.resolved_tts_model == cfg.resolved_vlm_model == "mock"
             and not cfg.arena_allow_header_override and not cfg.openai_api_key and not cfg.sarvam_api_key
-            and not cfg.bhashini_api_key and bool(cfg.gemini_api_key) and not app.dependency_overrides, "runtime_config")
+            and not cfg.bhashini_api_key and bool(cfg.gemini_api_key) is not db.offline
+            and not app.dependency_overrides, "runtime_config")
     admin = create_async_engine(cfg.database_admin_url)
     runtime = create_async_engine(cfg.database_url)
     proof = None
@@ -515,20 +569,30 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None):
                     (id,founder_id,purpose,policy_version,status,granted_at,created_at)
                     VALUES (:id,:fid,:purpose,'v1','granted',now(),now())"""),
                                    {"id": uuid4(), "fid": OWNER, "purpose": purpose})
-        if voice is not None:
+        if db.offline:
+            browser.install_mock_fixtures(app, db, voice)
+        elif voice is not None:
             voice.prepare(app, db, settings, cfg)
+        if browser is not None:
+            browser.mount_cash(app, db, voice)
         async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=ClosedIngress(app, voice=db.voice), raise_app_exceptions=False),
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=ClosedIngress(app, voice=db.voice, cash=db.browser), raise_app_exceptions=False),
                                          base_url=db.origin, trust_env=False, follow_redirects=False,
                                          headers={"Origin": db.origin, "X-Sahayak-Audience": "adult"}) as client:
-                proof = Proof(client)
+                proof = Proof(client, offline=db.offline, console=not db.browser)
                 try:
                     await proof.login(password)
                     await proof.open()
-                    if voice is not None:
+                    if browser is not None:
+                        try:
+                            await browser.run(proof, admin, voice)
+                        finally:
+                            if voice is not None:
+                                await voice.stop(proof, OWNER)
+                    elif voice is not None:
                         from scripts.local_synthetic_voice import run_voice_once
                         await run_voice_once(voice, proof, admin, OWNER)
-                    while len(proof.history) < CAP:
+                    while browser is None and len(proof.history) < CAP:
                         s = await proof.status(len(proof.history))
                         choices = proof.choices(s)
                         if not choices:
@@ -557,7 +621,9 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None):
                 voice.retire_marker()
                 # No successful voice claim without exact reservation/retirement
                 # witness, including when the planner/provider held.
-                voice.witness()
+                speech_summary = voice.witness()
+                if browser is not None:
+                    browser.report["speech_cleanup"] = speech_summary
             except Exception as exc:
                 # Still verify business/audit rows and dispose engines. Preserve
                 # the original provider/authority failure when already held.
@@ -588,11 +654,18 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None):
                     require(after["founders"] in (0, 1) and after["auth_sessions"] <= 1
                             and after["consents"] in (0, 2), "unexpected_identity_write")
                     counters = get_planner_counters()
-                    require(counters["mock_calls"] == 0 and counters["failed_calls"] <= counters["real_calls"] <= reserved
-                            and (proof is None or len(proof.history) <= counters["real_calls"]), "gateway_counter_witness")
-                    print(json.dumps({"admitted_turns": len(proof.history) if proof else 0,
-                                      "durable_attempt_reservations": reserved, "gateway_counters": counters,
-                                      "business_writes": 0, "closed": bool(proof and proof.closed)}), flush=True)
+                    calls = counters["mock_calls" if db.offline else "real_calls"]
+                    require(counters["real_calls" if db.offline else "mock_calls"] == 0
+                            and counters["failed_calls"] <= calls <= reserved
+                            and (proof is None or len(proof.history) <= calls), "gateway_counter_witness")
+                    witness = {"admitted_turns": len(proof.history) if proof else 0,
+                               "durable_attempt_reservations": reserved, "gateway_counters": counters,
+                               "business_writes": 0, "closed": bool(proof and proof.closed)}
+                    print(json.dumps(witness), flush=True)
+                    if browser is not None:
+                        browser.report["database"] = witness
+                        if proof and proof.hold:
+                            browser.report["planner_hold"] = proof.hold
         finally:
             await dispose_engine()
             await runtime.dispose()
@@ -602,23 +675,25 @@ async def run_proof(db: DisposableDatabase, settings, password, *, voice=None):
     require(proof is not None and bool(proof.history) and proof.closed, "no_admitted_actual_turn")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def add_provider_options(parser):
     parser.add_argument("--actual-synthetic-gemini", action="store_true")
     parser.add_argument("--actual-synthetic-voice", action="store_true")
     parser.add_argument("--reviewed-voice-wav", type=Path)
     parser.add_argument("--reviewed-voice-sha256")
-    args = parser.parse_args()
+
+
+def authorize(args, *, browser=False):
     require(args.actual_synthetic_gemini and sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty(), "explicit_interactive_opt_in")
-    env = isolated_env()
-    from scripts.local_synthetic_voice import VOICE_OPENING, LocalVoiceProof, reviewed_clip
+    from scripts.local_synthetic_voice import VOICE_OPENING, reviewed_clip
     require((not args.actual_synthetic_voice and args.reviewed_voice_wav is None and args.reviewed_voice_sha256 is None)
             or (args.actual_synthetic_voice and args.reviewed_voice_wav is not None and args.reviewed_voice_sha256 is not None),
             "explicit_voice_manifest_required")
+    isolated_env()
     print("LOCAL TEST ONLY: fixed fictional Hindi/Hinglish kirana scenario. Up to 3 genuine Gemini calls. "
           "Synthetic text goes to Google; confirm you are an adult operator, have permission to use your key, "
           "and have checked its current free quota/spending limit. The attempt cap does not guarantee pricing. "
-          "No hosted/browser proof, real data, save, or spending action. A new local PostgreSQL container will be removed afterwards.")
+          "No hosted use, real data, save, or spending action. A new local PostgreSQL container will be removed afterwards.")
+    print("Local browser controls only." if browser else "No browser proof.")
     print("Optional voice: one fixed reviewed synthetic STT and one checked-reply TTS per run." if args.actual_synthetic_voice
           else "Planner text only; no speech.")
     require(input("Type APPROVE SYNTHETIC EGRESS to continue: ") == "APPROVE SYNTHETIC EGRESS", "operator_declined")
@@ -630,6 +705,30 @@ def main():
         require(input("Confirm you listened to this exact synthetic WAV, no real speaker/data, and approve one STT/TTS: type APPROVE SYNTHETIC VOICE: ")
                 == "APPROVE SYNTHETIC VOICE", "operator_voice_declined")
         raw = reviewed_clip(args.reviewed_voice_wav, args.reviewed_voice_sha256)
+    return raw
+
+
+def install_environment(settings, *, live, key_source=None):
+    isolated_env()
+    key = ""
+    if live:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            key = (key_source() if key_source else getpass.getpass("Approved Gemini API key (hidden; never stored): ")).strip()
+        require(16 <= len(key) <= 256 and not any(c.isspace() for c in key), "key_missing_or_invalid")
+    os.environ.clear()
+    os.environ.update(settings, GEMINI_API_KEY=key)
+    os.chdir(BACKEND)
+    isolated_env()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    add_provider_options(parser)
+    args = parser.parse_args()
+    raw = authorize(args)
+    env = isolated_env()
+    from scripts.local_synthetic_voice import LocalVoiceProof
     logging.disable(logging.CRITICAL)
     db = DisposableDatabase(env, voice=args.actual_synthetic_voice)
     try:
@@ -638,16 +737,7 @@ def main():
             barrier.touch(mode=0o600)
             settings = db.create(barrier)
             # Reject files again after setup, and never read ambient .env.
-            isolated_env()
-            with warnings.catch_warnings():
-                warnings.simplefilter("error", getpass.GetPassWarning)
-                key = getpass.getpass("Approved Gemini API key (hidden; never stored): ").strip()
-            require(16 <= len(key) <= 256 and not any(c.isspace() for c in key), "key_missing_or_invalid")
-            os.environ.clear()
-            os.environ.update(settings, GEMINI_API_KEY=key)
-            del key
-            os.chdir(BACKEND)
-            require(not any(os.path.lexists(p) for p in (BACKEND / ".env", BACKEND.parent / ".env")), "dotenv_present")
+            install_environment(settings, live=True)
             voice = LocalVoiceProof(raw, args.reviewed_voice_sha256, Path(private), env) if args.actual_synthetic_voice else None
             asyncio.run(run_proof(db, settings, secrets.token_urlsafe(24), voice=voice))
     finally:

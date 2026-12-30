@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-local'; media-src data:; form-action 'none'; base-uri 'none'">
+<title>SahayakAI · Meera’s kirana shop</title>
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:light; --green:#125139; --ink:#1c362b; --line:#d8dfd4; --dim:#52655a; --paper:#fffef9 }
+body { margin:0; background:#f7f5ec; color:var(--ink); font:17px/1.52 "Segoe UI",sans-serif }
+header { background:var(--paper); border-bottom:1px solid var(--line) }
+nav,main { max-width:1040px; margin:auto; padding:0 30px }
+nav,.row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+nav { padding-block:16px; justify-content:space-between }
+.logo { color:var(--green); font-size:23px; font-weight:750; letter-spacing:-1px }
+.logo span { color:#a44820 }
+#mode { font-size:14px; color:#79380f; background:#ffebc5; padding:6px 13px; border-radius:6px; font-weight:650 }
+#mode.live { background:#daf0e2; color:var(--green) }
+main { display:grid; grid-template-columns:250px minmax(0,1fr); gap:50px; margin-block:44px }
+aside { padding:6px 0 }
+svg { width:154px; display:block; margin:0 0 22px }
+h1,h2,h3,p { margin:0 0 14px }
+h1,h2 { font:600 34px/1.12 Georgia,serif; letter-spacing:-.8px }
+h2 { font-size:30px }
+h3 { font-size:20px; line-height:1.45 }
+p,li,button { overflow-wrap:anywhere }
+small,.sub { display:block; color:var(--dim); font-size:15px; margin:8px 0 14px }
+.eyebrow { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:1.3px; color:#8b401d; margin:0 0 12px }
+#panel { background:var(--paper); padding:32px; border:1px solid var(--line); border-radius:18px; align-self:start; box-shadow:0 6px 20px #193e2b07 }
+#step { outline:none }
+blockquote { margin:16px 0; padding:12px 18px; border-left:3px solid #b55b28; background:#fbf3e5; font-weight:550 }
+ol { list-style:none; margin:26px 0; padding:0; color:var(--dim); font-size:15px }
+ol li { border-top:1px solid #d7d9cc; padding:13px 0 }
+ol li[aria-current] { color:var(--green); font-weight:750; border-color:var(--green) }
+button,textarea { font:inherit; border-radius:10px; color:var(--ink); border:1px solid #819489; padding:11px 15px; background:transparent; max-width:100% }
+button { min-height:48px; font-weight:600; cursor:pointer; color:var(--green); margin:4px 0 }
+button:hover:not(:disabled),button[aria-pressed=true] { background:#e6f1e5; border-color:var(--green) }
+button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--green) }
+button.primary { color:white; background:var(--green); border-color:var(--green) }
+button.primary:hover:not(:disabled) { background:#073726 }
+button:disabled { opacity:.48; cursor:default }
+button.option { text-align:left; display:block; width:100%; margin-bottom:12px }
+button.option span { display:block; margin-top:4px; font-weight:400; font-size:16px }
+:focus-visible { outline:3px solid #b75321; outline-offset:3px }
+textarea { display:block; width:100%; min-height:110px; resize:vertical; margin:8px 0 16px }
+label { display:flex; gap:10px; align-items:center; min-height:48px; margin:8px 0; font-weight:550 }
+input { width:22px; height:22px; flex:none; accent-color:var(--green) }
+details,.split { margin-top:22px; padding-top:16px; border-top:1px solid var(--line) }
+summary { cursor:pointer; min-height:44px; font-weight:600; color:var(--green) }
+ul { padding-left:22px }
+ul li { margin-bottom:10px }
+.money { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums }
+.money b { white-space:nowrap }
+.warn { color:#8a3619; background:#fff0d7; border-radius:8px; padding:12px; margin-top:16px }
+@media(max-width:760px){
+  main { display:block; margin-block:16px }
+  main,nav { padding-inline:14px }
+  nav { gap:6px; padding-block:10px }
+  #mode { font-size:12px; padding:5px 7px }
+  aside svg { float:right; width:70px; margin:0 0 6px 12px }
+  aside h1 { font-size:26px }
+  aside ol { display:none }
+  aside p.sub { font-size:14px }
+  #panel { padding:18px }
+  h2 { font-size:25px }
+  button { font-size:16px }
+}
+</style>
+<header><nav><div class="logo">Sahayak<span>AI</span></div><div id="mode">Local session</div></nav></header>
+<main>
+<aside>
+<svg viewBox="0 0 170 112" fill="none" stroke="#20513b" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">
+ <path d="M4 106h161M23 46v60h122V46" fill="#fffdf3"/>
+ <path d="M33 54h63v41H33z" fill="#dce9d9"/><path d="M105 54h30v52h-30zM110 79v8M33 76h63M65 54v41"/>
+ <path fill="#efc778" d="M41 64h12v12H41zM72 84h12v11H72zM76 62h9v14h-9zM48 82h9v13h-9z"/>
+ <path d="M12 35 28 9h113l16 26v5c0 12-21 12-21 0 0 12-21 12-21 0 0 12-20 12-20 0 0 12-21 12-21 0 0 12-20 12-20 0 0 12-21 12-21 0 0 12-21 12-21 0z" fill="#fff7df"/>
+ <path fill="#d8894c" d="M12 35 28 9h16L33 35v5c0 12-21 12-21 0zm42 0L61 9h16l-3 26v5c0 12-20 12-20 0zm41 0L93 9h16l6 26v5c0 12-20 12-20 0zm41 0L125 9h16l16 26v5c0 12-21 12-21 0z"/>
+ <path d="M12 35h145"/>
+</svg>
+<p class="eyebrow">Fictional founder</p>
+<h1>Meera’s kirana shop</h1>
+<p class="sub">Meera has ₹2,000 to start a small grocery business. She hasn’t secured a rented space.</p>
+<ol><li>01　Opening</li><li>02　Clarify</li><li>03　Compare options</li><li>04　Next action</li><li>05　Cash review</li></ol>
+</aside>
+<section id="panel" aria-live="polite"></section>
+</main>
+<script nonce="local">
+"use strict";
+const panel = document.querySelector("#panel");
+const mode = document.querySelector("#mode");
+function add(parent, tag, text, cls, id) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (cls) el.className = cls;
+  if (id) el.id = id;
+  parent.append(el);
+  return el;
+}
+const money = paise => (paise < 0 ? "−" : "") + "₹" + (Math.abs(paise)/100).toLocaleString("en-IN");
+const line = (label, amount, id) => add(add(panel,"div",label,"money",id),"b",money(amount));
+const note = text => add(panel,"p",text,"sub");
+const label = text => add(panel,"p",text,"eyebrow");
+function check(text, id, changed) {
+  const l = add(panel,"label");
+  const box = add(l,"input","","",id);
+  box.type = "checkbox";
+  box.onchange = () => changed(box.checked);
+  add(l,"span",text);
+}
+window.present = data => new Promise(resolve => {
+  const {offline,actions,turn,opening,draft,reviewed,schedule,cash} = data;
+  mode.textContent = offline ? "Offline · Mock responses" : "Gemini · Synthetic only";
+  mode.classList.toggle("live", !offline);
+  const has = id => actions.includes(id);
+  let player, spent = false;
+  function stop(){
+    if (player) { player.pause(); player.currentTime = 0 }
+  }
+  function send(action) {
+    if (spent || !has(action)) return;
+    spent = true;
+    stop();
+    panel.replaceChildren();
+    note(action === "end" ? "Closing this session…" : "Checking this step…");
+    resolve(action);
+  }
+  document.onvisibilitychange = () => { if (document.hidden) send("end") };
+  function button(id,text,fn,cls="",parent=panel) {
+    const b = add(parent,"button",text,cls,id);
+    b.onclick = fn || (() => send(id));
+    return b;
+  }
+  panel.replaceChildren();
+  const interaction = turn?.interaction;
+  const step = !turn ? 1 : interaction.kind === "question" ? 2 : interaction.kind === "options" ? 3 : cash ? 5 : 4;
+  document.querySelectorAll("ol li").forEach((li,i) => i+1 === step ? li.setAttribute("aria-current","step") : li.removeAttribute("aria-current"));
+  label("Step 0"+step+" / 05   ·   "+(turn ? turn.turn+" of 3 turns used" : "Hindi / Hinglish"));
+  const heading = add(panel,"h2",["","Review Meera’s words","Clarify the idea","Choose a way to start","Check the next action","Can the cash cover both days?"][step],"","step");
+  heading.tabIndex = -1;
+  if (!turn) {
+    note("Use only the fixed example below. Never enter personal information.");
+    add(panel,"blockquote",opening);
+    if (reviewed) {
+      note("Readback confirmed. The planner has received nothing yet.");
+      button("send",offline ? "Send to offline planner" : "Send to Gemini once",null,"primary");
+    } else {
+      if (has("transcribe")) {
+        button("transcribe",offline ? "Try mock speech input" : "Transcribe reviewed clip once");
+        note(offline ? "Test PCM and a fixture transcript. No microphone or speech service." : "Only the approved WAV goes to Gemini. No microphone.");
+      }
+      if (draft) {
+        label("Transcript draft");
+        add(panel,"p",draft).lang="hi";
+        note("Check the script, ₹2,000 and the unconfirmed rental. Correct the draft to match the opening exactly.");
+      }
+      const title = add(panel,"strong",draft ? "Reviewed wording" : "Type or copy the opening");
+      const input = add(panel,"textarea",null,null,"input");
+      input.autocomplete = "off"; input.spellcheck = false; input.maxLength = 300;
+      input.setAttribute("aria-label",title.textContent);
+      input.value = draft || "";
+      const row = add(panel,"div","","row");
+      button("copy","Use fixed wording",() => { input.value=opening; input.oninput() },"",row);
+      const confirm = button("confirm","Confirm readback",null,"primary",row);
+      input.oninput = () => { confirm.disabled = input.value !== opening };
+      input.oninput();
+    }
+  } else {
+    if (data.selected) note("Considering “"+data.selected+"”");
+    add(panel,"p",turn.reply).lang="hi";
+    if (has("listen")) {
+      const row = add(panel,"div","","row");
+      button("listen",offline ? "Prepare test audio" : "Synthesize this reply once",null,"",row);
+      button("revoke","Revoke speech",null,"",row);
+    }
+    if (data.audio) {
+      player = new Audio("data:audio/wav;base64,"+data.audio);
+      note(offline ? "Mock PCM only. Speech grant revoked." : "Checked audio ready. Speech grant revoked.");
+      const row = add(panel,"div","","row");
+      const play = button("play","Play",() => player.play().catch(() => note("Playback unavailable.")),"",row);
+      player.onplaying = () => { play.dataset.started = "true" };
+      button("stop","Stop",stop,"",row);
+    }
+    if (interaction.kind === "question") add(panel,"h3",interaction.text,"","question").lang="hi";
+    if (interaction.kind === "task") {
+      const task = interaction.task;
+      label(task.status === "blocked" ? "Blocked" : "Checked suggestion · Awaiting review");
+      add(panel,"h3",task.title,"","task").lang="hi";
+      add(panel,"p",task.reason).lang="hi";
+      if (turn.roadmap) {
+        const details = add(panel,"details");
+        add(details,"summary","Provisional roadmap · 0 of 12 reviewed");
+        const list = add(details,"ul","","","phases");
+        for (const p of turn.roadmap.phases) add(list,"li",p.title+" — "+p.guidance+" ("+p.status+")").lang="hi";
+      }
+    }
+    const unknowns = [...new Set([...turn.unknowns,...(interaction.task?.unknowns || [])])];
+    if (unknowns.length) note("Still unknown · "+unknowns.join(" "));
+    if (data.choices.length) {
+      let selected;
+      note(interaction.kind === "question" && data.choices.some(x => x.includes("दो अलग कारोबार"))
+        ? "Choose the Hindi request for two options to keep missing details unknown, or end the session."
+        : "Choose one response. If none fits, end the session.");
+      const buttons = data.choices.map((text,i) => {
+        const b = button("choose"+i,text,() => {
+          selected = b.id;
+          buttons.forEach(el => el.setAttribute("aria-pressed",String(el === b)));
+          advance.disabled=false;
+        },"option");
+        b.lang="hi";
+        const option = interaction.options?.find(o => o.title === text);
+        if (option) {
+          add(b,"span",option.reason);
+          add(b,"span",option.unknowns.join(" "));
+        }
+        return b;
+      });
+      const advance = button("advance",offline ? "Continue offline" : "Send selection to Gemini",() => send(selected),"primary");
+      advance.disabled=true;
+    } else if (!schedule) {
+      add(panel,"p","No further approved step is available. This run is incomplete.","warn");
+    }
+    if (schedule) {
+      add(panel,"h3","Separate cash review","split");
+      note("Fixed example entered independently of the planner. The possible ₹900 on day 4 is excluded.");
+      line("Opening cash",schedule.opening_cash_paise);
+      for (const e of schedule.events) line("Day "+e.day_index+" due",e.amount_paise);
+      if (cash) {
+        for (const s of cash.steps) line("Balance after day "+s.day_index,s.balance_after_paise);
+        add(panel,"h3","First shortfall on day "+cash.first_shortfall_day+" · "+money(cash.first_shortfall_paise),"warn","shortfall");
+        line("Peak shortfall",cash.peak_shortfall_paise);
+        line("Ending balance",cash.ending_balance_paise,"ending");
+        note("Deterministic finance API · Unsaved. No business action was taken.");
+      } else {
+        check("I reviewed the two amounts and the excluded receipt.","review",v => preview.disabled=!v);
+        const preview = button("preview","Check cash without saving",null,"primary");
+        preview.disabled=true;
+      }
+    }
+    if (!offline) note(turn.model+" · "+turn.finish+" · "+turn.input_tokens+" input, "+turn.output_tokens+" output, "+turn.thoughts_tokens+" thought tokens · "+turn.latency_ms+" ms");
+  }
+  const foot = add(panel,"div","","split");
+  button("end",cash ? "Finish and close" : "End session",null,cash ? "primary" : "",foot);
+  add(foot,"small","Synthetic only. No approval to spend. Switching tabs ends the session.");
+  heading.focus({preventScroll:true});
+  window.scrollTo(0,0);
+});
+</script>
+</html>

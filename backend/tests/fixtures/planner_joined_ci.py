@@ -109,14 +109,14 @@ def make_gateway():
     return ExactMock(mock_responses())
 
 
-def _block_external_socket_io() -> None:
+def _block_external_socket_io(db_port: int = DB_PORT) -> None:
     """The fixture process may connect only to its local PG/listener."""
     connect, connect_ex, getaddrinfo, sendto = (
         socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo, socket.socket.sendto
     )
 
     def allowed(address):
-        if isinstance(address, tuple) and (address[0] != "127.0.0.1" or address[1] != DB_PORT):
+        if isinstance(address, tuple) and (address[0] != "127.0.0.1" or address[1] != db_port):
             raise OSError("Non-fixture socket denied")
 
     def guarded_connect(sock, address):
@@ -128,7 +128,7 @@ def _block_external_socket_io() -> None:
         return connect_ex(sock, address)
 
     def guarded_getaddrinfo(host, port, *args, **kwargs):
-        if host not in ("127.0.0.1", None) or port != DB_PORT:
+        if host not in ("127.0.0.1", None) or port != db_port:
             raise OSError("Non-fixture DNS denied")
         return getaddrinfo(host, port, *args, **kwargs)
 
