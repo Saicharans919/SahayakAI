@@ -338,7 +338,7 @@ def test_cash_grounding_flags_unknown_zero_and_shortfall_states() -> None:
     assert p_res_unk.spendable_cash_unknown is True
     assert any("Household reserve" in n for n in p_res_unk.checked_calculations[0].notes)
 
-    # available_capital == household_reserve -> ₹0 spendable -> zero_capital_mode=True
+    # available_capital == household_reserve -> ₹0 spendable -> zero_capital_mode=True everywhere
     s_zero = _state(
         statements=[
             _stmt("available_capital", "₹2500", paise_value=250000),
@@ -349,9 +349,10 @@ def test_cash_grounding_flags_unknown_zero_and_shortfall_states() -> None:
     p_zero = build_grounding_packet(s_zero, as_of=DAY)
     assert p_zero.available_business_cash_paise == 0
     assert p_zero.zero_capital_mode is True
+    assert p_zero.checked_calculations[0].zero_capital_mode is True
     assert p_zero.spendable_cash_unknown is False
 
-    # household_reserve > available_capital -> has_cash_shortfall=True & zero_capital_mode=True
+    # household_reserve > available_capital -> has_cash_shortfall=True & zero_capital_mode=True everywhere
     s_short = _state(
         statements=[
             _stmt("available_capital", "₹2000", paise_value=200000),
@@ -362,6 +363,23 @@ def test_cash_grounding_flags_unknown_zero_and_shortfall_states() -> None:
     p_short = build_grounding_packet(s_short, as_of=DAY)
     assert p_short.has_cash_shortfall is True
     assert p_short.zero_capital_mode is True
+    assert p_short.checked_calculations[0].zero_capital_mode is True
+    assert p_short.available_business_cash_paise == 0
+
+    # business_only capital WITHOUT complete commitments -> upper bound only, unresolved spendable cash
+    s_incomplete = _state(
+        statements=[
+            _stmt("available_capital", "₹2500", paise_value=250000),
+            _stmt("cash_pool", "business_only"),
+        ]
+    )
+    p_inc = build_grounding_packet(s_incomplete, as_of=DAY)
+    assert "remaining_commitments" in p_inc.checked_calculations[0].missing_facts
+    assert p_inc.checked_calculations[0].available_business_cash_paise == 250000
+    assert p_inc.available_business_cash_paise is None
+    assert p_inc.spendable_cash_unknown is True
+    assert p_inc.to_prompt_dict()["available_business_cash_paise"] is None
+    assert p_inc.to_prompt_dict()["spendable_cash_unknown"] is True
 
     # Dated cash schedule with ₹0 opening -> zero_capital_mode=True
     s_dc0 = _state(
@@ -678,8 +696,9 @@ async def test_three_paths_context_summary_task_advancement_and_edit_invalidatio
         cid = t1["case_ref"]["case_id"]
         ctx1 = gw_p1.calls[0]["founder_context_summary"]
         assert ctx1["cash_constraints"]["refusal_detected_no_loan"] is True
-        assert "skills" in gw_p1.calls[0]["already_known_fact_fields"]
-        assert "work_place" in gw_p1.calls[0]["already_known_fact_fields"]
+        # Unconfirmed verbatim utterances must NOT infer skills or work_place from keywords
+        assert "skills" not in gw_p1.calls[0]["already_known_fact_fields"]
+        assert "work_place" not in gw_p1.calls[0]["already_known_fact_fields"]
         assert "available_time" in gw_p1.calls[0]["already_known_fact_fields"]
 
         r2 = await client.post(
@@ -827,6 +846,439 @@ async def test_existing_operator_warangal_dairy_receives_catchment_and_shortfall
         assert sent["grounding_packet"]["catchment_warnings"]
         assert sent["founder_context_summary"]["cash_constraints"]["refusal_detected_no_loan"] is True
         assert sent["grounding_packet"]["spendable_cash_unknown"] is True
-        assert "work_place" in sent["already_known_fact_fields"]
+        # Unconfirmed verbatim Warangal mention must NOT mark work_place as known
+        assert "work_place" not in sent["already_known_fact_fields"]
     finally:
         await client.aclose()
+
+
+# ---------------------------------------------------------------------------
+# 5. Held-out regressions: role, negation, uncertainty, option titles & spend
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_held_out_role_negation_uncertainty_and_option_title_isolation() -> None:
+    gw = _FakePlannerGateway(
+        [
+            # Turn 1: "I sell in Kurnool" -> asking work_place MUST be admitted
+            {
+                "entry_mode": "discover_skill",
+                "business_category": "custom",
+                "stage": "discover",
+                "reply": "Selling in Kurnool is noted, but where you make items is still unknown.",
+                "interaction_kind": "question",
+                "question": {
+                    "id": "q-work-place",
+                    "text": "Which city or town will you work in?",
+                    "target_field": "work_place",
+                },
+                "unknowns": ["Work location not confirmed"],
+                "fact_updates": [],
+            },
+            # Turn 2: "I cannot do tailoring" -> asking skills MUST be admitted
+            {
+                "entry_mode": "discover_skill",
+                "business_category": "custom",
+                "stage": "discover",
+                "reply": "Understood that tailoring is excluded.",
+                "interaction_kind": "question",
+                "question": {
+                    "id": "q-skills",
+                    "text": "What skills do you know?",
+                    "target_field": "skills",
+                },
+                "unknowns": ["Skills not confirmed"],
+                "fact_updates": [],
+            },
+            # Turn 3: Model proposes an option stuffed with fact-like words ("Home tailoring in Kurnool with Rs 2000 and no loan")
+            {
+                "entry_mode": "discover_skill",
+                "business_category": "custom",
+                "stage": "compare",
+                "reply": "Here is one option to compare.",
+                "interaction_kind": "options",
+                "options": [
+                    {
+                        "id": "opt-noisy-title",
+                        "title": "Home tailoring in Kurnool with Rs 2000 and no loan",
+                        "business_model_type": "service",
+                        "reason": "Fits a small test scope, though demand and tools remain unverified.",
+                        "target_customers": "Nearby families",
+                        "evidence_refs": ["f-authored_utterance"],
+                        "unknowns": ["Local demand and tools unknown"],
+                    }
+                ],
+                "unknowns": ["Capital and location still unconfirmed"],
+                "fact_updates": [],
+            },
+            # Turn 4: After consider, model receives clean known facts (option title NOT promoted!)
+            {
+                "entry_mode": "discover_skill",
+                "business_category": "custom",
+                "stage": "establish",
+                "reply": "Check demand before spending.",
+                "interaction_kind": "task",
+                "task": {
+                    "id": "task-check-1",
+                    "title": "Talk to three neighbors",
+                    "reason": "Verify interest before buying supplies.",
+                    "status": "ready_to_review",
+                    "requires_upfront_spend": False,
+                    "evidence_refs": ["f-authored_utterance"],
+                    "unknowns": ["Local demand unknown"],
+                },
+                "unknowns": ["Local demand unknown"],
+                "fact_updates": [],
+                "roadmap": _full_roadmap("en"),
+            },
+        ]
+    )
+    client = _make_unit_client(
+        gw,
+        fake_auth=_FakeAuthorityVerifier(),
+        fake_budget=InMemoryPlannerAttemptBudget(),
+    )
+    _, headers = _auth_headers()
+    try:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": None,
+                "action": {"kind": "start", "text": "I sell in Kurnool. I do not know my capital yet."},
+            },
+        )
+        assert r1.status_code == 200, r1.text
+        t1 = r1.json()
+        assert "work_place" not in gw.calls[0]["already_known_fact_fields"]
+        assert "available_capital" not in gw.calls[0]["already_known_fact_fields"]
+
+        r2 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": t1["case_ref"],
+                "action": {"kind": "answer", "question_id": "q-work-place", "text": "I cannot do tailoring. Hours not decided yet."},
+            },
+        )
+        assert r2.status_code == 200, r2.text
+        t2 = r2.json()
+        assert "skills" not in gw.calls[1]["already_known_fact_fields"]
+        assert "available_time" not in gw.calls[1]["already_known_fact_fields"]
+
+        r3 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": t2["case_ref"],
+                "action": {"kind": "answer", "question_id": "q-skills", "text": "I am checking options."},
+            },
+        )
+        assert r3.status_code == 200, r3.text
+        t3 = r3.json()
+
+        r4 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": t3["case_ref"],
+                "action": {"kind": "consider", "hypothesis_id": "opt-noisy-title"},
+            },
+        )
+        assert r4.status_code == 200, r4.text
+        sent4 = gw.calls[3]
+        assert "skills" not in sent4["already_known_fact_fields"]
+        assert "work_place" not in sent4["already_known_fact_fields"]
+        assert "available_capital" not in sent4["already_known_fact_fields"]
+        assert "financing_requested" not in sent4["already_known_fact_fields"]
+        assert sent4["founder_context_summary"]["cash_constraints"]["refusal_detected_no_loan"] is False
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_held_out_withdrawal_and_financing_reversal_override_verbatim_history() -> None:
+    gw = _FakePlannerGateway(
+        [
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Let us check your details.",
+                "interaction_kind": "question",
+                "question": {"id": "q-1", "text": "Do you have a fixed space yet?", "target_field": "premises"},
+                "unknowns": ["Space unknown"],
+                "fact_updates": [],
+            },
+            {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "Confirm your current budget before planning spend.",
+                "interaction_kind": "question",
+                "question": {"id": "q-2", "text": "How much starting cash do you have now?", "target_field": "available_capital"},
+                "unknowns": ["Capital withdrawn"],
+                "fact_updates": [],
+            },
+        ]
+    )
+    client = _make_unit_client(
+        gw,
+        fake_auth=_FakeAuthorityVerifier(),
+        fake_budget=InMemoryPlannerAttemptBudget(),
+    )
+    _, headers = _auth_headers()
+    try:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": None,
+                "action": {"kind": "start", "text": "Kirana shop with Rs 2000 opening cash. loan vaddu."},
+            },
+        )
+        assert r1.status_code == 200, r1.text
+        t1 = r1.json()
+        cid = t1["case_ref"]["case_id"]
+        assert "available_capital" in gw.calls[0]["already_known_fact_fields"]
+        assert gw.calls[0]["founder_context_summary"]["cash_constraints"]["refusal_detected_no_loan"] is True
+
+        # Withdraw available_capital & explicitly set financing_requested=True via /edit
+        r_edit = await client.post(
+            f"/v1/cofounder/planner/cases/{cid}/edit",
+            headers=headers,
+            json={
+                "expected_revision": t1["case_ref"]["revision"],
+                "expected_snapshot_id": t1["case_ref"]["snapshot_id"],
+                "expected_as_of": t1["case_ref"]["as_of"],
+                "locale": "en",
+                "confirm_financing_requested": True,
+                "updates": [
+                    {"field": "available_capital", "action": "withdraw", "reason": "Spent on family emergency"},
+                ],
+            },
+        )
+        assert r_edit.status_code == 200, r_edit.text
+        ed = r_edit.json()
+        assert ed["latest_turn"]["interaction"]["kind"] == "task"
+
+        # Verify directly with service helper on current state: withdrawn capital and reversed loan refusal
+        st = planner_session_store.get(
+            next(iter(planner_session_store._items))[0],
+            cid,
+            session_id=next(iter(planner_session_store._items.values())).session_id,
+            permission_epoch=1,
+        )
+        assert st is not None
+        from app.services.cofounder.planner.service import (
+            _collect_known_fact_fields,
+            _detect_no_loan_refusal,
+        )
+
+        assert "available_capital" not in _collect_known_fact_fields(st)
+        assert _detect_no_loan_refusal(st) is False
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize(
+    ("locale", "title", "reason", "cash_constrained"),
+    [
+        # Classic bypass reported in review: unguarded spend in clause 1, "before buying" in clause 2
+        ("en", "Buy stock; verify prices before buying supplies", "Move quickly.", False),
+        ("en", "Verify prices before buying supplies, then buy stock", "Check supplier rate.", False),
+        ("en", "Buy initial stock", "Check demand before buying stock.", True),
+        ("en", "Buy initial stock", "Check demand before buying stock.", False),
+        ("hi", "सामान खरीदें; खरीद से पहले भाव जाँचें", "आज शुरू करें।", True),
+        ("te", "సరుకు కొనండి; కొనే ముందు ధర అడగండి", "ఈరోజు మొదలుపెట్టండి.", True),
+    ],
+)
+def test_clause_scoped_spend_guard_blocks_contradictory_and_unguarded_actions(
+    locale: str,
+    title: str,
+    reason: str,
+    cash_constrained: bool,
+) -> None:
+    reply = (
+        "पहले जाँच करें।" if locale == "hi" else ("ముందుగా తనిఖీ చేయండి." if locale == "te" else "Review the next step.")
+    )
+    unk = (
+        "स्थानीय माँग अभी जाँची नहीं गई है।"
+        if locale == "hi"
+        else ("స్థానిక డిమాండ్ ఇంకా నిర్ధారించలేదు" if locale == "te" else "Local demand unknown")
+    )
+    turn, rm, errs = _validate(
+        {
+            "stage": "establish",
+            "reply": reply,
+            "interaction_kind": "task",
+            "task": {
+                "id": f"t-contra-{uuid4().hex[:6]}",
+                "title": title,
+                "reason": reason,
+                "status": "ready_to_review",
+                "requires_upfront_spend": False,
+                "evidence_refs": ["unk-local-market"],
+                "unknowns": [unk],
+            },
+            "unknowns": [unk],
+            "roadmap": _full_roadmap(locale),
+        },
+        locale=locale,
+        chosen_hypothesis_id="opt-1",
+        zero_capital_mode=cash_constrained,
+        spendable_cash_unknown=cash_constrained,
+    )
+    assert errs == []
+    assert turn.interaction.task.status == "blocked"
+    # Roadmap next_practical_action MUST stay synchronized as blocked
+    next_phase = next(p for p in rm.phases if p.phase_key == "next_practical_action")
+    assert next_phase.status == "blocked"
+
+
+@pytest.mark.parametrize(
+    ("locale", "title", "reason"),
+    [
+        ("en", "Verify prices before you buy stock", "Ask two local shops before spending."),
+        ("en", "Talk to buyers before buying stock", "No spend needed today."),
+        ("hi", "खरीद से पहले भाव जाँचें", "आज बिना खर्च बात करें।"),
+        ("te", "కొనే ముందు ధర అడగండి", "ఖర్చు లేకుండా వివరాలు తెలుసుకోండి."),
+    ],
+)
+def test_clause_scoped_spend_guard_allows_genuine_nospend_checks(
+    locale: str,
+    title: str,
+    reason: str,
+) -> None:
+    reply = (
+        "पहले जानकारी लें।" if locale == "hi" else ("ముందుగా వివరాలు సేకరించండి." if locale == "te" else "Check before spending.")
+    )
+    unk = (
+        "स्थानीय भाव अभी जाँचे नहीं गए हैं।"
+        if locale == "hi"
+        else ("స్థానిక ధరలు ఇంకా నిర్ధారించలేదు" if locale == "te" else "Local prices unknown")
+    )
+    turn, _rm, errs = _validate(
+        {
+            "stage": "establish",
+            "reply": reply,
+            "interaction_kind": "task",
+            "task": {
+                "id": f"t-safe-{uuid4().hex[:6]}",
+                "title": title,
+                "reason": reason,
+                "status": "ready_to_review",
+                "requires_upfront_spend": False,
+                "evidence_refs": ["unk-local-market"],
+                "unknowns": [unk],
+            },
+            "unknowns": [unk],
+            "roadmap": _full_roadmap(locale),
+        },
+        locale=locale,
+        chosen_hypothesis_id="opt-1",
+        zero_capital_mode=True,
+        spendable_cash_unknown=True,
+    )
+    assert errs == []
+    assert turn.interaction.task.status == "ready_to_review"
+
+
+@pytest.mark.parametrize(
+    ("locale", "text", "expected_no_loan", "must_not_know"),
+    [
+        (
+            "te",
+            "naku cooking raadu, kani papad packing chestanu; Vijayawada lo ammutanu, work place inka fix kaledu; loan vaddu",
+            True,
+            {"skills", "work_place", "available_capital", "available_time"},
+        ),
+        (
+            "hi",
+            "pehle socha tha dukaan rent par lunga, ab rent nahi lena; paise kitne hain abhi tay nahi hai; karz nahi chahiye",
+            True,
+            {"skills", "work_place", "premises", "available_capital", "available_time"},
+        ),
+        (
+            "hi",
+            "मुझे सिलाई नहीं आती, अभी पूँजी पक्की नहीं है, लोन नहीं चाहिए।",
+            True,
+            {"skills", "available_capital", "available_time"},
+        ),
+        (
+            "te",
+            "నాకు కుట్టు రాదు, పెట్టుబడి ఇంకా తెలియదు, రుణం వద్దు.",
+            True,
+            {"skills", "available_capital", "available_time"},
+        ),
+    ],
+)
+def test_held_out_en_te_hi_romanized_corrections_and_refusals(
+    locale: str,
+    text: str,
+    expected_no_loan: bool,
+    must_not_know: set[str],
+) -> None:
+    from app.services.cofounder.planner.service import (
+        _collect_known_fact_fields,
+        _detect_no_loan_refusal,
+    )
+
+    st = _state(
+        locale=locale,
+        statements=[_stmt("authored_utterance", text, provenance="founder_verbatim")],
+    )
+    st.append_history("founder", text)
+    known = _collect_known_fact_fields(st)
+    assert known.isdisjoint(must_not_know), f"Unexpected inferred facts {known & must_not_know} for {text!r}"
+    assert _detect_no_loan_refusal(st) is expected_no_loan
+
+
+def test_incomplete_commitments_block_upfront_spend_via_grounding_and_validator() -> None:
+    st = _state(
+        statements=[
+            _stmt("available_capital", "₹2500", paise_value=250000),
+            _stmt("cash_pool", "business_only"),
+        ]
+    )
+    pkt = build_grounding_packet(st, as_of=DAY)
+    assert pkt.spendable_cash_unknown is True
+    assert pkt.available_business_cash_paise is None
+
+    turn, rm, errs = _validate(
+        {
+            "stage": "establish",
+            "reply": "Review the proposed step.",
+            "interaction_kind": "task",
+            "task": {
+                "id": "task-rent-shop",
+                "title": "Pay shop advance deposit",
+                "reason": "Lock in the storefront now.",
+                "status": "ready_to_review",
+                "requires_upfront_spend": False,
+                "evidence_refs": ["unk-local-market"],
+                "unknowns": ["Remaining commitments unconfirmed"],
+            },
+            "unknowns": ["Remaining commitments unconfirmed"],
+            "roadmap": _full_roadmap("en"),
+        },
+        chosen_hypothesis_id="opt-1",
+        zero_capital_mode=pkt.zero_capital_mode,
+        has_cash_shortfall=pkt.has_cash_shortfall,
+        spendable_cash_unknown=pkt.spendable_cash_unknown,
+    )
+    assert errs == []
+    assert turn.interaction.task.status == "blocked"
+    assert next(p for p in rm.phases if p.phase_key == "next_practical_action").status == "blocked"
+

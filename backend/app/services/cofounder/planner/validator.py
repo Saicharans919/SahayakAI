@@ -219,20 +219,69 @@ _NO_SPEND_GUARD_RE = re.compile(
 )
 _UPFRONT_SPEND_ACTION_RE = re.compile(
     r"(?:"
-    r"\b(?:buy|purchase|procure|order)\s+(?:initial\s+|bulk\s+|wholesale\s+|raw\s+)?(?:stock|inventory|goods|materials?|supplies|machine|sewing\s+machine|equipment|tools|cart|stall)\b|"
-    r"\bpay\s+(?:shop\s+|space\s+|store\s+)?(?:rent|deposit|advance|security\s+deposit)\b|"
-    r"\brent\s+(?:a\s+)?(?:shop|store|stall|space)\b|"
-    r"(?:सामान|स्टॉक|मशीन|कच्चा\s+माल)\s+खरीदें|(?:दुकान\s+का\s+)?(?:किराया|अग्रिम|जमा)\s+(?:दें|चुक)|"
-    r"(?:సరుకు|స్టాక్|మెషిన్|పరికరాలు)\s+కొనండి|(?:అద్దె|అడ్వాన్స్|డిపాజిట్)\s+చెల్లించండి"
+    r"\b(?:buy|purchase|procure|order|pay\s+for|stock\s+up\s+on)\s+"
+    r"(?:initial\s+|bulk\s+|wholesale\s+|raw\s+|first\s+|some\s+)?"
+    r"(?:stock|inventory|goods|materials?|supplies|ingredients?|machine|sewing\s+machine|equipment|tools|cart|stall)\b|"
+    r"\bpay\s+(?:shop\s+|space\s+|store\s+)?(?:rent|deposit|advance|security\s+deposit|fee)\b|"
+    r"\brent\s+(?:a\s+)?(?:shop|store|stall|space|room|cart)\b|"
+    r"(?:सामान|स्टॉक|मशीन|कच्चा\s+माल|सब्ज़ी|दूध)\s+खरीद(?:ें|ना\s+शुरू|कर)|"
+    r"(?:दुकान\s+का\s+)?(?:किराया|अग्रिम|जमा)\s+(?:दें|चुकाएँ|भरें)|"
+    r"(?:సరుకు|స్టాక్|మెషిన్|పరికరాలు|పాలు)\s+కొనండి|"
+    r"(?:అద్దె|అడ్వాన్స్|డిపాజిట్)\s+చెల్లించండి"
     r")",
     re.IGNORECASE,
 )
+_SPEND_CLAUSE_BOUNDARY_RE = re.compile(
+    r"[.;!?\n,:—–]+|\b(?:and|then|but)\b|और|फिर|లేదా|మరియు|తర్వాత",
+    re.IGNORECASE,
+)
+_LOCAL_SPEND_DEFERRAL_PREFIX_RE = re.compile(
+    r"(?:"
+    r"\b(?:before|without|do\s+not|don'?t|never|avoid|not|wait\s+to|hold\s+off\s+on|instead\s+of|rather\s+than)\b"
+    r"(?:\s+[A-Za-z']+){0,3}\s*$|"
+    r"(?:^|\s)(?:बिना|न|मत|खरीद\s+से\s+पहले|खर्च\s+से\s+पहले)\s*(?:\S+\s+){0,2}$|"
+    r"(?:^|\s)(?:కొనే\s+ముందు|కొనకుండా|ఖర్చు\s+లేకుండా|ఖర్చు\s+చేసే\s+ముందు|వద్దు)\s*(?:\S+\s+){0,2}$"
+    r")",
+    re.IGNORECASE,
+)
+_HINDI_LOCAL_NEGATED_BUY_RE = re.compile(r"(?:^|\s)(?:न|मत|बिना)\s+खरीद", re.IGNORECASE)
 
 
 def _looks_like_upfront_spend(text: str) -> bool:
-    if not text or _NO_SPEND_GUARD_RE.search(text):
+    """Detect any unguarded upfront spend action scoped strictly to its own clause.
+
+    A deferral/negation phrase in another clause (e.g., `"Buy stock; verify prices
+    before buying supplies"`) MUST NOT suppress an unguarded spend instruction.
+    """
+    if not text:
         return False
-    return bool(_UPFRONT_SPEND_ACTION_RE.search(text))
+    for match in _UPFRONT_SPEND_ACTION_RE.finditer(text):
+        matched_text = match.group(0)
+        if _HINDI_LOCAL_NEGATED_BUY_RE.search(matched_text):
+            continue
+        window = text[max(0, match.start() - 60) : match.start()]
+        last_boundary = None
+        for b_match in _SPEND_CLAUSE_BOUNDARY_RE.finditer(window):
+            last_boundary = b_match
+        if last_boundary is not None:
+            window = window[last_boundary.end() :]
+        if _LOCAL_SPEND_DEFERRAL_PREFIX_RE.search(window) is None:
+            return True
+    return False
+
+
+def _has_contradictory_spend(title: str, reason: str) -> bool:
+    unguarded = _looks_like_upfront_spend(title) or _looks_like_upfront_spend(reason)
+    mentions_no_spend = bool(_NO_SPEND_GUARD_RE.search(title) or _NO_SPEND_GUARD_RE.search(reason))
+    return unguarded and mentions_no_spend
+
+
+def _default_contradictory_spend_unknown(locale: PlannerLocale) -> str:
+    if locale == "te":
+        return "ఈ సూచనలో ఖర్చు చేయాల్సిన పని మరియు ఖర్చు లేకుండా తనిఖీ చేయాల్సిన సూచన రెండూ కలిసి ఉన్నాయి; స్పష్టమయ్యే వరకు నిలిపివేయబడింది."
+    if locale == "hi":
+        return "इस कदम में खर्च करने का निर्देश और बिना खर्च जाँचने की बात दोनों एक साथ हैं; स्पष्ट होने तक इसे रोका गया है।"
+    return "This step mixes an upfront purchase/payment instruction with a no-spend verification check; blocked until clarified."
 
 
 def _check_unsupported_claims(text: str, prefix: str, errors: list[str]) -> None:
@@ -616,10 +665,33 @@ def validate_and_project_model_output(
                         errors=errors,
                     )
 
-                # Deterministic spend containment: zero capital, dated cash shortfall, or unconfirmed spendable cash
-                # blocks upfront spend tasks (both explicit flag and spend-action phrasing).
-                needs_spend = requires_spend or _looks_like_upfront_spend(t_title + " " + t_reason)
-                if needs_spend and (zero_capital_mode or has_cash_shortfall or spendable_cash_unknown):
+                # Deterministic spend containment: scope spend guard per clause so a later
+                # "before buying" phrase cannot disarm an upfront spend command, and block
+                # contradictory spend instructions unconditionally.
+                has_unguarded_spend = _looks_like_upfront_spend(t_title) or _looks_like_upfront_spend(
+                    t_reason
+                )
+                contradictory_spend = _has_contradictory_spend(t_title, t_reason)
+                needs_spend = requires_spend or has_unguarded_spend
+                cash_constrained = (
+                    zero_capital_mode or has_cash_shortfall or spendable_cash_unknown
+                )
+                if contradictory_spend:
+                    t_status = "blocked"
+                    contra_note = _default_contradictory_spend_unknown(locale)
+                    if contra_note not in t_unknowns:
+                        t_unknowns.insert(0, contra_note)
+                    if cash_constrained:
+                        block_note = _default_cash_block_unknown(
+                            locale,
+                            zero_capital_mode,
+                            has_shortfall=has_cash_shortfall,
+                            spendable_unknown=spendable_cash_unknown,
+                        )
+                        if block_note not in t_unknowns:
+                            t_unknowns.insert(0, block_note)
+                    t_unknowns = t_unknowns[:8]
+                elif needs_spend and cash_constrained:
                     t_status = "blocked"
                     block_note = _default_cash_block_unknown(
                         locale,
@@ -713,6 +785,30 @@ def validate_and_project_model_output(
                     continue
                 if p_key == "financing" and not financing_requested:
                     p_status = "pending"
+                if (
+                    (zero_capital_mode or has_cash_shortfall or spendable_cash_unknown)
+                    and p_key
+                    in {
+                        "premises",
+                        "equipment",
+                        "sourcing",
+                        "startup_and_working_capital",
+                        "staged_launch",
+                        "next_practical_action",
+                    }
+                    and p_status == "ready_to_review"
+                    and _looks_like_upfront_spend(p_guidance)
+                ):
+                    p_status = "blocked"
+                    block_note = _default_cash_block_unknown(
+                        locale,
+                        zero_capital_mode,
+                        has_shortfall=has_cash_shortfall,
+                        spendable_unknown=spendable_cash_unknown,
+                    )[:220]
+                    if block_note not in p_unknowns:
+                        p_unknowns.insert(0, block_note)
+                        p_unknowns = p_unknowns[:6]
                 phases_by_key[p_key] = RoadmapPhaseItem(
                     phase_key=p_key,
                     title=p_title,
@@ -726,6 +822,23 @@ def validate_and_project_model_output(
             if missing_keys:
                 errors.append(f"roadmap_missing_phases:{','.join(missing_keys)}")
             elif not errors:
+                if (
+                    isinstance(interaction_obj, PlannerTaskInteraction)
+                    and interaction_obj.task.status == "blocked"
+                    and "next_practical_action" in phases_by_key
+                ):
+                    next_phase = phases_by_key["next_practical_action"]
+                    merged_unknowns = list(next_phase.unknowns)
+                    for u_note in interaction_obj.task.unknowns[:1]:
+                        trimmed = u_note[:220]
+                        if trimmed and trimmed not in merged_unknowns:
+                            merged_unknowns.insert(0, trimmed)
+                    phases_by_key["next_practical_action"] = next_phase.model_copy(
+                        update={
+                            "status": "blocked",
+                            "unknowns": merged_unknowns[:6],
+                        }
+                    )
                 eff_hyp_id = str(chosen_hypothesis_id or raw_payload.get("selected_hypothesis_id"))
                 eff_title = chosen_model_title or sanitize_planner_text(
                     raw_payload.get("selected_model_title") or eff_hyp_id, 100

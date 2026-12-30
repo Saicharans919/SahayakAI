@@ -288,6 +288,9 @@ def build_grounding_packet(
     avail_cash_paise: int | None = None
     zero_capital_mode = False
     has_cash_shortfall = False
+    cash_pool_or_reserve_unresolved = False
+    cash_commitments_incomplete = False
+    dated_cash_lowest_paise: int | None = None
     cash_ceiling_dto: CashCeilingInputDTO | None = None
     dated_cash_dto: DatedCashScheduleInputDTO | None = None
 
@@ -333,8 +336,13 @@ def build_grounding_packet(
                 commitments_complete=False,
             )
             avail_cash_paise = ceil.available_paise
+            calc_zero_capital = ceil.available_paise == 0
             notes: list[str] = []
-            if ceil.available_paise == 0:
+            if ceil.available_paise is None:
+                cash_pool_or_reserve_unresolved = True
+            elif ceil.available_paise > 0 and ceil.missing_facts:
+                cash_commitments_incomplete = True
+            if calc_zero_capital:
                 zero_capital_mode = True
                 notes.append(
                     "Confirmed household reserve leaves ₹0 spendable business cash; "
@@ -352,12 +360,15 @@ def build_grounding_packet(
                     "Household reserve is not yet confirmed; no spendable business cash ceiling computed."
                 )
             elif ceil.missing_facts:
-                notes.append("Upper-bound cash ceiling; remaining commitments not yet confirmed.")
+                notes.append(
+                    "Upper-bound cash ceiling only; remaining commitments are not yet confirmed, "
+                    "so spendable business cash remains unresolved."
+                )
             checked_calcs.append(
                 CheckedCalculationSummary(
                     engine_source="blueprint_cash",
                     available_business_cash_paise=ceil.available_paise,
-                    zero_capital_mode=False,
+                    zero_capital_mode=calc_zero_capital,
                     has_cash_shortfall=bool((ceil.obligations_shortfall_paise or 0) > 0),
                     first_shortfall_paise=(
                         ceil.obligations_shortfall_paise
@@ -417,6 +428,7 @@ def build_grounding_packet(
             events=dto_events,
             outflows_before_inflows=sched_in.outflows_before_inflows,
         )
+        dated_cash_lowest_paise = sched.lowest_balance_paise
         if sched.opening_cash_paise == 0:
             zero_capital_mode = True
         if sched.has_shortfall:
@@ -565,6 +577,7 @@ def build_grounding_packet(
             events=list(state.dated_cash_events),
             outflows_before_inflows=True,
         )
+        dated_cash_lowest_paise = sched.lowest_balance_paise
         if sched.opening_cash_paise == 0:
             zero_capital_mode = True
         if sched.has_shortfall:
@@ -601,20 +614,30 @@ def build_grounding_packet(
             )
         )
 
-    cash_ceiling_unresolved = (
-        cap_stmt is not None
-        and not cap_stmt.is_unknown
-        and cap_stmt.paise_value is not None
-        and int(cap_stmt.paise_value) > 0
-        and avail_cash_paise is None
-    )
     has_confirmed_dated_cash = (
         state.confirmed_dated_cash_schedule is not None
         or (state.dated_cash_opening_paise is not None and bool(state.dated_cash_events))
     )
-    spendable_cash_unknown = cash_ceiling_unresolved or (
-        avail_cash_paise is None and not has_confirmed_dated_cash
-    )
+    if zero_capital_mode and not cash_pool_or_reserve_unresolved:
+        spendable_cash_unknown = False
+        avail_cash_paise = 0
+    elif cash_pool_or_reserve_unresolved:
+        spendable_cash_unknown = True
+        avail_cash_paise = None
+    elif cash_commitments_incomplete and not has_confirmed_dated_cash:
+        # An upper-bound ceiling with unconfirmed remaining commitments is unresolved,
+        # NEVER confirmed spendable cash.
+        spendable_cash_unknown = True
+        avail_cash_paise = None
+    elif has_confirmed_dated_cash:
+        spendable_cash_unknown = False
+        if has_cash_shortfall:
+            avail_cash_paise = 0
+        elif dated_cash_lowest_paise is not None:
+            avail_cash_paise = max(0, dated_cash_lowest_paise)
+    else:
+        spendable_cash_unknown = True
+        avail_cash_paise = None
 
     scenario_req: ScenarioEstimateRequest | None = None
     if cash_ceiling_dto is not None or dated_cash_dto is not None:

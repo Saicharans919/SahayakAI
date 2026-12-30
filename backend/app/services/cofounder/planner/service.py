@@ -278,6 +278,7 @@ CORE RULES:
    - Record proposed extractions in `fact_updates` cleanly with `paise_value` (integer paise: ₹1 = 100 paise) only when stated in founder input.
    - Mark missing details explicitly as unknown (`action: "mark_unknown"`, `is_unknown: true`).
    - Do not treat unconfirmed suggestions (`proposed_fact_extractions`) as verified facts or confirmed math. Ask the founder to confirm key numbers/facts when needed.
+   - Distinguish `work_place` (where work is done) from `sell_place` (where goods/services are sold — e.g., `"I sell in Kurnool"` is `sell_place`, NOT `work_place`). Treat negated statements like `"I cannot do tailoring"` as exclusions/constraints, NOT skills. Never treat generated option or task titles as founder facts.
 4. Corrections, withdrawals, and refusals:
    - ALWAYS respect `founder_context_summary.withdrawn_or_corrected_facts`. NEVER assume returned or withdrawn equipment, space, or funds are still available.
    - ALWAYS respect `founder_context_summary.cash_constraints.refusal_detected_no_loan` and any refused channels, rent, or options. NEVER push a loan or financing unless `financing_requested` is true.
@@ -462,8 +463,13 @@ def _record_unconfirmed_model_suggestions(
     return added
 
 
+_SERVER_HISTORY_PREFIXES: tuple[str, ...] = (
+    "Selected business model option: ",
+    "Reviewed task: ",
+)
+_CLAUSE_SPLIT_RE = re.compile(r"[.;!?\n]+")
 _VERBATIM_CAPITAL_CUE_RE = re.compile(
-    r"(?:\b(?:rs\.?|inr|₹)\s*\d|\bopening\s+cash\b|\bcapital\b)",
+    r"(?:(?:₹|rs\.?|inr)\s*\d|\bopening\s+cash\s+(?:is\s+|of\s+)?(?:₹|rs\.?|inr)?\s*\d)",
     re.IGNORECASE,
 )
 _VERBATIM_HOURS_CUE_RE = re.compile(
@@ -472,69 +478,131 @@ _VERBATIM_HOURS_CUE_RE = re.compile(
 )
 _VERBATIM_NO_LOAN_CUE_RE = re.compile(
     r"(?:\bno\s+loan\b|\bloan\s+nahi\b|\bloan\s+vaddu\b|\bdo\s+not\s+want\s+a\s+loan\b|"
-    r"\bwithout\s+a\s+loan\b|\bno\s+borrowing\b|\bno\s+financing\b|"
+    r"\bwithout\s+a\s+loan\b|\bno\s+borrowing\b|\bno\s+financing\b|\bkarz\s+nahi\b|"
     r"లోన్\s+వద్దు|రుణం\s+వద్దు|అప్పు\s+వద్దు|లోన్\s+అవసరం\s+లేదు|"
     r"लोन\s+नहीं|कर्ज़\s+नहीं|ऋण\s+नहीं|उधार\s+नहीं)",
     re.IGNORECASE,
 )
-_VERBATIM_SKILLS_CUE_RE = re.compile(
-    r"(?:\b(?:stitching|tailoring|blouse|alterations?|cleaning|errands?|cooking|tiffin|baking|"
-    r"tuition|teaching|repair|painting|embroidery|handicrafts?|dairy\s+resale|vachu|aata\s+hai|aati\s+hai)\b|"
-    r"కుట్టు|వంట|బోధన|సహాయం|వచ్చు|"
-    r"सिलाई|सफाई|खाना\s+बनाना|पढ़ाना|मरम्मत|आता\s+है|आती\s+है)",
+_VERBATIM_LOAN_REQUEST_RE = re.compile(
+    r"(?:\bwant\s+(?:a\s+)?loan\b|\bneed\s+(?:a\s+)?loan\b|\bloan\s+chahiye\b|\bkarz\s+chahiye\b|"
+    r"\bloan\s+kavali\b|లోన్\s+కావాలి|రుణం\s+కావాలి|लोन\s+चाहिए|कर्ज़\s+चाहिए)",
     re.IGNORECASE,
 )
-_VERBATIM_WORK_PLACE_CUE_RE = re.compile(
-    r"(?:\b(?:kurnool|karnool|warangal|hanumakonda|hanamkonda|hyderabad|secunderabad|"
-    r"vijayawada|bezawada|markapuram|home\s+nundi|at\s+home|from\s+home)\b|"
-    r"కర్నూలు|వరంగల్|హైదరాబాద్|విజయవాడ|మార్కాపురం|ఇంటి\s+నుండి|"
-    r"कुरनूल|वारंगल|हैदराबाद|विजयवाड़ा|मरकापुरम|घर\s+से)",
-    re.IGNORECASE,
-)
-_VERBATIM_EQUIPMENT_MISSING_CUE_RE = re.compile(
-    r"(?:\b(?:machine\s+ledu|no\s+machine|return\s+ichanu|returned\s+(?:the\s+)?machine|"
-    r"no\s+equipment|machine\s+nahi|tools\s+nahi)\b|"
-    r"మెషిన్\s+లేదు|తిరిగి\s+ఇచ్చాను|मशीन\s+नहीं|वापस\s+कर\s+दी)",
+_UNCERTAIN_OR_NEGATED_CUE_RE = re.compile(
+    r"(?:\b(?:not\s+sure|don'?t\s+know|do\s+not\s+know|unknown|not\s+decided|unconfirmed|"
+    r"haven'?t\s+decided|cannot|can'?t|confirm\s+nahi|pata\s+nahi|tay\s+nahi|maloom\s+nahi|"
+    r"nahi\s+pata|teliyadu|raadu|fix\s+kaledu)\b|"
+    r"తెలియదు|నిర్ధారించలేదు|రాదు|పతా\s*నहीं|पता\s+नहीं|तय\s+नहीं|अनिश्चित|पक्का\s+नहीं)",
     re.IGNORECASE,
 )
 
 
-def _scan_verbatim_cues(text: str, known: set[str]) -> None:
-    if _VERBATIM_CAPITAL_CUE_RE.search(text):
-        known.add("available_capital")
-    if _VERBATIM_HOURS_CUE_RE.search(text):
-        known.add("available_time")
-    if _VERBATIM_NO_LOAN_CUE_RE.search(text):
-        known.add("financing_requested")
-    if _VERBATIM_SKILLS_CUE_RE.search(text):
-        known.add("skills")
-    if _VERBATIM_WORK_PLACE_CUE_RE.search(text):
-        known.add("work_place")
-    if _VERBATIM_EQUIPMENT_MISSING_CUE_RE.search(text):
-        known.add("resources_equipment")
+def _is_server_history_entry(text: str) -> bool:
+    return any(text.startswith(prefix) for prefix in _SERVER_HISTORY_PREFIXES)
+
+
+def _retracted_or_unknown_confirmed_fields(state: PlannerCaseState) -> set[str]:
+    """Return fields whose latest explicit founder-confirmed edit is withdrawn or unknown."""
+    latest_confirmed: dict[str, FounderStatementRecord] = {}
+    for stmt in state.founder_statements:
+        if stmt.provenance == "founder_confirmed_edit":
+            latest_confirmed[stmt.field] = stmt
+    return {
+        field
+        for field, stmt in latest_confirmed.items()
+        if stmt.status == "withdrawn" or stmt.is_unknown
+    }
+
+
+def _scan_verbatim_cues(
+    text: str,
+    known: set[str],
+    *,
+    blocked_fields: set[str],
+    financing_requested: bool,
+) -> None:
+    for clause in _CLAUSE_SPLIT_RE.split(text):
+        clean = clause.strip()
+        if not clean:
+            continue
+        uncertain_or_negated = bool(_UNCERTAIN_OR_NEGATED_CUE_RE.search(clean))
+        if (
+            "available_capital" not in blocked_fields
+            and not uncertain_or_negated
+            and _VERBATIM_CAPITAL_CUE_RE.search(clean)
+        ):
+            known.add("available_capital")
+        if (
+            "available_time" not in blocked_fields
+            and not uncertain_or_negated
+            and _VERBATIM_HOURS_CUE_RE.search(clean)
+        ):
+            known.add("available_time")
+        if (
+            not financing_requested
+            and "financing_requested" not in blocked_fields
+            and _VERBATIM_NO_LOAN_CUE_RE.search(clean)
+        ):
+            known.add("financing_requested")
 
 
 def _detect_no_loan_refusal(state: PlannerCaseState) -> bool:
-    for stmt in state.founder_statements:
-        if stmt.status == "current" and not stmt.is_unknown and _VERBATIM_NO_LOAN_CUE_RE.search(stmt.value):
-            return True
+    if state.financing_requested:
+        return False
+    if "financing_requested" in _retracted_or_unknown_confirmed_fields(state):
+        return False
+    refused = False
     for turn in state.conversation_history:
-        if turn.get("role") == "founder" and _VERBATIM_NO_LOAN_CUE_RE.search(str(turn.get("text") or "")):
-            return True
-    return False
+        if turn.get("role") != "founder":
+            continue
+        txt = str(turn.get("text") or "")
+        if _is_server_history_entry(txt):
+            continue
+        if _VERBATIM_NO_LOAN_CUE_RE.search(txt):
+            refused = True
+        elif _VERBATIM_LOAN_REQUEST_RE.search(txt):
+            refused = False
+    for stmt in state.founder_statements:
+        if stmt.status != "current" or stmt.is_unknown:
+            continue
+        if _is_server_history_entry(stmt.value):
+            continue
+        if _VERBATIM_NO_LOAN_CUE_RE.search(stmt.value):
+            refused = True
+        elif _VERBATIM_LOAN_REQUEST_RE.search(stmt.value):
+            refused = False
+    return refused
 
 
 def _collect_known_fact_fields(state: PlannerCaseState) -> set[str]:
-    """Identify facts already known so follow-up questions progress instead of repeating them."""
+    """Identify facts already known so follow-up questions progress without inventing facts.
+
+    Skills, work/sell locations, premises, equipment, and buyer notes are ONLY treated as
+    known from current non-unknown `founder_confirmed_edit` records — never from keyword
+    guesses or server-generated option/task history entries.
+    """
     known: set[str] = set()
+    blocked_fields = _retracted_or_unknown_confirmed_fields(state)
     for stmt in state.current_statement_map().values():
         if stmt.provenance == "founder_confirmed_edit" and not stmt.is_unknown:
             known.add(stmt.field)
-        elif stmt.provenance == "founder_verbatim":
-            _scan_verbatim_cues(stmt.value, known)
+        elif stmt.provenance == "founder_verbatim" and not _is_server_history_entry(stmt.value):
+            _scan_verbatim_cues(
+                stmt.value,
+                known,
+                blocked_fields=blocked_fields,
+                financing_requested=state.financing_requested,
+            )
     for turn in state.conversation_history:
         if turn.get("role") == "founder":
-            _scan_verbatim_cues(str(turn.get("text") or ""), known)
+            txt = str(turn.get("text") or "")
+            if not _is_server_history_entry(txt):
+                _scan_verbatim_cues(
+                    txt,
+                    known,
+                    blocked_fields=blocked_fields,
+                    financing_requested=state.financing_requested,
+                )
     if state.confirmed_dated_cash_schedule is not None:
         known.add("dated_cash_event")
     return known
