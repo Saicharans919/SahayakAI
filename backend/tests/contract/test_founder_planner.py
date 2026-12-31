@@ -4428,8 +4428,9 @@ async def test_c106_turn3_kirana_hi_admits_natural_hindi_no_loan_roadmap(financi
         t3_payload = gateway.calls[2]
         req_out = t3_payload["required_turn_output"]
         assert "allowed_evidence_ids" in req_out and not any(x.startswith("pol-") for x in req_out["allowed_evidence_ids"])
-        assert seen_schemas[2]["properties"]["roadmap"]["minItems"] == 12
-        assert seen_schemas[2]["properties"]["roadmap"]["maxItems"] == 12
+        roadmap_schema = seen_schemas[2]["properties"]["roadmap"]
+        assert "roadmap" in seen_schemas[2]["required"]
+        assert "minItems" not in roadmap_schema and "maxItems" not in roadmap_schema
 
 
 @pytest.mark.asyncio
@@ -4497,13 +4498,14 @@ async def test_c106_turn3_rejections_emit_closed_validation_category_without_lea
         assert len(gateway.calls) == 3  # zero automatic retries
 
 
-def test_c106_response_schema_locks_evidence_enum_and_roadmap_length() -> None:
+def test_c106_response_schema_locks_evidence_enum_without_roadmap_bounds() -> None:
     from app.services.cofounder.planner.service import _response_schema_for_turn
 
     allowed = ["f-authored_utterance", "unk-local-market"]
     schema = _response_schema_for_turn(require_roadmap=True, allowed_evidence_ids=allowed)
-    assert schema["properties"]["roadmap"]["minItems"] == 12
-    assert schema["properties"]["roadmap"]["maxItems"] == 12
+    assert "roadmap" in schema["required"]
+    assert "minItems" not in schema["properties"]["roadmap"]
+    assert "maxItems" not in schema["properties"]["roadmap"]
     assert schema["properties"]["options"]["items"]["properties"]["evidence_refs"]["items"]["enum"] == allowed
     assert schema["properties"]["task"]["properties"]["evidence_refs"]["items"]["enum"] == allowed
     assert schema["properties"]["roadmap"]["items"]["properties"]["evidence_refs"]["items"]["enum"] == allowed

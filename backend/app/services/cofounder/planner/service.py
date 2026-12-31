@@ -338,8 +338,8 @@ def _response_schema_for_turn(
                 req.append(field_name)
         schema["required"] = req
         schema["properties"]["interaction_kind"]["enum"] = ["task"]
-        schema["properties"]["roadmap"]["minItems"] = len(ROADMAP_PHASE_KEYS)
-        schema["properties"]["roadmap"]["maxItems"] = len(ROADMAP_PHASE_KEYS)
+        # Gemini v1beta rejects minItems/maxItems=12 on nested roadmap objects (HTTP 400);
+        # enforce exact 12-phase completeness strictly via prompt + validator.
     return schema
 
 
