@@ -185,3 +185,21 @@ it("offers national food referral with genuinely unknown work location without i
   expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
   expect(screen.queryByTestId("regional-public-link")).toBeNull();
 });
+
+it.each(["Kurnool district", "Adoni", "518001", "Kurnool Municipal Corporation"])("does not derive the Kurnool city referral from founder-entered work text: %s", label => {
+  const p={...current(),activity:"Mend bags",work:{state:"founderStated",label} as const};
+  render(<PreSpendCheck {...p}/>);
+  fireEvent.click(screen.getByRole("button",{name:preSpendCopy.en.topic}));
+  (screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;
+  const area=screen.getByTestId("regional-public-area");
+  expect(area).toHaveValue("");expect(screen.queryByTestId("regional-kurnool-choice")).toBeNull();
+  expect(screen.queryByTestId("regional-kurnool-link")).toBeNull();
+  fireEvent.change(area,{target:{value:"knl-city"}});fireEvent.click(screen.getByTestId("regional-public-confirm"));
+  expect(screen.queryByTestId("regional-kurnool-link")).toBeNull();
+  fireEvent.click(screen.getByTestId("regional-kurnool-choice"));
+  expect(screen.getByTestId("regional-kurnool-link")).toHaveAttribute("href","https://kurnool.cdma.ap.gov.in/ulbprofile/kurnool/services/");
+  fireEvent.click(screen.getByRole("button",{name:preSpendCopy.en.close}));
+  expect(screen.queryByTestId("regional-kurnool-link")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:preSpendCopy.en.topic}));
+  expect(screen.getByTestId("regional-public-area")).toHaveValue("");
+});
