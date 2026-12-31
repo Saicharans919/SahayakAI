@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from decimal import Decimal
+from uuid import UUID
 
 import pytest
 
@@ -207,9 +208,13 @@ async def test_three_rehearsal_steps_are_localized_and_read_only(
 ):
     from app.api.v1 import cofounder as api
     from app.services.cofounder import orchestrator as brain
+    from app.services.cofounder import rehearsal
 
     monkeypatch.setattr(brain, "get_llm_gateway", forbidden)
     monkeypatch.setattr(api, "founder_rls_transaction", forbidden)
+    # Exercise the prior CI collision: this opaque UUID happens to contain "8432".
+    opaque_id = UUID("cb25ae84-3256-4739-9724-0937d9eebbe4")
+    monkeypatch.setattr(rehearsal, "uuid4", lambda: opaque_id)
     prompts = []
     for step in (1, 2, 3):
         r = await api_client.post(
@@ -224,13 +229,15 @@ async def test_three_rehearsal_steps_are_localized_and_read_only(
         )
         assert r.status_code == 200
         data = r.json()
-        assert data["turn_id"] and data["role"] == role and data["step"] == step
+        assert data.pop("turn_id") == f"practice_{opaque_id.hex}"
+        assert data["role"] == role and data["step"] == step
         assert data["complete"] is (step == 3) and data["next_step"] == (
             None if step == 3 else step + 1
         )
         for key in ("prompt", "coaching_tip", "anti_scam_tip"):
             assert LOCALES[lang][1].search(data[key])
-        assert "8432" not in r.text and "8,432" not in r.text
+        remaining_payload = json.dumps(data, ensure_ascii=False)
+        assert "8432" not in remaining_payload and "8,432" not in remaining_payload
         prompts.append(data["prompt"])
     assert len(set(prompts)) == 3
     cancel = await api_client.post(
