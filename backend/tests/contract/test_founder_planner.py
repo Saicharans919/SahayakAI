@@ -4443,6 +4443,41 @@ async def test_c106_turn3_kirana_hi_admits_natural_hindi_no_loan_roadmap(financi
             "मुद्रा लोन",
         ),
         (
+            {"financing_guidance": "लोन लेना आवश्यक नहीं है, फिर भी ले लें।"},
+            "unrequested_loan_push",
+            "फिर भी ले लें",
+        ),
+        (
+            {"financing_guidance": "लोन लेना सही नहीं है ऐसा मत सोचिए।"},
+            "unrequested_loan_push",
+            "ऐसा मत सोचिए",
+        ),
+        (
+            {"financing_guidance": "लोन लेना जरूरी नहीं है, ऐसा सोचना गलत होगा।"},
+            "unrequested_loan_push",
+            "ऐसा सोचना गलत होगा",
+        ),
+        (
+            {"financing_guidance": "लोन के लिए आवेदन न करें ऐसा मत सोचिए।"},
+            "unrequested_loan_push",
+            "ऐसा मत सोचिए",
+        ),
+        (
+            {"financing_guidance": "बैंक लोन लेना जरूरी नहीं है ऐसा न समझें।"},
+            "unrequested_loan_push",
+            "ऐसा न समझें",
+        ),
+        (
+            {"financing_guidance": "लोन लेना आवश्यक नहीं है। ऐसा मत सोचिए।"},
+            "unrequested_loan_push",
+            "ऐसा मत सोचिए",
+        ),
+        (
+            {"financing_guidance": "अभी Loan lena zaroori nahi hai, phir bhi le lo।"},
+            "unrequested_loan_push",
+            "phir bhi le lo",
+        ),
+        (
             {"rules_refs": ["pol-shop_establishment_triage"]},
             "fabricated_evidence_ref",
             "pol-shop_establishment_triage",
@@ -4482,7 +4517,16 @@ async def test_c106_turn3_rejections_emit_closed_validation_category_without_lea
             headers=headers,
             json={"version": "founder-planner-ui-v1", "locale": "hi", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q_work_place", "text": followup}},
         )
+        assert r2.status_code == 200, r2.text
         t2 = r2.json()
+        case_path = f"/v1/cofounder/planner/cases/{t2['case_ref']['case_id']}"
+        prior = await client.get(case_path, headers=headers)
+        assert prior.status_code == 200, prior.text
+        prior_detail = prior.json()
+        assert prior_detail["case_ref"] == t2["case_ref"]
+        assert prior_detail["latest_turn"]["interaction"]["kind"] == "options"
+        assert prior_detail["establishment_roadmap"] is None
+        assert prior_detail["persisted_venture_id"] is None
         r3 = await client.post(
             "/v1/cofounder/planner/turn",
             headers=headers,
@@ -4496,6 +4540,9 @@ async def test_c106_turn3_rejections_emit_closed_validation_category_without_lea
         assert body["diagnostics"]["validation_category"] == expected_category
         assert forbidden_leak not in r3.text
         assert len(gateway.calls) == 3  # zero automatic retries
+        unchanged = await client.get(case_path, headers=headers)
+        assert unchanged.status_code == 200, unchanged.text
+        assert unchanged.json() == prior_detail
 
 
 def test_c106_response_schema_locks_evidence_enum_without_roadmap_bounds() -> None:

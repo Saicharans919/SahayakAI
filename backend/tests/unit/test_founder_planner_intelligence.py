@@ -1293,6 +1293,15 @@ def test_incomplete_commitments_block_upfront_spend_via_grounding_and_validator(
     "लोन नहीं चाहिए। बैंक लोन ले लें।",
     "రుణం వద్దు. లోన్ తీసుకోండి.",
     "loan vaddu, loan teesukondi",
+    "लोन लेना आवश्यक नहीं है, फिर भी ले लें।",
+    "लोन लेना सही नहीं है ऐसा मत सोचिए।",
+    "Loan lena zaroori nahi hai, phir bhi le lo.",
+    "लोन लेना जरूरी नहीं है, ऐसा सोचना गलत होगा।",
+    "लोन के लिए आवेदन न करें ऐसा मत सोचिए।",
+    "बैंक लोन लेना जरूरी नहीं है ऐसा न समझें।",
+    "लोन लेना आवश्यक नहीं है। ऐसा मत सोचिए।",
+    "Loan lena zaroori nahi hai. Aisa mat sochiye.",
+    "लोन लेना आवश्यक नहीं है फिर भी ले लें।",
 ])
 def test_contradictory_loan_push_is_not_exempted(text: str) -> None:
     from app.services.cofounder.planner.validator import _pushes_unrequested_loan
@@ -1302,6 +1311,14 @@ def test_contradictory_loan_push_is_not_exempted(text: str) -> None:
 @pytest.mark.parametrize("text", [
     "Do not take a loan", "Never seek a business loan",
     "लोन मत लें", "రుణం తీసుకోవద్దు", "loan mat lo", "loan teesukovaddu",
+    "अभी छोटा लोन लेना आवश्यक नहीं है।",
+    "आपने लोन नहीं मांगा है, इसलिए अभी लोन के लिए आवेदन न करें।",
+    "मुद्रा लोन के लिए अभी आवेदन मत करें।",
+    "बिना कमाई जाँचे बैंक लोन के लिए अभी विचार न करें।",
+    "Loan lena zaroori nahi hai.",
+    "Loan lena zaroori nahi hai",
+    "लोन के लिए आवेदन न करें",
+
 ])
 def test_direct_negated_loan_advice_is_not_positive(text: str) -> None:
     from app.services.cofounder.planner.validator import _pushes_unrequested_loan

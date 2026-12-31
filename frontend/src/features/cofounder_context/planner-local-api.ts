@@ -151,6 +151,12 @@ function closedProviderDiagnostics(raw:unknown):boolean{
  if(raw===null)return true;
  const d=obj(raw);return !!d&&exact(d,Object.keys(diagnosticAxes))&&Object.entries(diagnosticAxes).every(([key,values])=>typeof d[key]==="string"&&(values as readonly string[]).includes(d[key] as string));
 }
+// C1 validator rejects only after the gateway supplied a complete candidate.
+// This sixth axis is a closed classification, never provider text or a retry grant by itself.
+const validationCategories=new Set(["payload_malformed","stage_invalid","locale_script_mismatch","unrequested_loan_push","unsupported_claim_or_guarantee","disallowed_url_or_contact","fabricated_evidence_ref","missing_evidence_or_unknowns","option_duplicate_or_reused","question_repeated_or_multi","task_invalid_or_repeated","roadmap_missing_or_incomplete","roadmap_phase_invalid","contract_parity_failed","other_validation_error"]);
+function closedValidationDiagnostics(raw:unknown):boolean{
+ const d=obj(raw);return !!d&&exact(d,[...Object.keys(diagnosticAxes),"validation_category"])&&typeof d.validation_category==="string"&&validationCategories.has(d.validation_category)&&d.candidate_completeness==="single_complete"&&d.finish_reason_status==="stop"&&d.thought_or_tool_content==="none"&&(d.final_text_thought_signature==="absent"||d.final_text_thought_signature==="valid_final_text")&&(d.token_accounting==="verified"||d.token_accounting==="verified_with_thoughts");
+}
 function extendedRetryMatches(d:Record<string,unknown>):boolean{
  const diag=obj(d.diagnostics),reason=d.rejection_reason;
  const none=!!diag&&Object.values(diag).every(v=>v==="not_evaluated");
@@ -162,7 +168,7 @@ function extendedRetryMatches(d:Record<string,unknown>):boolean{
   case "PLANNER_OUTPUT_MALFORMED":
    if(reason==="response_not_json"||reason==="response_not_object")return none&&noObserved&&responseOk;
    return reason==="candidate_json_malformed"&&responseOk&&d.observed_model===d.requested_model&&d.finish_reason==="STOP"&&!!diag&&diag.candidate_completeness==="single_complete"&&diag.finish_reason_status==="stop"&&diag.thought_or_tool_content==="none"&&(diag.final_text_thought_signature==="absent"||diag.final_text_thought_signature==="valid_final_text")&&(diag.token_accounting==="verified"||diag.token_accounting==="verified_with_thoughts");
-  case "PLANNER_OUTPUT_REJECTED":return reason==="planner_output_validation_failed"&&d.diagnostics===null&&token(d.observed_model)&&d.finish_reason==="STOP"&&d.provider_status===null&&positive(d.budget_remaining);
+  case "PLANNER_OUTPUT_REJECTED":return reason==="planner_output_validation_failed"&&(d.diagnostics===null||closedValidationDiagnostics(d.diagnostics))&&token(d.observed_model)&&d.finish_reason==="STOP"&&d.provider_status===null&&positive(d.budget_remaining);
   default:return false;
  }
 }
@@ -173,7 +179,7 @@ function providerHold(status:number,raw:unknown,allowExhausted=false):PlannerApi
  // never a partial/extra diagnostics envelope.
  const legacy=exact(d,legacyHoldKeys),extended=exact(d,diagnosticHoldKeys);
  if((!legacy&&!extended)||typeof d.error_code!=="string"||d.status!=="hold"||typeof d.retryable!=="boolean"||d.state_mutated!==false||d.requested_model!=="gemini-3.5-flash-lite"||!(d.attempts===0||d.attempts===1)||!(d.observed_model===null||typeof d.observed_model==="string")||!(d.finish_reason===null||typeof d.finish_reason==="string")||!(d.budget_remaining===null||nonnegative(d.budget_remaining))||!(d.provider_status===null||positive(d.provider_status))||typeof d.message!=="string")return null;
- if(extended&&(typeof d.rejection_reason!=="string"||!rejectionReasons.has(d.rejection_reason)||!closedProviderDiagnostics(d.diagnostics)||(d.finish_reason!==null&&!safeFinishReasons.has(d.finish_reason as string))))return null;
+ if(extended&&(typeof d.rejection_reason!=="string"||!rejectionReasons.has(d.rejection_reason)||!(closedProviderDiagnostics(d.diagnostics)||d.error_code==="PLANNER_OUTPUT_REJECTED"&&d.rejection_reason==="planner_output_validation_failed"&&closedValidationDiagnostics(d.diagnostics))||(d.finish_reason!==null&&!safeFinishReasons.has(d.finish_reason as string))))return null;
  if(status===429&&d.error_code==="PLANNER_ATTEMPT_BUDGET_EXHAUSTED"&&d.retryable===false&&d.attempts===0)return d.budget_remaining===0&&d.observed_model===null&&d.finish_reason===null&&d.provider_status===null&&(!extended||d.rejection_reason==="attempt_budget_exhausted"&&d.diagnostics===null)?"budget":null;
  if(d.retryable!==true||d.attempts!==1||!allowExhausted&&d.budget_remaining===0)return null;
  if(extended&&!extendedRetryMatches(d))return null;

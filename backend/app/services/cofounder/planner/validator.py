@@ -84,7 +84,11 @@ _LOAN_PUSH_RE = re.compile(
 # A negative must directly govern the matched action (prefix for English/Hinglish
 # or immediate same-clause post-verb suffix for Hindi/Hinglish SOV phrasing).
 # A blanket "no loan" elsewhere (even in the same sentence) must never exempt a
-# later loan push.
+# later loan push. A post-action negative is accepted only if it completes the
+# displayed field, with optional declarative end punctuation. A comma, question,
+# contrast or meta-negation continuation can reverse the apparent negative;
+# even another sentence can do so without repeating the loan term. Hold rather
+# than trying to infer the meaning of arbitrary material after the negative.
 _DIRECT_LOAN_NEGATION_PREFIX_RE = re.compile(
     r"(?:\b(?:do\s+not|don['’]?t|never|avoid|must\s+not|should\s+not|shouldn['’]?t|"
     r"no\s+need\s+to|not\s+necessary\s+to|mat)\s+|(?:मत|నాకొద్దు)\s*)$",
@@ -98,7 +102,7 @@ _DIRECT_LOAN_NEGATION_SUFFIX_RE = re.compile(
     r"(?:से\s+बचें|टालें|टाल\s+दें|बंद\s+रखें|स्थगित\s+रखें)|"
     r"(?:nahi\s+(?:hai|chahiye|karna|karen|karein|lo|lena)|mat\s+(?:karo|karen|karein|lo|lena)|"
     r"(?:zaroori|zaruri|theek|thik|sahi|uchit)\s+nahi(?:\s+hai)?)"
-    r")(?:\s|[.;!?।\)]|$)",
+    r")\s*[.।!]?\s*\Z",
     re.IGNORECASE,
 )
 

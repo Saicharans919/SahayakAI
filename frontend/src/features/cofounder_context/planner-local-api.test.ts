@@ -196,6 +196,22 @@ it("admits only the exact new closed C1 diagnostic hold envelope without exposin
  for(const row of [timeout,{...timeout,provider_status:null}])await check(row,504,"retryable");
  await check(malformed,502,"retryable");await check({...malformed,rejection_reason:"response_not_object"},502,"retryable");
  await check(candidate,502,"retryable");await check({...candidate,diagnostics:{...complete,final_text_thought_signature:"absent",token_accounting:"verified"}},502,"retryable");await check(rejected,502,"retryable");
+ // Validation diagnostics are a distinct exact shape, not a sixth generic gateway axis.
+ const categories=["payload_malformed","stage_invalid","locale_script_mismatch","unrequested_loan_push","unsupported_claim_or_guarantee","disallowed_url_or_contact","fabricated_evidence_ref","missing_evidence_or_unknowns","option_duplicate_or_reused","question_repeated_or_multi","task_invalid_or_repeated","roadmap_missing_or_incomplete","roadmap_phase_invalid","contract_parity_failed","other_validation_error"];
+ const validated={...complete,validation_category:"roadmap_missing_or_incomplete"};
+ for(const validation_category of categories)await check({...rejected,diagnostics:{...validated,validation_category}},502,"retryable");
+ await check({...rejected,diagnostics:{...validated,final_text_thought_signature:"absent",token_accounting:"verified"}},502,"retryable");
+ for(const diagnostics of [
+  {...validated,validation_category:"RAW model detail"},{...validated,validation_category:null},{...validated,validation_category:["payload_malformed"]},
+  {...validated,extra:"raw"},{...validated,candidate_completeness:"not_evaluated"},{...validated,finish_reason_status:"other_non_stop"},
+  {...validated,thought_or_tool_content:"thought_part_present"},{...validated,final_text_thought_signature:"invalid_metadata"},{...validated,token_accounting:"total_mismatch"},
+  {...notEvaluated,validation_category:"payload_malformed"},{validation_category:"payload_malformed"}
+ ])await check({...rejected,diagnostics},502,"uncertain");
+ const withValidation={...rejected,diagnostics:validated};
+ for(const variant of [{...withValidation,rejection_reason:"candidate_json_malformed"},{...withValidation,observed_model:"invalid model"},{...withValidation,observed_model:null},{...withValidation,finish_reason:"MAX_TOKENS"},{...withValidation,provider_status:200},{...withValidation,attempts:0},{...withValidation,budget_remaining:0},{...withValidation,budget_remaining:null},{...withValidation,state_mutated:true},{...withValidation,retryable:false},{...withValidation,requested_model:"wrong"}])await check(variant,502,"uncertain");
+ await check({...candidate,diagnostics:validated},502,"uncertain");
+ await check({...unavailable,diagnostics:{...notEvaluated,validation_category:"payload_malformed"}},503,"uncertain");
+ await check(withValidation,503,"uncertain");await check(withValidation,502,"uncertain",false);
  await check(budget,429,"budget");await check(incomplete,502,"uncertain");await check({...incomplete,retryable:true},502,"uncertain");await check(missingUsage,502,"uncertain");
  const {rejection_reason:_omittedReason,...partial}=unavailable;const {diagnostics:_omittedDiag,...otherPartial}=unavailable;
  for(const row of [
