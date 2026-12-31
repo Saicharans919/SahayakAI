@@ -187,6 +187,22 @@ async def test_held_turn_reports_only_bounded_fields_without_retry(capsys):
         assert "untrusted-body" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("cat,kept", [("fabricated_evidence_ref", True), ("SECRET_RAW_ERROR", False)])
+async def test_held_turn_admits_only_closed_validation_category(cat, kept):
+    def hold(request):
+        return httpx.Response(502, json={"status": "hold", "rejection_reason": "planner_output_validation_failed",
+            "diagnostics": {"validation_category": cat}, "state_mutated": False})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(hold), base_url=runner.ORIGIN) as client:
+        client.cookies.set("sahayak_csrf", "test-only")
+        proof = runner.Proof(client)
+        with pytest.raises(runner.Held, match="http_502"):
+            await proof.request("POST", runner.BASE + "/turn")
+        if kept:
+            assert proof.hold["validation_category"] == cat
+        else:
+            assert "validation_category" not in proof.hold
+
+
 async def test_no_unconfirmed_send_or_incomplete_success():
     proof = SimpleNamespace(
         offline=True, history=[], status=AsyncMock(), advance=AsyncMock(),

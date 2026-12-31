@@ -88,6 +88,7 @@ from app.services.cofounder.planner.synthetic_corpus import (
     validate_synthetic_case_context,
 )
 from app.services.cofounder.planner.validator import (
+    classify_validation_errors,
     contains_disallowed_private_data,
     sanitize_planner_text,
     validate_and_project_model_output,
@@ -296,7 +297,8 @@ CORE RULES:
      `target_customers`, `market_validation`, `premises`, `equipment`, `sourcing`, `startup_and_working_capital`, `pricing`, `financing`, `rules_to_verify`, `selling_strategy`, `staged_launch`, `next_practical_action`.
      On `review_task`, advance to the NEXT single practical step with a fresh `task.id` (never repeat `just_reviewed_task_id`).
 6. Evidence, zero-guessing & cash invariants:
-   - Use ONLY `evidence_refs` IDs present in `grounding_packet.evidence_catalog`. Never invent URLs, phone numbers, source IDs, local prices/rates, or market rents.
+   - Use ONLY exact `id` values present in `grounding_packet.evidence_catalog` for `evidence_refs` (or `[]` when explicit `unknowns` are stated). NEVER put `pol-*` IDs from `policy_rule_leads` or `source_ref` codes into `evidence_refs`. Never invent URLs, phone numbers, source IDs, local prices/rates, or market rents.
+   - In the `financing` roadmap phase when `financing_requested` is false, focus guidance on self-funded, staged, no-debt steps without recommending or suggesting loan applications.
    - Every option MUST have a unique `id`, at least ONE valid `evidence_ref` from `grounding_packet.evidence_catalog`, and explicit `unknowns` whenever demand/prices/permits are not verified by a `reviewed_source`.
    - Every task and roadmap phase MUST include explicit `unknowns` or valid `evidence_refs`.
    - Never claim projected earnings/profit/income numbers (e.g., "earn ₹15,000/month"), suggested local selling prices/market rates, definite buyers/high demand, scheme eligibility, license exemptions, approved/sanctioned loans, or completed registrations/orders/payments.
@@ -318,8 +320,17 @@ def _new_snapshot_id(rev: int) -> str:
     return f"snap-{rev}-{uuid4().hex[:12]}"
 
 
-def _response_schema_for_turn(*, require_roadmap: bool) -> dict[str, Any]:
+def _response_schema_for_turn(
+    *,
+    require_roadmap: bool,
+    allowed_evidence_ids: list[str] | None = None,
+) -> dict[str, Any]:
     schema = copy.deepcopy(PLANNER_MODEL_RESPONSE_SCHEMA)
+    if allowed_evidence_ids:
+        valid_ids = list(dict.fromkeys(allowed_evidence_ids))
+        schema["properties"]["options"]["items"]["properties"]["evidence_refs"]["items"]["enum"] = valid_ids
+        schema["properties"]["task"]["properties"]["evidence_refs"]["items"]["enum"] = valid_ids
+        schema["properties"]["roadmap"]["items"]["properties"]["evidence_refs"]["items"]["enum"] = valid_ids
     if require_roadmap:
         req = list(schema["required"])
         for field_name in ("task", "roadmap"):
@@ -327,6 +338,8 @@ def _response_schema_for_turn(*, require_roadmap: bool) -> dict[str, Any]:
                 req.append(field_name)
         schema["required"] = req
         schema["properties"]["interaction_kind"]["enum"] = ["task"]
+        schema["properties"]["roadmap"]["minItems"] = len(ROADMAP_PHASE_KEYS)
+        schema["properties"]["roadmap"]["maxItems"] = len(ROADMAP_PHASE_KEYS)
     return schema
 
 
@@ -696,7 +709,12 @@ def _build_user_payload(
         payload["required_turn_output"] = {
             "interaction_kind": "task",
             "must_include_all_roadmap_phases": list(ROADMAP_PHASE_KEYS),
-            "note": note,
+            "allowed_evidence_ids": [
+                str(e["id"])
+                for e in grounding_dict.get("evidence_catalog", [])
+                if isinstance(e, dict) and e.get("id")
+            ],
+            "note": note + " Never cite pol-* IDs from policy_rule_leads inside evidence_refs.",
         }
     return payload
 
@@ -1081,7 +1099,10 @@ async def run_planner_turn(
             action=action,
             grounding_dict=grounding.to_prompt_dict(),
         )
-        turn_schema = _response_schema_for_turn(require_roadmap=working.chosen_hypothesis_id is not None)
+        turn_schema = _response_schema_for_turn(
+            require_roadmap=working.chosen_hypothesis_id is not None,
+            allowed_evidence_ids=[e.id for e in grounding.evidence_catalog],
+        )
 
         async def _revalidate_before_dispatch() -> None:
             res = check_authorized()
@@ -1268,10 +1289,22 @@ async def run_planner_turn(
                 observed_model=gw_res.actual_model_id,
                 finish_reason=gw_res.finish_reason,
                 rejection_reason="planner_output_validation_failed",
+                diagnostics={
+                    "candidate_completeness": "single_complete",
+                    "finish_reason_status": "stop" if gw_res.finish_reason == "STOP" else "not_evaluated",
+                    "thought_or_tool_content": "none",
+                    "final_text_thought_signature": (
+                        "valid_final_text" if gw_res.final_text_thought_signature_present else "absent"
+                    ),
+                    "token_accounting": (
+                        "verified_with_thoughts" if gw_res.thoughts_tokens > 0 else "verified"
+                    ),
+                    "validation_category": classify_validation_errors(errs),
+                },
                 attempts=1,
                 budget_remaining=remaining_at_reservation,
                 # Validator errors may contain untrusted model-supplied identifiers.
-                # Return only the fixed, localized hold messages and closed reason.
+                # Return only the fixed, localized hold messages and closed enum category.
             )
 
         candidate.stage = final_turn.stage

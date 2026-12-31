@@ -100,6 +100,26 @@ PROVIDER_REJECTION_REASONS: frozenset[str] = frozenset(
     }
 )
 
+VALIDATION_REJECTION_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "payload_malformed",
+        "stage_invalid",
+        "locale_script_mismatch",
+        "unrequested_loan_push",
+        "unsupported_claim_or_guarantee",
+        "disallowed_url_or_contact",
+        "fabricated_evidence_ref",
+        "missing_evidence_or_unknowns",
+        "option_duplicate_or_reused",
+        "question_repeated_or_multi",
+        "task_invalid_or_repeated",
+        "roadmap_missing_or_incomplete",
+        "roadmap_phase_invalid",
+        "contract_parity_failed",
+        "other_validation_error",
+    }
+)
+
 _DIAG_ENUMS: dict[str, frozenset[str]] = {
     "candidate_completeness": frozenset(
         {
@@ -271,13 +291,17 @@ def _build_diagnostics(
 def _sanitize_diagnostics(raw: dict[str, str] | None) -> dict[str, str] | None:
     if raw is None:
         return None
-    return _build_diagnostics(
+    sanitized = _build_diagnostics(
         candidate_completeness=raw.get("candidate_completeness", "not_evaluated"),
         finish_reason_status=raw.get("finish_reason_status", "not_evaluated"),
         thought_or_tool_content=raw.get("thought_or_tool_content", "not_evaluated"),
         final_text_thought_signature=raw.get("final_text_thought_signature", "not_evaluated"),
         token_accounting=raw.get("token_accounting", "not_evaluated"),
     )
+    cat = raw.get("validation_category")
+    if isinstance(cat, str) and cat in VALIDATION_REJECTION_CATEGORIES:
+        sanitized["validation_category"] = cat
+    return sanitized
 
 
 def validate_pinned_gemini_model(model_id: str) -> str:

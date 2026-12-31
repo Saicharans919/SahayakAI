@@ -246,7 +246,10 @@ class Proof:
         started = time.monotonic()
         response = await self.client.request(method, path, headers=headers, json=body)
         if path == BASE + "/turn" and response.status_code != expected:
-            from app.services.cofounder.planner.gateway import PROVIDER_REJECTION_REASONS
+            from app.services.cofounder.planner.gateway import (
+                PROVIDER_REJECTION_REASONS,
+                VALIDATION_REJECTION_CATEGORIES,
+            )
             # Admit only closed diagnostics from the canonical error envelope.
             # Never persist provider messages, exception strings or raw payloads.
             self.hold = {"http_status": response.status_code, "attempt": self.dispatched,
@@ -259,6 +262,11 @@ class Proof:
                         self.hold["reason"] = reason
                     if type(status) is int and 100 <= status <= 599:
                         self.hold["provider_status"] = status
+                    diags = error.get("diagnostics")
+                    if type(diags) is dict:
+                        cat = diags.get("validation_category")
+                        if type(cat) is str and cat in VALIDATION_REJECTION_CATEGORIES:
+                            self.hold["validation_category"] = cat
                     if error.get("state_mutated") is False:
                         self.hold["state_mutated"] = False
             except (ValueError, UnicodeError, RecursionError):

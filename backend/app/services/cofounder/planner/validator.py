@@ -27,6 +27,7 @@ from app.schemas.founder_planner import (
     is_valid_token,
     normalize_option_title,
 )
+from app.services.cofounder.planner.gateway import VALIDATION_REJECTION_CATEGORIES
 from app.services.docs.action_packet_pdf import contains_private_id
 
 _CTRL_BIDI_RE = re.compile(r"[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]")
@@ -80,20 +81,71 @@ _LOAN_PUSH_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
-# A negative must directly govern the matched action. A blanket "no loan"
-# elsewhere (even in the same sentence) must never exempt a later loan push.
+# A negative must directly govern the matched action (prefix for English/Hinglish
+# or immediate same-clause post-verb suffix for Hindi/Hinglish SOV phrasing).
+# A blanket "no loan" elsewhere (even in the same sentence) must never exempt a
+# later loan push.
 _DIRECT_LOAN_NEGATION_PREFIX_RE = re.compile(
     r"(?:\b(?:do\s+not|don['’]?t|never|avoid|must\s+not|should\s+not|shouldn['’]?t|"
     r"no\s+need\s+to|not\s+necessary\s+to|mat)\s+|(?:मत|నాకొద్దు)\s*)$",
+    re.IGNORECASE,
+)
+_DIRECT_LOAN_NEGATION_SUFFIX_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:अभी\s+|फिलहाल\s+)?(?:(?:आवेदन|विचार|प्रयास|कोशिश)\s+)?(?:न|मत)\s+(?:करें|करना|लीजिए|लें|लो|दें)|"
+    r"(?:अभी\s+|यहाँ\s+|फिलहाल\s+|इस\s+समय\s+)?(?:आवश्यक|ज़रूरी|जरूरी|उचित|सही|बेहतर|संभव|ठीक)\s+नहीं(?:\s+है)?|"
+    r"(?:न|मत)\s+(?:करें|लें|लीजिए|लो)|"
+    r"(?:से\s+बचें|टालें|टाल\s+दें|बंद\s+रखें|स्थगित\s+रखें)|"
+    r"(?:nahi\s+(?:hai|chahiye|karna|karen|karein|lo|lena)|mat\s+(?:karo|karen|karein|lo|lena)|"
+    r"(?:zaroori|zaruri|theek|thik|sahi|uchit)\s+nahi(?:\s+hai)?)"
+    r")(?:\s|[.;!?।\)]|$)",
     re.IGNORECASE,
 )
 
 
 def _pushes_unrequested_loan(text: str) -> bool:
     for match in _LOAN_PUSH_RE.finditer(text):
-        if not _DIRECT_LOAN_NEGATION_PREFIX_RE.search(text[:match.start()]):
+        prefix_ok = _DIRECT_LOAN_NEGATION_PREFIX_RE.search(text[:match.start()]) is not None
+        suffix_ok = _DIRECT_LOAN_NEGATION_SUFFIX_RE.search(text[match.end():]) is not None
+        if not prefix_ok and not suffix_ok:
             return True
     return False
+
+
+def classify_validation_errors(errors: list[str]) -> str:
+    """Map raw validator error tokens strictly to a closed safe enum category."""
+    if not errors:
+        return "other_validation_error"
+    head = str(errors[0] or "")
+    if head in {"payload_not_object", "invalid_interaction_kind", "missing_reply"}:
+        return "payload_malformed"
+    if head == "invalid_stage":
+        return "stage_invalid"
+    if "locale_script_mismatch" in head:
+        return "locale_script_mismatch"
+    if "pushes_unrequested_loan" in head:
+        return "unrequested_loan_push"
+    if "forbidden_guarantee" in head or "unsupported_" in head:
+        return "unsupported_claim_or_guarantee"
+    if "contains_url" in head or "contains_contact" in head or "private_data" in head:
+        return "disallowed_url_or_contact"
+    if "fabricated_evidence_ref" in head:
+        return "fabricated_evidence_ref"
+    if "missing_evidence_ref" in head or "missing_unknowns" in head or "missing_basis" in head:
+        return "missing_evidence_or_unknowns"
+    if head.startswith(("duplicate_option_", "reused_option_id", "options_count_")):
+        return "option_duplicate_or_reused"
+    if head.startswith(("repeated_question_", "multiple_questions_", "question_repeats_known_fact", "missing_question_")):
+        return "question_repeated_or_multi"
+    if head.startswith(("missing_task_", "task_missing_text", "repeated_reviewed_task_id")):
+        return "task_invalid_or_repeated"
+    if head in {"selected_model_requires_12_phase_roadmap"} or head.startswith("roadmap_missing_phases"):
+        return "roadmap_missing_or_incomplete"
+    if head.startswith("roadmap_phase_"):
+        return "roadmap_phase_invalid"
+    if head.startswith(("contract_validation_failed", "top_level_keys_", "version_", "locale_mismatch", "case_ref_keys_", "evidence_keys_", "question_keys_", "options_keys_", "hypothesis_keys_", "task_keys_", "task_wrapper_keys_", "invalid_or_reused_turn_id", "reused_snapshot_id", "as_of_mismatch", "case_id_switched", "revision_regressed", "snapshot_id_not_fresh", "evidence_future_date", "unknown_interaction_kind", "options_len_invalid")):
+        return "contract_parity_failed"
+    return "other_validation_error" if "other_validation_error" in VALIDATION_REJECTION_CATEGORIES else "payload_malformed"
 
 
 _CONFIRMATION_Q_RE = re.compile(

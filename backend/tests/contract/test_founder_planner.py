@@ -4259,3 +4259,252 @@ async def test_lifecycle_private_environment_never_opens_or_dispatches_even_with
         assert opened.status_code == 403, opened.text
         assert opened.json()["error"]["code"] == "REAL_FOUNDER_DATA_BLOCKED"
         assert not gateway.calls
+
+
+def _hi_kirana_roadmap(
+    *,
+    financing_guidance: str = "आपने लोन नहीं मांगा है, इसलिए अभी लोन के लिए आवेदन न करें।",
+    rules_refs: list[str] | None = None,
+    drop_keys: tuple[str, ...] = (),
+    english_phase_key: str | None = None,
+) -> list[dict[str, Any]]:
+    titles = {
+        "target_customers": "कौन खरीदेगा?",
+        "market_validation": "माँग की जाँच",
+        "premises": "दुकान की जगह",
+        "equipment": "ज़रूरी सामान",
+        "sourcing": "सप्लायर से बात",
+        "startup_and_working_capital": "शुरुआती और रोज़ के खर्च",
+        "pricing": "भाव की जाँच",
+        "financing": "पैसे का इंतज़ाम",
+        "rules_to_verify": "ज़रूरी नियम पूछें",
+        "selling_strategy": "बेचने का तरीका",
+        "staged_launch": "छोटी शुरुआत",
+        "next_practical_action": "पहला काम",
+    }
+    phases: list[dict[str, Any]] = []
+    for k in ROADMAP_PHASE_KEYS:
+        if k in drop_keys:
+            continue
+        title = "Rules to verify" if k == english_phase_key else titles[k]
+        guidance = (
+            "Verify municipal licence requirements."
+            if k == english_phase_key
+            else (financing_guidance if k == "financing" else "खर्च से पहले स्थानीय जानकारी जाँचें।")
+        )
+        refs = rules_refs if (k == "rules_to_verify" and rules_refs is not None) else ["f-authored_utterance"]
+        phases.append(
+            {
+                "phase_key": k,
+                "title": title,
+                "guidance": guidance,
+                "basis": "model_hypothesis",
+                "status": "blocked" if k == "premises" else "pending",
+                "evidence_refs": refs,
+                "unknowns": ["स्थानीय जानकारी की पुष्टि बाकी है।"],
+            }
+        )
+    return phases
+
+
+def _hi_kirana_three_turn_responses(turn3_roadmap: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    common = {
+        "entry_mode": "challenge_idea",
+        "business_category": "retail_vending",
+        "unknowns": ["किराया और स्थानीय माँग की पुष्टि बाकी है।"],
+        "fact_updates": [],
+    }
+    return [
+        {
+            **common,
+            "stage": "discover",
+            "reply": "नमस्ते! किराए की जगह अभी तय नहीं है।",
+            "interaction_kind": "question",
+            "question": {
+                "id": "q_work_place",
+                "text": "क्या आप यह काम अपने घर से शुरू कर सकते हैं?",
+                "target_field": "premises",
+            },
+        },
+        {
+            **common,
+            "stage": "compare",
+            "reply": "दो अलग रास्ते देख सकते हैं। किसी में भी बिक्री पक्की नहीं है।",
+            "interaction_kind": "options",
+            "options": [
+                {
+                    "id": "opt_home_preorder",
+                    "title": "घर से प्री-ऑर्डर आधारित किराना सेवा",
+                    "business_model_type": "buy_resell",
+                    "reason": "सीमित नकदी और बिना दुकान किराए के अनुकूल विकल्प।",
+                    "target_customers": "आस-पास के परिवार",
+                    "evidence_refs": ["f-authored_utterance"],
+                    "unknowns": ["पड़ोसियों के ऑर्डर की मात्रा"],
+                },
+                {
+                    "id": "opt_mobile_vending",
+                    "title": "घूम-घूमकर या फेरी लगाकर किराना सामान बेचना",
+                    "business_model_type": "buy_resell",
+                    "reason": "किराया बचाता है लेकिन शारीरिक मेहनत अधिक लगती है।",
+                    "target_customers": "गली के ग्राहक",
+                    "evidence_refs": ["f-authored_utterance"],
+                    "unknowns": ["दैनिक बिक्री का अनुमान"],
+                },
+            ],
+        },
+        {
+            **common,
+            "stage": "establish",
+            "reply": "पहले परिवारों से ज़रूरत पूछें; अभी पैसा खर्च न करें।",
+            "interaction_kind": "task",
+            "task": {
+                "id": "task_check_demand",
+                "title": "पाँच परिवारों से ज़रूरत पूछें",
+                "reason": "स्टॉक खरीदने से पहले माँग जाँचें।",
+                "status": "ready_to_review",
+                "requires_upfront_spend": False,
+                "evidence_refs": ["f-authored_utterance"],
+                "unknowns": ["स्थानीय माँग की पुष्टि बाकी है।"],
+            },
+            "roadmap": turn3_roadmap,
+        },
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "financing_guidance",
+    [
+        "आपने लोन नहीं मांगा है, इसलिए अभी लोन के लिए आवेदन न करें।",
+        "अभी छोटा लोन लेना आवश्यक नहीं है।",
+        "मुद्रा लोन के लिए अभी आवेदन मत करें।",
+        "बिना कमाई जाँचे बैंक लोन के लिए अभी विचार न करें।",
+    ],
+)
+async def test_c106_turn3_kirana_hi_admits_natural_hindi_no_loan_roadmap(financing_guidance: str) -> None:
+    scenario = APPROVED_SYNTHETIC_SCENARIOS_BY_ID["kirana_hi_hinglish"]
+    followup = "Day 1 ko Rs 1800 stock dena hai, Day 2 ko Rs 700 bill dena hai, aur Day 4 ko Rs 900 mil sakta hai. Loan nahi chahiye."
+    seen_schemas: list[dict[str, Any]] = []
+
+    class _SchemaCapturingGateway(_FakePlannerGateway):
+        async def generate_plan_turn(self, **kwargs: Any) -> PlannerGatewayResult:
+            seen_schemas.append(kwargs["response_schema"])
+            return await super().generate_plan_turn(**kwargs)
+
+    gateway = _SchemaCapturingGateway(
+        _hi_kirana_three_turn_responses(_hi_kirana_roadmap(financing_guidance=financing_guidance))
+    )
+    budget = InMemoryPlannerAttemptBudget()
+    _, headers = _auth_headers()
+    client = _make_unit_client(gateway, fake_auth=_FakeAuthorityVerifier(), fake_budget=budget)
+    async with client:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "hi", "case_ref": None, "action": {"kind": "start", "text": scenario.start_utterance}},
+        )
+        assert r1.status_code == 200, r1.text
+        t1 = r1.json()
+        r2 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "hi", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q_work_place", "text": followup}},
+        )
+        assert r2.status_code == 200, r2.text
+        t2 = r2.json()
+        r3 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "hi", "case_ref": t2["case_ref"], "action": {"kind": "consider", "hypothesis_id": "opt_home_preorder"}},
+        )
+        assert r3.status_code == 200, r3.text
+        t3 = r3.json()
+        assert t3["case_ref"]["revision"] == 3 and t3["interaction"]["kind"] == "task"
+        detail = (await client.get(f"/v1/cofounder/planner/cases/{t3['case_ref']['case_id']}", headers=headers)).json()
+        roadmap = detail["establishment_roadmap"]
+        assert roadmap is not None and roadmap["chosen_hypothesis_id"] == "opt_home_preorder"
+        assert len(roadmap["phases"]) == 12
+        # Confirm Turn 3 prompt & schema lock allowed_evidence_ids and exclude pol-* IDs
+        t3_payload = gateway.calls[2]
+        req_out = t3_payload["required_turn_output"]
+        assert "allowed_evidence_ids" in req_out and not any(x.startswith("pol-") for x in req_out["allowed_evidence_ids"])
+        assert seen_schemas[2]["properties"]["roadmap"]["minItems"] == 12
+        assert seen_schemas[2]["properties"]["roadmap"]["maxItems"] == 12
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "roadmap_kwargs,expected_category,forbidden_leak",
+    [
+        (
+            {"financing_guidance": "लोन लेना अभी जरूरी नहीं है, लेकिन मुद्रा लोन के लिए आवेदन करें।"},
+            "unrequested_loan_push",
+            "मुद्रा लोन",
+        ),
+        (
+            {"rules_refs": ["pol-shop_establishment_triage"]},
+            "fabricated_evidence_ref",
+            "pol-shop_establishment_triage",
+        ),
+        (
+            {"drop_keys": ("staged_launch", "next_practical_action")},
+            "roadmap_missing_or_incomplete",
+            "staged_launch",
+        ),
+        (
+            {"english_phase_key": "rules_to_verify"},
+            "locale_script_mismatch",
+            "Verify municipal",
+        ),
+    ],
+)
+async def test_c106_turn3_rejections_emit_closed_validation_category_without_leaks(
+    roadmap_kwargs: dict[str, Any],
+    expected_category: str,
+    forbidden_leak: str,
+) -> None:
+    scenario = APPROVED_SYNTHETIC_SCENARIOS_BY_ID["kirana_hi_hinglish"]
+    followup = "Day 1 ko Rs 1800 stock dena hai, Day 2 ko Rs 700 bill dena hai, aur Day 4 ko Rs 900 mil sakta hai. Loan nahi chahiye."
+    gateway = _FakePlannerGateway(_hi_kirana_three_turn_responses(_hi_kirana_roadmap(**roadmap_kwargs)))
+    budget = InMemoryPlannerAttemptBudget()
+    _, headers = _auth_headers()
+    client = _make_unit_client(gateway, fake_auth=_FakeAuthorityVerifier(), fake_budget=budget)
+    async with client:
+        r1 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "hi", "case_ref": None, "action": {"kind": "start", "text": scenario.start_utterance}},
+        )
+        t1 = r1.json()
+        r2 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "hi", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q_work_place", "text": followup}},
+        )
+        t2 = r2.json()
+        r3 = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={"version": "founder-planner-ui-v1", "locale": "hi", "case_ref": t2["case_ref"], "action": {"kind": "consider", "hypothesis_id": "opt_home_preorder"}},
+        )
+        assert r3.status_code == 502
+        body = r3.json()
+        assert body["error_code"] == "PLANNER_OUTPUT_REJECTED"
+        assert body["rejection_reason"] == "planner_output_validation_failed"
+        assert body["state_mutated"] is False
+        assert body["diagnostics"]["validation_category"] == expected_category
+        assert forbidden_leak not in r3.text
+        assert len(gateway.calls) == 3  # zero automatic retries
+
+
+def test_c106_response_schema_locks_evidence_enum_and_roadmap_length() -> None:
+    from app.services.cofounder.planner.service import _response_schema_for_turn
+
+    allowed = ["f-authored_utterance", "unk-local-market"]
+    schema = _response_schema_for_turn(require_roadmap=True, allowed_evidence_ids=allowed)
+    assert schema["properties"]["roadmap"]["minItems"] == 12
+    assert schema["properties"]["roadmap"]["maxItems"] == 12
+    assert schema["properties"]["options"]["items"]["properties"]["evidence_refs"]["items"]["enum"] == allowed
+    assert schema["properties"]["task"]["properties"]["evidence_refs"]["items"]["enum"] == allowed
+    assert schema["properties"]["roadmap"]["items"]["properties"]["evidence_refs"]["items"]["enum"] == allowed
+
