@@ -127,3 +127,51 @@ test.each(["en","te","hi"] as const)("optional MEPMA guidance requires exact Mar
   expect(href()).toBeNull();expect(support()).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
 });
+
+const kurnoolServices = "https://kurnool.cdma.ap.gov.in/ulbprofile/kurnool/services/";
+const kLink = () => screen.queryByTestId("regional-kurnool-link");
+const kChoice = () => screen.queryByTestId("regional-kurnool-choice");
+
+test.each(["en","te","hi"] as const)("Kurnool city: confirm actual work area, then separately request a municipal inquiry in %s", language => {
+  const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+  const writes=vi.spyOn(Storage.prototype,"setItem");
+  render(<RegionalPublicLinks language={language} visit={{}} currentVisit={()=>true} purpose="establishment"/>);
+  (screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;
+  expect((screen.getByTestId("regional-public-area") as HTMLSelectElement).value).toBe("");
+  expect(kChoice()).toBeNull();expect(kLink()).toBeNull();
+  // Generic district ID is not a municipal work-area option in this flow.
+  choose("knl");expect(screen.queryByTestId("regional-public-confirm")).toBeNull();
+  choose("knl-city");expect(kChoice()).toBeNull();expect(link()).toBeNull();confirm();
+  expect(kChoice()).not.toBeChecked();expect(kLink()).toBeNull();expect(link()).toBeNull();
+  expect(screen.queryByTestId("regional-mepma-choice")).toBeNull();
+  fireEvent.click(kChoice()!);
+  expect(kLink()).toHaveAttribute("href",kurnoolServices);
+  expect(kLink()).toHaveAttribute("rel","noopener noreferrer");expect(kLink()).toHaveAttribute("referrerpolicy","no-referrer");
+  expect(screen.getByTestId("regional-kurnool-source")).toHaveTextContent("2027-01-01");
+  expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  fireEvent.click(screen.getByTestId("regional-food-choice"));
+  expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
+  fireEvent.click(kChoice()!);expect(kLink()).toBeNull();expect(screen.getByTestId("regional-food-link")).toBeInTheDocument();
+  choose("mkp");confirm();
+  expect(kChoice()).toBeNull();expect(kLink()).toBeNull();expect(link()).toHaveAttribute("href","https://markapur.cdma.ap.gov.in/services");
+  expect(screen.getByTestId("regional-mepma-choice")).not.toBeChecked();expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+});
+
+test("Kurnool referral retires across withdraw, re-confirm, collapse, locale, visit and unmount",()=>{
+  const visit={};let active=true;
+  const props={language:"en" as const,visit,currentVisit:()=>active,purpose:"establishment" as const};
+  const ui=render(<RegionalPublicLinks {...props}/>);
+  const details=screen.getByTestId("regional-public-links") as HTMLDetailsElement;details.open=true;
+  const pick=()=>{choose("knl-city");confirm();expect(kChoice()).not.toBeChecked();fireEvent.click(kChoice()!);};
+  const retained=()=>{const node=kLink()!;const key=Object.keys(node).find(k=>k.startsWith("__reactProps$"))!;
+    return (node as unknown as Record<string,{onClick:(event:{preventDefault:()=>void})=>void}>)[key].onClick;};
+  const blocked=(fn:ReturnType<typeof retained>)=>{const preventDefault=vi.fn();fn({preventDefault});expect(preventDefault).toHaveBeenCalledOnce();};
+  pick();const first=retained();fireEvent.click(kChoice()!);fireEvent.click(kChoice()!);blocked(first);
+  const second=retained();choose("unsure");pick();blocked(second);
+  const third=retained();details.open=false;fireEvent(details,new Event("toggle"));expect(kLink()).toBeNull();expect(kChoice()).toBeNull();
+  details.open=true;pick();blocked(third);
+  const fourth=retained();ui.rerender(<RegionalPublicLinks {...props} language="te"/>);expect(kLink()).toBeNull();pick();blocked(fourth);
+  const fifth=retained();ui.rerender(<RegionalPublicLinks {...props} language="te" visit={{}}/>);expect(kLink()).toBeNull();pick();blocked(fifth);
+  const final=retained();active=false;blocked(final);active=true;ui.unmount();blocked(final);
+});
