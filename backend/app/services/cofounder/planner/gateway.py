@@ -876,7 +876,10 @@ class PinnedGeminiPlannerGateway:
                     rejection_reason="provider_timeout",
                     diagnostics=_build_diagnostics(),
                 ) from None
-            except httpx.ConnectError:
+            # A connection can fail after request dispatch (e.g. a truncated
+            # response or broken HTTP exchange). Keep the same sanitized,
+            # single-attempt hold; never retry or echo transport diagnostics.
+            except (httpx.TransportError, httpx.DecodingError):
                 record_planner_call(execution_mode="live_gemini", failed=True)
                 raise PlannerProviderError(
                     code="PLANNER_PROVIDER_UNAVAILABLE",

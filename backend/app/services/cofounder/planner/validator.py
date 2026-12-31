@@ -34,6 +34,18 @@ _DEVANAGARI_RE = re.compile(r"[\u0900-\u097f]")
 _TELUGU_RE = re.compile(r"[\u0c00-\u0c7f]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
 _URL_RE = re.compile(r"(?:https?://|www\.)", re.IGNORECASE)
+# Model-authored roadmap text must not direct a founder to an unverified
+# contact. Detect actual destinations separately from generic privacy keywords
+# (a roadmap can discuss a business bank account without exposing its details).
+# The founder's existing input privacy rule below stays unchanged.
+_ROADMAP_CONTACT_RE = re.compile(
+    r"(?:"
+    r"@[a-z0-9._-]+\.[a-z]{2,}|"
+    r"\b[a-z0-9._%+-]+@(?:ybl|ibl|axl|okaxis|okhdfcbank|okicici|oksbi|upi|paytm)\b|"
+    r"(?<!\d)[6-9](?:[ -]?\d){9}(?!\d)"
+    r")",
+    re.IGNORECASE,
+)
 _PRIVATE_CONTACT_RE = re.compile(
     r"(?:"
     r"@[a-z0-9._-]+\.[a-z]{2,}|"
@@ -327,6 +339,13 @@ _ALLOWED_STAGES = frozenset(
 )
 
 
+def _roadmap_contains_contact(text: str) -> bool:
+    # Hindi/Telugu decimal digits do not all fold to ASCII with NFKC.
+    # Normalize in the contact-only checking view, never in displayed text.
+    digits = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)
+    return bool(_ROADMAP_CONTACT_RE.search(digits))
+
+
 def contains_disallowed_private_data(text: str) -> bool:
     """Block sensitive personal identifiers and contact details without rejecting business numbers."""
     if not text:
@@ -494,7 +513,7 @@ def validate_and_project_model_output(
     stage: PlannerStage = (
         stage_raw if isinstance(stage_raw, str) and stage_raw in _ALLOWED_STAGES else allowed_stage_fallback
     )
-    if stage_raw not in _ALLOWED_STAGES:
+    if not isinstance(stage_raw, str) or stage_raw not in _ALLOWED_STAGES:
         errors.append("invalid_stage")
 
     reply = sanitize_planner_text(raw_payload.get("reply"), 500)
@@ -538,6 +557,10 @@ def validate_and_project_model_output(
                 errors.append("multiple_questions_in_single_turn")
             elif not _matches_locale_script(q_text, locale):
                 errors.append(f"question_locale_script_mismatch:{locale}")
+            elif contains_disallowed_private_data(q_text):
+                # The model is not a verified source of contact details or
+                # official links. Questions must obey the same safe boundary.
+                errors.append("question_contains_private_data_or_url")
             elif _FORBIDDEN_GUARANTEE_RE.search(q_text):
                 errors.append("question_contains_forbidden_guarantee")
             else:
@@ -764,8 +787,14 @@ def validate_and_project_model_output(
                 if _FORBIDDEN_GUARANTEE_RE.search(p_guidance):
                     errors.append(f"roadmap_phase_forbidden_guarantee:{p_key}")
                     continue
-                if _URL_RE.search(p_guidance):
+                # Titles are displayed as founder-facing guidance too. Model
+                # text is never an authoritative external link/contact source.
+                phase_texts = (unicodedata.normalize("NFKC", p_title), unicodedata.normalize("NFKC", p_guidance))
+                if any(_URL_RE.search(text) for text in phase_texts):
                     errors.append(f"roadmap_phase_contains_url:{p_key}")
+                    continue
+                if any(_roadmap_contains_contact(text) for text in phase_texts):
+                    errors.append(f"roadmap_phase_contains_contact:{p_key}")
                     continue
                 _check_unsupported_claims(p_title + " " + p_guidance, f"roadmap_{p_key}", errors)
                 if (
@@ -778,8 +807,17 @@ def validate_and_project_model_output(
                         errors.append(f"roadmap_{p_key}_pushes_unrequested_loan")
                     continue
                 p_basis = p_raw.get("basis")
-                basis = p_basis if p_basis in _ALLOWED_BASIS else "model_hypothesis"
                 p_status_raw = p_raw.get("status")
+                # The provider schema requires strings. Malformed containers
+                # must produce a hold rather than an uncaught membership error
+                # or an apparently valid substituted phase.
+                if not isinstance(p_basis, str):
+                    errors.append(f"roadmap_phase_invalid_basis:{p_key}")
+                    continue
+                if not isinstance(p_status_raw, str):
+                    errors.append(f"roadmap_phase_invalid_status:{p_key}")
+                    continue
+                basis = p_basis if p_basis in _ALLOWED_BASIS else "model_hypothesis"
                 p_status = p_status_raw if p_status_raw in _ALLOWED_PHASE_STATUS else "pending"
                 p_refs, p_invalid_refs = _safe_token_list(p_raw.get("evidence_refs"), allowed_evidence_ids, 8)
                 if p_invalid_refs:
@@ -787,12 +825,15 @@ def validate_and_project_model_output(
                     continue
                 p_unknowns = _safe_text_list(p_raw.get("unknowns"), 6, 220)
                 for u_txt in p_unknowns:
+                    unknown_view = unicodedata.normalize("NFKC", u_txt)
                     _check_text_safety(
-                        u_txt,
+                        unknown_view,
                         f"roadmap_{p_key}_unknowns",
                         financing_requested=financing_requested,
                         errors=errors,
                     )
+                    if _roadmap_contains_contact(unknown_view):
+                        errors.append(f"roadmap_phase_unknown_contains_contact:{p_key}")
                 if not p_refs and not p_unknowns:
                     errors.append(f"roadmap_phase_missing_basis:{p_key}")
                     continue

@@ -36,6 +36,7 @@ import { setOfflineSyncOwner } from "../offline/syncWorker";
 import { COFOUNDER_STORAGE_KEY } from "./coFounderStore";
 import { audioController } from "../voice/audioController";
 import { useInactivityLock } from "./useInactivityLock";
+import {TestOrderRecoveryScope} from "../features/order_ledger/test-recovery";
 
 export type ThemeMode = "light" | "dark" | "high-contrast";
 
@@ -59,6 +60,8 @@ export interface CapitalFirewallViewState {
 export interface SessionContextValue {
   phase: SessionPhase;
   generation: number;
+  /** In-memory test-account ledger references; never stored across sessions. */
+  testOrderRecovery?:TestOrderRecoveryScope;
   authToken: string | null;
   founderId: string | null;
   founderName: string;
@@ -235,6 +238,14 @@ function LiveSessionProvider({
   const generationRef = useRef(1);
 
   const [founderId, setFounderId] = useState<string | null>(null);
+  const testRecovery=useRef<{owner:string;generation:number;scope:TestOrderRecoveryScope}|null>(null);
+  const recoveryOwner=import.meta.env.VITE_RENDER_AUTH_TEST==="true"&&phase==="authenticated"&&authToken===COOKIE_SESSION_SENTINEL&&
+    (founderId==="a1000000-0000-4000-8000-000000000001"||founderId==="a1000000-0000-4000-8000-000000000002")?founderId:null;
+  if(testRecovery.current&&(testRecovery.current.owner!==recoveryOwner||testRecovery.current.generation!==generation)){
+    testRecovery.current.scope.retire();testRecovery.current=null;
+  }
+  if(recoveryOwner&&!testRecovery.current)testRecovery.current={owner:recoveryOwner,generation,scope:new TestOrderRecoveryScope()};
+
   const [founderName, setFounderName] = useState("");
   const [hasPin, setHasPinState] = useState<boolean>(() => !requireFreshAuth && readStoredHasPin());
   const [inactivityTimeoutSec, setInactivityTimeoutSec] = useState(300);
@@ -313,6 +324,7 @@ function LiveSessionProvider({
   }, []);
 
   const bumpGeneration = useCallback(() => {
+    testRecovery.current?.scope.retire();testRecovery.current=null;
     generationRef.current += 1;
     setGeneration(generationRef.current);
     return generationRef.current;
@@ -844,6 +856,7 @@ function LiveSessionProvider({
       value={{
         phase,
         generation,
+        testOrderRecovery:testRecovery.current?.scope,
         authToken,
         founderId,
         founderName,

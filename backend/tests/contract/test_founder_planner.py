@@ -65,6 +65,7 @@ from app.services.cofounder.planner.store import (
     trusted_ist_today,
 )
 from app.services.cofounder.planner.synthetic_corpus import (
+    APPROVED_SYNTHETIC_SCENARIOS_BY_ID,
     is_permitted_synthetic_input,
 )
 from app.services.cofounder.planner.validator import (
@@ -1677,14 +1678,166 @@ async def test_boundary4_http_502_hold_exposes_enum_diagnostics_without_raw_prov
 
 
 @pytest.mark.asyncio
-async def test_boundary4_invalid_model_output_holds_without_auto_repair_call() -> None:
+@pytest.mark.parametrize(
+    "provider_fault",
+    [
+        httpx.ConnectError,
+        httpx.ReadError,
+        httpx.WriteError,
+        httpx.CloseError,
+        httpx.RemoteProtocolError,
+        httpx.ProxyError,
+        httpx.DecodingError,
+        httpx.ReadTimeout,
+        503,
+    ],
+)
+@pytest.mark.parametrize("has_prior_turn", [False, True])
+async def test_private_synthetic_transport_hold_preserves_exact_case_and_consumes_attempt(
+    provider_fault: type[httpx.RequestError] | int, has_prior_turn: bool
+) -> None:
+    # Pinned gateway exercises the actual HTTP decoder, but its MockTransport
+    # cannot make network calls. A failed start or answer never admits a turn.
+    cfg = get_settings().model_copy(update={"gemini_api_key": "fake-offline-test-key"})
+    scenario = APPROVED_SYNTHETIC_SCENARIOS_BY_ID["kirana_hi_hinglish"]
+    followup = "Main din mein 6 ghante de sakta hoon, wholesale price abhi confirm nahi hai."
+    marker = "SECRET_PROVIDER_CONNECTION_DETAIL"
+    hits = 0
+
+    async def _handler(req: httpx.Request) -> httpx.Response:
+        nonlocal hits
+        hits += 1
+        if has_prior_turn and hits == 1:
+            inner = {
+                "entry_mode": "challenge_idea",
+                "business_category": "retail_vending",
+                "stage": "discover",
+                "reply": "पहले दुकान की जगह की पुष्टि करें।",
+                "interaction_kind": "question",
+                "question": {"id": "q-place", "text": "क्या दुकान के लिए जगह तय हुई है?"},
+                "unknowns": ["स्थानीय माँग की पुष्टि बाकी है।"],
+                "fact_updates": [],
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "modelVersion": "gemini-3.5-flash-lite",
+                    "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 10, "totalTokenCount": 30},
+                    "candidates": [{"finishReason": "STOP", "content": {"role": "model", "parts": [{"text": json.dumps(inner)}]}}],
+                },
+            )
+        if isinstance(provider_fault, int):
+            return httpx.Response(provider_fault, json={"error": {"message": marker}})
+        raise provider_fault(marker, request=req)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as mock_http:
+        gw = PinnedGeminiPlannerGateway(cfg, http_client=mock_http)
+        client = _make_unit_client(gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget())
+        _, headers = _auth_headers()
+        async with client:
+            # The initial fault spends the final attempt. A continuation fault
+            # has one more reservation available but must not re-use its text.
+            cap = 3 if has_prior_turn else 1
+            opened = await client.post(
+                "/v1/cofounder/planner/synthetic-session",
+                headers=headers,
+                json={"scenario_id": scenario.scenario_id, "ttl_seconds": 120, "max_attempts": cap},
+            )
+            assert opened.status_code == 201, opened.text
+            headers["X-Sahayak-Synthetic-Session-Id"] = opened.json()["synthetic_session"]["synthetic_session_id"]
+            start_body = {
+                "version": "founder-planner-ui-v1",
+                "locale": scenario.locale,
+                "case_ref": None,
+                "action": {"kind": "start", "text": scenario.start_utterance},
+            }
+            case_path = None
+            before = None
+            if has_prior_turn:
+                started = await client.post("/v1/cofounder/planner/turn", headers=headers, json=start_body)
+                assert started.status_code == 200, started.text
+                turn = started.json()
+                case_path = "/v1/cofounder/planner/cases/" + turn["case_ref"]["case_id"]
+                detail = await client.get(case_path, headers=headers)
+                assert detail.status_code == 200
+                before = detail.json()
+                fail_body = {
+                    **start_body,
+                    "case_ref": turn["case_ref"],
+                    "action": {"kind": "answer", "question_id": turn["interaction"]["id"], "text": followup},
+                }
+            else:
+                fail_body = start_body
+
+            hold = await client.post("/v1/cofounder/planner/turn", headers=headers, json=fail_body)
+            is_timeout = provider_fault is httpx.ReadTimeout
+            assert hold.status_code == (504 if is_timeout else 503), hold.text
+            _assert_private_no_store_headers(hold)
+            assert marker not in hold.text
+            body = hold.json()
+            assert body["error_code"] == ("PLANNER_PROVIDER_TIMEOUT" if is_timeout else "PLANNER_PROVIDER_UNAVAILABLE")
+            assert body["status"] == "hold" and body["state_mutated"] is False
+            assert body["attempts"] == 1 and body["budget_remaining"] == (1 if has_prior_turn else 0)
+            assert body["provider_status"] == (provider_fault if isinstance(provider_fault, int) else None)
+            assert body["rejection_reason"] == ("provider_timeout" if is_timeout else "provider_unavailable")
+            assert set(body["diagnostics"].values()) == {"not_evaluated"}
+            assert body["observed_model"] is None and body["finish_reason"] is None
+            expected_hits = 2 if has_prior_turn else 1
+            assert hits == expected_hits
+            if case_path is not None:
+                unchanged = await client.get(case_path, headers=headers)
+                assert unchanged.status_code == 200 and unchanged.json() == before
+
+            status_response = await client.get("/v1/cofounder/planner/synthetic-session-status", headers=headers)
+            assert status_response.status_code == 200, status_response.text
+            checked = status_response.json()
+            assert checked["synthetic_session"]["attempts_used"] == expected_hits
+            assert checked["synthetic_session"]["attempts_remaining"] == cap - expected_hits
+            assert checked["turns_recorded"] == (1 if has_prior_turn else 0)
+            assert checked["case_bound"] is has_prior_turn
+            allowed = checked["allowed_next_turn"]
+            if has_prior_turn:
+                assert allowed["expected_case_ref"] == fail_body["case_ref"]
+                assert allowed["can_advance"] is True
+                assert followup not in allowed["allowed_actions"][0]["allowed_texts"]
+            else:
+                assert allowed["can_advance"] is False
+                assert allowed["blocked_reason"] == "attempt_budget_exhausted"
+
+            replay = await client.post("/v1/cofounder/planner/turn", headers=headers, json=fail_body)
+            assert replay.status_code == 409
+            assert replay.json()["error"]["code"] == "SYNTHETIC_UTTERANCE_ALREADY_USED"
+            assert hits == expected_hits
+            counters = (await client.get("/v1/cofounder/planner/status")).json()
+            assert counters["real_calls_observed"] == expected_hits
+            assert counters["failed_calls_observed"] == 1
+            assert counters["mock_calls_observed"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reply", "evidence_refs"),
+    [
+        ("You should apply for a loan right now.", ["src-invented-999"]),
+        (
+            "Compare a small local shop.",
+            [
+                "https://example.invalid/SECRET_UNTRUSTED_PROVIDER_REF",
+                {"raw": "SECRET_NESTED_PROVIDER_REF"},
+            ],
+        ),
+    ],
+)
+async def test_boundary4_invalid_model_output_holds_without_auto_repair_call(
+    reply: str, evidence_refs: list[Any]
+) -> None:
     fake_gw = _FakePlannerGateway(
         [
             {
                 "entry_mode": "challenge_idea",
                 "business_category": "retail_vending",
                 "stage": "compare",
-                "reply": "You should apply for a loan right now.",
+                "reply": reply,
                 "interaction_kind": "options",
                 "options": [
                     {
@@ -1693,7 +1846,7 @@ async def test_boundary4_invalid_model_output_holds_without_auto_repair_call() -
                         "business_model_type": "buy_resell",
                         "reason": "Sell daily essentials.",
                         "target_customers": "Nearby families",
-                        "evidence_refs": ["src-invented-999"],
+                        "evidence_refs": evidence_refs,
                         "unknowns": ["Demand unknown"],
                     }
                 ],
@@ -1715,9 +1868,428 @@ async def test_boundary4_invalid_model_output_holds_without_auto_repair_call() -
         assert body["status"] == "hold"
         assert body["error_code"] == "PLANNER_OUTPUT_REJECTED"
         assert body["state_mutated"] is False
+        assert body["rejection_reason"] == "planner_output_validation_failed"
+        assert "SECRET_UNTRUSTED_PROVIDER_REF" not in r.text
+        assert "SECRET_NESTED_PROVIDER_REF" not in r.text
+        assert "example.invalid" not in r.text
+        _assert_private_no_store_headers(r)
         assert len(fake_gw.calls) == 1
     finally:
         await client.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stage", "question", "admitted"),
+    [
+        (["discover"], "What tools do you have?", False),
+        ({"value": "discover"}, "What tools do you have?", False),
+        ("discover", "Visit https://example.invalid for an official document?", False),
+        ("discover", "Call 9999999999 to check demand?", False),
+        ("discover", "Can you work 4 hours a day with Rs 2000?", True),
+    ],
+)
+async def test_private_model_question_holds_bad_stage_or_unverified_contact(
+    stage: Any, question: str, admitted: bool,
+) -> None:
+    fake_gw = _FakePlannerGateway([
+        {
+            "entry_mode": "challenge_idea",
+            "business_category": "retail_vending",
+            "stage": stage,
+            "reply": "Let us check your setup.",
+            "interaction_kind": "question",
+            "question": {"id": "q-setup", "text": question},
+            "unknowns": ["Setup unknown"],
+            "fact_updates": [],
+        },
+    ])
+    _, headers = _auth_headers()
+    async with _make_unit_client(
+        fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget()
+    ) as client:
+        response = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={
+                "version": "founder-planner-ui-v1",
+                "locale": "en",
+                "case_ref": None,
+                "action": {"kind": "start", "text": "Kirana shop"},
+            },
+        )
+        _assert_private_no_store_headers(response)
+        assert len(fake_gw.calls) == 1
+        if admitted:
+            assert response.status_code == 200, response.text
+            assert response.json()["interaction"]["text"] == question
+        else:
+            assert response.status_code == 502, response.text
+            body = response.json()
+            assert body["error_code"] == "PLANNER_OUTPUT_REJECTED"
+            assert body["rejection_reason"] == "planner_output_validation_failed"
+            assert body["state_mutated"] is False
+            assert "example.invalid" not in response.text and "9999999999" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("text", "contact"),
+    [
+        ("Call +91 99999 99999", True),
+        ("९९९९९ ९९९९९ पर संपर्क करें", True),
+        ("౯౯౯౯౯ ౯౯౯౯౯ కి కాల్ చేయండి", True),
+        ("Contact founder-help@example.invalid", True),
+        ("Ask about business bank account and PIN 500020", False),
+        ("₹600 on day 1; ₹300 on day 2", False),
+    ],
+)
+def test_roadmap_contact_check_is_script_aware_without_altering_founder_ingress(
+    text: str, contact: bool,
+) -> None:
+    from app.services.cofounder.planner.validator import _roadmap_contains_contact
+
+    assert _roadmap_contains_contact(text) is contact
+    # Two adjacent amounts are not a new denial on founder ingress.
+    assert not contains_disallowed_private_data("60000 30000")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("phase_patch", "admitted"),
+    [
+        ({"basis": ["model_hypothesis"]}, False),
+        ({"basis": {"value": "model_hypothesis"}}, False),
+        ({"status": ["pending"]}, False),
+        ({"status": {"value": "pending"}}, False),
+        ({"title": "Visit https://example.invalid/UNVERIFIED_ROADMAP_LINK"}, False),
+        ({"title": "Call 9999999999"}, False),
+        ({"title": "Mail founder-help@example.invalid"}, False),
+        ({"guidance": "Contact +91 99999 99999 for details."}, False),
+        ({"guidance": "Go to www.example.invalid for the form."}, False),
+        ({"unknowns": ["Call 99999 99999 to find out."]}, False),
+        ({"unknowns": ["Check ｈｔｔｐｓ://example.invalid first."]}, False),
+        (
+            {
+                "title": "Separate business bank account",
+                "guidance": "Ask at a local bank about keeping the Rs 600 separate.",
+                "basis": "model_hypothesis",
+                "status": "pending",
+            },
+            True,
+        ),
+    ],
+)
+async def test_private_selected_roadmap_rejects_malformed_phases_and_unverified_destinations(
+    phase_patch: dict[str, Any], admitted: bool,
+) -> None:
+    scenario = APPROVED_SYNTHETIC_SCENARIOS_BY_ID["dairy_en_operating"]
+    roadmap = _full_roadmap("en")
+    phase_key = "target_customers"
+    roadmap[0].update(phase_patch)
+    fake_gw = _FakePlannerGateway([
+        {
+            "entry_mode": "existing_operator",
+            "business_category": "food",
+            "stage": "compare",
+            "reply": "Compare a small dairy route without spending more yet.",
+            "interaction_kind": "options",
+            "options": [
+                {
+                    "id": "opt-dairy",
+                    "title": "Fixed morning route",
+                    "reason": "Check interest from existing nearby households.",
+                    "business_model_type": "resale",
+                    "target_customers": "Nearby households",
+                    "evidence_refs": ["f-authored_utterance"],
+                    "unknowns": ["Demand not checked."],
+                },
+            ],
+            "unknowns": ["Demand unknown."],
+            "fact_updates": [],
+        },
+        {
+            "entry_mode": "existing_operator",
+            "business_category": "food",
+            "stage": "establish",
+            "reply": "Check one practical step before spending.",
+            "interaction_kind": "task",
+            "task": {
+                "id": "task-buyer",
+                "title": "Ask a buyer whether delivery time suits them",
+                "reason": "No spending; confirm demand first.",
+                "status": "ready_to_review",
+                "evidence_refs": ["f-authored_utterance"],
+                "unknowns": ["Demand unknown."],
+            },
+            "unknowns": ["Demand unknown."],
+            "fact_updates": [],
+            "roadmap": roadmap,
+        },
+    ])
+    _, headers = _auth_headers()
+    async with _make_unit_client(
+        fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget()
+    ) as client:
+        opened = await client.post(
+            "/v1/cofounder/planner/synthetic-session",
+            headers=headers,
+            json={"scenario_id": scenario.scenario_id, "ttl_seconds": 120, "max_attempts": 2},
+        )
+        assert opened.status_code == 201, opened.text
+        headers["X-Sahayak-Synthetic-Session-Id"] = opened.json()["synthetic_session"]["synthetic_session_id"]
+        start = {
+            "version": "founder-planner-ui-v1",
+            "locale": scenario.locale,
+            "case_ref": None,
+            "action": {"kind": "start", "text": scenario.start_utterance},
+        }
+        initial = await client.post("/v1/cofounder/planner/turn", headers=headers, json=start)
+        assert initial.status_code == 200, initial.text
+        t1 = initial.json()
+        case_path = "/v1/cofounder/planner/cases/" + t1["case_ref"]["case_id"]
+        read_before = await client.get(case_path, headers=headers)
+        assert read_before.status_code == 200
+        selected = await client.post(
+            "/v1/cofounder/planner/turn",
+            headers=headers,
+            json={**start, "case_ref": t1["case_ref"], "action": {"kind": "consider", "hypothesis_id": "opt-dairy"}},
+        )
+        _assert_private_no_store_headers(selected)
+        assert len(fake_gw.calls) == 2
+        read_after = await client.get(case_path, headers=headers)
+        assert read_after.status_code == 200
+        _assert_private_no_store_headers(read_after)
+        if admitted:
+            assert selected.status_code == 200, selected.text
+            t2 = selected.json()
+            assert t2["case_ref"]["revision"] == t1["case_ref"]["revision"] + 1
+            assert read_after.json()["case_ref"] == t2["case_ref"]
+            phases = read_after.json()["establishment_roadmap"]["phases"]
+            assert tuple(p["phase_key"] for p in phases) == ROADMAP_PHASE_KEYS
+            assert phases[0]["phase_key"] == phase_key
+            assert phases[0]["title"] == phase_patch["title"] and phases[0]["guidance"] == phase_patch["guidance"]
+            assert phases[0]["basis"] == "model_hypothesis" and phases[0]["status"] == "pending"
+        else:
+            assert selected.status_code == 502, selected.text
+            body = selected.json()
+            assert body["error_code"] == "PLANNER_OUTPUT_REJECTED"
+            assert body["rejection_reason"] == "planner_output_validation_failed"
+            assert body["state_mutated"] is False and body["attempts"] == 1 and body["budget_remaining"] == 0
+            assert read_before.json() == read_after.json()
+            for marker in ("example.invalid", "9999999999", "99999 99999", "UNVERIFIED_ROADMAP_LINK"):
+                assert marker not in selected.text and marker not in read_after.text
+
+        status_response = await client.get("/v1/cofounder/planner/synthetic-session-status", headers=headers)
+        assert status_response.status_code == 200
+        checked = status_response.json()
+        assert checked["synthetic_session"]["attempts_used"] == 2
+        assert checked["synthetic_session"]["attempts_remaining"] == 0
+        assert checked["turns_recorded"] == (2 if admitted else 1)
+        assert checked["allowed_next_turn"]["can_advance"] is False
+        assert checked["allowed_next_turn"]["blocked_reason"] == "attempt_budget_exhausted"
+        assert checked["mock_injected_turns"] == (2 if admitted else 1)
+        assert checked["actual_live_gemini_verified"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "action", "via_draft"),
+    [
+        ("dated_cash_event", "withdraw", False),
+        ("dated_cash_event", "mark_unknown", False),
+        ("available_capital", "withdraw", False),
+        ("available_capital", "mark_unknown", False),
+        ("available_capital", "withdraw", True),
+        ("available_capital", "mark_unknown", True),
+    ],
+)
+async def test_reviewed_cash_authority_revocation_clears_projection_and_requires_fresh_review(
+    field: str, action: str, via_draft: bool,
+) -> None:
+    scenario = APPROVED_SYNTHETIC_SCENARIOS_BY_ID["dairy_en_operating"]
+    options = {
+        "entry_mode": "existing_operator", "business_category": "food", "stage": "compare",
+        "reply": "Compare a small dairy delivery route.",
+        "interaction_kind": "options",
+        "options": [{
+            "id": "opt-dairy", "title": "Fixed morning route", "reason": "Check local demand first.",
+            "business_model_type": "resale", "target_customers": "Nearby households",
+            "evidence_refs": ["f-authored_utterance"], "unknowns": ["Demand unknown."],
+        }],
+        "unknowns": ["Demand unknown."], "fact_updates": [],
+    }
+    task = {
+        "entry_mode": "existing_operator", "business_category": "food", "stage": "establish",
+        "reply": "Check one practical step before spending.",
+        "interaction_kind": "task",
+        "task": {
+            "id": "task-buyer", "title": "Ask a buyer about delivery time", "reason": "No spending.",
+            "status": "ready_to_review", "evidence_refs": ["f-authored_utterance"], "unknowns": ["Demand unknown."],
+        },
+        "unknowns": ["Demand unknown."], "fact_updates": [], "roadmap": _full_roadmap("en"),
+    }
+    revised_task = {
+        **task, "task": {**task["task"], "id": "task-cash-review"},
+        "fact_updates": [{
+            "field": "available_capital", "action": action,
+            "value": "Unknown" if action == "mark_unknown" else "Capital no longer available",
+            "is_unknown": action == "mark_unknown", "paise_value": None,
+        }],
+        # A separate model suggestion has no cash authority unless explicitly
+        # reviewed. It must not sneak a replacement into the revocation edit.
+        "dated_cash_opening_paise": 60_000,
+        "dated_cash_events": [{"day_index": 1, "label": "Milk purchase", "kind": "outflow", "amount_paise": 30_000}],
+    }
+    fake_gw = _FakePlannerGateway([options, task, revised_task] if via_draft else [options, task])
+    _, headers = _auth_headers()
+    async with _make_unit_client(
+        fake_gw, fake_auth=_FakeAuthorityVerifier(), fake_budget=InMemoryPlannerAttemptBudget()
+    ) as client:
+        prefix = "/v1/cofounder/planner"
+        opened = await client.post(
+            prefix + "/synthetic-session", headers=headers,
+            json={"scenario_id": scenario.scenario_id, "ttl_seconds": 120, "max_attempts": 4},
+        )
+        assert opened.status_code == 201, opened.text
+        headers["X-Sahayak-Synthetic-Session-Id"] = opened.json()["synthetic_session"]["synthetic_session_id"]
+        start = {
+            "version": "founder-planner-ui-v1", "locale": "en", "case_ref": None,
+            "action": {"kind": "start", "text": scenario.start_utterance},
+        }
+        first = await client.post(prefix + "/turn", headers=headers, json=start)
+        assert first.status_code == 200, first.text
+        chosen = await client.post(
+            prefix + "/turn", headers=headers,
+            json={**start, "case_ref": first.json()["case_ref"], "action": {"kind": "consider", "hypothesis_id": "opt-dairy"}},
+        )
+        assert chosen.status_code == 200, chosen.text
+        chosen_turn = chosen.json()
+        case_path = prefix + "/cases/" + chosen_turn["case_ref"]["case_id"]
+        day = date.fromisoformat(chosen_turn["case_ref"]["as_of"])
+
+        def _edit_body(ref: dict[str, Any], **extra: Any) -> dict[str, Any]:
+            return {
+                "expected_revision": ref["revision"], "expected_snapshot_id": ref["snapshot_id"],
+                "expected_as_of": ref["as_of"], "locale": "en", **extra,
+            }
+
+        approved_schedule = {
+            "start_date": day.isoformat(), "opening_cash_paise": 60_000, "outflows_before_inflows": True,
+            "events": [
+                {"event_date": (day + timedelta(days=i)).isoformat(), "label": f"Day {i} milk purchase",
+                 "kind": "outflow", "amount_paise": 30_000, "sequence": 0}
+                for i in range(1, 4)
+            ] + [{
+                "event_date": (day + timedelta(days=4)).isoformat(), "label": "Conditional collection",
+                "kind": "inflow", "amount_paise": 90_000, "sequence": 0, "inflow_authority": "expected",
+            }],
+        }
+        initial_facts = [
+            {"field": "available_capital", "action": "set", "value": "₹600 business only", "paise_value": 60_000},
+            {"field": "cash_pool", "action": "set", "value": "business_only"},
+        ]
+        # The actual UI attach path is a single reviewed schedule edit, separate
+        # from later proposal confirmation. Direct API cases also cover an
+        # independently confirmed cap/pool rather than losing those facts.
+        extra = {} if via_draft else {"updates": initial_facts}
+        attached = await client.post(
+            case_path + "/edit", headers=headers,
+            json=_edit_body(chosen_turn["case_ref"], expected_dated_cash_schedule_revision=0,
+                            dated_cash_schedule=approved_schedule, **extra),
+        )
+        assert attached.status_code == 200, attached.text
+        current = attached.json()
+        assert current["confirmed_dated_cash_schedule"]["schedule_revision"] == 1
+        cash = next(c for c in current["checked_calculations"] if c["engine_source"] == "dated_cash")
+        assert cash["opening_cash_paise"] == 60_000 and cash["first_shortfall_paise"] == 30_000
+        assert cash["first_shortfall_day"] == 3 and cash["expected_inflows_excluded_paise"] == 90_000
+        assert cash["available_business_cash_paise"] == 0
+        assert cash["projected_with_expected_inflows"]["ending_balance_paise"] == 60_000
+        if via_draft:
+            reviewed = await client.post(
+                prefix + "/turn", headers=headers,
+                json={**start, "case_ref": current["case_ref"], "action": {
+                    "kind": "review_task", "task_id": current["latest_turn"]["interaction"]["task"]["id"],
+                }},
+            )
+            assert reviewed.status_code == 200, reviewed.text
+            current = (await client.get(case_path, headers=headers)).json()
+            cap_proposal = next(d for d in current["proposed_fact_extractions"] if d["field"] == "available_capital")
+            dated_proposal = next(d for d in current["proposed_fact_extractions"] if d["field"] == "dated_cash_event")
+            assert cap_proposal["action"] == action and cap_proposal["status"] == "unconfirmed_model_suggestion"
+            revoke = {"confirm_draft_ids": [cap_proposal["draft_id"]]}
+            # Both a direct new schedule and a selected model draft with cash
+            # fields conflict with revocation in this same edit.
+            conflict_draft = await client.post(
+                case_path + "/edit", headers=headers,
+                json=_edit_body(current["case_ref"], confirm_draft_ids=[cap_proposal["draft_id"], dated_proposal["draft_id"]]),
+            )
+            assert conflict_draft.status_code == 422, conflict_draft.text
+            assert conflict_draft.json()["error"]["code"] == "PLANNER_DATED_CASH_EDIT_CONFLICT"
+            assert (await client.get(case_path, headers=headers)).json() == current
+        else:
+            patch = {"field": field, "action": action}
+            if action == "withdraw":
+                patch["reason"] = "No longer confirmed"
+            revoke = {"updates": [patch]}
+        contradictory = await client.post(
+            case_path + "/edit", headers=headers,
+            json=_edit_body(current["case_ref"], expected_dated_cash_schedule_revision=1,
+                            dated_cash_schedule=approved_schedule, **revoke),
+        )
+        assert contradictory.status_code == 422
+        assert contradictory.json()["error"]["code"] == "PLANNER_DATED_CASH_EDIT_CONFLICT"
+        assert (await client.get(case_path, headers=headers)).json() == current
+
+        revoked = await client.post(case_path + "/edit", headers=headers, json=_edit_body(current["case_ref"], **revoke))
+        assert revoked.status_code == 200, revoked.text
+        after = revoked.json()
+        assert after["case_ref"]["revision"] == current["case_ref"]["revision"] + 1
+        assert after["confirmed_dated_cash_schedule"] is None
+        assert not any(c["engine_source"] == "dated_cash" for c in after["checked_calculations"])
+        assert not any(c["engine_source"] == "dated_cash" for c in after["decision_receipt"]["calculations"])
+        assert after["establishment_roadmap"]["stale"] is True
+        assert after["latest_turn"]["interaction"]["task"]["status"] == "blocked"
+        assert after["persisted_venture_id"] is None
+        assert [f for f in after["founder_statements"] if f["field"] != field] == [
+            f for f in current["founder_statements"] if f["field"] != field
+        ]
+        assert (await client.get(case_path, headers=headers)).json() == after
+        if via_draft:
+            assert next(d for d in after["proposed_fact_extractions"] if d["draft_id"] == cap_proposal["draft_id"])["status"] == "confirmed"
+
+        # No old schedule authority can be resurrected merely by supplying its
+        # old revision. A separate fresh reviewed edit produces a monotonic rev2.
+        replacement = {
+            "start_date": day.isoformat(), "opening_cash_paise": 70_000,
+            "events": [{"event_date": (day + timedelta(days=1)).isoformat(), "label": "New due payment",
+                        "kind": "outflow", "amount_paise": 20_000}],
+        }
+        old_schedule_rev = await client.post(
+            case_path + "/edit", headers=headers,
+            json=_edit_body(after["case_ref"], expected_dated_cash_schedule_revision=1, dated_cash_schedule=replacement),
+        )
+        assert old_schedule_rev.status_code == 409
+        repaired = await client.post(
+            case_path + "/edit", headers=headers,
+            json=_edit_body(after["case_ref"], expected_dated_cash_schedule_revision=0, dated_cash_schedule=replacement),
+        )
+        assert repaired.status_code == 200, repaired.text
+        repaired_detail = repaired.json()
+        assert repaired_detail["confirmed_dated_cash_schedule"]["schedule_revision"] == 2
+        new_cash = next(c for c in repaired_detail["checked_calculations"] if c["engine_source"] == "dated_cash")
+        assert new_cash["opening_cash_paise"] == 70_000 and new_cash["ending_balance_paise"] == 50_000
+        assert not new_cash["has_cash_shortfall"] and new_cash["expected_inflows_excluded_paise"] == 0
+        assert repaired_detail["persisted_venture_id"] is None
+        assert (await client.get(case_path, headers=headers)).json() == repaired_detail
+        assert len(fake_gw.calls) == (3 if via_draft else 2)
+        status_result = await client.get(prefix + "/synthetic-session-status", headers=headers)
+        assert status_result.status_code == 200
+        checked = status_result.json()
+        assert checked["synthetic_session"]["attempts_used"] == (3 if via_draft else 2)
+        assert checked["case_ref"] == repaired_detail["case_ref"]
+        assert checked["actual_live_gemini_verified"] is False
+        assert checked["synthetic_approved"] is False  # sticky taint; no provider reactivation
 
 
 @pytest.mark.asyncio
@@ -2913,7 +3485,21 @@ async def test_reverse_available_capital_draft_and_confirmation_validation() -> 
 
 
 @pytest.mark.asyncio
-async def test_followup_questions_progress_and_do_not_repeat_known_facts() -> None:
+async def test_followup_questions_progress_and_do_not_repeat_known_facts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services.cofounder.planner import service as planner_service
+
+    # Keep specific validator assertions inside the synthetic test, rather than
+    # exposing potentially untrusted model validation details on the wire.
+    validation_errors: list[list[str]] = []
+
+    def observe_validation(**kwargs: Any) -> Any:
+        result = validate_and_project_model_output(**kwargs)
+        validation_errors.append(result[2])
+        return result
+
+    monkeypatch.setattr(planner_service, "validate_and_project_model_output", observe_validation)
     fake_gw = _FakePlannerGateway(
         [
             {
@@ -2990,7 +3576,9 @@ async def test_followup_questions_progress_and_do_not_repeat_known_facts() -> No
             headers=headers,
             json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q-hours", "text": "4 hours daily"}},
         )
-        assert r2a.status_code == 502 and "repeated_question_id" in r2a.json()["message"]
+        assert r2a.status_code == 502 and r2a.json()["error_code"] == "PLANNER_OUTPUT_REJECTED"
+        assert "repeated_question_id" in validation_errors[-1]
+        assert "repeated_question_id" not in r2a.text
 
         # Turn 2b: repeated question.text -> 502 hold
         r2b = await client.post(
@@ -2998,7 +3586,9 @@ async def test_followup_questions_progress_and_do_not_repeat_known_facts() -> No
             headers=headers,
             json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q-hours", "text": "4 hours daily"}},
         )
-        assert r2b.status_code == 502 and "repeated_question_text" in r2b.json()["message"]
+        assert r2b.status_code == 502 and r2b.json()["error_code"] == "PLANNER_OUTPUT_REJECTED"
+        assert "repeated_question_text" in validation_errors[-1]
+        assert "repeated_question_text" not in r2b.text
 
         # Turn 2c: repeats already-known available_capital -> 502 hold
         r2c = await client.post(
@@ -3006,7 +3596,9 @@ async def test_followup_questions_progress_and_do_not_repeat_known_facts() -> No
             headers=headers,
             json={"version": "founder-planner-ui-v1", "locale": "en", "case_ref": t1["case_ref"], "action": {"kind": "answer", "question_id": "q-hours", "text": "4 hours daily"}},
         )
-        assert r2c.status_code == 502 and "question_repeats_known_fact:available_capital" in r2c.json()["message"]
+        assert r2c.status_code == 502 and r2c.json()["error_code"] == "PLANNER_OUTPUT_REJECTED"
+        assert "question_repeats_known_fact:available_capital" in validation_errors[-1]
+        assert "question_repeats_known_fact:available_capital" not in r2c.text
 
         # Confirm user payload exposes already_known_fact_fields & previously_asked_questions to model
         last_sent = fake_gw.calls[-1]

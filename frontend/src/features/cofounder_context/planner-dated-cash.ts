@@ -137,9 +137,16 @@ export function admitAttachedCash(raw:unknown,calculations:unknown,ref:PlannerCa
  const scheduleInput=Object.fromEntries(scheduleKeys.map(k=>[k,raw[k]]));
  if(!validSchedule(scheduleInput,sanitize))return undefined;
  const c=dated[0] as Record<string,unknown>;
- if(c.schedule_revision!==raw.schedule_revision||c.confirmed_at_case_revision!==raw.confirmed_at_case_revision||c.inflow_authority_policy!=="confirmed_only_authoritative"||c.start_date!==raw.start_date||c.opening_cash_paise!==raw.opening_cash_paise||c.available_business_cash_paise!==raw.opening_cash_paise||c.zero_capital_mode!==(raw.opening_cash_paise===0)||!Array.isArray(c.missing_facts)||c.missing_facts.length!==0)return undefined;
+ if(c.schedule_revision!==raw.schedule_revision||c.confirmed_at_case_revision!==raw.confirmed_at_case_revision||c.inflow_authority_policy!=="confirmed_only_authoritative"||c.start_date!==raw.start_date||c.opening_cash_paise!==raw.opening_cash_paise||c.zero_capital_mode!==(raw.opening_cash_paise===0)||!Array.isArray(c.missing_facts)||!(c.missing_facts.length===0||c.missing_facts.length===1&&c.missing_facts[0]==="remaining_commitments"))return undefined;
  const authoritative=checkedProjection(Object.fromEntries(projectionKeys.map(k=>[k,c[k]])),scheduleInput,false);
  if(!authoritative)return undefined;
+ // Opening cash is a projection input, NOT spendable headroom. The server
+ // may reconcile it downward or leave it unknown because of other limits.
+ // Admit only bounded or null values; never project this field into UI
+ // spend authority. Every authoritative and memo row is still independently
+ // verified below/above against the exact founder-reviewed schedule.
+ const headroom=c.available_business_cash_paise;
+ if(headroom!==null&&(!nat(headroom)||headroom>Math.max(0,authoritative.lowest_balance_paise)||c.missing_facts.length>0&&headroom!==0))return undefined;
  const expected=scheduleInput.events.filter(e=>e.inflow_authority==="expected"),total=expected.reduce((n,e)=>n+e.amount_paise,0);
  if(!nat(total)||c.expected_inflows_excluded_count!==expected.length||c.expected_inflows_excluded_paise!==total)return undefined;
  const memo=expected.length?checkedProjection(c.projected_with_expected_inflows,scheduleInput,true):null;

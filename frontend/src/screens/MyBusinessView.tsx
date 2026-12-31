@@ -461,6 +461,7 @@ export function MyBusinessView({
                       key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
                       locale={language}
                       token={authToken}
+                      recoveryScope={session.testOrderRecovery}
                       hideAmounts={hideAmounts || session.hideAmounts}
                       onClose={focused?undefined:()=>setOrderLedgerOpen(false)}
                     />

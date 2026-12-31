@@ -4,6 +4,7 @@ vi.hoisted(()=>{vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API","true");vi.st
 import {admitPlannerCase,admitPlannerSave,admitsReviewedEdit,proposalConfirmable,createLocalPlannerPort,localPlannerFixtureOwnerAvailable,PlannerApiHold} from "./planner-local-api";
 import {setActiveCsrfToken,setClientAudienceMode,setCookieSessionModeForTest,COOKIE_SESSION_SENTINEL} from "../../api/client";
 import {cashReviewDay} from "./cash-review-day";
+import {roadmapPhaseKeys} from "./planner-roadmap";
 import type {PlannerRequest} from "./planner-ui-contract";
 const A="a1000000-0000-4000-8000-000000000001",B="b1000000-0000-4000-8000-000000000002";
 const day=cashReviewDay(),csrf="synthetic-csrf-A";
@@ -140,6 +141,38 @@ it("attachment edit accepts only exact one-use current schedule and preserves al
  expect(admitsReviewedEdit(before,{...after,facts:[]},body)).toBe(false);
  expect(admitsReviewedEdit(before,{...after,savedVentureId:A},body)).toBe(false);
  expect(admitsReviewedEdit(before,{...after,attachedCash:null},body)).toBe(false);
+});
+it.each(["withdraw","mark_unknown"] as const)("only explicitly confirmed current capital %s removes the checked attachment",action=>{
+ const ref={case_id:"case1",snapshot_id:"snap3",revision:3,as_of:day};
+ const latest={...turn,turn_id:"turn3",stage:"establish",case_ref:ref,interaction:{kind:"task",task:{id:"task-cash",title:"Review cash",reason:"Check your plan",status:"ready_to_review",unknowns:["Verify commitments"],evidence_refs:[]}}};
+ const proposal={draft_id:"d-cap",field:"available_capital",action,value:action==="withdraw"?"Capital no longer available":"Unknown",is_unknown:action==="mark_unknown",paise_value:null,dated_cash_opening_paise:null,dated_cash_events:[],status:"unconfirmed_model_suggestion",proposed_at_revision:3,source_turn_id:"turn3"};
+ const oldCapital={...detail.founder_statements[0],fact_id:"f-cap",field:"available_capital",value:"Rs 600",paise_value:60000};
+ const schedule={start_date:day,opening_cash_paise:60000,outflows_before_inflows:true,events:[{event_date:day,label:"Payment 1",kind:"outflow",amount_paise:90000,sequence:0,inflow_authority:null}],schedule_revision:1,confirmed_at_case_revision:2,confirmed_as_of:day};
+ const projection={ending_balance_paise:-30000,lowest_balance_paise:-30000,lowest_balance_day:0,lowest_balance_date:day,has_cash_shortfall:true,first_shortfall_day:0,first_shortfall_date:day,first_shortfall_event_label:"Payment 1",first_shortfall_paise:30000,peak_shortfall_paise:30000,minimum_extra_cash_needed_paise:30000,daily_steps:[{day_index:0,event_date:day,label:"Payment 1",kind:"outflow",delta_paise:-90000,balance_after_paise:-30000,is_shortfall:true,inflow_authority:null,counted_in_confirmed_balance:true}]};
+ const summary={...projection,engine_source:"dated_cash",schedule_revision:1,confirmed_at_case_revision:2,inflow_authority_policy:"confirmed_only_authoritative",start_date:day,opening_cash_paise:60000,available_business_cash_paise:0,zero_capital_mode:false,expected_inflows_excluded_count:0,expected_inflows_excluded_paise:0,projected_with_expected_inflows:null,missing_facts:[],notes:[]};
+ const roadmap={chosen_hypothesis_id:"opt-1",chosen_model_title:"Shop",generated_at_revision:3,stale:false,phases:roadmapPhaseKeys.map((phase_key,i)=>({phase_key,title:"Phase "+(i+1),guidance:"Check before spending.",status:"pending",unknowns:["Demand unknown"]}))};
+ const beforeRaw={...detail,case_ref:ref,latest_turn:latest,stage:"establish",telemetry:[...detail.telemetry,{...detail.telemetry[0],turn_id:"turn3"}],founder_statements:[...detail.founder_statements,oldCapital],model_hypotheses:[{id:"opt-1",title:"Shop",status:"selected"}],establishment_roadmap:roadmap,proposed_fact_extractions:[proposal],confirmed_dated_cash_schedule:schedule,checked_calculations:[summary]};
+ const before=admitPlannerCase(beforeRaw,"en",day,s=>s)!;
+ expect(before.attachedCash?.authoritative.first_shortfall_paise).toBe(30000);
+ expect(proposalConfirmable(before.proposals[0])).toBe(true);
+ const nextRef={...ref,snapshot_id:"snap4",revision:4},nextTurn={...latest,turn_id:"recheck4",case_ref:nextRef,interaction:{kind:"task",task:{id:"recheck-4",title:"Review updated details",reason:"Check before spending",status:"blocked",unknowns:["Verify"],evidence_refs:[]}}};
+ const afterRaw={...beforeRaw,case_ref:nextRef,latest_turn:nextTurn,establishment_roadmap:{...roadmap,stale:true},founder_statements:[...detail.founder_statements,{...oldCapital,status:action==="withdraw"?"withdrawn":"superseded"},{...oldCapital,fact_id:"f-revoke",status:action==="withdraw"?"withdrawn":"current",value:proposal.value,is_unknown:true,paise_value:null,reported_at_revision:4}],proposed_fact_extractions:[{...proposal,status:"confirmed"}],confirmed_dated_cash_schedule:null,checked_calculations:[]};
+ const after=admitPlannerCase(afterRaw,"en",day,s=>s)!;
+ const body={expected_revision:3,expected_snapshot_id:"snap3",expected_as_of:day,locale:"en" as const,withdraw_chosen_plan:false,clear_dated_cash:false,confirm_draft_ids:["d-cap"]};
+ expect(after.attachedCash).toBeNull();
+ expect(admitsReviewedEdit(before,after,body)).toBe(true);
+ expect(admitsReviewedEdit(before,{...after,attachedCash:before.attachedCash},body)).toBe(false);
+ expect(admitsReviewedEdit(before,{...after,facts:[]},body)).toBe(false);
+ expect(admitsReviewedEdit(before,{...after,roadmap:before.roadmap},body)).toBe(false);
+ expect(admitsReviewedEdit(before,after,{...body,confirm_draft_ids:["wrong"]})).toBe(false);
+ expect(admitsReviewedEdit(before,after,{...body,expected_revision:2})).toBe(false);
+ const reject={...body,confirm_draft_ids:[],reject_draft_ids:["d-cap"]};
+ const rejected={...before,ref:after.ref,turn:after.turn,proposals:[{...before.proposals[0],status:"rejected" as const}]};
+ expect(admitsReviewedEdit(before,rejected,reject)).toBe(true);
+ expect(admitsReviewedEdit(before,{...rejected,attachedCash:null},reject)).toBe(false);
+ const meta={...body,confirm_draft_ids:[],confirm_business_category:"retail_vending"};
+ expect(admitsReviewedEdit(before,{...after,category:"retail_vending",facts:before.facts,proposals:before.proposals},meta)).toBe(false);
+ expect(admitsReviewedEdit(before,{...after,attachedCash:null},{...body,confirm_draft_ids:[],updates:[{field:"premises",action:"mark_unknown",value:null}]})).toBe(false);
 });
 it("admits only the exact new closed C1 diagnostic hold envelope without exposing diagnostic data",async()=>{
  const pin="gemini-3.5-flash-lite",notEvaluated={candidate_completeness:"not_evaluated",finish_reason_status:"not_evaluated",thought_or_tool_content:"not_evaluated",final_text_thought_signature:"not_evaluated",token_accounting:"not_evaluated"};

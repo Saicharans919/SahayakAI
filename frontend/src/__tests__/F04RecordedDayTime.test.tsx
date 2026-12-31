@@ -226,3 +226,89 @@ test("Hide and owner replacement retire results without disturbing ordinary canc
   expect(screen.getByRole("region", { name: "Review cancellation" })).toHaveTextContent("Recorded amount owed");
   expect(fx.orders).toHaveBeenLastCalledWith("token-two");
 });
+
+test.each([
+  ["en","90","60","15","65","45","0"],
+  ["te","౯౦","౬౦","౧౫","౬౫","౪౫","౦"],
+  ["hi","९०","६०","१५","६५","४५","०"],
+] as const)("actual %s overload recovery compares only the explicitly selected recorded order scenario",async(language,prep,free,extra,revised,fits,zero)=>{
+  fx.orders.mockResolvedValueOnce([order("one","FIRST_LISTED"),order("two","SECOND_LISTED"),...fixtures.slice(1)]);
+  await app(session({language,effectiveLanguage:language})); await selectDate();
+  absent("recovery-open");
+  numbers(prep,free,extra); click("time-review");
+  // Baseline is 105-60=45, unchanged by private recovery.
+  expect(get("time-gap")).toHaveTextContent(fits);
+  click("recovery-open");
+  const options=[...(get("recovery-order") as HTMLSelectElement).options];
+  expect(options.map(o=>o.value)).toEqual(["","0","1"]);
+  expect(options[1]).toHaveTextContent("FIRST_LISTED");expect(options[2]).toHaveTextContent("SECOND_LISTED");
+  expect(get("recovery-order")).toHaveValue("");absent("recovery-minutes");
+  change("recovery-order","1");expect(get("recovery-minutes")).toHaveValue("");
+  change("recovery-minutes",revised);click("recovery-review");
+  expect(get("recovery-hold")).toBeVisible();absent("recovery-result");
+  click("recovery-attest");click("recovery-review");
+  expect(get("recovery-result")).toHaveAttribute("data-outcome","better");
+  expect(get("recovery-before")).toHaveTextContent(fits);
+  expect(get("recovery-after")).toHaveTextContent(language==="te"?"౫":language==="hi"?"५":"5");
+  change("recovery-minutes",fits);absent("recovery-result");expect(get("recovery-attest")).not.toBeChecked();
+  click("recovery-attest");click("recovery-review");
+  expect(get("recovery-result")).toHaveAttribute("data-outcome","fits");
+  expect(get("recovery-after")).toHaveTextContent(zero);
+  expect(get("time-gap")).toHaveTextContent(fits);
+  const old=handler(get("recovery-review"),"onClick");
+  change("recovery-order","0");act(()=>old());
+  absent("recovery-result");expect(get("recovery-minutes")).toHaveValue("");expect(get("recovery-attest")).not.toBeChecked();
+  click("recovery-close");absent("recovery-panel");click("recovery-open");expect(get("recovery-order")).toHaveValue("");
+  expect(fx.orders).toHaveBeenCalledTimes(1);
+});
+
+test("changed or unknown original basis retires the second estimate; invalid values are held, zero is explicit",async()=>{
+  await app();await selectDate();
+  numbers("75","60");click("time-review");click("recovery-open");change("recovery-order","0");
+  for(const invalid of ["","1.5","-1","2881","2 0","20m","1౨"]){
+    change("recovery-minutes",invalid);click("recovery-attest");click("recovery-review");
+    expect(get("recovery-hold")).toBeVisible();absent("recovery-result");
+  }
+  change("recovery-minutes","75");click("recovery-attest");click("recovery-review");
+  expect(get("recovery-result")).toHaveAttribute("data-outcome","notBetter");
+  expect(get("recovery-after")).toHaveTextContent("15");
+  change("recovery-minutes","2880");click("recovery-attest");click("recovery-review");
+  expect(get("recovery-after")).toHaveTextContent("2820");
+  change("recovery-minutes","0");click("recovery-attest");click("recovery-review");
+  expect(get("recovery-result")).toHaveAttribute("data-outcome","fits");
+  expect(get("recovery-after")).toHaveTextContent("0");
+  const stale=handler(get("recovery-review"),"onClick");
+  // Parent edit retires child immediately, even before React renders.
+  const editBasis=handler(get("time-available"),"onChange");
+  act(()=>{editBasis({currentTarget:{value:"80"}});stale();});
+  absent("recovery-panel");absent("time-result");click("time-review");absent("recovery-open");
+  numbers("75","60");click("time-review");click("recovery-open");change("recovery-order","0");
+  expect(get("recovery-minutes")).toHaveValue("");
+  change("time-packing","unknown");click("time-review");
+  absent("recovery-open");expect(get("time-clarify")).toHaveAttribute("data-reason","overlap");
+});
+
+test("private recovery closes on page hide and cannot cross read or owner boundaries",async()=>{
+  const update=await app();await selectDate();numbers("75","60");click("time-review");
+  click("recovery-open");change("recovery-order","0");change("recovery-minutes","25");click("recovery-attest");click("recovery-review");
+  const stale=handler(get("recovery-review"),"onClick");
+  act(()=>window.dispatchEvent(new Event("pagehide")));act(()=>stale());absent("recovery-panel");
+  click("recovery-open");expect(get("recovery-order")).toHaveValue("");
+  change("recovery-order","0");change("recovery-minutes","25");click("recovery-attest");click("recovery-review");
+  act(()=>window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));absent("recovery-panel");
+  click("recovery-open");expect(get("recovery-order")).toHaveValue("");
+  change("recovery-order","0");change("recovery-minutes","25");click("recovery-attest");click("recovery-review");
+  await update(session({hideAmounts:true}));act(()=>stale());absent("recovery-panel");
+  await update(session());await selectDate();numbers("75","60");click("time-review");click("recovery-open");
+  change("recovery-order","0");expect(get("recovery-minutes")).toHaveValue("");
+  const retained=handler(get("recovery-review"),"onClick");
+  const refresh=handler(screen.getByRole("button",{name:"Refresh orders"}),"onClick");
+  fx.orders.mockResolvedValueOnce([order("same-day","UPDATED_SCOPE",day,"confirmed",2)]);
+  await act(async()=>{refresh();retained();});absent("recovery-panel");absent("date");
+  await selectDate();numbers("75","60");click("time-review");click("recovery-open");
+  change("recovery-order","0");expect(get("recovery-minutes")).toHaveValue("");
+  fx.orders.mockResolvedValueOnce([order("new-owner","OTHER_OWNER")]);
+  await update(session({generation:2,founderId:"other-owner",authToken:"other-token"}));
+  act(()=>retained());absent("recovery-panel");
+  expect(fx.orders).toHaveBeenLastCalledWith("other-token");
+});

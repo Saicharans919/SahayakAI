@@ -1182,12 +1182,22 @@ async def run_planner_turn(
             await _revalidate_before_dispatch()
         t_start = time.perf_counter()
         # Single gateway call strictly — NO hidden automatic retry or repair multiplication!
-        gw_res = await gateway.generate_plan_turn(
-            system_prompt=_SYSTEM_PROMPT,
-            user_payload=user_payload,
-            response_schema=turn_schema,
-            check_authorized=_revalidate_before_dispatch,
-        )
+        # Report the conservative remaining budget at this reservation, including
+        # the private synthetic-session cap. It is not authorization to retry;
+        # current session status and all guards still apply to any next request.
+        remaining_at_reservation = min(reservation.case_remaining, reservation.owner_hour_remaining)
+        if reservation.synthetic_session_remaining is not None:
+            remaining_at_reservation = min(remaining_at_reservation, reservation.synthetic_session_remaining)
+        try:
+            gw_res = await gateway.generate_plan_turn(
+                system_prompt=_SYSTEM_PROMPT,
+                user_payload=user_payload,
+                response_schema=turn_schema,
+                check_authorized=_revalidate_before_dispatch,
+            )
+        except PlannerProviderError as exc:
+            exc.budget_remaining = remaining_at_reservation
+            raise
 
         # Post-model / pre-commit re-authorization: catch in-flight logout, consent revocation, epoch bump, or stop switch!
         await _revalidate_before_dispatch()
@@ -1259,11 +1269,9 @@ async def run_planner_turn(
                 finish_reason=gw_res.finish_reason,
                 rejection_reason="planner_output_validation_failed",
                 attempts=1,
-                budget_remaining=min(reservation.case_remaining, reservation.owner_hour_remaining),
-                message_en=(
-                    f"The planning model output failed safety validation ({', '.join(errs[:3])}). "
-                    "Placed on hold; nothing was saved."
-                ),
+                budget_remaining=remaining_at_reservation,
+                # Validator errors may contain untrusted model-supplied identifiers.
+                # Return only the fixed, localized hold messages and closed reason.
             )
 
         candidate.stage = final_turn.stage
@@ -2022,6 +2030,38 @@ async def edit_planner_case(
         if payload.expected_dated_cash_schedule_revision != cur_sched_rev:
             raise _stale_state_error("dated_cash_schedule_revision mismatch", cur_ref)
 
+    def _revokes_dated_cash(field_name: FactField, action_kind: str) -> bool:
+        return field_name in ("available_capital", "dated_cash_event") and action_kind in (
+            "withdraw", "mark_unknown",
+        )
+
+    # A single edit cannot both revoke the dated-cash basis and supply a new
+    # confirmed schedule. Check before mutating the candidate; the founder can
+    # revoke first, then separately review and confirm the replacement.
+    selected_drafts = [
+        d for d in state.proposed_fact_extractions
+        if d.draft_id in payload.confirm_draft_ids and d.status == "unconfirmed_model_suggestion"
+    ]
+    revokes_dated_cash = (
+        payload.clear_dated_cash
+        or any(_revokes_dated_cash(p.field, p.action) for p in payload.updates)
+        or any(_revokes_dated_cash(d.field, d.action) for d in selected_drafts)
+    )
+    attaches_dated_cash = payload.dated_cash_schedule is not None or any(
+        d.field == "dated_cash_event"
+        and d.dated_cash_opening_paise is not None
+        and d.dated_cash_events
+        for d in selected_drafts
+    )
+    if revokes_dated_cash and attaches_dated_cash:
+        raise SahayakError(
+            code="PLANNER_DATED_CASH_EDIT_CONFLICT",
+            message_en="Remove the old cash schedule first. Review and confirm a replacement separately.",
+            message_te="ముందుగా పాత నగదు షెడ్యూల్‌ను తొలగించండి. కొత్తదాన్ని విడిగా చూసి నిర్ధారించండి.",
+            message_hi="पहले पुराना नकदी विवरण हटाएँ। नया विवरण अलग से जाँचकर पुष्टि करें।",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
     for patch in payload.updates:
         if patch.value and contains_disallowed_private_data(patch.value):
             raise SahayakError(
@@ -2051,6 +2091,14 @@ async def edit_planner_case(
     state.locale = payload.locale
     invalidated_fields: list[str] = []
 
+    def _clear_dated_cash_authority() -> None:
+        # Clear structured and legacy projection inputs together. Preserve the
+        # schedule revision counter so a stale attachment cannot become current.
+        state.confirmed_dated_cash_schedule = None
+        state.dated_cash_opening_paise = None
+        state.dated_cash_events = []
+        invalidated_fields.append("dated_cash_event")
+
     def _apply_confirmed_statement(
         field_name: FactField,
         action_kind: str,
@@ -2069,11 +2117,9 @@ async def edit_planner_case(
                 state, revision=next_rev, requested=False,
                 refused=action_kind == "set" and not is_unk and explicit_refusal_value(val),
             )
+        if _revokes_dated_cash(field_name, action_kind):
+            _clear_dated_cash_authority()
         if action_kind == "withdraw":
-            if field_name == "available_capital":
-                state.confirmed_dated_cash_schedule = None
-                state.dated_cash_opening_paise = None
-                state.dated_cash_events = []
             text_val = sanitize_planner_text(val or "Withdrawn by founder", 200)
             state.founder_statements.append(
                 FounderStatementRecord(
@@ -2199,10 +2245,7 @@ async def edit_planner_case(
                 stmt.status = "superseded"
         invalidated_fields.append("financing_requested")
     if payload.clear_dated_cash:
-        state.confirmed_dated_cash_schedule = None
-        state.dated_cash_opening_paise = None
-        state.dated_cash_events = []
-        invalidated_fields.append("dated_cash_event")
+        _clear_dated_cash_authority()
     if payload.dated_cash_schedule is not None:
         state.dated_cash_schedule_revision_counter += 1
         state.confirmed_dated_cash_schedule = ConfirmedDatedCashSchedule(

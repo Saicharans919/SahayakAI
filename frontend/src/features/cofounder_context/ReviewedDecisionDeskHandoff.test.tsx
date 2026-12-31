@@ -639,6 +639,25 @@ test.each(["en","te","hi"] as const)("signed %s handover routes actual recorded 
  expect(document.body.textContent).not.toMatch(/98765|91827|99137|NEVER READ INTO PLAN|Repeated|Cancelled/);expect(w.calls.length).toBe(n);expect(w.debt).not.toHaveBeenCalled();expect(w.apply).not.toHaveBeenCalled();expect(w.storage).not.toHaveBeenCalled();
  const stale=retained("line-later-review");set(hand("dates"),"2032-02-13");act(()=>stale());expect(screen.queryByTestId("line-later-result")).toBeNull();click("f04-day-stock-select");expect(q("f04-day-stock-count")).toHaveValue("");expect(q("f04-day-stock-item")).toHaveTextContent("Paper bag");
 },15000);
+test.each(["en","te","hi"] as const)("signed %s handover rechecks only the selected-date overload without changing the order",async loc=>{
+ const w=await app(loc);await intent(w,"operate","handover_question","rehearse_handover");await screen.findByTestId(hand("open"));
+ click(hand("open"));w.orders.mockResolvedValueOnce(answer(recordedOrders()));click(hand("read"));await screen.findByTestId("f04-day-open");
+ click("f04-day-open");set(hand("dates"),"2032-02-12");
+ for(const [k,v] of [["prep","120"],["available","90"]])set("f04-day-time-"+k,digitsFor(v,loc));
+ set("f04-day-time-packing","included"); click("f04-day-time-review");
+ expect(q("f04-day-time-gap")).toHaveTextContent(digitsFor("30",loc));
+ const r=(k:string)=>"f04-day-recovery-"+k,n=w.calls.length;
+ click(r("open"));expect(q(r("order"))).toHaveValue("");
+ expect([...(q(r("order")) as HTMLSelectElement).options].map(o=>o.value)).toEqual(["","0"]);
+ set(r("order"),"0");set(r("minutes"),digitsFor("100",loc));click(r("attest"));click(r("review"));
+ expect(q(r("result"))).toHaveAttribute("data-outcome","better");expect(q(r("after"))).toHaveTextContent(digitsFor("10",loc));
+ set(r("minutes"),digitsFor("70",loc));click(r("attest"));click(r("review"));
+ expect(q(r("result"))).toHaveAttribute("data-outcome","fits"); expect(q(r("after"))).toHaveTextContent(digitsFor("0",loc));
+ expect(w.calls.length).toBe(n);expect(w.apply).not.toHaveBeenCalled();expect(w.storage).not.toHaveBeenCalled();
+ expect(document.body.textContent).not.toMatch(/98765|91827|99137|NEVER READ INTO PLAN/);
+ const stale=retained(r("review"));set(hand("dates"),"2032-02-13");act(()=>stale());expect(screen.queryByTestId(r("result"))).toBeNull();
+ expect(q("f04-day-time-prep")).toHaveValue("");
+},15000);
 test("empty eligible order dates, refresh and late reply under privacy never create a selected line or autoreschedule",async()=>{
  const w=await app("en");await intent(w,"operate","handover_question","rehearse_handover");await screen.findByTestId(hand("open"));click(hand("open"));w.orders.mockResolvedValueOnce(answer(recordedOrders().slice(2)));click(hand("read"));
  await screen.findByTestId(hand("empty"));expect(screen.queryByTestId("f04-day-open")).toBeNull();const reply=deferred(),stale=retained(hand("refresh"));

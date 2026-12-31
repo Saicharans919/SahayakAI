@@ -98,7 +98,13 @@ export function admitsReviewedEdit(before:PlannerCaseView,after:PlannerCaseView,
  if(schedule!=null){
   const previous=before.attachedCash?.schedule,attached=after.attachedCash?.schedule;
   if(!admitAttachRequest(schedule,before.ref.as_of,before.turn.locale)||body.expected_dated_cash_schedule_revision!==(previous?.schedule_revision??0)||!attached||!sameCashSchedule(schedule,attached)||attached.confirmed_at_case_revision!==after.ref.revision||attached.confirmed_as_of!==after.ref.as_of||!(previous?attached.schedule_revision===previous.schedule_revision+1:attached.schedule_revision>0)||!after.attachedCash||!eq(before.facts,after.facts)||!eq(before.proposals,after.proposals))return false;
- }else if(body.expected_dated_cash_schedule_revision!=null||!eq(before.attachedCash,after.attachedCash))return false;
+ }else{
+  // A reviewed capital withdrawal/unknown explicitly revokes the dated-cash
+  // basis. Only that exact current, confirmable proposal may remove the
+  // checked attachment; rejecting it or editing any other fact cannot.
+  const revoked=confirm.length===1&&before.proposals.some(p=>p.id===confirm[0]&&proposalConfirmable(p)&&p.field==="available_capital"&&(p.action==="withdraw"||p.action==="mark_unknown"));
+  if(body.expected_dated_cash_schedule_revision!=null||(revoked?after.attachedCash!==null:!eq(before.attachedCash,after.attachedCash)))return false;
+ }
  const changed=confirm.length>0||updates.length>0||cat!=null||entry!=null||schedule!=null;
  if(changed&&before.roadmap&&!after.roadmap?.stale)return false;
  if(confirm.length||reject.length){
