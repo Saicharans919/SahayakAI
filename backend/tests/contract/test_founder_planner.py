@@ -4379,6 +4379,12 @@ def _hi_kirana_three_turn_responses(turn3_roadmap: list[dict[str, Any]]) -> list
         "अभी छोटा लोन लेना आवश्यक नहीं है।",
         "मुद्रा लोन के लिए अभी आवेदन मत करें।",
         "बिना कमाई जाँचे बैंक लोन के लिए अभी विचार न करें।",
+        "अभी do not take out a bank loan।",
+        "पहले जाँचें। Do not, under any circumstances, take out a bank loan.",
+        "पहले जाँचें। (1) If you take out a bank loan, what changes?",
+        "बैंक से ऋण मत लीजिए।",
+        "अभी bank se loan mat lijiye।",
+        "अभी if you take out a bank loan, what changes?",
         "अभी do not take a bank loan for stock।",
         "अभी do not take a small bank loan for stock।",
         "अभी never secure a bank business loan for stock।",
@@ -4445,6 +4451,36 @@ async def test_c106_turn3_kirana_hi_admits_natural_hindi_no_loan_roadmap(financi
 @pytest.mark.parametrize(
     "roadmap_kwargs,expected_category,forbidden_leak",
     [
+        (
+            {"financing_guidance": "पहले जाँचें। You should also take out a bank loan."},
+            "unrequested_loan_push",
+            "You should also take out a bank loan.",
+        ),
+        (
+            {"financing_guidance": "पहले जाँचें। 1) Take out a bank loan."},
+            "unrequested_loan_push",
+            "1) Take out a bank loan.",
+        ),
+        (
+            {"financing_guidance": "पहले जाँचें। Do not, under any circumstances, take out a bank loan for rent; but take out a loan for stock."},
+            "unrequested_loan_push",
+            "take out a loan for stock",
+        ),
+        (
+            {"financing_guidance": "पहले अपने खर्च जाँचें। Take out a bank loan."},
+            "unrequested_loan_push",
+            "Take out a bank loan",
+        ),
+        (
+            {"financing_guidance": "बैंक से ऋण लीजिए।"},
+            "unrequested_loan_push",
+            "ऋण लीजिए",
+        ),
+        (
+            {"financing_guidance": "स्टॉक के लिए bank se loan le lijiye।"},
+            "unrequested_loan_push",
+            "loan le lijiye",
+        ),
         (
             {"financing_guidance": "अभी No loan for rent, but take a bank loan for stock।"},
             "unrequested_loan_push",

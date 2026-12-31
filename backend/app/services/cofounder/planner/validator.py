@@ -79,10 +79,36 @@ _BANK_LOAN_PHRASE = (
     r"bank[\s\-‐‑]+"
     r"(?:(?:business|small|micro)[\s\-‐‑]+)?loan"
 )
+# For the new English phrasal verb, distinguish "take out a loan" as
+# advice from descriptive uses ("if you take out a loan, ..."). Match the
+# action itself first so each mention gets its own governing context.
+_TAKE_OUT_CLAUSE_LEAD = (
+    r"(?:^|[.!?;,:।\n•]|\b(?:but|then|otherwise)|अभी)\s*"
+    r"(?:(?:\(?[0-9]{1,2}\)|[0-9]{1,2}\.|[-–—*])\s*)?"
+)
+_TAKE_OUT_ADVICE_PREFIX_RE = re.compile(
+    rf"{_TAKE_OUT_CLAUSE_LEAD}(?:(?:please|instead|also|now|just|simply)\s+)?"
+    r"(?:(?:you\s+(?:should|could|can|must|ought\s+to|need\s+to)|"
+    r"(?:I|we)\s+(?:suggest|recommend)(?:\s+that)?\s+you)\s+"
+    r"(?:(?:also|now|just|simply|instead)\s+)?)?\Z",
+    re.IGNORECASE,
+)
+# Only this fixed, directly governing negation may cross the commas (or
+# paired parentheses). It cannot excuse a separate later positive action.
+_TAKE_OUT_PARENTHETICAL_NEGATION_PREFIX_RE = re.compile(
+    rf"{_TAKE_OUT_CLAUSE_LEAD}(?:please\s+)?(?:you\s+)?"
+    r"(?:do\s+not|don['’]?t|never|must\s+not|should\s+not|shouldn['’]?t)\s*"
+    r"(?:,\s*under\s+any\s+circumstances\s*,|\(\s*under\s+any\s+circumstances\s*\))\s*\Z",
+    re.IGNORECASE,
+)
 _LOAN_PUSH_RE = re.compile(
     r"(?:"
     rf"\b(?:finance\s+(?:it|this|the\s+business|your\s+business)\s+with\s+(?:{_BANK_LOAN_PHRASE}|(?:a\s+)?loan)|apply\s+for\s+credit|borrow\s+(?:money|rs|₹|\d|from\s+(?:a\s+|your\s+)?bank)|"
     rf"(?:apply\s+for|take|get|seek|secure|consider|avail)\s+(?:{_BANK_LOAN_PHRASE}|(?:a\s+)?(?:business\s+|small\s+|bank\s+|micro\s*)?(?:loan|mudra|svanidhi|shg\s+loan|credit\s+line)))\b|"
+    rf"(?P<take_out>\btake\s+out\s+(?:{_BANK_LOAN_PHRASE}|(?:a\s+)?(?:business\s+|small\s+)?loan)\b)"
+    r"(?![\s-]+(?:agreement|application|calculator|statement|document|brochure|form|offer\s+letter)s?\b)|"
+    r"(?<![\w\u093a-\u094f])(?:लोन|कर्ज़?|ऋण)\s+(?:ले\s+)?लीजि(?:ए|ये)(?:गा)?(?![\w\u093a-\u094f])|"
+    r"\b(?:loan|karz)\s+(?:le\s+)?(?:lijiye|leejiye|lijie)(?:ga)?\b|"
     r"(?:मुद्रा|स्वनिधि|बैंक|छोटा)\s+(?:लोन|कर्ज़?|ऋण)\s+(?:लें|लेना|के\s+लिए)|"
     r"(?:लोन|कर्ज़?|ऋण)\s+(?:ले\s+लें|लें|लेना|के\s+लिए\s+आवेदन)|"
     r"(?:లోన్|రుణం|ముద్ర\s+రుణం|అప్పు)\s+(?:తీసుకోండి|పొందండి|అప్లై)|"
@@ -119,7 +145,12 @@ _DIRECT_LOAN_NEGATION_SUFFIX_RE = re.compile(
 
 def _pushes_unrequested_loan(text: str) -> bool:
     for match in _LOAN_PUSH_RE.finditer(text):
-        prefix_ok = _DIRECT_LOAN_NEGATION_PREFIX_RE.search(text[:match.start()]) is not None
+        before_action = text[:match.start()]
+        if match.group("take_out") and not _TAKE_OUT_ADVICE_PREFIX_RE.search(before_action):
+            continue
+        prefix_ok = _DIRECT_LOAN_NEGATION_PREFIX_RE.search(before_action) is not None
+        if match.group("take_out") and _TAKE_OUT_PARENTHETICAL_NEGATION_PREFIX_RE.search(before_action):
+            prefix_ok = True
         suffix_ok = _DIRECT_LOAN_NEGATION_SUFFIX_RE.search(text[match.end():]) is not None
         if not prefix_ok and not suffix_ok:
             return True

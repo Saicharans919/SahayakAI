@@ -142,6 +142,7 @@ jobs:
           npx vite build --manifest --outDir node_modules/.cache/ci-offline-check
           node e2e/blueprint-route-cache.cjs node_modules/.cache/ci-offline-check
           node e2e/local-evidence-browser.cjs
+          node e2e/buyer-reply-rehearsal.cjs
           rm -rf node_modules/.cache/ci-offline-check test-results
 
       - name: Run Playwright responsive & theme matrix (320/375/1024/1440 x Light/Dark/High-Contrast)

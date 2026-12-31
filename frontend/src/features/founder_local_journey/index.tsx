@@ -788,7 +788,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {earlyInquiry?<section className="space-y-3" data-testid={name("early-buyer-inquiry")}>
         <p className="text-sm">{inquiryCopy.note}</p>
         {state.buyerBasis
-          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} earlySuggestion={state.mode==="discover"?state.focusedSuggestion:null} onAction={earlyBuyerAction}/>
+          ? <BuyerBasisPanel key={[activityRevision, sellRevision, offerRevision].join(":")} locale={locale} basis={state.buyerBasis} check={state.buyerCheck} earlySuggestion={state.mode==="discover"?state.focusedSuggestion:null} rehearseReply={state.audience==="adultPractice"&&requestedLocale===null} onAction={earlyBuyerAction}/>
           : <button type="button" className={primary} data-testid={name("buyer-open")} aria-expanded={false} onClick={()=>earlyBuyerAction({type:"openBuyer"})}>{inquiryCopy.open}</button>}
         {state.buyerCheck&&<p className="font-semibold" role="status">{inquiryCopy.stop}</p>}
         <section className="space-y-2" data-testid={name("optional-batch-tools")}>
