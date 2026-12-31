@@ -51,3 +51,9 @@ describe("SpokenAmounts — Telugu, Hindi, English & Indic digits (M5)", () => {
     expect(parseCorrectedAmount("नहीं, एक सौ बीस", "hi")).toBe(120);
   });
 });
+
+
+it.each(["३0౦0","౩౦౦०","३,०००.25","no, १20","కాదు, ౧20"])("does not flatten ambiguous numeric tokens: %s", raw => {
+  expect(parseSpokenAmount(raw)).toBeNull();
+  expect(parseCorrectedAmount(raw)).toBeNull();
+});

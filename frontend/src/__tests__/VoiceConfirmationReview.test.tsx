@@ -204,6 +204,15 @@ describe("Voice transcript is not monetary confirmation", () => {
     expect(m.preview.mock.calls.length).toBe(prior);
   });
 
+  it.each([["hi","३0౦0"],["te","౩౦౦०"],["hi","३,०००.25"],["en","no, १20"],["te","కాదు, ౧20"]] as const)
+  ("keeps active draft and suppresses provider changes for mixed-script %s %s",async(lang,spoken)=>{
+    const m=fixture(lang);m.voice.mockResolvedValue(response(spoken,true));
+    render(<App initialLanguage={lang}/>);
+    await openEntry("13.75");const prior=m.preview.mock.calls.length;
+    await upload();await assertReview(m,lang,"13.75");
+    expect(m.preview.mock.calls.length).toBe(prior);
+  });
+
   it("V29: preserves exact ₹13.75 when Telugu compound rupee-and-paise speech cannot be parsed exactly",async()=>{
     const m=fixture("te");
     const spoken="పేపర్ కోసం పదమూడు రూపాయల డెబ్బై ఐదు పైసలు ఖర్చు";

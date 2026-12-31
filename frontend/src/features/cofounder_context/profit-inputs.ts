@@ -1,5 +1,5 @@
 import type {CoFounderProfitProposal} from "../../api/client";
-import {convertIndicDigits} from "../entries/draft";
+import {convertIndicDigits,hasAmbiguousDigitScript} from "../entries/draft";
 
 export type ProfitField="price"|"cost"|"units"|"hours"|"overhead"|"waste";
 export type ProfitDraft=Record<ProfitField,string>;
@@ -12,6 +12,7 @@ export function initialProfitDraft(p:CoFounderProfitProposal):ProfitDraft {
  return {price:String(p.selling_price_per_unit_inr??""),cost:String(p.unit_cost_inr??""),units:String(p.units_per_day??""),hours:"",overhead:"",waste:""};
 }
 function decimal(s:string):string|null{
+ if(hasAmbiguousDigitScript(s))return null;
  const n=convertIndicDigits(s.trim());if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(n))return null;
  const [left,right=""]=n.split(".");const frac=right.replace(/0+$/,"");return (left!.replace(/^0+(?=\d)/,"")||"0")+(frac?"."+frac:"");
 }
