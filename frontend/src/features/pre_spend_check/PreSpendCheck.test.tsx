@@ -129,15 +129,56 @@ it("keeps the actual private App no-spend decision and receipt independent of a 
     render(<App initialLanguage="en" />); await screen.findByTestId("private-founder-start");
     fireEvent.click(screen.getByTestId("private-founder-language-en")); fireEvent.click(screen.getByTestId("private-founder-start"));
     await screen.findByTestId("local-founder-adult"); click("adult");click("mode-operate");
-    change("offer","Mend cloth bags");change("work","Needle Lane");change("sell","Market Town");change("asOf","2027-01-11");
+    change("offer","Test home food stall");change("work","Markapur");change("sell","Market Town");change("asOf","2027-01-11");
     change("unit","bag");change("quantity","2");change("availableMinutes","60");change("minutesPerUnit","20");
     click("cash-noSpend"); click("review-offer"); const prior=[get("accepted").getAttribute("data-case-revision"),get("scenario-cash").textContent];
-    const c=reportCopy.en; fireEvent.click(screen.getByRole("button",{name:preSpendCopy.en.topic}));fireEvent.click(screen.getByLabelText(c.open));
+    const c=reportCopy.en; fireEvent.click(screen.getByRole("button",{name:preSpendCopy.en.topic}));
+    (screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;
+    expect(screen.getByTestId("regional-public-area")).toHaveValue("");
+    fireEvent.change(screen.getByTestId("regional-public-area"),{target:{value:"mkp"}});
+    fireEvent.click(screen.getByTestId("regional-public-confirm"));
+    expect(screen.getByTestId("regional-public-link")).toHaveAttribute("href","https://markapur.cdma.ap.gov.in/services");
+    expect(screen.queryByTestId("regional-food-link")).toBeNull(); // Food words are not consent.
+    fireEvent.click(screen.getByTestId("regional-food-choice"));
+    expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
+    fireEvent.click(screen.getByLabelText(c.open));
     setField(c.source,"notice");setField(c.outcome,"preparing");setField(c.day,"2026-12-07");
     fireEvent.click(screen.getByRole("button",{name:c.review}));expect(screen.getByText(c.next.preparing)).toBeVisible();
     expect([get("accepted").getAttribute("data-case-revision"),get("scenario-cash").textContent]).toEqual(prior);
-    click("amounts-visibility"); expect(screen.queryByText(c.next.preparing)).toBeNull();
+    click("amounts-visibility"); expect(screen.queryByText(c.next.preparing)).toBeNull();expect(screen.queryByTestId("regional-food-link")).toBeNull();expect(screen.queryByTestId("regional-public-link")).toBeNull();
     click("amounts-visibility");click("begin-practice");click("handover-unknown");click("next-receipt");
     expect(get("receipt")).toBeVisible();expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
   } finally { cleanup(); window.history.replaceState(null,"",baseUrl);vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs(); }
+});
+it.each(["en","te","hi"] as const)("offers dated official Markapur municipal source only after an independently confirmed work area in %s", locale=>{
+  const p={...current(), activity:"Test food stall", work:{state:"founderStated",label:"Markapur"} as const,locale};
+  const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+  const writes=vi.spyOn(Storage.prototype,"setItem");
+  try{
+    const v=render(<PreSpendCheck {...p}/>);
+    fireEvent.click(screen.getByRole("button",{name:preSpendCopy[locale].topic}));
+    expect(screen.queryByTestId("regional-public-link")).toBeNull();
+    (screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;
+    const area=screen.getByTestId("regional-public-area");
+    expect(area).toHaveValue("");
+    fireEvent.change(area,{target:{value:"mkp"}});
+    expect(screen.queryByTestId("regional-public-link")).toBeNull();
+    fireEvent.click(screen.getByTestId("regional-public-confirm"));
+    expect(screen.getByTestId("regional-public-link")).toHaveAttribute("href","https://markapur.cdma.ap.gov.in/services");
+    expect(screen.getByTestId("regional-establishment-source")).toHaveTextContent("2026-12-31");
+    v.rerender(<PreSpendCheck {...p} work={{state:"founderStated",label:"Another area"}} reviewIdentity={{}}/>);
+    expect(screen.queryByTestId("regional-public-link")).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+  }finally{vi.restoreAllMocks();vi.unstubAllGlobals();}
+});
+
+it("offers national food referral with genuinely unknown work location without inferring municipal scope",()=>{
+  render(<PreSpendCheck {...current()} activity="Test food stall" work={{state:"unknown"}}/>);
+  fireEvent.click(screen.getByRole("button",{name:preSpendCopy.en.topic}));
+  (screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;
+  expect(screen.getByTestId("regional-public-area")).toHaveValue("");
+  expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  fireEvent.click(screen.getByTestId("regional-food-choice"));
+  expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
+  expect(screen.queryByTestId("regional-public-link")).toBeNull();
 });

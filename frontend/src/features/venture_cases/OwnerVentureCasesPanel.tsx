@@ -355,7 +355,16 @@ function OwnerCaseReview({
         return;
       }
       const prev=quoteLeaseRef.current.caseId;
-      selectCase(prev&&res.cases.some(x=>x.venture_id===prev)?prev:res.cases[0]?.venture_id??null);
+      const previousPresent=!!prev&&res.cases.some(x=>x.venture_id===prev);
+      // In a transferred-plan visit, a missing case must not turn into
+      // another case's enabled quote, receipt or withdrawal actions. Only a
+      // deliberate choice from the refreshed list may select a replacement.
+      if(explicitSelection){
+        selectCase(previousPresent?prev:null);
+        setHandoffMissing(!previousPresent);
+      }else{
+        selectCase(previousPresent?prev:res.cases[0]?.venture_id??null);
+      }
     } catch (err) {
       if (mountedRef.current && !signal.aborted) {
         setErrorMsg(formatApiError(err, locale));
@@ -363,7 +372,7 @@ function OwnerCaseReview({
     } finally {
       if (mountedRef.current && !signal.aborted) setBusy(false);
     }
-  }, [invalidateReview, token, locale,publishQuoteLease,selectCase,testNextOrigin]);
+  }, [invalidateReview, token, locale,publishQuoteLease,selectCase,testNextOrigin,explicitSelection]);
 
   useEffect(() => {
     void loadCases();
@@ -431,6 +440,7 @@ function OwnerCaseReview({
       invalidateReview();
       setCases((prev) => [created, ...prev]);
       selectCase(created.venture_id);
+      setHandoffMissing(false);
       setCaseLabel("");
       setWorkPlace("");
       setSellPlace("");
@@ -749,6 +759,7 @@ function OwnerCaseReview({
                       invalidateReview();
                       setErrorMsg(null);
                       selectCase(item.venture_id);
+                      setHandoffMissing(false);
                     }
                   }}
                   className={`flex min-h-[48px] w-full flex-col items-start gap-1 rounded-xl border p-3 text-left text-sm ${
@@ -823,7 +834,7 @@ function OwnerCaseReview({
       {!explicitSelection&&caseList}
 
       {/* Selected case details, quotes, revocation & live DecisionReceiptV1 */}
-      {handoffMissing&&<p role="status" data-testid="handoff-case-unavailable">{({en:"The exact transferred plan is not in this account's current list. Choose a plan yourself; no other plan was selected as a substitute.",te:"తీసుకొచ్చిన ప్లాన్ ఇప్పుడు ఈ ఖాతా జాబితాలో లేదు. మీరే ఒక ప్లాన్ ఎంచుకోండి. బదులుగా వేరే ప్లాన్ ఎంచుకోలేదు.",hi:"जिस प्लान को लाए थे वह अभी इस खाते की सूची में नहीं है। खुद प्लान चुनें; उसकी जगह दूसरा प्लान नहीं चुना गया।"})[locale]}</p>}
+      {handoffMissing&&<p role="status" data-testid="handoff-case-unavailable">{({en:"The previously selected plan could not be confirmed in this account's current list. Choose a plan yourself; no other plan was selected as a substitute.",te:"ఇంతకు ముందు ఎంచుకున్న ప్లాన్ ఇప్పుడు ఈ ఖాతా జాబితాలో ఉందో నిర్ధారించలేకపోయాం. మీరే ఒక ప్లాన్ ఎంచుకోండి. బదులుగా వేరే ప్లాన్ ఎంచుకోలేదు.",hi:"पहले चुना हुआ प्लान इस खाते की मौजूदा सूची में है या नहीं, इसकी पुष्टि नहीं हुई। खुद प्लान चुनें; उसकी जगह दूसरा प्लान नहीं चुना गया।"})[locale]}</p>}
       {selectedCase && (
         <div
           data-testid="venture-case-selected"
@@ -850,7 +861,7 @@ function OwnerCaseReview({
             testNextWitness.current===selectedCase&&
             ownerId&&token===COOKIE_SESSION_SENTINEL&&testNextOrigin.ownerId===ownerId&&testNextOrigin.token===token&&
             testNextOrigin.id===selectedId&&selectedCase.venture_id===testNextOrigin.id&&
-            <TestPlanNextCheck locale={locale} row={selectedCase}/>}
+            <TestPlanNextCheck locale={locale} row={selectedCase} currentVisit={() => mountedRef.current && !testNextRetired.current && testNextWitness.current===selectedCase}/>}
 
           {independentEntries.length > 0 && (
             <div

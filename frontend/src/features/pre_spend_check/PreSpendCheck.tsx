@@ -1,9 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { RegionalPublicLinks } from "../f05_support/RegionalPublicLinks";
 import type { CanvasLocale } from "../founder_canvas/model";
 import { preSpendCopy, reportCopy } from "./copy";
 import { emptyCheckReport, preSpendQuestion, reportOutcomes, reportSources, reviewCheckReport, type CheckReportDraft, type PaperReport, type PaperQuestion, type PreSpendInput } from "./model";
 
-export type PreSpendCheckProps = PreSpendInput & Readonly<{ locale: CanvasLocale }>;
+export type PreSpendCheckProps = PreSpendInput & Readonly<{ locale: CanvasLocale; currentVisit?: () => boolean }>;
 
 function ReportedCheck({ locale }: { locale: CanvasLocale }) {
   const [draft, setDraft] = useState<CheckReportDraft | null>(null);
@@ -47,9 +48,10 @@ function ReportedCheck({ locale }: { locale: CanvasLocale }) {
   </div>;
 }
 
-function Topic({ locale, question }: { locale: CanvasLocale; question: PaperQuestion }) {
+function Topic({ locale, question, currentVisit }: { locale: CanvasLocale; question: PaperQuestion; currentVisit: () => boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const visit = useRef({}).current;
   const c = preSpendCopy[locale];
   const token = {};
   const live = useRef<object | null>(null);
@@ -74,6 +76,7 @@ function Topic({ locale, question }: { locale: CanvasLocale; question: PaperQues
           : question.kind === "noWorkArea" ? <p>{c.noWork}</p> : null}
         <p>{c.paper}</p>
         <p className="font-semibold">{wording}</p>
+        <RegionalPublicLinks language={locale} purpose="establishment" visit={visit} currentVisit={() => live.current === token && currentVisit()} />
         {question.kind === "askRequirements" && <ReportedCheck locale={locale} />}
       </div>}
     </div>
@@ -92,5 +95,5 @@ export function PreSpendCheck(props: PreSpendCheckProps) {
     return null;
   }
   const question = preSpendQuestion(props);
-  return question ? <Topic key={seen.epoch} locale={props.locale} question={question} /> : null;
+  return question ? <Topic key={seen.epoch} locale={props.locale} question={question} currentVisit={props.currentVisit ?? (() => true)} /> : null;
 }

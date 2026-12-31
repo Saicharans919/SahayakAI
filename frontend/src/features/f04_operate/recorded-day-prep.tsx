@@ -5,6 +5,7 @@ import {interpolate,pickLocalized} from "../../i18n/localize";
 import {exactNumber} from "../../i18n/localNumbers";
 import {recordedCivilDay} from "./recorded-operation-date";
 import {LineReplan} from "./line-replan";
+import {DayOverloadRecovery,type DayTimeBasis} from "./day-overload-recovery";
 export type RecordedPrepOrder=Pick<OrderResponse,"id"|"status"|"scheduled_for"|"customer_label"|"unit_label"|"items"|"record_version">;
 const dayPrepCopy = {
   open: { en: "Prepare orders by recorded date", te: "నమోదైన తేదీ బట్టి ఆర్డర్లు చూడండి", hi: "दर्ज तारीख के हिसाब से ऑर्डर देखें" },
@@ -45,7 +46,7 @@ const dayTimeCopy = {
 
 type PackingMode = "" | "included" | "separate" | "unknown";
 type DayTimeDraft = { scope: object; prep: string; packing: PackingMode; extra: string; available: string;
-  result: { issue: "missing" | "overlap" | "invalid" } | { need: number; gap: number; available: number } | null };
+  result: { issue: "missing" | "overlap" | "invalid" } | DayTimeBasis | null };
 
 function exactDayMinutes(value: string, language: Language): number | null {
   // The existing exact zero-capable digit grammar is used only as a scale of 100.
@@ -55,8 +56,8 @@ function exactDayMinutes(value: string, language: Language): number | null {
   return result.value / 100;
 }
 
-function RecordedDayTimeCheck({ day, language, scope, isCurrent }: {
-  day: string; language: Language; scope: object; isCurrent: () => boolean;
+function RecordedDayTimeCheck({ day, language, scope, isCurrent, orders }: {
+  day: string; language: Language; scope: object; isCurrent: () => boolean; orders:readonly RecordedPrepOrder[];
 }) {
   const text = (key: keyof typeof dayTimeCopy) => pickLocalized(language, dayTimeCopy[key]);
   const number = (n: number) => new Intl.NumberFormat(language, {
@@ -128,6 +129,10 @@ function RecordedDayTimeCheck({ day, language, scope, isCurrent }: {
           </p>
           <p>{text("nonAction")}</p>
         </div>)}
+    {draft.result && "gap" in draft.result && draft.result.gap>0 &&
+      (language==="en"||language==="te"||language==="hi") &&
+      <DayOverloadRecovery basis={draft.result} orders={orders} language={language}
+        isCurrent={()=>isCurrent()&&current.current===draft} />}
   </section>;
 }
 
@@ -336,7 +341,7 @@ export function RecordedDayPrep({ rows, duplicateIds, language, isCurrentRead, d
       {activePick && sameRecord(activePick.line) && <RecordedFinishedLineCheck key={activePick.revision}
         day={day} line={activePick.line} language={language}
         isCurrent={() => isCurrentLine() && sameRecord(activePick.line)} close={() => pick(null)} />}
-      {matched.length > 0 && <RecordedDayTimeCheck day={day} language={language} scope={visit} isCurrent={isCurrentSelection} />}
+      {matched.length > 0 && <RecordedDayTimeCheck day={day} language={language} scope={visit} isCurrent={isCurrentSelection} orders={matched} />}
     </>}
     <button type="button" data-testid="f04-day-close" className="min-h-[48px] rounded-xl border px-3.5" onClick={() => change(null)}>{copy("close")}</button>
   </section>;

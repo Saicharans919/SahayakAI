@@ -35,6 +35,7 @@ import { openingLineCopy } from "./opening-line-copy";
 import { useFocusedSpeechCapability, voiceCopy } from "../../voice/focusedSpeechCapability";
 import { GuidedFieldVoice,type SpokenSlot } from "../../voice/GuidedFieldVoice";
 import { OpeningPhraseReview } from "../../voice/OpeningPhraseReview";
+import { FocusedEntrySpeech } from "../../voice/FocusedEntrySpeech";
 import { focusedSpokenRationale } from "../../voice/focusedSpokenRationale";
 import { DecisionReadAloud } from "../../voice/DecisionReadAloud";
 import { nextBatchCopy } from "./next-batch-copy";
@@ -428,16 +429,16 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         send(current(focused&&id==="skill"?{type:"editFocusedSkill",value}:{type:"text",field:id,value}));input.focus();
       }}/>;
   }
-  function field(which: Exclude<TextField, PlaceRole>, label: string) {
+  function field(which: Exclude<TextField, PlaceRole>, label: string, describedBy?:string) {
     const change = (value: string) => send(current(focused&&which==="skill"?{type:"editFocusedSkill", value}:{type:"text", field:which, value}));
     const area = which === "skill" || which === "offer";
     return <div className="space-y-1">
       <label className="block font-semibold" htmlFor={name(which)}>{label}</label>
       {area ? <textarea className={input + " min-h-[76px]"} rows={2} maxLength={caseTextLimits[which]}
         id={name(which)} data-testid={name(which)} ref={which === "offer" ? offerField : undefined}
-        aria-invalid={which === "offer" && state.issue === "offer" || undefined}
+        aria-invalid={which === "offer" && state.issue === "offer" || undefined} aria-describedby={describedBy}
         autoComplete="off" spellCheck={false} value={state.fields[which]} onChange={event => change(event.currentTarget.value)} />
-        : <input className={input} type="text" maxLength={caseTextLimits[which]} id={name(which)} data-testid={name(which)}
+        : <input className={input} type="text" maxLength={caseTextLimits[which]} id={name(which)} data-testid={name(which)} aria-describedby={describedBy}
           autoComplete="off" spellCheck={false} value={state.fields[which]} onChange={event => change(event.currentTarget.value)} />}
     </div>;
   }
@@ -549,6 +550,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const showOptions = hypotheses(state);
   const localityCopy=({en:{same:"I will sell at my work place",different:"I sell somewhere else",question:"Where will you sell this?",scopeMissing:"Confirm where you work and sell before relying on cost estimates.",termsMissing:"Some costs are still missing; check them before relying on the total.",moneyMissing:"We need the cost and money available before deciding whether the batch is affordable."},te:{same:"పని చేసే చోటే అమ్ముతాను",different:"వేరే చోట అమ్ముతాను",question:"ఇది ఎక్కడ అమ్ముతారు?",scopeMissing:"ఖర్చు లెక్క చూసే ముందు పని చేసే చోటు, అమ్మే చోటు చెప్పండి.",termsMissing:"కొన్ని ఖర్చులు ఇంకా తెలియవు. మొత్తం ఖర్చు అనుకునే ముందు అవి చూడండి.",moneyMissing:"ఈ పని ఖర్చు, చేతిలో ఉన్న డబ్బు తెలిసిన తర్వాతే నిర్ణయిద్దాం."},hi:{same:"जहाँ काम करूँगा, वहीं बेचूँगा",different:"कहीं और बेचूँगा",question:"इसे कहाँ बेचेंगे?",scopeMissing:"खर्च के हिसाब से पहले काम और बिक्री की जगह बताएं।",termsMissing:"कुछ खर्च अभी छूटे हैं। कुल खर्च मानने से पहले उन्हें जाँचें।",moneyMissing:"खर्च और पास में रखे पैसे पता हों, तभी तय करें कि इतना बना सकते हैं या नहीं।"}} as const)[locale];
   const focusedSkill=state.focusedSkill&&state.focusedSkill!=="authored"?state.focusedSkill:"other";
+  // A reviewed spoken detail must always have a visible editable destination.
+  // On a dictation-ready device, offer the custom field immediately, without
+  // making a founder who has no chosen category tap "Something else" first.
+  const showFocusedSkillField=customSkill||!!state.fields.skill&&focusedSkill==="other"||
+    speech.dictation==="available"&&!state.fields.skill;
+  const explainAuthoredOffer=focused&&state.mode==="discover"&&state.focusedSkill==="authored"&&!!state.fields.skill&&!state.fields.offer;
   const basis = currentDecisionBasis(state);
   const preSpend = state.audience === "adultPractice" && basis?.phase === "review" ? currentTrialCostBasis(state) : null;
   if (stockGap && (!preSpend || stockGap.reviewIdentity !== preSpend.reviewIdentity ||
@@ -645,10 +652,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         {action("not-adult", c.no, { type: "notAdult" })}
       </div>)}
     {state.stage === "mode" && <section className={guided ? "trial-entry space-y-3" : "space-y-3"}>
-      {focused&&import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&adultConfirmed&&state.audience==="adultPractice"&&requestedLocale===null&&<section className={speech.command==="available"?"space-y-2 rounded-xl border border-borderSubtle bg-surfaceRaised p-3":"text-sm text-inkMuted"} data-testid={name("voice-capability")} data-command={speech.command} data-dictation={speech.dictation}>
-      <p role="status">{speech.command==="available"?(speech.dictation==="available"?speechText.available:speechText.commandOnly):speechText[speech.command]}</p>
-      {speech.command==="available"&&<OpeningPhraseReview initialIntentReady allowPhrase={false} locale={locale} audience="adult" allowed basis={frame} isCurrent={()=>voiceGeneration.current===voiceBasis}
-        intents={{labels:fc.modes,returnFocus:()=>{if(voiceGeneration.current===voiceBasis)intentGrid.current?.querySelector("button")?.focus()},choose:mode=>{if(voiceGeneration.current===voiceBasis&&openingCommandRender.current===commandRender&&committedCommandRender.current===commandRender)send(current({type:"mode",mode}))}}} onUse={()=>{}}/>}
+      {focused&&import.meta.env.VITE_ENABLE_LOCAL_OPENING_VOICE==="true"&&adultConfirmed&&state.audience==="adultPractice"&&requestedLocale===null&&<section className={speech.command==="available"||speech.readAloud?"space-y-2 rounded-xl border border-borderSubtle bg-surfaceRaised p-3":"text-sm text-inkMuted"} data-testid={name("voice-capability")} data-command={speech.command} data-dictation={speech.dictation}>
+      <p role="status">{speech.command==="available"?(speech.dictation==="available"?speechText.available:speechText.commandOnly):speech.dictation==="available"?speechText.dictationOnly:speechText[speech.command]}</p>
+      {(speech.command==="available"||speech.readAloud)&&<FocusedEntrySpeech locale={locale} basis={frame} commandReady={speech.command==="available"} readReady={speech.readAloud}
+        isCurrent={()=>voiceGeneration.current===voiceBasis&&!queuedJourney.current&&!queuedLanguageDecision.current}
+        returnFocus={()=>{if(voiceGeneration.current===voiceBasis)intentGrid.current?.querySelector("button")?.focus()}}
+        onChoose={mode=>{if(voiceGeneration.current===voiceBasis&&openingCommandRender.current===commandRender&&committedCommandRender.current===commandRender)send(current({type:"mode",mode}))}}/>}
       </section>}
       {guided&&<div ref={intentGrid} className="trial-intent-grid">{entryModes.map(mode=>action("mode-"+mode,focused?fc.modes[mode]:c.modes[mode],current({type:"mode",mode}),
         state.openingLine.text?state.openingLine.selected===mode:undefined))}</div>}
@@ -741,7 +750,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           if(committedCommandRender.current!==commandRender||queuedJourney.current||queuedLanguageDecision.current||requestedLocale!==null)return;
           setCustomSkill(skill==="other");send(current(skill==="other"?{type:"editFocusedSkill",value:""}:{type:"chooseFocusedSkill",skill,locale}));
         }}>{skillLabel(locale,skill)}</button>)}</div>
-        {(customSkill||state.fields.skill&&focusedSkill==="other")&&field("skill",fc.otherSkill)}
+        {showFocusedSkillField&&field("skill",fc.otherSkill)}
         {focusedSkill!=="other"&&!!state.fields.skill&&<section className="space-y-2"><h3 className="font-semibold">{fc.chooseOption}</h3><p className="text-sm">{fc.conditional}</p><div className="grid gap-2">{skillOptions(locale,focusedSkill,state.fields.skill).map((option,i)=>action("skill-idea-"+i,option,current({type:"chooseFocusedSuggestion",suggestion:{skill:focusedSkill,option:i===0?0:1},locale}),state.focusedSuggestion?.skill===focusedSkill&&state.focusedSuggestion.option===i))}</div></section>}
         <details><summary>{fc.moreIdeas}</summary>{action("families-open",familyText("open",locale),current({type:"familyOpen"}))}</details>
       </section>}
@@ -765,8 +774,12 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {state.revisedTrialPrice && <p data-testid={name("revised-trial-price")}>
         <strong>{revisionCopy.authoredPrice}:</strong> {state.revisedTrialPrice.text}
       </p>}
-      {field("offer", focused?(state.mode==="discover"?fc.editIdea:state.mode==="operate"?fc.operator:fc.offer):c.offer)}
-      {spokenFields(state.mode==="discover"?[{id:"skill",label:focused?fc.skill:c.skill},{id:"offer",label:focused?fc.offer:c.offer}]:[{id:"offer",label:focused?fc.offer:c.offer}])}
+      {explainAuthoredOffer&&<p id={name("authored-offer-prompt")} data-testid={name("authored-offer-prompt")} className="text-sm">{inquiryCopy.authoredOfferPrompt}</p>}
+      {field("offer", focused?(state.mode==="discover"?fc.editIdea:state.mode==="operate"?fc.operator:fc.offer):c.offer,explainAuthoredOffer?name("authored-offer-prompt"):undefined)}
+      {spokenFields(state.mode==="discover"?[
+        ...(!focused||showFocusedSkillField?[{id:"skill" as const,label:focused?fc.otherSkill:c.skill}]:[]),
+        {id:"offer",label:focused?fc.editIdea:c.offer}
+      ]:[{id:"offer",label:focused?(state.mode==="operate"?fc.operator:fc.offer):c.offer}])}
       {discoveryNeedsIdea&&<section className="space-y-2" data-testid={name("choose-before-batch")}>
         <p className="text-sm">{state.focusedSkill==="authored"&&state.fields.skill?inquiryCopy.authorOrObserve:inquiryCopy.chooseFirst}</p>
         {canReviewSkillObservation(state)&&<button type="button" className={primary} data-testid={name("skill-observation-open")} onClick={startDiscoveryObservation}>{inquiryCopy.observeFirst}</button>}
@@ -912,7 +925,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           : <p className="text-sm">{c.noVerifiedFacts}</p>}
       {preSpend?.reviewIdentity && <PreSpendCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
         caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
-        activity={state.plan.packet.offer} work={state.plan.packet.places.work} asOf={state.plan.packet.asOf} />}
+        activity={state.plan.packet.offer} work={state.plan.packet.places.work} asOf={state.plan.packet.asOf}
+        currentVisit={() => committedCommandRender.current === commandRender && !queuedJourney.current && !queuedLanguageDecision.current} />}
       {preSpend?.reviewIdentity && <UsableSupplyCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
         onGap={!preSpend.cash.noSpend && preSpend.asOf ? next => {
           if (committedCommandRender.current === commandRender && !queuedJourney.current) setStockGap(next);
