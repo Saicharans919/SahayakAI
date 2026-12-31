@@ -17,6 +17,26 @@ const INDIC_DIGIT_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0x0d66, 0x0d6f], // Malayalam ൦-൯
 ];
 
+// Check original decimal digits before any normalization. A field denotes
+// one numeric value, so its integer, grouping, and fractional digits must
+// belong to one supported script (ASCII or one existing Indic range).
+function digitZero(ch: string): number | undefined {
+  const code = ch.codePointAt(0)!;
+  if (code >= 0x30 && code <= 0x39) return 0x30;
+  return INDIC_DIGIT_RANGES.find(([start, end]) => code >= start && code <= end)?.[0];
+}
+
+export function hasAmbiguousDigitScript(input: string): boolean {
+  let first: number | undefined;
+  for (const ch of input) {
+    if (!/\p{Nd}/u.test(ch)) continue;
+    const zero = digitZero(ch);
+    if (zero === undefined || (first !== undefined && first !== zero)) return true;
+    first = zero;
+  }
+  return false;
+}
+
 export function convertIndicDigits(input: string): string {
   let out = "";
   for (const ch of input) {
@@ -33,26 +53,34 @@ export function convertIndicDigits(input: string): string {
   return out;
 }
 
-/** Normalizes user-entered amount string into safe ASCII digits with optional 2 decimal places. */
-export function normalizeAmountInput(raw: string): string {
+/** Normalizes a single-script amount with optional 2 decimal places; editing may preserve native digits. */
+export function normalizeAmountInput(raw: string, keepNativeDigits = false): string {
+  // The editor may keep invalid raw text in ephemeral display state for
+  // manual correction, but the canonical draft must hold an empty value.
+  if (hasAmbiguousDigitScript(raw)) return keepNativeDigits ? raw : "";
+  const first = raw.match(/\p{Nd}/u)?.[0];
+  const zero = first === undefined ? undefined : digitZero(first);
+  const display = (value: string) => keepNativeDigits && zero !== undefined && zero !== 0x30
+    ? value.replace(/[0-9]/g, digit => String.fromCodePoint(zero + Number(digit)))
+    : value;
   const ascii = convertIndicDigits(raw).replace(/[₹,\s]/g, "");
   const cleaned = ascii.replace(/[^\d.]/g, "");
   const firstDot = cleaned.indexOf(".");
   if (firstDot === -1) {
     const trimmed = cleaned.replace(/^0+(?=\d)/, "");
-    return trimmed.slice(0, 7);
+    return display(trimmed.slice(0, 7));
   }
   const intPart = cleaned.slice(0, firstDot).replace(/^0+(?=\d)/, "").slice(0, 7) || "0";
   const fracPart = cleaned
     .slice(firstDot + 1)
     .replace(/\./g, "")
     .slice(0, 2);
-  return `${intPart}.${fracPart}`;
+  return display(`${intPart}.${fracPart}`);
 }
 
 /** Parses a strictly positive rupee amount into exact integer paise (zero float drift). */
 export function toPaise(raw: string | number | null | undefined): bigint | null {
-  if (raw === null || raw === undefined) return null;
+  if (raw === null || raw === undefined || hasAmbiguousDigitScript(String(raw))) return null;
   const cleaned = convertIndicDigits(String(raw)).replace(/[₹,\s]/g, "").trim();
   if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
   const [intStr = "0", fracStr = ""] = cleaned.split(".");

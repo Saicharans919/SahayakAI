@@ -474,6 +474,7 @@
     "reversingBtn": "Undoing…",
     "reversedBadge": "Undone",
     "reversedNotice": "This entry was undone. Your book keeps both the original entry and the correction.",
+    "mixedDigitsError": "Enter the amount again using only one kind of digits.",
     "emptyAmountError": "Enter an amount above ₹0.",
     "stalePreviewError": "Details changed. Please wait for the fresh check before saving.",
     "invalidPreviewError": "Could not verify this entry right now. Please try again.",

@@ -1,8 +1,8 @@
 import { matchActionByAlias, type AppViewId } from "../app/actions";
 import type { EntryKind } from "../app/taskReducer";
 import type { Language } from "../i18n";
-import { toPaise } from "../features/entries/draft";
-import { extractAllNumericMentions, normalizeDigits, parseCorrectedAmount, parseSpokenAmount, parseWholeCorrectionWords } from "./amounts";
+import { hasAmbiguousDigitScript, toPaise } from "../features/entries/draft";
+import { extractAllNumericMentions, hasAmbiguousNumericToken, normalizeDigits, parseCorrectedAmount, parseSpokenAmount, parseWholeCorrectionWords } from "./amounts";
 
 export interface InterpretContext {
   language: Language;
@@ -174,6 +174,7 @@ function hasExplicitAmountSign(normalized: string): boolean {
 }
 
 export function needsManualAmountReview(text: string): boolean {
+  if (hasAmbiguousNumericToken(text)) return true;
   if (SPOKEN_PRECISION_MARKER.test(text) ||
       HINDI_FRACTION_WORD.test(text.replace(KNOWN_HINDI_WHOLE_SCALE, " "))) return true;
   const normalized = normalizeDigits(text);
@@ -372,9 +373,13 @@ export function validateServerDraftAgainstUtterance(
   drafts: Array<Record<string, unknown>>,
   transcript: string,
   language: Language,
-): { valid: boolean; reason?: "unexpected_100_fallback" | "empty_drafts" } {
+): { valid: boolean; reason?: "unexpected_100_fallback" | "empty_drafts" | "ambiguous_digit_script" } {
   if (!drafts || drafts.length === 0) {
     return { valid: false, reason: "empty_drafts" };
+  }
+  if (hasAmbiguousNumericToken(transcript) ||
+      drafts.some(draft => hasAmbiguousDigitScript(String(draft.amount_inr ?? "")))) {
+    return { valid: false, reason: "ambiguous_digit_script" };
   }
   const mentioned = extractAllNumericMentions(transcript);
   const parsedSingle = parseSpokenAmount(transcript, language);

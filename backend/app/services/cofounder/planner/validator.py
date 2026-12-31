@@ -69,10 +69,20 @@ _FORBIDDEN_GUARANTEE_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+# A bounded bank-loan phrase: known determiners and at most one established
+# modifier on either side of "bank", including ordinary hyphenated compounds.
+# Keep this specific to bank loans rather than swallowing arbitrary words
+# between an action and a financing term.
+_BANK_LOAN_PHRASE = (
+    r"(?:(?:a|the|any|your)\s+)?"
+    r"(?:(?:business|small|micro|new)[\s\-‐‑]+)?"
+    r"bank[\s\-‐‑]+"
+    r"(?:(?:business|small|micro)[\s\-‐‑]+)?loan"
+)
 _LOAN_PUSH_RE = re.compile(
     r"(?:"
-    r"\b(?:finance\s+(?:it|this|the\s+business|your\s+business)\s+with\s+(?:a\s+)?(?:bank\s+)?loan|apply\s+for\s+credit|borrow\s+(?:money|rs|₹|\d|from\s+(?:a\s+|your\s+)?bank)|"
-    r"(?:apply\s+for|take|get|seek|secure|consider|avail)\s+(?:a\s+)?(?:business\s+|small\s+|micro\s*)?(?:loan|mudra|svanidhi|shg\s+loan|credit\s+line))\b|"
+    rf"\b(?:finance\s+(?:it|this|the\s+business|your\s+business)\s+with\s+(?:{_BANK_LOAN_PHRASE}|(?:a\s+)?loan)|apply\s+for\s+credit|borrow\s+(?:money|rs|₹|\d|from\s+(?:a\s+|your\s+)?bank)|"
+    rf"(?:apply\s+for|take|get|seek|secure|consider|avail)\s+(?:{_BANK_LOAN_PHRASE}|(?:a\s+)?(?:business\s+|small\s+|bank\s+|micro\s*)?(?:loan|mudra|svanidhi|shg\s+loan|credit\s+line)))\b|"
     r"(?:मुद्रा|स्वनिधि|बैंक|छोटा)\s+(?:लोन|कर्ज़?|ऋण)\s+(?:लें|लेना|के\s+लिए)|"
     r"(?:लोन|कर्ज़?|ऋण)\s+(?:ले\s+लें|लें|लेना|के\s+लिए\s+आवेदन)|"
     r"(?:లోన్|రుణం|ముద్ర\s+రుణం|అప్పు)\s+(?:తీసుకోండి|పొందండి|అప్లై)|"

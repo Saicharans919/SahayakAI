@@ -7,6 +7,7 @@ import { TaskProvider } from "../app/TaskProvider";
 import { MoneySafetyModal } from "../components/MoneySafetyModal";
 import { getTranslations } from "../i18n";
 import { purgeAllSensitiveCaches } from "../offline/cachePurge";
+import { listLocalDrafts } from "../offline/db";
 import { listPendingOperations } from "../offline/syncWorker";
 
 const t = getTranslations("en");
@@ -161,6 +162,50 @@ describe("EntryLifecycle — M4 unified EntryEditor, single-flight commit & reve
     });
     expect(reverseSpy).toHaveBeenCalledTimes(1);
     expect(firewallSpy.mock.calls.length).toBeGreaterThan(fwCountBeforeReverse);
+  });
+
+  it("keeps mixed-script manual input unadmitted and supports native typing through a new exact preview", async () => {
+    const preview = vi.spyOn(apiClient,"previewAction").mockImplementation(async body =>
+      makePreview(String(body.amount_inr),body.action_id,body.expected_record_version));
+    const commit = vi.spyOn(apiClient,"commitAction");
+    render(<SessionProvider initialLanguage="en"><TaskProvider>
+      <MoneySafetyModal open={true} onOpenChange={() => {}} initialAmount="150" t={t}/>
+    </TaskProvider></SessionProvider>);
+    await waitFor(() => expect(screen.getByTestId("entry-confirm-btn")).toBeEnabled());
+    const input = screen.getByTestId("entry-amount-input");
+    const prior = preview.mock.calls.length;
+    for (const raw of ["३0౦0","౩౦౦०","३,०००.25","१20","౧20"]) {
+      fireEvent.change(input,{target:{value:raw}});
+      expect(input).toHaveValue(raw);
+      expect(input).toHaveAttribute("aria-invalid","true");
+      expect(screen.getByTestId("money-safety-amount")).toHaveTextContent("—");
+      expect(screen.getByTestId("entry-reserve-pill")).toHaveTextContent(t.entries.mixedDigitsError);
+      fireEvent.click(screen.getByRole("button",{name:"Digit 2"}));
+      expect(input).toHaveValue(raw);
+      expect(screen.getByTestId("entry-confirm-btn")).toBeDisabled();
+    }
+    expect(preview.mock.calls.length).toBe(prior);
+    expect(commit).not.toHaveBeenCalled();
+    await waitFor(async () => {
+      const stored = await listLocalDrafts("founder_1");
+      expect(stored.find(row => row.flow === "entries")?.payload.amountInr).toBe("");
+    }, {timeout: 2000});
+    expect(input).toHaveValue("౧20");
+    // A user typing one native digit at a time must not create mixed scripts
+    // merely because the controlled input previously displayed ASCII.
+    for (const raw of ["౧","౧౨","౧౨౦","౧౨౦.","౧౨౦.౫","౧౨౦.౫౦"]) {
+      fireEvent.change(input,{target:{value:raw}});
+      expect(input).toHaveValue(raw);
+    }
+    await waitFor(() => expect(screen.getByTestId("entry-confirm-btn")).toBeEnabled());
+    expect(preview.mock.calls.at(-1)?.[0].amount_inr).toBe("120.50");
+    expect(input).toHaveAttribute("aria-invalid","false");
+    expect(screen.getByTestId("money-safety-amount")).toHaveAttribute("aria-label",expect.stringContaining("₹120.50"));
+    fireEvent.change(input,{target:{value:"౧౨"}});
+    fireEvent.click(screen.getByRole("button",{name:"Digit 3"}));
+    expect(input).toHaveValue("123");
+    await waitFor(() => expect(preview.mock.calls.at(-1)?.[0].amount_inr).toBe("123.00"));
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it("shows zero fake receipt on 409 error and marks unknown on network drop", async () => {

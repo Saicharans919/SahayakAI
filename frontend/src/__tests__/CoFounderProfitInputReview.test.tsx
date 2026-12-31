@@ -24,6 +24,11 @@ describe("founder-reviewed profit assumptions",()=>{
  const reviewed=readProfitDraft({...d,hours:"०",overhead:"౦",waste:"0"});expect(reviewed).toMatchObject({founderHoursPerDay:"0",fixedDailyOverheadInr:"0",wastagePercent:"0"});expect(sameProfitInputs(plan,reviewed!)).toBe(false);
  for(const [key,value] of [["hours","25"],["waste","101"],["overhead","-1"],["units","2.2"],["price","1e3"],["cost","0.004"]])expect(readProfitDraft({...d,hours:"2",overhead:"0",waste:"0",[key!]:value})).toBeNull();
  });
+ it("holds mixed script in a reviewed numeric field without treating distinct single-script fields as mixed",()=>{
+ const d={...initialProfitDraft(plan),hours:"०",overhead:"౦",waste:"0"};
+ expect(readProfitDraft(d)).not.toBeNull();
+ for(const raw of ["३0౦0","౩౦౦०","१३.25"])expect(readProfitDraft({...d,price:raw})).toBeNull();
+ });
  it.each(["en","te","hi"] as Language[])("in %s, no save until six visible facts are reviewed; exact current values, not original defaults, go to the mock",async language=>{
  const post=apply(),done=vi.fn();render(<Host language={language} onProfitApproved={done}/>);
  expect(document.body).not.toHaveTextContent("9300");expect(query("next-suggestion-0")).toBeNull();expect(query("proposal-profit-value")).toBeNull();expect(query("proposal-approve-btn")).toBeNull();expect(get("proposal-review-profit")).toBeDisabled();

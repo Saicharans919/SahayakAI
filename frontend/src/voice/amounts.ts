@@ -1,5 +1,5 @@
 import type { Language } from "../i18n";
-import { convertIndicDigits } from "../features/entries/draft";
+import { convertIndicDigits, hasAmbiguousDigitScript } from "../features/entries/draft";
 
 /**
  * Deterministic Telugu, Hindi, and English spoken number & amount parser (M5).
@@ -10,6 +10,13 @@ import { convertIndicDigits } from "../features/entries/draft";
 
 export function normalizeDigits(input: string): string {
   return convertIndicDigits(input);
+}
+
+/** A spoken correction may name two separate, single-script amounts.
+ * Check each original numeric token, including grouping and fractional
+ * digits, before the generic parser can erase its script distinctions. */
+export function hasAmbiguousNumericToken(input: string): boolean {
+  return (input.match(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu) ?? []).some(hasAmbiguousDigitScript);
 }
 
 const ENGLISH_UNITS: Record<string, number> = {
@@ -392,7 +399,7 @@ function parseEnglishWords(tokens: string[]): number | null {
  * or spoken Telugu/Hindi/English number words.
  */
 export function parseSpokenAmount(utterance: string, _language?: Language): number | null {
-  if (!utterance || !utterance.trim()) return null;
+  if (!utterance || !utterance.trim() || hasAmbiguousNumericToken(utterance)) return null;
 
   const normalized = normalizeDigits(utterance);
 
@@ -470,6 +477,7 @@ export function parseWholeCorrectionWords(raw: string, language?: Language): num
 
 /** Extracts the last spoken amount when an utterance contains a correction like "not 150, 120". */
 export function parseCorrectedAmount(utterance: string, language?: Language): number | null {
+  if (hasAmbiguousNumericToken(utterance)) return null;
   const normalized = normalizeDigits(utterance);
   const allDigits = Array.from(
     normalized.matchAll(/(?:₹|rs\.?\s*)?(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi),
@@ -490,6 +498,7 @@ export function parseCorrectedAmount(utterance: string, language?: Language): nu
 }
 
 export function extractAllNumericMentions(utterance: string): number[] {
+  if (hasAmbiguousNumericToken(utterance)) return [];
   const normalized = normalizeDigits(utterance);
   const digits = Array.from(normalized.matchAll(/(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)/g))
     .map((m) => Number((m[1] ?? "").replace(/,/g, "")))

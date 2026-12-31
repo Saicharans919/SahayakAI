@@ -4379,6 +4379,14 @@ def _hi_kirana_three_turn_responses(turn3_roadmap: list[dict[str, Any]]) -> list
         "अभी छोटा लोन लेना आवश्यक नहीं है।",
         "मुद्रा लोन के लिए अभी आवेदन मत करें।",
         "बिना कमाई जाँचे बैंक लोन के लिए अभी विचार न करें।",
+        "अभी do not take a bank loan for stock।",
+        "अभी do not take a small bank loan for stock।",
+        "अभी never secure a bank business loan for stock।",
+        "अभी do not get the bank loan।",
+        "अभी no need to take a bank-loan।",
+        "अभी do not apply for a new bank loan।",
+        "अभी never get your bank loan।",
+        "अभी do not finance this with a small bank loan।",
     ],
 )
 async def test_c106_turn3_kirana_hi_admits_natural_hindi_no_loan_roadmap(financing_guidance: str) -> None:
@@ -4437,6 +4445,51 @@ async def test_c106_turn3_kirana_hi_admits_natural_hindi_no_loan_roadmap(financi
 @pytest.mark.parametrize(
     "roadmap_kwargs,expected_category,forbidden_leak",
     [
+        (
+            {"financing_guidance": "अभी No loan for rent, but take a bank loan for stock।"},
+            "unrequested_loan_push",
+            "take a bank loan",
+        ),
+        (
+            {"financing_guidance": "अभी Do not take a bank loan for rent. Apply for a bank loan for stock।"},
+            "unrequested_loan_push",
+            "Apply for a bank loan",
+        ),
+        (
+            {"financing_guidance": "अभी No loan for rent, but take a small bank loan for stock।"},
+            "unrequested_loan_push",
+            "take a small bank loan",
+        ),
+        (
+            {"financing_guidance": "अभी No loan for rent, but secure a bank business loan for stock।"},
+            "unrequested_loan_push",
+            "secure a bank business loan",
+        ),
+        (
+            {"financing_guidance": "अभी get the bank loan।"},
+            "unrequested_loan_push",
+            "get the bank loan",
+        ),
+        (
+            {"financing_guidance": "अभी take a bank-loan।"},
+            "unrequested_loan_push",
+            "take a bank-loan",
+        ),
+        (
+            {"financing_guidance": "अभी apply for a new bank loan।"},
+            "unrequested_loan_push",
+            "apply for a new bank loan",
+        ),
+        (
+            {"financing_guidance": "अभी get your bank loan।"},
+            "unrequested_loan_push",
+            "get your bank loan",
+        ),
+        (
+            {"financing_guidance": "अभी finance this with a small bank loan।"},
+            "unrequested_loan_push",
+            "finance this with a small bank loan",
+        ),
         (
             {"financing_guidance": "लोन लेना अभी जरूरी नहीं है, लेकिन मुद्रा लोन के लिए आवेदन करें।"},
             "unrequested_loan_push",

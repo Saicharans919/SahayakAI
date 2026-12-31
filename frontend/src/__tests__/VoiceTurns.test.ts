@@ -211,6 +211,23 @@ describe("VoiceTurns — intent interpretation & reducer (M5)", () => {
     expect(interpretUtterance("milk 1,250.50",{language:"en",hasActiveDraft:false})).toMatchObject({type:"create_entry",amountInr:"1250.5"});
   });
 
+  it.each([
+    ["hi","३0౦0"], ["te","౩౦౦०"], ["hi","३,०००.25"],
+    ["en","no, १20"], ["te","కాదు, ౧20"], ["hi","milk १,२००.00"],
+    ["en","milk ٣00"], ["en","not १५०, १20"],
+  ] as const)("holds mixed/unsupported digits %s %s before creating or editing a draft", (language,utterance) => {
+    for (const hasActiveDraft of [false,true]) {
+      expect(interpretUtterance(utterance,{language,hasActiveDraft})).toEqual({type:"review_required"});
+    }
+  });
+
+  it.each([
+    ["hi","नहीं, १२०","120"], ["te","కాదు, ౧౨౦","120"],
+    ["en","not 150, १२०","120"], ["te","150 కాదు ౧౨౦","120"],
+  ] as const)("keeps separate exact numeral tokens and valid native corrections %s %s", (language,utterance,amountInr) => {
+    expect(interpretUtterance(utterance,{language,hasActiveDraft:true})).toEqual({type:"correction",amountInr});
+  });
+
   it("handles language switch, help, repeat, and task aliases", () => {
     expect(
       interpretUtterance("switch language to hindi", { language: "en", hasActiveDraft: false }),
@@ -224,6 +241,13 @@ describe("VoiceTurns — intent interpretation & reducer (M5)", () => {
     expect(
       interpretUtterance("my money", { language: "en", hasActiveDraft: false }),
     ).toEqual({ type: "navigate", view: "f03" });
+  });
+
+  it("rejects mixed raw transcript or projected amount before a server draft is admitted", () => {
+    const expected = {valid:false,reason:"ambiguous_digit_script"};
+    expect(validateServerDraftAgainstUtterance([{amount_inr:"120.00"}],"milk १20","hi")).toEqual(expected);
+    expect(validateServerDraftAgainstUtterance([{amount_inr:"౧20"}],"milk 120","te")).toEqual(expected);
+    expect(validateServerDraftAgainstUtterance([{amount_inr:"१२०.००"}],"milk १२०","hi").valid).toBe(true);
   });
 
   it("rejects unexpected ₹100 fallback from POST /v1/compiler/draft", () => {

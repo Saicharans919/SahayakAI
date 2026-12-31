@@ -25,6 +25,8 @@ import { enqueueOfflineOperation, reconcileOperation, offlineExpenseProofEnabled
 import { useRegisterVoiceFields, VoiceFieldBadge } from "../../voice/VoiceFieldContext";
 import {
   ALLOWED_ENTRY_KINDS,
+  convertIndicDigits,
+  hasAmbiguousDigitScript,
   normalizeAmountInput,
   parsePositiveAmountInr,
   validateDraft,
@@ -81,6 +83,23 @@ export function EntryEditor({
   const draftQueueIndex = task.state.draftQueueIndex;
   const review = task.state.review;
   const receipt = task.state.receipt;
+
+  // Native keystrokes and unresolved mixed input are displayed only in
+  // this editor. The existing draft/cache continues to use canonical ASCII,
+  // or an empty amount while mixed input is awaiting manual correction.
+  const [manualAmount, setManualAmount] = useState<{
+    draftId: string; fieldRevision: number; generation: number; owner: string | null;
+    canonical: string; text: string;
+  } | null>(null);
+  const manualAmountCurrent = !hideAmounts && !receipt && draft && manualAmount &&
+    manualAmount.draftId === draft.draftId &&
+    manualAmount.fieldRevision === (draft.fieldRevisions.amountInr ?? 0) &&
+    manualAmount.generation === session.generation && manualAmount.owner === session.founderId &&
+    manualAmount.canonical === draft.amountInr && !draft.voiceFilledFields.amountInr;
+  const visibleAmount = manualAmountCurrent ? manualAmount.text : draft?.amountInr ?? "";
+  useLayoutEffect(() => {
+    if (manualAmount && !manualAmountCurrent) setManualAmount(null);
+  }, [manualAmount, manualAmountCurrent]);
 
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -191,6 +210,10 @@ export function EntryEditor({
                   applied.push(localKey);
                 }
               } else if (localKey === "amountInr") {
+                if (hasAmbiguousDigitScript(val)) {
+                  skipped.push(localKey);
+                  continue;
+                }
                 patch.amountInr = normalizeAmountInput(val);
                 applied.push(localKey);
               } else {
@@ -322,19 +345,39 @@ export function EntryEditor({
     [task, initialKind, initialItem, initialAmount, initialNote, expensePending, visit],
   );
 
+  function handleManualAmount(raw: string) {
+    if (expensePending || liveVisit.current !== visit || hideAmounts) return;
+    const canonical = normalizeAmountInput(raw);
+    const display = normalizeAmountInput(raw, true);
+    if (draft && canonical !== display) {
+      setManualAmount({
+        draftId: draft.draftId, fieldRevision: (draft.fieldRevisions.amountInr ?? 0) + 1,
+        generation: session.generation, owner: session.founderId,
+        canonical, text: display,
+      });
+    } else {
+      setManualAmount(null);
+    }
+    handleEditField({ amountInr: canonical });
+  }
+
   function handleKeypadKey(key: (typeof KEYPAD_KEYS)[number]) {
-    const current = draft?.amountInr ?? initialAmount;
+    const current = draft ? visibleAmount : initialAmount;
     if (key === "C") {
-      handleEditField({ amountInr: "0" });
+      handleManualAmount("0");
       return;
     }
     if (key === "BACK") {
       const next = current.length <= 1 ? "0" : current.slice(0, -1);
-      handleEditField({ amountInr: next });
+      handleManualAmount(next);
       return;
     }
-    const next = current === "0" ? key : `${current}${key}`.slice(0, 7);
-    handleEditField({ amountInr: normalizeAmountInput(next) });
+    // The visible ASCII keypad is an explicit edit; allow it to continue a
+    // valid native-script value, but not to hide an unresolved mixed token.
+    if (hasAmbiguousDigitScript(current)) return;
+    const asciiCurrent = convertIndicDigits(current);
+    const next = asciiCurrent === "0" ? key : `${asciiCurrent}${key}`.slice(0, 7);
+    handleManualAmount(next);
   }
 
   const hasValidPreview = isReviewValidForDraft(review, draft, session.generation);
@@ -586,7 +629,8 @@ export function EntryEditor({
     );
   }
 
-  const amountText = draft?.amountInr || "0";
+  const ambiguousAmount = hasAmbiguousDigitScript(visibleAmount);
+  const amountText = ambiguousAmount ? null : convertIndicDigits(draft?.amountInr || "0");
   const formattedHero = hideAmounts ? "₹ ••••" : formatInr(amountText, { showDecimals: false });
   const activeKind = draft?.kind ?? initialKind;
   const realExpense = activeKind === "expense" && !session.practiceMode;
@@ -606,6 +650,7 @@ export function EntryEditor({
     : localExceeds ? t.moneySafetyReserveNote : t.moneySafetySafeNote);
   const readbackLine = hideAmounts
     ? t.home.summaryVoiceMasked
+    : ambiguousAmount ? t.entries.mixedDigitsError
     : review && (!realExpense || hasValidPreview)
       ? `${getLocalizedReadback(review.preview, language)} ${neutralNote ?? warningText ?? ""}`.trim()
       : `${t.moneySafetyReadback}: ${formatInr(amountText)}. ${reserveNote}`;
@@ -698,7 +743,7 @@ export function EntryEditor({
           aria-label={
             hideAmounts
               ? t.home.maskedAriaBudget
-              : `${t.moneySafetyReadback}: ${formatInr(amountText)}`
+              : ambiguousAmount ? t.entries.mixedDigitsError : `${t.moneySafetyReadback}: ${formatInr(amountText)}`
           }
           className="mt-1 text-4xl font-extrabold tabular-nums text-ink"
         >
@@ -707,18 +752,18 @@ export function EntryEditor({
 
         <div
           className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${
-            budgetUnknown ? "bg-slate-100 text-slate-700" : warningText || localExceeds
+            ambiguousAmount || budgetUnknown ? "bg-slate-100 text-slate-700" : warningText || localExceeds
               ? "bg-practiceBg text-practiceInk"
               : "bg-primarySoft text-primary"
           }`}
         >
-          {budgetUnknown ? <Info className="h-4 w-4 shrink-0" aria-hidden="true" /> : warningText || localExceeds ? (
+          {ambiguousAmount || budgetUnknown ? <Info className="h-4 w-4 shrink-0" aria-hidden="true" /> : warningText || localExceeds ? (
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           ) : (
             <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
           )}
           <span data-testid="entry-reserve-pill">
-            {session.practiceMode ? t.entries.practiceReadyNote : reserveNote}
+            {ambiguousAmount ? t.entries.mixedDigitsError : session.practiceMode ? t.entries.practiceReadyNote : reserveNote}
           </span>
         </div>
       </div>
@@ -771,8 +816,10 @@ export function EntryEditor({
             type="text"
             inputMode="decimal"
             data-testid="entry-amount-input"
-            value={draft?.amountInr ?? ""}
-            onChange={(e) => handleEditField({ amountInr: normalizeAmountInput(e.target.value) })}
+            value={visibleAmount}
+            aria-invalid={ambiguousAmount}
+            aria-describedby={ambiguousAmount ? "entry-mixed-digit-error" : undefined}
+            onChange={(e) => handleManualAmount(e.target.value)}
             placeholder="0"
             className={`min-h-[48px] w-full rounded-xl border px-3.5 py-2.5 text-base font-bold tabular-nums text-ink ${
               vf.amountInr
@@ -780,6 +827,11 @@ export function EntryEditor({
                 : "border-borderStrong bg-surfaceRaised"
             }`}
           />
+          {ambiguousAmount && (
+            <p id="entry-mixed-digit-error" role="status" className="text-sm font-semibold text-practiceInk">
+              {t.entries.mixedDigitsError}
+            </p>
+          )}
         </div>
 
         {showCounterparty && (
