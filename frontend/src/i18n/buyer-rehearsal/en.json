@@ -1,0 +1,11 @@
+{
+  "open": "Practise a buyer conversation",
+  "prompt": "Choose a made-up reply. This is not a real buyer or an order.",
+  "question": "Ask next",
+  "decision": "What to do",
+  "replies": {
+    "praise": ["“Sounds nice.”", "When did you last need something like this?", "If no example comes to mind, leave the idea open. A compliment is not an order."],
+    "difficulty": ["“Last time I had to wait.”", "What did you do while you waited? What would have helped?", "Ask one more person how they handle that delay before spending on a change."],
+    "works": ["“What I use now works fine.”", "What works well about it?", "Don't push a switch. Ask someone else if there's a problem they still need to solve."]
+  }
+}

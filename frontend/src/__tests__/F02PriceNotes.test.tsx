@@ -107,6 +107,8 @@ test.each([
 ] as const)("owner in %s compares exact paise only after two current matched notes and explicit confirmation", async (locale, first, second, delta) => {
   fx.pilots.mockResolvedValueOnce([{ status: "active" }]);
   await app(session({ language: locale, effectiveLanguage: locale }));
+  // Pilot history is loaded independently after the price notes render.
+  expect(await screen.findByTestId("f02-recorded-pilot")).toBeVisible();
   const before = [fx.pilots.mock.calls.length, fx.options.mock.calls.length, fx.writes.mock.calls.length];
   const stores = [JSON.stringify(localStorage), JSON.stringify(sessionStorage)];
   blank();

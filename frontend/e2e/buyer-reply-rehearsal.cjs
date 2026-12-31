@@ -1,0 +1,127 @@
+// Run from frontend, separate from the normal guided-browser matrix.
+// Build an explicitly synthetic g2 guest artifact; no backend or provider.
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path"), http = require("node:http");
+const { chromium } = require("playwright"), { expect } = require("@playwright/test");
+
+const cwd = process.cwd();
+assert(fs.existsSync(path.join(cwd, "src/BlueprintApp.tsx")), "Run from frontend");
+assert(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === "--build-only"), "Expected optional --build-only");
+const cache = path.join(cwd, "node_modules/.cache");
+fs.mkdirSync(cache, { recursive: true });
+const scratch = fs.mkdtempSync(path.join(cache, "buyer-reply-g2-")), dist = path.join(scratch, "dist");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json", ".woff": "font/woff", ".woff2": "font/woff2" };
+const staticAsset = p => /^\/assets\/[\w.%-]+\.(js|css|woff2?|svg|png|webp|jpg|ico)$/i.test(p)
+  || ["/", "/index.html", "/icon.svg", "/favicon.ico", "/manifest.webmanifest", "/registerSW.js", "/sw.js"].includes(p)
+  || /^\/workbox-[\w-]+\.js$/.test(p);
+const blocked = [];
+let origin, server, browser;
+
+async function run() {
+  // A dedicated process + empty env directory prevents repository .env
+  // values or the surrounding ordinary CI profile enabling a model path.
+  for (const key of Object.keys(process.env)) if (key.startsWith("VITE_")) delete process.env[key];
+  Object.assign(process.env, {
+    VITE_RENDER_AUTH_TEST: "true", VITE_RENDER_READ_ONLY_STAGING: "false",
+    VITE_USE_COOKIE_SESSION: "true", VITE_API_BASE_URL: "",
+    VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API: "false", VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE: "false",
+    VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE: "false", VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION: "false",
+    VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE: "false", VITE_ENABLE_LOCAL_OPENING_VOICE: "false",
+    VITE_ENABLE_LOCAL_DECISION_READ_ALOUD: "false", VITE_ENABLE_QA_INSPECTOR: "false",
+  });
+  const { build } = await import("vite");
+  await build({ root: cwd, configFile: path.join(cwd, "vite.config.ts"), envDir: scratch, mode: "production",
+    build: { outDir: dist, emptyOutDir: true }, logLevel: "warn" });
+  assert(fs.existsSync(path.join(dist, "index.html")));
+  if (process.argv[2] === "--build-only") {
+    console.log("Isolated g2 guest build passed; no browser checks run.");
+    return;
+  }
+
+  server = http.createServer((req, res) => {
+    try {
+      const url = new URL(req.url, origin), file = path.resolve(dist, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
+      if (req.method !== "GET" || url.search || !staticAsset(url.pathname) || !file.startsWith(dist + path.sep)) {
+        blocked.push(req.method + " " + url.pathname); res.writeHead(403).end(); return;
+      }
+      if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404).end(); return; }
+      res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream", "cache-control": "no-store" });
+      fs.createReadStream(file).pipe(res);
+    } catch { res.writeHead(400).end(); }
+  });
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  origin = "http://127.0.0.1:" + server.address().port;
+  browser = await chromium.launch({ headless: true, args: [
+    "--disable-background-networking", "--disable-component-update",
+    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    "--proxy-server=http://127.0.0.1:1", "--proxy-bypass-list=127.0.0.1",
+  ] });
+
+  let passed = 0;
+  for (const lang of ["te", "hi", "en"]) {
+    const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 320, height: 720 } });
+    try {
+      await context.route("**/*", route => {
+        const req = route.request(), url = new URL(req.url());
+        if (url.origin === origin && req.method() === "GET" && staticAsset(url.pathname) && !url.search) return route.continue();
+        blocked.push("non-static-request"); return route.abort();
+      });
+      await context.addInitScript(() => {
+        const probes = [];
+        Object.defineProperty(window, "__replyPracticeProbes", { value: probes });
+        const deny = (obj, key) => {
+          if (obj && typeof obj[key] === "function") obj[key] = () => { probes.push(key); throw Error("No private practice IO"); };
+        };
+        for (const key of ["setItem", "removeItem", "clear"]) deny(Storage.prototype, key);
+        deny(indexedDB, "open"); deny(indexedDB, "deleteDatabase"); deny(navigator.mediaDevices, "getUserMedia");
+        deny(window.speechSynthesis, "speak");
+      });
+      const page = await context.newPage(), errors = [];
+      page.setDefaultTimeout(12000);
+      page.on("pageerror", () => errors.push("page-error"));
+      page.on("websocket", () => blocked.push("websocket"));
+      await page.goto(origin + "/");
+      await page.getByTestId("start-select-" + lang).click();
+      await expect(page.getByTestId("authenticated-test-notice")).toBeVisible();
+      await page.getByTestId("audience-adult").click();
+      const g = s => page.getByTestId("local-founder-" + s);
+      await g("mode-discover").click(); await g("skill-cook").click(); await g("skill-idea-0").click();
+      await g("buyer-open").click(); await g("buyer-hypothesis").click(); await g("buyer-review").click();
+      const toggle = g("reply-practice-toggle"), first = g("reply-practice-praise");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(first).toHaveCount(0);
+      await toggle.focus(); await page.keyboard.press("Enter"); await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await page.keyboard.press("Tab"); await expect(first).toBeFocused(); await page.keyboard.press("Space");
+      await expect(g("reply-practice-result")).toBeVisible(); await expect(first).toHaveAttribute("aria-pressed", "true");
+      const before = await g("reply-practice-result").innerText(); await page.keyboard.press("Tab");
+      await expect(g("reply-practice-difficulty")).toBeFocused(); await page.keyboard.press("Enter");
+      await expect(g("reply-practice-result")).not.toHaveText(before);
+      await expect(g("buyer-result")).toHaveAttribute("data-source-status", "notDemandEvidence");
+      await page.evaluate(async () => { await document.fonts.ready; });
+      assert.equal(await page.evaluate(() => {
+        const buttons = [...document.querySelectorAll("button[data-testid^=local-founder-reply-practice]")].map(e => e.getBoundingClientRect());
+        return buttons.length === 4 && buttons.every(b => b.width >= 48 && b.height >= 48 && b.left >= -1 && b.right <= innerWidth + 1)
+          && document.documentElement.scrollWidth <= innerWidth + 1;
+      }), true, lang + ": keyboard controls fit 320px and meet touch targets");
+      await g("amounts-visibility").click(); await expect(g("reply-practice-result")).toHaveCount(0);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(await page.evaluate(() => window.__replyPracticeProbes), []);
+      assert.deepEqual(blocked, []);
+      passed++;
+      console.log(lang + ": isolated g2 guest buyer reply keyboard/touch/privacy pass");
+    } finally { await context.close(); }
+  }
+  assert.equal(passed, 3);
+  console.log("Isolated g2 buyer rehearsal: 3/3 real browser checks passed.");
+}
+
+(async () => {
+  try { await run(); }
+  finally {
+    try { if (browser) await browser.close(); }
+    finally {
+      try { if (server?.listening) await new Promise(resolve => server.close(resolve)); }
+      finally { fs.rmSync(scratch, { recursive: true, force: true }); }
+    }
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

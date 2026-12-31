@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BuyerReplyRehearsal } from "./buyer-reply-rehearsal";
 import type { CanvasLocale } from "../founder_canvas/model";
 import { customerFindings, customerHypotheses, observedBuyerSignals, type BuyerBasis } from "./buyer-basis";
 import { formatPaise } from "../../i18n/localNumbers";
@@ -27,8 +28,8 @@ export function BuyerBasisCheck({ reviewed, locale, earlySuggestion }: { reviewe
   </div>;
 }
 
-export function BuyerBasisPanel({ basis, check, locale, earlySuggestion, onAction }: {
-  basis: BuyerBasis; check: AcceptedBuyerCheck | null; locale: CanvasLocale; earlySuggestion?: KnownSuggestion | null; onAction: (action: BuyerAction) => void;
+export function BuyerBasisPanel({ basis, check, locale, earlySuggestion, rehearseReply = false, onAction }: {
+  basis: BuyerBasis; check: AcceptedBuyerCheck | null; locale: CanvasLocale; earlySuggestion?: KnownSuggestion | null; rehearseReply?: boolean; onAction: (action: BuyerAction) => void;
 }) {
   const c = buyerCopy[locale];
   const [showSignals, setShowSignals] = useState(basis.state === "founderObserved");
@@ -58,6 +59,8 @@ export function BuyerBasisPanel({ basis, check, locale, earlySuggestion, onActio
       <button type="button" className={btn} data-testid={id("close")} onClick={() => onAction({ type: "closeBuyer" })}>{c.close}</button>
     </div>
     {check && <BuyerBasisCheck locale={locale} reviewed={check} earlySuggestion={earlySuggestion} />}
+    {check && rehearseReply &&
+      <BuyerReplyRehearsal key={[locale, check.scope.caseRevision, check.next.check].join(":")} locale={locale} />}
   </section>;
 }
 
