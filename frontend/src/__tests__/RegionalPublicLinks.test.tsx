@@ -92,3 +92,38 @@ test.each(["en","te","hi"] as const)("national food link independently requires 
   choose("mkp");expect(food()).not.toBeChecked();expect(screen.queryByTestId("regional-food-link")).toBeNull();
   confirm();expect(link()).not.toBeNull();expect(screen.queryByTestId("regional-food-link")).toBeNull();
 });
+
+test.each(["en","te","hi"] as const)("optional MEPMA guidance requires exact Markapur work confirmation and deliberate desire for support in %s", language=>{
+  const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+  const writes=vi.spyOn(Storage.prototype,"setItem");
+  const visit={};let active=true;
+  const view=render(<RegionalPublicLinks language={language} visit={visit} currentVisit={()=>active} purpose="establishment"/>);
+  (screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;
+  const support=()=>screen.queryByTestId("regional-mepma-choice"), href=()=>screen.queryByTestId("regional-mepma-link");
+  expect(support()).toBeNull();expect(href()).toBeNull();
+  choose("unsure");expect(support()).toBeNull();
+  fireEvent.click(screen.getByTestId("regional-food-choice"));expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");expect(href()).toBeNull();
+  choose("mkp");expect(support()).toBeNull();confirm();
+  expect(support()).not.toBeChecked();expect(href()).toBeNull();
+  fireEvent.click(support()!);
+  expect(href()).toHaveAttribute("href","https://www.apmepma.gov.in/");
+  expect(href()).toHaveAttribute("target","_blank");expect(href()).toHaveAttribute("rel","noopener noreferrer");expect(href()).toHaveAttribute("referrerpolicy","no-referrer");
+  expect(screen.getByTestId("regional-mepma-source")).toHaveTextContent("2026-12-31");
+  expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  fireEvent.click(screen.getByTestId("regional-food-choice"));expect(href()).not.toBeNull();
+  const node=href()!;
+  const key=Object.keys(node).find(k=>k.startsWith("__reactProps$"))!;
+  const previous=(node as unknown as Record<string,{onClick:(e:{preventDefault:()=>void})=>void}>)[key].onClick;
+  fireEvent.click(support()!);expect(href()).toBeNull();expect(screen.getByTestId("regional-food-link")).not.toBeNull();
+  fireEvent.click(support()!);
+  const preventDefault=vi.fn();previous({preventDefault});expect(preventDefault).toHaveBeenCalledOnce();
+  choose("unsure");expect(href()).toBeNull();expect(support()).toBeNull();
+  choose("mkp");confirm();expect(support()).not.toBeChecked();expect(href()).toBeNull();
+  fireEvent.click(support()!);
+  const current=href()!;const currentKey=Object.keys(current).find(k=>k.startsWith("__reactProps$"))!;
+  const currentClick=(current as unknown as Record<string,{onClick:(e:{preventDefault:()=>void})=>void}>)[currentKey].onClick;
+  active=false;currentClick({preventDefault});expect(preventDefault).toHaveBeenCalledTimes(2);
+  view.rerender(<RegionalPublicLinks language={language} visit={{}} currentVisit={()=>true} purpose="establishment"/>);
+  expect(href()).toBeNull();expect(support()).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
+});

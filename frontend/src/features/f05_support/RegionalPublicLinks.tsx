@@ -24,18 +24,27 @@ const establishmentCopy = {
     source: "Source: Markapur Municipality, Government of Andhra Pradesh — Trade License services. Website checked: 2026-12-31.",
     ask: "Ask whether your premises and work activity need municipal trade permission before starting. The service page does not establish that you need a licence.",
     unsureAsk: "If your work area is different or unknown, ask the local authority which office and requirements apply before starting.",
+    support: "I want to ask about a self-help group or business training",
+    supportAsk: "Ask the Andhra Pradesh urban livelihoods department whether there is suitable training or group support near your work area. Local availability and eligibility are not confirmed.",
+    supportSource: "Source: AP MEPMA (state urban livelihoods department). Website checked: 2026-12-31.", supportLink: "Open official AP MEPMA information",
     food: "This work includes preparing or selling food", foodAsk: "Check what food-business rules, if any, apply to this activity on the FSSAI website.",
     foodSource: "Source: FSSAI, FoSCoS website. Website checked: 2026-12-31.", foodLink: "Open official food-business information" },
   te: { title: "పని మొదలుపెట్టే ముందు తెలుసుకోండి (మీ ఇష్టం)", question: "ఈ ప్లాన్‌లో పని చేసేది నిజంగా మార్కాపురం పురపాలక సంఘం పరిధిలోనేనా? అమ్మే చోటు, సరుకు ఇచ్చే చోటు కాదు. పని చేసే ప్రాంతం ప్లాన్‌లో చెప్పిన దానికి వేరైతే ముందు ప్లాన్ మార్చండి.",
     source: "సమాచారం: మార్కాపురం పురపాలక సంఘం, ఆంధ్రప్రదేశ్ ప్రభుత్వం — ట్రేడ్ లైసెన్స్ సేవలు. వెబ్‌సైట్ చూసిన తేదీ: 2026-12-31.",
     ask: "ఈ చోట, ఈ పని మొదలుపెట్టడానికి పురపాలక సంఘం అనుమతి అవసరమా అని అడగండి. ఈ వెబ్‌పేజీ చూసినంత మాత్రాన లైసెన్స్ తప్పనిసరి అని కాదు.",
     unsureAsk: "పని చేసే ప్రాంతం వేరైనా, తెలియకపోయినా పని మొదలుపెట్టే ముందు ఏ కార్యాలయంలో అడగాలో, ఏం అవసరమో స్థానిక అధికారులను అడగండి.",
+    support: "స్వయం సహాయక సంఘం లేదా వ్యాపార శిక్షణ గురించి తెలుసుకోవాలి",
+    supportAsk: "మీరు పని చేసే ప్రాంతానికి దగ్గరలో మీకు సరిపోయే శిక్షణ లేదా సంఘం సహాయం ఉందా అని ఆంధ్రప్రదేశ్ పట్టణ జీవనోపాధి శాఖలో అడగండి. అక్కడ సేవ ఉందో, మీకు అర్హత ఉందో నిర్ధారణ కాలేదు.",
+    supportSource: "సమాచారం: ఆంధ్రప్రదేశ్ MEPMA (పట్టణ జీవనోపాధి శాఖ). వెబ్‌సైట్ చూసిన తేదీ: 2026-12-31.", supportLink: "AP MEPMA అధికారిక సమాచారం చూడండి",
     food: "ఈ పనిలో ఆహారం తయారు చేయడం లేదా అమ్మడం ఉంది", foodAsk: "ఈ పనికి ఆహార వ్యాపార నిబంధనలు ఏవైనా వర్తిస్తాయో FSSAI వెబ్‌సైట్‌లో చూడండి.",
     foodSource: "సమాచారం: FSSAI, FoSCoS వెబ్‌సైట్. చూసిన తేదీ: 2026-12-31.", foodLink: "ఆహార వ్యాపారం అధికారిక వివరాలు చూడండి" },
   hi: { title: "काम शुरू करने से पहले जाँचें (ज़रूरी नहीं)", question: "इस प्लान में काम करने की जगह सच में मार्कापुर नगरपालिका की सीमा के अंदर है? जहाँ बेचते हैं या सामान पहुँचाते हैं, वह जगह नहीं। अगर काम की जगह प्लान से अलग है तो पहले प्लान बदलें।",
     source: "स्रोत: मार्कापुर नगरपालिका, आंध्र प्रदेश सरकार — ट्रेड लाइसेंस सेवाएँ। वेबसाइट देखी गई: 2026-12-31.",
     ask: "पूछें कि इस जगह और इस काम को शुरू करने से पहले नगरपालिका की व्यापार अनुमति चाहिए या नहीं। इस वेबपेज से यह साबित नहीं होता कि लाइसेंस चाहिए।",
     unsureAsk: "काम का इलाका अलग है या पता नहीं, तो शुरू करने से पहले स्थानीय अधिकारी से पूछें कि किस दफ़्तर में जाना है और क्या ज़रूरी है।",
+    support: "मैं स्वयं सहायता समूह या कारोबार की ट्रेनिंग के बारे में पूछना चाहता/चाहती हूँ",
+    supportAsk: "आंध्र प्रदेश के शहरी आजीविका विभाग से पूछें कि काम की जगह के पास आपके लिए कोई ट्रेनिंग या समूह की मदद है या नहीं। स्थानीय सेवा और पात्रता की पुष्टि नहीं हुई है।",
+    supportSource: "स्रोत: AP MEPMA (राज्य शहरी आजीविका विभाग)। वेबसाइट देखी गई: 2026-12-31.", supportLink: "AP MEPMA की आधिकारिक जानकारी खोलें",
     food: "इस काम में खाना बनाना या बेचना शामिल है", foodAsk: "इस काम पर खाने के कारोबार के कौन से नियम, अगर कोई हैं, लागू होते हैं, FSSAI की वेबसाइट पर जाँचें।",
     foodSource: "स्रोत: FSSAI, FoSCoS वेबसाइट। वेबसाइट देखी गई: 2026-12-31.", foodLink: "खाने के कारोबार की आधिकारिक जानकारी खोलें" },
 } as const;
@@ -51,20 +60,24 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
   const live = useRef(false);
   const [food, setFood] = useState<object | null>(null);
   const foodCurrent = useRef<object | null>(null);
+  const [support, setSupport] = useState<object | null>(null);
+  const supportCurrent = useRef<object | null>(null);
   const currentChoice = useRef(chosen);
   const currentConfirmation = useRef<{id: string} | null>(null);
   const selection = options.find(entry => entry.id === chosen.id);
   const clear = () => {
     const blank = {id: ""}; currentChoice.current = blank; currentConfirmation.current = null;
     foodCurrent.current=null;setFood(null);
+    supportCurrent.current=null;setSupport(null);
     setChosen(blank); setConfirmed(null);
   };
   useLayoutEffect(() => {
     live.current = true;
     const blank = {id: ""}; currentChoice.current = blank; currentConfirmation.current = null;
     foodCurrent.current=null;setFood(null);
+    supportCurrent.current=null;setSupport(null);
     setChosen(blank); setConfirmed(null);
-    return () => { live.current = false; currentConfirmation.current = null; foodCurrent.current=null; };
+    return () => { live.current = false; currentConfirmation.current = null; foodCurrent.current=null; supportCurrent.current=null; };
   }, [language, visit, purpose]);
   const active = () => live.current && currentVisit() && (!establishment || detailsRef.current?.open === true);
   const canShow = selection && confirmed === chosen && currentChoice.current === chosen && active();
@@ -80,6 +93,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
           if (next !== "" && next !== "unsure" && !options.some(entry => entry.id === next)) return;
           const draft = {id: next}; currentChoice.current = draft; currentConfirmation.current = null;
           foodCurrent.current=null;setFood(null);
+          supportCurrent.current=null;setSupport(null);
           setChosen(draft); setConfirmed(null);
         }}>
         <option value="">{c.choose}</option>
@@ -95,7 +109,18 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
     </div>}<p role="note">{c.note}</p>
       <a data-testid="regional-public-link" href={selection.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
         className="min-h-[48px] inline-flex items-center font-bold underline"
-        onClick={event => { if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed) event.preventDefault(); }}>{c.link}</a></>}
+        onClick={event => { if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed) event.preventDefault(); }}>{c.link}</a>
+      {establishment && <div className="space-y-1 border-t border-borderSubtle pt-2">
+        <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="regional-mepma-choice" checked={support !== null}
+          onChange={event => {
+            if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed || supportCurrent.current !== support) return;
+            supportCurrent.current=event.currentTarget.checked ? {} : null;setSupport(supportCurrent.current);
+          }}/>{localCopy.support}</label>
+        {support && <><p>{localCopy.supportAsk}</p><p data-testid="regional-mepma-source" className="text-sm">{localCopy.supportSource}</p>
+          <a data-testid="regional-mepma-link" href="https://www.apmepma.gov.in/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+            className="min-h-[48px] inline-flex items-center font-bold underline"
+            onClick={event => { if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed || supportCurrent.current !== support) event.preventDefault(); }}>{localCopy.supportLink}</a></>}
+      </div>}</>}
       {establishment && chosen.id === "unsure" && <p>{localCopy.unsureAsk}</p>}
       {establishment && <div className="space-y-1 border-t border-borderSubtle pt-2">
         <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="regional-food-choice" checked={food !== null}

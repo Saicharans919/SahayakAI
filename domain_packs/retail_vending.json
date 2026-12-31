@@ -69,8 +69,9 @@
       "units_per_hour": 6,
       "price_multiplier": "1.00",
       "min_price_inr": "120.00",
-      "compliance_note_en": "Check Shop & Establishment registration for fixed shops; GST goods threshold is ₹40L intrastate.",
-      "compliance_note_te": "షాపు ఉంటే షాప్ & ఎస్టాబ్లిష్‌మెంట్ నమోదు చూడండి; వస్తువులకు GST పరిమితి ₹40 లక్షలు."
+      "compliance_note_en": "Check current shop registration and GST requirements for your actual work state and selling channels with the relevant authorities.",
+      "compliance_note_te": "పని చేసే రాష్ట్రం, అమ్మే విధానం బట్టి షాపు నమోదు, GST నిబంధనలు సంబంధిత అధికారుల వద్ద తెలుసుకోండి.",
+      "compliance_note_hi": "काम करने के राज्य और बिक्री के तरीके के अनुसार दुकान पंजीकरण और GST की मौजूदा शर्तें संबंधित अधिकारियों से जाँचें।"
     },
     {
       "option_code": "MOBILE_VENDING_CART",
@@ -85,8 +86,9 @@
       "units_per_hour": 7,
       "price_multiplier": "0.85",
       "min_price_inr": "80.00",
-      "compliance_note_en": "Eligible for PM SVANidhi ₹10k/₹20k/₹50k working capital with municipal vending ID.",
-      "compliance_note_te": "మునిసిపల్ వెండింగ్ కార్డు ఉంటే PM స్వనిధి ₹10k/₹20k/₹50k లోన్‌కు అర్హత."
+      "compliance_note_en": "Ask the local vending authority about current PM SVANidhi rules. A vending record alone does not establish eligibility or credit approval.",
+      "compliance_note_te": "ప్రస్తుత PM స్వనిధి నిబంధనలను స్థానిక వీధి వ్యాపార అధికారుల వద్ద తెలుసుకోండి. వెండింగ్ కార్డు ఉన్నంత మాత్రాన రుణం ఖాయం కాదు.",
+      "compliance_note_hi": "स्थानीय पथ विक्रेता प्राधिकरण से PM स्वनिधि की मौजूदा शर्तें पूछें। सिर्फ विक्रय रिकॉर्ड से ऋण या पात्रता पक्की नहीं होती।"
     },
     {
       "option_code": "FESTIVAL_HOME_CATALOGUE",
@@ -101,8 +103,9 @@
       "units_per_hour": 4,
       "price_multiplier": "1.10",
       "min_price_inr": "150.00",
-      "compliance_note_en": "Udyam MSME registration is free online; watch working-capital turnover & spoilage.",
-      "compliance_note_te": "Udyam నమోదు ఉచితం; హోల్‌సేల్ స్టాక్ టర్నోవర్ & వృధాను గమనించండి."
+      "compliance_note_en": "Check current Udyam registration requirements on the official portal; track working-capital turnover and spoilage.",
+      "compliance_note_te": "ప్రస్తుత ఉద్యమ్ నమోదు నిబంధనలను అధికారిక పోర్టల్‌లో తెలుసుకోండి. స్టాక్ టర్నోవర్, వృథాను గమనించండి.",
+      "compliance_note_hi": "आधिकारिक उद्यम पोर्टल पर पंजीकरण की मौजूदा शर्तें जाँचें। माल और कामकाजी पूँजी का हिसाब रखें।"
     }
   ],
   "default_economics": {

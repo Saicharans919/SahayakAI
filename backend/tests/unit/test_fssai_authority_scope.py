@@ -37,6 +37,7 @@ def seed(code="FSSAI_REG_2026", **changes):
         "effective_from": date(2020, 1, 1), "effective_to": date(2040, 1, 1),
         "retrieved_at": datetime(2029, 1, 1, tzinfo=UTC),
         "reviewed_at": datetime(2029, 1, 2, tzinfo=UTC),
+        "reviewer": "Synthetic QA reviewer",
         "source_sha256": "a" * 64, "status": "active",
         "applicable_categories": ["food"] if food else ["all"],
         "required_facts": REQUIRED if food else ["annual_turnover_inr", "plant_machinery_investment_inr"],

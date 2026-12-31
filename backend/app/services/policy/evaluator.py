@@ -31,6 +31,10 @@ def is_rule_provenance_verified(rule: AuditableRuleSeed) -> bool:
         return False
     if not _SHA256_HEX_RE.match(digest):
         return False
+    if rule.rule_code == "UDYAM_MICRO_2025":
+        reviewer = (rule.reviewer or "").strip()
+        if not reviewer or re.search(r"(?:^|[^a-z])(?:hold|pending|unverified|unreviewed|withdrawn|revoked|unknown|not[ _-]+verified)(?:$|[^a-z])", reviewer, re.IGNORECASE):
+            return False
     return rule.reviewed_at is not None
 
 
@@ -100,6 +104,12 @@ GST_UNVERIFIED_GUARDRAILS = {
     "guardrail_hi": "इस कारोबार पर अभी GST कैसे लागू होता है, इसकी पुष्टि नहीं हुई है। काम करने का राज्य, असल सामान या सेवा और बिक्री कहाँ व कैसे होती है, यह पहले कर सलाहकार से जाँच लें।",
 }
 
+UDYAM_UNVERIFIED_GUARDRAILS = {
+    "guardrail": "Current Udyam classification and registration requirements have not been verified for this activity. Check the official Udyam portal before acting; this is not a licence, credit or benefit approval.",
+    "guardrail_te": "ఈ పనికి ఉద్యమ్ వర్గీకరణ, నమోదు నిబంధనలు ఇంకా నిర్ధారించలేదు. నిర్ణయం తీసుకునే ముందు అధికారిక ఉద్యమ్ పోర్టల్‌లో తెలుసుకోండి. ఇది లైసెన్స్, రుణం లేదా పథకం ఆమోదం కాదు.",
+    "guardrail_hi": "इस काम की मौजूदा उद्यम श्रेणी और पंजीकरण की शर्तें जाँची नहीं गई हैं। कदम उठाने से पहले आधिकारिक उद्यम पोर्टल देखें। यह लाइसेंस, ऋण या लाभ की मंज़ूरी नहीं है।",
+}
+
 def _missing_fact_reasons(keys: list[str]) -> dict[str, str]:
     # Unknown keys share one fallback label; never echo field names or values.
     labels = [_MISSING_FACT_LABELS.get(key, _GENERIC_MISSING_FACT) for key in keys]
@@ -155,6 +165,8 @@ def rule_uses_unverified_guardrails(rule: AuditableRuleSeed) -> bool:
         return not is_rule_provenance_verified(rule) or not _has_verified_fssai_conditions(rule)
     if rule.rule_code == "GST_TRIAGE_CGST":
         return not is_rule_provenance_verified(rule) or not _has_verified_gst_conditions(rule)
+    if rule.rule_code == "UDYAM_MICRO_2025":
+        return not is_rule_provenance_verified(rule)
     return False
 
 
@@ -249,6 +261,11 @@ def _evaluate_policy_rule_core(
         or str(facts.get("business_category") or "")
         or "food"
     ).strip().lower()
+    pending_udyam = rule.rule_code == "UDYAM_MICRO_2025" and not provenance_verified
+    # Pending authority must not infer a food category or echo arbitrary raw
+    # caller input. Valid explicit category still routes normally.
+    raw_category = business_category if business_category is not None else facts.get("business_category", "food")
+    valid_udyam_category = isinstance(raw_category, str) and raw_category.strip().lower() in rule.applicable_categories
 
     base_meta = {
         "rule_code": rule.rule_code,
@@ -269,7 +286,9 @@ def _evaluate_policy_rule_core(
         ),
     }
 
-    if rule.rule_code == "FSSAI_REG_2026" and not _has_verified_fssai_conditions(rule):
+    if rule.rule_code == "UDYAM_MICRO_2025" and not provenance_verified:
+        base_meta.update(UDYAM_UNVERIFIED_GUARDRAILS, fallback_rule_codes=[])
+    elif rule.rule_code == "FSSAI_REG_2026" and not _has_verified_fssai_conditions(rule):
         # The seed is an auditable source pointer, not an admitted current
         # classification of the reviewed activity or a verified fee.
         base_meta.update(FSSAI_UNVERIFIED_GUARDRAILS, fallback_rule_codes=[])
@@ -282,6 +301,7 @@ def _evaluate_policy_rule_core(
     if (
         "all" not in rule.applicable_categories
         and category not in rule.applicable_categories
+        and not pending_udyam
         and not (rule.rule_code == "PM_SVANIDHI_2020" and str(facts.get("area_type") or "").strip().lower() == "rural_aspirational")
     ):
         return PolicyEvaluationResult(
@@ -335,6 +355,12 @@ def _evaluate_policy_rule_core(
                 f"{rule.scheme_name} नियम अभी लागू अवधि में नहीं है। "
                 "सरकारी पोर्टल पर जाँच करें।"
             ),
+        )
+
+    if pending_udyam and not valid_udyam_category:
+        return PolicyEvaluationResult(
+            **base_meta, outcome="missing_facts", missing_facts=["business_category"],
+            **_missing_fact_reasons(["business_category"]),
         )
 
     # Area routing chooses a conversation to have, not a legal eligibility decision.
@@ -611,8 +637,21 @@ def _evaluate_policy_rule_core(
         )
 
     if rule.rule_code == "UDYAM_MICRO_2025":
-        investment = Decimal(str(facts["plant_machinery_investment_inr"]))
-        turnover = Decimal(str(facts["annual_turnover_inr"]))
+        investment = _safe_nonneg_decimal(facts.get("plant_machinery_investment_inr"))
+        turnover = _safe_nonneg_decimal(facts.get("annual_turnover_inr"))
+        invalid = [key for key, value in (("plant_machinery_investment_inr", investment), ("annual_turnover_inr", turnover)) if value is None]
+        if invalid:
+            return PolicyEvaluationResult(
+                **{**base_meta, **UDYAM_UNVERIFIED_GUARDRAILS, "fallback_rule_codes": []},
+                outcome="missing_facts", missing_facts=invalid, **_missing_fact_reasons(invalid),
+            )
+        if not provenance_verified:
+            return PolicyEvaluationResult(
+                **base_meta, outcome="unverified_lead",
+                reason_en=UDYAM_UNVERIFIED_GUARDRAILS["guardrail"],
+                reason_te=UDYAM_UNVERIFIED_GUARDRAILS["guardrail_te"],
+                reason_hi=UDYAM_UNVERIFIED_GUARDRAILS["guardrail_hi"],
+            )
         if investment <= Decimal("25000000") and turnover <= Decimal("100000000"):
             return PolicyEvaluationResult(
                 **base_meta,
