@@ -861,7 +861,7 @@ function OwnerCaseReview({
             testNextWitness.current===selectedCase&&
             ownerId&&token===COOKIE_SESSION_SENTINEL&&testNextOrigin.ownerId===ownerId&&testNextOrigin.token===token&&
             testNextOrigin.id===selectedId&&selectedCase.venture_id===testNextOrigin.id&&
-            <TestPlanNextCheck locale={locale} row={selectedCase}/>}
+            <TestPlanNextCheck locale={locale} row={selectedCase} currentVisit={() => mountedRef.current && !testNextRetired.current && testNextWitness.current===selectedCase}/>}
 
           {independentEntries.length > 0 && (
             <div

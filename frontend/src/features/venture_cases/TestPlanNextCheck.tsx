@@ -1,3 +1,4 @@
+import { RegionalPublicLinks } from "../f05_support/RegionalPublicLinks";
 import type { VentureCaseResponse } from "../../api/client";
 import { exactPlanReadback, planBody } from "../founder_local_journey/auth-test-plan-handoff";
 
@@ -54,7 +55,7 @@ export function testPlanNextCheck(row: VentureCaseResponse): "work" | "sell" | "
   return !body.work_place ? "work" : !body.sell_place ? "sell" : !body.channel ? "channel"
     : body.entry_mode === "existing_operator" ? "repeat" : "buyer";
 }
-export default function TestPlanNextCheck({ row, locale }: { row: VentureCaseResponse; locale: Locale }) {
+export default function TestPlanNextCheck({ row, locale, currentVisit }: { row: VentureCaseResponse; locale: Locale; currentVisit: () => boolean }) {
   const next = testPlanNextCheck(row);
   if (!next) return null;
   const w = copy[locale];
@@ -65,5 +66,6 @@ export default function TestPlanNextCheck({ row, locale }: { row: VentureCaseRes
       <p className="text-sm text-inkMuted">{w.place}: {row.sell_place}</p>}
     <p className="font-semibold text-ink" data-testid="venture-test-plan-next-task">{w[next]}</p>
     <p className="text-sm text-inkMuted">{w.boundary}</p>
+    <RegionalPublicLinks language={locale} purpose="establishment" visit={row} currentVisit={currentVisit} />
   </section>;
 }

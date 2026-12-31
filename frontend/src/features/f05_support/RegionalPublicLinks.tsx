@@ -18,49 +18,95 @@ const copy = {
   hi: { title: "सरकारी वेबसाइट देखें", question: "आप काम किस ज़िले या किस नगर निकाय के इलाके में करते हैं? जहाँ बेचते हैं या सामान पहुँचाते हैं, वह जगह नहीं।", choose: "काम का इलाका चुनें", unsure: "पता नहीं या कोई और इलाका", confirm: "मैं इसी इलाके में काम करता/करती हूँ", link: "सरकारी वेबपेज खोलें", note: "यह सिर्फ़ जानकारी देखने का लिंक है। सही दफ़्तर, शुल्क, पात्रता या अनुमति की पुष्टि नहीं हुई है। जाने या पैसे देने से पहले स्थानीय निकाय से पूछें।" },
 } as const;
 
-export function RegionalPublicLinks({language, visit, currentVisit}: {language: Language; visit: object; currentVisit: () => boolean}) {
+const markapurEstablishment = { ...entries[4], url: "https://markapur.cdma.ap.gov.in/services" } as const;
+const establishmentCopy = {
+  en: { title: "Check before launching (optional)", question: "For this plan, is the actual work inside Markapur municipal limits? Choose the work area, not where you sell or deliver. If your work area differs from this plan, edit the plan first.",
+    source: "Source: Markapur Municipality, Government of Andhra Pradesh — Trade License services. Website checked: 2026-12-31.",
+    ask: "Ask whether your premises and work activity need municipal trade permission before starting. The service page does not establish that you need a licence.",
+    unsureAsk: "If your work area is different or unknown, ask the local authority which office and requirements apply before starting.",
+    food: "This work includes preparing or selling food", foodAsk: "Check what food-business rules, if any, apply to this activity on the FSSAI website.",
+    foodSource: "Source: FSSAI, FoSCoS website. Website checked: 2026-12-31.", foodLink: "Open official food-business information" },
+  te: { title: "పని మొదలుపెట్టే ముందు తెలుసుకోండి (మీ ఇష్టం)", question: "ఈ ప్లాన్‌లో పని చేసేది నిజంగా మార్కాపురం పురపాలక సంఘం పరిధిలోనేనా? అమ్మే చోటు, సరుకు ఇచ్చే చోటు కాదు. పని చేసే ప్రాంతం ప్లాన్‌లో చెప్పిన దానికి వేరైతే ముందు ప్లాన్ మార్చండి.",
+    source: "సమాచారం: మార్కాపురం పురపాలక సంఘం, ఆంధ్రప్రదేశ్ ప్రభుత్వం — ట్రేడ్ లైసెన్స్ సేవలు. వెబ్‌సైట్ చూసిన తేదీ: 2026-12-31.",
+    ask: "ఈ చోట, ఈ పని మొదలుపెట్టడానికి పురపాలక సంఘం అనుమతి అవసరమా అని అడగండి. ఈ వెబ్‌పేజీ చూసినంత మాత్రాన లైసెన్స్ తప్పనిసరి అని కాదు.",
+    unsureAsk: "పని చేసే ప్రాంతం వేరైనా, తెలియకపోయినా పని మొదలుపెట్టే ముందు ఏ కార్యాలయంలో అడగాలో, ఏం అవసరమో స్థానిక అధికారులను అడగండి.",
+    food: "ఈ పనిలో ఆహారం తయారు చేయడం లేదా అమ్మడం ఉంది", foodAsk: "ఈ పనికి ఆహార వ్యాపార నిబంధనలు ఏవైనా వర్తిస్తాయో FSSAI వెబ్‌సైట్‌లో చూడండి.",
+    foodSource: "సమాచారం: FSSAI, FoSCoS వెబ్‌సైట్. చూసిన తేదీ: 2026-12-31.", foodLink: "ఆహార వ్యాపారం అధికారిక వివరాలు చూడండి" },
+  hi: { title: "काम शुरू करने से पहले जाँचें (ज़रूरी नहीं)", question: "इस प्लान में काम करने की जगह सच में मार्कापुर नगरपालिका की सीमा के अंदर है? जहाँ बेचते हैं या सामान पहुँचाते हैं, वह जगह नहीं। अगर काम की जगह प्लान से अलग है तो पहले प्लान बदलें।",
+    source: "स्रोत: मार्कापुर नगरपालिका, आंध्र प्रदेश सरकार — ट्रेड लाइसेंस सेवाएँ। वेबसाइट देखी गई: 2026-12-31.",
+    ask: "पूछें कि इस जगह और इस काम को शुरू करने से पहले नगरपालिका की व्यापार अनुमति चाहिए या नहीं। इस वेबपेज से यह साबित नहीं होता कि लाइसेंस चाहिए।",
+    unsureAsk: "काम का इलाका अलग है या पता नहीं, तो शुरू करने से पहले स्थानीय अधिकारी से पूछें कि किस दफ़्तर में जाना है और क्या ज़रूरी है।",
+    food: "इस काम में खाना बनाना या बेचना शामिल है", foodAsk: "इस काम पर खाने के कारोबार के कौन से नियम, अगर कोई हैं, लागू होते हैं, FSSAI की वेबसाइट पर जाँचें।",
+    foodSource: "स्रोत: FSSAI, FoSCoS वेबसाइट। वेबसाइट देखी गई: 2026-12-31.", foodLink: "खाने के कारोबार की आधिकारिक जानकारी खोलें" },
+} as const;
+
+export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {language: Language; visit: object; currentVisit: () => boolean; purpose?: "establishment"}) {
   const c = copy[language];
+  const establishment = purpose === "establishment";
+  const localCopy = establishmentCopy[language];
+  const options = establishment ? [markapurEstablishment] : entries;
+  const detailsRef = useRef<HTMLDetailsElement | null>(null);
   const [chosen, setChosen] = useState<{id: string}>({id: ""});
   const [confirmed, setConfirmed] = useState<{id: string} | null>(null);
   const live = useRef(false);
+  const [food, setFood] = useState<object | null>(null);
+  const foodCurrent = useRef<object | null>(null);
   const currentChoice = useRef(chosen);
   const currentConfirmation = useRef<{id: string} | null>(null);
-  const selection = entries.find(entry => entry.id === chosen.id);
+  const selection = options.find(entry => entry.id === chosen.id);
   const clear = () => {
     const blank = {id: ""}; currentChoice.current = blank; currentConfirmation.current = null;
+    foodCurrent.current=null;setFood(null);
     setChosen(blank); setConfirmed(null);
   };
   useLayoutEffect(() => {
     live.current = true;
     const blank = {id: ""}; currentChoice.current = blank; currentConfirmation.current = null;
+    foodCurrent.current=null;setFood(null);
     setChosen(blank); setConfirmed(null);
-    return () => { live.current = false; currentConfirmation.current = null; };
-  }, [language, visit]);
-  const active = () => live.current && currentVisit();
+    return () => { live.current = false; currentConfirmation.current = null; foodCurrent.current=null; };
+  }, [language, visit, purpose]);
+  const active = () => live.current && currentVisit() && (!establishment || detailsRef.current?.open === true);
   const canShow = selection && confirmed === chosen && currentChoice.current === chosen && active();
-  return <details data-testid="regional-public-links" className="rounded-xl border border-borderSubtle p-3 space-y-2"
+  return <details ref={detailsRef} data-testid="regional-public-links" className="rounded-xl border border-borderSubtle p-3 space-y-2"
     onToggle={event => { if (!event.currentTarget.open) clear(); }}>
-    <summary className="min-h-[48px] font-bold cursor-pointer flex items-center">{c.title}</summary>
-    <p>{c.question}</p>
+    <summary className="min-h-[48px] font-bold cursor-pointer flex items-center">{establishment ? localCopy.title : c.title}</summary>
+    <p>{establishment ? localCopy.question : c.question}</p>
     <label className="block space-y-1">{c.choose}
       <select data-testid="regional-public-area" className="w-full min-h-[48px] rounded-xl border border-borderStrong px-3 py-2"
         value={chosen.id} onChange={event => {
           if (!active()) return;
           const next = event.currentTarget.value;
-          if (next !== "" && next !== "unsure" && !entries.some(entry => entry.id === next)) return;
+          if (next !== "" && next !== "unsure" && !options.some(entry => entry.id === next)) return;
           const draft = {id: next}; currentChoice.current = draft; currentConfirmation.current = null;
+          foodCurrent.current=null;setFood(null);
           setChosen(draft); setConfirmed(null);
         }}>
         <option value="">{c.choose}</option>
         <option value="unsure">{c.unsure}</option>
-        {entries.map(entry => <option key={entry.id} value={entry.id}>{entry[language]}</option>)}
+        {options.map(entry => <option key={entry.id} value={entry.id}>{entry[language]}</option>)}
       </select>
     </label>
     {selection && !canShow && <button type="button" className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-bold" data-testid="regional-public-confirm"
       onClick={() => { if (active() && currentChoice.current === chosen) {currentConfirmation.current = chosen; setConfirmed(chosen);} }}>{c.confirm}</button>}
-    {canShow && <><p role="note">{c.note}</p>
+    {canShow && <>{establishment && <div className="space-y-1">
+      <p className="font-semibold">{localCopy.ask}</p>
+      <p data-testid="regional-establishment-source" className="text-sm">{localCopy.source}</p>
+    </div>}<p role="note">{c.note}</p>
       <a data-testid="regional-public-link" href={selection.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
         className="min-h-[48px] inline-flex items-center font-bold underline"
         onClick={event => { if (!active() || currentChoice.current !== confirmed || currentConfirmation.current !== confirmed) event.preventDefault(); }}>{c.link}</a></>}
+      {establishment && chosen.id === "unsure" && <p>{localCopy.unsureAsk}</p>}
+      {establishment && <div className="space-y-1 border-t border-borderSubtle pt-2">
+        <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="regional-food-choice" checked={food !== null}
+          onChange={event => {
+            if (!active() || currentChoice.current !== chosen || foodCurrent.current !== food) return;
+            foodCurrent.current=event.currentTarget.checked ? {} : null;setFood(foodCurrent.current);
+          }}/>{localCopy.food}</label>
+        {food && <><p>{localCopy.foodAsk}</p><p className="text-sm">{localCopy.foodSource}</p><p role="note">{c.note}</p>
+          <a data-testid="regional-food-link" href="https://foscos.fssai.gov.in/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+            className="min-h-[48px] inline-flex items-center font-bold underline"
+            onClick={event => { if (!active() || currentChoice.current !== chosen || foodCurrent.current !== food) event.preventDefault(); }}>{localCopy.foodLink}</a></>}
+      </div>}
   </details>;
 }

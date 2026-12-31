@@ -56,3 +56,39 @@ test("changing and returning to the same area requires a fresh confirmation", ()
  choose("wgl");choose("hyd");previous();expect(link()).toBeNull();
  confirm();expect(link()).toHaveAttribute("href", links.hyd);
 });
+
+test("establishment links only use confirmed Markapur work scope and separately opted-in food activity; retained callbacks cannot navigate after withdrawal",()=>{
+  const visit={};let current=true;
+  const view=render(<RegionalPublicLinks language="en" visit={visit} currentVisit={()=>current} purpose="establishment"/>);
+  const details=screen.getByTestId("regional-public-links") as HTMLDetailsElement;details.open=true;
+  choose("hyd");expect(link()).toBeNull();
+  choose("unsure");expect(screen.queryByTestId("regional-public-confirm")).toBeNull();
+  choose("mkp");confirm();expect(link()).toHaveAttribute("href","https://markapur.cdma.ap.gov.in/services");
+  const retained=(node:HTMLElement)=>{
+    const key=Object.keys(node).find(k=>k.startsWith("__reactProps$"))!;
+    return (node as unknown as Record<string,{onClick:(e:{preventDefault:()=>void})=>void}>)[key].onClick;
+  };
+  const municipal=retained(link()!);
+  fireEvent.click(screen.getByTestId("regional-food-choice"));
+  const oldFood=retained(screen.getByTestId("regional-food-link"));
+  fireEvent.click(screen.getByTestId("regional-food-choice"));
+  fireEvent.click(screen.getByTestId("regional-food-choice"));
+  const preventDefault=vi.fn();oldFood({preventDefault});expect(preventDefault).toHaveBeenCalledOnce();
+  current=false;municipal({preventDefault});expect(preventDefault).toHaveBeenCalledTimes(2);
+  current=true;view.rerender(<RegionalPublicLinks language="te" visit={visit} currentVisit={()=>current} purpose="establishment"/>);
+  expect(link()).toBeNull();expect(screen.queryByTestId("regional-food-link")).toBeNull();
+});
+
+test.each(["en","te","hi"] as const)("national food link independently requires opt-in without known Markapur work scope in %s", language=>{
+  const visit={};render(<RegionalPublicLinks language={language} visit={visit} currentVisit={()=>true} purpose="establishment"/>);
+  const details=screen.getByTestId("regional-public-links") as HTMLDetailsElement;details.open=true;
+  const food=()=>screen.getByTestId("regional-food-choice");
+  expect(food()).not.toBeChecked();expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  fireEvent.click(food());expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
+  expect(link()).toBeNull();
+  choose("unsure");expect(food()).not.toBeChecked();expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  fireEvent.click(food());expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
+  expect(link()).toBeNull();expect(screen.queryByTestId("regional-public-confirm")).toBeNull();
+  choose("mkp");expect(food()).not.toBeChecked();expect(screen.queryByTestId("regional-food-link")).toBeNull();
+  confirm();expect(link()).not.toBeNull();expect(screen.queryByTestId("regional-food-link")).toBeNull();
+});

@@ -154,3 +154,30 @@ it("keeps a missing transferred case unselected on repeated refresh even if it r
   expect(await screen.findByTestId("venture-case-selected")).toHaveTextContent("Test Shirts");
   expect(query()).toBeNull();
 });
+
+it("offers an independently confirmed paper-only establishment check in the exact current Test plan and retires it on refresh",async()=>{
+  const f=fixture([{...record(),work_place:"Test Markapur"}]);
+  const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);
+  const storage=vi.spyOn(Storage.prototype,"setItem");
+  try{
+    render(panel());await show();
+    const open=()=>{(screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;};
+    open();
+    expect(screen.getByTestId("regional-public-area")).toHaveValue("");
+    fireEvent.change(screen.getByTestId("regional-public-area"),{target:{value:"mkp"}});
+    expect(screen.queryByTestId("regional-public-link")).toBeNull();
+    fireEvent.click(screen.getByTestId("regional-public-confirm"));
+    expect(screen.getByTestId("regional-public-link")).toHaveAttribute("href","https://markapur.cdma.ap.gov.in/services");
+    expect(screen.queryByTestId("regional-food-link")).toBeNull();
+    fireEvent.click(screen.getByTestId("regional-food-choice"));
+    expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
+    fireEvent.click(screen.getByTestId("regional-food-choice"));
+    expect(screen.queryByTestId("regional-food-link")).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"Refresh saved plans"}));
+    await show();
+    expect(screen.queryByTestId("regional-public-link")).toBeNull();
+    expect(screen.getByTestId("regional-public-area")).toHaveValue("");
+    expect(f.create).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();
+  }finally{vi.unstubAllGlobals();}
+});

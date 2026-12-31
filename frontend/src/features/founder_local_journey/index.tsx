@@ -912,7 +912,8 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           : <p className="text-sm">{c.noVerifiedFacts}</p>}
       {preSpend?.reviewIdentity && <PreSpendCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
         caseRevision={preSpend.caseRevision} currentRevision={state.revision} displayRevision={preSpend.displayRevision}
-        activity={state.plan.packet.offer} work={state.plan.packet.places.work} asOf={state.plan.packet.asOf} />}
+        activity={state.plan.packet.offer} work={state.plan.packet.places.work} asOf={state.plan.packet.asOf}
+        currentVisit={() => committedCommandRender.current === commandRender && !queuedJourney.current && !queuedLanguageDecision.current} />}
       {preSpend?.reviewIdentity && <UsableSupplyCheck locale={locale} reviewIdentity={preSpend.reviewIdentity}
         onGap={!preSpend.cash.noSpend && preSpend.asOf ? next => {
           if (committedCommandRender.current === commandRender && !queuedJourney.current) setStockGap(next);
