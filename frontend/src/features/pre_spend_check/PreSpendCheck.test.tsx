@@ -138,6 +138,9 @@ it("keeps the actual private App no-spend decision and receipt independent of a 
     fireEvent.change(screen.getByTestId("regional-public-area"),{target:{value:"mkp"}});
     fireEvent.click(screen.getByTestId("regional-public-confirm"));
     expect(screen.getByTestId("regional-public-link")).toHaveAttribute("href","https://markapur.cdma.ap.gov.in/services");
+    expect(screen.queryByTestId("regional-mepma-link")).toBeNull();
+    fireEvent.click(screen.getByTestId("regional-mepma-choice"));
+    expect(screen.getByTestId("regional-mepma-link")).toHaveAttribute("href","https://www.apmepma.gov.in/");
     expect(screen.queryByTestId("regional-food-link")).toBeNull(); // Food words are not consent.
     fireEvent.click(screen.getByTestId("regional-food-choice"));
     expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
@@ -145,7 +148,7 @@ it("keeps the actual private App no-spend decision and receipt independent of a 
     setField(c.source,"notice");setField(c.outcome,"preparing");setField(c.day,"2026-12-07");
     fireEvent.click(screen.getByRole("button",{name:c.review}));expect(screen.getByText(c.next.preparing)).toBeVisible();
     expect([get("accepted").getAttribute("data-case-revision"),get("scenario-cash").textContent]).toEqual(prior);
-    click("amounts-visibility"); expect(screen.queryByText(c.next.preparing)).toBeNull();expect(screen.queryByTestId("regional-food-link")).toBeNull();expect(screen.queryByTestId("regional-public-link")).toBeNull();
+    click("amounts-visibility"); expect(screen.queryByText(c.next.preparing)).toBeNull();expect(screen.queryByTestId("regional-food-link")).toBeNull();expect(screen.queryByTestId("regional-public-link")).toBeNull();expect(screen.queryByTestId("regional-mepma-link")).toBeNull();
     click("amounts-visibility");click("begin-practice");click("handover-unknown");click("next-receipt");
     expect(get("receipt")).toBeVisible();expect(fetcher).not.toHaveBeenCalled();expect(writes).not.toHaveBeenCalled();
   } finally { cleanup(); window.history.replaceState(null,"",baseUrl);vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs(); }

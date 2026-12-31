@@ -37,6 +37,7 @@ from app.services.policy.authority_gate import (
 from app.services.policy.evaluator import (
     FSSAI_UNVERIFIED_GUARDRAILS,
     GST_UNVERIFIED_GUARDRAILS,
+    UDYAM_UNVERIFIED_GUARDRAILS,
     evaluate_policy_rule,
     get_rules_for_category,
     is_rule_provenance_verified,
@@ -94,6 +95,8 @@ async def list_policy_rules(
                 if rule.rule_code == "FSSAI_REG_2026" and rule_uses_unverified_guardrails(rule)
                 else GST_UNVERIFIED_GUARDRAILS["guardrail"]
                 if rule.rule_code == "GST_TRIAGE_CGST" and rule_uses_unverified_guardrails(rule)
+                else UDYAM_UNVERIFIED_GUARDRAILS["guardrail"]
+                if rule.rule_code == "UDYAM_MICRO_2025" and rule_uses_unverified_guardrails(rule)
                 else rule.guardrail
             ),
             fallback_rule_codes=(
@@ -163,8 +166,8 @@ async def screen_all_schemes(
         )
         # Zero external embedding calls on routine turnover changes: use cached rule chunks
         # Retain the source pointer, not obsolete static assertions for a
-        # held, incomplete or out-of-category FSSAI or GST classification.
-        retrieved_chunks = ([] if code in ("FSSAI_REG_2026", "GST_TRIAGE_CGST") and evaluation.outcome != "applicable"
+        # held, incomplete or out-of-category FSSAI, GST or Udyam classification.
+        retrieved_chunks = ([] if code in ("FSSAI_REG_2026", "GST_TRIAGE_CGST", "UDYAM_MICRO_2025") and evaluation.outcome != "applicable"
                             else get_static_rule_chunks(code))
         cited = await explainer.explain(evaluation, retrieved_chunks=retrieved_chunks)
         if code == "PMEGP_KVIC_STATUS" and evaluation.outcome == "stale_or_paused":

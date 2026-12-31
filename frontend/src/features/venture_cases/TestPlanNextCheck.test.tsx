@@ -168,6 +168,9 @@ it("offers an independently confirmed paper-only establishment check in the exac
     expect(screen.queryByTestId("regional-public-link")).toBeNull();
     fireEvent.click(screen.getByTestId("regional-public-confirm"));
     expect(screen.getByTestId("regional-public-link")).toHaveAttribute("href","https://markapur.cdma.ap.gov.in/services");
+    expect(screen.queryByTestId("regional-mepma-link")).toBeNull();
+    fireEvent.click(screen.getByTestId("regional-mepma-choice"));
+    expect(screen.getByTestId("regional-mepma-link")).toHaveAttribute("href","https://www.apmepma.gov.in/");
     expect(screen.queryByTestId("regional-food-link")).toBeNull();
     fireEvent.click(screen.getByTestId("regional-food-choice"));
     expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
@@ -176,6 +179,7 @@ it("offers an independently confirmed paper-only establishment check in the exac
     fireEvent.click(screen.getByRole("button",{name:"Refresh saved plans"}));
     await show();
     expect(screen.queryByTestId("regional-public-link")).toBeNull();
+    expect(screen.queryByTestId("regional-mepma-link")).toBeNull();
     expect(screen.getByTestId("regional-public-area")).toHaveValue("");
     expect(f.create).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();

@@ -472,6 +472,11 @@ def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
             "काम करने का राज्य, असल सामान या सेवाएँ और बिक्री कहाँ व कैसे होती है, कर सलाहकार से जाँच लें।",
             "Confirm your actual work state, goods or services and selling channels with a tax adviser before deciding on GST.",
         )
+    if rule_code == "UDYAM_MICRO_2025" and outcome != "applicable":
+        return _pick(lang,
+            "ఈ పనికి ఉద్యమ్ నమోదు నిబంధనలు ఇంకా నిర్ధారించలేదు. అధికారిక ఉద్యమ్ పోర్టల్‌లో తెలుసుకోండి.",
+            "इस काम की उद्यम पंजीकरण शर्तें अभी जाँची नहीं गई हैं। आधिकारिक उद्यम पोर्टल देखें।",
+            "Confirm current registration requirements for this activity on the official Udyam portal.")
     if outcome == "unverified_lead":
         return _pick(
             lang,
