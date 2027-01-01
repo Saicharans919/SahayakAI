@@ -1,0 +1,92 @@
+name: Render image build and offline boundary proof
+
+# Exercise the same Dockerfiles, context and selected build constants as Render,
+# rather than an unconfined checkout's test/typecheck profile.
+on:
+  push:
+    branches: [main, develop, "v3/**", deploy/render-staging, deploy/render-auth-test]
+  pull_request:
+    branches: [main, develop, "v3/**", deploy/render-staging, deploy/render-auth-test]
+
+permissions:
+  contents: read
+
+jobs:
+  render-image:
+    name: Render image (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: fictional
+            dockerfile: deploy/render/Dockerfile
+            bootstrap: bootstrap
+            hold: "Staging startup blocked: RuntimeError"
+          - profile: auth-test
+            dockerfile: deploy/render/Dockerfile.auth-test
+            bootstrap: auth_test_bootstrap
+            hold: "Authenticated test startup blocked: RuntimeError"
+    env:
+      IMAGE: sahayakai-render-ci:${{ matrix.profile }}
+      DOCKERFILE: ${{ matrix.dockerfile }}
+      BOOTSTRAP: ${{ matrix.bootstrap }}
+      EXPECTED_HOLD: ${{ matrix.hold }}
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build exact Render image from restricted root context
+        run: docker build --pull --file "$DOCKERFILE" --tag "$IMAGE" .
+
+      - name: Verify final image artifacts and bootstrap imports without network
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --entrypoint python "$IMAGE" -c '
+          import importlib
+          import os
+          from pathlib import Path
+          import sys
+
+          assert os.geteuid() != 0, "Runtime image must not run as root"
+          root = Path("/app/frontend/dist")
+          required = ("index.html", "sw.js", "manifest.webmanifest", "registerSW.js")
+          for name in required:
+              path = root / name
+              assert path.is_file() and path.stat().st_size, f"Missing or empty PWA artifact: {name}"
+          assert any((root / "assets").glob("*.js")), "No compiled JavaScript assets"
+          assert any((root / "assets").glob("*.css")), "No compiled CSS assets"
+          assert (Path("/app/backend") / "alembic.ini").is_file(), "Missing migration config"
+          assert Path("/app/policy_corpus").is_dir(), "Missing policy corpus"
+          assert Path("/app/domain_packs").is_dir(), "Missing domain packs"
+          assert Path("/app/features.yaml").is_file(), "Missing feature registry"
+          module = importlib.import_module(sys.argv[1])
+          assert callable(module.plan), "Bootstrap plan missing"
+          try:
+              module.plan({})
+          except RuntimeError:
+              pass
+          else:
+              raise AssertionError("Bootstrap plan admitted empty configuration")
+          print("Non-root runtime imports, PWA artifacts and empty-config hold verified")
+          ' "$BOOTSTRAP"
+
+      - name: Prove default startup fails closed without opt-in or credentials
+        shell: bash
+        run: |
+          # No host environment, secrets, mounted files, ports, DB or provider;
+          # startup is expected to reject its deliberately empty deployment config.
+          set +e
+          output="$(timeout 30s docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges "$IMAGE" 2>&1)"
+          status=$?
+          set -e
+          if [[ "$status" != 1 ]] || ! grep -Fxq "$EXPECTED_HOLD" <<<"$output"; then
+            echo "Expected exact fail-closed startup hold, got status $status"
+            printf '%s\n' "$output"
+            exit 1
+          fi
+          echo "Default image startup blocked without deployment opt-in"
