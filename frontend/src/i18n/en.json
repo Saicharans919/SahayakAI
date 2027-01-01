@@ -356,15 +356,6 @@
       "fallbackDefaultInfo": "District Industries Centre: help for small businesses · udyamregistration.gov.in",
       "fallbackAddedNote": "Added this visit to tomorrow's steps.",
       "referralError": "Could not update referral step right now.",
-      "schemeFallback": {
-        "FSSAI_REG_2026": "Basic Registration (₹100/yr) is needed before selling food.",
-        "PM_VISHWAKARMA_2023": "₹15,000 toolkit voucher + easy credit support for eligible trades.",
-        "PM_SVANIDHI_2020": "₹15,000 / ₹25,000 / ₹50,000 tranches + ₹30,000 UPI RuPay card for urban street vendors.",
-        "SHOP_ESTABLISHMENT_TRIAGE": "Needed for a separate shop; home-based work usually does not need it.",
-        "UDYAM_MICRO_2025": "Free official registration for small businesses.",
-        "PMMY_MUDRA": "Small business loans starting from ₹50,000 via local banks.",
-        "PMEGP_KVIC_STATUS": "Currently paused — check active PMMY (MUDRA) loans instead."
-      },
       "tabSchemes": "Govt Schemes",
       "tabLocalHelp": "Local Contacts & Summary",
       "turnoverLabel": "Yearly sales (₹)"

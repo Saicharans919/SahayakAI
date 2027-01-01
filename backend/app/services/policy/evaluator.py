@@ -5,12 +5,13 @@ Enforces strict category routing so non-food founders NEVER receive FSSAI requir
 """
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
+from app.services.domain_registry.models import BusinessCategory
 from app.services.policy.loader import AuditableRuleSeed
 
 _SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -24,18 +25,32 @@ EvaluationOutcome = Literal[
 ]
 
 
-def is_rule_provenance_verified(rule: AuditableRuleSeed) -> bool:
-    """True only when rule has a real 64-hex source PDF SHA-256 and a human review timestamp (EVID-01/03)."""
+_INDIA = timezone(timedelta(hours=5, minutes=30))
+_NO_REVIEWER = frozenset({"na", "n a", "none", "null", "nil", "tbd", "tba", "tbc",
+                          "not applicable", "not available", "not assigned", "unassigned",
+                          "not reviewed", "not yet reviewed", "no review", "no reviewer",
+                          "not provided", "to be determined", "to be assigned", "placeholder"})
+
+
+def is_rule_provenance_verified(rule: AuditableRuleSeed, *, as_of: date | None = None) -> bool:
+    """Reject impossible or explicitly unreviewed seed metadata; not a rights or identity attestation."""
     digest = (rule.source_sha256 or "").strip()
-    if not digest or digest.upper().startswith("PENDING_"):
+    if not _SHA256_HEX_RE.fullmatch(digest):
         return False
-    if not _SHA256_HEX_RE.match(digest):
+    reviewer = (rule.reviewer or "").strip()
+    review_label = " ".join(re.findall(r"[^\W_]+", reviewer.casefold()))
+    if not review_label or review_label in _NO_REVIEWER or re.search(
+        r"(?:^|[^a-z])(?:hold|pending|unverified|unreviewed|withdrawn|revoked|unknown|not[ _-]+verified)(?:$|[^a-z])",
+        reviewer, re.IGNORECASE,
+    ):
         return False
-    if rule.rule_code == "UDYAM_MICRO_2025":
-        reviewer = (rule.reviewer or "").strip()
-        if not reviewer or re.search(r"(?:^|[^a-z])(?:hold|pending|unverified|unreviewed|withdrawn|revoked|unknown|not[ _-]+verified)(?:$|[^a-z])", reviewer, re.IGNORECASE):
-            return False
-    return rule.reviewed_at is not None
+    review, retrieval = rule.reviewed_at, rule.retrieved_at
+    if any(not isinstance(t, datetime) or t.utcoffset() is None for t in (review, retrieval)):
+        return False
+    # A founder-supplied future date cannot make a future review appear to have happened;
+    # a historical query cannot use a review completed after its India-local decision day.
+    now = datetime.now(UTC)
+    return retrieval <= review <= now and (as_of is None or review.astimezone(_INDIA).date() <= as_of)
 
 
 class PolicyEvaluationResult(BaseModel):
@@ -110,6 +125,81 @@ UDYAM_UNVERIFIED_GUARDRAILS = {
     "guardrail_hi": "इस काम की मौजूदा उद्यम श्रेणी और पंजीकरण की शर्तें जाँची नहीं गई हैं। कदम उठाने से पहले आधिकारिक उद्यम पोर्टल देखें। यह लाइसेंस, ऋण या लाभ की मंज़ूरी नहीं है।",
 }
 
+# A source pointer is not a rule. These labels describe questions, not government decisions.
+# Keep the source-only path before any evaluation of the founder's potentially sensitive facts.
+_HELD_GUARDS = {
+    "guardrail": "This source has not been verified for your situation. It does not confirm eligibility or approval.",
+    "guardrail_te": "ఈ సమాచారం మీ పరిస్థితికి వర్తిస్తుందో ఇంకా నిర్ధారించలేదు. ఇది అర్హత లేదా అనుమతి కాదు.",
+    "guardrail_hi": "आपकी स्थिति के लिए इस जानकारी की जाँच नहीं हुई है। यह पात्रता या मंज़ूरी नहीं है।",
+}
+_HELD_STALE = (
+    "Our information needs review. Check the official source for the current position.",
+    "మా సమాచారాన్ని మళ్లీ తనిఖీ చేయాలి. ప్రస్తుత వివరాలు అధికారిక వనరులో చూడండి.",
+    "हमारी जानकारी दोबारा जाँची जानी है। ताज़ा स्थिति आधिकारिक स्रोत से पता करें।",
+)
+_HELD_ENQUIRY = (
+    "Check the current requirements with the issuing office before deciding.",
+    "నిర్ణయం తీసుకునే ముందు ప్రస్తుత నిబంధనల గురించి సంబంధిత కార్యాలయంలో అడగండి.",
+    "फ़ैसला करने से पहले संबंधित कार्यालय से मौजूदा शर्तें पूछ लें।",
+)
+_ENQUIRY_BY_CODE = {
+    "PM_VISHWAKARMA_2023": ("Ask which trades and circumstances the current rules cover.",
+        "ప్రస్తుతం ఏ వృత్తులకు, ఏ పరిస్థితుల్లో వర్తిస్తుందో అడగండి.",
+        "पूछें कि मौजूदा शर्तें किन कामों पर और किन परिस्थितियों में लागू होती हैं।"),
+    "PM_SVANIDHI_2020": ("Ask the local body about the place where you actually vend and what it checks.",
+        "మీరు నిజంగా అమ్మే చోటుకు వర్తించే నిబంధనలు, ఏ వివరాలు చూస్తారో స్థానిక సంస్థలో అడగండి.",
+        "जहाँ आप सच में सामान बेचते हैं, वहाँ की शर्तें और ज़रूरी जाँच स्थानीय निकाय से पूछें।"),
+    "SHOP_ESTABLISHMENT_TRIAGE": ("Tell the state labour desk where the work is done and ask which rules to check.",
+        "మీరు పని చేసే చోటు చెప్పి, ఏ నిబంధనలు చూడాలో రాష్ట్ర కార్మిక శాఖలో అడగండి.",
+        "राज्य के श्रम विभाग को काम की जगह बताकर पूछें कि कौन सी शर्तें जाँचनी हैं।"),
+    "PMMY_MUDRA": ("If you want to explore borrowing, ask the lender about terms; no loan is recommended here.",
+        "మీరు రుణం గురించి తెలుసుకోవాలనుకుంటేనే, నిబంధనలు బ్యాంకులో అడగండి. ఇది రుణం తీసుకోమనే సలహా కాదు.",
+        "अगर आप ऋण के बारे में जानना चाहते हैं तो शर्तें बैंक से पूछें। यहाँ ऋण लेने की सलाह नहीं दी जा रही है।"),
+    "DAY_NRLM_SHG_CREDIT": ("Ask the local livelihoods mission how to check the group's current options.",
+        "మీ సంఘానికి ప్రస్తుతం ఏ మార్గాలు ఉన్నాయో స్థానిక జీవనోపాధి మిషన్ వద్ద అడగండి.",
+        "अपने समूह के लिए मौजूदा विकल्प कैसे जाँचें, यह स्थानीय आजीविका मिशन से पूछें।"),
+    "RSETI_FREE_TRAINING": ("Before travelling, ask the district institute about the course, dates, costs and available places.",
+        "వెళ్లే ముందు కోర్సు, తేదీలు, ఖర్చు, ఖాళీ సీట్ల గురించి జిల్లా శిక్షణ కేంద్రంలో అడగండి.",
+        "जाने से पहले ज़िले के प्रशिक्षण केंद्र से कोर्स, तारीखें, खर्च और खाली सीटों के बारे में पूछें।"),
+}
+_HELD_SCOPED_CODES = frozenset({"FSSAI_REG_2026", "GST_TRIAGE_CGST", "UDYAM_MICRO_2025"})
+
+
+def _held_enquiry(rule: AuditableRuleSeed, facts: dict[str, Any], day: date) -> PolicyEvaluationResult:
+    reasons = _ENQUIRY_BY_CODE.get(rule.rule_code, _HELD_ENQUIRY)
+    state: EvaluationOutcome = "unverified_lead"
+    missing: list[str] = []
+    if rule.status in {"paused", "superseded"} or day < rule.effective_from or (
+        rule.effective_to is not None and day > rule.effective_to
+    ):
+        state, reasons = "stale_or_paused", _HELD_STALE
+    elif rule.rule_code == "PM_SVANIDHI_2020" and facts.get("area_type") == "rural_aspirational":
+        # Residential or catchment area cannot resolve the actual vending site.
+        pass
+    else:
+        missing = [k for k in rule.required_facts if facts.get(k) is None]
+        if missing:
+            state = "missing_facts"
+    return PolicyEvaluationResult(
+        rule_code=rule.rule_code, scheme_name=rule.scheme_name, outcome=state, matched_tier=None,
+        missing_facts=missing, reason_en=reasons[0], reason_te=reasons[1], reason_hi=reasons[2],
+        **_HELD_GUARDS, source_url=str(rule.source_url), document_id=rule.document_id,
+        effective_from=rule.effective_from, retrieved_at=rule.retrieved_at.isoformat(),
+        fallback_rule_codes=[], provenance_verified=False,
+        provenance_note="Source and review pending; this app cannot decide eligibility.",
+    )
+
+
+def public_guardrails(rule: AuditableRuleSeed, *, as_of: date | None = None) -> dict[str, str]:
+    if rule_uses_unverified_guardrails(rule, as_of=as_of):
+        return {
+            "FSSAI_REG_2026": FSSAI_UNVERIFIED_GUARDRAILS,
+            "GST_TRIAGE_CGST": GST_UNVERIFIED_GUARDRAILS,
+            "UDYAM_MICRO_2025": UDYAM_UNVERIFIED_GUARDRAILS,
+        }.get(rule.rule_code, _HELD_GUARDS)
+    return {"guardrail": rule.guardrail, "guardrail_te": rule.guardrail_te, "guardrail_hi": rule.guardrail_hi}
+
+
 def _missing_fact_reasons(keys: list[str]) -> dict[str, str]:
     # Unknown keys share one fallback label; never echo field names or values.
     labels = [_MISSING_FACT_LABELS.get(key, _GENERIC_MISSING_FACT) for key in keys]
@@ -160,14 +250,53 @@ def _strict_bool(value: Any) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
-def rule_uses_unverified_guardrails(rule: AuditableRuleSeed) -> bool:
+def rule_uses_unverified_guardrails(rule: AuditableRuleSeed, *, as_of: date | None = None) -> bool:
     if rule.rule_code == "FSSAI_REG_2026":
-        return not is_rule_provenance_verified(rule) or not _has_verified_fssai_conditions(rule)
+        return not is_rule_provenance_verified(rule, as_of=as_of) or not _has_verified_fssai_conditions(rule)
     if rule.rule_code == "GST_TRIAGE_CGST":
-        return not is_rule_provenance_verified(rule) or not _has_verified_gst_conditions(rule)
-    if rule.rule_code == "UDYAM_MICRO_2025":
-        return not is_rule_provenance_verified(rule)
-    return False
+        return not is_rule_provenance_verified(rule, as_of=as_of) or not _has_verified_gst_conditions(rule)
+    return not is_rule_provenance_verified(rule, as_of=as_of)
+
+
+_KNOWN_CATEGORIES = frozenset(get_args(BusinessCategory))
+
+
+def reported_business_category(explicit: str | None, facts: dict[str, Any]) -> str | None:
+    """Normalize only a known, unambiguous reported category; do not echo raw values."""
+    raw = facts.get("business_category")
+    values = ([explicit] if explicit is not None else []) + ([raw] if "business_category" in facts else [])
+    if not values or any(not isinstance(v, str) for v in values):
+        return None
+    categories = {v.strip().lower() for v in values}
+    if len(categories) != 1:
+        return None
+    category = categories.pop()
+    return category if category in _KNOWN_CATEGORIES else None
+
+
+def _held_scoped_routing(rule: AuditableRuleSeed, facts: dict[str, Any], explicit: str | None,
+                         day: date) -> PolicyEvaluationResult | None:
+    category = reported_business_category(explicit, facts)
+    in_scope = category is not None and ("all" in rule.applicable_categories or category in rule.applicable_categories)
+    out_of_scope = category is not None and not in_scope
+    stale = rule.status in {"paused", "superseded"} or day < rule.effective_from or (
+        rule.effective_to is not None and day > rule.effective_to)
+    if in_scope and not stale:
+        return None
+    base = _held_enquiry(rule, {}, day)
+    if out_of_scope:
+        return base.model_copy(update={
+            "outcome": "not_applicable", "missing_facts": [], **public_guardrails(rule, as_of=day),
+            "reason_en": "This app does not route this enquiry for the selected activity. This is not a legal exemption.",
+            "reason_te": "మీరు ఎంచుకున్న పనికి ఈ ప్రశ్నను యాప్ చూపదు. ఇది చట్టపరమైన మినహాయింపు కాదు.",
+            "reason_hi": "चुने हुए काम के लिए ऐप यह पूछताछ नहीं दिखाता। इसका मतलब क़ानूनी छूट नहीं है।",
+        })
+    if stale:
+        return base.model_copy(update=public_guardrails(rule, as_of=day))
+    return base.model_copy(update={
+        "outcome": "missing_facts", "missing_facts": ["business_category"],
+        **_missing_fact_reasons(["business_category"]),
+    })
 
 
 def get_rules_for_category(
@@ -199,7 +328,30 @@ def evaluate_policy_rule(
     `provenance_verified=False`. Populated but unverified FSSAI/GST authority also
     cannot publish definitive tier/exception advice or its raw guardrails on other outcomes.
     """
-    prov_ok = is_rule_provenance_verified(rule)
+    prov_ok = is_rule_provenance_verified(rule, as_of=as_of)
+    # Local stop independently of legal-source status, effectivity or free-form purpose.
+    raw_consent = facts.get("consent_status")
+    stop = raw_consent.strip().casefold() if isinstance(raw_consent, str) else None
+    if rule.rule_code == "DPDP_ACT_RULES_2025" and stop in ("withdrawn", "deletion_requested"):
+        return PolicyEvaluationResult(
+            rule_code=rule.rule_code, scheme_name=rule.scheme_name, outcome="not_applicable",
+            matched_tier=f"Processing Blocked ({stop})", provenance_verified=prov_ok,
+            provenance_note="Local stop only; neither legal compliance nor deletion completion was assessed.",
+            reason_en="Stop processing this request; consent was withdrawn or deletion was requested.",
+            reason_te="ఈ అభ్యర్థనను ఇక్కడ ఆపాలి. అనుమతి వెనక్కి తీసుకున్నారు లేదా డేటా తొలగించాలని కోరారు.",
+            reason_hi="इस अनुरोध पर कार्रवाई रोकें। सहमति वापस ली गई है या डेटा हटाने को कहा गया है।",
+            guardrail="This does not confirm that any data was deleted.",
+            guardrail_te="డేటా తొలగించినట్టు ఇది నిర్ధారణ కాదు.",
+            guardrail_hi="यह डेटा हटाए जाने की पुष्टि नहीं है।",
+            source_url=str(rule.source_url), document_id=rule.document_id,
+            effective_from=rule.effective_from, retrieved_at=rule.retrieved_at.isoformat(),
+        )
+    if require_verified_provenance and not prov_ok and rule.rule_code not in _HELD_SCOPED_CODES:
+        return _held_enquiry(rule, facts, as_of or date.today())
+    if require_verified_provenance and not prov_ok and rule.rule_code in _HELD_SCOPED_CODES:
+        route = _held_scoped_routing(rule, facts, business_category, as_of or date.today())
+        if route is not None:
+            return route
     result = _evaluate_policy_rule_core(
         rule,
         facts,
@@ -880,22 +1032,6 @@ def _evaluate_policy_rule_core(
                 reason_hi=(
                     f"'{purpose}' के लिए आपकी सहमति अभी चालू है। "
                     "आप कभी भी सहमति वापस ले सकते हैं या डेटा हटाने का अनुरोध कर सकते हैं।"
-                ),
-            )
-        if consent_status in ("withdrawn", "deletion_requested"):
-            return PolicyEvaluationResult(
-                **base_meta,
-                outcome="not_applicable",
-                matched_tier=f"Processing Blocked ({consent_status})",
-                reason_en=(
-                    f"Processing for '{purpose}' is blocked because consent status is "
-                    f"'{consent_status}'."
-                ),
-                reason_te=(
-                    f"'{purpose}' అనుమతి నిలిపివేయబడినందున ఈ డేటా ప్రాసెసింగ్ ఆపబడింది."
-                ),
-                reason_hi=(
-                    f"'{purpose}' के लिए सहमति वापस होने के कारण डेटा प्रोसेसिंग रोक दी गई है।"
                 ),
             )
         return PolicyEvaluationResult(

@@ -298,7 +298,7 @@ async def test_a09_paused_pmegp_and_missing_facts_never_fabricate_eligibility(
     pmegp = next(r for r in corpus.rules if r.rule_code == "PMEGP_KVIC_STATUS")
     paused_res = evaluate_policy_rule(pmegp, {"project_cost_inr": 100000}, as_of=date(2026, 6, 1))
     assert paused_res.outcome == "stale_or_paused"
-    assert "PMMY_MUDRA" in paused_res.fallback_rule_codes
+    assert not paused_res.fallback_rule_codes and not paused_res.provenance_verified
 
     pmmy = next(r for r in corpus.rules if r.rule_code == "PMMY_MUDRA")
     missing_res = evaluate_policy_rule(pmmy, {}, as_of=date(2026, 6, 1))

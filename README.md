@@ -6,7 +6,21 @@ Starting a business should not require fluency in English, spreadsheets, or navi
 
 ## Judge walkthrough (start here)
 
-**Run the local guided demo without paid API keys or real founder data.** Use Node.js 22+ and an installed Chrome browser. From a fresh checkout:
+### Evidence at a glance (1 January 2027)
+
+| Surface and revision | What actually ran |
+|---|---|
+| Render g2, `2567cfb` | The active site served a signed-out English practice session: a fictional cooking idea, a buyer question and a hypothetical reply; Leave cleared practice. Municipal and food referrals required separate confirmations. This was guided practice, **not public live AI or voice**. Account actions are synthetic login/logout only. |
+| [Approved main `35b1ca1`](https://github.com/Saicharans919/SahayakAI/tree/35b1ca1e9e4ab8c6d126cae976e543d4937a852d) | [Ordinary CI](https://github.com/Saicharans919/SahayakAI/actions/runs/53027593374) and [mock planner browser CI](https://github.com/Saicharans919/SahayakAI/actions/runs/53027593352) passed. Automated Telugu/Hindi/English checks are not three fresh hosted device tests or native-speaker signoff. This branch is the separate g2 projection, not a raw main deployment. |
+| 31 December 2026, private Run4 | Three admitted **typed** Gemini turns: a Hindi question, two options, then a no-spend next step with 12 provisional phases (0 founder-reviewed). Zero business writes. Source `7fd33b8` is corroborated; the original report does not embed a SHA. This run did **not** prove combined live voice or the January revision. |
+| Separate, unsaved Run4 cash preview | ₹2,000 opening; ₹200 after day 1; −₹500 on day 2. A possible ₹900 on day 4 was not available on day 2. This is deterministic arithmetic, not a model calculation or a linked transaction. |
+| 30 December 2026, private operator rerun | The reviewed synthetic clip was recognized in 2,109 ms. Both planner attempts held with HTTP 503; neither was counted as admitted. |
+
+[QA2 evidence and limits](evals/qa2_readiness_report.md) separates these results from unverified policy, language and field claims. The [text Arena](evals/arena_report.md) is mock-only; the [voice benchmark](evals/telugu_benchmark_template.json) contains scripts, not recordings or new speech measurements. January main's private confirmed-cash schedule tests do not run against the g2 public profile.
+
+### Local guided demo (no keys)
+
+Use Node.js 22+ and an installed Chrome browser. From a fresh checkout:
 
 ```sh
 cd frontend
@@ -14,9 +28,11 @@ npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the localhost address Vite prints. Choose English, Telugu or Hindi, then the adult exploring-business path. Try a business idea or discover an option from your skills; review the customer check before committing money. This ordinary route is deliberately guided and safe — it is **not the private live-model test**, and does not need a real account.
+Open the localhost address Vite prints. Choose English, Telugu or Hindi, then the adult exploring-business path. Try a business idea or start with a skill. Review the buyer question before spending. The guided demo needs no login, API key or real founder data. The active Render guest flow is also fictional practice; the local default and hosted g2 are separate build profiles.
 
-To see the current connected planner journey end-to-end with reproducible **invented HTTP fixtures**, stop the dev server if desired and run from `frontend/`:
+### Browser replay (invented responses)
+
+Stop the dev server if desired. From `frontend/`:
 
 ```sh
 node e2e/planner-mobile-replay.cjs --all-sizes
@@ -24,21 +40,7 @@ node e2e/planner-private-session-replay.cjs --aggregate-proof --cash-proof
 node e2e/planner-private-session-replay.cjs --voice --aggregate-proof
 ```
 
-These launch real Chrome against a local build and controlled intercepted synthetic responses. They exercise the actual app screens, not separate slideware. The first covers normal planner entry / conversation / reviewed record across the three priority languages and viewport sizes. The second covers a private synthetic question, option comparison, current task, provisional 12-step establishment map and a reviewed no-write cash preview; it also exercises stale, owner mismatch and cancellation holds. The third exercises speech review and explicit playback with a synthetic fixture. **Fixture outputs are not new live model or speech results.** No provider key, real founder account, real microphone or external inference is needed. The temporary private test modes are excluded from ordinary and both Render builds.
-
-The existing hosted demo is an **older, separately controlled guided/fictional demonstration**, not this source candidate or a live model service. This release does not deploy or update it. Use the local walkthrough for reproducibility rather than depending on hosted availability.
-
-## What we actually demonstrated with GenAI
-
-Separate authorized private local engineering runs used fixed invented Hindi/Hinglish shop scenarios and disposable synthetic PostgreSQL accounts. No unrestricted user input, real founder data or business transaction was sent or saved.
-
-| Private observed run | Demonstrated outcome |
-|---|---|
-| Conversational planner | Three real pinned **Gemini 3.5 Flash-Lite** turns were admitted in the browser: a contextual question, two distinct options, then a current task after deliberate choice. Unknown demand/costs stayed unknown; a model suggestion was not automatically accepted, saved, or a permission to spend. |
-| Integrated speech + planner (separate run) | A fixed synthetic opening clip was recognized by **Gemini Transcribe**, reviewed and corrected for script/meaning, then separately sent. Three genuine planner turns completed. One explicitly selected admitted reply rendered via **Gemini 3.8 Flash-Lite TTS**, with native browser playback, stopping and revocation. This proves the bounded synthetic speech journey; it is not a real microphone test or an unrestricted live voice feature. |
-| Roadmap + deterministic cash (separate run) | Three genuine planner turns and the actual task's 12 provisional establishment phases were visible; **0/12 independently founder-reviewed**. On the same task surface a separate explicit read-only cash review used the existing deterministic finance API: ₹2,000 opening cash, ₹1,800 due day 1 and ₹700 due day 2, with a possible ₹900 day 4 **excluded**. First and peak shortfall ₹500 on day 2; ending balance −₹500. Neither the model nor the preview saved, paid, ordered, borrowed or changed a business record. |
-
-Each live run was bounded by an explicit per-run cap, server-bound synthetic permission, exact case/revision readback, and explicit close. An earlier provider/validation hold was not presented as a successful result. Actual proofs were isolated developer diagnostics; the public application remains deny-by-default for live planner/voice and real founder data. The local fixture commands above intentionally do not recreate external calls.
+These commands run actual app screens locally against deliberately intercepted synthetic responses. They exercise planner and cash screens, or speech review and explicit playback controls. They do not call a model, use a real microphone, reproduce private Run4 or enable live features on Render. Offline browser fixtures are not evidence of provider or speaker quality.
 
 ## Architecture
 
@@ -89,4 +91,4 @@ The standard backend suite skips tests requiring a live disposable DB unless exp
 
 ## Honest limits and next work
 
-This is a hackathon source candidate, not an invitation to connect real data or financial accounts. A production rollout needs independent verification of durable multi-worker permission/revocation and safe shared-device authority, real-founder consent and retention policy, localized native-speaker comprehension, diverse microphone/accent/noise tests, a reviewed and current geographic/market/policy evidence corpus, and broader decision/outcome evaluation. Speech migration 0009 is not part of this release. No public live-voice, live business-launch approval, scheme eligibility, local price/demand verification, loan, payment, order, or automatic write is asserted. The product's long-term aim is a practical co-founder; the current evidence demonstrates a constrained journey, not completion of the entire blueprint.
+This branch serves a bounded guided demo, not real founder data or financial accounts. A production rollout needs independent verification of durable multi-worker permission/revocation and safe shared-device authority, real-founder consent and retention policy, localized native-speaker comprehension, diverse microphone/accent/noise tests, a reviewed and current geographic/market/policy evidence corpus, and broader decision/outcome evaluation. Speech migration 0009 is not part of this release. No public live-voice, live business-launch approval, scheme eligibility, local price/demand verification, loan, payment, order, or automatic write is asserted. The product's long-term aim is a practical co-founder; the current evidence demonstrates a constrained journey, not completion of the entire blueprint.

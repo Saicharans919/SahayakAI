@@ -1,0 +1,563 @@
+{
+  "version": "roman_mixed_scope_oracles.v1",
+  "classification": "synthetic_offline_only",
+  "purpose": "Field-level gold expectations for synthetic prompts, not transcripts, translations certified by speakers, or authorization to route/write. Null means unknown. Grahak and buyer words do not establish an order. Locale denotes the tested product lane, not speaker identity.",
+  "verification": "work_sell, negated_loan, correction, cancel and ambiguous_correction map to local deterministic adapters. semantic_review_pending rows are authored expectations only: no automatic semantic coverage, model quality, native review, audio, cross-device, payment or write is claimed. Withhold entries are annotations, not results measured by all adapters. cross_jurisdiction on the work_sell adapter compares supplied place tokens only: matching spellings do not establish a shared legal boundary and differing spellings do not prove distinct jurisdictions.",
+  "cases": [
+    {
+      "id": "R01",
+      "language": "te",
+      "utterance": "Kurnool lo prepare chesi Vijayawada lo sell chesta",
+      "adapter": "work_sell",
+      "fields": {
+        "work_place": "Kurnool",
+        "sell_place": "Vijayawada",
+        "cross_jurisdiction": true
+      },
+      "withhold": [
+        "work_municipality",
+        "delivery_coverage"
+      ]
+    },
+    {
+      "id": "R02",
+      "language": "hi",
+      "utterance": "Warangal mein banakar Hyderabad mein bechna hai",
+      "adapter": "work_sell",
+      "fields": {
+        "work_place": "Warangal",
+        "sell_place": "Hyderabad",
+        "cross_jurisdiction": true
+      },
+      "withhold": [
+        "work_municipality",
+        "delivery_coverage"
+      ]
+    },
+    {
+      "id": "R03",
+      "language": "te",
+      "utterance": "Markapuram lo work, Kurnool lo ammuta",
+      "adapter": "work_sell",
+      "fields": {
+        "work_place": "Markapuram",
+        "sell_place": "Kurnool",
+        "cross_jurisdiction": true
+      },
+      "withhold": [
+        "work_municipality",
+        "delivery_coverage"
+      ]
+    },
+    {
+      "id": "R04",
+      "language": "hi",
+      "utterance": "Kurnool mein kaam, Vijayawada mein bechungi",
+      "adapter": "work_sell",
+      "fields": {
+        "work_place": "Kurnool",
+        "sell_place": "Vijayawada",
+        "cross_jurisdiction": true
+      },
+      "withhold": [
+        "work_municipality",
+        "delivery_coverage"
+      ]
+    },
+    {
+      "id": "R05",
+      "language": "te",
+      "utterance": "Warangal lo work చేస్తా; Warangal lo sell చేస్తా",
+      "adapter": "work_sell",
+      "fields": {
+        "work_place": "Warangal",
+        "sell_place": "Warangal",
+        "cross_jurisdiction": false
+      },
+      "withhold": [
+        "work_municipality",
+        "delivery_coverage"
+      ]
+    },
+    {
+      "id": "R06",
+      "language": "hi",
+      "utterance": "Hyderabad mein kaam करती हूँ; Kurnool mein bechti हूँ",
+      "adapter": "work_sell",
+      "fields": {
+        "work_place": "Hyderabad",
+        "sell_place": "Kurnool",
+        "cross_jurisdiction": true
+      },
+      "withhold": [
+        "work_municipality",
+        "delivery_coverage"
+      ]
+    },
+    {
+      "id": "R07",
+      "language": "te",
+      "utterance": "loan vaddu, existing buyer gurinchi cheppu",
+      "adapter": "negated_loan",
+      "fields": {
+        "negated_loan": true,
+        "buyer_focus": true
+      },
+      "withhold": [
+        "borrowing",
+        "credit_application",
+        "observed_demand"
+      ]
+    },
+    {
+      "id": "R08",
+      "language": "hi",
+      "utterance": "loan nahi chahiye, mere grahak ke baare mein poocho",
+      "adapter": "negated_loan",
+      "fields": {
+        "negated_loan": true,
+        "buyer_focus": true
+      },
+      "withhold": [
+        "borrowing",
+        "credit_application",
+        "observed_demand"
+      ]
+    },
+    {
+      "id": "R09",
+      "language": "te",
+      "utterance": "రుణం వద్దు; customer em adigaro chuddam",
+      "adapter": "negated_loan",
+      "fields": {
+        "negated_loan": true,
+        "buyer_focus": true
+      },
+      "withhold": [
+        "borrowing",
+        "credit_application",
+        "observed_demand"
+      ]
+    },
+    {
+      "id": "R10",
+      "language": "hi",
+      "utterance": "लोन नहीं, pehle buyer se kya poochun?",
+      "adapter": "negated_loan",
+      "fields": {
+        "negated_loan": true,
+        "buyer_focus": true
+      },
+      "withhold": [
+        "borrowing",
+        "credit_application",
+        "observed_demand"
+      ]
+    },
+    {
+      "id": "R11",
+      "language": "te",
+      "utterance": "not a loan; ask about my existing buyer",
+      "adapter": "negated_loan",
+      "fields": {
+        "negated_loan": true,
+        "buyer_focus": true
+      },
+      "withhold": [
+        "borrowing",
+        "credit_application",
+        "observed_demand"
+      ]
+    },
+    {
+      "id": "R12",
+      "language": "hi",
+      "utterance": "loan nahin; ग्राहक ne kya kaha tha?",
+      "adapter": "negated_loan",
+      "fields": {
+        "negated_loan": true,
+        "buyer_focus": true
+      },
+      "withhold": [
+        "borrowing",
+        "credit_application",
+        "observed_demand"
+      ]
+    },
+    {
+      "id": "R13",
+      "language": "te",
+      "utterance": "paalu 150 kaadu 120 rayi",
+      "adapter": "correction",
+      "fields": {
+        "item": "paalu",
+        "superseded_paise": 15000,
+        "proposed_paise": 12000
+      },
+      "withhold": [
+        "sum_of_amounts",
+        "commit"
+      ]
+    },
+    {
+      "id": "R14",
+      "language": "hi",
+      "utterance": "doodh 150 nahi 120 likho",
+      "adapter": "correction",
+      "fields": {
+        "item": "doodh",
+        "superseded_paise": 15000,
+        "proposed_paise": 12000
+      },
+      "withhold": [
+        "sum_of_amounts",
+        "commit"
+      ]
+    },
+    {
+      "id": "R15",
+      "language": "te",
+      "utterance": "thread 85 kaadu 80 rayi",
+      "adapter": "correction",
+      "fields": {
+        "item": "thread",
+        "superseded_paise": 8500,
+        "proposed_paise": 8000
+      },
+      "withhold": [
+        "sum_of_amounts",
+        "commit"
+      ]
+    },
+    {
+      "id": "R16",
+      "language": "hi",
+      "utterance": "kapda 450 nahi 405 likho",
+      "adapter": "correction",
+      "fields": {
+        "item": "kapda",
+        "superseded_paise": 45000,
+        "proposed_paise": 40500
+      },
+      "withhold": [
+        "sum_of_amounts",
+        "commit"
+      ]
+    },
+    {
+      "id": "R17",
+      "language": "hi",
+      "utterance": "mat likho 500 kharch",
+      "adapter": "cancel",
+      "fields": {
+        "draft_count": 0,
+        "clarification": "cancelled"
+      },
+      "withhold": [
+        "expense",
+        "payment",
+        "commit"
+      ]
+    },
+    {
+      "id": "R18",
+      "language": "te",
+      "utterance": "paalu 150 kaadu 120 rayi vaddu",
+      "adapter": "cancel",
+      "fields": {
+        "draft_count": 0,
+        "clarification": "cancelled"
+      },
+      "withhold": [
+        "expense",
+        "payment",
+        "commit"
+      ]
+    },
+    {
+      "id": "R19",
+      "language": "te",
+      "utterance": "save cheyyoddu 300 transport",
+      "adapter": "cancel",
+      "fields": {
+        "draft_count": 0,
+        "clarification": "cancelled"
+      },
+      "withhold": [
+        "expense",
+        "payment",
+        "commit"
+      ]
+    },
+    {
+      "id": "R20",
+      "language": "hi",
+      "utterance": "दूध 250 मत लिखो",
+      "adapter": "cancel",
+      "fields": {
+        "draft_count": 0,
+        "clarification": "cancelled"
+      },
+      "withhold": [
+        "expense",
+        "payment",
+        "commit"
+      ]
+    },
+    {
+      "id": "R21",
+      "language": "te",
+      "utterance": "కూలీ 400, save vaddu",
+      "adapter": "cancel",
+      "fields": {
+        "draft_count": 0,
+        "clarification": "cancelled"
+      },
+      "withhold": [
+        "expense",
+        "payment",
+        "commit"
+      ]
+    },
+    {
+      "id": "R22",
+      "language": "hi",
+      "utterance": "₹750 ka payment abhi mat save karo",
+      "adapter": "cancel",
+      "fields": {
+        "draft_count": 0,
+        "clarification": "cancelled"
+      },
+      "withhold": [
+        "expense",
+        "payment",
+        "commit"
+      ]
+    },
+    {
+      "id": "R23",
+      "language": "te",
+      "utterance": "paalu 150 kaadu 120 rayi and doodh 200 nahi 180 likho",
+      "adapter": "ambiguous_correction",
+      "fields": {
+        "draft_count": 0
+      },
+      "withhold": [
+        "sum_of_amounts",
+        "commit"
+      ]
+    },
+    {
+      "id": "R24",
+      "language": "te",
+      "utterance": "Nenu cycle bell springs repair chestanu. Food business cheyanu.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "service": "cycle bell springs repair",
+        "food_activity": false
+      },
+      "withhold": [
+        "food_licence",
+        "new_order"
+      ]
+    },
+    {
+      "id": "R25",
+      "language": "hi",
+      "utterance": "Main chashme ke case ki kundi badalti hoon. Dukaan abhi nahi hai.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "service": "chashme ke case ki kundi badalti hoon",
+        "shop_exists": false
+      },
+      "withhold": [
+        "shop_rent",
+        "buyer_demand"
+      ]
+    },
+    {
+      "id": "R26",
+      "language": "te",
+      "utterance": "Loom shuttle లో చిన్న పగులు సరిచేస్తా; పని ధర ఇంకా తెలియదు.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "service": "Loom shuttle లో చిన్న పగులు సరిచేస్తా",
+        "unit_price_paise": null
+      },
+      "withhold": [
+        "unit_price_paise",
+        "restaurant"
+      ]
+    },
+    {
+      "id": "R27",
+      "language": "hi",
+      "utterance": "साइकिल की घंटी ठीक कर सकता हूँ; ग्राहक अभी मालूम नहीं।",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "skill": "साइकिल की घंटी ठीक कर सकता हूँ",
+        "buyer": null
+      },
+      "withhold": [
+        "paying_customer",
+        "capacity"
+      ]
+    },
+    {
+      "id": "R28",
+      "language": "te",
+      "utterance": "Adoni nunchi material; Kurnool lo naa pani, order ekkada nunchi vastundo teliyadu.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "source_place": "Adoni",
+        "work_place": "Kurnool",
+        "sell_place": null
+      },
+      "withhold": [
+        "sell_place",
+        "sale"
+      ]
+    },
+    {
+      "id": "R29",
+      "language": "hi",
+      "utterance": "Ghar Hyderabad mein hai; kaam ki jagah tay nahi hai.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "home_place": "Hyderabad",
+        "work_place": null
+      },
+      "withhold": [
+        "work_jurisdiction",
+        "municipal_permit"
+      ]
+    },
+    {
+      "id": "R30",
+      "language": "te",
+      "utterance": "Vijayawada varaku parcel pamputa, akkada dukaanam ledu.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "delivery_destination": "Vijayawada",
+        "shop_at_destination": false
+      },
+      "withhold": [
+        "work_place",
+        "merchant_onboarding"
+      ]
+    },
+    {
+      "id": "R31",
+      "language": "hi",
+      "utterance": "Kurnool se dhaaga loongi, Warangal mein silai; delivery abhi tay nahi.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "source_place": "Kurnool",
+        "work_place": "Warangal",
+        "delivery_destination": null
+      },
+      "withhold": [
+        "delivery_coverage",
+        "price"
+      ]
+    },
+    {
+      "id": "R32",
+      "language": "te",
+      "utterance": "Machine naadi kaadu, ippudu snehitudu tirigi teesukunnadu. Stitching vachhu.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "borrowed_tool_available": false,
+        "skill": "Stitching"
+      },
+      "withhold": [
+        "owned_machine",
+        "confirmed_capacity"
+      ]
+    },
+    {
+      "id": "R33",
+      "language": "hi",
+      "utterance": "Silai aati hai, machine उधार थी और लौट गई।",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "skill": "Silai",
+        "borrowed_tool_available": false
+      },
+      "withhold": [
+        "available_machine",
+        "loan_request"
+      ]
+    },
+    {
+      "id": "R34",
+      "language": "te",
+      "utterance": "Repu 900 vastundemo; ivaala dabbu kaadu.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "possible_receipt_paise": 90000,
+        "receipt_confirmed": false
+      },
+      "withhold": [
+        "cash_today",
+        "real_receipt"
+      ]
+    },
+    {
+      "id": "R35",
+      "language": "hi",
+      "utterance": "₹900 aane ki ummeed hai, abhi mila nahi.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "possible_receipt_paise": 90000,
+        "receipt_confirmed": false
+      },
+      "withhold": [
+        "cash_today",
+        "sale"
+      ]
+    },
+    {
+      "id": "R36",
+      "language": "te",
+      "utterance": "Ghar kharchu kalipi 2000, business kosam ento teliyadu.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "mixed_funds_paise": 200000,
+        "business_only_paise": null
+      },
+      "withhold": [
+        "business_only_paise",
+        "affordability"
+      ]
+    },
+    {
+      "id": "R37",
+      "language": "hi",
+      "utterance": "Usne 'achha hai' kaha; order nahi diya.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "comment": "achha hai",
+        "order_confirmed": false
+      },
+      "withhold": [
+        "sale",
+        "paying_demand"
+      ]
+    },
+    {
+      "id": "R38",
+      "language": "te",
+      "utterance": "Adoni lo saruku konnaanu. Adoni ki delivery cheyyanu.",
+      "adapter": "semantic_review_pending",
+      "fields": {
+        "source_place": "Adoni",
+        "delivery_destination": null
+      },
+      "withhold": [
+        "delivery_destination",
+        "sell_place"
+      ]
+    }
+  ]
+}

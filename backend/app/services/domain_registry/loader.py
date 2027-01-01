@@ -1,6 +1,8 @@
 """Startup-validated DomainPack registry loading `domain_packs/*.json`."""
 
 import json
+import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -16,6 +18,51 @@ REQUIRED_CATEGORIES: tuple[str, ...] = (
     "crafts",
     "custom",
 )
+
+
+# These terms are inventory, not forbidden strings by themselves. For example
+# a tailor may sew a tiffin bag and a repairer may fix a fan in a restaurant.
+HINDI_FOOD_TERMS = frozenset({"टिफिन", "भोजन", "खाना"})
+_FOOD_WORD = re.compile(r"टिफ़?िन|भोजन|खाना")
+# Bound the match to a food noun directly used as the object of an action.
+# Do not stem बनाने/पकाने: "खाना पकाने के बर्तन की मरम्मत" is repair work.
+_FOOD_ACTION = re.compile(
+    r"^[ \t]*(?:को[ \t]+)?(?:"
+    r"(?:बनाकर|पकाकर|तैयार करके)[ \t]+)?"
+    r"(?:बेचें|बेचिए|बेचिये|बेचो|बेचना शुरू करें|बेचने लगें|"
+    r"पकाएँ|पकाएं|पकाइए|पकाओ|बनाएँ|बनाएं|बनाइए|बनाओ|"
+    r"परोसें|परोसिए|तैयार करें|तैयार कीजिए|की सेवा शुरू करें)"
+    r"(?=$|[\s।,;:!?.])"
+)
+# Permit a few explicit joined forms found in typed Hindi, but never treat the
+# final syllables of कारखाना or सिखाना as a food noun merely because they match.
+_JOINED_FOOD_PREFIX = re.compile(r"(?:^|[\s।,;:!?])(?:गर्मागर्म|गरमागरम|ताज़ा|ताजा|बजाय|बदले|छोड़कर)$")
+_RETAIL_PACKAGED = re.compile(r"(?:^|[\s।,;:!?])(?:पैक|पैक्ड|पैकेटबंद|डिब्बाबंद|पैक किया हुआ|पैक किए हुए|पैक की हुई)$")
+
+
+def _hindi_food_actions(category: str, text: str) -> set[str]:
+    text = unicodedata.normalize("NFC", text)
+    hits: set[str] = set()
+    for match in _FOOD_WORD.finditer(text):
+        prior = text[max(0, match.start() - 64):match.start()]
+        if prior and not (
+            prior[-1].isspace() or prior[-1] in "।,;:!?()“‘/'\"-" or _JOINED_FOOD_PREFIX.search(prior)
+        ):
+            continue
+        following = text[match.end():match.end() + 96]
+        action = _FOOD_ACTION.match(following)
+        if not action or re.match(r"^[ \t]+(?:नहीं|मत)(?:$|[\s।,;:!?.])", following[action.end():]):
+            continue
+        # Selling already-packaged groceries is a legitimate retail action,
+        # not a switch to preparing meals. A separate cooking action is still checked.
+        if (
+            category == "retail_vending" and "बेच" in action.group()
+            and _RETAIL_PACKAGED.search(prior.rstrip())
+            and not re.search("बनाकर|पकाकर|तैयार करके", action.group())
+        ):
+            continue
+        hits.add(match.group().replace("़", ""))
+    return hits
 
 
 def _resolve_packs_dir(packs_dir: Path | None = None) -> Path:
@@ -50,6 +97,8 @@ def load_all_domain_packs(
             raise ValueError(
                 f"Non-food domain pack '{pack.business_category}' must NEVER require FSSAI."
             )
+        if pack.business_category != "food" and not HINDI_FOOD_TERMS.issubset(pack.forbidden_terms):
+            raise ValueError(f"Missing Hindi food guard terms in {file_path.name}")
         packs[pack.business_category] = pack
 
     missing = set(REQUIRED_CATEGORIES) - set(packs.keys())
@@ -88,7 +137,14 @@ def find_forbidden_terms(pack: DomainPack, text: str) -> list[str]:
     if not text or not terms:
         return []
     haystack = text.lower()
-    return [term for term in terms if term and term.lower() in haystack]
+    hindi = (
+        _hindi_food_actions(getattr(pack, "business_category", ""), haystack)
+        if HINDI_FOOD_TERMS.intersection(terms) else set()
+    )
+    return [
+        term for term in terms
+        if term and (term in hindi if term in HINDI_FOOD_TERMS else term.lower() in haystack)
+    ]
 
 
 def contains_forbidden_terms(pack: DomainPack, text: str) -> bool:

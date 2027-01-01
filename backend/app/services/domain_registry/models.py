@@ -3,7 +3,7 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 EconomicArchetype = Literal["make_to_order", "buy_resell", "service_time"]
 OfferCardType = Literal["menu", "rate_card", "catalogue", "batch_card"]
@@ -43,7 +43,14 @@ class StarterOptionTemplate(BaseModel):
     min_price_inr: Decimal
     compliance_note_en: str
     compliance_note_te: str
-    compliance_note_hi: str = ""
+    compliance_note_hi: str = Field(min_length=1)
+
+    @field_validator("compliance_note_hi")
+    @classmethod
+    def hindi_note_contains_native_text(cls, value: str) -> str:
+        if not any("अ" <= char <= "ह" for char in value):
+            raise ValueError("starter compliance_note_hi needs Hindi text")
+        return value
 
 
 class DefaultEconomics(BaseModel):

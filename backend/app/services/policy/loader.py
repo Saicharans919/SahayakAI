@@ -1,12 +1,12 @@
 """Schema validation and loader for policy_corpus/rules_seed.json."""
 
 import json
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, field_validator
 
 from app.core.config import get_settings
 
@@ -58,8 +58,28 @@ class DistrictContactSeed(BaseModel):
     state: str = Field(min_length=2, max_length=120)
     contact_channel: str = Field(min_length=2, max_length=200)
     address_or_portal: str = Field(min_length=2, max_length=300)
-    verified_by: str = Field(default="QA2_OFFICIAL_PORTAL_SEED", min_length=2, max_length=120)
-    verified_at: datetime | None = None
+    runtime_admission: Literal[True]
+    verification_status: Literal["official_portal_verified"]
+    # This curated seed has one recorded provenance tag. Adding another is a
+    # reviewed schema change, not a heuristic judgment about a witness's name.
+    verified_by: Literal["QA2_OFFICIAL_PORTAL_SEED"]
+    verified_at: datetime
+
+    @field_validator("runtime_admission", mode="before")
+    @classmethod
+    def _require_explicit_admission(cls, value: object) -> bool:
+        if value is not True:
+            raise ValueError("An active contact seed requires explicit boolean admission")
+        return True
+
+    @field_validator("verified_at", mode="before")
+    @classmethod
+    def _require_dated_provenance(cls, value: object) -> datetime:
+        if isinstance(value, str) and "T" in value:
+            value = datetime.fromisoformat(value)
+        if not isinstance(value, datetime) or value.utcoffset() is None or value > datetime.now(UTC):
+            raise ValueError("A portal check requires a recorded, nonfuture timestamp with a timezone")
+        return value
 
 
 class DistrictContactsTemplate(BaseModel):

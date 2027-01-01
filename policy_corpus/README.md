@@ -1,41 +1,29 @@
-# SahayakAI Auditable Policy Corpus (`policy_corpus/`)
+# SahayakAI policy corpus
 
-Every policy, licensing, tax-triage, credit-scheme, and privacy rule evaluated by SahayakAI is stored here with **mandatory provenance metadata** before being seeded into PostgreSQL (`scheme_rules` and `policy_chunks`).
+As checked on **1 January 2027**, all **11 of 11** historical rule seeds are held for current legal, licensing, tax, credit or benefit claims. See the [11-family official-source register](archived_pdfs/README.md) for the dated source, artifact digest where acquired, gaps, and next verification step for each family. The register carries **metadata only**. No reviewed production rule, local-office certification or permission to republish public documents is implied.
 
-## Mandatory Provenance Fields
+## What the seed records mean
 
-Every entry in `rules_seed.json` MUST contain:
-- `rule_code`: Stable unique identifier (e.g., `FSSAI_REG_2026`, `PMEGP_KVIC_STATUS`).
-- `scheme_name`: Official scheme or statutory name.
-- `authority`: Issuing government authority / ministry.
-- `document_id`: Official circular, notification, or PDF document identifier.
-- `clause`: Specific statutory section or eligibility clause.
-- `source_url`: Primary official `.gov.in` / `.in` source URL.
-- `jurisdiction`: `IN-NATIONAL` or specific state code (e.g., `IN-AP`, `IN-TG`).
-- `effective_from`: ISO-8601 date (`YYYY-MM-DD`).
-- `effective_to`: ISO-8601 date or `null` if ongoing.
-- `retrieved_at`: ISO-8601 UTC timestamp when QA 2 retrieved/verified the primary source.
-- `reviewed_at`: ISO-8601 UTC timestamp of human audit sign-off (`null` until signed off).
-- `reviewer`: QA 2 reviewer name/handle.
-- `status`: Strictly one of `active`, `paused`, `superseded`.
-- `source_sha256`: SHA-256 checksum of the archived official PDF in `policy_corpus/archived_pdfs/` (populated by QA 2 upon PDF archival).
+`rule_code` identifies a stable record; `scheme_name`, `authority`, `document_id`, `clause` and `source_url` identify the material to verify. `jurisdiction`, `effective_from` and `effective_to` describe scope and the seed's reported window, not a government's current operating status. An `active`, `paused` or `superseded` **seed status** is not an individual legal decision.
 
-## Four-State Evaluation Guarantee (`A09`)
+`retrieved_at` records receipt, not substantive verification. `source_sha256` must match the exact retained bytes of the correct source/host/version before being relied on; a placeholder is not a digest. `reviewer` and `reviewed_at` are not rights clearance or designated steward approval on their own. No backup reviewer, renewal date or authority sign-off is asserted for the held seeds here.
 
-The deterministic policy engine (`backend/app/services/policy/evaluator.py`) ALWAYS runs **before** any `pgvector` RAG explanation and returns strictly one of:
-1. `applicable`
-2. `not_applicable`
-3. `missing_facts`
-4. `stale_or_paused`
+## Five deterministic outcomes
 
-**Rule:** Any rule with `status == "paused"` (such as `PMEGP_KVIC_STATUS`) or `status == "superseded"` MUST return `stale_or_paused` and route to verified active fallbacks (e.g., `PMMY_MUDRA`).
+| Outcome | How to read it |
+|---|---|
+| `applicable` | A decision from a properly scoped and admitted rule. Not a promise that an authority or bank will approve anything. |
+| `not_applicable` | May indicate routing outside a known activity or a local no-processing control. Neither is a ruling that someone is legally exempt or ineligible. |
+| `missing_facts` | The question needs more information. Unknown or conflicting activity must not silently become “food.” |
+| `stale_or_paused` | The app record cannot support the decision for the requested date. This does not establish that the official programme stopped. |
+| `unverified_lead` | A source to ask about, not a legal, enrollment or financial decision. |
 
-## QA 2 Archival Workflow
+Deterministic evaluation precedes any retrieval-based explanation. A held record can point to a source or a question but cannot produce an eligibility tier, copied unchecked clause or automatic fallback to another credit product. **Do not divert a PMEGP enquiry to Mudra because the app's PMEGP record is marked paused.**
 
-1. Save official primary-source PDFs under `policy_corpus/archived_pdfs/`.
-2. Compute SHA-256 checksums:
-   - Windows PowerShell: `Get-FileHash policy_corpus\archived_pdfs\<file>.pdf -Algorithm SHA256`
-   - Linux/macOS: `sha256sum policy_corpus/archived_pdfs/<file>.pdf`
-3. Update `source_sha256`, `retrieved_at`, `reviewed_at`, and `reviewer` in `rules_seed.json`.
-4. Verify at least 1 real district contact per category (`mentor`, `shg`, `csc`, `dic`, `bank_bc`) in `district_contacts_template.json` with an independent `verified_at` timestamp (zero fabricated contacts allowed).
-5. Run `uv run python scripts/seed_policy.py` inside `backend/` to upsert into PostgreSQL.
+## Receipt, rights and release
+
+1. Locate the official instrument and its full amendment/exception chain. Check issuer, dates, local applicability and document identity. A search extract, an error/consent page, a PDF filename, a secondary explainer or a linked press release is not a substitute for the governing text.
+2. Where permitted, retain actual bytes in the **access-controlled research area outside Git**. Record exact source URL, retrieval date, MIME, length and SHA-256 in the source register. Do not put official PDFs or third-party text into this directory by default. Obtain/document the separate rights basis for retention, redistribution, indexing and each translation before doing those things.
+3. Obtain designated content steward and independent backup review on the same proposition/scope and digest. Record role, decision, review time, review-by date and withdrawal procedure. Leave missing fields explicitly pending; do not fill slots with invented people, dates or permission. Actual source admission and any seeding/migration are separate release decisions, not automatic consequences of this register.
+4. Test unknown/conflicting facts, jurisdiction and activity mismatch, date boundaries, replacement/withdrawal, no-recommendation paths, no raw-clause leakage and neutral treatment in the three supported languages. A synthetic test may validate the software, not the underlying law.
+5. The five categories in `district_contacts_template.json` are historical **portal listings**. A portal name cannot establish a currently staffed local contact, mentor, place, fee or opening hours. Verify each claimed field separately with a dated source and consent where needed. Keep limited official navigation separate from office/catchment/eligibility sign-off.

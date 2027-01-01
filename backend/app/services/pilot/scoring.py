@@ -139,7 +139,7 @@ def generate_domain_options(
                 suggested_price_inr=suggested,
                 compliance_note_en=tpl.compliance_note_en,
                 compliance_note_te=tpl.compliance_note_te,
-                compliance_note_hi=tpl.compliance_note_hi or tpl.compliance_note_en,
+                compliance_note_hi=tpl.compliance_note_hi,
             )
         )
     return results

@@ -48,7 +48,7 @@ def test_rural_scheme_turn(monkeypatch, pin):
     assert {s.rule_code for s in schemes[:3]} == {"DAY_NRLM_SHG_CREDIT", "RSETI_FREE_TRAINING", "PMMY_MUDRA"}
     by_code = {s.rule_code: s.outcome for s in schemes}
     assert by_code["DAY_NRLM_SHG_CREDIT"] == by_code["RSETI_FREE_TRAINING"] == "unverified_lead"
-    assert by_code["PM_SVANIDHI_2020"] == "not_applicable"
+    assert by_code["PM_SVANIDHI_2020"] == "unverified_lead"  # PIN is not a decision about the vending site
     assert "FSSAI_REG_2026" not in by_code
 
 

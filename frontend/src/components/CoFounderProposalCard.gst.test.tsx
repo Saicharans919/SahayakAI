@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoFounderProposalCard } from "./CoFounderProposalCard";
 import type { CoFounderBusinessOption, CoFounderProposal, CoFounderSchemeMatch } from "../api/client";
 import { getTranslations, type Language } from "../i18n";
-import { humanizePolicyOutcome } from "../i18n/humanize";
+
 
 const LANGUAGES = ["en", "te", "hi"] as const;
 const CONTEXTS = ["explore_business", "check_schemes"] as const;
@@ -86,8 +86,8 @@ function gst(fields: Record<string, unknown>): CoFounderSchemeMatch {
   const { matched_tier: _tier, ...base } = scheme("applicable", GST_CODE);
   return Object.freeze({ ...base, ...fields }) as CoFounderSchemeMatch;
 }
-function checkGST(item: CoFounderSchemeMatch, language: typeof LANGUAGES[number], categoryOnly: boolean) {
-  const displayed = row(item.scheme_name);
+function checkGST(_item: CoFounderSchemeMatch, language: typeof LANGUAGES[number], categoryOnly: boolean) {
+  const displayed = row("GST");
   const copy = COPY[language];
   const badge = displayed.getByText(categoryOnly ? copy.categoryBadge : copy.badge);
   expect(badge).toBeVisible();
@@ -129,33 +129,34 @@ describe("exact GST retained-card containment", () => {
       // Keep distinct rule keys so the test models a valid list.
       mount(proposal(context, [item, fssai, ...others]), language);
       checkGST(item, language, true);
-      const food = row(fssai.scheme_name);
+      const food = row("FSSAI");
       expect(food.getByText(LABELS[language])).toBeVisible();
       expect(food.getByText(/FoSCoS/)).toBeVisible();
-      for (const other of others) {
-        const displayed = row(other.scheme_name);
-        expect(displayed.getByText(humanizePolicyOutcome(other.outcome, language))).toBeVisible();
-        expect(displayed.getByText(MARKERS.summary)).toBeVisible();
-        expect(displayed.getByText(MARKERS.next)).toBeVisible();
+      for (const name of ["PMEGP", "Udyam"]) {
+        const displayed = row(name);
+        expect(displayed.getByText(LABELS[language])).toBeVisible();
+        expect(displayed.queryByText(MARKERS.summary)).not.toBeInTheDocument();
+        expect(displayed.queryByText(MARKERS.next)).not.toBeInTheDocument();
       }
+      expect(screen.queryByText(others[2]!.scheme_name)).not.toBeInTheDocument();
     },
   );
 
-  it.each(LANGUAGES)("uses neutral heading for FSSAI recheck only, preserves unrelated and category-only FSSAI in %s", language => {
+  it.each(LANGUAGES)("uses neutral heading even for unrelated and legacy nonapplicable FSSAI in %s", language => {
     const other = scheme("applicable", "UDYAM_MICRO_2025");
     const title = getTranslations(language).cofounder.verifiedSchemesTitle;
     const unrelated = mount(proposal("explore_business", [other]), language);
-    expect(screen.getByText(title)).toBeVisible();
-    expect(screen.queryByText(COPY[language].heading)).not.toBeInTheDocument();
+    expect(screen.queryByText(title)).not.toBeInTheDocument();
+    expect(screen.getByText(COPY[language].heading)).toBeVisible();
     unrelated.unmount();
     const category = mount(proposal("explore_business", [scheme("not_applicable", "FSSAI_REG_2026")]), language);
-    expect(screen.getByText(title)).toBeVisible();
-    expect(row("Synthetic FSSAI").getByText(MARKERS.summary)).toBeVisible();
+    expect(screen.queryByText(title)).not.toBeInTheDocument();
+    expect(row("FSSAI").queryByText(MARKERS.summary)).not.toBeInTheDocument();
     category.unmount();
     mount(proposal("explore_business", [scheme("applicable", "FSSAI_REG_2026"), other]), language);
     expect(screen.getByText(COPY[language].heading)).toBeVisible();
     expect(screen.queryByText(title)).not.toBeInTheDocument();
-    expect(row("Synthetic FSSAI").getByText(/FoSCoS/)).toBeVisible();
+    expect(row("FSSAI").getByText(/FoSCoS/)).toBeVisible();
   });
 
   it.each(CONTEXTS.flatMap(context => LANGUAGES.map(language => ({ context, language }))))(
@@ -166,7 +167,7 @@ describe("exact GST retained-card containment", () => {
       const mounted = mount(body, language);
       checkGST(original, language, false);
       mounted.update(true);
-      expect(screen.queryByText(original.scheme_name)).not.toBeInTheDocument();
+      expect(screen.queryByText("GST")).not.toBeInTheDocument();
       expect(screen.queryByText(COPY[language].badge)).not.toBeInTheDocument();
       expect(screen.queryByText(COPY[language].next)).not.toBeInTheDocument();
       expect(screen.queryByText(COPY[language].heading)).not.toBeInTheDocument();
@@ -174,7 +175,7 @@ describe("exact GST retained-card containment", () => {
       checkGST(original, language, false);
       mounted.update(false, "cancelled");
       expect(screen.getByTestId("proposal-cancelled-card")).toBeVisible();
-      expect(screen.queryByText(original.scheme_name)).not.toBeInTheDocument();
+      expect(screen.queryByText("GST")).not.toBeInTheDocument();
       expect(JSON.stringify(body)).toBe(history);
       expect(Object.values(mounted.actions).every(action => action.mock.calls.length === 0)).toBe(true);
     },

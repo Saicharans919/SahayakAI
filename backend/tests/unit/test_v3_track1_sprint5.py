@@ -85,10 +85,10 @@ async def test_non_catchment_pins_do_not_trigger_catchment_warning(
 
 
 @pytest.mark.asyncio
-async def test_andhra_pradesh_gst_note_only_when_state_confirmed(
+async def test_postal_state_is_not_tax_applicability(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Unconfirmed postal_prefix_fallback must ask to confirm state rather than quote a threshold
+    # A prefix is not an operating state or a reviewed registration rule.
     async def _no_net(_pin: str):
         return None
 
@@ -97,10 +97,10 @@ async def test_andhra_pradesh_gst_note_only_when_state_confirmed(
         pincode="518001", business_category="retail_vending", language_code="en"
     )
     assert fallback_prop.source == "postal_prefix_fallback"
-    assert "confirm the state" in fallback_prop.gst_threshold_note.lower()
+    assert "state where you do business" in fallback_prop.gst_threshold_note
     assert "40 lakh" not in fallback_prop.gst_threshold_note.lower()
 
-    # Confirmed India Post state gives conditional AP threshold (₹40L exclusive goods, ₹20L services)
+    # Confirmed postal metadata still cannot establish the business facts or any current threshold.
     async def _ap_info(_pin: str):
         return {"locality": "Kurnool", "district": "Kurnool", "state": "Andhra Pradesh"}
 
@@ -109,14 +109,15 @@ async def test_andhra_pradesh_gst_note_only_when_state_confirmed(
         pincode="518001", business_category="retail_vending", language_code="en"
     )
     assert goods_prop.source == "india_post_api"
-    assert "Andhra Pradesh" in goods_prop.gst_threshold_note
-    assert "₹40 lakh" in goods_prop.gst_threshold_note
+    assert goods_prop.state == "Andhra Pradesh"
+    assert goods_prop.gst_threshold_note == fallback_prop.gst_threshold_note
 
     service_prop = await resolve_pincode_offices(
         pincode="518001", business_category="tailoring", language_code="en"
     )
-    assert "Andhra Pradesh" in service_prop.gst_threshold_note
-    assert "₹20 lakh" in service_prop.gst_threshold_note
+    assert service_prop.state == "Andhra Pradesh"
+    assert service_prop.gst_threshold_note == goods_prop.gst_threshold_note
+    assert "₹" not in service_prop.gst_threshold_note
 
 
 def _minimal_receipt_payload() -> dict:

@@ -1,0 +1,295 @@
+{
+  "version": "kurnool_four_proof_cards.v1",
+  "classification": "synthetic_offline_only",
+  "limits": "Fictional Kurnool cases, not quotes, prices, eligibility, trade, or financial advice. All amounts integer INR paise. Model/data contracts do not establish hosted UI, real transactions, native speech or live field acceptance.",
+  "cards": {
+    "tailor": {
+      "skill": "Repair torn school bags",
+      "buyer": "A schoolbag shop",
+      "owned": {
+        "usable": true,
+        "incremental_tool_paise": 0,
+        "overall_cost_paise": null,
+        "labour_cost_paise": null
+      },
+      "borrowed": {
+        "before": "ready",
+        "after_loss": "notReady",
+        "expect_retired": "tool availability",
+        "preserve": [
+          "skill",
+          "buyer"
+        ],
+        "old_hypotheses": [
+          "oneTask",
+          "showOnePart"
+        ],
+        "expected_available_after_loss": [
+          "sketchOneOffer",
+          "showOnePart"
+        ],
+        "expected_next_critique": "smallerOrPause"
+      },
+      "limits": "Caller supplies updated availability. No automatic tool valuation or event detection."
+    },
+    "tile": {
+      "quote_scope": "Fictional Kurnool worksite; same tile specification and delivery destination. All other required charges explicitly checked zero in this case only.",
+      "operands": {
+        "required_quantity": "22",
+        "required_unit": "m2",
+        "coverage_per_pack": "2",
+        "pack_unit": "m2",
+        "moq_packs": 12,
+        "price_per_pack_paise": 20000
+      },
+      "business_only_cash_paise": 200000,
+      "delivery_quote_paise": 12000,
+      "other_confirmed_charges_paise": 0,
+      "expect": {
+        "packs_needed_before_moq": 11,
+        "packs_to_order": 12,
+        "box_subtotal_paise": 240000,
+        "total_delivered_paise": 252000,
+        "gap_paise": 52000
+      },
+      "variants": [
+        {
+          "id": "delivery_withdrawn",
+          "status": "withdrawn",
+          "known_boxes_paise": 240000,
+          "delivery_line_paise": null,
+          "gap_paise": null,
+          "preserved": [
+            "skills",
+            "buyer_notes"
+          ]
+        },
+        {
+          "id": "delivery_expired",
+          "status": "expired",
+          "known_boxes_paise": 240000,
+          "delivery_line_paise": null,
+          "gap_paise": null,
+          "preserved": [
+            "skills",
+            "buyer_notes"
+          ]
+        }
+      ]
+    },
+    "kirana": {
+      "schedule": {
+        "start_date": "2027-01-01",
+        "opening_cash_paise": 200000,
+        "events": [
+          {
+            "event_date": "2027-01-02",
+            "kind": "outflow",
+            "label": "Synthetic stock due 1",
+            "amount_paise": 180000
+          },
+          {
+            "event_date": "2027-01-03",
+            "kind": "outflow",
+            "label": "Synthetic stock due 2",
+            "amount_paise": 70000
+          },
+          {
+            "event_date": "2027-01-05",
+            "kind": "inflow",
+            "inflow_authority": "expected",
+            "label": "Unconfirmed later collection",
+            "amount_paise": 90000
+          }
+        ],
+        "expect": {
+          "first_shortfall_day": 2,
+          "first_shortfall_paise": 50000,
+          "peak_shortfall_paise": 50000,
+          "ending_balance_paise": -50000,
+          "expected_inflows_excluded_paise": 90000
+        },
+        "memo_ending_paise": 40000
+      },
+      "order_total_paise": 120000,
+      "journal": [
+        {
+          "step": 1,
+          "id": "advance",
+          "event_type": "advance",
+          "amount_paise": 20000,
+          "payment_channel": "cash",
+          "expect": {
+            "recognized_sales_paise": 0,
+            "physical_cash_received_paise": 20000,
+            "digital_received_paise": 0,
+            "outstanding_credit_paise": 0,
+            "advance_liability_paise": 20000,
+            "conservation_balanced": true
+          }
+        },
+        {
+          "step": 2,
+          "id": "sale",
+          "event_type": "handover_settlement",
+          "amount_paise": 120000,
+          "payment_channel": "mixed",
+          "expect": {
+            "recognized_sales_paise": 120000,
+            "physical_cash_received_paise": 50000,
+            "digital_received_paise": 20000,
+            "outstanding_credit_paise": 50000,
+            "advance_liability_paise": 0,
+            "conservation_balanced": true
+          },
+          "allocation": {
+            "advance_applied_paise": 20000,
+            "cash_paise": 30000,
+            "digital_paise": 20000,
+            "credit_paise": 50000
+          }
+        },
+        {
+          "step": 3,
+          "id": "return",
+          "event_type": "credit_return",
+          "amount_paise": 25000,
+          "payment_channel": "credit_reduction",
+          "expect": {
+            "recognized_sales_paise": 95000,
+            "physical_cash_received_paise": 50000,
+            "digital_received_paise": 20000,
+            "outstanding_credit_paise": 25000,
+            "advance_liability_paise": 0,
+            "conservation_balanced": true
+          }
+        },
+        {
+          "step": 4,
+          "id": "collection",
+          "event_type": "credit_collection",
+          "amount_paise": 20000,
+          "payment_channel": "cash",
+          "expect": {
+            "recognized_sales_paise": 95000,
+            "physical_cash_received_paise": 70000,
+            "digital_received_paise": 20000,
+            "outstanding_credit_paise": 5000,
+            "advance_liability_paise": 0,
+            "conservation_balanced": true
+          }
+        },
+        {
+          "step": 4,
+          "id": "oversized_collection",
+          "event_type": "credit_collection",
+          "amount_paise": 6000,
+          "payment_channel": "cash",
+          "expect": {
+            "recognized_sales_paise": 95000,
+            "physical_cash_received_paise": 70000,
+            "digital_received_paise": 20000,
+            "outstanding_credit_paise": 5000,
+            "advance_liability_paise": 0,
+            "conservation_balanced": true
+          },
+          "error": "CREDIT_OVERCOLLECTION"
+        },
+        {
+          "step": 5,
+          "id": "undo_collection",
+          "event_type": "collection_reversal",
+          "amount_paise": 20000,
+          "payment_channel": "cash",
+          "expect": {
+            "recognized_sales_paise": 95000,
+            "physical_cash_received_paise": 50000,
+            "digital_received_paise": 20000,
+            "outstanding_credit_paise": 25000,
+            "advance_liability_paise": 0,
+            "conservation_balanced": true
+          },
+          "links_to": "collection"
+        },
+        {
+          "step": 5,
+          "id": "corrected_collection",
+          "event_type": "collection_replacement",
+          "amount_paise": 15000,
+          "payment_channel": "cash",
+          "expect": {
+            "recognized_sales_paise": 95000,
+            "physical_cash_received_paise": 65000,
+            "digital_received_paise": 20000,
+            "outstanding_credit_paise": 10000,
+            "advance_liability_paise": 0,
+            "conservation_balanced": true
+          },
+          "links_to": "collection"
+        }
+      ]
+    },
+    "dairy": {
+      "schedule": {
+        "start_date": "2027-01-01",
+        "opening_cash_paise": 60000,
+        "events": [
+          {
+            "event_date": "2027-01-02",
+            "kind": "outflow",
+            "label": "Synthetic milk due 1",
+            "amount_paise": 30000
+          },
+          {
+            "event_date": "2027-01-03",
+            "kind": "outflow",
+            "label": "Synthetic milk due 2",
+            "amount_paise": 30000
+          },
+          {
+            "event_date": "2027-01-04",
+            "kind": "outflow",
+            "label": "Synthetic milk due 3",
+            "amount_paise": 30000
+          },
+          {
+            "event_date": "2027-01-05",
+            "kind": "inflow",
+            "inflow_authority": "expected",
+            "label": "Unconfirmed later collection",
+            "amount_paise": 90000
+          }
+        ],
+        "expect": {
+          "first_shortfall_day": 3,
+          "first_shortfall_paise": 30000,
+          "peak_shortfall_paise": 30000,
+          "ending_balance_paise": -30000,
+          "expected_inflows_excluded_paise": 90000
+        },
+        "memo_ending_paise": 60000
+      },
+      "activity_variants": [
+        {
+          "activity": "source",
+          "next_check": "Check lot terms, usable quantity and when the supplier must be paid."
+        },
+        {
+          "activity": "process",
+          "next_check": "Check process, yield, spoilage and the authority for this activity at this worksite."
+        },
+        {
+          "activity": "resell",
+          "next_check": "Check storage and actual route costs separately from production."
+        }
+      ],
+      "unknowns": {
+        "yield": null,
+        "spoilage": null,
+        "policy_applicability": null
+      },
+      "next_action": "no_spend_check_or_pause",
+      "limits": "Activity-specific prompts are review oracles, not executable legal classifications."
+    }
+  }
+}

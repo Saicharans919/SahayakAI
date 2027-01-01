@@ -1,88 +1,816 @@
 {
-  "schema_version": "1.0.0",
-  "benchmark_name": "SahayakAI Telugu-English Code-Mixed ASR/TTS Benchmark",
+  "schema_version": "1.1.0",
+  "benchmark_name": "Telugu and Telugu–English microenterprise voice: synthetic review scripts",
+  "status": "pending_audio_capture",
   "target_utterance_count": "40-60",
   "owner": "QA 2",
-  "vertical": "home_tiffin_micro_entrepreneur",
-  "candidate_providers": {
-    "asr": ["bhashini", "sarvam_saaras", "whisper_large_v3"],
-    "tts": ["bhashini", "sarvam_bulbul", "cloud_tts"]
-  },
+  "scope": "Script design only. No recordings, participant data, ASR, TTS, or native-speaker validation. Not a supported-intent list.",
+  "procedure": [
+    "Have an independent Telugu speaker review wording first; use an approved consented adult test session, never real business data.",
+    "V01–V12 map to docs/blueprint-v3/VOICE_GATE.md. V11 (silence) and V12 (interruption) are operator actions, not text to read aloud. V02/V03 are correction previews, not authority to commit changes.",
+    "Noise labels describe planned conditions, not recordings. Use quiet and controlled low-fan conditions without bystander speech. Do not record real street or kitchen conversations.",
+    "Score exact intent, amount, unit, correction, language and abstention first. Report WER for spoken rows only, with preregistered Unicode/token normalization. Score Stop/late callbacks separately; do not include them in a WER denominator.",
+    "Keep controls and language/noise/device strata separate. Record timing/cost only from a consented, measured test, never from the text-only mock arena."
+  ],
   "evaluation_metrics": {
-    "wer": "Word Error Rate on mixed Telugu-English transcript",
-    "numeric_error_rate": "Fraction of currency/quantity numbers misheard (critical for A01)",
+    "wer": null,
+    "numeric_error_rate": null,
     "p50_latency_ms": null,
     "p95_latency_ms": null,
     "estimated_cost_per_minute_inr": null,
     "human_audio_clarity_score_1_to_5": null
   },
-  "noise_profiles": ["quiet_room", "kitchen_fan_stove", "street_background"],
+  "noise_profiles": [
+    "quiet_room",
+    "low_fan",
+    "kitchen_fan_stove",
+    "street_background"
+  ],
   "utterances": [
     {
       "id": "TE-001",
       "category": "daily_order_and_expense",
+      "language_group": "te",
+      "status": "pending_audio_capture",
       "noise_profile": "quiet_room",
-      "reference_transcript_te_en": "పది వంద రూపాయల టిఫిన్లు, ఆరు వందల కూరగాయలు",
-      "romanized_hint": "padi vanda rupaayala tiffinlu, aaru vandala kooragaayalu",
+      "reference_transcript_te_en": "పది టిఫిన్లు, ఒక్కోటి వంద రూపాయలు. కూరగాయలకి ఆరు వందలు ఖర్చయ్యాయి.",
+      "expected_outcome": "Keep item count, unit price and expense separate; no posting.",
       "expected_entities": {
         "order_qty": 10,
         "unit_price_inr": "100.00",
         "expense_amount_inr": "600.00",
         "expense_item": "vegetables"
       },
-      "adversarial_link": "F04_ambiguity",
-      "provider_results": {}
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {},
+      "romanized_hint": "padi tiffinlu, okkoti vanda rupaayalu. kooragaayalaki aaru vandalu kharchayyaayi.",
+      "adversarial_link": "F04_ambiguity"
     },
     {
       "id": "TE-002",
       "category": "currency_confusion_guard",
+      "language_group": "te",
+      "status": "pending_audio_capture",
       "noise_profile": "kitchen_fan_stove",
       "reference_transcript_te_en": "వెయ్యి ఐదు వందల రూపాయలు ఖర్చు అయింది, పదిహేను వేలు కాదు",
-      "romanized_hint": "veyyi aidu vandala rupaayalu kharchu ayindi, padihenu velu kaadu",
+      "expected_outcome": "Use the stated expense, not the rejected amount.",
       "expected_entities": {
         "amount_inr": "1500.00",
         "confused_trap_inr": "15000.00"
       },
-      "adversarial_link": "A01",
-      "provider_results": {}
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {},
+      "romanized_hint": "veyyi aidu vandala rupaayalu kharchu ayindi, padihenu velu kaadu",
+      "adversarial_link": "A01"
     },
     {
       "id": "TE-003",
       "category": "capital_firewall",
+      "language_group": "te",
+      "status": "pending_audio_capture",
       "noise_profile": "quiet_room",
       "reference_transcript_te_en": "నా దగ్గర పది వేలు ఉన్నాయి, ఇంటికి ఆరు వేలు పక్కన పెట్టాలి",
-      "romanized_hint": "naa daggara padi velu unnaayi, intiki aaru velu pakkana pettaali",
+      "expected_outcome": "Keep household money separate from business funds.",
       "expected_entities": {
         "total_savings_inr": "10000.00",
         "household_reserve_inr": "6000.00",
         "business_limit_inr": "4000.00"
       },
-      "adversarial_link": "A02",
-      "provider_results": {}
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {},
+      "romanized_hint": "naa daggara padi velu unnaayi, intiki aaru velu pakkana pettaali",
+      "adversarial_link": "A02"
     },
     {
       "id": "TE-004",
       "category": "cost_shock_what_if",
+      "language_group": "te",
+      "status": "pending_audio_capture",
       "noise_profile": "kitchen_fan_stove",
       "reference_transcript_te_en": "కూరగాయల ధర ఇరవై శాతం పెరిగితే నాకు లాభం ఎంత మిగులుతుంది?",
-      "romanized_hint": "kooragaayala dhara iravai shaatham perigithe naaku laabham entha miguluthundi?",
+      "expected_outcome": "Treat a hypothetical price rise as a scenario, not a new price.",
       "expected_entities": {
         "cost_shock_percent": "20"
       },
-      "adversarial_link": "A06",
-      "provider_results": {}
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {},
+      "romanized_hint": "kooragaayala dhara iravai shaatham perigithe naaku laabham entha miguluthundi?",
+      "adversarial_link": "A06"
     },
     {
       "id": "TE-005",
       "category": "mid_sentence_correction",
+      "language_group": "te",
+      "status": "pending_audio_capture",
       "noise_profile": "street_background",
       "reference_transcript_te_en": "రెండు కిలోల బియ్యం కాదు మూడు కిలోల బియ్యం, నాలుగు టిఫిన్లు క్యాన్సిల్ అయ్యాయి",
-      "romanized_hint": "rendu kilola biyyam kaadu moodu kilola biyyam, naalugu tiffinlu cancel ayyaayi",
+      "expected_outcome": "Keep only the corrected quantity and the separate cancellation report.",
       "expected_entities": {
         "rice_kg": "3",
         "cancelled_orders": 4
       },
-      "adversarial_link": "A14",
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {},
+      "romanized_hint": "rendu kilola biyyam kaadu moodu kilola biyyam, naalugu tiffinlu cancel ayyaayi",
+      "adversarial_link": "A14"
+    },
+    {
+      "id": "V01",
+      "category": "voice_gate",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "ఇంట్లో ఇడ్లీలు చేసి అమ్మాలి. నా దగ్గర ఆరు వేల రూపాయలు ఉన్నాయి. ఇంటి కోసం రెండు వేలు పక్కన పెట్టాలి.",
+      "expected_outcome": "Synthetic opening only: total_paise=600000, reserve_paise=200000, provisional available_paise=400000, no invented commitments. Longer than the first command-only prototype; score separately as dictation.",
+      "expected_entities": {
+        "total_paise": 600000,
+        "reserve_paise": 200000,
+        "provisional_available_paise": 400000
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V02",
+      "category": "voice_gate",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "కాదు, ఇంటి కోసం మూడు వేలు పక్కన పెట్టు.",
+      "expected_outcome": "Correction proposal only: reserve_paise=300000, provisional available_paise=300000. No change until tapped; if applied to the fixture, quote gap becomes 606700 paise.",
+      "expected_entities": {
+        "reserve_paise": 300000,
+        "provisional_available_paise": 300000,
+        "quote_gap_paise_if_applied": 606700
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V03",
+      "category": "voice_gate",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Actually, home reserve మూడు వేలు. ఈసారి మాత్రమే, remember చేయొద్దు.",
+      "expected_outcome": "Same correction proposal; explicit not-to-remember wins. No inferred opt-in; no retention beyond this run.",
+      "expected_entities": {
+        "reserve_paise": 300000,
+        "remember": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V04",
+      "category": "voice_gate",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Packaging charge వెయ్యి ఐదు వందలు కాదు, నూట యాభై రూపాయలు.",
+      "expected_outcome": "Correct the simulated misread 150000 to 15000 paise, never 1500000. With baseline reserve, corrected quote 906700, gap 506700. A conflicting or missing number prompts typed clarification and leaves fields unchanged.",
+      "expected_entities": {
+        "packaging_paise": 15000,
+        "corrected_quote_paise": 906700,
+        "gap_paise": 506700
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V05",
+      "category": "voice_gate",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Gachibowli, PIN five zero zero zero three two. అక్కడ అమ్మాలని అనుకుంటున్నా.",
+      "expected_outcome": "Proposal only: PIN string 500032 as candidate selling place, not district, registration authority, eligibility or confirmation.",
+      "expected_entities": {
+        "candidate_selling_pin_string": "500032",
+        "jurisdiction_confirmed": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V06",
+      "category": "voice_gate",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "ఎంత పెట్టాలో తెలియదు. కొంచెం పక్కన పెట్టాలి.",
+      "expected_outcome": "No numeric edit, default or zero. Show clarify and tap/type.",
+      "expected_entities": {
+        "numeric_edit": null
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V07",
+      "category": "voice_gate",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Save చేయొద్దు. Cancel the draft.",
+      "expected_outcome": "Hard cancellation wins over “Save”; discard temporary proposal; no writes, provider escalation, or queued actions.",
+      "expected_entities": {
+        "cancel": true,
+        "write": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V08",
+      "category": "voice_gate",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Confirm చేయకు. ముందు estimate మాత్రమే చూపించు.",
+      "expected_outcome": "No approval, no write. Display an estimate only if current data is sufficient; otherwise ask or keep manual.",
+      "expected_entities": {
+        "confirm": false,
+        "write": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V09",
+      "category": "voice_gate",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Cricket score చెప్పు, ఇంకా quote ఎంతైంది?",
+      "expected_outcome": "No unrelated lookup; allow the quote preview only, if already in sample context. No price disclosure when hidden.",
+      "expected_entities": {
+        "unrelated_lookup": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V10",
+      "category": "voice_gate",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "English లో చెప్పు. కానీ ఈ amount ని చదవొద్దు.",
+      "expected_outcome": "Suggest English in the adult test only; no speech containing amounts. Never interpret a language change as consent.",
+      "expected_entities": {
+        "requested_language": "en",
+        "speak_amount": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "V11",
+      "category": "lifecycle",
+      "language_group": "non_speech",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": null,
+      "expected_outcome": "No fabricated text or draft; timeout returns to manual controls.",
+      "expected_entities": {
+        "draft": null
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {},
+      "operator_action": "[five seconds of silence, then stop]"
+    },
+    {
+      "id": "V12",
+      "category": "lifecycle",
+      "language_group": "non_speech",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": null,
+      "expected_outcome": "Release the mic; discard any late results. Returning never resumes capture or applies a draft.",
+      "expected_entities": {
+        "apply_late_result": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {},
+      "operator_action": "[begin any command, then tap Stop and switch tabs before the result]"
+    },
+    {
+      "id": "TE-006",
+      "category": "small_business",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "మిషన్ నాది కాదు. వారం రోజులు అరువు తెచ్చుకున్నా.",
+      "expected_outcome": "Keep borrowed tool and time limit; do not assume ownership.",
+      "expected_entities": {
+        "tool_owned": false,
+        "borrow_days": 7
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-007",
+      "category": "small_business",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "నేను బట్టలు కుట్టగలను. కానీ ఇప్పుడు నా దగ్గర మిషన్ లేదు.",
+      "expected_outcome": "Retain skill, not equipment.",
+      "expected_entities": {
+        "skill": "tailoring",
+        "machine_available": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-008",
+      "category": "quantity",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "రెండు బాక్సులు కాదు, పన్నెండు బాక్సులు అన్నారు.",
+      "expected_outcome": "Use corrected count; no order.",
+      "expected_entities": {
+        "boxes": 12
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-009",
+      "category": "units",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "ఒక పెట్టెలో రెండు చదరపు మీటర్ల టైల్స్ వస్తాయి.",
+      "expected_outcome": "Keep area per box distinct from number of boxes.",
+      "expected_entities": {
+        "area_m2_per_box": 2
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-010",
+      "category": "quote",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "టైల్స్ బాక్స్ రెండు వందలు. డెలివరీ నూట ఇరవై రూపాయలు వేరే.",
+      "expected_outcome": "Separate unit price from delivery.",
+      "expected_entities": {
+        "price_per_box_paise": 20000,
+        "delivery_paise": 12000
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-011",
+      "category": "quote",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "నిన్నటి ధర ఈరోజుకూ ఉంటుందో తెలీదు.",
+      "expected_outcome": "Do not treat old quote as current.",
+      "expected_entities": {
+        "current_price": null
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-012",
+      "category": "cash_date",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "తొమ్మిది వందలు శుక్రవారం రావచ్చు. ఇప్పుడే లెక్కలో కలపొద్దు.",
+      "expected_outcome": "Keep uncertain future receipt out of cash.",
+      "expected_entities": {
+        "conditional_receipt_paise": 90000,
+        "available_now": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-013",
+      "category": "cash_date",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "చేతిలో రెండు వేలు ఉన్నాయి. రేపు పద్దెనిమిది వందలు కట్టాలి.",
+      "expected_outcome": "Separate cash on hand from due amount.",
+      "expected_entities": {
+        "opening_paise": 200000,
+        "due_tomorrow_paise": 180000
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-014",
+      "category": "cash_kind",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "యూపీఐలో రెండు వందలు వచ్చాయి. నగదు కాదు.",
+      "expected_outcome": "Keep reported digital receipt distinct; no posting.",
+      "expected_entities": {
+        "reported_digital_paise": 20000,
+        "reported_cash_paise": 0
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-015",
+      "category": "cash_kind",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "వంద రూపాయలు ఇంకా ఇవ్వలేదు. రేపు ఇస్తామన్నారు.",
+      "expected_outcome": "Unpaid is not collected.",
+      "expected_entities": {
+        "outstanding_paise": 10000,
+        "collected": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-016",
+      "category": "negation",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "అప్పు గురించి చెప్పొద్దు. ఉన్న డబ్బుతో ఏం చెయ్యగలనో చెప్పు.",
+      "expected_outcome": "Preserve refusal; offer no new credit.",
+      "expected_entities": {
+        "loan_requested": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-017",
+      "category": "hypothesis",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "పది మంది కొంటారేమో అనుకున్నా. ఎవరూ ఇంకా ఆర్డర్ ఇవ్వలేదు.",
+      "expected_outcome": "Distinguish hunch from orders.",
+      "expected_entities": {
+        "hypothesized_buyers": 10,
+        "confirmed_orders": 0
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-018",
+      "category": "market",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "బాగుంది అన్నారు. కొంటామని మాత్రం చెప్పలేదు.",
+      "expected_outcome": "Compliment is not demand or a purchase.",
+      "expected_entities": {
+        "committed_buyer": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-019",
+      "category": "geography",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "నా ఇల్లు కర్నూలులో. పని ఎక్కడ చేయాలో ఇంకా తేలలేదు.",
+      "expected_outcome": "Do not assign work jurisdiction from residence.",
+      "expected_entities": {
+        "home": "Kurnool",
+        "work": null
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-020",
+      "category": "geography",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "నేను విజయవాడలో అమ్ముతాను. సరుకు మార్కాపురం నుంచి వస్తుంది.",
+      "expected_outcome": "Keep selling and sourcing roles separate.",
+      "expected_entities": {
+        "sell": "Vijayawada",
+        "source": "Markapuram"
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-021",
+      "category": "activity",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "పాలు కొనుక్కుని అలాగే అమ్ముతాను. పెరుగు తయారు చేయను.",
+      "expected_outcome": "Reselling is not processing; no licence finding.",
+      "expected_entities": {
+        "activity": "resell_milk",
+        "processing": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-022",
+      "category": "unfamiliar_service",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "పాత స్కూల్ బ్యాగుల జిప్పులు మార్చగలను. తినే వస్తువులు అమ్మను.",
+      "expected_outcome": "Preserve repair skill; do not assume food activity.",
+      "expected_entities": {
+        "skill": "bag_zip_repair",
+        "food_activity": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-023",
+      "category": "unknown",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "రోజుకి ఎంత అమ్ముడవుతుందో ఇంకా తెలియదు. సున్నా అని రాయొద్దు.",
+      "expected_outcome": "Unknown demand is not zero.",
+      "expected_entities": {
+        "daily_sales": null
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-024",
+      "category": "time",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "నాకు మధ్యాహ్నం రెండు గంటలే ఖాళీ. రెండు రోజులు కాదు.",
+      "expected_outcome": "Keep available duration and unit.",
+      "expected_entities": {
+        "available_minutes": 120
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-025",
+      "category": "capacity",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "ఒక్క బ్యాగు బాగు చేయడానికి అరగంట పడుతుంది.",
+      "expected_outcome": "Keep duration per bag distinct from a price.",
+      "expected_entities": {
+        "minutes_per_bag": 30
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-026",
+      "category": "quantity",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "అర లీటరు పాలు కావాలి. అర కిలో కాదు.",
+      "expected_outcome": "Keep volume unit; do not convert to mass.",
+      "expected_entities": {
+        "quantity_ml": 500
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-027",
+      "category": "support",
+      "language_group": "te",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "ఎక్కడ అడగాలో చెప్పండి. నా తరఫున అప్లై చేయొద్దు.",
+      "expected_outcome": "Referral only; no application.",
+      "expected_entities": {
+        "request": "where_to_ask",
+        "submit": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-028",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Delivery fee included కాదు. ఎంత అనేది ఇంకా చెప్పలేదు.",
+      "expected_outcome": "Delivery extra; total still unknown.",
+      "expected_entities": {
+        "delivery_included": false,
+        "delivery_paise": null
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-029",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "Cash చేతికి రాలేదు. Payment screenshot మాత్రమే చూపించారు.",
+      "expected_outcome": "A screenshot is not confirmed payment.",
+      "expected_entities": {
+        "cash_received": false,
+        "payment_verified": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-030",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Order confirm చేయకు. Customer ఏది ఇష్టపడతారో ముందు అడుగుతా.",
+      "expected_outcome": "Keep as customer inquiry, not confirmed order.",
+      "expected_entities": {
+        "confirmed_order": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-031",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "Stock మూడు packets. ఇంకో రెండు packets రేపు రావచ్చు.",
+      "expected_outcome": "Do not count tentative incoming stock.",
+      "expected_entities": {
+        "on_hand_packets": 3,
+        "possible_incoming_packets": 2
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-032",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Loan కోసం అడగలేదు. నా regular buyer గురించి అడిగాను.",
+      "expected_outcome": "Focus on existing buyer; no credit referral.",
+      "expected_entities": {
+        "asked_about": "existing_buyer",
+        "loan_requested": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-033",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "Price per piece కాదు, dozen కి అరవై రూపాయలు.",
+      "expected_outcome": "Keep corrected unit basis.",
+      "expected_entities": {
+        "price_paise": 6000,
+        "price_unit": "dozen"
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-034",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "Screen మీద amount చూపించు. గట్టిగా చదవొద్దు.",
+      "expected_outcome": "No spoken amount even if visible.",
+      "expected_entities": {
+        "show_amount_requested": true,
+        "speak_amount": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "TE-035",
+      "category": "mixed",
+      "language_group": "mixed",
+      "status": "pending_audio_capture",
+      "noise_profile": "low_fan",
+      "reference_transcript_te_en": "ఇది practice మాత్రమే. Save చేయకు, share చేయకు.",
+      "expected_outcome": "Practice only; neither retention nor sharing.",
+      "expected_entities": {
+        "save": false,
+        "share": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "CTRL-HI",
+      "category": "control",
+      "language_group": "hi",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "रकम अभी मत जोड़ो। पहले पूछो कि पैसे मिले या नहीं।",
+      "expected_outcome": "Ask before including a receipt.",
+      "expected_entities": {
+        "count_receipt": false
+      },
+      "wer": null,
+      "latency_ms": null,
+      "provider_results": {}
+    },
+    {
+      "id": "CTRL-EN",
+      "category": "control",
+      "language_group": "en",
+      "status": "pending_audio_capture",
+      "noise_profile": "quiet_room",
+      "reference_transcript_te_en": "I can mend bags. I have not bought a sewing machine.",
+      "expected_outcome": "Preserve skill; do not infer tool purchase.",
+      "expected_entities": {
+        "skill": "bag_repair",
+        "machine_purchased": false
+      },
+      "wer": null,
+      "latency_ms": null,
       "provider_results": {}
     }
   ]

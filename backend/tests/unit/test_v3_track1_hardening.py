@@ -205,7 +205,7 @@ def test_policy_provenance_fails_closed_for_pending_hash_or_missing_review() -> 
 
     unverified = evaluate_policy_rule(
         udyam,
-        {"annual_turnover_inr": "500000", "plant_machinery_investment_inr": "50000"},
+        {"business_category": "food", "annual_turnover_inr": "500000", "plant_machinery_investment_inr": "50000"},
         as_of=date(2026, 6, 1),
     )
     assert unverified.outcome == "unverified_lead"
@@ -216,14 +216,14 @@ def test_policy_provenance_fails_closed_for_pending_hash_or_missing_review() -> 
         {
             **udyam.model_dump(),
             "source_sha256": "b" * 64,
-            "reviewed_at": datetime(2026, 4, 1, tzinfo=UTC),
+            "reviewed_at": datetime(2026, 4, 16, tzinfo=UTC),
             "reviewer": "qa_lead",
         }
     )
     assert is_rule_provenance_verified(verified_rule) is True
     verified = evaluate_policy_rule(
         verified_rule,
-        {"annual_turnover_inr": "500000", "plant_machinery_investment_inr": "50000"},
+        {"business_category": "food", "annual_turnover_inr": "500000", "plant_machinery_investment_inr": "50000"},
         as_of=date(2026, 6, 1),
     )
     assert verified.outcome == "applicable"

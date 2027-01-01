@@ -67,8 +67,9 @@
       "units_per_hour": 2,
       "price_multiplier": "1.00",
       "min_price_inr": "200.00",
-      "compliance_note_en": "Check PM Vishwakarma artisan tool-kit & credit support (18 eligible trades).",
-      "compliance_note_te": "PM విశ్వకర్మ హస్తకళా టూల్‌కిట్ & రుణ పథకాన్ని పరిశీలించండి."
+      "compliance_note_en": "Ask the official PM Vishwakarma desk about your craft and the current conditions. Do not budget for a toolkit or credit before confirmation.",
+      "compliance_note_te": "మీ చేతిపని గురించి, ప్రస్తుత షరతుల గురించి అధికారిక PM విశ్వకర్మ కేంద్రంలో అడగండి. నిర్ధారణ లేకుండా పనిముట్లు లేదా రుణం లెక్కలో పెట్టవద్దు.",
+      "compliance_note_hi": "अपने हुनर और मौजूदा शर्तों के बारे में PM विश्वकर्मा के आधिकारिक केंद्र से पूछें। पुष्टि से पहले औज़ार या कर्ज़ मिलने का भरोसा रखकर खर्च तय न करें।"
     },
     {
       "option_code": "PREORDER_EMBROIDERY",
@@ -83,8 +84,9 @@
       "units_per_hour": 1,
       "price_multiplier": "1.20",
       "min_price_inr": "280.00",
-      "compliance_note_en": "Collect advance before buying specialized yarns/beads (committed-cost protection).",
-      "compliance_note_te": "ప్రత్యేక దారాలు/పూసలు కొనే ముందు అడ్వాన్స్ తీసుకోండి."
+      "compliance_note_en": "Before buying special thread or beads, confirm the order and the advance with the customer. Only count money you have received.",
+      "compliance_note_te": "ప్రత్యేక దారాలు లేదా పూసలు కొనే ముందు ఆర్డర్, అడ్వాన్స్ గురించి కస్టమర్‌తో ఖరారు చేసుకోండి. చేతికి రాని డబ్బును ఖర్చుకు లెక్కలో పెట్టవద్దు.",
+      "compliance_note_hi": "खास धागा या मोती खरीदने से पहले ग्राहक से ऑर्डर और पेशगी की पुष्टि करें। जो रकम मिली नहीं है उसे खर्च के लिए न गिनें।"
     },
     {
       "option_code": "LOCAL_EXHIBITION_STALL",
@@ -99,8 +101,9 @@
       "units_per_hour": 2,
       "price_multiplier": "0.95",
       "min_price_inr": "180.00",
-      "compliance_note_en": "Free Udyam MSME registration helps access SHG & district craft fairs.",
-      "compliance_note_te": "ఉచిత Udyam నమోదు SHG మరియు జిల్లా ఎగ్జిబిషన్‌లలో సహాయపడుతుంది."
+      "compliance_note_en": "Before buying stock for a craft fair, ask its organizer whether applications are open and what the stall costs. Registration alone does not reserve a place.",
+      "compliance_note_te": "చేతిపనుల ప్రదర్శన కోసం సరుకు కొనే ముందు దరఖాస్తులు తీసుకుంటున్నారా, స్టాల్ ఖర్చు ఎంత అని నిర్వాహకులను అడగండి. నమోదు ఉన్నంత మాత్రాన చోటు ఖాయం కాదు.",
+      "compliance_note_hi": "मेले के लिए माल खरीदने से पहले आयोजक से पूछें कि आवेदन खुले हैं या नहीं और स्टॉल का खर्च कितना है। पंजीकरण भर से जगह तय नहीं होती।"
     }
   ],
   "default_economics": {
@@ -113,5 +116,5 @@
   },
   "sample_voice_utterance": "6 craft pieces sold ₹220 each paid, ₹540 raw craft material bought",
   "prompt_hints": "Artisan / handmade craft enterprise. Use piece units, raw material BOM, committed pre-shop vs post-shop costs, PM Vishwakarma & Udyam. Never mention FSSAI or food.",
-  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం", "टिफिन", "भोजन", "खाना"]
 }

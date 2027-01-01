@@ -27,25 +27,54 @@ const kurnoolCopy = {
   hi: { want: "मुझे इस काम की स्थानीय अनुमति के बारे में पूछना है", ask: "नगर निगम से पूछें कि अपने काम और काम की जगह के बारे में किस दफ़्तर से बात करें। इस लिंक से यह तय नहीं होता कि लाइसेंस चाहिए।", link: "कर्नूल नगर निगम की सेवाएँ देखें", source: "स्रोत: कर्नूल नगर निगम की सेवाएँ, आंध्र प्रदेश। वेबसाइट देखी गई: 2027-01-01." },
 } as const;
 
-function KurnoolInquiry({language, current}: {language: Language; current: () => boolean}) {
-  const c = kurnoolCopy[language];
+const establishmentAreas = [
+  markapurEstablishment, kurnoolCity,
+  ...entries.filter(entry => ["vja", "hyd", "wgl", "hnm"].includes(entry.id)),
+] as const;
+const districtDirectory = "https://ipass.telangana.gov.in/Industries/keyContacts1.aspx";
+
+const districtCopy = {
+  en: {want: "I want to ask the district industries office about starting this work",
+    ask: "Find your work district in the directory. Ask: “Which office handles my work location and activity? What should I check before visiting?” A district listing does not confirm municipal permission or support.",
+    link: "Open Telangana’s district industries directory", source: "Source: Telangana Industries Department. Website checked: 2027-01-01."},
+  te: {want: "ఈ పని మొదలుపెట్టడం గురించి జిల్లా పరిశ్రమల కార్యాలయాన్ని అడగాలి",
+    ask: "జాబితాలో మీరు పని చేసే జిల్లాను చూడండి. “నేను ఈ చోట ఈ పని చేస్తాను. ఏ కార్యాలయాన్ని అడగాలి? అక్కడికి వెళ్లే ముందు ఏం తెలుసుకోవాలి?” అని అడగండి. జాబితాలో జిల్లా పేరు ఉన్నంత మాత్రాన అనుమతి లేదా సహాయం లభిస్తుందని కాదు.",
+    link: "తెలంగాణ జిల్లా పరిశ్రమల కార్యాలయాల జాబితా చూడండి", source: "సమాచారం: తెలంగాణ పరిశ్రమల శాఖ. వెబ్‌సైట్ చూసిన తేదీ: 2027-01-01."},
+  hi: {want: "यह काम शुरू करने के बारे में ज़िला उद्योग कार्यालय से पूछना है",
+    ask: "सूची में वह ज़िला देखें जहाँ आप काम करेंगे। पूछें: “मेरे काम और काम की जगह के लिए किस दफ़्तर से बात करूँ? वहाँ जाने से पहले क्या पता करूँ?” सूची में ज़िले का नाम होने से स्थानीय अनुमति या मदद तय नहीं होती।",
+    link: "तेलंगाना के ज़िला उद्योग कार्यालयों की सूची देखें", source: "स्रोत: तेलंगाना उद्योग विभाग। वेबसाइट देखी गई: 2027-01-01."},
+} as const;
+const vijayawadaCopy = {
+  en: {...kurnoolCopy.en, link: "Open Vijayawada Municipal Corporation services", source: "Source: Vijayawada Municipal Corporation services, Andhra Pradesh. Website checked: 2027-01-01."},
+  te: {...kurnoolCopy.te, link: "విజయవాడ నగరపాలక సంస్థ సేవలు చూడండి", source: "సమాచారం: విజయవాడ నగరపాలక సంస్థ సేవలు, ఆంధ్రప్రదేశ్. వెబ్‌సైట్ చూసిన తేదీ: 2027-01-01."},
+  hi: {...kurnoolCopy.hi, link: "विजयवाड़ा नगर निगम की सेवाएँ देखें", source: "स्रोत: विजयवाड़ा नगर निगम की सेवाएँ, आंध्र प्रदेश। वेबसाइट देखी गई: 2027-01-01."},
+} as const;
+
+function ScopedInquiry({language, area, current}: {
+  language: Language; area: typeof establishmentAreas[number]; current: () => boolean;
+}) {
+  const kurnool = area.id === "knl-city";
+  const municipal = kurnool || area.id === "vja";
+  const c = (kurnool ? kurnoolCopy : municipal ? vijayawadaCopy : districtCopy)[language];
+  const href = municipal ? area.url : districtDirectory;
+  const prefix = kurnool ? "regional-kurnool" : "regional-" + area.id + "-inquiry";
   const [interest, setInterest] = useState<object | null>(null);
   const token = useRef<object | null>(null);
   return <div className="space-y-1">
-    <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="regional-kurnool-choice" checked={interest !== null}
+    <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid={prefix + "-choice"} checked={interest !== null}
       onChange={event => {
         if (!current() || token.current !== interest) return;
         token.current = event.currentTarget.checked ? {} : null;
         setInterest(token.current);
       }}/>{c.want}</label>
-    {interest && <><p>{c.ask}</p><p data-testid="regional-kurnool-source" className="text-sm">{c.source}</p>
-      <a href={kurnoolCity.url} data-testid="regional-kurnool-link" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+    {interest && <><p>{c.ask}</p><p data-testid={prefix + "-source"} className="text-sm">{c.source}</p>
+      <a href={href} data-testid={prefix + "-link"} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
         className="min-h-[48px] inline-flex items-center font-bold underline"
         onClick={event => { if (!current() || token.current !== interest) event.preventDefault(); }}>{c.link}</a></>}
   </div>;
 }
 const establishmentCopy = {
-  en: { title: "Check before launching (optional)", question: "Where will you actually do the work in this plan? Choose the municipal limits, not the whole district or where you sell or deliver. If the work area has changed, edit the plan first.",
+  en: { title: "Check before launching (optional)", question: "Where will you actually do the work in this plan? For a municipal question, choose the exact town limits. For a district office, choose the work district, not where you live, sell or deliver. If the work area has changed, edit the plan first.",
     source: "Source: Markapur Municipality, Government of Andhra Pradesh — Trade License services. Website checked: 2026-12-31.",
     ask: "Ask whether your premises and work activity need municipal trade permission before starting. The service page does not establish that you need a licence.",
     unsureAsk: "If your work area is different or unknown, ask the local authority which office and requirements apply before starting.",
@@ -54,7 +83,7 @@ const establishmentCopy = {
     supportSource: "Source: AP MEPMA (state urban livelihoods department). Website checked: 2026-12-31.", supportLink: "Open official AP MEPMA information",
     food: "This work includes preparing or selling food", foodAsk: "Check what food-business rules, if any, apply to this activity on the FSSAI website.",
     foodSource: "Source: FSSAI, FoSCoS website. Website checked: 2026-12-31.", foodLink: "Open official food-business information" },
-  te: { title: "పని మొదలుపెట్టే ముందు తెలుసుకోండి (మీ ఇష్టం)", question: "ఈ ప్లాన్‌లో మీరు పనిచేసే చోటు ఏ పట్టణ సంస్థ పరిధిలో ఉంది? జిల్లా మొత్తాన్ని, అమ్మే చోటును లేదా సరుకు ఇచ్చే చోటును బట్టి ఎంచుకోవద్దు. పని చేసే ప్రాంతం మారితే ముందు ప్లాన్ మార్చండి.",
+  te: { title: "పని మొదలుపెట్టే ముందు తెలుసుకోండి (మీ ఇష్టం)", question: "ఈ ప్లాన్‌లో మీరు పని చేసేది ఎక్కడ? పట్టణ అనుమతుల కోసం ఆ పట్టణ సంస్థ పరిధిని, జిల్లా కార్యాలయం కోసం పని చేసే జిల్లాను ఎంచుకోండి. మీరు ఉండే చోటు, అమ్మే చోటు లేదా సరుకు ఇచ్చే చోటు కాదు. పని చేసే ప్రాంతం మారితే ముందు ప్లాన్ మార్చండి.",
     source: "సమాచారం: మార్కాపురం పురపాలక సంఘం, ఆంధ్రప్రదేశ్ ప్రభుత్వం — ట్రేడ్ లైసెన్స్ సేవలు. వెబ్‌సైట్ చూసిన తేదీ: 2026-12-31.",
     ask: "ఈ చోట, ఈ పని మొదలుపెట్టడానికి పురపాలక సంఘం అనుమతి అవసరమా అని అడగండి. ఈ వెబ్‌పేజీ చూసినంత మాత్రాన లైసెన్స్ తప్పనిసరి అని కాదు.",
     unsureAsk: "పని చేసే ప్రాంతం వేరైనా, తెలియకపోయినా పని మొదలుపెట్టే ముందు ఏ కార్యాలయంలో అడగాలో, ఏం అవసరమో స్థానిక అధికారులను అడగండి.",
@@ -63,7 +92,7 @@ const establishmentCopy = {
     supportSource: "సమాచారం: ఆంధ్రప్రదేశ్ MEPMA (పట్టణ జీవనోపాధి శాఖ). వెబ్‌సైట్ చూసిన తేదీ: 2026-12-31.", supportLink: "AP MEPMA అధికారిక సమాచారం చూడండి",
     food: "ఈ పనిలో ఆహారం తయారు చేయడం లేదా అమ్మడం ఉంది", foodAsk: "ఈ పనికి ఆహార వ్యాపార నిబంధనలు ఏవైనా వర్తిస్తాయో FSSAI వెబ్‌సైట్‌లో చూడండి.",
     foodSource: "సమాచారం: FSSAI, FoSCoS వెబ్‌సైట్. చూసిన తేదీ: 2026-12-31.", foodLink: "ఆహార వ్యాపారం అధికారిక వివరాలు చూడండి" },
-  hi: { title: "काम शुरू करने से पहले जाँचें (ज़रूरी नहीं)", question: "इस प्लान में आप असल में कहाँ काम करेंगे? नगरपालिका की सीमा चुनें, पूरा ज़िला या सामान बेचने या पहुँचाने की जगह नहीं। अगर काम की जगह बदल गई है तो पहले प्लान बदलें।",
+  hi: { title: "काम शुरू करने से पहले जाँचें (ज़रूरी नहीं)", question: "इस प्लान में आप असल में कहाँ काम करेंगे? नगरपालिका से पूछने के लिए उसकी सीमा चुनें। ज़िला दफ़्तर से पूछने के लिए काम का ज़िला चुनें, रहने, बेचने या सामान पहुँचाने की जगह नहीं। अगर काम की जगह बदल गई है तो पहले प्लान बदलें।",
     source: "स्रोत: मार्कापुर नगरपालिका, आंध्र प्रदेश सरकार — ट्रेड लाइसेंस सेवाएँ। वेबसाइट देखी गई: 2026-12-31.",
     ask: "पूछें कि इस जगह और इस काम को शुरू करने से पहले नगरपालिका की व्यापार अनुमति चाहिए या नहीं। इस वेबपेज से यह साबित नहीं होता कि लाइसेंस चाहिए।",
     unsureAsk: "काम का इलाका अलग है या पता नहीं, तो शुरू करने से पहले स्थानीय अधिकारी से पूछें कि किस दफ़्तर में जाना है और क्या ज़रूरी है।",
@@ -78,7 +107,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
   const c = copy[language];
   const establishment = purpose === "establishment";
   const localCopy = establishmentCopy[language];
-  const options = establishment ? [markapurEstablishment, kurnoolCity] : entries;
+  const options = establishment ? establishmentAreas : entries;
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
   const [chosen, setChosen] = useState<{id: string}>({id: ""});
   const [confirmed, setConfirmed] = useState<{id: string} | null>(null);
@@ -128,9 +157,9 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose}: {l
     </label>
     {selection && !canShow && <button type="button" className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-bold" data-testid="regional-public-confirm"
       onClick={() => { if (active() && currentChoice.current === chosen) {currentConfirmation.current = chosen; setConfirmed(chosen);} }}>{c.confirm}</button>}
-    {canShow && establishment && selection.id === kurnoolCity.id && <KurnoolInquiry language={language}
+    {canShow && establishment && selection.id !== markapurEstablishment.id && <ScopedInquiry key={selection.id} area={selection} language={language}
       current={() => active() && currentChoice.current === confirmed && currentConfirmation.current === confirmed}/>}
-    {canShow && selection.id !== kurnoolCity.id && <>{establishment && <div className="space-y-1">
+    {canShow && (!establishment || selection.id === markapurEstablishment.id) && <>{establishment && <div className="space-y-1">
       <p className="font-semibold">{localCopy.ask}</p>
       <p data-testid="regional-establishment-source" className="text-sm">{localCopy.source}</p>
     </div>}<p role="note">{c.note}</p>

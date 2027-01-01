@@ -35,8 +35,8 @@ def seed(code="FSSAI_REG_2026", **changes):
         "clause": STALE if food else OTHER,
         "source_url": "https://synthetic-test.gov.in/not-a-real-source", "jurisdiction": "IN",
         "effective_from": date(2020, 1, 1), "effective_to": date(2040, 1, 1),
-        "retrieved_at": datetime(2029, 1, 1, tzinfo=UTC),
-        "reviewed_at": datetime(2029, 1, 2, tzinfo=UTC),
+        "retrieved_at": datetime(2020, 1, 1, tzinfo=UTC),
+        "reviewed_at": datetime(2020, 1, 2, tzinfo=UTC),
         "reviewer": "Synthetic QA reviewer",
         "source_sha256": "a" * 64, "status": "active",
         "applicable_categories": ["food"] if food else ["all"],
@@ -131,7 +131,7 @@ def test_existing_card_handoff_is_neutral_for_hold_and_missing(monkeypatch, lang
             next_step = cards[0].next_step
             assert "FoSCoS" in next_step and "PMMY" not in next_step and "MUDRA" not in next_step
             assert next_step == orchestrator._scheme_next_step(rule.rule_code, expected, language)
-    assert "PMMY" in orchestrator._scheme_next_step("PMEGP_KVIC_STATUS", "stale_or_paused", language)
+    assert "PMMY" not in orchestrator._scheme_next_step("PMEGP_KVIC_STATUS", "stale_or_paused", language)
 
 
 def test_nonfood_and_unrelated_rule_semantics_unchanged():

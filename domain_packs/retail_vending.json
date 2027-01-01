@@ -87,8 +87,8 @@
       "price_multiplier": "0.85",
       "min_price_inr": "80.00",
       "compliance_note_en": "Ask the local vending authority about current PM SVANidhi rules. A vending record alone does not establish eligibility or credit approval.",
-      "compliance_note_te": "ప్రస్తుత PM స్వనిధి నిబంధనలను స్థానిక వీధి వ్యాపార అధికారుల వద్ద తెలుసుకోండి. వెండింగ్ కార్డు ఉన్నంత మాత్రాన రుణం ఖాయం కాదు.",
-      "compliance_note_hi": "स्थानीय पथ विक्रेता प्राधिकरण से PM स्वनिधि की मौजूदा शर्तें पूछें। सिर्फ विक्रय रिकॉर्ड से ऋण या पात्रता पक्की नहीं होती।"
+      "compliance_note_te": "వీధి వ్యాపారుల వ్యవహారాలు చూసే స్థానిక ప్రభుత్వ కార్యాలయంలో PM స్వనిధి ప్రస్తుత నిబంధనలు అడగండి. బండి రికార్డు ఉన్నంత మాత్రాన అర్హత లేదా రుణం ఖాయం కాదు.",
+      "compliance_note_hi": "ठेला या फेरी लगाने वालों का काम देखने वाले स्थानीय सरकारी दफ़्तर से PM स्वनिधि की मौजूदा शर्तें पूछें। केवल ठेले का रिकॉर्ड होने से पात्रता या कर्ज़ पक्का नहीं होता।"
     },
     {
       "option_code": "FESTIVAL_HOME_CATALOGUE",
@@ -103,9 +103,9 @@
       "units_per_hour": 4,
       "price_multiplier": "1.10",
       "min_price_inr": "150.00",
-      "compliance_note_en": "Check current Udyam registration requirements on the official portal; track working-capital turnover and spoilage.",
-      "compliance_note_te": "ప్రస్తుత ఉద్యమ్ నమోదు నిబంధనలను అధికారిక పోర్టల్‌లో తెలుసుకోండి. స్టాక్ టర్నోవర్, వృథాను గమనించండి.",
-      "compliance_note_hi": "आधिकारिक उद्यम पोर्टल पर पंजीकरण की मौजूदा शर्तें जाँचें। माल और कामकाजी पूँजी का हिसाब रखें।"
+      "compliance_note_en": "Check current registration guidance on the official Udyam portal. Note how quickly stock sells, how much money is tied up and what spoils before it sells.",
+      "compliance_note_te": "నమోదు గురించి అధికారిక ఉద్యమ్ పోర్టల్‌లో ప్రస్తుత వివరాలు చూడండి. సరుకు ఎంత త్వరగా అమ్ముడవుతోంది, అందులో ఎంత డబ్బు ఉంది, అమ్మేలోపు ఏది పాడవుతోంది అనేది రాసుకోండి.",
+      "compliance_note_hi": "आधिकारिक उद्यम पोर्टल पर पंजीकरण की मौजूदा शर्तें देखें। लिखें कि माल कितनी जल्दी बिकता है, उसमें कितना पैसा लगा है और बेचने से पहले क्या खराब हो जाता है।"
     }
   ],
   "default_economics": {
@@ -118,5 +118,5 @@
   },
   "sample_voice_utterance": "25 packets sold ₹120 each paid, ₹2000 wholesale stock bought",
   "prompt_hints": "Kirana / retail / street vending buy-and-resell shop. Track wholesale cost, spoilage/wastage, working capital turnover, supplier credit, Udhaar receivables, PM SVANidhi & Shop Act. Never mention FSSAI tiffins.",
-  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం", "टिफिन", "भोजन", "खाना"]
 }

@@ -68,8 +68,9 @@
       "units_per_hour": 1,
       "price_multiplier": "1.00",
       "min_price_inr": "300.00",
-      "compliance_note_en": "Eligible trades may check PM Vishwakarma tool-kit & Udyam free registration.",
-      "compliance_note_te": "అర్హమైన వృత్తులకు PM విశ్వకర్మ & ఉచిత Udyam నమోదు అందుబాటులో ఉంది."
+      "compliance_note_en": "If you are checking support for repair tools, ask the official scheme desk about your specific trade before planning a purchase.",
+      "compliance_note_te": "మరమ్మతు పనిముట్లకు సహాయం ఉందేమో తెలుసుకోవాలంటే కొనుగోలు నిర్ణయం ముందు మీ పని గురించి అధికారిక పథకం సహాయ కేంద్రంలో అడగండి.",
+      "compliance_note_hi": "मरम्मत के औज़ारों के लिए मदद देख रहे हैं तो खरीद तय करने से पहले योजना के आधिकारिक केंद्र से अपने काम के बारे में पूछें।"
     },
     {
       "option_code": "WEEKEND_HOME_VISITS",
@@ -84,8 +85,9 @@
       "units_per_hour": 1,
       "price_multiplier": "0.90",
       "min_price_inr": "250.00",
-      "compliance_note_en": "Pure service-time model: cap daily jobs strictly by travel + work hours.",
-      "compliance_note_te": "ప్రయాణ & పని గంటలను బట్టి రోజువారీ సర్వీసులను పరిమితం చేయండి."
+      "compliance_note_en": "Count travel and work time. Take only as many jobs as fit in your day.",
+      "compliance_note_te": "పని చేసే సమయంతో పాటు వెళ్లి రావడానికి పట్టే సమయం కూడా లెక్కించండి. రోజులో పూర్తి చేయగలిగినన్ని పనులే తీసుకోండి.",
+      "compliance_note_hi": "घर जाकर काम करते हैं तो आने-जाने का समय भी जोड़ें। एक दिन में उतने ही काम लें जितने आपके उपलब्ध समय में हो सकें।"
     },
     {
       "option_code": "MONTHLY_MAINTENANCE_PASS",
@@ -100,8 +102,9 @@
       "units_per_hour": 1,
       "price_multiplier": "1.20",
       "min_price_inr": "400.00",
-      "compliance_note_en": "Shop & Establishment triage applies only if opening a physical clinic/shop.",
-      "compliance_note_te": "ప్రత్యేక షాపు/కేంద్రం పెడితే మాత్రమే షాప్ & ఎస్టాబ్లిష్‌మెంట్ నమోదు అవసరం."
+      "compliance_note_en": "For maintenance visits or a fixed workshop, ask the local authority which checks apply to the actual work location.",
+      "compliance_note_te": "వినియోగదారుల ఇంటికి వెళ్లి చేసే మరమ్మతులైనా, ఒకేచోట చేసే పనైనా, పని చేసే చోటుకు ఏ నియమాలు వర్తిస్తాయో స్థానిక అధికారులను అడగండి.",
+      "compliance_note_hi": "महीने भर की मरम्मत सेवा घर जाकर देंगे या अपनी दुकान से, यह बताकर स्थानीय कार्यालय से पूछें कि उस जगह पर कौन से नियम लागू होते हैं।"
     }
   ],
   "default_economics": {
@@ -114,5 +117,5 @@
   },
   "sample_voice_utterance": "4 repair jobs ₹300 each paid, ₹200 spare parts bought",
   "prompt_hints": "Service-time care, beauty, or repair enterprise. Focus on jobs per day, travel + service hours capacity cap, hourly earnings, consumables, and PM Vishwakarma. Never mention FSSAI or food.",
-  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం", "टिफिन", "भोजन", "खाना"]
 }

@@ -228,6 +228,7 @@ async def test_phase5_screen_all_schemes_business_pack_pdf_and_telemetry(
     screen = await api_client.post(
         "/v1/policy/screen-all",
         json={
+            "business_category": "food",
             "facts": {
                 "annual_turnover_inr": "360000",
                 "plant_machinery_investment_inr": "25000",

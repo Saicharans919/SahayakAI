@@ -1,7 +1,13 @@
 {
   "schema_version": "1.1.0",
-  "instructions": "Official national/state institutional portals are verified. QA 2 adds local municipal desk phone numbers only after direct verification (never seed fabricated phone numbers).",
-  "required_categories": ["mentor", "shg", "csc", "dic", "bank_bc"],
+  "instructions": "contacts contains the five historical portal listings consumed by the demo seed. Their December portal timestamps do not verify a local person, visit, coverage or phone. research_only_directories is a separate, unseeded five-catchment research index. Never copy these leads into contacts to satisfy a coverage target.",
+  "required_categories": [
+    "mentor",
+    "shg",
+    "csc",
+    "dic",
+    "bank_bc"
+  ],
   "contacts": [
     {
       "category": "mentor",
@@ -12,8 +18,20 @@
       "address_or_portal": "https://wehub.telangana.gov.in/",
       "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
       "verification_status": "official_portal_verified",
+      "runtime_admission": true,
       "verified_at": "2026-12-17T00:00:00Z",
-      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
+      "checked_on": "2026-12-17",
+      "review_by": "2027-01-16",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "historical portal listing only; local worksite and office unverified",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      }
     },
     {
       "category": "shg",
@@ -24,8 +42,20 @@
       "address_or_portal": "https://tmepma.cgg.gov.in/",
       "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
       "verification_status": "official_portal_verified",
+      "runtime_admission": true,
       "verified_at": "2026-12-17T00:00:00Z",
-      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
+      "checked_on": "2026-12-17",
+      "review_by": "2027-01-16",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "historical portal listing only; local worksite and office unverified",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      }
     },
     {
       "category": "csc",
@@ -36,8 +66,20 @@
       "address_or_portal": "https://locator.csccloud.in/",
       "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
       "verification_status": "official_portal_verified",
+      "runtime_admission": true,
       "verified_at": "2026-12-17T00:00:00Z",
-      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
+      "checked_on": "2026-12-17",
+      "review_by": "2027-01-16",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "historical portal listing only; local worksite and office unverified",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      }
     },
     {
       "category": "dic",
@@ -48,8 +90,20 @@
       "address_or_portal": "https://udyamregistration.gov.in/",
       "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
       "verification_status": "official_portal_verified",
+      "runtime_admission": true,
       "verified_at": "2026-12-17T00:00:00Z",
-      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
+      "checked_on": "2026-12-17",
+      "review_by": "2027-01-16",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "historical portal listing only; local worksite and office unverified",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      }
     },
     {
       "category": "bank_bc",
@@ -60,8 +114,138 @@
       "address_or_portal": "https://www.jansamarth.in/",
       "field_contact_phone": "PENDING_LOCAL_FIELD_CHECK",
       "verification_status": "official_portal_verified",
+      "runtime_admission": true,
       "verified_at": "2026-12-17T00:00:00Z",
-      "verified_by": "QA2_OFFICIAL_PORTAL_SEED"
+      "verified_by": "QA2_OFFICIAL_PORTAL_SEED",
+      "checked_on": "2026-12-17",
+      "review_by": "2027-01-16",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "historical portal listing only; local worksite and office unverified",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      }
+    }
+  ],
+  "stewardship_note": "Review-by dates are proposed recheck deadlines, not evidence validity. Null steward, backup or reviewer means no designated person or independent release sign-off. A link check never verifies a local counter, phone, licence, programme, market, fulfilment or founder entitlement.",
+  "research_only_directories": [
+    {
+      "catchment_id": "hyd",
+      "catchment_name": "Hyderabad",
+      "state": "Telangana",
+      "record_id": "hyd-dic",
+      "confirmed_work_area": "Hyderabad revenue district",
+      "directory_url": "https://ipass.telangana.gov.in/Industries/keyContacts1.aspx",
+      "authority": "Telangana Commissioner of Industries",
+      "purpose": "district industry enquiry",
+      "excludes": "Not the metropolitan area, a ward, a GHMC/CMC/MMC assignment or an office visit.",
+      "checked_on": "2027-01-01",
+      "review_by": "2027-01-31",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "district industry enquiry for separately confirmed work jurisdiction only",
+      "reuse_rights": "linking_allowed_no_data_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      },
+      "runtime_admission": false
+    },
+    {
+      "catchment_id": "wgl",
+      "catchment_name": "Warangal",
+      "state": "Telangana",
+      "record_id": "wgl-dic",
+      "confirmed_work_area": "Warangal revenue district",
+      "directory_url": "https://ipass.telangana.gov.in/Industries/keyContacts1.aspx",
+      "authority": "Telangana Commissioner of Industries",
+      "purpose": "district industry enquiry",
+      "excludes": "Not Hanumakonda district or the Greater Warangal Municipal Corporation; an office address does not identify the work district.",
+      "checked_on": "2027-01-01",
+      "review_by": "2027-01-31",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "district industry enquiry for separately confirmed work jurisdiction only",
+      "reuse_rights": "linking_allowed_no_data_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      },
+      "runtime_admission": false
+    },
+    {
+      "catchment_id": "vja",
+      "catchment_name": "Vijayawada",
+      "state": "Andhra Pradesh",
+      "record_id": "vja-vmc-service-pointer",
+      "confirmed_work_area": "Vijayawada Municipal Corporation",
+      "directory_url": "https://vijayawada.cdma.ap.gov.in/ulbprofile/vijayawada/services/",
+      "authority": "Commissioner and Director of Municipal Administration, Andhra Pradesh",
+      "purpose": "municipal service enquiry",
+      "excludes": "Not all NTR district, a rural mandal or a ward assignment.",
+      "checked_on": "2027-01-01",
+      "review_by": "2027-01-31",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "municipal service enquiry for separately confirmed work jurisdiction only",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      },
+      "runtime_admission": false
+    },
+    {
+      "catchment_id": "mkp",
+      "catchment_name": "Markapuram",
+      "state": "Andhra Pradesh",
+      "record_id": "mkp-trade",
+      "confirmed_work_area": "Markapur Municipality",
+      "directory_url": "https://markapur.cdma.ap.gov.in/services",
+      "authority": "Commissioner and Director of Municipal Administration, Andhra Pradesh",
+      "purpose": "municipal service enquiry",
+      "excludes": "Not all Markapuram district or mandal; do not inherit historical Prakasam entries.",
+      "checked_on": "2027-01-01",
+      "review_by": "2027-01-31",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "municipal service enquiry for separately confirmed work jurisdiction only",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      },
+      "runtime_admission": false
+    },
+    {
+      "catchment_id": "knl",
+      "catchment_name": "Kurnool",
+      "state": "Andhra Pradesh",
+      "record_id": "knl-kmc-service-pointer",
+      "confirmed_work_area": "Kurnool Municipal Corporation",
+      "directory_url": "https://kurnool.cdma.ap.gov.in/ulbprofile/kurnool/services/",
+      "authority": "Commissioner and Director of Municipal Administration, Andhra Pradesh",
+      "purpose": "municipal service enquiry",
+      "excludes": "Not all Kurnool district or mandal, Adoni, or other urban bodies.",
+      "checked_on": "2027-01-01",
+      "review_by": "2027-01-31",
+      "steward": null,
+      "backup": null,
+      "reviewer": null,
+      "jurisdiction_role": "municipal service enquiry for separately confirmed work jurisdiction only",
+      "reuse_rights": "no_structured_reuse_grant",
+      "field_check": {
+        "phone": "PENDING_FIELD_CHECK",
+        "counter": "PENDING_FIELD_CHECK"
+      },
+      "runtime_admission": false
     }
   ]
 }

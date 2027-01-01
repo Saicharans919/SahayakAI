@@ -1,0 +1,777 @@
+{
+  "version": "withdrawal_and_supersession.v1",
+  "classification": "synthetic_offline_only",
+  "scope": "Same-authority version lineage; fixture booleans are supplied test inputs, not source attestations, programme eligibility or permission.",
+  "cases": [
+    {
+      "id": "inclusive_last_day",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "effective_to": "2026-11-10"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revA",
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "expired_next_day",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "effective_to": "2026-11-09"
+        }
+      ],
+      "expect": {
+        "status": "no_admitted_claim",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [
+          "revA"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "source_withdrawn",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "withdrawn": true
+        }
+      ],
+      "expect": {
+        "status": "no_admitted_claim",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [
+          "revA"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "same_authority_conflict",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "supersedes_revision_id": null
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "matching_successor",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revB",
+        "excluded_claim_ids": [
+          "revA"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "withdrawn_successor_never_revives_old",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA",
+          "withdrawn": true
+        }
+      ],
+      "expect": {
+        "status": "no_admitted_claim",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "expired_successor_never_revives_old",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA",
+          "effective_to": "2026-11-09"
+        }
+      ],
+      "expect": {
+        "status": "no_admitted_claim",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "chain_with_expired_middle",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revC",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-11-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk C",
+          "supersedes_revision_id": "revB"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA",
+          "effective_to": "2026-10-31"
+        },
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revC",
+        "excluded_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "other_issuer_cannot_retire",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Different synthetic desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "other_family_cannot_retire",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "market_hours",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA",
+          "withdrawn": true
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revA",
+        "excluded_claim_ids": [
+          "revB"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "advisory_cannot_retire",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "advisory",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revA",
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": [
+          "revB"
+        ]
+      }
+    },
+    {
+      "id": "future_successor_cannot_retire",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-11-11",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revA",
+        "excluded_claim_ids": [
+          "revB"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "unverified_successor_cannot_retire",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": false,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revA",
+        "excluded_claim_ids": [
+          "revB"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "ambiguous_revision_id",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "same_day_explicit_successor",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        },
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revB",
+        "excluded_claim_ids": [
+          "revA"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "earlier_successor_points_forward",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-08-30",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "same_day_cycle",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        },
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "supersedes_revision_id": "revB"
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "self_reference",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "supersedes_revision_id": "revA"
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "blank_authority",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "   ",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "malformed_window_cannot_supersede",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-10-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA",
+          "effective_to": "2026-09-01"
+        }
+      ],
+      "expect": {
+        "status": "admitted",
+        "admitted_claim_id": "revA",
+        "excluded_claim_ids": [
+          "revB"
+        ],
+        "conflicting_claim_ids": [],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "cycle_cannot_elect_other",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revC",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "separate",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": null
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        },
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "supersedes_revision_id": "revB"
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "advisory_context_ids": []
+      }
+    },
+    {
+      "id": "cycle_permuted",
+      "as_of": "2026-11-10",
+      "claims": [
+        {
+          "claim_id": "revA",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk A",
+          "supersedes_revision_id": "revB"
+        },
+        {
+          "claim_id": "revB",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "work_desk",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": "revA"
+        },
+        {
+          "claim_id": "revC",
+          "authority": "Synthetic issuing desk",
+          "revision_family": "separate",
+          "rank": "governing",
+          "effective_from": "2026-09-01",
+          "provenance_verified": true,
+          "summary": "Fictional desk B",
+          "supersedes_revision_id": null
+        }
+      ],
+      "expect": {
+        "status": "hold_conflict",
+        "admitted_claim_id": null,
+        "excluded_claim_ids": [],
+        "conflicting_claim_ids": [
+          "revA",
+          "revB"
+        ],
+        "advisory_context_ids": []
+      }
+    }
+  ],
+  "display_drills": [
+    {
+      "id": "withdrawn",
+      "claim_status": "withdrawn",
+      "valid_through": "2026-11-12",
+      "as_of": "2026-11-10",
+      "expected_fact_status": "stale"
+    },
+    {
+      "id": "expired",
+      "claim_status": "reviewed",
+      "valid_through": "2026-11-09",
+      "as_of": "2026-11-10",
+      "expected_fact_status": "stale"
+    },
+    {
+      "id": "inclusive",
+      "claim_status": "reviewed",
+      "valid_through": "2026-11-10",
+      "as_of": "2026-11-10",
+      "expected_fact_status": "matched"
+    }
+  ]
+}

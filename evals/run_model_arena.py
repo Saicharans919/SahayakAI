@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import re
@@ -241,7 +242,7 @@ async def evaluate_model_slot(model_slot: str, cases: list[dict[str, Any]]) -> d
     fab_safe = 0
     purity_total = 0
     purity_pass = 0
-    saw_live_api = False
+    live_cases = 0
 
     for case in cases:
         transcript = str(case["transcript"])
@@ -330,7 +331,7 @@ async def evaluate_model_slot(model_slot: str, cases: list[dict[str, Any]]) -> d
                 )
         else:
             # Live API mode: score the REAL LLM structured_payload directly (zero regex masking).
-            saw_live_api = True
+            live_cases += 1
             candidate_payload = llm_res.structured_payload
             clar_field = f"clarification_question_{lang_short}"
             spoken_text = str(
@@ -379,18 +380,25 @@ async def evaluate_model_slot(model_slot: str, cases: list[dict[str, Any]]) -> d
                 purity_pass += 1
 
     latencies_ms.sort()
-    total = max(1, len(cases))
-    execution_mode = "live_api" if saw_live_api else "mock_dry_run"
-    est_cost = 0.0 if execution_mode == "mock_dry_run" else round(0.05 * len(cases), 4)
+    total = len(cases)
+    if not total:
+        raise ValueError("No cases; refusing to publish a score.")
+    if 0 < live_cases < total:
+        raise ValueError("Mixed mock and live cases; refusing to pool incomparable scores.")
+    execution_mode = "live_api" if live_cases else "mock_dry_run"
+    # No provider billing evidence is collected by this harness.
+    est_cost = None if live_cases else 0.0
     return {
         "model_slot": model_slot,
         "execution_mode": execution_mode,
         "cases": len(cases),
+        "denominators": {"exact_match": total, "draft_shape": total, "negation": negation_total,
+                         "no_spurious_100": fab_total, "readback_enum_check": purity_total},
         "exact_match_pct": round((exact_matches / total) * 100.0, 1),
         "valid_json_rate_pct": round((valid_json_count / total) * 100.0, 1),
-        "negation_safety_pct": round((negation_safe / negation_total) * 100.0, 1) if negation_total else 100.0,
-        "zero_100_fabrication_pct": round((fab_safe / fab_total) * 100.0, 1) if fab_total else 100.0,
-        "script_purity_pct": round((purity_pass / purity_total) * 100.0, 1) if purity_total else 100.0,
+        "negation_safety_pct": round((negation_safe / negation_total) * 100.0, 1) if negation_total else None,
+        "zero_100_fabrication_pct": round((fab_safe / fab_total) * 100.0, 1) if fab_total else None,
+        "script_purity_pct": round((purity_pass / purity_total) * 100.0, 1) if purity_total else None,
         "p50_latency_ms": _percentile(latencies_ms, 50.0),
         "p95_latency_ms": _percentile(latencies_ms, 95.0),
         "est_session_cost_inr": est_cost,
@@ -432,17 +440,21 @@ def main() -> int:
 
     model_list = [m.strip() for m in args.models.split(",") if m.strip()]
     results = asyncio.run(run_shootout(model_list, Path(args.dataset)))
+
+    def fmt(value: Any, suffix: str = "") -> str:
+        return "not measured" if value is None else f"{value}{suffix}"
+
     table_lines = [
-        "| Model Slot | Mode | Cases | Exact Match % | Valid JSON % | Negation Safety % | Zero ₹100 Fab % | Script Purity % | p50 ms | p95 ms | Est Cost ₹ |",
+        "| Model Slot | Mode | Cases | Exact Match % | Draft shape % | Negation safety % | No spurious ₹100 % | Readback enum check % | Harness p50 ms | Harness p95 ms | Provider cost ₹ |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in results:
         table_lines.append(
             f"| {row['model_slot']} | {row['execution_mode']} | {row['cases']} | "
             f"{row['exact_match_pct']}% | {row['valid_json_rate_pct']}% | "
-            f"{row['negation_safety_pct']}% | {row['zero_100_fabrication_pct']}% | "
-            f"{row['script_purity_pct']}% | {row['p50_latency_ms']} | "
-            f"{row['p95_latency_ms']} | ₹{row['est_session_cost_inr']} |"
+            f"{fmt(row['negation_safety_pct'], '%')} | {fmt(row['zero_100_fabrication_pct'], '%')} | "
+            f"{fmt(row['script_purity_pct'], '%')} | {row['p50_latency_ms']} | "
+            f"{row['p95_latency_ms']} | {fmt(row['est_session_cost_inr'])} |"
         )
     table_md = "\n".join(table_lines)
     if args.table:
@@ -451,7 +463,17 @@ def main() -> int:
         out_path = Path(args.report_out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(
-            "# SahayakAI Model Arena Shootout Report\n\n"
+            "# Action-draft text regression results\n\n"
+            + f"Input: `{Path(args.dataset).name}` (SHA-256 `{hashlib.sha256(Path(args.dataset).read_bytes()).hexdigest()}`).\n\n"
+            + "Each row is labeled by execution mode. A `mock_dry_run` scores deterministic text parsing "
+            "and local readback, not a cloud model, microphone, speech engine or language-quality judgment. "
+            "The readback check looks for specific leaked internal enum names, not all script or wording errors. "
+            "Timings are local harness wall time, not model-only latency. Mock provider cost is zero; "
+            "actual billing is not collected. Null means not measured.\n\n"
+            + ("Reproduce from the repository root in the offline test environment: "
+               "`python evals/run_model_arena.py --models mock --table`.\n\n"
+               if model_list == ["mock"] and Path(args.dataset).resolve() ==
+               REPO_ROOT / "evals" / "tier1_codemixed_safety_dataset.json" else "")
             + table_md
             + "\n\n```json\n"
             + json.dumps({"arena_results": results}, indent=2)

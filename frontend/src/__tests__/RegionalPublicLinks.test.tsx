@@ -175,3 +175,23 @@ test("Kurnool referral retires across withdraw, re-confirm, collapse, locale, vi
   const fifth=retained();ui.rerender(<RegionalPublicLinks {...props} language="te" visit={{}}/>);expect(kLink()).toBeNull();pick();blocked(fifth);
   const final=retained();active=false;blocked(final);active=true;ui.unmount();blocked(final);
 });
+
+test("district interest does not survive same-destination scope, locale or visit changes",()=>{
+  let active=true; const visit={};
+  const props={language:"en" as const,visit,currentVisit:()=>active,purpose:"establishment" as const};
+  const view=render(<RegionalPublicLinks {...props}/>);
+  const details=screen.getByTestId("regional-public-links") as HTMLDetailsElement; details.open=true;
+  const pick=(id:string)=>{choose(id);confirm();fireEvent.click(screen.getByTestId(`regional-${id}-inquiry-choice`));};
+  const retain=(id:string)=>{
+    const node=screen.getByTestId(`regional-${id}-inquiry-link`);
+    const key=Object.keys(node).find(k=>k.startsWith("__reactProps$"))!;
+    return (node as unknown as Record<string,{onClick:(e:{preventDefault:()=>void})=>void}>)[key].onClick;
+  };
+  const blocked=(fn:ReturnType<typeof retain>)=>{const preventDefault=vi.fn();fn({preventDefault});expect(preventDefault).toHaveBeenCalledOnce();};
+  pick("hyd");const first=retain("hyd");pick("wgl");blocked(first);
+  const second=retain("wgl");pick("hnm");blocked(second);
+  const third=retain("hnm");view.rerender(<RegionalPublicLinks {...props} language="hi"/>);blocked(third);
+  pick("vja");const fourth=retain("vja");view.rerender(<RegionalPublicLinks {...props} language="hi" visit={{}}/>);blocked(fourth);
+  pick("vja");const fifth=retain("vja");details.open=false;fireEvent(details,new Event("toggle"));blocked(fifth);
+  details.open=true;pick("hyd");const last=retain("hyd");active=false;blocked(last);active=true;view.unmount();blocked(last);
+});

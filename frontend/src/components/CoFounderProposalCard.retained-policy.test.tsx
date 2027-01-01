@@ -1,0 +1,90 @@
+import type { ComponentProps } from "react";
+import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CoFounderProposal, CoFounderSchemeMatch } from "../api/client";
+import {EMPTY_COFOUNDER_STATE} from "../app/coFounderStore";
+import {CoFounderWorkspace, coFounderHistory, type CoFounderTurnEntry} from "../screens/CoFounderWorkspace";
+import {getTranslations, type Language} from "../i18n";
+import {audioController} from "../voice/audioController";
+import {CoFounderProposalCard} from "./CoFounderProposalCard";
+
+const langs = ["en", "te", "hi"] as const;
+const privateClaim = "LEGACY_GRANT pay a fee and apply for MUDRA now";
+const row: CoFounderSchemeMatch = {rule_code:"PMEGP_KVIC_STATUS",scheme_name:privateClaim,outcome:"applicable",matched_tier:privateClaim,summary:privateClaim,next_step:privateClaim,source_url:"https://test.gov.in/"};
+const base: CoFounderProposal = {proposal_id:"scheme",intent:"check_schemes",title:privateClaim,summary:privateClaim,schemes:[row],can_approve:true};
+const noop = () => {};
+function entry(p = base): CoFounderTurnEntry {
+  return {userText:"Paper example",status:"pending",turn:{turn_id:"synthetic-turn",assistant_reply:privateClaim,spoken_reply:privateClaim,next_suggestions:[privateClaim],language_code:"en",resolved_area_type:"metro",intent:p.intent,workflow_stage:"S1_IDEA_SETUP",completed_stages:[],transcript:"",provider:"fixture",proposal:p}} as CoFounderTurnEntry;
+}
+function workspace(item:CoFounderTurnEntry, language: Language, props: Partial<ComponentProps<typeof CoFounderWorkspace>> = {}) {
+  return <CoFounderWorkspace language={language} t={getTranslations(language)} silentMode slowVoice={false} hideAmounts={false} authToken={null} authenticated={false} practiceMode={true}
+    businessCategory="custom" offeringName="" dailyHours={null} capitalFirewall={null} fallbackBusinessLimitInr={0} fallbackHouseholdReserveInr={0} savedState={EMPTY_COFOUNDER_STATE} turns={[item]} onTurnsChange={noop} onBusinessApproved={noop} onProfitApproved={noop} onMoneyApproved={noop} onSchemesChecked={noop} onOpenAuth={noop} onOpenBillScanner={noop} onOpenMyBusiness={noop} onCaptionUpdate={noop} {...props}/>;
+}
+function card(p:CoFounderProposal, language:Language, quick=vi.fn()) {
+  return render(<CoFounderProposalCard proposal={p} language={language} t={getTranslations(language)} hideAmounts={false} status="pending"
+    onApproveBusiness={vi.fn()} onApproveProfit={vi.fn()} onApproveMoney={vi.fn()} onCancel={noop} onOpenBillScanner={noop} onOpenMyBusiness={noop} onQuickReply={quick}/>);
+}
+afterEach(()=>{cleanup();vi.restoreAllMocks();});
+describe("retained rows and containing transcript are not a source of current policy",()=>{
+  it.each(langs)("cleans card, envelope, next chip, listening, assistant history and mixed-turn titles in %s", language=>{
+    const listen=vi.spyOn(audioController,"playServerTts").mockResolvedValue({spoke:false,text:"",provider:"fixture"});
+    const caption=vi.fn();
+    const old=entry(); old.extraProposals=[{...base,proposal_id:"extra"}];
+    old.officialResources=[{record_id:"reviewed_synthetic",title:"Source directory",source_label:"Official portal",source_url:"https://sample.gov.in/guide",locale:"en"}];
+    const prior=JSON.stringify(old);
+    const mount=render(workspace(old,language,{onCaptionUpdate:caption}));
+    const article=screen.getByTestId("cofounder-assistant-reply").closest("article")!;
+    const reply=screen.getByTestId("cofounder-assistant-reply").textContent!;
+    expect(article).not.toHaveTextContent(privateClaim);
+    expect(reply).toMatch(language==="en"?/haven’t confirmed/:language==="te"?/నిర్ధారించలేదు/:/पुष्टि नहीं/);
+    expect(within(article).queryByTestId("proposal-approve-btn")).toBeNull();
+    expect(screen.queryByTestId("next-suggestion-0")).toBeNull();
+    const source=article.querySelector('a[href="https://sample.gov.in/guide"]');
+    expect(source).toHaveTextContent("Source directory"); // Separate informational resource, not an individual ruling.
+    fireEvent.click(within(article).getByRole("button",{name:getTranslations(language).repeatAudio}));
+    expect(caption).toHaveBeenCalledWith(reply);
+    expect(listen).toHaveBeenCalledWith(reply,expect.any(Object));
+    expect(coFounderHistory([old])).toEqual([{role:"user",text:"Paper example"}]);
+    mount.rerender(workspace({...old,example:true},language));
+    expect(screen.getAllByTestId("cofounder-example-result").length).toBe(2);
+    expect(document.body).not.toHaveTextContent(privateClaim);
+    expect(JSON.stringify(old)).toBe(prior);
+  });
+  it.each(langs)("keeps unrelated playbook pricing, marketing and first steps, not inherited compliance text, in %s", language=>{
+    const quick=vi.fn();
+    card({...base,intent:"business_playbook_guide",playbook_guide:{business_key:"synthetic_business",business_title:"Repair",fee_tiers:[],estimated_monthly_profit_inr:"0",customer_acquisition_steps:["Ask one local buyer"],marketing_script:"Repair pitch",compliance_notes:[privateClaim],quick_actions:[]}},language,quick);
+    expect(screen.getByText("Repair")).toBeVisible();expect(screen.getByText("Ask one local buyer")).toBeVisible();expect(screen.getByText("Repair pitch")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(privateClaim);
+    fireEvent.click(screen.getByRole("button",{name:language==="en"?"Prepare my PDF":language==="te"?"నా పత్రం తయారు చేయండి":"मेरा दस्तावेज़ तैयार करें"}));
+    expect(quick).toHaveBeenCalledOnce();expect(quick.mock.calls[0]![0]).not.toMatch(/loan|రుణం|लोन|ऋण/i);
+  });
+  it.each(langs)("only exact FSSAI not_applicable plus explicit null tier reports a category check in %s",language=>{
+    const heading={en:"Reported category only",te:"చెప్పిన పని వర్గానికి మాత్రమే",hi:"केवल बताई गई काम की श्रेणी"}[language];
+    const fssai={...row,rule_code:"FSSAI_REG_2026",outcome:"not_applicable" as const,matched_tier:null};
+    const p={...base,schemes:[fssai]};
+    card(p,language);
+    expect(screen.getByText(heading)).toBeVisible();expect(document.body).not.toHaveTextContent(privateClaim);
+    for(const matched_tier of [undefined, "", privateClaim]){
+      cleanup(); card({...p,schemes:[{...fssai,matched_tier}]},language);
+      expect(screen.queryByText(heading)).toBeNull();expect(screen.getByText(/FoSCoS/)).toBeVisible();
+    }
+  });
+  it.each(langs)("does not reprint a legacy GST locator threshold while preserving office referrals in %s",language=>{
+    const p: CoFounderProposal = {...base,intent:"locate_office",office_locator:{
+      locality:"Example area",district:"Example district",state:"Example state",pincode:"500020",source:"curated_verified",
+      gst_threshold_note:privateClaim,area_type:"metro",area_guidance:"Ask which office covers your worksite.",
+      offices:[],documents_to_carry:[],counter_script:"",official_portals:[],
+    }};
+    const old=entry(p);
+    render(workspace(old,language));
+    expect(screen.getByText("Ask which office covers your worksite.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent(privateClaim);
+    expect(screen.getByText(/GST/)).toBeVisible();
+  });
+  it("does not replace unrelated mixed-turn proposal content or founder speech with stock policy text",()=>{
+    const old=entry({...base,intent:"clarify",title:"Tell me about your tools",summary:"Which tool do you own?",schemes:[],can_approve:false});
+    old.extraProposals=[base];
+    render(workspace(old,"en"));
+    expect(screen.getByText("Tell me about your tools")).toBeVisible();expect(screen.getByText("Paper example")).toBeVisible();expect(document.body).not.toHaveTextContent(privateClaim);
+  });
+});
