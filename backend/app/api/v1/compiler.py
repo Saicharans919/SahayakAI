@@ -374,9 +374,11 @@ async def transcribe_uploaded_audio(
 )
 async def synthesize_tts_playback(
     payload: TTSSynthesizeRequest,
+    request: Request,
     models: Annotated[ModelSelection, Depends(resolve_model_selection)],
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> TTSSynthesizeResponse:
+    require_egress_allowed(request, purpose="voice_playback")
     t0 = time.perf_counter()
     norm_lang = normalize_bcp47_lang(
         payload.language_code,

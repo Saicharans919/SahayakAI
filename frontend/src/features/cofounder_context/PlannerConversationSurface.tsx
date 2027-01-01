@@ -11,6 +11,7 @@ import {cashDate,type PlannerCashRequest} from "./planner-dated-cash";
 import type {PlannerCaseRef} from "./planner-ui-contract";
 import type {ReviewedVoiceDraft} from "./planner-voice-review";
 const PrivateVoiceReview=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE==="true"?lazy(()=>import("./PlannerVoiceReview").then(m=>({default:m.PlannerVoiceReview}))):null;
+const PrivateOperatingOrderClose=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION==="true"?lazy(()=>import("../founder_canvas/operating-order-close").then(m=>({default:m.OperatingOrderClose}))):null;
 import { admitPlannerTurn, plannerTurnDisplaySafe, type PlannerAction, type PlannerFixturePort, type PlannerLocale, type PlannerRequest, type PlannerTurn } from "./planner-ui-contract";
 
 const copies = {
@@ -227,6 +228,9 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
       </section>:null;
  const sessionUsable=!!sessionPort&&sessionPhase==="active"&&!!sessionView&&live()&&!busy;
  const sessionHeld=!!sessionPort&&!busy&&(sessionPhase==="held"||sessionPhase==="active"&&!sessionPort.isCurrent());
+ // Separate local rehearsal, never an action on the admitted AI case.
+ const sessionOperatingReady=!!PrivateOperatingOrderClose&&locale==="hi"&&sessionUsable&&!!sessionView?.roadmap&&!sessionView.roadmap.stale&&sessionCurrent.current===sessionView&&sessionView.turns.at(-1)?.turn===checked&&sessionView.turns.at(-1)?.action.kind==="consider"&&task?.status==="ready_to_review"&&!voiceBusy&&!cashBusy&&!sessionChoice;
+
  const textChoices=sessionUsable?sessionView!.choices.filter(c=>c.action.kind==="start"||c.action.kind==="answer"):[];
  const voiceCapability=PrivateVoiceReview&&privateVoiceBridge&&sessionUsable&&sessionView?privateVoiceBridge.forView(sessionView):null;
  function acceptVoiceDraft(draft:ReviewedVoiceDraft){
@@ -293,6 +297,7 @@ export default function PlannerConversationSurface({locale,port,hideAmounts,sani
         {checked.interaction.kind==="task"&&caseView?.roadmap&&<PlannerRoadmapMap roadmap={caseView.roadmap} locale={locale} context={context}/>}
         {checked.interaction.kind==="task"&&sessionUsable&&sessionView?.roadmap&&sessionCurrent.current===sessionView&&sessionView.turns.at(-1)?.turn===checked&&<PlannerProvisionalRoadmap roadmap={sessionView.roadmap} locale={locale}/>}
         {checked.interaction.kind==="task"&&sessionUsable&&sessionView&&sessionPort&&sessionCurrent.current===sessionView&&sessionPort.cashCurrent(sessionView)&&!voiceBusy&&<PlannerDatedCashReview key={checked.case_ref.snapshot_id} caseRef={checked.case_ref} locale={locale} detailsName={promptId+"-private-tools"} sanitize={sanitizeText} isCurrent={()=>live()&&sessionCurrent.current===sessionView&&sessionPort.cashCurrent(sessionView)&&!voiceBusyRef.current} previewAvailable={()=>sessionPort.canPreviewCash(sessionView)} preview={(ref,body,signal)=>checkPrivateCash(sessionView,ref,body,signal)} privateExample={`यह अलग नकद हिसाब है; AI को नया अनुरोध नहीं जाएगा। इस काल्पनिक जाँच में खाली खाने खुद भरें: हाथ में ₹2,000, ${cashDate(checked.case_ref.as_of,1)} को ₹1,800 और ${cashDate(checked.case_ref.as_of,2)} को ₹700 देने हैं। ${cashDate(checked.case_ref.as_of,4)} को ₹900 मिलने की उम्मीद है; उसे अलग रखें। बाद में आने वाला पैसा पहले की कमी पूरी नहीं कर सकता।`} />}
+        {PrivateOperatingOrderClose&&sessionOperatingReady&&sessionView&&<section className="planner-tool space-y-2 min-w-0" aria-label="अगला अलग काल्पनिक अभ्यास" data-testid="private-session-operating-practice"><p>अगला अलग अभ्यास: यह आपके AI प्लान का ऑर्डर नहीं है। इसमें बिक्री, स्टॉक या पैसा दर्ज नहीं होता।</p><Suspense fallback={null}><PrivateOperatingOrderClose key={sessionView.turns.length} locale="hi"/></Suspense></section>}
         {checked.interaction.kind==="question"&&visibleUnknowns&&<details className="planner-tool"><summary className="min-h-[48px] cursor-pointer" data-testid="planner-later-checks">{questionChecks[locale].later} ({currentUnknowns.length})</summary><p>{questionChecks[locale].note}</p>{visibleUnknowns}</details>}
         {checked.interaction.kind!=="task"&&evidenceDisclosure}
       </section>}

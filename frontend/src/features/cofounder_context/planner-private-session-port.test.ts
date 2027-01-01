@@ -346,3 +346,142 @@ it("explicit voice stop aborts pending attempt then separately revokes exact run
  const b=createPrivateVoiceBridgeForTransport(x.port,sanitize,async(kind,_,c,signal)=>{calls.push(kind);if(kind==="revoke")return {synthetic_session_id:c.runId,scope:c.scope,status:"revoked"};return new Promise((_,reject)=>signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true}))}),a=b.forView(v)!,controller=new AbortController();
  const pending=a.port.recognize(sttReq(a.context),controller.signal);await vi.waitFor(()=>expect(calls).toEqual(["transcribe"]));controller.abort();const revoked=a.port.revoke(a.context.scope,sig());await expect(pending).rejects.toThrow();expect(await revoked).toEqual({requested:true,confirmed:true});expect(calls).toEqual(["transcribe","revoke"]);expect(x.n).toBe(0);expect(a.port.canRecognize(a.context.scope)).toBe(false);expect((await x.port.advance(v.choices[0],sig())).turns).toHaveLength(1);
 });
+
+// The separate practice is a private-compile-only, current-view presentation
+// adapter. These tests use the real session admission port and local wire fixture;
+// no provider, real account, business write or recording is involved.
+const opBridge="private-session-operating-practice",orderPart=(k:string)=>"founder-canvas-order-close-"+k;
+const stockPart=(k:string)=>"founder-canvas-stock-"+k;
+async function privatePracticeSurface(enabled=true,voice=false){
+ vi.resetModules();
+ vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION",enabled?"true":"false");
+ vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE",voice?"true":"false");
+ return (await import("./PlannerConversationSurface")).default;
+}
+async function reachPracticeTask(){
+ fireEvent.click(screen.getByTestId("private-session-open"));
+ await waitFor(()=>screen.getByTestId("private-session-choice-0"));
+ expect(screen.queryByTestId(opBridge)).toBeNull();
+ fireEvent.click(screen.getByTestId("private-session-choice-0"));
+ fireEvent.click(screen.getByTestId("private-session-send"));
+ await waitFor(()=>screen.getByTestId("planner-question"));
+ expect(screen.queryByTestId(opBridge)).toBeNull();
+ fireEvent.click(screen.getByTestId("private-session-choice-0"));
+ fireEvent.click(screen.getByTestId("private-session-send"));
+ await waitFor(()=>screen.getByTestId("private-session-consider-o1"));
+ expect(screen.queryByTestId(opBridge)).toBeNull();
+ fireEvent.click(screen.getByTestId("private-session-consider-o1"));
+ expect(screen.queryByTestId(opBridge)).toBeNull();
+ fireEvent.click(screen.getByTestId("private-session-send"));
+}
+function changePractice(id:string,value:string){fireEvent.change(screen.getByTestId(id),{target:{value}})}
+function openPractice(){
+ fireEvent.click(screen.getByTestId(orderPart("entry")));
+ changePractice(orderPart("stage"),"handed");changePractice(orderPart("split"),"mixed");changePractice(orderPart("count"),"4000");
+ fireEvent.click(screen.getByTestId(orderPart("check")));
+}
+function cleanPracticeTest(){cleanup();vi.unstubAllEnvs();vi.restoreAllMocks();vi.useRealTimers()}
+it("mounts the isolated cash and stock practice only after three admitted private turns and explicit opt-in; no transport or storage",async()=>{
+ const Surface=await privatePracticeSurface(),x=fixture();
+ try{
+  render(createElement(Surface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));
+  await reachPracticeTask();await waitFor(()=>screen.getByTestId(orderPart("entry")));
+  expect(x.n).toBe(3);expect(screen.getByTestId(opBridge)).toHaveTextContent("यह आपके AI प्लान का ऑर्डर नहीं है। इसमें बिक्री, स्टॉक या पैसा दर्ज नहीं होता।");
+  expect(screen.queryByTestId(orderPart("panel"))).toBeNull();
+  const calls=x.calls.length,fetch=vi.spyOn(globalThis,"fetch"),storage=vi.spyOn(Storage.prototype,"setItem"),idb=vi.spyOn(indexedDB,"open");
+  openPractice();
+  for(const [k,v] of [["sale","₹100"],["received","₹70"],["cash","₹40"],["unpaid","₹30"],["difference","₹0"]])expect(screen.getByTestId(orderPart(k))).toHaveTextContent(v);
+  expect(screen.queryByTestId(stockPart("panel"))).toBeNull();
+  fireEvent.click(screen.getByTestId(stockPart("entry")));
+  for(const [k,v] of [["total","8"],["reserved","2"],["unusable","1"],["piles","separate"]])changePractice(stockPart(k),v);
+  fireEvent.click(screen.getByTestId(stockPart("review")));expect(screen.getByTestId(stockPart("available"))).toHaveTextContent("5");
+  expect(x.calls).toHaveLength(calls);expect(fetch).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(idb).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId(orderPart("leave")));expect(screen.queryByTestId(orderPart("panel"))).toBeNull();
+  fireEvent.click(screen.getByTestId(orderPart("entry")));expect(screen.getByTestId(orderPart("stage"))).toHaveValue("");expect(screen.queryByTestId(stockPart("entry"))).toBeNull();
+  expect(x.calls).toHaveLength(calls);
+ }finally{cleanPracticeTest()}
+});
+it.each(["close","expiry","hide","owner","replacement"] as const)("private operating practice retires on %s without reviving a result",async(action)=>{
+ const Surface=await privatePracticeSurface(),x=fixture(),props={port:x.port,locale:"hi" as const,hideAmounts:false,sanitizeText:sanitize};
+ try{
+  const ui=render(createElement(Surface,props));await reachPracticeTask();await waitFor(()=>screen.getByTestId(orderPart("entry")));openPractice();
+  const stale=screen.getByTestId(orderPart("check")),calls=x.calls.length;
+  if(action==="close"){fireEvent.click(screen.getByTestId("private-session-close"));await waitFor(()=>screen.getByTestId("private-session-closed"));expect(x.closes).toBe(1)}
+  else if(action==="expiry"){x.setNow(1000000);await waitFor(()=>screen.getByTestId("private-session-held"))}
+  else if(action==="owner"){x.setCurrent(false);await waitFor(()=>screen.getByTestId("private-session-held"))}
+  else if(action==="hide"){ui.rerender(createElement(Surface,{...props,hideAmounts:true}));ui.rerender(createElement(Surface,props))}
+  else {const next=fixture();ui.rerender(createElement(Surface,{...props,port:next.port}));expect(screen.getByTestId("private-session-open")).toBeVisible()}
+  expect(screen.queryByTestId(opBridge)).toBeNull();expect(screen.queryByTestId(orderPart("result"))).toBeNull();
+  const after=x.calls.length;fireEvent.click(stale);expect(x.calls).toHaveLength(after);
+  if(action!=="close")expect(x.calls).toHaveLength(calls);
+ }finally{cleanPracticeTest()}
+});
+it("never exposes practice in the ordinary-compiled surface, even with an admitted session",async()=>{
+ const Surface=await privatePracticeSurface(false),x=fixture();
+ try{render(createElement(Surface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));await reachPracticeTask();await waitFor(()=>screen.getByTestId("planner-next-task"));
+  expect(screen.queryByTestId(opBridge)).toBeNull();expect(screen.queryByTestId(orderPart("entry"))).toBeNull();
+ }finally{cleanPracticeTest()}
+});
+it("missing roadmap is held and never starts the separate practice",async()=>{
+ const Surface=await privatePracticeSurface(),x=fixture((req,r,n)=>req.path===base+"/cases/plan1"&&n===3?reply({...detail(n),establishment_roadmap:null}):r);
+ try{render(createElement(Surface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));await reachPracticeTask();await waitFor(()=>screen.getByTestId("private-session-held"));
+  expect(screen.queryByTestId(opBridge)).toBeNull();expect(screen.queryByTestId(orderPart("entry"))).toBeNull();
+ }finally{cleanPracticeTest()}
+});
+it("pending private dated cash check unmounts the local operating example; completed preview does not restore its old choices",async()=>{
+ const Surface=await privatePracticeSurface();
+ let resolve:(response:unknown)=>void=()=>{};
+ const x=fixture((req,r)=>req.path===PRIVATE_CASH_PATH?new Promise(done=>{resolve=done}):r);
+ try{
+  vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date(day+"T12:00:00Z"));
+  render(createElement(Surface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));
+  await reachPracticeTask();await waitFor(()=>screen.getByTestId(orderPart("entry")));openPractice();
+  const cash=screen.getByTestId("planner-cash-tool") as HTMLDetailsElement;cash.open=true;fireEvent(cash,new Event("toggle"));
+  changePractice("planner-cash-opening","2000");changePractice("planner-cash-date-0","2026-12-30");changePractice("planner-cash-amount-0","1800");
+  fireEvent.click(screen.getByTestId("planner-cash-add"));changePractice("planner-cash-date-1","2026-12-31");changePractice("planner-cash-amount-1","700");
+  fireEvent.click(screen.getByTestId("planner-cash-review"));fireEvent.click(screen.getByTestId("planner-cash-confirm"));
+  fireEvent.click(screen.getByTestId("planner-cash-check"));
+  await waitFor(()=>expect(x.cash).toBe(1));expect(screen.queryByTestId(opBridge)).toBeNull();
+  resolve(reply(cashResult,200,"no-store"));await waitFor(()=>screen.getByTestId("planner-cash-result"));await waitFor(()=>screen.getByTestId(orderPart("entry")));
+  const calls=x.calls.length;expect(screen.queryByTestId(orderPart("panel"))).toBeNull();fireEvent.click(screen.getByTestId(orderPart("entry")));
+  expect(screen.getByTestId(orderPart("stage"))).toHaveValue("");expect(screen.queryByTestId(orderPart("result"))).toBeNull();expect(x.calls).toHaveLength(calls);
+ }finally{cleanPracticeTest()}
+});
+it("voice review activity unmounts the local operating example; cancellation does not restore old choices or send speech",async()=>{
+ const Surface=await privatePracticeSurface(true,true),x=fixture(),speech=vi.fn().mockRejectedValue(Error("No speech transport allowed"));
+ const bridge=createPrivateVoiceBridgeForTransport(x.port,sanitize,speech);
+ try{
+  render(createElement(Surface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize,privateVoiceBridge:bridge}));
+  await reachPracticeTask();await waitFor(()=>screen.getByTestId(orderPart("entry")));openPractice();
+  await waitFor(()=>screen.getByTestId("planner-voice-listen"));const calls=x.calls.length;
+  fireEvent.click(screen.getByTestId("planner-voice-listen"));
+  expect(screen.getByTestId("planner-voice-consent")).toBeVisible();expect(screen.queryByTestId(opBridge)).toBeNull();
+  fireEvent.click(screen.getByTestId("planner-voice-stop"));await waitFor(()=>screen.getByTestId(orderPart("entry")));
+  expect(screen.queryByTestId(orderPart("panel"))).toBeNull();fireEvent.click(screen.getByTestId(orderPart("entry")));
+  expect(screen.getByTestId(orderPart("stage"))).toHaveValue("");expect(screen.queryByTestId(orderPart("result"))).toBeNull();expect(x.calls).toHaveLength(calls);expect(speech).not.toHaveBeenCalled();
+ }finally{cleanPracticeTest()}
+});
+it("even private-compiled code never adds operating practice to an ordinary fixture task",async()=>{
+ const Surface=await privatePracticeSurface();
+ const request=vi.fn().mockResolvedValueOnce(turns[0]).mockResolvedValueOnce(turns[1]).mockResolvedValueOnce(turns[2]);
+ const port={mode:"synthetic_fixture" as const,owner_id:A,session_generation:1,snapshot_day:day,isCurrent:()=>true,request};
+ try{
+  render(createElement(Surface,{port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));
+  changePractice("cofounder-text-input",plan.opening);fireEvent.click(screen.getByTestId("cofounder-send-btn"));await waitFor(()=>screen.getByTestId("planner-question"));
+  changePractice("cofounder-text-input",plan.followups[0]);fireEvent.click(screen.getByTestId("cofounder-send-btn"));await waitFor(()=>screen.getByTestId("planner-consider-o1"));
+  fireEvent.click(screen.getByTestId("planner-consider-o1"));await waitFor(()=>screen.getByTestId("planner-next-task"));
+  expect(request).toHaveBeenCalledTimes(3);expect(screen.queryByTestId(opBridge)).toBeNull();expect(screen.queryByTestId(orderPart("entry"))).toBeNull();
+ }finally{cleanPracticeTest()}
+});
+it("an admitted but blocked task with roadmap has no separate operating practice",async()=>{
+ const Surface=await privatePracticeSurface(),original=turns[2];
+ if(original.interaction.kind!=="task")throw Error("Fixture task missing");
+ const blocked={...original,interaction:{...original.interaction,task:{...original.interaction.task,status:"blocked" as const}}};
+ const x=fixture((req,r,n)=>n===3&&req.path===base+"/turn"?reply(blocked):n===3&&req.path===base+"/cases/plan1"?reply({...detail(n),latest_turn:blocked}):r);
+ try{
+  render(createElement(Surface,{port:x.port,locale:"hi",hideAmounts:false,sanitizeText:sanitize}));await reachPracticeTask();
+  await waitFor(()=>screen.getByTestId("planner-next-task"));
+  expect(screen.getByTestId("planner-next-task")).toHaveTextContent("आगे बढ़ने से पहले इसकी जाँच करें");
+  expect(screen.queryByTestId(opBridge)).toBeNull();expect(screen.queryByTestId(orderPart("entry"))).toBeNull();
+ }finally{cleanPracticeTest()}
+});

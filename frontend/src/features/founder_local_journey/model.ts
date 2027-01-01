@@ -179,7 +179,7 @@ export type OpeningAction = { type: "editOpeningLine"; value: string } | { type:
 export type CaseAction =
   | OpeningAction
   | FamilyEdit | {type:"familyOpen"} | {type:"familyClose"} | {type:"familyCompareAgain"} | {type:"familyPick"; family:Family; locale:"en"|"te"|"hi"}
-  | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" | "pauseFirstCyclePaper" }
+  | { type: "checkOffer" | "beginPractice" | "reviewResult" | "editOffer" | "reduce" | "declineReview" | "switchToNoSpend" | "pauseFirstCyclePaper" | "startFreshOperation" }
   | { type: "hypothesis"; value: Hypothesis | "none" }
   | { type: "chooseFocusedSkill"; skill: KnownSkill; locale: "en" | "te" | "hi" }
   | { type: "editFocusedSkill"; value: string }
@@ -223,7 +223,7 @@ function rejectedRevision(action: Action, current: number, displayRevision: numb
     case "familyOpen": case "familyClose": case "familyEdit": case "familyPick": case "familyCompareAgain":
     case "number": case "text": case "chooseFocusedSkill": case "editFocusedSkill": case "chooseFocusedSuggestion": case "placeState": case "asOf":
     case "openDeliveryCheck": case "closeDeliveryCheck":
-    case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
+    case "startFreshOperation": case "mode": case "editOpeningLine": case "skipOpeningLine": case "confirmOpeningMode":
     case "chooseOpeningReuse": case "cancelOpeningReuse": case "confirmOpeningReuse":
       return action.caseRevision !== current || action.displayRevision !== displayRevision;
     default: return false;
@@ -1406,6 +1406,15 @@ export function advanceJourney(state: State, action: Action): State {
   if (state.audience !== "adultPractice" || rejectedRevision(action, state.revision, state.displayRevision)) return state;
 
   switch (action.type) {
+    case "startFreshOperation": {
+      if ((state.stage !== "review" && state.stage !== "receipt") || state.mode === "operate" ||
+          !state.plan || state.plan.packet.caseRevision !== state.revision ||
+          action.outcomeRevision !== state.outcomeRevision) return state;
+      // A deliberate fresh rehearsal is NOT a plan handoff: no earlier
+      // words, figures, outcomes or evidence survive it.
+      return { ...emptyJourney(state.revision + 1, state.displayRevision + 1),
+        audience: "adultPractice", stage: "offer", mode: "operate" };
+    }
     case "familyOpen":
       return state.stage === "offer" && state.mode === "discover" && !state.familyChoices ?
         { ...state, familyChoices:emptyFamilyDraft, revision:state.revision+1 } : state;

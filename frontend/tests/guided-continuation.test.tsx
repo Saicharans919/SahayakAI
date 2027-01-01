@@ -1,0 +1,70 @@
+import "@testing-library/jest-dom/vitest";
+import {act,cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,afterAll,beforeAll,expect,it,vi} from "vitest";
+
+const languages=["en","hi","te"] as const;
+let BlueprintApp: typeof import("../src/BlueprintApp").BlueprintApp;
+beforeAll(async()=>{
+ vi.stubEnv("VITE_RENDER_AUTH_TEST","true");vi.stubEnv("VITE_RENDER_READ_ONLY_STAGING","false");
+ vi.stubEnv("VITE_ENABLE_LOCAL_OPENING_VOICE","false");vi.stubEnv("VITE_ENABLE_LOCAL_DECISION_READ_ALOUD","false");
+ ({BlueprintApp}=await import("../src/BlueprintApp"));
+});
+afterAll(()=>vi.unstubAllEnvs());
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();history.replaceState(null,"","/")});
+const g=(s:string)=>screen.getByTestId("local-founder-"+s),q=(s:string)=>screen.queryByTestId("local-founder-"+s);
+const click=(s:string)=>fireEvent.click(g(s)),write=(s:string,value:string)=>fireEvent.change(g(s),{target:{value}});
+const callback=(s:string)=>{const node=g(s),prop=Object.keys(node).find(key=>key.startsWith("__reactProps$"))!;return (node as unknown as Record<string,{onClick:()=>void}>)[prop].onClick};
+async function reviewed(locale:typeof languages[number],mode:"discover"|"critique"){
+ const network=vi.fn().mockRejectedValue(Error("No egress"));vi.stubGlobal("fetch",network);
+ const storage=vi.spyOn(Storage.prototype,"setItem"),db=vi.fn();vi.stubGlobal("indexedDB",{open:db});
+ render(<BlueprintApp/>);fireEvent.click(screen.getByTestId("start-select-"+locale));expect(screen.getByTestId("authenticated-test-notice")).toBeVisible();fireEvent.click(screen.getByTestId("audience-adult"));
+ await screen.findByTestId("local-founder-route",{},{timeout:20000});
+ click("mode-"+mode);
+ if(mode==="discover"){click("skill-cook");click("skill-idea-0");click("buyer-open");click("buyer-hypothesis");click("buyer-review");expect(g("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");}
+ else write("offer","Fictional bag repair");
+ click("step-next");if(q("unit"))write("unit","bag");write("quantity","3");write("availableMinutes","120");write("minutesPerUnit","30");
+ click("step-next");write("work","Kurnool district");click("cash-noSpend");click("review-offer");
+ expect(g("route")).toHaveAttribute("data-stage","review");
+ const verifyNoIo=()=>{expect(network).not.toHaveBeenCalled();expect(storage).not.toHaveBeenCalled();expect(db).not.toHaveBeenCalled();};
+ return verifyNoIo;
+}
+for(const locale of languages){
+ it("guided discovery, one setup question, and a clean daily practice in "+locale,async()=>{
+  const noIo=await reviewed(locale,"discover");
+  const detail=g("setup-toggle").parentElement as HTMLDetailsElement;expect(detail.open).toBe(false);
+  detail.open=true;expect(g("setup-phase").querySelectorAll("option")).toHaveLength(12);
+  const before=g("setup-question").textContent;write("setup-phase","8");expect(g("setup-question").textContent).not.toBe(before);
+  click("daily-open");const retained=callback("daily-confirm");click("daily-cancel");act(()=>retained());expect(g("route")).toHaveAttribute("data-stage","review");
+  click("daily-open");click("daily-confirm");expect(g("route")).toHaveAttribute("data-stage","offer");expect(q("guided-continuation")).toBeNull();expect(q("receipt")).toBeNull();
+  // This is the original existing-business entry, but without an account or
+  // transferred words/cash. A founder can perform a whole separate rehearsal.
+  click("private-one-order");expect(g("offer")).toHaveValue("");write("offer","New fictional order");
+  click("step-next");expect(g("quantity")).toHaveValue("");write("unit","bag");write("quantity","2");write("availableMinutes","60");write("minutesPerUnit","20");
+  click("step-next");expect(g("work")).toHaveValue("");click("cash-noSpend");click("review-offer");click("begin-practice");click("handover-handedOver");click("payment-unpaid");click("next-receipt");
+  expect(g("receipt")).toHaveAttribute("data-reason","collectionOpen");click("exit");expect(q("route")).toBeNull();noIo();
+ });
+ it("guided known idea, Hide retires retained continuation and resets disclosure in "+locale,async()=>{
+  const noIo=await reviewed(locale,"critique");
+  const detail=g("setup-toggle").parentElement as HTMLDetailsElement;detail.open=true;
+  write("setup-phase","11");click("daily-open");const retained=callback("daily-confirm");
+  click("amounts-visibility");expect(q("guided-continuation")).toBeNull();act(()=>retained());click("amounts-visibility");
+  expect(g("route")).toHaveAttribute("data-stage","review");expect((g("setup-toggle").parentElement as HTMLDetailsElement).open).toBe(false);expect(g("setup-phase")).toHaveValue("0");expect(q("daily-confirm")).toBeNull();
+  click("daily-open");const old=callback("daily-confirm");click("edit");act(()=>old());expect(g("route")).toHaveAttribute("data-stage","offer");expect(g("offer")).toHaveValue("Fictional bag repair");
+  noIo();
+ });
+}
+it("a previously reviewed fictional receipt never carries data into daily practice",async()=>{
+ const noIo=await reviewed("en","critique");
+ click("begin-practice");click("handover-handedOver");click("payment-unpaid");click("next-receipt");
+ expect(g("receipt")).toHaveAttribute("data-reason","collectionOpen");expect(q("setup-toggle")).toBeNull();
+ click("daily-open");click("daily-confirm");click("private-one-order");expect(g("offer")).toHaveValue("");
+ expect(q("receipt")).toBeNull();noIo();
+});
+it("ordinary main guided entry keeps the same no-account bridge",async()=>{
+ vi.resetModules();vi.stubEnv("VITE_RENDER_AUTH_TEST","false");
+ const {BlueprintApp:MainEntry}=await import("../src/BlueprintApp");
+ const network=vi.fn().mockRejectedValue(Error("No egress"));vi.stubGlobal("fetch",network);
+ render(<MainEntry/>);fireEvent.click(screen.getByTestId("start-select-en"));fireEvent.click(screen.getByTestId("audience-adult"));await screen.findByTestId("local-founder-route",{},{timeout:20000});
+ click("mode-critique");write("offer","Fictional book repair");click("step-next");write("unit","book");write("quantity","2");write("availableMinutes","60");write("minutesPerUnit","20");click("step-next");click("cash-noSpend");click("review-offer");
+ expect(g("guided-continuation")).toBeVisible();click("daily-open");click("daily-confirm");expect(g("route")).toHaveAttribute("data-stage","offer");expect(g("offer")).toHaveValue("");expect(q("guided-continuation")).toBeNull();expect(network).not.toHaveBeenCalled();
+});
