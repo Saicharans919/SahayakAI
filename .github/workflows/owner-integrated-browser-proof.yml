@@ -1,0 +1,227 @@
+name: Disposable owner integrated browser proof (mock providers)
+
+# Real browser -> local FastAPI -> fresh PostgreSQL. No hosted accounts,
+# provider credentials, recordings, customer data or deployment operations.
+on:
+  push:
+    branches: [main, develop, "v3/**"]
+    paths:
+      - ".github/workflows/owner-integrated-browser-proof.yml"
+      - "backend/**"
+      - "frontend/**"
+      - "domain_packs/**"
+      - "policy_corpus/**"
+      - "features.yaml"
+  pull_request:
+    branches: [main, develop, "v3/**"]
+    paths:
+      - ".github/workflows/owner-integrated-browser-proof.yml"
+      - "backend/**"
+      - "frontend/**"
+      - "domain_packs/**"
+      - "policy_corpus/**"
+      - "features.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  owner-journey:
+    name: Disposable owner browser (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: compatibility
+            cookie: "false"
+            audience: "false"
+            integrated: "1"
+            cookie_strict: "0"
+            pattern: "Blueprint-v3 live integrated E2E"
+            expected: "2"
+          - profile: strict-cookie
+            cookie: "true"
+            audience: "true"
+            integrated: "0"
+            cookie_strict: "1"
+            pattern: "Blueprint-v3 strict cookie-only"
+            expected: "1"
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sahayakai_owner_ci
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sahayakai_owner_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      APP_ENV: test
+      DATABASE_ADMIN_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/sahayakai_owner_ci
+      DATABASE_URL: postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:55432/sahayakai_owner_ci
+      CORS_ORIGINS: http://127.0.0.1:4173
+      ASR_MODEL: mock
+      TTS_MODEL: mock
+      LLM_MODEL: mock
+      VLM_MODEL: mock
+      EMBEDDING_MODEL: mock
+      ASR_PROVIDER: mock
+      TTS_PROVIDER: mock
+      LLM_PROVIDER: mock
+      VLM_PROVIDER: mock
+      ARENA_ALLOW_HEADER_OVERRIDE: "false"
+      GEMINI_API_KEY: ""
+      SARVAM_API_KEY: ""
+      OPENAI_API_KEY: ""
+      BHASHINI_API_KEY: ""
+      BHASHINI_USER_ID: ""
+      RUN_LIVE_GEMINI_TESTS: "0"
+      FOUNDER_PLANNER_ENABLED: "false"
+      FOUNDER_PLANNER_LIVE_MODEL_ENABLED: "false"
+      FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA: "false"
+      STAGING_DEMO_ENABLED: "false"
+      REQUIRE_COOKIE_SESSION_AUTH: ${{ matrix.cookie }}
+      REQUIRE_EXPLICIT_AUDIENCE_GATE: ${{ matrix.audience }}
+      # Compatibility tests include the adult mock cofounder route, not a real
+      # provider. This job verifies mock health rather than claiming egress is
+      # blocked by a network firewall.
+      EMERGENCY_STOP_EGRESS: "false"
+      RUN_LIVE_INTEGRATED_E2E: ${{ matrix.integrated }}
+      RUN_LIVE_COOKIE_STRICT_E2E: ${{ matrix.cookie_strict }}
+      OWNER_E2E_PATTERN: ${{ matrix.pattern }}
+      OWNER_E2E_EXPECTED: ${{ matrix.expected }}
+      VITE_API_BASE_URL: http://127.0.0.1:8000
+      VITE_USE_COOKIE_SESSION: ${{ matrix.cookie }}
+      VITE_ENABLE_FOUNDER_CANVAS: "true"
+      VITE_ENABLE_FOUNDER_LOCAL_JOURNEY: "true"
+      VITE_RENDER_READ_ONLY_STAGING: "false"
+      VITE_RENDER_AUTH_TEST: "false"
+      VITE_ENABLE_QA_INSPECTOR: "false"
+      VITE_ENABLE_LOCAL_OPENING_VOICE: "false"
+      VITE_ENABLE_LOCAL_DECISION_READ_ALOUD: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION: "false"
+      VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_VOICE: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install locked backend, frontend and Chromium dependencies
+        run: |
+          uv python install 3.12
+          (cd backend && uv sync --all-extras)
+          (cd frontend && npm ci && npx playwright install --with-deps chromium)
+
+      - name: Prepare disposable PostgreSQL from active migrations and reviewed fixtures
+        run: |
+          sed 's/ON DATABASE sahayakai TO/ON DATABASE sahayakai_owner_ci TO/' backend/docker/init-db.sql | PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U postgres -d sahayakai_owner_ci
+          (cd backend && uv run --no-sync alembic upgrade head && uv run --no-sync python scripts/apply_hardening_sql.py)
+          # Only public policy/support fixtures. Never seed demo credentials or
+          # real owner data; tests themselves create fresh synthetic accounts.
+          (cd backend && uv run --no-sync python scripts/seed_policy.py && uv run --no-sync python scripts/seed_support_resources.py)
+
+      - name: Build exact owner browser test profile
+        working-directory: frontend
+        run: npm run build
+
+      - name: Real local owner browser, API and PostgreSQL (mock model adapters)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          run_dir="$(mktemp -d)"
+          backend_pid=""
+          cleanup() {
+            if [[ -n "$backend_pid" ]]; then
+              kill "$backend_pid" 2>/dev/null || true
+              wait "$backend_pid" 2>/dev/null || true
+            fi
+            rm -rf "$run_dir" frontend/test-results frontend/playwright-report
+          }
+          trap cleanup EXIT
+          (
+            cd backend
+            export JWT_SECRET_KEY="$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')"
+            exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+          ) >"$run_dir/backend.log" 2>&1 &
+          backend_pid=$!
+          ready=0
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$backend_pid" 2>/dev/null; then break; fi
+            if curl --fail --silent --max-time 2 http://127.0.0.1:8000/health >"$run_dir/health.json"; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != 1 ]]; then
+            echo "Loopback FastAPI did not become ready; raw backend logs withheld."
+            exit 1
+          fi
+          python - "$run_dir/health.json" "$REQUIRE_COOKIE_SESSION_AUTH" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          health = json.loads(Path(sys.argv[1]).read_text())
+          assert health["status"] == "ok" and health["environment"] == "test"
+          assert health["cookie_only_auth"] is (sys.argv[2] == "true")
+          assert health["telemetry_cohort_state"] == "mock_or_fixture"
+          adapters = health["adapters"]
+          assert set(adapters) == {"asr", "tts", "llm", "vlm"}
+          assert all(value.startswith(("mock", "dry-run")) for value in adapters.values())
+          print("Loopback test API and mock adapter identity verified")
+          PY
+
+          # Never emit raw browser failure output, screenshots, traces, cookies,
+          # generated credentials or test database records. Only counts survive.
+          set +e
+          (
+            cd frontend
+            npx playwright test e2e/v3_integrated_live.spec.ts \
+              --grep "$OWNER_E2E_PATTERN" --workers=1 --retries=0 \
+              --trace=off --reporter=json
+          ) >"$run_dir/playwright.json" 2>"$run_dir/playwright.stderr"
+          playwright_status=$?
+          set -e
+          python - "$run_dir/playwright.json" "$OWNER_E2E_EXPECTED" "$playwright_status" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          try:
+              stats = json.loads(Path(sys.argv[1]).read_text())["stats"]
+              counts = {name: stats[name] for name in ("expected", "unexpected", "flaky", "skipped")}
+              assert all(type(value) is int and value >= 0 for value in counts.values())
+          except (OSError, ValueError, KeyError, TypeError, AssertionError):
+              raise SystemExit("No valid aggregate Playwright receipt; raw logs withheld.") from None
+          print("Disposable owner browser counts:", counts)
+          if (int(sys.argv[3]) != 0 or counts["expected"] != int(sys.argv[2])
+              or any(counts[name] != 0 for name in ("unexpected", "flaky", "skipped"))):
+              raise SystemExit("Owner integrated browser proof did not meet the exact no-skip gate.")
+          PY
+
+      - name: Remove any disposable browser outputs
+        if: always()
+        run: rm -rf frontend/test-results frontend/playwright-report
