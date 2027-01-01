@@ -69,8 +69,9 @@
       "units_per_hour": 5,
       "price_multiplier": "0.75",
       "min_price_inr": "50.00",
-      "compliance_note_en": "Requires FSSAI Basic Registration (₹100/yr) before paid sales.",
-      "compliance_note_te": "డబ్బు తీసుకుని అమ్మే ముందు FSSAI ప్రాథమిక నమోదు (₹100/సం) తప్పనిసరి."
+      "compliance_note_en": "Before selling breakfast, check the official FoSCoS site for what applies to your cooking setup. Do not assume the registration type or fee.",
+      "compliance_note_te": "ఉదయం టిఫిన్లు అమ్మే ముందు మీ వంట ఏర్పాట్లకు ఏ నియమాలు వర్తిస్తాయో అధికారిక FoSCoS సైట్‌లో చూడండి. నమోదు రకం, ఫీజు ముందే ఊహించవద్దు.",
+      "compliance_note_hi": "नाश्ता बेचने से पहले आधिकारिक FoSCoS साइट पर देखें कि आपकी रसोई पर क्या लागू होता है। पंजीकरण का प्रकार या शुल्क पहले से तय न मानें।"
     },
     {
       "option_code": "HOMESTYLE_LUNCH_BOX",
@@ -85,8 +86,9 @@
       "units_per_hour": 4,
       "price_multiplier": "1.00",
       "min_price_inr": "80.00",
-      "compliance_note_en": "Requires FSSAI Basic Registration before paid sales; track aggregate turnover for GST triage.",
-      "compliance_note_te": "అమ్మకాల ముందు FSSAI నమోదు తప్పనిసరి; వార్షిక టర్నోవర్‌ను GST కోసం గమనించండి."
+      "compliance_note_en": "For packed lunches, check current food-business requirements on FoSCoS. Keep a sales total and check your GST position separately.",
+      "compliance_note_te": "భోజనం ప్యాక్ చేసి అమ్మడానికి వర్తించే నియమాలు FoSCoS సైట్‌లో చూడండి. మొత్తం అమ్మకాల లెక్క ఉంచండి; GST గురించి విడిగా తెలుసుకోండి.",
+      "compliance_note_hi": "घर का खाना पैक करके बेचने के नियम FoSCoS पर देखें। कुल बिक्री का हिसाब रखें और GST की स्थिति अलग से जाँचें।"
     },
     {
       "option_code": "EVENING_CURRIES_SNACKS",
@@ -101,8 +103,9 @@
       "units_per_hour": 5,
       "price_multiplier": "0.85",
       "min_price_inr": "60.00",
-      "compliance_note_en": "Requires FSSAI Basic Registration before paid sales.",
-      "compliance_note_te": "డబ్బు తీసుకుని అమ్మే ముందు FSSAI నమోదు తప్పనిసరి."
+      "compliance_note_en": "Check on FoSCoS what applies to preparing evening snacks at your worksite before you sell.",
+      "compliance_note_te": "సాయంత్రం చిరుతిళ్లు అమ్మే ముందు, మీరు తయారు చేసే చోటుకు ఏ నియమాలు వర్తిస్తాయో FoSCoS సైట్‌లో చూడండి.",
+      "compliance_note_hi": "शाम के नाश्ते बेचने से पहले FoSCoS पर देखें कि उन्हें बनाने की जगह और काम के लिए क्या ज़रूरी है।"
     }
   ],
   "default_economics": {
@@ -114,6 +117,6 @@
     "wastage_percent": "0.00"
   },
   "sample_voice_utterance": "పది ₹100 టిఫిన్లు, ₹600 కూరగాయలు",
-  "prompt_hints": "Home kitchen / tiffin enterprise. Use meal/tiffin units, raw ingredient BOM, wastage, and FSSAI pre-selling compliance.",
+  "prompt_hints": "Home kitchen / tiffin enterprise. Use meal/tiffin units, raw ingredient BOM, wastage, and a separate question about current FoSCoS requirements; never infer fees or authorisation to sell.",
   "forbidden_terms": []
 }

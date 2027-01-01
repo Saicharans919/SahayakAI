@@ -10,17 +10,17 @@ Open the [hosted guided guest practice (invented examples only)](https://sahayak
 
 **On a phone, no sign-in:** choose English → **I want to start or check a business (adult)** → **I have a business idea** → enter a fictional idea, such as repairing school bags → **Check what buyers need without spending**. Compare the buyer question and the decision before optional quantities or costs. This is the hosted guided practice, not a live-model response.
 
-### Evidence at a glance (30 December 2026)
+### Evidence at a glance (1 January 2027)
 
-| Surface | What you can verify |
+| Surface and revision | What it demonstrated |
 |---|---|
-| Hosted guest practice | The customer-first flow above; no live GenAI, voice or account writes. |
-| Connected React app, offline | [Browser replay commands below](#connected-react-replay) exercise the real app with explicitly labeled mock HTTP responses and synthetic records. [Integrated browser CI](https://github.com/Saicharans919/SahayakAI/actions/runs/52797966841) passed on source `183bf6f`. |
-| Earlier private genuine runs (through 28 Dec) | [Historical observations below](#what-we-actually-demonstrated-with-genai): real planner turns and a separate fixed-clip speech test, not the hosted app or evidence of current availability. |
-| 30 Dec private operator rerun | [Runbook and recorded evidence](docs/handoffs/LOCAL_FOUNDER_BROWSER_DEMO.md#recorded-results-on-30-december-2026): recognition **2,109 ms**; typed and voice-originated planner sends both held with provider HTTP **503**, zero admitted turns, no mock fallback or business writes. |
-| Separate cash calculation | [Canonical finance API result](docs/handoffs/founder-browser-evidence/standalone-finance.json): ₹500 shortfall on day 2, uncertain receipt excluded; `saved=false`, `planner_linked=false`. Not an outcome of either held planner run. |
+| Hosted guided practice, Render g2 `2567cfb` | Signed-out English buyer rehearsal, separately scoped official referrals and a clean reset on Leave. Practice uses fictional replies, not public AI or live voice. |
+| Approved main `35b1ca1` | [Ordinary CI](https://github.com/Saicharans919/SahayakAI/actions/runs/53027593374) and [dedicated mock planner browser CI](https://github.com/Saicharans919/SahayakAI/actions/runs/53027593352) passed. Browser tests exercise real screens with synthetic inputs or responses; they are not fresh Gemini calls. |
+| 31 December private Run4 | Three of three genuine, **typed** Gemini turns: a Hindi follow-up, two choices, then a no-spend task and 12 provisional roadmap phases (0 founder-reviewed). Zero business writes. Worktree provenance corroborates `7fd33b8`; the original report does not embed the SHA. This was not a combined voice run or proof on the January revision. |
+| Run4 cash preview | A **separate**, reviewed, unsaved deterministic calculation: ₹2,000 opening, ₹200 left after day 1, −₹500 after day 2. A possible ₹900 on day 4 is not spendable on day 2. Not a model calculation or a saved/linked business transaction. |
+| 30 December private operator rerun | [Recorded results](docs/handoffs/LOCAL_FOUNDER_BROWSER_DEMO.md#recorded-results-on-30-december-2026): synthetic clip recognized in 2,109 ms; typed and voice-originated planner sends held with HTTP 503 and no mock fallback. Distinct from Run4 and earlier private runs. |
 
-The 30 December integrated source [ordinary CI](https://github.com/Saicharans919/SahayakAI/actions/runs/52797966871) also passed. These checks establish distinct pieces of evidence, not a completed live hosted journey.
+The [QA2 evidence summary](evals/qa2_readiness_report.md) distinguishes verified behavior from outstanding field and stewardship work. The [text regression](evals/arena_report.md) and [unrecorded voice scripts](evals/telugu_benchmark_template.json) are not a provider comparison.
 
 **Run the local guided demo without paid API keys or real founder data.** Use Node.js 22+ and an installed Chrome browser. From a fresh checkout:
 

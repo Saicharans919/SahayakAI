@@ -5,7 +5,6 @@ QA 2 replaces/augments these rows with field-verified district entries before fi
 
 import asyncio
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +27,6 @@ async def seed_support_resources() -> int:
     engine = create_async_engine(settings.database_admin_url, echo=False)
     session_factory = async_sessionmaker(bind=engine, expire_on_commit=False)
 
-    now = datetime.now(UTC)
     count = 0
     async with session_factory() as session:
         async with session.begin():
@@ -63,7 +61,7 @@ async def seed_support_resources() -> int:
                             state=item.state,
                             contact_channel=item.contact_channel,
                             address_or_portal=item.address_or_portal,
-                            verified_at=item.verified_at or now,
+                            verified_at=item.verified_at,
                             verified_by=item.verified_by,
                             is_active=True,
                         )

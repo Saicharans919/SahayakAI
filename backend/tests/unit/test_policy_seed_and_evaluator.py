@@ -39,18 +39,18 @@ def test_policy_corpus_seed_contains_all_9_verified_2026_rules() -> None:
         assert rule.retrieved_at
 
 
-def test_pmegp_live_status_is_paused_and_routes_to_pmmy() -> None:
+def test_pmegp_local_hold_does_not_route_to_unverified_credit() -> None:
     corpus = load_policy_corpus()
     pmegp = next(r for r in corpus.rules if r.rule_code == "PMEGP_KVIC_STATUS")
     result = evaluate_policy_rule(pmegp, {"project_cost_inr": 100000}, as_of=date(2026, 6, 1))
     assert result.outcome == "stale_or_paused"
-    assert "PMMY_MUDRA" in result.fallback_rule_codes
+    assert not result.fallback_rule_codes and not result.provenance_verified
 
 
 def test_missing_facts_returns_missing_facts_state() -> None:
     corpus = load_policy_corpus()
     fssai = next(r for r in corpus.rules if r.rule_code == "FSSAI_REG_2026")
-    result = evaluate_policy_rule(fssai, {"annual_turnover_inr": 200000}, as_of=date(2026, 6, 1))
+    result = evaluate_policy_rule(fssai, {"annual_turnover_inr": 200000}, business_category="food", as_of=date(2026, 6, 1))
     assert result.outcome == "missing_facts"
     assert "kind_of_business" in result.missing_facts
 
@@ -62,6 +62,7 @@ def test_fssai_basic_registration_below_1_5_crore() -> None:
     unverified = evaluate_policy_rule(
         fssai,
         {
+            "business_category": "food",
             "annual_turnover_inr": 360000,
             "kind_of_business": "home_tiffin_kitchen",
             "daily_meal_capacity": 15,

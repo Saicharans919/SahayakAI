@@ -92,8 +92,13 @@ it.each(["en","te","hi"] as const)("%s proposed sale is only a reference: editin
  field("cofounder-text-input","I want to verify the buyer's note.");click("next-suggestion-0");expect(g("cofounder-text-input")).toHaveValue("I want to verify the buyer's note.");
  click("cofounder-send-btn");await waitFor(()=>expect(send).toHaveBeenCalledTimes(1));expect(send.mock.calls[0]![0].message).toBe("I want to verify the buyer's note.");expect(JSON.stringify(send.mock.calls[0]![0])).not.toContain(reference);expect(save).not.toHaveBeenCalled();
 });
+it("a retained scheme turn without a proposal still cannot offer a historical application or grant as a suggested action",()=>{
+ const one=[returned("a","check_schemes",["Apply now for the historical grant."])];
+ render(<Host turns={one}/>);expect(q("next-suggestion-0")).toBeNull();
+ expect(document.body).not.toHaveTextContent("Apply now for the historical grant.");
+});
 it("a changed response retires old suggestions and generated drafts; an owner's own question remains",()=>{
- const send=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("unexpected"));const one=[returned("a","check_schemes",["Have I received a grant?"])],two=[returned("b","record_money",["Record a sale."])];
+ const send=vi.spyOn(apiClient,"coFounderStream").mockRejectedValue(Error("unexpected"));const one=[returned("a","explore_business",["Which tools do I already have?"])],two=[returned("b","record_money",["Record a sale."])];
  const {rerender}=render(<Host turns={one}/>);click("next-suggestion-0");const old=oldClick("next-suggestion-0");expect(g("cofounder-text-input")).not.toHaveValue("");
  rerender(<Host turns={two}/>);act(()=>old());expect(g("cofounder-text-input")).toHaveValue("");expect(q("cofounder-followup-review")).toBeNull();
  field("cofounder-text-input","My typed question");click("next-suggestion-0");rerender(<Host turns={one}/>);expect(g("cofounder-text-input")).toHaveValue("My typed question");expect(q("cofounder-followup-review")).toBeNull();expect(send).not.toHaveBeenCalled();

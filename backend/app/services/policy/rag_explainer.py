@@ -77,7 +77,7 @@ class PostRulePolicyRAGExplainer:
         retrieved_chunks: list[str] | None = None,
     ) -> CitedExplanation:
         citations = [f"{evaluation.document_id} ({evaluation.source_url})"]
-        if retrieved_chunks:
+        if evaluation.provenance_verified and evaluation.outcome == "applicable" and retrieved_chunks:
             citations.extend(retrieved_chunks[:3])
         _, exp_te = render_prompt(
             "policy_explainer",

@@ -66,8 +66,9 @@
       "units_per_hour": 1,
       "price_multiplier": "1.00",
       "min_price_inr": "250.00",
-      "compliance_note_en": "Optional Udyam registration & GST ₹20L services threshold triage apply.",
-      "compliance_note_te": "Udyam నమోదు & ₹20 లక్షల సేవల GST పరిమితి ట్రయేజ్ మాత్రమే."
+      "compliance_note_en": "For home classes, record total fees and where you teach. Ask a tax adviser what GST treatment applies; do not infer it from one threshold.",
+      "compliance_note_te": "ఇంటి దగ్గర తరగతులకు వచ్చే మొత్తం ఫీజులు, బోధించే చోటు రాసుకోండి. ఒకే పరిమితిని బట్టి తేల్చకుండా GST గురించి పన్ను సలహాదారుని అడగండి.",
+      "compliance_note_hi": "घर पर कक्षा लेते हैं तो कुल फीस और पढ़ाने की जगह लिख लें। किसी एक रकम से नतीजा न निकालें; GST की स्थिति कर सलाहकार से पूछें।"
     },
     {
       "option_code": "WEEKEND_PHONICS_WORKSHOP",
@@ -83,7 +84,8 @@
       "price_multiplier": "1.10",
       "min_price_inr": "300.00",
       "compliance_note_en": "Track hourly return per teaching session; keep batch size within available room hours.",
-      "compliance_note_te": "ఒక బోధన గంటకు సంపాదనను లెక్కించి బ్యాచ్ సమయాన్ని సెట్ చేయండి."
+      "compliance_note_te": "ఒక బోధన గంటకు సంపాదనను లెక్కించి బ్యాచ్ సమయాన్ని సెట్ చేయండి.",
+      "compliance_note_hi": "हर कक्षा की कमाई को पढ़ाने के समय से मिलाकर देखें। बच्चों की संख्या उतनी ही रखें जितनी जगह और समय में संभल सके।"
     },
     {
       "option_code": "ONE_ON_ONE_ONLINE_HOME",
@@ -98,8 +100,9 @@
       "units_per_hour": 1,
       "price_multiplier": "0.90",
       "min_price_inr": "200.00",
-      "compliance_note_en": "Free Udyam MSME registration optional; zero food licensing required.",
-      "compliance_note_te": "ఉచిత Udyam నమోదు ఐచ్ఛికం; ఆహార లైసెన్స్ అవసరం లేదు."
+      "compliance_note_en": "For one-to-one classes, check current registration guidance on the official Udyam portal if considering registration.",
+      "compliance_note_te": "ఒక్కరికే పాఠాలు చెప్పే పనికి నమోదు గురించి ఆలోచిస్తే ప్రస్తుత వివరాలు అధికారిక ఉద్యమ్ పోర్టల్‌లో చూడండి.",
+      "compliance_note_hi": "एक बच्चे को अलग से पढ़ाने के काम का पंजीकरण कराना हो तो आधिकारिक उद्यम पोर्टल पर मौजूदा निर्देश देखें।"
     }
   ],
   "default_economics": {
@@ -111,6 +114,6 @@
     "wastage_percent": "0.00"
   },
   "sample_voice_utterance": "3 tuition sessions ₹300 each paid, ₹60 stationery bought",
-  "prompt_hints": "Home tuition and teaching batch business. Use session/batch units, hourly pay, batch capacity cap, Udyam & GST ₹20L service triage. Never mention FSSAI or food.",
-  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+  "prompt_hints": "Home tuition and teaching batch business. Use session/batch units, hourly pay, batch capacity cap, recorded fees and founder-stated teaching hours; do not infer registration or tax treatment. Never mention FSSAI or food.",
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం", "टिफिन", "भोजन", "खाना"]
 }

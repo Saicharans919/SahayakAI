@@ -242,6 +242,18 @@ async def test_qa_preflight_endpoint_never_leaks_key_and_blocks_prod(
     api_client: AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from app.api.v1 import qa
+
+    actual_evaluate = qa.evaluate_policy_rule
+    probes = []
+
+    def record_smoke(rule, facts, **kwargs):
+        assert rule.rule_code == "QA_SOURCE_HOLD_FIXTURE"
+        assert kwargs.get("require_verified_provenance", True) is True
+        probes.append(rule.rule_code)
+        return actual_evaluate(rule, facts, **kwargs)
+
+    monkeypatch.setattr(qa, "evaluate_policy_rule", record_smoke)
     secret_val = "super-secret-do-not-leak-999"
     monkeypatch.setenv("GEMINI_API_KEY", secret_val)
     monkeypatch.setenv("APP_ENV", "test")
@@ -255,7 +267,14 @@ async def test_qa_preflight_endpoint_never_leaks_key_and_blocks_prod(
         by_key = {c["key"]: c for c in body["checks"]}
         assert set(by_key.keys()) == {"database", "gemini_models", "policy_corpus", "tts_cache"}
         assert by_key["gemini_models"]["meta"]["gemini_key_present"] is True
-        assert by_key["policy_corpus"]["ok"] is True
+        policy = by_key["policy_corpus"]
+        assert policy["ok"] is False
+        assert policy["meta"] == {"rule_count": 11, "verified_rule_count": 0, "held_rule_count": 11,
+                                  "synthetic_evaluator_ok": True, "legal_authority_assessed": False}
+        assert "0/11" in policy["detail"] and "Fictional" in policy["detail"]
+        assert probes == ["QA_SOURCE_HOLD_FIXTURE"]
+        assert "₹" not in str(policy) and "SVANidhi" not in str(policy)
+        assert body["overall_ok"] is False
         assert by_key["tts_cache"]["ok"] is True
 
         monkeypatch.setenv("APP_ENV", "production")

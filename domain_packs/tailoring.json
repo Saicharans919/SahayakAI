@@ -69,8 +69,9 @@
       "units_per_hour": 1,
       "price_multiplier": "1.00",
       "min_price_inr": "350.00",
-      "compliance_note_en": "Eligible for PM Vishwakarma (Darzi/Tailor) tool-kit & Udyam free registration.",
-      "compliance_note_te": "PM విశ్వకర్మ (టైలర్/దర్జీ) టూల్‌కిట్ & ఉచిత Udyam నమోదుకు అర్హత."
+      "compliance_note_en": "Ask the official PM Vishwakarma help desk whether your stitching work fits the current rules before budgeting for tools.",
+      "compliance_note_te": "పనిముట్ల కోసం డబ్బు లెక్కించే ముందు మీ కుట్టు పనికి ప్రస్తుత నియమాలు వర్తిస్తాయా అని అధికారిక PM విశ్వకర్మ సహాయ కేంద్రంలో అడగండి.",
+      "compliance_note_hi": "औज़ारों का बजट बनाने से पहले PM विश्वकर्मा के आधिकारिक सहायता केंद्र से पूछें कि आपकी सिलाई का काम मौजूदा शर्तों में आता है या नहीं।"
     },
     {
       "option_code": "EXPRESS_ALTERATIONS_PICO",
@@ -85,8 +86,9 @@
       "units_per_hour": 3,
       "price_multiplier": "0.35",
       "min_price_inr": "80.00",
-      "compliance_note_en": "Check PM Vishwakarma & Udyam MSME registration for micro-credit access.",
-      "compliance_note_te": "రుణ సహాయం కోసం PM విశ్వకర్మ మరియు Udyam నమోదు పరిశీలించండి."
+      "compliance_note_en": "For alterations, check the official Udyam portal if you are considering registration. Do not count a possible loan as available cash.",
+      "compliance_note_te": "బట్టల సవరణల పనికి నమోదు గురించి ఆలోచిస్తే అధికారిక ఉద్యమ్ పోర్టల్ చూడండి. రావచ్చనుకున్న రుణాన్ని చేతిలోని డబ్బుగా లెక్కించవద్దు.",
+      "compliance_note_hi": "कपड़े ठीक करने के काम का पंजीकरण कराना हो तो आधिकारिक उद्यम पोर्टल देखें। जिस कर्ज़ की पुष्टि नहीं हुई है उसे अभी का पैसा न गिनें।"
     },
     {
       "option_code": "FESTIVE_KURTI_SETS",
@@ -101,8 +103,9 @@
       "units_per_hour": 1,
       "price_multiplier": "1.25",
       "min_price_inr": "450.00",
-      "compliance_note_en": "Track aggregate turnover for GST triage; Udyam free registration supported.",
-      "compliance_note_te": "GST పరిమితి కోసం టర్నోవర్ గమనించండి; ఉచిత Udyam నమోదు ఉపయోగకరం."
+      "compliance_note_en": "Keep total kurti sales together; check with a tax adviser what GST treatment applies to your sales channels.",
+      "compliance_note_te": "కుర్తీల మొత్తం అమ్మకాల లెక్క ఉంచండి. మీరు అమ్మే విధానానికి GST ఎలా వర్తిస్తుందో పన్ను సలహాదారుని అడగండి.",
+      "compliance_note_hi": "कुर्तियों की कुल बिक्री का हिसाब रखें। जिन तरीकों से आप बेचते हैं, उनके लिए GST की स्थिति कर सलाहकार से जाँचें।"
     }
   ],
   "default_economics": {
@@ -115,5 +118,5 @@
   },
   "sample_voice_utterance": "4 blouses stitched ₹350 each paid, ₹360 lining and thread bought",
   "prompt_hints": "Home tailoring / garment stitching business. Use garment/piece units, fabric/lining/thread BOM, PM Vishwakarma Darzi scheme, and rate cards. Never mention FSSAI or food.",
-  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం"]
+  "forbidden_terms": ["FSSAI", "tiffin", "tiffins", "టిఫిన్", "టిఫిన్లు", "భోజనం", "टिफिन", "भोजन", "खाना"]
 }

@@ -1,41 +1,21 @@
-# SahayakAI QA 2 Readiness & Policy Provenance Report
+# QA2: what the submission can demonstrate
 
-## 1. Environment & Adapter Configuration (Secrets Redacted)
-- `APP_ENV`: `development`
-- Active defaults: `asr=mock`, `llm=mock`, `tts=mock`, `vlm=mock`
-- Optional key presence: Sarvam=`False`, Gemini=`False`, OpenAI=`True`, BHASHINI=`False`
+**Evidence snapshot: 1 January 2027.** This curated report is not a database dump or certification. No customer records, provider credentials, audio, private screenshots or raw provider responses belong here.
 
-## 2. Auditable Policy Corpus (`9` Rules, `9` Vector Chunks)
-| Rule Code | Authority | Status | Effective From | Document ID | Source SHA-256 Prefix |
-|---|---|---|---|---|---|
-| `DPDP_ACT_RULES_2025` | Ministry of Electronics and Information Technology (MeitY) | `active` | 2025-11-13 | `MeitY-DPDP-Rules-2025-11-13` | `PENDING_QA2_...` |
-| `FSSAI_REG_2026` | Food Safety and Standards Authority of India (FSSAI) | `active` | 2026-04-01 | `FoSCoS-KoB-Eligibility-2026-04` | `PENDING_QA2_...` |
-| `GST_TRIAGE_CGST` | Central Board of Indirect Taxes and Customs (CBIC) | `active` | 2022-01-01 | `CGST-Act-2017-Sec9-5-Sec24` | `PENDING_QA2_...` |
-| `PMEGP_KVIC_STATUS` | Khadi and Village Industries Commission (KVIC) / Ministry of MSME | `paused` | 2026-04-01 | `KVIC-PMEGP-2021-26-CYCLE-STATUS` | `PENDING_QA2_...` |
-| `PMMY_MUDRA` | Department of Financial Services (DFS), Ministry of Finance / JanSamarth | `active` | 2024-10-24 | `DFS-PMMY-Tiers-2025` | `PENDING_QA2_...` |
-| `PM_SVANIDHI_2020` | Ministry of Housing and Urban Affairs (MoHUA) | `active` | 2020-06-01 | `MoHUA-PMSVANidhi-Tranches-2025` | `PENDING_QA2_...` |
-| `PM_VISHWAKARMA_2023` | Ministry of Micro, Small and Medium Enterprises (MoMSME) | `active` | 2023-09-17 | `MoMSME-PMV-Guidelines-2023-09` | `PENDING_QA2_...` |
-| `SHOP_ESTABLISHMENT_TRIAGE` | State Labour Department / Municipal Portal | `active` | 2024-01-01 | `IN-STATE-SHOPS-EST-TRIAGE-2025` | `PENDING_QA2_...` |
-| `UDYAM_MICRO_2025` | Ministry of Micro, Small and Medium Enterprises (MoMSME) | `active` | 2025-04-01 | `S.O. 1364(E)` | `PENDING_QA2_...` |
+| Question | Evidence | Limit |
+|---|---|---|
+| Does the integrated code pass CI? | On approved main `35b1ca1`, [ordinary CI](https://github.com/Saicharans919/SahayakAI/actions/runs/53027593374) and the [mock planner browser proof](https://github.com/Saicharans919/SahayakAI/actions/runs/53027593352) passed. | Mock browser responses are not live model output. |
+| What did the hosted check cover? | Render g2 `2567cfb`: signed-out English guided rehearsal; separate confirmation for municipal work area and food questions; Leave clears practice. | Not a live model, personal account, physical-device voice test, or a fresh hosted check in all three languages. |
+| Did the planner ever complete a genuine run? | **31 December private Run4:** 3/3 admitted typed Gemini turns; 12 provisional phases, 0 founder-reviewed, zero business writes. The separate unsaved cash preview found a ₹500 day-2 shortfall. | Worktree evidence corroborates `7fd33b8`; the original report lacks an embedded commit ID. The cash calculation is not a model result or a linked transaction. Not a new combined voice proof on January main. |
+| How did the prior attempt differ? | [30 December private run](../docs/handoffs/LOCAL_FOUNDER_BROWSER_DEMO.md#recorded-results-on-30-december-2026): the reviewed synthetic clip was recognized; two planner attempts held with HTTP 503. | A speech success did not make either held planner request a success. |
+| Is policy or an office listing verified? | The tracked seed at this baseline has **11 rows** with placeholder source hashes and null review dates. The five-catchment register holds research observations; some official URLs support deliberate navigation. | Status names, vector counts, entry names and URL availability do not verify current legal applicability, reuse rights, office contact, open intake or benefits. No normative rule is signed off by this report. |
+| How good are the language and voice paths? | The [mock Arena](arena_report.md) scores text fixtures. The [Telugu voice plan](telugu_benchmark_template.json) contains 49 synthetic test cases including controls. | No new ASR/TTS, WER, latency, accent, human comprehension, or native quality measurements. |
+| What does the Blueprint coverage inventory say? | At this snapshot, 7 of 144 switches have a verified web **fixture**, 137 have no recorded fixture. Full-scope states: 7 in progress and 137 proposed. | Running the generator reads existing receipts. It does not authorize a pilot or rerun a browser. |
 
-## 3. Verified Support Directory (`6` Entries)
-| Category | Name | District | Verified By | Portal |
-|---|---|---|---|---|
-| `bank_bc` | JanSamarth / Public Sector Bank BC Micro-Credit Desk | Hyderabad, Telangana | `QA2_OFFICIAL_PORTAL_SEED` | https://www.jansamarth.in/ |
-| `csc` | Digital Seva Common Service Centre (CSC) | Hyderabad, Telangana | `QA2_OFFICIAL_PORTAL_SEED` | https://locator.csccloud.in/ |
-| `dic` | District Industries Centre (DIC) — MSME Helpdesk | Hyderabad, Telangana | `QA2_OFFICIAL_PORTAL_SEED` | https://udyamregistration.gov.in/ |
-| `mentor` | WE-Hub / Local Food Micro-Enterprise Mentor Desk | Hyderabad, Telangana | `QA2_OFFICIAL_PORTAL_SEED` | https://wehub.telangana.gov.in/ |
-| `mentor` | WE-Hub / Local Micro-Enterprise Mentor Desk | Hyderabad, Telangana | `QA2_OFFICIAL_PORTAL_SEED` | https://wehub.telangana.gov.in/ |
-| `shg` | MEPMA / SERP Urban Women SHG Federation Desk | Hyderabad, Telangana | `QA2_OFFICIAL_PORTAL_SEED` | https://tmepma.cgg.gov.in/ |
+## What remains for a broader release
 
-## 4. Measured Operational Telemetry (`telemetry_events`)
-- Recorded events: **6**
-- Latency p50 / p95: **145.0 ms / 145.0 ms**
-- Total LLM tokens: **0** · Total TTS chars: **0**
-- Cumulative measured cost: **₹0.1500**
+- Independent stewardship of exact source versions, applicable fields, rights, expiry, withdrawal and local scope before admitting a policy conclusion.
+- Native-speaker review of draft scripts, then separately consented speech/device checks. Report the denominator, conditions, unsupported paths and holds instead of claiming parity.
+- Final actual submission footage and portal checks are separate from CI. Any new live private voice run requires its own operator approval and evidence.
 
-## 5. Remaining Human / Field QA 2 Sign-Off Checklist
-- [ ] Record real speaker voice clips across 6 languages if calibrating cloud ASR.
-- [ ] Confirm municipal desk telephone numbers for local support centers.
-- [ ] Verify Android budget-phone airplane mode & shared-phone logout UX.
-- [ ] Complete 3-5 user comparative study & record 3-minute demo video.
+For a repeatable inventory, run `python -B docs/blueprint-v3/coverage/report.py` from the repository root. For decision logic, use the [Blueprint-v3 revision](../docs/blueprint-v3/SahayakAI_Blueprint_Revision_Decision_and_Operations.md). The optional disposable-DB counter exporter produces a **private** diagnostic, not this public report.

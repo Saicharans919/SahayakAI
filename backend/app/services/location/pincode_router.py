@@ -142,7 +142,7 @@ _PURPOSE = {
     "lead_bank": ("మీ దరఖాస్తును చూసే స్థానిక బ్యాంకు శాఖ వివరాలు అడగండి.", "आवेदन देखने वाली स्थानीय बैंक शाखा का पता पूछें।", "Identify the branch that can review your application."),
     "csc_meeseva": ("అధికారిక దరఖాస్తు విధానం తెలుసుకోండి. గుర్తింపు వివరాలు ఇక్కడ నమోదు చేయవద్దు.", "सरकारी आवेदन की प्रक्रिया पूछें। यहाँ पहचान संख्या न भरें।", "Ask about the official application process; do not enter ID numbers here."),
     "municipal": ("స్థానిక అనుమతులు, వీధి వ్యాపార ధ్రువీకరణ గురించి అడగండి.", "स्थानीय अनुमति और वेंडिंग प्रमाणपत्र की जानकारी लें।", "Check local permits and vending certification."),
-    "rseti": ("ఉచిత శిక్షణ, వసతి, అర్హత, తదుపరి బ్యాచ్ వివరాలు అడగండి.", "मुफ़्त प्रशिक्षण, रहने की व्यवस्था, पात्रता और अगली बैच की जानकारी लें।", "Check free training, residential facilities, intake and next batch."),
+    "rseti": ("కోర్సు ఉందా, ఫీజు ఎంత, వసతి ఉందా, ఎవరు చేరవచ్చు అని అడగండి.", "पूछें कि कोई कोर्स खुला है या नहीं, खर्च कितना है, रहने की सुविधा है या नहीं और कौन जुड़ सकता है।", "Ask whether a course is open, what it costs, whether lodging is available and who can apply."),
     "bank_mitra": ("సంబంధిత బ్యాంకు శాఖను గుర్తించడంలో సహాయం అడగండి.", "संबंधित बैंक शाखा ढूँढ़ने में मदद लें।", "Ask for the relevant bank branch; this is not a sanctioning desk."),
     "block_office": ("మహిళా సంఘం, సంఘం ద్వారా బ్యాంకు రుణం గురించి అడగండి.", "महिला समूह और समूह के ज़रिए बैंक ऋण की प्रक्रिया पूछें।", "Ask the livelihoods mission about a women's SHG and bank linkage."),
 }
@@ -381,36 +381,28 @@ def _resolve_catchment_boundary(pin: str, lang: str) -> tuple[bool, str, str | N
     return False, "", None
 
 
-def _build_gst_note(state: str, business_category: str, lang: str) -> str:
-    # Show a conditional threshold, never a determination based on invented
-    # turnover. For other states or a possible state inferred only from a prefix,
-    # request confirmation instead of generalising these curated thresholds.
-    if state not in {
-        "Telangana",
-        "Andhra Pradesh",
-        "Delhi",
-        "Maharashtra",
-        "Uttar Pradesh",
-        "Bihar",
-    }:
-        return _pick(lang, "రాష్ట్రం, సరుకు లేదా సేవ రకం, వార్షిక మొత్తం అమ్మకాల ఆధారంగా పన్ను నమోదు పరిమితి మారుతుంది. స్థానిక పన్ను సలహాదారుతో నిర్ధారించండి.", "राज्य, सामान या सेवा और सालाना कुल कारोबार के अनुसार कर पंजीकरण की सीमा बदल सकती है। स्थानीय कर सलाहकार से जाँचें।", "Confirm the state, supply type and total turnover before using a GST registration threshold.")
-    goods = business_category in {"retail_vending", "crafts"}
-    threshold = 40 if goods and state != "Telangana" else 20
+def _build_gst_note(lang: str) -> str:
+    # This is a postal referral, not evidence of the operating state or a tax rule.
     return _pick(
-        lang, f"అంచనా పరిమితి: ₹{threshold} లక్షలు. ఇది సాధారణ స్థానిక అమ్మకాల కోసం; సరుకులే అమ్ముతున్నారా, సేవలూ ఉన్నాయా, ప్రత్యేక నిబంధనలు వర్తిస్తాయా అనేది పన్ను సలహాదారుతో నిర్ధారించండి.",
-        f"सामान्य स्थानीय बिक्री की अनुमानित सीमा ₹{threshold} लाख है। सिर्फ़ सामान बेचते हैं या सेवाएँ भी देते हैं, और कोई विशेष नियम तो नहीं, यह कर सलाहकार से जाँचें।",
-        f"Indicative GST threshold in {state}: ₹{threshold} lakh for the indicated supply type. The goods concession is only for qualifying exclusive goods. Confirm turnover, supply mix and exceptions with a tax professional.",
+        lang,
+        "పిన్ కోడ్ ఒక్కటే చూసి జీఎస్‌టీ నమోదు అవసరమో చెప్పలేం. మీరు వ్యాపారం చేసే రాష్ట్రం, "
+        "మీరు అమ్మే సరుకులు లేదా సేవలు, ఏడాది అమ్మకాల వివరాలతో అధికారిక జీఎస్‌టీ సైట్‌లో ఇప్పటి నిబంధనలు చూడండి.",
+        "सिर्फ़ पिन कोड से यह तय नहीं होता कि जीएसटी पंजीकरण चाहिए। कारोबार किस राज्य में है, "
+        "आप क्या बेचते हैं और साल भर की बिक्री कितनी है, इन बातों को ध्यान में रखकर आधिकारिक जीएसटी साइट पर मौजूदा जानकारी देखें।",
+        "A PIN alone cannot tell you whether GST registration is needed. Check the current "
+        "registration guidance on the official GST site for the state where you do business, "
+        "what you supply and your annual turnover.",
     )
 
 
 def _build_portals(business_category: str, lang: str, area: AreaType = _UNKNOWN) -> list[CoFounderPortalLink]:
-    entries = [(("ఉచిత ఉద్యమ్ నమోదు", "मुफ़्त उद्यम पंजीकरण", "Free Udyam registration"), _UDYAM),
+    entries = [(("ఉద్యమ్ నమోదు", "उद्यम पंजीकरण", "Udyam registration information"), _UDYAM),
                (("పన్ను నమోదు సమాచారం", "कर पंजीकरण की जानकारी", "GST Council registration guidance"), _GST)]
     if business_category == "food":
         entries.insert(0, (("ఆహార వ్యాపార నమోదు", "खाद्य व्यवसाय पंजीकरण", "Food business registration"), "https://foscos.fssai.gov.in/"))
     if area == _RURAL:
         entries.extend([(("సంఘం ద్వారా రుణం", "समूह के ज़रिए ऋण", "Self-help group bank linkage"), _SHG),
-                        (("ఉచిత శిక్షణ", "मुफ़्त प्रशिक्षण", "Rural self-employment training"), _RSETI)])
+                        (("గ్రామీణ స్వయం ఉపాధి శిక్షణ", "ग्रामीण स्वरोज़गार प्रशिक्षण", "Rural self-employment training"), _RSETI)])
     elif area == _METRO and business_category in {"food", "retail_vending"}:
         entries.append((("వీధి వ్యాపారుల పథకం", "रेहड़ी-पटरी विक्रेता योजना", "Street vendor scheme"), "https://pmsvanidhi.mohua.gov.in/"))
     return [CoFounderPortalLink(label=_pick(lang, *labels), url=url) for labels, url in entries]
@@ -447,9 +439,9 @@ def _build_counter_script(*, business_title: str, district: str, pincode: str, g
     elif business_category == "food":
         row = ("నా ఆహార వ్యాపారానికి ఏ నమోదు కావాలో, అధికారిక రుసుము ఎంత ఉంటుందో చెప్పగలరా?", "मेरे खाने के व्यवसाय के लिए कौन सा पंजीकरण चाहिए और सरकारी शुल्क कितना है?", "Which food registration or licence applies to my operation, and what is the official fee?")
     elif area == _RURAL:
-        row = ("మా వ్యాపారానికి స్థానిక సంఘం లేదా ఉచిత శిక్షణ కేంద్రం ఎక్కడ ఉంది? ముందు ఎవరిని కలవాలి?", "मेरे काम के लिए स्थानीय समूह या मुफ़्त प्रशिक्षण केंद्र कहाँ है? पहले किससे मिलूँ?", "Which local self-help group or free training centre should I contact first?")
+        row = ("మా వ్యాపారానికి స్థానిక సంఘం లేదా శిక్షణ కేంద్రం ఎక్కడ ఉంది? ముందు ఎవరిని కలవాలి?", "मेरे काम के लिए स्थानीय समूह या प्रशिक्षण केंद्र कहाँ है? पहले किससे मिलूँ?", "Which local self-help group or training centre should I contact first?")
     else:
-        row = ("నా వ్యాపారానికి ఉచిత ఉద్యమ్ నమోదు, స్థానిక అనుమతుల గురించి చెప్పగలరా?", "मेरे व्यवसाय के लिए मुफ़्त उद्यम पंजीकरण और स्थानीय अनुमति की जानकारी दे सकते हैं?", "Could you explain free Udyam registration and any relevant local permits?")
+        row = ("నా వ్యాపారానికి ఉద్యమ్ నమోదు, స్థానిక అనుమతుల గురించి చెప్పగలరా?", "मेरे व्यवसाय के लिए उद्यम पंजीकरण और स्थानीय अनुमति की जानकारी दे सकते हैं?", "Could you explain Udyam registration and any relevant local permits?")
     return _pick(lang, *row)
 
 
@@ -528,8 +520,7 @@ async def resolve_pincode_offices(
         catchment_disambiguation_required=disambig_req,
         catchment_boundary_note=disambig_note,
         jurisdiction_warning_code=warning_code,
-        source=source, gst_threshold_note=_build_gst_note(
-            state if source != "postal_prefix_fallback" else "", business_category, lang),
+        source=source, gst_threshold_note=_build_gst_note(lang),
         offices=_sort_offices_for_goal(offices, goal, area),
         documents_to_carry=_build_documents_to_carry(business_category, goal, lang),
         counter_script=_build_counter_script(business_title=business_title, district=district,

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoFounderProposalCard } from "./CoFounderProposalCard";
 import type { CoFounderBusinessOption, CoFounderProposal, CoFounderSchemeMatch } from "../api/client";
 import { getTranslations, type Language } from "../i18n";
-import { humanizePolicyOutcome } from "../i18n/humanize";
+
 
 const LANGUAGES = ["en", "te", "hi"] as const;
 const CONTEXTS = ["explore_business", "check_schemes"] as const;
@@ -72,7 +72,7 @@ describe("exact FSSAI retained-card authority", () => {
       const body = proposal(context, [original]);
       const history = JSON.stringify(body);
       const mounted = mount(body, language);
-      const displayed = row(original.scheme_name);
+      const displayed = row("FSSAI");
       const badge = displayed.getByText(LABELS[language]);
       expect(badge).toBeVisible();
       expect(badge).toHaveClass("bg-surfaceRaised");
@@ -84,7 +84,7 @@ describe("exact FSSAI retained-card authority", () => {
     },
   );
 
-  it.each(LANGUAGES)("preserves exact nonapplicable and unrelated outcomes in %s", language => {
+  it.each(LANGUAGES)("contains nonapplicable with historical tier and unrelated outcomes in %s", language => {
     const rows = [
       scheme("not_applicable"),
       scheme("stale_or_paused", "PMEGP_KVIC_STATUS"),
@@ -92,15 +92,14 @@ describe("exact FSSAI retained-card authority", () => {
       scheme("missing_facts", "FSSAI_REG_2026_NEAR_MATCH"),
     ];
     mount(proposal("check_schemes", rows), language);
-    for (const item of rows) {
-      const displayed = row(item.scheme_name);
-      expect(displayed.getByText(humanizePolicyOutcome(item.outcome, language))).toBeVisible();
-      expect(displayed.getByText(MARKERS.summary)).toBeVisible();
-      expect(displayed.getByText(MARKERS.next)).toBeVisible();
-      expect(displayed.queryByText(LABELS[language])).not.toBeInTheDocument();
+    for (const name of ["PMEGP", "Udyam", "FSSAI"]) {
+      const displayed = row(name);
+      expect(displayed.getByText(LABELS[language])).toHaveClass("bg-surfaceRaised");
+      expect(displayed.queryByText(MARKERS.summary)).not.toBeInTheDocument();
+      expect(displayed.queryByText(MARKERS.next)).not.toBeInTheDocument();
     }
-    expect(row("Synthetic PMEGP_KVIC_STATUS").getByText(humanizePolicyOutcome("stale_or_paused", language))).toHaveClass("bg-dangerSoft");
-    expect(row("Synthetic UDYAM_MICRO_2025").getByText(humanizePolicyOutcome("applicable", language))).toHaveClass("bg-primarySoft");
+    expect(row("FSSAI").getByText(/FoSCoS/)).toBeVisible();
+    expect(screen.queryByText(rows[3]!.scheme_name)).not.toBeInTheDocument();
   });
 
   it.each(CONTEXTS.flatMap(context => LANGUAGES.map(language => ({ context, language }))))(
@@ -108,16 +107,16 @@ describe("exact FSSAI retained-card authority", () => {
       const original = scheme("applicable");
       const body = proposal(context, [original]);
       const mounted = mount(body, language);
-      expect(row(original.scheme_name).getByText(LABELS[language])).toBeVisible();
+      expect(row("FSSAI").getByText(LABELS[language])).toBeVisible();
       mounted.update(true);
-      expect(screen.queryByText(original.scheme_name)).not.toBeInTheDocument();
+      expect(screen.queryByText("FSSAI")).not.toBeInTheDocument();
       expect(screen.queryByText(LABELS[language])).not.toBeInTheDocument();
       expect(screen.queryByText(/FoSCoS/)).not.toBeInTheDocument();
       mounted.update(false);
-      expect(row(original.scheme_name).getByText(LABELS[language])).toBeVisible();
+      expect(row("FSSAI").getByText(LABELS[language])).toBeVisible();
       mounted.update(false, "cancelled");
       expect(screen.getByTestId("proposal-cancelled-card")).toBeVisible();
-      expect(screen.queryByText(original.scheme_name)).not.toBeInTheDocument();
+      expect(screen.queryByText("FSSAI")).not.toBeInTheDocument();
       expect(Object.values(mounted.actions).every(action => action.mock.calls.length === 0)).toBe(true);
     },
   );
@@ -127,7 +126,7 @@ describe("exact FSSAI retained-card authority", () => {
     const mounted = mount(body, "en");
     const opt = screen.getByTestId("proposal-option-0");
     fireEvent.click(within(opt).getByRole("button", { name: /Paper idea/ }));
-    expect(row("Synthetic FSSAI").getByText(LABELS.en)).toBeVisible();
+    expect(row("FSSAI").getByText(LABELS.en)).toBeVisible();
     expect(mounted.actions.onApproveBusiness).not.toHaveBeenCalled();
   });
 });

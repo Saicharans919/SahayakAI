@@ -24,12 +24,13 @@ import type {
   CoFounderSchemeMatch,
 } from "../api/client";
 import type { Language, TranslationBundle } from "../i18n";
+import { policyPresentation, retainedPolicyCopy, retainedPolicyTopic } from "../features/cofounder_context/retainedPolicyView";
 import {referenceOnly} from "../features/cofounder_context/followUpQuestions";
 import betaCards from "../i18n/beta-cards.json";
 import betaGST from "../i18n/beta-gst.json";
 import betaFSSAI from "../i18n/beta-fssai.json";
 import { getDaybookCopy } from "../i18n/daybookCopy";
-import { formatInr, humanizeActionType, humanizePolicyOutcome } from "../i18n/humanize";
+import { formatInr, humanizeActionType } from "../i18n/humanize";
 import { pickLocalized } from "../i18n/localize";
 
 const CATCHMENT_NOTICE_COPY = {
@@ -185,6 +186,21 @@ export function CoFounderProposalCard({
   }, [hideAmounts, authToken]);
   const guide = proposal.playbook_guide;
   const locator = proposal.office_locator;
+  // area_type is an old required API fallback, not actual confirmation.
+  // A candidate result can include a reported rural/urban hint, still not proof.
+  // Older payloads omit the two authority fields. Narrow them on the wire;
+  // never promote a fallback, a mismatched value or a truthy/falsey substitute.
+  const confirmedArea = locator?.source === "curated_verified"
+    && "candidate_only" in locator && locator.candidate_only === false
+    && "area_classification" in locator
+    && (locator.area_classification === "metro" || locator.area_classification === "rural_aspirational")
+    && locator.area_classification === locator.area_type
+    ? locator.area_classification : null;
+  const areaUnconfirmed = pickLocalized(language, {
+    en: "Work area not verified",
+    te: "పని చేసే ప్రాంతం నిర్ధారించలేదు",
+    hi: "काम की जगह की पुष्टि नहीं हुई है",
+  });
   const packet = proposal.document_packet;
   const genericMasked = t.home.summaryVoiceMasked;
   // With money hidden, don't leak amounts through unstructured copy, ARIA
@@ -332,41 +348,26 @@ export function CoFounderProposalCard({
     <span data-testid="proposal-saved-badge" role="status">{savedMessage || cf.savedToBusiness}</span>
     <button type="button" data-testid="proposal-view-business-btn" onClick={onOpenMyBusiness} className={ACTION_BUTTON}>{cf.viewInBusiness}</button></section>;
   const renderSchemeBadge = (s: CoFounderSchemeMatch) => {
-    // A retained legacy classification is not current registration authority.
-    const gst = s.rule_code === "GST_TRIAGE_CGST";
-    const gstCategoryOnly = gst && s.outcome === "not_applicable" && s.matched_tier === null;
-    const recheck = gst || (s.rule_code === "FSSAI_REG_2026" && s.outcome !== "not_applicable");
-    const locale = language;
-    const gstCopy = GST_VERIFICATION_COPY[locale];
-    const verification = gst
-      ? { badge: gstCategoryOnly ? gstCopy.categoryBadge : gstCopy.badge, summary: gstCategoryOnly ? gstCopy.categorySummary : gstCopy.summary, next: gstCopy.next }
-      : FSSAI_VERIFICATION_COPY[locale];
-    return (
-    <div
-      key={s.rule_code}
-      className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm"
-    >
+    const gst = GST_VERIFICATION_COPY[language];
+    const food = FSSAI_VERIFICATION_COPY[language];
+    const categoryOnly = s.outcome === "not_applicable" && s.matched_tier === null;
+    const display = s.rule_code === "GST_TRIAGE_CGST"
+      ? { badge: categoryOnly ? gst.categoryBadge : gst.badge, summary: categoryOnly ? gst.categorySummary : gst.summary, next: gst.next }
+      : s.rule_code === "FSSAI_REG_2026"
+        ? { badge: categoryOnly ? gst.categoryBadge : food.badge, summary: categoryOnly ? neutral.category : food.summary, next: categoryOnly ? neutral.next : food.next }
+        : { badge: gst.badge, summary: neutral.summary, next: neutral.next };
+    return <div key={s.rule_code} className="rounded-xl border border-borderSubtle bg-surfaceSubtle px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="font-bold text-ink">{s.scheme_name}</span>
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-            recheck
-              ? "bg-surfaceRaised text-inkMuted border border-borderStrong"
-              : s.outcome === "applicable"
-              ? "bg-primarySoft text-primary"
-              : s.outcome === "stale_or_paused"
-                ? "bg-dangerSoft text-dangerInk"
-                : "bg-surfaceRaised text-inkMuted border border-borderStrong"
-          }`}
-        >
-          {recheck ? verification.badge : humanizePolicyOutcome(s.outcome, language)}
-        </span>
+        <span className="font-bold text-ink">{retainedPolicyTopic(s.rule_code, language)}</span>
+        <span className="rounded-full px-2.5 py-0.5 text-xs font-bold bg-surfaceRaised text-inkMuted border border-borderStrong">{display.badge}</span>
       </div>
-      <p className="mt-1 text-inkMuted">{recheck ? verification.summary : s.summary}</p>
-      {(recheck || s.next_step) && <p className="mt-1 font-semibold text-primary">{recheck ? verification.next : s.next_step}</p>}
-    </div>
-    );
+      <p className="mt-1 text-inkMuted">{display.summary}</p>
+      <p className="mt-1 font-semibold text-primary">{display.next}</p>
+    </div>;
   };
+  const neutral = retainedPolicyCopy(language);
+  const policyKind = policyPresentation(proposal);
+  const canApprove = proposal.can_approve && ["explore_business", "record_money", "plan_profit"].includes(proposal.intent);
 
   return (
     <section
@@ -377,9 +378,9 @@ export function CoFounderProposalCard({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-sm font-bold text-primary">
             <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{proposal.intent==="plan_profit"?t.cards.f03.title:detail(proposal.title)}</span>
+            <span>{proposal.intent==="plan_profit"?t.cards.f03.title:policyKind?neutral[policyKind]:detail(proposal.title)}</span>
           </div>
-          <p className="mt-0.5 text-sm text-inkMuted">{proposal.intent==="plan_profit"?"":showOriginalProfitDetails?detail(proposal.summary):""}</p>
+          <p className="mt-0.5 text-sm text-inkMuted">{proposal.intent==="plan_profit"?"":policyKind?neutral.summary:showOriginalProfitDetails?detail(proposal.summary):""}</p>
         </div>
       </div>
 
@@ -393,11 +394,11 @@ export function CoFounderProposalCard({
             </div>)}</div>}
           {guide.verified_profit_plan && <p className="font-bold text-primary">{copy.profit}: <span data-amount="true">{fmt(guide.estimated_monthly_profit_inr)}</span></p>}
           {guide.customer_acquisition_steps.length > 0 && <div><h4 className="font-bold">{copy.customers}</h4>{showList(guide.customer_acquisition_steps)}</div>}
-          {guide.compliance_notes.length > 0 && <div><h4 className="font-bold">{copy.notes}</h4>{showList(guide.compliance_notes)}</div>}
+          {guide.compliance_notes.length > 0 && <div><h4 className="font-bold">{copy.notes}</h4><p>{neutral.next}</p></div>}
           {guide.marketing_script && <div className="space-y-1"><p className="select-text">{detail(guide.marketing_script)}</p>
             <button type="button" disabled={hideAmounts} onClick={() => void copyPitch()} className={ACTION_BUTTON}>{copy.copy}</button></div>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={ACTION_BUTTON} onClick={() => onSuggestedTopic?onSuggestedTopic("document"):onQuickReply(language === "te" ? "రుణం కోసం ప్రాజెక్ట్ నోట్ తయారు చేయండి" : language === "hi" ? "लोन के लिए प्रोजेक्ट नोट बनाएं" : "Prepare my loan project note PDF")}>{copy.pdf}</button>
+            <button type="button" className={ACTION_BUTTON} onClick={() => onSuggestedTopic?onSuggestedTopic("document"):onQuickReply(neutral.doc)}>{copy.pdf}</button>
             <button type="button" className={ACTION_BUTTON} onClick={() => onSuggestedTopic?onSuggestedTopic("office"):onQuickReply(language === "te" ? "నా దగ్గర కార్యాలయం ఎక్కడ ఉంది?" : language === "hi" ? "मेरे पास का कार्यालय कहाँ है?" : "Find the nearest office")}>{copy.office}</button>
           </div>
         </div>
@@ -405,7 +406,9 @@ export function CoFounderProposalCard({
       {proposal.intent === "locate_office" && locator && (
         <div className="space-y-3 rounded-xl bg-canvas p-3">
           <h3 className="font-bold">{[locator.locality, locator.district, locator.state, locator.pincode].filter(Boolean).join(", ")}</h3>
-          <span className="inline-flex rounded-full bg-primarySoft px-3 py-1 font-semibold text-primary">{locator.area_type === "rural_aspirational" ? copy.rural : copy.metro}</span>
+          <span data-testid="locator-area-badge" className={`inline-flex rounded-full px-3 py-1 font-semibold ${confirmedArea ? "bg-primarySoft text-primary" : "border border-borderStrong bg-surfaceRaised text-inkMuted"}`}>
+            {confirmedArea ? (confirmedArea === "rural_aspirational" ? copy.rural : copy.metro) : areaUnconfirmed}
+          </span>
           {locator.catchment_disambiguation_required && (
             <div
               role="note"
@@ -425,7 +428,7 @@ export function CoFounderProposalCard({
             </div>
           )}
           <p>{detail(locator.area_guidance)}</p>
-          {locator.gst_threshold_note && <p>{detail(locator.gst_threshold_note)}</p>}
+          {locator.gst_threshold_note && <p>{GST_VERIFICATION_COPY[language].summary}</p>}
           <p className="text-sm text-inkMuted">{locator.source === "postal_prefix_fallback" ? copy.fallback : copy.verify}</p>
           {locator.offices.map((office,i) => {
             const href = approvedLink(office.google_maps_url, "map");
@@ -536,7 +539,7 @@ export function CoFounderProposalCard({
 
                     {(opt.schemes ?? []).length > 0 && (
                       <div className="space-y-1.5">
-                        <p className="text-xs font-bold text-inkMuted">{(opt.schemes ?? []).some(s => s.rule_code === "GST_TRIAGE_CGST" || (s.rule_code === "FSSAI_REG_2026" && s.outcome !== "not_applicable")) ? GST_VERIFICATION_COPY[language].heading : cf.verifiedSchemesTitle}</p>
+                        <p className="text-xs font-bold text-inkMuted">{GST_VERIFICATION_COPY[language].heading}</p>
                         {(opt.schemes ?? []).map(renderSchemeBadge)}
                       </div>
                     )}
@@ -644,7 +647,7 @@ export function CoFounderProposalCard({
       )}
 
       {/* OPTIONAL COLLAPSED EDIT DETAILS */}
-      {proposal.can_approve && status !== "approved" && !hideAmounts && editOpen && (
+      {canApprove && status !== "approved" && !hideAmounts && editOpen && (
         <div
           data-testid="proposal-edit-panel"
           className="space-y-3 rounded-xl border border-borderStrong bg-canvas p-3.5"
@@ -739,15 +742,15 @@ export function CoFounderProposalCard({
         </div>
       )}
 
-      {proposal.can_approve && status === "pending" && !hideAmounts && invalidApproval && (
+      {canApprove && status === "pending" && !hideAmounts && invalidApproval && (
         <p role="alert" data-testid="proposal-invalid-amount" className="text-sm font-semibold text-dangerInk">{proposal.intent === "explore_business" ? copy.invalidReserve : copy.invalidNumber}</p>
       )}
 
       {/* APPROVAL ACTION BAR */}
-      {proposal.intent==="plan_profit" && proposal.profit_plan && proposal.can_approve && status==="pending" && <ProfitInputReview
+      {proposal.intent==="plan_profit" && proposal.profit_plan && canApprove && status==="pending" && <ProfitInputReview
         key={JSON.stringify([proposal.proposal_id,proposal.profit_plan,authToken,language,requestBusiness?.title])} plan={proposal.profit_plan} language={language} t={t}
         approve={values=>onApproveProfit({plan:proposal.profit_plan!,...values})} cancel={onCancel}/>}
-      {proposal.can_approve && proposal.intent!=="plan_profit" && status !== "approved" && (
+      {canApprove && proposal.intent!=="plan_profit" && status !== "approved" && (
         <div className="flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
@@ -784,14 +787,14 @@ export function CoFounderProposalCard({
       )}
 
       {/* APPROVED STATE */}
-      {status === "approved" && (
+      {status === "approved" && (policyKind === undefined || policyKind === "ideas") && (
         <div
           data-testid="proposal-saved-badge"
           className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary bg-primarySoft px-4 py-3"
         >
           <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-primary">
             <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span className="break-words">{hideAmounts ? cf.savedToBusiness : savedMessage || cf.savedToBusiness}</span>
+            <span className="break-words">{hideAmounts || policyKind ? cf.savedToBusiness : savedMessage || cf.savedToBusiness}</span>
           </div>
           <button
             type="button"

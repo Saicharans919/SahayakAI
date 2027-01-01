@@ -35,12 +35,11 @@ from app.services.policy.authority_gate import (
     evaluate_channel_claims,
 )
 from app.services.policy.evaluator import (
-    FSSAI_UNVERIFIED_GUARDRAILS,
-    GST_UNVERIFIED_GUARDRAILS,
-    UDYAM_UNVERIFIED_GUARDRAILS,
     evaluate_policy_rule,
     get_rules_for_category,
     is_rule_provenance_verified,
+    public_guardrails,
+    reported_business_category,
     rule_uses_unverified_guardrails,
 )
 from app.services.policy.loader import load_policy_corpus
@@ -90,15 +89,7 @@ async def list_policy_rules(
             retrieved_at=rule.retrieved_at,
             status=rule.status,
             applicable_categories=rule.applicable_categories,
-            guardrail=(
-                FSSAI_UNVERIFIED_GUARDRAILS["guardrail"]
-                if rule.rule_code == "FSSAI_REG_2026" and rule_uses_unverified_guardrails(rule)
-                else GST_UNVERIFIED_GUARDRAILS["guardrail"]
-                if rule.rule_code == "GST_TRIAGE_CGST" and rule_uses_unverified_guardrails(rule)
-                else UDYAM_UNVERIFIED_GUARDRAILS["guardrail"]
-                if rule.rule_code == "UDYAM_MICRO_2025" and rule_uses_unverified_guardrails(rule)
-                else rule.guardrail
-            ),
+            guardrail=public_guardrails(rule)["guardrail"],
             fallback_rule_codes=(
                 [] if rule_uses_unverified_guardrails(rule) else rule.fallback_rule_codes
             ),
@@ -143,7 +134,9 @@ async def screen_all_schemes(
 ) -> PolicyScreenAllResponse:
     _ = accept_language
     t0 = time.perf_counter()
-    category = payload.business_category or str(payload.facts.get("business_category") or "food")
+    category = reported_business_category(payload.business_category, payload.facts)
+    if category is None:
+        raise HTTPException(status_code=422, detail="Choose one known business activity before screening.")
     pack = get_domain_pack(category)
 
     corpus = load_policy_corpus()
@@ -164,11 +157,10 @@ async def screen_all_schemes(
             as_of=eval_date,
             business_category=pack.business_category,
         )
-        # Zero external embedding calls on routine turnover changes: use cached rule chunks
-        # Retain the source pointer, not obsolete static assertions for a
-        # held, incomplete or out-of-category FSSAI, GST or Udyam classification.
-        retrieved_chunks = ([] if code in ("FSSAI_REG_2026", "GST_TRIAGE_CGST", "UDYAM_MICRO_2025") and evaluation.outcome != "applicable"
-                            else get_static_rule_chunks(code))
+        # Unreviewed, stale and out-of-scope rows may cite the source pointer, never
+        # raw clauses that imply prices, disqualification, compliance or entitlement.
+        retrieved_chunks = (get_static_rule_chunks(code)
+                            if evaluation.provenance_verified and evaluation.outcome == "applicable" else [])
         cited = await explainer.explain(evaluation, retrieved_chunks=retrieved_chunks)
         if code == "PMEGP_KVIC_STATUS" and evaluation.outcome == "stale_or_paused":
             pmegp_paused_alert = True

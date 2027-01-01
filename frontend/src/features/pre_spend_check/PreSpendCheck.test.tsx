@@ -203,3 +203,50 @@ it.each(["Kurnool district", "Adoni", "518001", "Kurnool Municipal Corporation"]
   fireEvent.click(screen.getByRole("button",{name:preSpendCopy.en.topic}));
   expect(screen.getByTestId("regional-public-area")).toHaveValue("");
 });
+
+const industriesDirectory = "https://ipass.telangana.gov.in/Industries/keyContacts1.aspx";
+const pilotChecks = [
+  ["hyd", "Hyderabad metro, delivery 500081", industriesDirectory],
+  ["wgl", "Kazipet address; sell in Warangal", industriesDirectory],
+  ["hnm", "Warangal Urban; Hanumakonda market", industriesDirectory],
+  ["vja", "Vijayawada Rural in NTR district; sell in the city", "https://vijayawada.cdma.ap.gov.in/ulbprofile/vijayawada/services/"],
+] as const;
+for (const [scope, freeText, url] of pilotChecks) {
+  it.each(["en","te","hi"] as const)(`checks ${scope} via the reviewed plan, never infers it from text, in %s`, locale => {
+    const read=vi.fn(); vi.stubGlobal("fetch",read);
+    const write=vi.spyOn(Storage.prototype,"setItem");
+    try {
+      render(<PreSpendCheck {...current()} locale={locale} work={{state:"founderStated",label:freeText}}/>);
+      const open=()=>fireEvent.click(screen.getByRole("button",{name:preSpendCopy[locale].topic}));
+      open(); (screen.getByTestId("regional-public-links") as HTMLDetailsElement).open=true;
+      const select=screen.getByTestId("regional-public-area");
+      const choose=(id:string)=>fireEvent.change(select,{target:{value:id}});
+      const confirm=()=>fireEvent.click(screen.getByTestId("regional-public-confirm"));
+      const inquiry=(suffix:string)=>screen.queryByTestId(`regional-${scope}-inquiry-${suffix}`);
+      expect(select).toHaveValue("");expect(inquiry("choice")).toBeNull();
+      choose("unsure");expect(screen.queryByTestId("regional-public-confirm")).toBeNull();
+      choose(scope);expect(inquiry("choice")).toBeNull();confirm();
+      expect(inquiry("choice")).not.toBeChecked();expect(inquiry("link")).toBeNull();
+      expect(screen.queryByTestId("regional-public-link")).toBeNull();
+      expect(screen.queryByTestId("regional-mepma-choice")).toBeNull();
+      expect(screen.queryByTestId("regional-kurnool-choice")).toBeNull();
+      fireEvent.click(inquiry("choice")!);
+      const a=inquiry("link")!;
+      expect(a).toHaveAttribute("href",url);expect(a).toHaveAttribute("target","_blank");
+      expect(a).toHaveAttribute("rel","noopener noreferrer");expect(a).toHaveAttribute("referrerpolicy","no-referrer");
+      expect(inquiry("source")).toHaveTextContent("2027-01-01");
+      expect(screen.queryByTestId("regional-food-link")).toBeNull();
+      fireEvent.click(screen.getByTestId("regional-food-choice"));expect(screen.getByTestId("regional-food-link")).toHaveAttribute("href","https://foscos.fssai.gov.in/");
+      fireEvent.click(inquiry("choice")!);expect(inquiry("link")).toBeNull();expect(screen.queryByTestId("regional-food-link")).not.toBeNull();
+      fireEvent.click(inquiry("choice")!);
+      const other = scope === "hyd" ? "wgl" : "hyd"; choose(other);confirm();
+      expect(inquiry("choice")).toBeNull();expect(inquiry("link")).toBeNull();
+      expect(screen.getByTestId(`regional-${other}-inquiry-choice`)).not.toBeChecked();
+      expect(screen.queryByTestId("regional-food-link")).toBeNull();
+      choose(scope);confirm();expect(inquiry("choice")).not.toBeChecked();
+      fireEvent.click(screen.getByRole("button",{name:preSpendCopy[locale].close}));
+      open();expect(screen.getByTestId("regional-public-area")).toHaveValue("");
+      expect(read).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
+    } finally {vi.restoreAllMocks();vi.unstubAllGlobals();}
+  });
+}

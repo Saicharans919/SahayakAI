@@ -1,43 +1,28 @@
-# SahayakAI — System Architecture
+# SahayakAI architecture and evidence boundaries
 
-> **Architecture:** Feature-Flagged Modular Monolith (`FastAPI` + `PostgreSQL 16 / pgvector RLS` + `React / Vite PWA`)  
-> **Domains:** Multi-Domain Declarative Packs (`food`, `tailoring`, `retail_vending`, `care_repair`, `tuition`, `crafts`, `custom`)  
-> **Languages:** Telugu (`te-IN`), Hindi (`hi-IN`), Kannada (`kn-IN`), Tamil (`ta-IN`), Malayalam (`ml-IN`), English (`en-IN`) + Trilingual Code-Mix
+SahayakAI is a modular monolith: a React/TypeScript client, a FastAPI service, and PostgreSQL with pgvector and row-level security. Start with the [Blueprint-v3 decisions](docs/blueprint-v3/SahayakAI_Blueprint_Revision_Decision_and_Operations.md) and [decision register](docs/blueprint-v3/SahayakAI_Architecture_Decision_Register.md) for the full design. They describe the target; the [dated evidence table](README.md#evidence-at-a-glance-1-january-2027) describes what actually ran.
 
----
+## From a founder's question to a next step
 
-## 1. Four Concentric Architectural Rings (`Router → Service → Repository → PostgreSQL`)
+1. **Intake:** A founder can bring an idea, start with a skill, or rehearse a problem in a running business. The typed no-write bridge produces a decision receipt: what is known, what is assumed, the binding constraint and a low-cost next check. A fictional buyer reply is practice, not evidence of demand.
+2. **Planner:** In the private synthetic mode only, a provider can propose a structured reply. The app checks the case, revision, scope, source references and consent before displaying it. Suggestions and provisional roadmap phases are not founder-reviewed facts. A provider error or validation hold is not a successful turn.
+3. **Evidence:** Separate residence, work jurisdiction, supplier, market and delivery roles. An official link helps the founder ask a question; it does not establish an entitlement, price, registration, or current service coverage. A citation or seed row alone is not admission. See the [regional research register](docs/blueprint-v3/REGIONAL_EVIDENCE.md) and [QA2 status](evals/qa2_readiness_report.md).
+4. **Finance and operations:** Economic services use deterministic integer paise or Decimal arithmetic. A dated cash preview excludes uncertain future receipts; it does not save a ledger entry. Separate authenticated operational paths require their own authority. Neither a model reply nor a tap in guest practice places an order, borrows, or pays.
+5. **Speech:** The bounded private proof uses a reviewed synthetic clip, transcript review, explicit Send, then optional playback and Stop/revoke. Text/tap remains usable without speech. The public guided demo does not enable live inference, mic input, or remote voice.
 
-1. **Ring 1 — Frozen Core Kernel:**
-   - Managed Auth, JWT, rate-limited PIN lock, and PostgreSQL 16 Row-Level Security (`sahayak_app` with `NOSUPERUSER NOBYPASSRLS` + `FORCE ROW LEVEL SECURITY`).
-   - **3 Universal Pure-Python `Decimal` Engines** (`app/services/finance/engine.py`, zero LLM/network/YAML imports enforced by AST CI check `test_architecture_boundaries.py`):
-     - `make_to_order` (`food`, `tailoring`, `crafts`, `custom`) — Unit price minus BOM, prep-hour capacity, stock-adjusted shopping list, committed vs. recoverable cancellation loss.
-     - `buy_resell` (`retail_vending`) — Wholesale cost, spoilage/wastage, working-capital turnover, supplier credit, Udhaar receivables.
-     - `service_time` (`tuition`, `care_repair`, `custom`) — Daily hour capacity cap (`hours // hours_per_unit`), hourly pay, light consumables.
-   - **Business Action Compiler:** `Audio/Text Input → Ambiguity Check → Typed Draft → Deterministic SHA-256 Bound Preview → Visual/Spoken Readback + Keypad Edit → Atomic Commit → Append-Only Linked Reversals → Event-Driven Plan Repair`.
-   - **Deterministic Policy Evaluator + Post-Rule `pgvector` RAG:** Evaluates 9 effective-dated rules strictly **before** querying `policy_chunks` via `VECTOR(768)` cosine distance (`applicable`, `not_applicable`, `missing_facts`, `stale_or_paused`).
-   - **Untrusted Document Sandbox (`A08`):** Regex PII/bank-ID redaction + zero tool-calling privileges on VLM adapters.
+## What changes meaning across surfaces
 
-2. **Ring 2 — Declarative Expansion Packs (Scale Without Touching Core Code):**
-   - [`domain_packs/*.json`](file:///d:/Projects/SahayakAI/domain_packs/food.json): 7 startup-validated packs declaring `economic_archetype`, `unit_label`, `offer_card_type`, `requires_fssai`, `compliance_rule_ids`, localized labels, and `forbidden_terms`.
-   - [`policy_corpus/rules_seed.json`](file:///d:/Projects/SahayakAI/policy_corpus/rules_seed.json): 9 auditable rules (**FSSAI_REG_2026** food-only, **PM_VISHWAKARMA_2023**, **PM_SVANIDHI_2020**, **SHOP_ESTABLISHMENT_TRIAGE**, **UDYAM_MICRO_2025**, **GST_TRIAGE_CGST**, **PMMY_MUDRA**, paused **PMEGP_KVIC_STATUS**, and **DPDP_ACT_RULES_2025**).
-   - `backend/app/prompts/*.yaml`: Versioned prompt templates (zero hardcoded prompt strings in Python).
-   - [`features.yaml`](file:///d:/Projects/SahayakAI/features.yaml): Runtime toggles (`ENABLE_UDHAAR`, `ENABLE_STOREFRONT`, `ENABLE_DOC_OCR`, `ENABLE_TEACH_BACK`, `ENABLE_OFFLINE_SYNC`, and per-domain toggles; `A22`).
+| Surface | What it establishes | What it cannot establish |
+|---|---|---|
+| Hosted guided guest flow | A person can rehearse a fictional founder decision without login. | Model quality, demand, business writes, or public live voice. |
+| Intercepted browser replay | Real components render controlled synthetic responses; interaction and language paths can be checked repeatedly. | A real provider round trip, native speaker review, or a field trial. |
+| Bounded private operator run | Only the approved inputs, model and mode on the recorded revision. | An unrestricted remote judge service, or the same result on a later build. |
+| [Mock Arena](evals/arena_report.md) and [voice scripts](evals/telugu_benchmark_template.json) | One deterministic compiler regression and a separate **unrecorded** speaker-review plan. | A cloud model ranking, ASR error rate, speech latency, or dialect parity. |
 
-3. **Ring 3 — Entry Fork, Udhaar Ledger, 6 Languages & Swappable Model Arena:**
-   - **Entry Fork (`start_new` | `already_running`):** New founders start in discovery, pre-activity compliance (`A05`/`A21`), & 7-day validation pilot (`F02`); running founders jump straight to money protection (`F03`), daily ops/Udhaar (`F04`), and formalisation (`F05`).
-   - **Udhaar Customer Credit Ledger:** Built on append-only `transactions` (`txn_type="udhaar_sale"` & `"udhaar_settlement"`, `reverses_txn_id` / `udhaar_settled_for_txn_id`) with one-tap polite reminders.
-   - **6-Language PWA & Static Audio Cues:** Lazy-loaded `@fontsource/noto-sans-*` script fonts, static `.wav` card audio prompts cached via Vite PWA (`frontend/public/audio/{lang}/{card}.wav`), live `POST /v1/compiler/tts`, and browser `MediaRecorder` upload.
-   - **Swappable Model Arena (`services/gateways/`):** Live `httpx` adapters for Sarvam (`saaras:v4`, `bulbul:v4-flash`/`v3`, `sarvam-105b`, `sarvam-vision`), Gemini, Whisper/OpenAI, BHASHINI, Ollama, and 768-dim Embeddings, swappable via `X-ASR-Model`, `X-LLM-Model`, `X-TTS-Model`, `X-VLM-Model` headers in non-production.
+The application prioritizes Telugu, Hindi and English. At entry the client imports variable **Anek Telugu, Anek Devanagari and Anek Latin** fonts. Extra catalogs or dependencies do not imply equal comprehension. There is no bundled library of recorded card prompts. Private browser/PDF shaping and real-device audio need their own verification.
 
-4. **Ring 4 — `/qa` Inspector, Arena Harness & Transferability:**
-   - **`/qa` Inspector** (`APP_ENV != production`): 1-click persona resets (**Lakshmi**, **Anitha**, **Ramesh**), Model Arena slot selectors, PII-scrubbed ring-buffer trace viewer, and 1-click *"Copy Bug Report JSON"*.
-   - **`evals/run_model_arena.py`**: 30-utterance trilingual benchmark across all 7 domains (`--table` + JSON output).
+## Inspect the implementation
 
----
-
-## 2. Database Schema & Acceptance Gates (`A01–A22`)
-
-- Preserves the **17 normalized domain tables + 1 `telemetry_events` table** under `sahayak_app` (`NOSUPERUSER NOBYPASSRLS`) with `FORCE ROW LEVEL SECURITY` and append-only triggers/grants on `transactions`, `audit_events`, and `telemetry_events` (extended cleanly in Alembic `0003_archetypes_and_udhaar`).
-- Verification enforces all `A01`–`A20` gates plus **`A21` (Domain-Aware Routing: Tailoring/Tuition/Retail never receive FSSAI or tiffin prompts)** and **`A22` (Feature Flag Isolation)**.
-- API contract synced cleanly via `backend/openapi.json` → `frontend/src/api/schema.d.ts`.
+- [Domain packs](domain_packs/), [feature settings](features.yaml) and [rule seed](policy_corpus/rules_seed.json) are configuration and candidate data, not release authorizations.
+- The [OpenAPI schema](backend/openapi.json) and [generated TypeScript types](frontend/src/api/schema.d.ts) define the wire contract. The app validates planner output; arithmetic, persistence and authority remain outside the model.
+- [Coverage report generator](docs/blueprint-v3/coverage/report.py) distinguishes proposed work, observed fixtures and full implementation. On the 1 January baseline its 144 switches had **7 web-fixture-verified and 137 not evidenced**; the full-implementation tier showed **7 in progress and 137 proposed**. Those are register counts, not a percentage of product completion, production readiness or a new browser run.

@@ -27,8 +27,8 @@ from app.services.domain_registry import get_domain_registry
 from app.services.gateways.arena import get_arena_catalog
 from app.services.gateways.diagnostics import ArenaDiagnostics, provider_health
 from app.services.gateways.mock_adapters import MockTTSAdapter
-from app.services.policy.evaluator import evaluate_policy_rule
-from app.services.policy.loader import load_district_contacts, load_policy_corpus
+from app.services.policy.evaluator import evaluate_policy_rule, is_rule_provenance_verified
+from app.services.policy.loader import AuditableRuleSeed, load_district_contacts, load_policy_corpus
 
 router = APIRouter(prefix="/qa", tags=["qa"])
 
@@ -252,51 +252,37 @@ async def get_qa_preflight() -> QaPreflightResponse:
         )
     )
 
-    # 3. Policy corpus cache & Telangana ₹20L GST / 2025 PM SVANidhi sanity check
+    # 3. Keep a fictional source-hold smoke check separate from the real corpus.
+    # Passing it is never evidence that a real tax/benefit rule is ready.
     try:
         corpus = load_policy_corpus()
-        rule_map = {r.rule_code: r for r in corpus.rules}
-        gst_eval = evaluate_policy_rule(
-            rule_map["GST_TRIAGE_CGST"],
-            {
-                "annual_turnover_inr": "2500000",
-                "uses_delivery_aggregator": False,
-                "interstate_supply": False,
-                "state": "Telangana",
-            },
-            as_of=date(2026, 6, 1),
-            business_category="retail_vending",
-            require_verified_provenance=False,
+        fixture = AuditableRuleSeed(
+            rule_code="QA_SOURCE_HOLD_FIXTURE", scheme_name="Fictional review check",
+            authority="Synthetic test", document_id="QA fictional fixture", clause="Synthetic test only.",
+            source_url="https://example.invalid/qa-fixture", jurisdiction="TEST",
+            effective_from=date(2020, 1, 1), retrieved_at=datetime(2020, 1, 1, tzinfo=UTC),
+            source_sha256="PENDING_QA_FIXTURE", status="active", required_facts=[],
+            guardrail="Fictional evaluator input. No legal conclusion.",
         )
-        sv_eval = evaluate_policy_rule(
-            rule_map["PM_SVANIDHI_2020"],
-            {"is_urban_street_vendor": True, "has_vending_certificate_or_lor": True},
-            as_of=date(2026, 6, 1),
-            business_category="retail_vending",
-            require_verified_provenance=False,
-        )
-        verified_rules = sum(1 for r in corpus.rules if r.reviewed_at is not None and not str(r.source_sha256).startswith("PENDING_"))
-        gst_ok = gst_eval.outcome == "applicable" and "₹20 lakh" in gst_eval.reason_en
-        tier_text = sv_eval.matched_tier or ""
-        sv_ok = sv_eval.outcome == "applicable" and all(
-            amt in tier_text for amt in ("15,000", "25,000", "50,000", "30,000")
-        )
-        policy_ok = gst_ok and sv_ok
+        probe = evaluate_policy_rule(fixture, {}, as_of=date(2026, 6, 1), business_category="custom")
+        smoke_ok = (not probe.provenance_verified and probe.outcome == "unverified_lead"
+                    and probe.matched_tier is None and not probe.fallback_rule_codes)
+        total = len(corpus.rules)
+        verified = sum(is_rule_provenance_verified(rule) for rule in corpus.rules)
+        held = total - verified
         checks.append(
             QaPreflightCheckItem(
                 key="policy_corpus",
-                label="Policy Corpus & Rules Sanity",
-                ok=policy_ok,
+                label="Policy source metadata (not legal sign-off)",
+                ok=smoke_ok and total > 0 and held == 0,
                 detail=(
-                    f"{len(corpus.rules)} rules cached ({verified_rules} provenance-verified) · "
-                    f"Telangana ₹20L GST={'OK' if gst_ok else 'FAIL'} · "
-                    f"2025 PM SVANidhi={'OK' if sv_ok else 'FAIL'}"
+                    f"Fictional evaluator check: {'passed' if smoke_ok else 'failed'}. "
+                    f"Real source metadata: {verified}/{total} passed; {held} held. "
+                    "Rights, steward sign-off and current legal applicability are not established by this check."
                 ),
                 meta={
-                    "rule_count": len(corpus.rules),
-                    "verified_rule_count": verified_rules,
-                    "gst_telangana_20l_ok": gst_ok,
-                    "pm_svanidhi_2025_ok": sv_ok,
+                    "rule_count": total, "verified_rule_count": verified, "held_rule_count": held,
+                    "synthetic_evaluator_ok": smoke_ok, "legal_authority_assessed": False,
                 },
             )
         )
@@ -304,7 +290,7 @@ async def get_qa_preflight() -> QaPreflightResponse:
         checks.append(
             QaPreflightCheckItem(
                 key="policy_corpus",
-                label="Policy Corpus & Rules Sanity",
+                label="Policy source metadata (not legal sign-off)",
                 ok=False,
                 detail=f"Policy corpus check failed ({type(exc).__name__}).",
                 meta={},

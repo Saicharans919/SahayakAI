@@ -6,6 +6,7 @@ Pure Python, zero LLM/DB/network imports.
 - Verified buyer delivery NEVER implies merchant onboarding.
 """
 
+from collections import Counter
 from datetime import date
 from typing import Literal
 
@@ -109,33 +110,61 @@ def admit_competing_claims(request: AuthorityAdmissionRequest) -> AuthorityAdmis
             continue
         valid_governing.append(claim)
 
-    if not valid_governing:
+    # Admissibility of a revision today is distinct from an effective revision's
+    # historical retirement of its predecessor. A withdrawn/expired replacement
+    # cannot authorize use of either text. Only verified, already-effective
+    # governing rows with a possible time window can establish lineage here.
+    history = [
+        c for c in request.claims
+        if c.rank == "governing" and c.provenance_verified and c.effective_from <= eval_date
+        and (c.effective_to is None or c.effective_from <= c.effective_to)
+    ]
+    by_id = {c.claim_id: c for c in history}
+    ambiguous = {key for key, count in Counter(c.claim_id for c in history).items() if count > 1}
+    edges: dict[str, str] = {}
+    for claim in history:
+        # Blank identities compare equal after stripping; they are not authorities.
+        if not all(x.strip() for x in (claim.claim_id, claim.authority, claim.revision_family)):
+            ambiguous.add(claim.claim_id)
+        target = by_id.get(claim.supersedes_revision_id or "")
+        if (
+            target is not None
+            and target.authority.strip().lower() == claim.authority.strip().lower()
+            and target.revision_family.strip().lower() == claim.revision_family.strip().lower()
+        ):
+            if target.effective_from > claim.effective_from:
+                ambiguous.update((claim.claim_id, target.claim_id))
+            else:
+                edges[claim.claim_id] = target.claim_id
+
+    # A same-day explicit replacement is valid; a self-edge or a cycle is not.
+    # The request is bounded (50 claims); no input-order tie breaking.
+    for start in edges:
+        seen: set[str] = set()
+        cursor = start
+        while cursor in edges:
+            if cursor in seen:
+                ambiguous.update(seen)
+                break
+            seen.add(cursor)
+            cursor = edges[cursor]
+    if ambiguous:
         return AuthorityAdmissionResponse(
-            status="no_admitted_claim",
-            as_of=eval_date,
-            advisory_context_ids=advisory_ids,
+            status="hold_conflict", as_of=eval_date,
+            conflicting_claim_ids=sorted(ambiguous), advisory_context_ids=advisory_ids,
             excluded_claim_ids=excluded_ids,
-            reason=(
-                "No verified, current governing claim is available. "
-                "Advisory items cannot substitute for governing authority."
-            ),
+            reason="HOLD: ambiguous governing revision identity or lineage.",
         )
 
-    # Track explicit supersession strictly within matching (authority, revision_family)
-    by_id = {c.claim_id: c for c in valid_governing}
-    superseded_ids: set[str] = set()
-    for claim in valid_governing:
-        target_id = claim.supersedes_revision_id
-        if target_id and target_id in by_id:
-            target = by_id[target_id]
-            if (
-                target.authority.strip().lower() == claim.authority.strip().lower()
-                and target.revision_family.strip().lower() == claim.revision_family.strip().lower()
-                and target.claim_id != claim.claim_id
-            ):
-                superseded_ids.add(target.claim_id)
-
+    superseded_ids = set(edges.values())
     active = [c for c in valid_governing if c.claim_id not in superseded_ids]
+    excluded_ids.extend(c.claim_id for c in valid_governing if c.claim_id in superseded_ids)
+    if not active:
+        return AuthorityAdmissionResponse(
+            status="no_admitted_claim", as_of=eval_date, advisory_context_ids=advisory_ids,
+            excluded_claim_ids=excluded_ids,
+            reason="No current governing revision remains. Retired or advisory claims cannot substitute.",
+        )
     if len(active) == 1:
         return AuthorityAdmissionResponse(
             status="admitted",

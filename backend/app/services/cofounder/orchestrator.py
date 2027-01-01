@@ -374,9 +374,9 @@ def _default_suggestions(intent: CoFounderIntent, lang: str, pincode: str | None
         return [
             _pick(
                 lang,
-                "నమోదు / లోన్ PDF ప్యాకెట్ తయారు చేయండి",
-                "पंजीकरण / लोन PDF तैयार करें",
-                "Prepare my printable PDF packet",
+                "వెళ్లే ముందు కార్యాలయంలో ఏం అడగాలి?",
+                "जाने से पहले कार्यालय से क्या पूछूँ?",
+                "What should I ask the office before visiting?",
             ),
             _pick(
                 lang,
@@ -487,9 +487,9 @@ def _scheme_next_step(rule_code: str, outcome: str, lang: str) -> str:
     if outcome == "stale_or_paused":
         return _pick(
             lang,
-            "తాత్కాలికంగా నిలిపివేయబడింది — బ్యాంక్ ద్వారా PMMY (ముద్రా) చూడండి.",
-            "अभी रुकी हुई है — बैंक के ज़रिये PMMY (मुद्रा) देखें।",
-            "Currently paused — check active PMMY (MUDRA) via your local bank.",
+            "మా సమాచారాన్ని మళ్లీ తనిఖీ చేయాలి. ప్రస్తుత వివరాలు అధికారిక వనరులో చూడండి.",
+            "हमारी जानकारी दोबारा जाँची जानी है। ताज़ा स्थिति आधिकारिक स्रोत से पता करें।",
+            "Our information needs review. Check the official source for the current position.",
         )
     if outcome == "not_applicable":
         return _pick(lang, "ఈ మార్గం బదులు ఇతర అవకాశాలను తనిఖీ చేయండి.", "दूसरे विकल्पों की शर्तें जाँचें।", "Check other options, not an application for this scheme.")
@@ -571,7 +571,9 @@ def _evaluate_verified_schemes(
                 outcome=ev.outcome,
                 matched_tier=ev.matched_tier,
                 summary=sanitize_tts_text(summary, lang) if lang != "en" else summary,
-                next_step=_scheme_next_step(ev.rule_code, ev.outcome, lang),
+                next_step=(ev.reason_te if lang == "te" else ev.reason_hi if lang == "hi" else ev.reason_en)
+                if not ev.provenance_verified and rule.rule_code not in {"FSSAI_REG_2026", "GST_TRIAGE_CGST", "UDYAM_MICRO_2025"}
+                else _scheme_next_step(ev.rule_code, ev.outcome, lang),
                 source_url=ev.source_url,
             )
         )
@@ -1615,6 +1617,10 @@ def _prefer_llm_reply(
     business_category: str | None = None,
 ) -> str:
     """llm_data exists only for a successful, non-mock structured model call."""
+    # A curated address certifies neither local eligibility nor fees or training.
+    # Office navigation uses the same deterministic reply even if the model offers prose.
+    if intent == "locate_office":
+        llm_data = None
     raw = (llm_data or {}).get("assistant_reply")
     forbidden_hit = False
     if raw and business_category:
@@ -1624,9 +1630,7 @@ def _prefer_llm_reply(
         except KeyError:
             forbidden_hit = False
     planning_only = intent == "explore_business" and (proposal is None or not proposal.can_approve)
-    map_search_only = bool(intent == "locate_office" and proposal and proposal.office_locator
-                           and proposal.office_locator.source != "curated_verified")
-    if (not map_search_only and not forbidden_hit and llm_data and llm_data.get("intent") == intent and _script_clean(raw, lang)
+    if (not forbidden_hit and llm_data and llm_data.get("intent") == intent and _script_clean(raw, lang)
             and not _UNCHECKED_OUTCOME.search(raw)
             and not (planning_only and _SPEND_DIRECTIVE.search(raw))):
         numbers = _decimal_tokens(raw)
@@ -2100,7 +2104,8 @@ async def run_cofounder_turn(
     else:
         intent = "clarify"
 
-    raw_sugs = llm_data.get("next_suggestions") if llm_data else None
+    # Office navigation never needs a model-proposed loan or registration shortcut.
+    raw_sugs = llm_data.get("next_suggestions") if llm_data and intent != "locate_office" else None
     next_suggestions = (
         [str(s).strip() for s in raw_sugs if str(s).strip()][:3]
         if isinstance(raw_sugs, list) and any(str(s).strip() for s in raw_sugs)

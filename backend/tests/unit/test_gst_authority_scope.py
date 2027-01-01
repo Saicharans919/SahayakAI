@@ -35,8 +35,8 @@ def seed(code="GST_TRIAGE_CGST", **changes):
         "clause": OLD_CLAUSE if gst else OTHER,
         "source_url": "https://synthetic-test.gov.in/not-a-real-source", "jurisdiction": "IN",
         "effective_from": date(2020,1,1), "effective_to": date(2040,1,1),
-        "retrieved_at": datetime(2029,1,1,tzinfo=UTC),
-        "reviewed_at": datetime(2029,1,2,tzinfo=UTC),
+        "retrieved_at": datetime(2020,1,1,tzinfo=UTC),
+        "reviewed_at": datetime(2020,1,2,tzinfo=UTC),
         "reviewer": "Synthetic QA reviewer",
         "source_sha256": "a"*64, "status": "active", "applicable_categories": ["all"],
         "required_facts": REQUIRED if gst else ["annual_turnover_inr","plant_machinery_investment_inr"],
@@ -151,7 +151,7 @@ def test_existing_card_handoff_and_other_scheme_order(monkeypatch,lang):
         assert step==orchestrator._scheme_next_step("GST_TRIAGE_CGST",expected,lang)
         assert "PMMY" not in step and "MUDRA" not in step and RAW_STATE not in cards[0].summary
     assert orchestrator._scheme_next_step("GST_TRIAGE_CGST","not_applicable",lang)==orchestrator._scheme_next_step("PMMY_MUDRA","not_applicable",lang)
-    assert "PMMY" in orchestrator._scheme_next_step("PMEGP_KVIC_STATUS","stale_or_paused",lang)
+    assert "PMMY" not in orchestrator._scheme_next_step("PMEGP_KVIC_STATUS","stale_or_paused",lang)
 
 
 def test_unrelated_rule_behavior_retained():

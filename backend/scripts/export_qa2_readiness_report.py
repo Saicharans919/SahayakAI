@@ -1,130 +1,116 @@
-"""Export auditable QA 2 readiness, policy provenance, & telemetry cost/latency report."""
+"""Export counts from an explicitly selected disposable test DB, not release evidence.
 
+The curated public QA2 report is separate. Never export directory records,
+credential presence, raw telemetry or individual identifiers into the checkout.
+"""
+
+import argparse
 import asyncio
-import math
+import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from sqlalchemy import func, select  # noqa: E402
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 
-from app.core.config import get_settings  # noqa: E402
-from app.models.audit import TelemetryEvent  # noqa: E402
-from app.models.support import PolicyChunk, SchemeRule, SupportResource  # noqa: E402
+def _destination(path: Path) -> Path:
+    target = path.resolve()
+    if not path.is_absolute() or target.is_relative_to(REPO_ROOT) or not target.parent.is_dir():
+        raise ValueError(
+            "Choose a new absolute file in an existing private directory outside the checkout."
+        )
+    if path.is_symlink() or target.exists():
+        raise ValueError("Destination must be new; an existing file is not overwritten.")
+    return target
 
 
-def _pct(sorted_vals: list[int], pct: float) -> float:
-    if not sorted_vals:
-        return 0.0
-    idx = max(0, min(len(sorted_vals) - 1, math.ceil((pct / 100.0) * len(sorted_vals)) - 1))
-    return float(sorted_vals[idx])
+def _check_test_profile(app_env: str, database_url: str) -> None:
+    parsed = urlsplit(database_url)
+    if (
+        app_env != "test"
+        or parsed.scheme != "postgresql+asyncpg"
+        or parsed.hostname not in {"127.0.0.1", "::1", "localhost"}
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Only a disposable loopback database in the test profile is supported.")
+
+
+async def _aggregate_counts() -> dict:
+    from sqlalchemy import func, select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.config import get_settings
+    from app.models.audit import TelemetryEvent
+    from app.models.support import PolicyChunk, SchemeRule, SupportResource
+
+    settings = get_settings()
+    _check_test_profile(settings.app_env, settings.database_admin_url)
+
+    engine = create_async_engine(settings.database_admin_url, echo=False)
+    try:
+        async with async_sessionmaker(engine)() as session:
+            values = {}
+            for name, model in (
+                ("rules", SchemeRule),
+                ("chunks", PolicyChunk),
+                ("resources", SupportResource),
+                ("events", TelemetryEvent),
+            ):
+                values[name] = await session.scalar(select(func.count(model.id)))
+            values["cost_estimate"] = await session.scalar(
+                select(func.sum(TelemetryEvent.estimated_cost_inr))
+            )
+            return values
+    finally:
+        await engine.dispose()
+
+
+def _render(values: Mapping) -> str:
+    cost = values["cost_estimate"]
+    return (
+        "# Private disposable test database: aggregate counters\n\n"
+        "These row counts do not establish policy provenance, support-desk availability, "
+        "a live provider call or billed cost. No claim of field readiness.\n\n"
+        f"- Stored rule rows: {values['rules']}; stored chunks: {values['chunks']}\n"
+        f"- Support resource rows (not field-verified here): {values['resources']}\n"
+        f"- Recorded telemetry rows: {values['events']}\n"
+        f"- Sum of stored cost estimates (INR; not billing): {cost if cost is not None else 'not measured'}\n"
+    )
 
 
 async def generate_report(output_path: Path) -> str:
-    settings = get_settings()
-    engine = create_async_engine(settings.database_admin_url, echo=False)
-    session_factory = async_sessionmaker(bind=engine, expire_on_commit=False)
-
-    async with session_factory() as session:
-        rules = (
-            await session.execute(select(SchemeRule).order_by(SchemeRule.rule_code))
-        ).scalars().all()
-        chunk_count = (await session.execute(select(func.count(PolicyChunk.id)))).scalar_one()
-        resources = (
-            await session.execute(
-                select(SupportResource)
-                .where(SupportResource.is_active.is_(True))
-                .order_by(SupportResource.category)
-            )
-        ).scalars().all()
-        telemetry_rows = (
-            await session.execute(select(TelemetryEvent).order_by(TelemetryEvent.latency_ms))
-        ).scalars().all()
-
-    await engine.dispose()
-
-    latencies = [int(r.latency_ms) for r in telemetry_rows]
-    total_llm_tokens = sum(
-        int(
-            r.units_consumed.get("llm_tokens", 0)
-            or (
-                int(r.units_consumed.get("input_tokens", 0) or 0)
-                + int(r.units_consumed.get("output_tokens", 0) or 0)
-            )
-        )
-        for r in telemetry_rows
-    )
-    total_tts_chars = sum(int(r.units_consumed.get("tts_chars", 0) or 0) for r in telemetry_rows)
-    total_cost = sum(float(r.estimated_cost_inr) for r in telemetry_rows)
-
-    lines = [
-        "# SahayakAI QA 2 Readiness & Policy Provenance Report",
-        "",
-        "## 1. Environment & Adapter Configuration (Secrets Redacted)",
-        f"- `APP_ENV`: `{settings.app_env}`",
-        f"- Active defaults: `asr={settings.resolved_asr_model}`, `llm={settings.resolved_llm_model}`, "
-        f"`tts={settings.resolved_tts_model}`, `vlm={settings.resolved_vlm_model}`",
-        f"- Optional key presence: Sarvam=`{bool(settings.sarvam_api_key)}`, "
-        f"Gemini=`{bool(settings.gemini_api_key)}`, OpenAI=`{bool(settings.openai_api_key)}`, "
-        f"BHASHINI=`{bool(settings.bhashini_api_key)}`",
-        "",
-        f"## 2. Auditable Policy Corpus (`{len(rules)}` Rules, `{chunk_count}` Vector Chunks)",
-        "| Rule Code | Authority | Status | Effective From | Document ID | Source SHA-256 Prefix |",
-        "|---|---|---|---|---|---|",
-    ]
-    for r in rules:
-        lines.append(
-            f"| `{r.rule_code}` | {r.authority} | `{r.status}` | {r.effective_from} | "
-            f"`{r.document_id}` | `{r.source_sha256[:12]}...` |"
-        )
-
-    lines.extend(
-        [
-            "",
-            f"## 3. Verified Support Directory (`{len(resources)}` Entries)",
-            "| Category | Name | District | Verified By | Portal |",
-            "|---|---|---|---|---|",
-        ]
-    )
-    for res in resources:
-        lines.append(
-            f"| `{res.category}` | {res.name} | {res.district}, {res.state} | "
-            f"`{res.verified_by}` | {res.address_or_portal} |"
-        )
-
-    lines.extend(
-        [
-            "",
-            "## 4. Measured Operational Telemetry (`telemetry_events`)",
-            f"- Recorded events: **{len(telemetry_rows)}**",
-            f"- Latency p50 / p95: **{_pct(latencies, 50):.1f} ms / {_pct(latencies, 95):.1f} ms**",
-            f"- Total LLM tokens: **{total_llm_tokens}** · Total TTS chars: **{total_tts_chars}**",
-            f"- Cumulative measured cost: **₹{total_cost:.4f}**",
-            "",
-            "## 5. Remaining Human / Field QA 2 Sign-Off Checklist",
-            "- [ ] Record real speaker voice clips across 6 languages if calibrating cloud ASR.",
-            "- [ ] Confirm municipal desk telephone numbers for local support centers.",
-            "- [ ] Verify Android budget-phone airplane mode & shared-phone logout UX.",
-            "- [ ] Complete 3-5 user comparative study & record 3-minute demo video.",
-            "",
-        ]
-    )
-
-    report = "\n".join(lines)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(report, encoding="utf-8")
+    target = _destination(output_path)
+    report = _render(await _aggregate_counts())
+    with open(
+        target, "x", encoding="utf-8", opener=lambda name, flags: os.open(name, flags, 0o600)
+    ) as stream:
+        stream.write(report)
     return report
 
 
 def main() -> int:
-    target = REPO_ROOT / "evals" / "qa2_readiness_report.md"
-    asyncio.run(generate_report(target))
-    print(f"Exported QA 2 readiness & provenance report to {target}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output",
+        required=True,
+        type=Path,
+        help="New private absolute path outside this checkout.",
+    )
+    parser.add_argument(
+        "--disposable-test-db",
+        required=True,
+        action="store_true",
+        help="Confirm the configured database contains only disposable synthetic test records.",
+    )
+    args = parser.parse_args()
+    asyncio.run(generate_report(args.output))
+    print("Exported aggregate counters to the selected private destination.")
     return 0
 
 
