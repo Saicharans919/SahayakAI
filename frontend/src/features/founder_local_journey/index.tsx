@@ -53,6 +53,7 @@ import { AuthTestTaskMenu, type AuthTestTask } from "../../app/authTestTasks";
 import { focusedDiscoveryInquiryCopy, focusedExistingTasksCopy, focusedGuideCopy, focusedOutcomeCopy, focusedSkills, skillLabel, skillOptions } from "./focused-guide-copy";
 import { issueDemoTransfer, demoWords, type DemoTransfer } from "../../demo/joinedDecision";
 import { issueAuthTestPlanHandoff, type AuthTestPlanEnvelope } from "./auth-test-plan-handoff";
+import { GuidedContinuation } from "./guided-continuation";
 
 type ReviewedPurchaseProps = Parameters<typeof import("./reviewed-purchase-line").ReviewedPurchaseLine>[0];
 const ReviewedPurchaseLine = lazyReviewTool<ReviewedPurchaseProps>(() => import("./reviewed-purchase-line").then(m => ({ default: m.ReviewedPurchaseLine })));
@@ -216,6 +217,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       if(focused && (next.type==="reduce"||next.type==="switchToNoSpend"||next.type==="sellerCheckNoSpend") && nextJourney.stage==="offer"){pendingFocusStep.current=2;setReducedReview(next.type==="reduce");}
       if(focused && next.type==="clear"){setReducedReview(false);setOperatorPractice(false);setCustomSkill(false);setDifferentSell(false);}
       if (next.type === "nextBatch" && nextJourney.stage === "offer") committedCommandRender.current = null;
+      if (next.type === "startFreshOperation") {
+        committedCommandRender.current = null;
+        setOperatorPractice(false);setCustomSkill(false);setDifferentSell(false);setReducedReview(false);
+      }
     }
     dispatch({ type: "journey", action: stamped });
   }
@@ -301,6 +306,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   const current = (action: CaseAction): Action => ({ ...action, caseRevision: state.revision,
     outcomeRevision: state.outcomeRevision, estimateRevision: state.firstCycle?.revision, customerRevision: state.customerRevision,
     timingRevision: state.timingRevision, firstHandoverRevision: state.firstHandover?.revision });
+  const continuationCurrent=()=>committedCommandRender.current===commandRender&&!queuedJourney.current&&
+    !queuedLanguageDecision.current&&requestedLocale===null&&!state.amountsHidden;
+  const startDailyPractice=()=>{if(continuationCurrent())send(current({type:"startFreshOperation"}))};
   const buyerAction = (action: BuyerAction) => send(current(action));
   // The new explicit early entry must not revive a retired offer, hidden
   // session or old step. The existing buyer reducer owns the review itself.
@@ -894,6 +902,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       {guided && !state.customerCheck && !focused&&customerStep}
       {focused&&reviewActions}
       {focused&&!state.customerCheck&&customerStep}
+      {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&
+       <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
+        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice}/>}
       <ReviewDetails className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !focused&&!customerTaskOpen } : {})}>
         {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{focused?fc.detail:({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
@@ -1001,6 +1012,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           .map(value => action("choose-" + value, focused?fo.decision[value]:c.decisions[value], current({ type: "choice", value }), state.receipt?.chosen === value))}
       </div>
       {focused&&<details><summary>{fc.math}</summary>{state.receipt.reason!=="buyerCancelled"&&planSummary()}{basis?.phase==="receipt"&&<DecisionBasisReadout basis={basis} locale={locale} sourceStatus={detailsSourceStatus}/>}</details>}
+      {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&
+       <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
+        locale={locale} stage="receipt" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice}/>}
       {state.receipt.chosen && <p role="status">{focused?fo.decision[state.receipt.chosen]:c.decisions[state.receipt.chosen]}. {c.selected}</p>}
       {import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && onDemoTransfer && state.receipt.chosen && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
        <section className="rounded-xl border border-primary bg-primarySoft p-4 space-y-3" data-testid={name("demo-handoff-review")}>

@@ -262,6 +262,25 @@ class AudioController {
     return text;
   }
 
+  private fallbackToLocalBrowser(text: string, options: AudioPlaybackOptions): { spoke: boolean; text: string; provider: string } {
+    // Bind history before attempting speech, even if a profile guard returns
+    // early: replay of a server hold must never re-dispatch the server.
+    const localOptions = { ...options, localOnly: true };
+    this.lastSpokenText = text;
+    this.lastTransport = "browser";
+    this.lastOptions = localOptions;
+    const spoken = this.speakText(text, localOptions);
+    if (!spoken || !this.isPlaying) {
+      if (this.isPlaying) {
+        this.isPlaying = false;
+        this.emit();
+        options.onEnd?.();
+      }
+      return { spoke: false, text, provider: options.language === "en" ? "caption-only" : "no-indic-voice" };
+    }
+    return { spoke: true, text, provider: "local-browser" };
+  }
+
   /** Calls /v1/compiler/tts with barge-in cancellation, Blob URL cleanup & browser fallback. */
   async playServerTts(
     text: string,
@@ -276,6 +295,12 @@ class AudioController {
     }
 
     if (externalSignal?.aborted) return { spoke: false, text: "", provider: "aborted" };
+    if (import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" || import.meta.env.VITE_RENDER_AUTH_TEST === "true") {
+      // General server playback is unavailable in both hosted test profiles.
+      // Their dedicated local practice controls are separate, never this API.
+      this.stop(true);
+      return { spoke: false, text, provider: "caption-only" };
+    }
     if (options.localOnly) {
       this.speakText(text, options);
       return {
@@ -330,11 +355,7 @@ class AudioController {
       }
 
       if (res.fallback_to_browser || !res.audio_base64) {
-        const spoken = this.speakText(text, options);
-        if (!spoken && options.language !== "en") {
-          return { spoke: false, text, provider: "no-indic-voice" };
-        }
-        return { spoke: Boolean(spoken), text, provider: "web-speech-fallback" };
+        return this.fallbackToLocalBrowser(text, options);
       }
 
       if (
@@ -391,11 +412,7 @@ class AudioController {
       return { spoke: false, text, provider: res.provider };
     } catch {
       if (!controller.signal.aborted && !options.locked) {
-        const spoken = this.speakText(text, options);
-        if (!spoken && options.language !== "en") {
-          return { spoke: false, text, provider: "no-indic-voice" };
-        }
-        return { spoke: Boolean(spoken), text, provider: "web-speech-fallback" };
+        return this.fallbackToLocalBrowser(text, options);
       }
       if (generation === this.playbackGeneration) {
         this.isPlaying = false; this.emit(); options.onEnd?.();

@@ -195,6 +195,40 @@ async def list_inventory(
         ]
 
 
+def _order_operation_conflict() -> SahayakError:
+    return SahayakError(
+        code="ORDER_OPERATION_CONFLICT",
+        message_en="This order reference already belongs to a different order.",
+        message_te="ఈ ఆర్డర్ గుర్తింపు వేరే ఆర్డర్‌కు చెందినది.",
+        message_hi="यह ऑर्डर संदर्भ किसी दूसरे ऑर्डर का है।",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+def _same_order_items(stored: object, requested: object) -> bool:
+    # Compare JSONB values, not their serialized number representations. JSON
+    # object key order is immaterial, array order matters, and booleans are
+    # distinct from numbers (unlike Python equality, where True == 1).
+    def same(left: object, right: object) -> bool:
+        if isinstance(left, bool) or isinstance(right, bool):
+            return isinstance(left, bool) and isinstance(right, bool) and left == right
+        if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+            a, b = Decimal(str(left)), Decimal(str(right))
+            return a.is_finite() and b.is_finite() and a == b
+        if isinstance(left, dict) and isinstance(right, dict):
+            return left.keys() == right.keys() and all(same(left[k], right[k]) for k in left)
+        if isinstance(left, list) and isinstance(right, list):
+            return len(left) == len(right) and all(same(a, b) for a, b in zip(left, right, strict=True))
+        return (left is None and right is None) or (
+            isinstance(left, str) and isinstance(right, str) and left == right
+        )
+
+    try:
+        return same(stored, requested)
+    except (ArithmeticError, RecursionError, TypeError, ValueError):
+        return False
+
+
 @router.post(
     "/orders",
     status_code=status.HTTP_201_CREATED,
@@ -225,12 +259,13 @@ async def create_order(
 
     customer_label = payload.customer_label.strip()
     op_id = payload.operation_id.strip() if payload.operation_id else None
+    requested_schedule = payload.scheduled_for.isoformat() if payload.scheduled_for is not None else None
 
     async with founder_rls_transaction(founder_id) as session:
         if advance > ZERO or udhaar_due > ZERO or op_id is not None:
             await lock_owner_ledger(session, founder_id)
         if op_id is not None:
-            prior_audit = (
+            prior_audits = (
                 await session.execute(
                     select(AuditEvent)
                     .where(
@@ -238,34 +273,64 @@ async def create_order(
                         AuditEvent.event_type == "order_created",
                         AuditEvent.operation_id == op_id,
                     )
-                    .limit(1)
+                    .limit(2)
                 )
-            ).scalar_one_or_none()
-            if prior_audit is not None and prior_audit.entity_id:
+            ).scalars().all()
+            if prior_audits:
+                if len(prior_audits) != 1:
+                    raise _order_operation_conflict()
+                prior_audit = prior_audits[0]
+                prior_payload = prior_audit.payload_json
+                if (
+                    prior_audit.entity_type != "orders"
+                    or not isinstance(prior_audit.entity_id, str)
+                    or not isinstance(prior_payload, dict)
+                    or prior_payload.get("status") != payload.status
+                ):
+                    raise _order_operation_conflict()
+                try:
+                    prior_order_id = UUID(prior_audit.entity_id)
+                except ValueError:
+                    raise _order_operation_conflict() from None
                 existing_order = (
                     await session.execute(
                         select(Order).where(
                             Order.founder_id == founder_id,
-                            Order.id == UUID(prior_audit.entity_id),
+                            Order.id == prior_order_id,
                         )
                     )
                 ).scalar_one_or_none()
-                if (
-                    existing_order is None
-                    or existing_order.customer_label != customer_label
-                    or quantize_inr(existing_order.total_amount) != total
-                    or quantize_inr(existing_order.advance_paid) != advance
-                    or quantize_inr(existing_order.amount_paid) != amount_paid
-                    or quantize_inr(existing_order.udhaar_due) != udhaar_due
-                    or (auth_test_write(request,founder_id) and (existing_order.items_json!=payload.items or existing_order.unit_label!=payload.unit_label or existing_order.business_category!=payload.business_category or existing_order.scheduled_for!=payload.scheduled_for or existing_order.udhaar_due_date!=payload.udhaar_due_date or (prior_audit.payload_json or {}).get("status")!=payload.status or existing_order.customer_phone_hint!=payload.customer_phone_hint))
-                ):
-                    raise SahayakError(
-                        code="ORDER_OPERATION_CONFLICT",
-                        message_en="This order reference already belongs to a different order.",
-                        message_te="ఈ ఆర్డర్ గుర్తింపు వేరే ఆర్డర్‌కు చెందినది.",
-                        message_hi="यह ऑर्डर संदर्भ किसी दूसरे ऑर्डर का है।",
-                        status_code=status.HTTP_409_CONFLICT,
+                if existing_order is None:
+                    raise _order_operation_conflict()
+                try:
+                    same_amounts = (
+                        quantize_inr(existing_order.total_amount) == total
+                        and quantize_inr(existing_order.advance_paid) == advance
+                        and quantize_inr(existing_order.amount_paid) == amount_paid
+                        and quantize_inr(existing_order.udhaar_due) == udhaar_due
                     )
+                except (ArithmeticError, TypeError, ValueError):
+                    raise _order_operation_conflict() from None
+                if (
+                    existing_order.id != prior_order_id
+                    or existing_order.founder_id != founder_id
+                    or existing_order.customer_label != customer_label
+                    or not same_amounts
+                    or not _same_order_items(existing_order.items_json, payload.items)
+                    or existing_order.unit_label != payload.unit_label
+                    or existing_order.business_category != payload.business_category
+                    or existing_order.udhaar_due_date != payload.udhaar_due_date
+                    or existing_order.customer_phone_hint != payload.customer_phone_hint
+                    or existing_order.status not in ("draft", "confirmed", "fulfilled", "cancelled", "refunded")
+                    # Older audit rows lack the original nullable requested date.
+                    # Match explicit dates to the stored date, but preserve legacy
+                    # ordinary omitted-date retries without deriving today's date.
+                    or ("scheduled_for_requested" in prior_payload
+                        and prior_payload["scheduled_for_requested"] != requested_schedule)
+                    or ((payload.scheduled_for is not None or auth_test_write(request, founder_id))
+                        and existing_order.scheduled_for != payload.scheduled_for)
+                ):
+                    raise _order_operation_conflict()
                 return OrderResponse(
                     id=existing_order.id,
                     customer_label=existing_order.customer_label,
@@ -339,6 +404,7 @@ async def create_order(
                 operation_id=op_id,
                 payload_json={
                     "status": order.status,
+                    "scheduled_for_requested": requested_schedule,
                     "business_category": order.business_category,
                     "total_amount_inr": str(total),
                     "udhaar_due_inr": str(udhaar_due),
