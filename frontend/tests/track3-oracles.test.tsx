@@ -1,10 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import cards from "../../../../contracts/blueprint-v3/fixtures/kurnool_four_proof_cards.v1.json";
-import evidence from "../../../../contracts/blueprint-v3/fixtures/withdrawal_and_supersession.v1.json";
-import { FounderDecisionReview } from "./decision-review";
-import { reviewFounderDecision, type ReviewedDecisionFact } from "./decision-model";
+import cards from "../../contracts/blueprint-v3/fixtures/kurnool_four_proof_cards.v1.json";
+import evidence from "../../contracts/blueprint-v3/fixtures/withdrawal_and_supersession.v1.json";
+import { FounderDecisionReview } from "../src/features/founder_canvas/decision-review";
+import { reviewFounderDecision, type ReviewedDecisionFact } from "../src/features/founder_canvas/decision-model";
 
 afterEach(cleanup);
 const get = (id: string) => screen.getByTestId("founder-decision-" + id);

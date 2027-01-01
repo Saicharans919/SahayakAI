@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit --project tsconfig.test.json",
     "test": "vitest run",
     "e2e": "playwright test",
     "generate:api": "openapi-typescript ../backend/openapi.json -o src/api/schema.d.ts"
