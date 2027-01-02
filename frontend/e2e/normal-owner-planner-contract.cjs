@@ -33,8 +33,16 @@ let stage="setup";
    assert(session?.httpOnly&&session.value);assert(csrf?.value&&!csrf.httpOnly);
    return session.value;
   };
+  const captureDir=path.join(process.cwd(),"node_modules",".planner-proof","normal-owner-planner-contract","captures");
+  fs.mkdirSync(captureDir,{recursive:true,mode:0o700});
+  const captured=new Set();
+  const captureStage=async(p,tag)=>{
+   assert(["question","options","reviewed-plan","resumed-plan","management","linked-material"].includes(tag));
+   assert(!captured.has(tag));assert(!await q("auth-screen").isVisible());
+   captured.add(tag);await p.screenshot({path:path.join(captureDir,tag+".png"),fullPage:false});
+  };
   stage="normal owner browser";
-  const result=await runCloudKitchenOwnerProof({page,origin,
+  const result=await runCloudKitchenOwnerProof({page,origin,captureStage,
    openOwner:async()=>{await signIn();await expect(q("nav-cofounder").or(q("planner-owner-contract-test")).first()).toBeVisible();if(!await q("planner-owner-contract-test").isVisible())await q("nav-cofounder").click();await expect(q("planner-owner-contract-test")).toBeVisible();},
    readCounts:async()=>{const c=await counts(context);assert.equal(c.owner,h.owner_a);return c;},
    openSavedBusiness:async (p,venture,opts={})=>{
@@ -69,6 +77,7 @@ let stage="setup";
   const witness=await counts(context);
   assert.equal(witness.gateway.real_calls,0);assert.equal(witness.gateway.mock_calls,7);assert.equal(witness.planner_review_save_audits,1);assert.equal(witness.planner_review_update_audits,1);assert.equal(witness.planner_management_transition_audits,1);assert.equal(witness.orders,1);
   assert.deepEqual(await page.evaluate(()=>window.__ownerMockUnexpected),[]);
-  console.log(JSON.stringify({...result.proof,ownerIsolation:true,conditionalEgressBlocked:true}));
+  assert(captured.has("resumed-plan")&&captured.has("management")&&captured.has("linked-material"));
+  console.log(JSON.stringify({...result.proof,ownerIsolation:true,conditionalEgressBlocked:true,captureStages:[...captured]}));
  }finally{await browser.close()}
 })().catch(()=>{console.error("Normal owner contract held at "+stage+"; no passing evidence");process.exitCode=1;});
