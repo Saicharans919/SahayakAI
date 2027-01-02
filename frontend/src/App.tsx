@@ -21,7 +21,8 @@ import {
 } from "./app/coFounderStore";
 import { SessionProvider, useSession, type ThemeMode } from "./app/SessionProvider";
 import { TaskProvider, useTask } from "./app/TaskProvider";
-import {AuthTestTaskContext,AuthTestTaskMenu,authTestTaskCopy,taskTab,type AuthTestTask} from "./app/authTestTasks";
+import {AuthTestTaskContext,authTestTaskCopy,taskTab,type AuthTestTask} from "./app/authTestTasks";
+import { AuthTestOwnerDashboard } from "./app/AuthTestOwnerDashboard";
 import { AuthTestPlanContext, type SelectedHandoffCase } from "./app/AuthTestPlanContext";
 import {createLocalPlannerPort} from "./features/cofounder_context/planner-local-api";
 import type { AuthTestPlanEnvelope } from "./features/founder_local_journey/auth-test-plan-handoff";
@@ -149,8 +150,23 @@ function AppShell({
   const incomingTask=useContext(AuthTestTaskContext);
   const [focusedTask,setFocusedTask]=useState<AuthTestTask>(incomingTask??"plan");
   const consumedTask=useRef(false);
-  function openTestTask(next:AuthTestTask){setFocusedTask(next);task.navigate("business");}
-  useEffect(()=>{if(authTest&&incomingTask&&!consumedTask.current&&session.phase==="authenticated"&&session.founderId&&!session.hydrating){consumedTask.current=true;openTestTask(incomingTask);}},[authTest,incomingTask,session.phase,session.founderId,session.hydrating]);
+  const [lastOwnerTask,setLastOwnerTask]=useState<AuthTestTask|null>(null);
+  function openTestTask(next:AuthTestTask){setFocusedTask(next);setLastOwnerTask(next);task.navigate("business");}
+  // Start an ordinary signed-in test visit in the actual business plan. It
+  // reads the current owner's saved cases in the existing plan panel (including
+  // an empty result), not a guessed task or stale cached identity. An explicit
+  // incoming task and the separately enabled developer planner still win.
+  const defaultOwnerPlan=authTest&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API!=="true";
+  useLayoutEffect(()=>{
+    if(!authTest||consumedTask.current||session.phase!=="authenticated"||!session.founderId||
+      !session.authToken||session.hydrating||session.practiceMode)return;
+    // Explicit deep links are already the owner's chosen destination.
+    if(!incomingTask&&defaultOwnerPlan&&task.state.view!=="home"){
+      consumedTask.current=true;return;
+    }
+    const first=incomingTask??(defaultOwnerPlan?"plan":null);
+    if(first){consumedTask.current=true;openTestTask(first);}
+  },[authTest,incomingTask,defaultOwnerPlan,session.phase,session.founderId,session.authToken,session.hydrating,session.practiceMode,task.state.view]);
   const audioState = useAudioState();
 
   const alive = useRef(false);
@@ -686,7 +702,10 @@ function AppShell({
           )}
 
           {/* DEFAULT HOME SCREEN = FLUID AI CO-FOUNDER WORKSPACE */}
-          {authTest&&!plannerPort&&activeView==="home"&&!moneyModalOpen&&authenticated&&<AuthTestTaskMenu locale={isCanvasLanguage(language)?language:"en"} onChoose={openTestTask}/>}
+          {authTest&&!plannerPort&&activeView==="home"&&!moneyModalOpen&&session.phase==="authenticated"&&session.founderId&&authenticated&&!session.practiceMode&&
+            (session.hydrating||(!consumedTask.current&&(defaultOwnerPlan||incomingTask))?<ScreenLoading language={language}/>:<AuthTestOwnerDashboard
+              locale={isCanvasLanguage(language)?language:"en"} lastTask={lastOwnerTask}
+              privacyHidden={session.hideAmounts} onChoose={openTestTask} registerPrivacy={registerCustomerGoalPrivacy}/>)}
           {(!authTest&&(activeView === "home" || activeView === "business")||!!plannerPort&&activeView==="home") && !moneyModalOpen && (
             <CoFounderWorkspace
               key={`${activeView}:${language}`}

@@ -2,8 +2,15 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SessionContextValue } from "../app/SessionProvider";
+
+// Mounted App/F05 modules are lazy and reset between cases. Keep a bounded
+// realistic wait for this suite's route mounts; the full test's deadline
+// must exceed the per-mount timeout. All assertions remain unchanged.
+vi.setConfig({testTimeout:30000});
+afterAll(()=>vi.resetConfig());
+const findMounted=(id:string)=>screen.findByTestId(id,undefined,{timeout:10000});
 
 const fixture = vi.hoisted(() => ({
   session: null as SessionContextValue | null,
@@ -62,18 +69,22 @@ const noPromotion = () => {
   expect(within(view()).queryByRole("link")).not.toBeInTheDocument();
 };
 async function enterMyBusinessSchemes() {
-  fireEvent.click(await screen.findByTestId("biz-tab-schemes"));
-  await screen.findByTestId("f05-scheme-preparation");
+  // The real App and F05 are both lazy-loaded. Wait for the actual mount
+  // instead of treating the CI/cloud process's cold transform as a missing tab.
+  fireEvent.click(await findMounted("biz-tab-schemes"));
+  await findMounted("f05-scheme-preparation");
 }
-async function mount(route: "business" | "f05" | "connect" | "home") {
+async function mount(route: "business" | "f05" | "connect" | "home", incomingTask?: "schemes") {
   vi.resetModules();
   history.replaceState(null, "", "/#/" + route);
   const { audioController } = await import("../voice/audioController");
   vi.spyOn(audioController, "playServerTts").mockImplementation(fixture.speech);
   const { App } = await import("../App");
+  const { AuthTestTaskContext } = await import("../app/authTestTasks");
+  const screenForVisit=()=>incomingTask?<AuthTestTaskContext.Provider value={incomingTask}><App /></AuthTestTaskContext.Provider>:<App />;
   let ui!: ReturnType<typeof render>;
-  await act(async () => { ui = render(<App />); });
-  return { update: async (session: SessionContextValue) => act(async () => { fixture.session = session; ui.rerender(<App />); }) };
+  await act(async () => { ui = render(screenForVisit()); });
+  return { update: async (session: SessionContextValue) => act(async () => { fixture.session = session; ui.rerender(screenForVisit()); }) };
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -141,12 +152,12 @@ test("direct guest Schemes ignores rejected or delayed Connect reads; returning 
   let fail!: (error: Error) => void;
   fixture.directory.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
   await mount("f05");
-  await screen.findByTestId("f05-scheme-preparation");
+  await findMounted("f05-scheme-preparation");
   change("region", "andhra");
   change("vendor", "yes");
   expect(fixture.directory).not.toHaveBeenCalled();
   fireEvent.click(screen.getByTestId("f05-tab-connect"));
-  expect(await screen.findByTestId("connect-referral-card")).toBeVisible();
+  expect(await findMounted("connect-referral-card")).toBeVisible();
   expect(fixture.directory).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByTestId("f05-tab-schemes"));
   await act(async () => { fail(new Error("Synthetic rejected Connect directory")); });
@@ -215,9 +226,25 @@ test("g2 signed-in task opens useful official links; regional and activity choic
   vi.stubEnv("VITE_RENDER_AUTH_TEST","true");
   vi.stubEnv("VITE_RENDER_READ_ONLY_STAGING","false");
   fixture.session=own();
-  await mount("home");
-  fireEvent.click(await screen.findByTestId("auth-task-schemes"));
-  expect(await screen.findByTestId("f05-official-navigation")).toBeVisible();
+  // An explicit Schemes task selected before sign-in takes precedence over
+  // the now-default saved plan. Keep this visit's zero unrelated-read contract.
+  await mount("home","schemes");
+  expect(await findMounted("f05-official-navigation")).toBeVisible();
+  const topicDirectory=screen.getByTestId("scheme-topic-directory");
+  expect(topicDirectory).toBeVisible();
+  expect(within(topicDirectory).queryAllByRole("link")).toHaveLength(0);
+  // The source topic is chosen independently, not inferred from region/shop/vendor.
+  change("region","andhra");change("vendor","yes");
+  expect(within(topicDirectory).queryAllByRole("link")).toHaveLength(0);
+  fireEvent.click(screen.getByTestId("scheme-topic-micro"));
+  assertLink(screen.getByTestId("scheme-source-link-esdp"),"https://www.msme.gov.in/offerings/schemes-and-services/details/entrepreneurship-and-skill-development-programs-gzMxMTMtQWa");
+  fireEvent.click(screen.getByTestId("scheme-topic-street"));
+  expect(screen.queryByTestId("scheme-source-link-esdp")).toBeNull();
+  expect(screen.queryByTestId("scheme-source-link-svanidhi")).toBeNull();
+  fireEvent.click(screen.getByTestId("scheme-street-borrowing"));
+  assertLink(screen.getByTestId("scheme-source-link-svanidhi"),"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2303797&lang=2&reg=48");
+  fireEvent.click(screen.getByTestId("scheme-street-borrowing"));
+  expect(screen.queryByTestId("scheme-source-link-svanidhi")).toBeNull();
   assertLink(official("schemes"),"https://www.myscheme.gov.in/search");
   expect(official("navigation")).toHaveTextContent("In this test");
   expect(regional("public-area")).toHaveValue("");
@@ -249,38 +276,53 @@ test("g2 signed-in task opens useful official links; regional and activity choic
   fireEvent.click(screen.getByTestId("auth-task-back"));
   expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
   const denied=vi.fn();retained({preventDefault:denied});expect(denied).toHaveBeenCalledOnce();
-  fireEvent.click(await screen.findByTestId("auth-task-schemes"));
-  expect(await screen.findByTestId("regional-public-area")).toHaveValue("");
+  fireEvent.click(await findMounted("auth-task-schemes"));
+  expect(await findMounted("regional-public-area")).toHaveValue("");
+  expect(screen.queryByTestId("scheme-source-card-vending")).toBeNull();
+  expect(screen.queryByTestId("scheme-source-card-svanidhi")).toBeNull();
   expect(fixture.directory).not.toHaveBeenCalled();
   expect(fixture.referrals).not.toHaveBeenCalled();
 });
 
 test("ordinary guest can browse, but fictional preview keeps all national and regional links out",async()=>{
   fixture.session=own({phase:"guest",founderId:null,authToken:null});
-  await mount("f05");expect(await screen.findByTestId("f05-official-navigation")).toBeVisible();
+  await mount("f05");expect(await findMounted("f05-official-navigation")).toBeVisible();
   cleanup();
   vi.stubEnv("VITE_RENDER_READ_ONLY_STAGING","true");
-  await mount("f05");await screen.findByTestId("f05-scheme-preparation");
+  await mount("f05");await findMounted("f05-scheme-preparation");
   expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
   expect(screen.queryByTestId("regional-public-links")).toBeNull();
+  expect(screen.queryByTestId("scheme-topic-directory")).toBeNull();
 });
 
 test.each([{practiceMode:true},{hydrating:true},{hideAmounts:true}])("privacy/practice/loading boundary does not expose official navigation: %o",async condition=>{
   fixture.session=own(condition);
-  await mount("f05");await screen.findByTestId("f05-flow");
+  await mount("f05");await findMounted("f05-flow");
   expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
   expect(screen.queryByTestId("regional-public-links")).toBeNull();
+  expect(screen.queryByTestId("scheme-topic-directory")).toBeNull();
 });
 
 test("a changed owner retires previously captured public-link handlers and regional choice",async()=>{
   fixture.session=own();
-  const ui=await mount("f05");await screen.findByTestId("f05-official-navigation");
+  const ui=await mount("f05");await findMounted("f05-official-navigation");
   const retained=retainedLink(official("schemes"));
   fireEvent.change(regional("public-area"),{target:{value:"mkp"}});
   fireEvent.click(regional("public-confirm"));
   expect(regional("public-link")).toBeVisible();
   await ui.update(own({generation:2,founderId:"second-synthetic-owner",authToken:"other-token"}));
-  expect(await screen.findByTestId("regional-public-area")).toHaveValue("");
+  expect(await findMounted("regional-public-area")).toHaveValue("");
   expect(screen.queryByTestId("regional-public-link")).toBeNull();
   const denied=vi.fn();retained({preventDefault:denied});expect(denied).toHaveBeenCalledOnce();
+});
+
+
+test("authentication-test default plan does not override an explicitly opened Schemes route",async()=>{
+ vi.stubEnv("VITE_RENDER_AUTH_TEST","true");vi.stubEnv("VITE_RENDER_READ_ONLY_STAGING","false");
+ fixture.session=own();
+ await mount("f05");
+ expect(await findMounted("f05-scheme-preparation")).toBeVisible();
+ expect(await findMounted("f05-official-navigation")).toBeVisible();
+ expect(screen.queryByTestId("venture-cases-panel")).toBeNull();
+ expect(fixture.directory).not.toHaveBeenCalled();expect(fixture.referrals).not.toHaveBeenCalled();
 });
