@@ -255,7 +255,8 @@ function LegacyCoFounderWorkspace({
   const generation=useRef(0);
   const isHidden=useRef(hideAmounts);
   isHidden.current=hideAmounts;
-  const questionScope=useMemo(()=>({}),[authToken,authenticated,practiceMode,hideAmounts,language,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,offeringName,businessCategory]);
+  // Authored drafts belong to the current visit and approved venture, not to changing unapproved model/profile suggestions.
+  const questionScope=useMemo(()=>({}),[authToken,authenticated,practiceMode,hideAmounts,language,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory]);
   const returnPlan=returningOwnerReady&&authenticated&&!!authToken&&!practiceMode&&!hideAmounts&&!compactVoiceOnly&&!turns.length?currentPlanSummary(savedState):null;
   const returnScope=useMemo(()=>({}),[questionScope,returnPlan?.approval,returnPlan?.title,returnPlan?.unit,savedState.milestoneVentureApproval,savedState.milestoneEvidence?.S1_IDEA_SETUP]);
   const currentReturn=useRef<object|null>(null);

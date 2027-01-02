@@ -116,7 +116,9 @@ it("keeps checked state and hours through successful first and second turns desp
  const safe="Ask nearby buyers what tea they prefer.";
  const response=(id:string)=>({turn:{turn_id:id,intent:"clarify",workflow_stage:"S1_IDEA_SETUP",assistant_reply:id==="tea-1"?safe+" "+unsafe:safe,spoken_reply:id==="tea-1"?unsafe:safe,next_suggestions:[],proposal:id==="tea-1"?{proposal_id:"tea-check",intent:"clarify",title:"Business question",summary:safe,can_approve:false,clarify_options:[]}:null},proposals:id==="tea-1"?[{proposal_id:"legacy-scheme",intent:"check_schemes",title:unsafe,summary:unsafe,can_approve:false,schemes:[]}]:[],founder_case:null,error:null}) as never;
  const sender=vi.spyOn(apiClient,"coFounderStream").mockResolvedValueOnce(response("tea-1")).mockResolvedValueOnce(response("tea-2")).mockResolvedValueOnce(response("tea-3"));
- const host=render(<Host/>);confirm("4");field("cofounder-text-input","I want to start a tea stall in Kurnool.");click("cofounder-send-btn");await screen.findByTestId("cofounder-assistant-reply");
+ const host=render(<Host/>);confirm("4");field("cofounder-text-input","I want to start a tea stall in Kurnool.");
+ host.rerender(<Host offeringName="Unapproved tea idea" businessCategory="food" dailyHours={6}/>);expect(g("cofounder-text-input")).toHaveValue("I want to start a tea stall in Kurnool.");expect(g("personal-context-confirmed")).toHaveTextContent("4");expect(sender).not.toHaveBeenCalled();
+ click("cofounder-send-btn");await screen.findByTestId("cofounder-assistant-reply");
  expect(g("personal-context-confirmed")).toHaveTextContent("Andhra Pradesh");expect(g("personal-context-confirmed")).toHaveTextContent("4");
  host.rerender(<Host offeringName="Tea stall" businessCategory="food" dailyHours={5} savedState={{...EMPTY_COFOUNDER_STATE,state:"Telangana"}}/>);
  expect(g("personal-context-confirmed")).toHaveTextContent("Andhra Pradesh");expect(g("personal-context-confirmed")).toHaveTextContent("4");
@@ -128,5 +130,7 @@ it("keeps checked state and hours through successful first and second turns desp
  await waitFor(()=>expect(earlier).toHaveTextContent("I want to start a tea stall in Kurnool."));expect(earlier).toHaveTextContent(safe);expect(earlier).not.toHaveTextContent(unsafe);
  click("personal-context-open");field("personal-context-hours","3");field("personal-context-state","Telangana");field("cofounder-text-input","Check my revised time.");click("cofounder-send-btn");expect(sender).toHaveBeenCalledTimes(2);
  click("personal-context-confirm");expect(sender).toHaveBeenCalledTimes(2);click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(3));expect(sender.mock.calls[2]![0].founder_context).toMatchObject({state:"Telangana",daily_hours:"3"});
- host.rerender(<Host offeringName="Tea stall" businessCategory="food" dailyHours={5} language="te" t={getTranslations("te")}/>);expect(q("personal-context-confirmed")).toBeNull();
+ await waitFor(()=>expect(screen.getAllByTestId("cofounder-assistant-reply").at(-1)?.closest("article")).toHaveTextContent("Check my revised time."));
+ field("cofounder-text-input","Unsent next question.");host.rerender(<Host offeringName="Tea stall" businessCategory="food" dailyHours={5} language="te" t={getTranslations("te")}/>);expect(q("personal-context-confirmed")).toBeNull();expect(g("cofounder-text-input")).toHaveValue("");
+ confirm("2");field("cofounder-text-input","Unsent question from this owner.");host.rerender(<Host authToken="fake-owner-b" offeringName="Tea stall" businessCategory="food" dailyHours={5} language="te" t={getTranslations("te")}/>);expect(g("cofounder-text-input")).toHaveValue("");expect(q("personal-context-confirmed")).toBeNull();expect(sender).toHaveBeenCalledTimes(3);
 });
