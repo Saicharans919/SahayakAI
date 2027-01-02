@@ -193,6 +193,12 @@ export function MyBusinessView({
   const eligible = session.phase === "authenticated" && Boolean(session.founderId) && Boolean(authToken) &&
     authToken === session.authToken && !practiceMode && !session.practiceMode && !session.hydrating &&
     session.effectiveLanguage === language;
+  const caseWorkspaceAvailable = eligible && (language === "en" || language === "te" || language === "hi");
+  const planWords = ({
+    en: { show: "Your saved business plans", hide: "Hide saved business plans", heading: "Separate approved operating plan", empty: "No separate operating plan has been approved. Your saved business plans are separate.", note: "This operating plan is not automatically linked to a saved business plan.", edit: "Review a separate operating plan" },
+    te: { show: "మీరు సేవ్ చేసిన వ్యాపార ప్లాన్లు", hide: "సేవ్ చేసిన వ్యాపార ప్లాన్లు దాచండి", heading: "విడిగా మీరు ఒప్పుకున్న నిర్వహణ ప్లాన్", empty: "నిర్వహణ కోసం ఇంకా విడిగా ఏ ప్లాన్‌నూ ఒప్పుకోలేదు. మీరు సేవ్ చేసిన వ్యాపార ప్లాన్లు వేరు.", note: "ఈ నిర్వహణ ప్లాన్ సేవ్ చేసిన వ్యాపార ప్లాన్‌కు ఆటోమేటిక్‌గా కలవదు.", edit: "విడిగా నిర్వహణ ప్లాన్ చూసుకోండి" },
+    hi: { show: "आपके सेव किए कारोबार प्लान", hide: "सेव किए कारोबार प्लान छिपाएँ", heading: "अलग से मंज़ूर किया गया संचालन प्लान", empty: "कारोबार चलाने का कोई अलग प्लान अभी मंज़ूर नहीं हुआ है। आपके सेव किए कारोबार प्लान अलग हैं।", note: "यह संचालन प्लान किसी सेव किए कारोबार प्लान से अपने आप नहीं जुड़ता।", edit: "कारोबार चलाने का अलग प्लान देखें" },
+  })[language === "te" || language === "hi" ? language : "en"];
   const fw = eligible && capitalFirewall === session.capitalFirewall && capitalFirewall?.hydrated === true
     ? capitalFirewall : null;
   const validAmount = (v: number | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -220,11 +226,7 @@ export function MyBusinessView({
                 >
                   <ShieldCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                   <span>
-                    {focused?w.labels.plan[0]:language === "te"
-                      ? ventureCasesOpen ? "వ్యాపార కేసులు దాచండి" : "వ్యాపార కేసులు, నిర్ణయ రసీదులు"
-                      : language === "hi"
-                        ? ventureCasesOpen ? "कारोबार केस छिपाएं" : "कारोबार केस व निर्णय रसीदें"
-                        : ventureCasesOpen ? "Hide venture cases & receipts" : "Venture cases & decision receipts"}
+                    {focused?w.labels.plan[0]:ventureCasesOpen?planWords.hide:planWords.show}
                   </span>
                 </button>}
                 {(focused||ventureCasesOpen) && (
@@ -324,16 +326,17 @@ export function MyBusinessView({
       {/* TAB 1: MY PLAN & SAFE CASH */}
       {activeTab === "plan" && (
         <div className="space-y-4">
-          {focused&&ventureBlock}
+          {ventureBlock}
           {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" onClick={()=>setBudgetOpen(v=>!v)}>{budgetOpen?({en:"Hide budget",te:"డబ్బు వివరాలు దాచండి",hi:"बजट छिपाएँ"})[language==="te"||language==="hi"?language:"en"]:({en:"Budget and household money",te:"వ్యాపారానికి, ఇంటి ఖర్చులకు ఉన్న డబ్బు",hi:"कारोबार और घर के लिए रखा पैसा"})[language==="te"||language==="hi"?language:"en"]}</button>}
           {(!focused||otherChecks)&&<>
-          <section className="daybook-paper space-y-3">
+          <section className="daybook-paper space-y-3" data-testid="separate-operating-plan-section">
             {plan ? (
               <div
                 data-testid="approved-business-plan-card"
                 className="space-y-2 rounded-xl border border-primary bg-primarySoft/30 p-3.5"
               >
-                <p className="text-xs font-bold text-primary">{mb.approvedPlanHeading}</p>
+                <p className="text-xs font-bold text-primary">{caseWorkspaceAvailable ? planWords.heading : mb.approvedPlanHeading}</p>
+                {caseWorkspaceAvailable && <p className="text-xs text-inkMuted">{planWords.note}</p>}
                 <p className="text-lg font-extrabold text-ink">{hideAmounts ? mb.tabPlan : plan.offeringName}</p>
                 <p className="text-sm font-semibold text-inkMuted" data-amount="true">
                   {t.cofounder.dailyProfitRange}:{" "}
@@ -351,7 +354,7 @@ export function MyBusinessView({
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-borderSubtle bg-canvas p-3.5">
-                <p className="text-sm font-medium text-inkMuted">{mb.noPlanYet}</p>
+                <p className="text-sm font-medium text-inkMuted">{caseWorkspaceAvailable ? planWords.empty : mb.noPlanYet}</p>
 
               </div>
             )}
@@ -364,7 +367,7 @@ export function MyBusinessView({
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-borderStrong bg-surfaceSubtle px-4 py-2.5 text-sm font-bold text-ink hover:border-primary"
             >
               <Pencil className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span>{manualPlanOpen ? mb.hideManualBtn : mb.editManuallyBtn}</span>
+              <span>{manualPlanOpen ? mb.hideManualBtn : caseWorkspaceAvailable ? planWords.edit : mb.editManuallyBtn}</span>
             </button>
           </section>
 
@@ -375,7 +378,6 @@ export function MyBusinessView({
                 openPlan={() => { retirePlanVisit(); setManualPlanOpen(true); }}
                 focusProfit={() => {if(focused)selectTab("profit");else document.getElementById("business-tab-profit")?.focus();}} />
             )}
-          {!focused&&ventureBlock}
           {VentureContext !== null && eligible && authToken && !manualPlanOpen &&
             !hideAmounts && !session.hideAmounts && ventureContextUnknown && ventureContextRoute && registerVentureContextPrivacy &&
             (language === "en" || language === "te" || language === "hi") && (

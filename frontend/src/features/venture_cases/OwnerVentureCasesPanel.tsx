@@ -750,10 +750,10 @@ function OwnerCaseReview({
   const caseList = (
       <div className="space-y-2">
         <h4 className="text-sm font-extrabold text-ink">{c(COPY.existingCases)}</h4>
-        {busy && cases.length === 0 ? (
+        {(busy || !initialListRead.current && !errorMsg) && cases.length === 0 ? (
           <p className="text-sm text-inkMuted">{c(COPY.loading)}</p>
         ) : cases.length === 0 ? (
-          <p className="text-sm text-inkMuted">{c(COPY.noCases)}</p>
+          <p className="text-sm text-inkMuted">{initialListRead.current ? c(COPY.noCases) : ({en:"Your saved plans could not be confirmed. Try Refresh.",te:"మీరు సేవ్ చేసిన ప్లాన్లు ఉన్నాయో నిర్ధారించలేదు. మళ్లీ ప్రయత్నించండి.",hi:"आपके सेव किए प्लान की पुष्टि नहीं हो सकी। फिर से जाँचें।"})[locale]}</p>
         ) : (
           <div className="space-y-2">
             {cases.map((item) => {

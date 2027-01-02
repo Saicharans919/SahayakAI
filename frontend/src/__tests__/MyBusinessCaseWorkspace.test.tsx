@@ -12,7 +12,7 @@ const row=(id:string,label:string,rev:number):VentureCaseResponse=>({
 });
 const noop=()=>{};
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();document.cookie="sahayak_csrf=;Max-Age=0;path=/";});
-async function setup(){
+async function setup({ focused = true, separatePlan = false, listFailure = false } = {}){
   vi.resetModules();
   vi.stubEnv("VITE_RENDER_AUTH_TEST","true");vi.stubEnv("VITE_USE_COOKIE_SESSION","true");vi.stubEnv("VITE_ENABLE_ORDER_LEDGER_UI","false");
   vi.stubGlobal("fetch",vi.fn(()=>Promise.reject(Error("No network"))));
@@ -38,7 +38,7 @@ async function setup(){
     offer_card_type:"menu",requires_fssai:false,version:1});
   vi.spyOn(apiClient,"getCapitalFirewall").mockRejectedValue(Error("offline"));
   vi.spyOn(apiClient,"listConsents").mockResolvedValue({consents:[],dpdp_notice:"Test"});
-  vi.spyOn(apiClient,"listVentureCases").mockImplementation(async()=>({cases:owner===A?[row(OTHER,"Test second business",1),row(PLAN,"Test primary business",revision)]:[]}));
+  vi.spyOn(apiClient,"listVentureCases").mockImplementation(async()=>{if(listFailure)throw Error("offline");return {cases:owner===A?[row(OTHER,"Test second business",1),row(PLAN,"Test primary business",revision)]:[]};});
   vi.spyOn(apiClient,"listVentureQuotes").mockResolvedValue({quotes:[]});
   const writes=vi.spyOn(apiClient,"createVentureCase");
   const link=vi.spyOn(apiClient,"linkExistingVentureOrder").mockRejectedValue(Error("G2 cannot link an order"));
@@ -52,14 +52,15 @@ async function setup(){
       {s.phase==="authenticated"&&<MyBusinessView t={getTranslations(s.effectiveLanguage)} language={s.effectiveLanguage} authToken={s.authToken}
         hideAmounts={s.hideAmounts} silentMode practiceMode={s.practiceMode} founderName={s.founderName} domainPacks={[pack]} activePack={pack} sliceFlags={s.sliceFlags}
         onboarding={{businessCategory:"retail_vending",entryMode:"already_running",offeringName:"Test profile",unitLabel:"pack",skills:[],dailyHours:2,equipment:[],totalSavingsInr:0,householdReserveInr:0,businessLimitInr:0,confirmed:false}}
-        capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask="plan"
+        capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={separatePlan?{...EMPTY_COFOUNDER_STATE,approvedPlan:{businessCategory:"retail_vending",offeringName:"Separate test operating plan",unitLabel:"pack",startupCostInr:0,totalSavingsInr:1000,householdReserveInr:500,businessLimitInr:500,expectedDailyProfitMinInr:20,expectedDailyProfitMaxInr:40,firstThreeSteps:[],schemes:[],approvedAt:"2027-01-02T00:00:00.000Z"}}:EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask={focused?"plan":undefined}
         onUpdateOnboarding={noop} onSelectCategory={noop} onStartPractice100={noop} onOpenMoneySafety={noop} onPendingSyncChange={noop} onAskCoFounder={noop} onCaptionUpdate={noop}/>}
     </>;
   }
   render(<SessionProvider initialLanguage="en" requireFreshAuth><Host/></SessionProvider>);
   fireEvent.click(screen.getByRole("button",{name:"Login A"}));
   await act(async()=>{await vi.dynamicImportSettled();});
-  await screen.findByTestId("venture-case-item-"+PLAN);
+  if(!focused)fireEvent.click(await screen.findByTestId("biz-venture-cases-toggle"));
+  if(listFailure)await screen.findByTestId("venture-cases-error");else await screen.findByTestId("venture-case-item-"+PLAN);
   return {writes,link,workspaceRead,caseEdit,advanceRevision:()=>{revision=4;}};
 }
 test("owner chooses an exact saved case, returns to refreshed revision after stock, and retires case context at account replacement",async()=>{
@@ -99,4 +100,32 @@ test("owner chooses an exact saved case, returns to refreshed revision after sto
  await waitFor(()=>expect(screen.queryByTestId("venture-operating-origin")).toBeNull());
  expect(f.writes).not.toHaveBeenCalled();expect(f.link).not.toHaveBeenCalled();
  expect(f.workspaceRead).not.toHaveBeenCalled();expect(f.caseEdit).not.toHaveBeenCalled();
+},60000);
+
+test("ordinary business page puts canonical saved plans first and distinguishes a separate operating plan",async()=>{
+ const f=await setup({focused:false});
+ const legacy=screen.getByTestId("separate-operating-plan-section");
+ const saved=screen.getByTestId("venture-case-item-"+PLAN);
+ expect(saved.compareDocumentPosition(legacy)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(legacy).toHaveTextContent("No separate operating plan has been approved");
+ expect(screen.queryByText(/No business plan saved yet/)).toBeNull();
+ fireEvent.click(saved);
+ expect(await screen.findByTestId("venture-case-selected")).toHaveTextContent("Test primary business");
+ fireEvent.click(screen.getByRole("button",{name:"Login B"}));
+ await screen.findByText("No plan saved yet. Add a plan to check it.");
+ expect(screen.queryByText("Test primary business")).toBeNull();
+ expect(f.writes).not.toHaveBeenCalled();
+},60000);
+test("a separately approved operating plan is shown without asserting a link to the saved business",async()=>{
+ await setup({focused:false,separatePlan:true});
+ const legacy=screen.getByTestId("separate-operating-plan-section");
+ expect(legacy).toHaveTextContent("Separate approved operating plan");
+ expect(legacy).toHaveTextContent("Separate test operating plan");
+ expect(legacy).toHaveTextContent("not automatically linked");
+ expect(screen.getByTestId("venture-case-item-"+PLAN)).toHaveTextContent("Test primary business");
+},60000);
+test("an unreadable owner list is not called empty",async()=>{
+ await setup({focused:false,listFailure:true});
+ expect(screen.getByTestId("venture-cases-error")).toBeVisible();
+ expect(screen.queryByText("No plan saved yet. Add a plan to check it.")).toBeNull();
 },60000);
