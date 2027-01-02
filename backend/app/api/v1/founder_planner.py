@@ -22,10 +22,15 @@ from app.core.guardrails import (
 from app.core.rate_limit import rate_limit_dependency
 from app.core.security import get_current_founder_id, hash_session_token
 from app.schemas.founder_planner import (
+    FounderManagementTransitionRequest,
+    FounderManagementTransitionResponse,
     FounderPlannerCaseDetail,
     FounderPlannerEditRequest,
+    FounderPlannerResumeRequest,
+    FounderPlannerResumeResponse,
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
+    FounderPlannerSavedCaseListResponse,
     FounderPlannerStatusResponse,
     FounderPlannerSyntheticSessionStatusResponse,
     PlannerRequest,
@@ -54,9 +59,12 @@ from app.services.cofounder.planner.service import (
     edit_planner_case,
     get_planner_case_detail,
     get_synthetic_session_status,
+    list_saved_planner_cases,
+    resume_planner_case_from_venture,
     review_and_save_planner_case,
     revoke_synthetic_test_session,
     run_planner_turn,
+    transition_venture_to_management,
 )
 from app.services.cofounder.planner.store import synthetic_test_session_store
 from app.services.gateways.interfaces import strict_founder_json
@@ -588,4 +596,106 @@ async def post_founder_planner_review_save(
     return await review_and_save_planner_case(
         case_id=_validate_case_id(case_id), payload=payload, authority=authority,
         authority_verifier=authority_verifier, csrf_hash=hash_session_token(csrf),
+    )
+
+
+@router.get(
+    "/saved-cases",
+    response_model=FounderPlannerSavedCaseListResponse,
+    summary="List persisted reviewed founder cases owned by the authenticated founder",
+)
+async def get_founder_planner_saved_cases(
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    authority_verifier: Annotated[
+        PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)
+    ],
+) -> FounderPlannerSavedCaseListResponse:
+    _require_planner_enabled()
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await list_saved_planner_cases(
+        authority=_authority_context(request, founder_id),
+        authority_verifier=authority_verifier,
+    )
+
+
+@router.post(
+    "/ventures/{venture_id}/resume",
+    response_model=FounderPlannerResumeResponse,
+    summary="Resume a persisted reviewed founder case into an active session without creating financial records",
+)
+async def post_founder_planner_resume_venture(
+    venture_id: UUID,
+    payload: FounderPlannerResumeRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    authority_verifier: Annotated[
+        PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)
+    ],
+) -> FounderPlannerResumeResponse:
+    _require_planner_enabled()
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await resume_planner_case_from_venture(
+        venture_id=venture_id,
+        payload=payload,
+        authority=_authority_context(request, founder_id),
+        authority_verifier=authority_verifier,
+    )
+
+
+@router.post(
+    "/ventures/{venture_id}/transition-to-management",
+    response_model=FounderManagementTransitionResponse,
+    summary="Explicitly confirm transition from a reviewed founder case into business management (zero financial records created)",
+)
+async def post_founder_planner_transition_to_management(
+    venture_id: UUID,
+    payload: FounderManagementTransitionRequest,
+    request: Request,
+    response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+    authority_verifier: Annotated[
+        PlannerAuthorityVerifier, Depends(get_planner_authority_verifier)
+    ],
+) -> FounderManagementTransitionResponse:
+    _require_planner_enabled()
+    require_adult_audience(request)
+    require_writes_allowed(request, founder_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        raw = strict_founder_json(await request.body(), 4096)
+        json.dumps(raw, ensure_ascii=False).encode("utf-8")
+        if (
+            raw.get("founder_confirmed") is not True
+            or type(raw.get("expected_venture_case_revision")) is not int
+        ):
+            raise ValueError("ambiguous confirmation")
+    except (ValueError, UnicodeError, RecursionError):
+        raise SahayakError(
+            code="CONFIRMATION_REQUIRED",
+            message_en="Check the current plan revision and explicitly confirm before entering business management.",
+            message_te="ప్రస్తుత ప్లాన్ వెర్షన్ చూసి స్పష్టంగా నిర్ధారించండి.",
+            message_hi="मौजूदा योजना संस्करण जाँचें और स्पष्ट पुष्टि करें।",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        ) from None
+    authority = _authority_context(request, founder_id)
+    csrf = request.headers.get("x-csrf-token", "").strip()
+    if authority.auth_mode != "cookie" or not csrf:
+        raise SahayakError(
+            code="PLANNER_SAVE_COOKIE_REQUIRED",
+            message_en="Sign in normally and explicitly confirm before entering business management.",
+            message_te="సాధారణంగా లాగిన్ అయి స్పష్టంగా నిర్ధారించండి.",
+            message_hi="सामान्य तौर पर साइन इन करके स्पष्ट पुष्टि करें।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    return await transition_venture_to_management(
+        venture_id=venture_id,
+        payload=payload,
+        authority=authority,
+        authority_verifier=authority_verifier,
+        csrf_hash=hash_session_token(csrf),
     )

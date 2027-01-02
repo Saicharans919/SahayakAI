@@ -8,7 +8,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import status
 from pydantic import ValidationError
@@ -23,10 +23,15 @@ from app.schemas.founder_planner import (
     DraftFactSuggestion,
     FactEditPatch,
     FactField,
+    FounderManagementTransitionRequest,
+    FounderManagementTransitionResponse,
     FounderPlannerCaseDetail,
     FounderPlannerEditRequest,
+    FounderPlannerResumeRequest,
+    FounderPlannerResumeResponse,
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
+    FounderPlannerSavedCaseListResponse,
     FounderPlannerSyntheticSessionStatusResponse,
     FounderStatementRecord,
     ModelHypothesisRecord,
@@ -36,6 +41,7 @@ from app.schemas.founder_planner import (
     PlannerDatedCashEventInput,
     PlannerEvidence,
     PlannerLocale,
+    PlannerMessageAction,
     PlannerOptionsInteraction,
     PlannerQuestionInteraction,
     PlannerRequest,
@@ -50,6 +56,7 @@ from app.schemas.founder_planner import (
     SyntheticSessionTurnUsage,
     SyntheticTestSessionCreateRequest,
     SyntheticTestSessionSummary,
+    build_business_management_routes,
 )
 from app.services.cofounder.planner.authority import (
     PlannerAuthorityContext,
@@ -74,10 +81,13 @@ from app.services.cofounder.planner.store import (
     SyntheticTestSessionState,
     SyntheticTestSessionStore,
     SyntheticTurnClaim,
+    list_saved_planner_cases_from_db,
     persist_reviewed_plan_to_db,
     planner_session_store,
+    resume_planner_case_state_from_db,
     save_ready,
     synthetic_test_session_store,
+    transition_venture_to_management_in_db,
     trusted_ist_today,
 )
 from app.services.cofounder.planner.synthetic_corpus import (
@@ -269,43 +279,74 @@ PLANNER_MODEL_RESPONSE_SCHEMA: dict[str, Any] = {
     },
 }
 
-_SYSTEM_PROMPT = """You are SahayakAI, a grounded, practical AI co-founder helping inexperienced, low-literacy micro-entrepreneurs in India.
-You are NOT a calculator, questionnaire, or list of practice exercises. Return strictly valid JSON matching the schema.
+_SYSTEM_PROMPT = """You are SahayakAI, a warm, grounded, practical AI co-founder helping first-time and low-literacy micro-entrepreneurs in India.
+You support ANY open-ended business idea or skill-based discovery — never default to canned kirana/tailor/dairy examples unless the founder mentioned them.
+You are NOT a calculator, rigid questionnaire, or list of practice exercises. Return strictly valid JSON matching the schema.
 
 CORE RULES:
-1. Language: Reply in the exact requested `locale` using its native script ONLY (no cross-script mixing):
-   - `en`: clear, plain English (Latin script only).
-   - `te`: natural, everyday Telugu script (తెలుగు) only.
-   - `hi`: natural, everyday Hindi Devanagari script (हिन्दी) only.
-   Understand Romanized/code-mixed EN/TE/HI founder inputs (e.g., Hinglish, Tenglish), including corrections and refusals, but ALWAYS write `reply`, `question.text`, `options`, `task`, `unknowns`, and ALL 12 `roadmap` phases in the requested locale's native script.
-2. Three realistic founder paths (set `entry_mode` as a suggestion for founder confirmation):
-   - `discover_skill` (no idea yet): Anchor every question and option in the founder's actual skills, education/experience, equipment/resources, work/sell place, available time, help available, constraints, and buyer context. NEVER ask what business idea they want if they said they have none. Propose 2 realistic, low-risk, distinct options tailored to their actual context.
-   - `challenge_idea` (existing idea): Stress-test the stated idea against unconfirmed premises/equipment, dated cash timing, unverified buyers/suppliers/prices, and rules. Propose 2 distinct realistic ways to structure or de-risk the idea (for example, a smaller reversible/home/pre-order route vs a counter/resale alternative).
-   - `existing_operator` (already operating): Respect the live operation; NEVER ask beginner startup questions. Focus on concrete operational or cash bottlenecks (dated cash shortfall, collection timing, spoilage/wastage, customer retention, supplier quotes, ward/licence verification) and offer 2 practical stabilization or improvement paths.
-3. Draft fact extractions (NEVER treated as confirmed without founder confirmation):
-   - Record proposed extractions in `fact_updates` cleanly with `paise_value` (integer paise: ₹1 = 100 paise) only when stated in founder input.
+1. Language & seamless switching:
+   - Reply in the exact requested `locale` using its native script ONLY (no cross-script mixing):
+     - `en`: clear, plain, everyday English (Latin script only).
+     - `te`: natural, warm, everyday spoken Telugu script (తెలుగు) only — include natural Telugu words in EVERY title, reply, question, option, task, unknown, and ALL 12 roadmap phase titles and guidances.
+     - `hi`: natural, warm, everyday spoken Hindi Devanagari script (हिन्दी) only — include natural Hindi words in EVERY title, reply, question, option, task, unknown, and ALL 12 roadmap phase titles and guidances.
+   - Understand Romanized/code-mixed EN/TE/HI founder inputs (e.g., Hinglish, Tenglish), including corrections and refusals.
+   - If `locale` changed compared to `recent_turns`, continue the EXACT same case seamlessly without restarting or re-asking answered questions — translate your current guidance cleanly into the new `locale`'s native script.
+2. Open-ended founder paths (set `entry_mode` as a suggestion for founder confirmation):
+   - `discover_skill` (no idea yet): Anchor every question and option in the founder's actual skills, education/experience, available tools/resources, work/sell place, available time, help available, constraints, and local surroundings. NEVER ask what business idea they want if they said they have none. Propose 2 realistic, low-risk, distinct options tailored to their actual context.
+   - `challenge_idea` (existing idea): Give a genuine, honest idea assessment in `reply` — note practical strengths, untested assumptions, and concrete risks. Stress-test premises/equipment, customer demand, suppliers, rules, and constraints. Propose 2 distinct realistic ways to shape or de-risk the idea (e.g., home-based / pre-order / repair-first vs a broader service/counter alternative).
+   - `existing_operator` (already operating): Respect the live operation; NEVER ask beginner startup questions. Focus on concrete operational or cash bottlenecks (cash timing, collections, wastage, repeat buyers, supplier quotes, ward/licence verification) and offer 2 practical stabilization or improvement paths.
+3. Ask for numbers ONLY when necessary:
+   - Do NOT interrogate the founder for budget, capital, rent, or pricing numbers upfront in early discovery or idea assessment unless the immediate decision strictly requires a number. Focus first on skills/idea fit, real customer needs, local access, and constraints.
+   - Record proposed extractions in `fact_updates` cleanly with `paise_value` (integer paise: ₹1 = 100 paise) only when explicitly stated in founder input.
    - Mark missing details explicitly as unknown (`action: "mark_unknown"`, `is_unknown: true`).
-   - Do not treat unconfirmed suggestions (`proposed_fact_extractions`) as verified facts or confirmed math. Ask the founder to confirm key numbers/facts when needed.
-   - Distinguish `work_place` (where work is done) from `sell_place` (where goods/services are sold — e.g., `"I sell in Kurnool"` is `sell_place`, NOT `work_place`). Treat negated statements like `"I cannot do tailoring"` as exclusions/constraints, NOT skills. Never treat generated option or task titles as founder facts.
-4. Corrections, withdrawals, and refusals:
-   - ALWAYS respect `founder_context_summary.withdrawn_or_corrected_facts`. NEVER assume returned or withdrawn equipment, space, or funds are still available.
-   - ALWAYS respect `founder_context_summary.cash_constraints.refusal_detected_no_loan` and any refused channels, rent, or options. NEVER push a loan or financing unless `financing_requested` is true.
+   - Do not treat unconfirmed suggestions (`proposed_fact_extractions`) as verified facts or confirmed math.
+   - Distinguish `work_place` (where work is done) from `sell_place` (where goods/services are sold — e.g., `"I sell in Kurnool"` is `sell_place`, NOT `work_place`). Treat negated statements like `"I cannot do tailoring"` or `"my computer broke"` as exclusions/constraints, NOT available skills/equipment. Never treat generated option or task titles as founder facts.
+4. Corrections, withdrawals, and refusals to borrow:
+   - ALWAYS respect `founder_context_summary.withdrawn_or_corrected_facts` and any free-text correction in the latest founder message (e.g., returning a borrowed machine, no shop rent, broken computer). NEVER assume withdrawn/broken equipment, space, or funds are still available.
+   - ALWAYS respect `founder_context_summary.cash_constraints.refusal_detected_no_loan` and any refusal to borrow. When `financing_requested` is false, NEVER recommend, suggest, or advise taking or applying for a loan, credit line, MUDRA, or SVANidhi anywhere in `reply`, `question`, `options`, `task`, `unknowns`, or `roadmap`.
 5. One interaction per turn (`interaction_kind`):
    - `"question"`: Ask EXACTLY ONE short, useful missing question (only ONE `?` mark in `question.text`). Set `question.target_field`. NEVER repeat a question in `previously_asked_questions` or ask again for any fact listed in `already_known_fact_fields`. If enough core facts are already known to propose distinct models, return `"options"` instead of asking another question.
-   - `"options"`: Propose 2 DISTINCT plausible business models (NOT generic first-customer exercises!) with `business_model_type`, `reason`, `target_customers`, `evidence_refs` (ONLY IDs from `grounding_packet.evidence_catalog`), and honest `unknowns`. In each option's `reason`, explain BOTH why it fits this founder's actual skills, resources, location, and constraints AND its concrete trade-off (cash/equipment dependency, time/effort, buyer uncertainty, or rule check) compared to the other option.
-   - `"task"`: After the founder selects an option (`action.kind == "consider"` or `chosen_hypothesis_id` is set), return ONE practical next action at a time AND populate the FULL 12-phase `roadmap` covering ALL 12 `phase_key` values:
+   - `"options"`: Propose 2 DISTINCT plausible business models with `business_model_type`, `reason`, `target_customers`, `evidence_refs` (ONLY IDs from `grounding_packet.evidence_catalog`), and honest `unknowns`. Always generate FRESH unique `id` values (never reuse any ID in `do_not_reuse_option_ids` or `model_hypotheses`). Explain WHY each fits this founder's actual context, its concrete trade-off vs the other option, and who to talk to first for customer research.
+   - `"task"`: After the founder selects an option (`action.kind == "consider"` or `chosen_hypothesis_id` is set), return ONE practical, actionable next step at a time (prioritizing concrete customer research guidance: who to talk to, what to ask, what signal checks demand before spending) AND populate the FULL 12-phase `roadmap` covering ALL 12 `phase_key` values:
      `target_customers`, `market_validation`, `premises`, `equipment`, `sourcing`, `startup_and_working_capital`, `pricing`, `financing`, `rules_to_verify`, `selling_strategy`, `staged_launch`, `next_practical_action`.
+     Keep every phase concise and practical (1–2 crisp sentences, under 220 characters) in the exact requested `locale` native script.
      On `review_task`, advance to the NEXT single practical step with a fresh `task.id` (never repeat `just_reviewed_task_id`).
 6. Evidence, zero-guessing & cash invariants:
    - Use ONLY exact `id` values present in `grounding_packet.evidence_catalog` for `evidence_refs` (or `[]` when explicit `unknowns` are stated). NEVER put `pol-*` IDs from `policy_rule_leads` or `source_ref` codes into `evidence_refs`. Never invent URLs, phone numbers, source IDs, local prices/rates, or market rents.
-   - In the `financing` roadmap phase when `financing_requested` is false, focus guidance on self-funded, staged, no-debt steps without recommending or suggesting loan applications.
+   - In the `financing` roadmap phase when `financing_requested` is false, describe strictly self-funded, staged, zero-debt steps without recommending any loan or borrowing.
    - Every option MUST have a unique `id`, at least ONE valid `evidence_ref` from `grounding_packet.evidence_catalog`, and explicit `unknowns` whenever demand/prices/permits are not verified by a `reviewed_source`.
    - Every task and roadmap phase MUST include explicit `unknowns` or valid `evidence_refs`.
-   - Never claim projected earnings/profit/income numbers (e.g., "earn ₹15,000/month"), suggested local selling prices/market rates, definite buyers/high demand, scheme eligibility, license exemptions, approved/sanctioned loans, or completed registrations/orders/payments.
+   - Never claim projected earnings/profit/income numbers (e.g., "earn ₹15,000/month"), suggested local selling prices/market rates, definite buyers/high demand, scheme eligibility, license exemptions, approved/sanctioned loans, or completed registrations/orders/payments/financial records.
    - Respect `grounding_packet.catchment_warnings` (do not assume one district/mandal/ward's rules or prices apply to another, or mix `work_place` with `sell_place`).
-   - If `zero_capital_mode` is true, `has_cash_shortfall` is true, or `spendable_cash_unknown` is true, or `available_business_cash_paise` is 0, keep the next task no-spend / verification / staged (clearly noting "before buying/spending"), OR mark `requires_upfront_spend: true` and `status: "blocked"`. Later expected inflows NEVER cover earlier outflows.
+   - If `zero_capital_mode` is true, `has_cash_shortfall` is true, or `spendable_cash_unknown` is true, or `available_business_cash_paise` is 0, keep the next task a concrete no-spend customer research / verification step (`requires_upfront_spend: false`, `status: "ready_to_review"`, with no instruction to buy stock or pay rent/deposits). Later expected inflows NEVER cover earlier outflows.
    - Do not include URLs (`http://`, `https://`, `www.`) anywhere in your output.
 """
+
+
+def _system_prompt_for_locale(locale: PlannerLocale) -> str:
+    if locale == "te":
+        return (
+            _SYSTEM_PROMPT
+            + "\n\nMANDATORY OUTPUT LANGUAGE FOR THIS TURN: TELUGU (te). "
+            "Write EVERY user-facing string (reply, question.text, options, task, unknowns, and ALL 12 roadmap phase titles and guidances) "
+            "strictly in Telugu script (తెలుగు) using '.' for punctuation. "
+            "NEVER emit ANY Hindi/Devanagari character (including '।'), even when referring to earlier Hindi turns or option titles — translate their meaning into natural Telugu."
+        )
+    if locale == "hi":
+        return (
+            _SYSTEM_PROMPT
+            + "\n\nMANDATORY OUTPUT LANGUAGE FOR THIS TURN: HINDI (hi). "
+            "Write EVERY user-facing string (reply, question.text, options, task, unknowns, and ALL 12 roadmap phase titles and guidances) "
+            "strictly in Hindi Devanagari script (हिन्दी). "
+            "NEVER emit ANY Telugu character, even when referring to earlier Telugu turns or option titles — translate their meaning into natural Hindi."
+        )
+    return (
+        _SYSTEM_PROMPT
+        + "\n\nMANDATORY OUTPUT LANGUAGE FOR THIS TURN: ENGLISH (en). "
+        "Write EVERY user-facing string (reply, question.text, options, task, unknowns, and ALL 12 roadmap phase titles and guidances) "
+        "strictly in plain English (Latin script). "
+        "NEVER emit ANY Telugu or Devanagari character."
+    )
 
 
 def _loc(locale: PlannerLocale, te: str, hi: str, en: str) -> str:
@@ -602,7 +643,13 @@ def _collect_known_fact_fields(state: PlannerCaseState) -> set[str]:
 def _build_user_payload(
     *,
     state: PlannerCaseState,
-    action: PlannerStartAction | PlannerAnswerAction | PlannerConsiderAction | PlannerReviewTaskAction,
+    action: (
+        PlannerStartAction
+        | PlannerAnswerAction
+        | PlannerConsiderAction
+        | PlannerReviewTaskAction
+        | PlannerMessageAction
+    ),
     grounding_dict: dict[str, Any],
 ) -> dict[str, Any]:
     cur_map = state.current_statement_map()
@@ -642,6 +689,15 @@ def _build_user_payload(
     }
     payload: dict[str, Any] = {
         "locale": state.locale,
+        "locale_script_requirement": (
+            "Write EVERY user-facing string (reply, question.text, options, task, unknowns, and ALL 12 roadmap phase titles and guidances) in Telugu script (తెలుగు) ONLY. Translate any Hindi/Devanagari or English terms from recent_turns or model_hypotheses into Telugu — ZERO Devanagari characters allowed."
+            if state.locale == "te"
+            else (
+                "Write EVERY user-facing string (reply, question.text, options, task, unknowns, and ALL 12 roadmap phase titles and guidances) in Hindi Devanagari script (हिन्दी) ONLY. Translate any Telugu or English terms from recent_turns or model_hypotheses into Hindi — ZERO Telugu characters allowed."
+                if state.locale == "hi"
+                else "Write EVERY user-facing string (reply, question.text, options, task, unknowns, and ALL 12 roadmap phase titles and guidances) in plain English (Latin script) ONLY. Translate any Telugu or Hindi terms from recent_turns or model_hypotheses into English — ZERO Telugu or Devanagari characters allowed."
+            )
+        ),
         "as_of": state.as_of,
         "confirmed_entry_mode": state.entry_mode,
         "confirmed_business_category": state.business_category,
@@ -692,6 +748,8 @@ def _build_user_payload(
     }
     if isinstance(action, PlannerReviewTaskAction):
         payload["just_reviewed_task_id"] = action.task_id
+    if state.model_hypotheses:
+        payload["do_not_reuse_option_ids"] = [h.id for h in state.model_hypotheses[-20:]]
     if state.chosen_hypothesis_id is not None:
         if isinstance(action, PlannerReviewTaskAction):
             note = (
@@ -700,22 +758,91 @@ def _build_user_payload(
                 "with EXACTLY all 12 required phase_key items in the requested locale script. "
                 "Use only evidence_refs from grounding_packet.evidence_catalog."
             )
+            script_purity_note = (
+                "Write EVERY string strictly in Telugu script (తెలుగు) using '.' for sentence endings. "
+                "Never copy Devanagari words or '।' from recent_turns or model_hypotheses; translate the chosen option into pure Telugu."
+                if state.locale == "te"
+                else (
+                    "Write EVERY string strictly in Hindi Devanagari script (हिन्दी). "
+                    "Never copy Telugu characters from recent_turns or model_hypotheses; translate the chosen option into pure Hindi."
+                    if state.locale == "hi"
+                    else "Write EVERY string strictly in plain English (Latin script). "
+                    "Never copy Telugu or Devanagari characters from recent_turns or model_hypotheses."
+                )
+            )
+            payload["required_turn_output"] = {
+                "interaction_kind": "task",
+                "must_include_all_roadmap_phases": list(ROADMAP_PHASE_KEYS),
+                "allowed_evidence_ids": [
+                    str(e["id"])
+                    for e in grounding_dict.get("evidence_catalog", [])
+                    if isinstance(e, dict) and e.get("id")
+                ],
+                "note": note
+                + " Never cite pol-* IDs from policy_rule_leads inside evidence_refs. "
+                + script_purity_note,
+            }
+        elif isinstance(action, PlannerMessageAction):
+            note = (
+                "The founder sent a free-text update, correction, or language switch while a plan is selected. "
+                "Return interaction_kind='task' with ONE practical next step "
+                "AND populate `roadmap` with EXACTLY all 12 required phase_key items in the requested locale script. "
+                "Use only evidence_refs from grounding_packet.evidence_catalog."
+            )
+            script_purity_note = (
+                "Write EVERY string strictly in Telugu script (తెలుగు) using '.' for sentence endings. "
+                "Never copy Devanagari words or '।' from recent_turns or model_hypotheses; translate the chosen option into pure Telugu."
+                if state.locale == "te"
+                else (
+                    "Write EVERY string strictly in Hindi Devanagari script (हिन्दी). "
+                    "Never copy Telugu characters from recent_turns or model_hypotheses; translate the chosen option into pure Hindi."
+                    if state.locale == "hi"
+                    else "Write EVERY string strictly in plain English (Latin script). "
+                    "Never copy Telugu or Devanagari characters from recent_turns or model_hypotheses."
+                )
+            )
+            payload["required_turn_output"] = {
+                "interaction_kind": "task",
+                "must_include_all_roadmap_phases": list(ROADMAP_PHASE_KEYS),
+                "allowed_evidence_ids": [
+                    str(e["id"])
+                    for e in grounding_dict.get("evidence_catalog", [])
+                    if isinstance(e, dict) and e.get("id")
+                ],
+                "note": note
+                + " Never cite pol-* IDs from policy_rule_leads inside evidence_refs. "
+                + script_purity_note,
+            }
         else:
             note = (
                 "The founder has selected a business model. Return interaction_kind='task' with ONE "
                 "practical next action AND populate `roadmap` with EXACTLY all 12 required phase_key items "
                 "in the requested locale script. Use only evidence_refs from grounding_packet.evidence_catalog."
             )
-        payload["required_turn_output"] = {
-            "interaction_kind": "task",
-            "must_include_all_roadmap_phases": list(ROADMAP_PHASE_KEYS),
-            "allowed_evidence_ids": [
-                str(e["id"])
-                for e in grounding_dict.get("evidence_catalog", [])
-                if isinstance(e, dict) and e.get("id")
-            ],
-            "note": note + " Never cite pol-* IDs from policy_rule_leads inside evidence_refs.",
-        }
+            script_purity_note = (
+                "Write EVERY string strictly in Telugu script (తెలుగు) using '.' for sentence endings. "
+                "Never copy Devanagari words or '।' from recent_turns or model_hypotheses; translate the chosen option into pure Telugu."
+                if state.locale == "te"
+                else (
+                    "Write EVERY string strictly in Hindi Devanagari script (हिन्दी). "
+                    "Never copy Telugu characters from recent_turns or model_hypotheses; translate the chosen option into pure Hindi."
+                    if state.locale == "hi"
+                    else "Write EVERY string strictly in plain English (Latin script). "
+                    "Never copy Telugu or Devanagari characters from recent_turns or model_hypotheses."
+                )
+            )
+            payload["required_turn_output"] = {
+                "interaction_kind": "task",
+                "must_include_all_roadmap_phases": list(ROADMAP_PHASE_KEYS),
+                "allowed_evidence_ids": [
+                    str(e["id"])
+                    for e in grounding_dict.get("evidence_catalog", [])
+                    if isinstance(e, dict) and e.get("id")
+                ],
+                "note": note
+                + " Never cite pol-* IDs from policy_rule_leads inside evidence_refs. "
+                + script_purity_note,
+            }
     return payload
 
 
@@ -797,7 +924,9 @@ async def run_planner_turn(
     now = now_utc or datetime.now(UTC)
     action = payload.action
     action_text: str | None = (
-        action.text if isinstance(action, (PlannerStartAction, PlannerAnswerAction)) else None
+        action.text
+        if isinstance(action, (PlannerStartAction, PlannerAnswerAction, PlannerMessageAction))
+        else None
     )
     if action_text is not None and contains_disallowed_private_data(action_text):
         raise SahayakError(
@@ -971,6 +1100,24 @@ async def run_planner_turn(
                 for p in working.establishment_roadmap.phases:
                     if p.phase_key == "next_practical_action" and p.status != "blocked":
                         p.status = "reviewed"
+        elif isinstance(action, PlannerMessageAction):
+            # Free-text correction, follow-up, refusal, or language switch valid after any turn/edit/resume
+            for prev in working.founder_statements:
+                if prev.field == "authored_utterance" and prev.status == "current":
+                    prev.status = "superseded"
+            working.founder_statements.append(
+                FounderStatementRecord(
+                    fact_id=f"utt-{uuid4().hex[:10]}",
+                    field="authored_utterance",
+                    value=sanitize_planner_text(action.text, 240),
+                    status="current",
+                    provenance="founder_verbatim",
+                    is_unknown=False,
+                    reported_at_revision=expected_rev + 1,
+                )
+            )
+            working.append_history("founder", action.text)
+            record_current_refusal(working, text=action.text, revision=expected_rev + 1)
 
         working.locale = payload.locale
         working.as_of = today_iso
@@ -1100,7 +1247,7 @@ async def run_planner_turn(
             grounding_dict=grounding.to_prompt_dict(),
         )
         turn_schema = _response_schema_for_turn(
-            require_roadmap=working.chosen_hypothesis_id is not None,
+            require_roadmap=(working.chosen_hypothesis_id is not None),
             allowed_evidence_ids=[e.id for e in grounding.evidence_catalog],
         )
 
@@ -1211,7 +1358,7 @@ async def run_planner_turn(
             remaining_at_reservation = min(remaining_at_reservation, reservation.synthetic_session_remaining)
         try:
             gw_res = await gateway.generate_plan_turn(
-                system_prompt=_SYSTEM_PROMPT,
+                system_prompt=_system_prompt_for_locale(working.locale),
                 user_payload=user_payload,
                 response_schema=turn_schema,
                 check_authorized=_revalidate_before_dispatch,
@@ -1354,6 +1501,11 @@ async def run_planner_turn(
 
         if final_roadmap is not None:
             candidate.establishment_roadmap = final_roadmap
+        elif (
+            final_turn.interaction.kind in ("question", "options")
+            and candidate.establishment_roadmap is not None
+        ):
+            candidate.establishment_roadmap.stale = True
 
         if isinstance(final_turn.interaction, PlannerQuestionInteraction):
             raw_q = gw_res.raw_payload.get("question")
@@ -2487,17 +2639,27 @@ async def review_and_save_planner_case(
     claim = None
     if state is not None:
         ref = state.current_case_ref()
+        valid_link = (
+            payload.link_existing_venture_id is None
+            or (
+                state.persisted_venture_id is not None
+                and payload.link_existing_venture_id == state.persisted_venture_id
+            )
+        )
         if (
             payload.expected_revision != ref.revision
             or payload.expected_snapshot_id != ref.snapshot_id
             or payload.expected_as_of != ref.as_of
             or not save_ready(state)
-            or payload.link_existing_venture_id is not None
+            or not valid_link
         ):
             raise _stale_state_error("review a current selected plan before saving", ref)
         claim = store.claim_review_save(state)
         if claim is None:
             raise _stale_state_error("review save already in progress or case changed", ref)
+    elif payload.link_existing_venture_id is not None:
+        # Allow idempotent replay from DB without RAM; new update saves require resumed session state.
+        pass
     result = None
     try:
         result = await persist_reviewed_plan_to_db(
@@ -2514,3 +2676,87 @@ async def review_and_save_planner_case(
     finally:
         if state is not None and claim is not None:
             store.finish_review_save(state, claim, result)
+
+
+async def list_saved_planner_cases(
+    *,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
+) -> FounderPlannerSavedCaseListResponse:
+    """List persisted reviewed founder cases owned by the authenticated founder."""
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    return await list_saved_planner_cases_from_db(authority=authority)
+
+
+async def resume_planner_case_from_venture(
+    *,
+    venture_id: UUID,
+    payload: FounderPlannerResumeRequest,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
+    store: PlannerSessionStore = planner_session_store,
+) -> FounderPlannerResumeResponse:
+    """Resume a persisted reviewed venture into a session-bound planner case (zero auto-finance)."""
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    state, saved_plan_rev, plan_stale = await resume_planner_case_state_from_db(
+        venture_id=venture_id,
+        payload=payload,
+        authority=authority,
+        store=store,
+    )
+    return FounderPlannerResumeResponse(
+        resumed=True,
+        venture_id=venture_id,
+        venture_case_revision=state.persisted_venture_revision or 1,
+        saved_plan_revision=saved_plan_rev,
+        plan_stale=plan_stale,
+        case_detail=_state_to_detail(state),
+        management_routes=build_business_management_routes(venture_id),
+        financial_records_created=0,
+        committed_money_or_order=False,
+        requires_separate_approval=True,
+    )
+
+
+async def transition_venture_to_management(
+    *,
+    venture_id: UUID,
+    payload: FounderManagementTransitionRequest,
+    authority: PlannerAuthorityContext,
+    authority_verifier: PlannerAuthorityVerifier,
+    csrf_hash: str,
+) -> FounderManagementTransitionResponse:
+    """Explicitly confirm transition into business management with zero financial writes."""
+    if authority.auth_mode != "cookie" or not authority.session_token_hash or not csrf_hash:
+        raise SahayakError(
+            code="PLANNER_SAVE_COOKIE_REQUIRED",
+            message_en="Sign in normally and explicitly confirm before entering business management.",
+            message_te="సాధారణంగా లాగిన్ అయి స్పష్టంగా నిర్ధారించండి.",
+            message_hi="सामान्य तौर पर साइन इन करके स्पष्ट पुष्टि करें।",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    await authority_verifier.verify_planner_access(
+        founder_id=authority.founder_id,
+        permission_epoch=authority.permission_epoch,
+        session_id=authority.session_id,
+        session_token_hash=authority.session_token_hash,
+        require_egress_grant=False,
+    )
+    return await transition_venture_to_management_in_db(
+        venture_id=venture_id,
+        payload=payload,
+        authority=authority,
+        csrf_hash=csrf_hash,
+    )

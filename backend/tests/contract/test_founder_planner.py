@@ -1406,7 +1406,7 @@ async def test_boundary4_strict_provider_attestation_and_zero_auto_retries() -> 
         ({"promptTokenCount": 10, "candidatesTokenCount": 5}, "total_tokens_missing_or_out_of_bounds"),
         ({"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 50}, "token_total_accounting_mismatch"),
         ({"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 40, "totalTokenCount": 15}, "token_total_accounting_mismatch"),
-        ({"promptTokenCount": 10, "candidatesTokenCount": 4097, "totalTokenCount": 4107}, "candidate_tokens_invalid_or_out_of_bounds"),
+        ({"promptTokenCount": 10, "candidatesTokenCount": 8193, "totalTokenCount": 8203}, "candidate_tokens_invalid_or_out_of_bounds"),
         ({"promptTokenCount": 65537, "candidatesTokenCount": 5, "totalTokenCount": 65542}, "prompt_tokens_invalid_or_out_of_bounds"),
         ({"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 16385, "totalTokenCount": 16400}, "thought_tokens_invalid_or_out_of_bounds"),
         ({"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15, "toolUsePromptTokenCount": 2}, "tool_use_tokens_disallowed"),

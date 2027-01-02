@@ -294,6 +294,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cofounder/planner/saved-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List persisted reviewed founder cases owned by the authenticated founder */
+        get: operations["get_founder_planner_saved_cases_v1_cofounder_planner_saved_cases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cofounder/planner/status": {
         parameters: {
             query?: never;
@@ -357,6 +374,40 @@ export interface paths {
         put?: never;
         /** Run one canonical single-attempt model-backed founder planning turn (exact founder-planner-ui-v1) */
         post: operations["post_founder_planner_turn_v1_cofounder_planner_turn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/ventures/{venture_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a persisted reviewed founder case into an active session without creating financial records */
+        post: operations["post_founder_planner_resume_venture_v1_cofounder_planner_ventures__venture_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cofounder/planner/ventures/{venture_id}/transition-to-management": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explicitly confirm transition from a reviewed founder case into business management (zero financial records created) */
+        post: operations["post_founder_planner_transition_to_management_v1_cofounder_planner_ventures__venture_id__transition_to_management_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2961,6 +3012,25 @@ export interface components {
             warning_hi?: string | null;
             /** Warning Te */
             warning_te?: string | null;
+        };
+        /** BusinessManagementRoutes */
+        BusinessManagementRoutes: {
+            /** Decision Receipt */
+            decision_receipt: string;
+            /** Orders */
+            orders: string;
+            /** Quotes */
+            quotes: string;
+            /** Resume Planner */
+            resume_planner: string;
+            /** Reviewed Plan */
+            reviewed_plan: string;
+            /** Scenario Estimate */
+            scenario_estimate: string;
+            /** Transition To Management */
+            transition_to_management: string;
+            /** Venture Case */
+            venture_case: string;
         };
         /** BusinessPackResponse */
         BusinessPackResponse: {
@@ -6880,6 +6950,97 @@ export interface components {
             /** Unit Label */
             unit_label?: string | null;
         };
+        /** FounderManagementTransitionRequest */
+        FounderManagementTransitionRequest: {
+            /** Expected Venture Case Revision */
+            expected_venture_case_revision: number;
+            /**
+             * Founder Confirmed
+             * @constant
+             */
+            founder_confirmed: true;
+            /** Locale */
+            locale?: ("en" | "te" | "hi") | null;
+            /** Operation Id */
+            operation_id: string;
+        };
+        /** FounderManagementTransitionResponse */
+        FounderManagementTransitionResponse: {
+            /**
+             * Already Transitioned
+             * @default false
+             */
+            already_transitioned: boolean;
+            /** Business Category */
+            business_category: string;
+            /** Channel */
+            channel?: string | null;
+            /** Chosen Model Title */
+            chosen_model_title: string;
+            /**
+             * Committed Money Or Order
+             * @default false
+             * @constant
+             */
+            committed_money_or_order: false;
+            /** Confirmed Facts */
+            confirmed_facts?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Entry Mode
+             * @enum {string}
+             */
+            entry_mode: "discover_skill" | "challenge_idea" | "existing_operator";
+            /**
+             * Financial Records Created
+             * @default 0
+             * @constant
+             */
+            financial_records_created: 0;
+            /** Label */
+            label: string;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            management_routes: components["schemas"]["BusinessManagementRoutes"];
+            /** Next Practical Action */
+            next_practical_action?: string | null;
+            /** Open Unknowns */
+            open_unknowns?: string[];
+            /**
+             * Requires Separate Approval
+             * @default true
+             * @constant
+             */
+            requires_separate_approval: true;
+            /** Saved Plan Revision */
+            saved_plan_revision: number;
+            /** Sell Place */
+            sell_place?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "paused" | "revoked";
+            /**
+             * Transitioned
+             * @default true
+             * @constant
+             */
+            transitioned: true;
+            /** Venture Case Revision */
+            venture_case_revision: number;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+            /** Work Place */
+            work_place?: string | null;
+        };
         /** FounderPlannerCaseDetail */
         FounderPlannerCaseDetail: {
             /** Business Category */
@@ -6969,6 +7130,53 @@ export interface components {
              */
             withdraw_chosen_plan: boolean;
         };
+        /** FounderPlannerResumeRequest */
+        FounderPlannerResumeRequest: {
+            /** Expected Venture Case Revision */
+            expected_venture_case_revision?: number | null;
+            /** Locale */
+            locale?: ("en" | "te" | "hi") | null;
+        };
+        /** FounderPlannerResumeResponse */
+        FounderPlannerResumeResponse: {
+            case_detail: components["schemas"]["FounderPlannerCaseDetail"];
+            /**
+             * Committed Money Or Order
+             * @default false
+             * @constant
+             */
+            committed_money_or_order: false;
+            /**
+             * Financial Records Created
+             * @default 0
+             * @constant
+             */
+            financial_records_created: 0;
+            management_routes: components["schemas"]["BusinessManagementRoutes"];
+            /** Plan Stale */
+            plan_stale: boolean;
+            /**
+             * Requires Separate Approval
+             * @default true
+             * @constant
+             */
+            requires_separate_approval: true;
+            /**
+             * Resumed
+             * @default true
+             * @constant
+             */
+            resumed: true;
+            /** Saved Plan Revision */
+            saved_plan_revision: number;
+            /** Venture Case Revision */
+            venture_case_revision: number;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+        };
         /** FounderPlannerReviewSaveRequest */
         FounderPlannerReviewSaveRequest: {
             /** Expected As Of */
@@ -6977,6 +7185,8 @@ export interface components {
             expected_revision: number;
             /** Expected Snapshot Id */
             expected_snapshot_id: string;
+            /** Expected Venture Case Revision */
+            expected_venture_case_revision?: number | null;
             /**
              * Founder Confirmed
              * @constant
@@ -7011,6 +7221,72 @@ export interface components {
              * Format: uuid
              */
             venture_id: string;
+        };
+        /** FounderPlannerSavedCaseListResponse */
+        FounderPlannerSavedCaseListResponse: {
+            /** Cases */
+            cases: components["schemas"]["FounderPlannerSavedCaseSummary"][];
+        };
+        /** FounderPlannerSavedCaseSummary */
+        FounderPlannerSavedCaseSummary: {
+            /** Business Category */
+            business_category: string;
+            /** Channel */
+            channel?: string | null;
+            /** Chosen Model Title */
+            chosen_model_title: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Entry Mode
+             * @enum {string}
+             */
+            entry_mode: "discover_skill" | "challenge_idea" | "existing_operator";
+            /** Label */
+            label: string;
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale: "en" | "te" | "hi";
+            /**
+             * Management Transitioned
+             * @default false
+             */
+            management_transitioned: boolean;
+            /** Management Transitioned At */
+            management_transitioned_at?: string | null;
+            /** Next Task Title */
+            next_task_title?: string | null;
+            /** Plan Stale */
+            plan_stale: boolean;
+            planner_case_ref: components["schemas"]["PlannerCaseRef"];
+            /** Saved Plan Revision */
+            saved_plan_revision: number;
+            /** Sell Place */
+            sell_place?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "paused" | "revoked";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Venture Case Revision */
+            venture_case_revision: number;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+            /** Work Place */
+            work_place?: string | null;
         };
         /** FounderPlannerStatusResponse */
         FounderPlannerStatusResponse: {
@@ -8481,6 +8757,16 @@ export interface components {
             /** Unknowns */
             unknowns: string[];
         };
+        /** PlannerMessageAction */
+        PlannerMessageAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "message";
+            /** Text */
+            text: string;
+        };
         /** PlannerOptionsInteraction */
         PlannerOptionsInteraction: {
             /**
@@ -8506,7 +8792,7 @@ export interface components {
         /** PlannerRequest */
         PlannerRequest: {
             /** Action */
-            action: components["schemas"]["PlannerStartAction"] | components["schemas"]["PlannerAnswerAction"] | components["schemas"]["PlannerConsiderAction"] | components["schemas"]["PlannerReviewTaskAction"];
+            action: components["schemas"]["PlannerStartAction"] | components["schemas"]["PlannerAnswerAction"] | components["schemas"]["PlannerConsiderAction"] | components["schemas"]["PlannerReviewTaskAction"] | components["schemas"]["PlannerMessageAction"];
             case_ref?: components["schemas"]["PlannerCaseRef"] | null;
             /**
              * Locale
@@ -11939,6 +12225,26 @@ export interface operations {
             };
         };
     };
+    get_founder_planner_saved_cases_v1_cofounder_planner_saved_cases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerSavedCaseListResponse"];
+                };
+            };
+        };
+    };
     get_founder_planner_status_v1_cofounder_planner_status_get: {
         parameters: {
             query?: never;
@@ -12072,6 +12378,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlannerTurn"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_founder_planner_resume_venture_v1_cofounder_planner_ventures__venture_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FounderPlannerResumeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderPlannerResumeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_founder_planner_transition_to_management_v1_cofounder_planner_ventures__venture_id__transition_to_management_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FounderManagementTransitionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FounderManagementTransitionResponse"];
                 };
             };
             /** @description Validation Error */

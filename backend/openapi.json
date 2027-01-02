@@ -1624,6 +1624,55 @@
         "title": "BoundPreviewResponse",
         "type": "object"
       },
+      "BusinessManagementRoutes": {
+        "additionalProperties": false,
+        "properties": {
+          "decision_receipt": {
+            "title": "Decision Receipt",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "string"
+          },
+          "quotes": {
+            "title": "Quotes",
+            "type": "string"
+          },
+          "resume_planner": {
+            "title": "Resume Planner",
+            "type": "string"
+          },
+          "reviewed_plan": {
+            "title": "Reviewed Plan",
+            "type": "string"
+          },
+          "scenario_estimate": {
+            "title": "Scenario Estimate",
+            "type": "string"
+          },
+          "transition_to_management": {
+            "title": "Transition To Management",
+            "type": "string"
+          },
+          "venture_case": {
+            "title": "Venture Case",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_case",
+          "reviewed_plan",
+          "resume_planner",
+          "transition_to_management",
+          "decision_receipt",
+          "quotes",
+          "orders",
+          "scenario_estimate"
+        ],
+        "title": "BusinessManagementRoutes",
+        "type": "object"
+      },
       "BusinessPackResponse": {
         "properties": {
           "business_category": {
@@ -11547,6 +11596,211 @@
         "title": "FounderContextUpsertRequest",
         "type": "object"
       },
+      "FounderManagementTransitionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_venture_case_revision": {
+            "minimum": 1.0,
+            "title": "Expected Venture Case Revision",
+            "type": "integer"
+          },
+          "founder_confirmed": {
+            "const": true,
+            "title": "Founder Confirmed",
+            "type": "boolean"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "te",
+                  "hi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "operation_id": {
+            "maxLength": 80,
+            "minLength": 4,
+            "title": "Operation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_venture_case_revision",
+          "founder_confirmed",
+          "operation_id"
+        ],
+        "title": "FounderManagementTransitionRequest",
+        "type": "object"
+      },
+      "FounderManagementTransitionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "already_transitioned": {
+            "default": false,
+            "title": "Already Transitioned",
+            "type": "boolean"
+          },
+          "business_category": {
+            "title": "Business Category",
+            "type": "string"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "chosen_model_title": {
+            "title": "Chosen Model Title",
+            "type": "string"
+          },
+          "committed_money_or_order": {
+            "const": false,
+            "default": false,
+            "title": "Committed Money Or Order",
+            "type": "boolean"
+          },
+          "confirmed_facts": {
+            "additionalProperties": true,
+            "title": "Confirmed Facts",
+            "type": "object"
+          },
+          "entry_mode": {
+            "enum": [
+              "discover_skill",
+              "challenge_idea",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "financial_records_created": {
+            "const": 0,
+            "default": 0,
+            "title": "Financial Records Created",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "management_routes": {
+            "$ref": "#/components/schemas/BusinessManagementRoutes"
+          },
+          "next_practical_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Practical Action"
+          },
+          "open_unknowns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Open Unknowns",
+            "type": "array"
+          },
+          "requires_separate_approval": {
+            "const": true,
+            "default": true,
+            "title": "Requires Separate Approval",
+            "type": "boolean"
+          },
+          "saved_plan_revision": {
+            "minimum": 1.0,
+            "title": "Saved Plan Revision",
+            "type": "integer"
+          },
+          "sell_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Place"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transitioned": {
+            "const": true,
+            "default": true,
+            "title": "Transitioned",
+            "type": "boolean"
+          },
+          "venture_case_revision": {
+            "minimum": 1.0,
+            "title": "Venture Case Revision",
+            "type": "integer"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          },
+          "work_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Place"
+          }
+        },
+        "required": [
+          "venture_id",
+          "venture_case_revision",
+          "saved_plan_revision",
+          "label",
+          "status",
+          "locale",
+          "entry_mode",
+          "business_category",
+          "chosen_model_title",
+          "management_routes"
+        ],
+        "title": "FounderManagementTransitionResponse",
+        "type": "object"
+      },
       "FounderPlannerCaseDetail": {
         "additionalProperties": false,
         "properties": {
@@ -11870,6 +12124,105 @@
         "title": "FounderPlannerEditRequest",
         "type": "object"
       },
+      "FounderPlannerResumeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_venture_case_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Venture Case Revision"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "te",
+                  "hi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          }
+        },
+        "title": "FounderPlannerResumeRequest",
+        "type": "object"
+      },
+      "FounderPlannerResumeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "case_detail": {
+            "$ref": "#/components/schemas/FounderPlannerCaseDetail"
+          },
+          "committed_money_or_order": {
+            "const": false,
+            "default": false,
+            "title": "Committed Money Or Order",
+            "type": "boolean"
+          },
+          "financial_records_created": {
+            "const": 0,
+            "default": 0,
+            "title": "Financial Records Created",
+            "type": "integer"
+          },
+          "management_routes": {
+            "$ref": "#/components/schemas/BusinessManagementRoutes"
+          },
+          "plan_stale": {
+            "title": "Plan Stale",
+            "type": "boolean"
+          },
+          "requires_separate_approval": {
+            "const": true,
+            "default": true,
+            "title": "Requires Separate Approval",
+            "type": "boolean"
+          },
+          "resumed": {
+            "const": true,
+            "default": true,
+            "title": "Resumed",
+            "type": "boolean"
+          },
+          "saved_plan_revision": {
+            "minimum": 1.0,
+            "title": "Saved Plan Revision",
+            "type": "integer"
+          },
+          "venture_case_revision": {
+            "minimum": 1.0,
+            "title": "Venture Case Revision",
+            "type": "integer"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "venture_case_revision",
+          "saved_plan_revision",
+          "plan_stale",
+          "case_detail",
+          "management_routes"
+        ],
+        "title": "FounderPlannerResumeResponse",
+        "type": "object"
+      },
       "FounderPlannerReviewSaveRequest": {
         "additionalProperties": false,
         "properties": {
@@ -11885,6 +12238,18 @@
           "expected_snapshot_id": {
             "title": "Expected Snapshot Id",
             "type": "string"
+          },
+          "expected_venture_case_revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Venture Case Revision"
           },
           "founder_confirmed": {
             "const": true,
@@ -11965,6 +12330,177 @@
           "downstream_handoff"
         ],
         "title": "FounderPlannerReviewSaveResponse",
+        "type": "object"
+      },
+      "FounderPlannerSavedCaseListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/FounderPlannerSavedCaseSummary"
+            },
+            "title": "Cases",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cases"
+        ],
+        "title": "FounderPlannerSavedCaseListResponse",
+        "type": "object"
+      },
+      "FounderPlannerSavedCaseSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "business_category": {
+            "title": "Business Category",
+            "type": "string"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "chosen_model_title": {
+            "title": "Chosen Model Title",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "entry_mode": {
+            "enum": [
+              "discover_skill",
+              "challenge_idea",
+              "existing_operator"
+            ],
+            "title": "Entry Mode",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "te",
+              "hi"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "management_transitioned": {
+            "default": false,
+            "title": "Management Transitioned",
+            "type": "boolean"
+          },
+          "management_transitioned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Management Transitioned At"
+          },
+          "next_task_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Task Title"
+          },
+          "plan_stale": {
+            "title": "Plan Stale",
+            "type": "boolean"
+          },
+          "planner_case_ref": {
+            "$ref": "#/components/schemas/PlannerCaseRef"
+          },
+          "saved_plan_revision": {
+            "minimum": 1.0,
+            "title": "Saved Plan Revision",
+            "type": "integer"
+          },
+          "sell_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sell Place"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "venture_case_revision": {
+            "minimum": 1.0,
+            "title": "Venture Case Revision",
+            "type": "integer"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          },
+          "work_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Place"
+          }
+        },
+        "required": [
+          "venture_id",
+          "label",
+          "status",
+          "entry_mode",
+          "business_category",
+          "venture_case_revision",
+          "saved_plan_revision",
+          "planner_case_ref",
+          "locale",
+          "chosen_model_title",
+          "plan_stale",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FounderPlannerSavedCaseSummary",
         "type": "object"
       },
       "FounderPlannerStatusResponse": {
@@ -15775,6 +16311,26 @@
         "title": "PlannerHypothesis",
         "type": "object"
       },
+      "PlannerMessageAction": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "message",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "PlannerMessageAction",
+        "type": "object"
+      },
       "PlannerOptionsInteraction": {
         "additionalProperties": false,
         "properties": {
@@ -15831,6 +16387,7 @@
               "mapping": {
                 "answer": "#/components/schemas/PlannerAnswerAction",
                 "consider": "#/components/schemas/PlannerConsiderAction",
+                "message": "#/components/schemas/PlannerMessageAction",
                 "review_task": "#/components/schemas/PlannerReviewTaskAction",
                 "start": "#/components/schemas/PlannerStartAction"
               },
@@ -15848,6 +16405,9 @@
               },
               {
                 "$ref": "#/components/schemas/PlannerReviewTaskAction"
+              },
+              {
+                "$ref": "#/components/schemas/PlannerMessageAction"
               }
             ],
             "title": "Action"
@@ -24119,6 +24679,32 @@
         ]
       }
     },
+    "/v1/cofounder/planner/saved-cases": {
+      "get": {
+        "operationId": "get_founder_planner_saved_cases_v1_cofounder_planner_saved_cases_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerSavedCaseListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List persisted reviewed founder cases owned by the authenticated founder",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
     "/v1/cofounder/planner/status": {
       "get": {
         "operationId": "get_founder_planner_status_v1_cofounder_planner_status_get",
@@ -24339,6 +24925,122 @@
           }
         ],
         "summary": "Run one canonical single-attempt model-backed founder planning turn (exact founder-planner-ui-v1)",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/ventures/{venture_id}/resume": {
+      "post": {
+        "operationId": "post_founder_planner_resume_venture_v1_cofounder_planner_ventures__venture_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FounderPlannerResumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderPlannerResumeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume a persisted reviewed founder case into an active session without creating financial records",
+        "tags": [
+          "cofounder-planner"
+        ]
+      }
+    },
+    "/v1/cofounder/planner/ventures/{venture_id}/transition-to-management": {
+      "post": {
+        "operationId": "post_founder_planner_transition_to_management_v1_cofounder_planner_ventures__venture_id__transition_to_management_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FounderManagementTransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderManagementTransitionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Explicitly confirm transition from a reviewed founder case into business management (zero financial records created)",
         "tags": [
           "cofounder-planner"
         ]

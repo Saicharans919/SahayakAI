@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.database import (
     founder_rls_transaction,
+    founder_venture_rls_transaction,
 )
 from app.core.exceptions import SahayakError
 from app.core.ledger import lock_owner_ledger
@@ -39,8 +40,13 @@ from app.schemas.founder_planner import (
     ConfirmedDatedCashSchedule,
     DraftFactSuggestion,
     EstablishmentRoadmap,
+    FounderManagementTransitionRequest,
+    FounderManagementTransitionResponse,
+    FounderPlannerResumeRequest,
     FounderPlannerReviewSaveRequest,
     FounderPlannerReviewSaveResponse,
+    FounderPlannerSavedCaseListResponse,
+    FounderPlannerSavedCaseSummary,
     FounderStatementRecord,
     ModelHypothesisRecord,
     PlannerCaseRef,
@@ -49,10 +55,15 @@ from app.schemas.founder_planner import (
     PlannerEntryMode,
     PlannerLocale,
     PlannerStage,
+    PlannerTask,
+    PlannerTaskInteraction,
     PlannerTurn,
     PlannerTurnTelemetry,
+    RoadmapPhaseItem,
     SyntheticSessionTurnUsage,
     VerifiedEvidenceRecord,
+    build_business_management_routes,
+    is_valid_token,
 )
 from app.services.cofounder.planner.authority import (
     AUDIENCE_ATTESTED_PURPOSE,
@@ -63,6 +74,8 @@ from app.services.cofounder.planner.authority import (
 MAX_PLANNER_SESSIONS = 512
 MAX_HISTORY_TURNS = 12
 REVIEW_SAVE_AUDIT_EVENT = "founder_planner_reviewed_save"
+REVIEW_UPDATE_AUDIT_EVENT = "founder_planner_reviewed_update"
+MANAGEMENT_TRANSITION_AUDIT_EVENT = "founder_planner_management_transition"
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -831,6 +844,130 @@ def _receipt(
     )
 
 
+def _build_planner_resume_blob(state: PlannerCaseState) -> dict[str, Any]:
+    """Bounded, non-sensitive resume context stored in VentureCaseRevision.snapshot_json."""
+    cur_map = state.current_statement_map()
+    confirmed_statements = [
+        {
+            "field": s.field,
+            "value": s.value[:240],
+            "is_unknown": s.is_unknown,
+            "paise_value": s.paise_value,
+        }
+        for s in cur_map.values()
+        if s.provenance == "founder_confirmed_edit" and s.field != "financing_requested"
+    ][:30]
+    withdrawn_fields = [
+        {"field": s.field, "value": s.value[:200]}
+        for s in state.founder_statements
+        if s.status == "withdrawn"
+    ][-15:]
+    selected_hyp = next(
+        (h for h in state.model_hypotheses if h.id == state.chosen_hypothesis_id),
+        None,
+    )
+    from app.services.cofounder.planner.financing_authority import effective_financing_authority
+
+    fin_req, fin_ref = effective_financing_authority(state)
+    return {
+        "version": 1,
+        "locale": state.locale,
+        "stage": state.stage,
+        "entry_mode": state.entry_mode,
+        "business_category": state.business_category,
+        "suggested_entry_mode": state.suggested_entry_mode,
+        "suggested_category": state.suggested_category,
+        "financing_requested": fin_req,
+        "financing_refused": fin_ref,
+        "latest_reply": (state.latest_turn.reply[:500] if state.latest_turn is not None else ""),
+        "latest_unknowns": (
+            list(state.latest_turn.unknowns[:8]) if state.latest_turn is not None else []
+        ),
+        "selected_hypothesis": (
+            {
+                "id": selected_hyp.id,
+                "title": selected_hyp.title[:100],
+                "business_model_type": selected_hyp.business_model_type[:80],
+                "reason": selected_hyp.reason[:280],
+                "target_customers": selected_hyp.target_customers[:180],
+                "unknowns": list(selected_hyp.unknowns[:8]),
+            }
+            if selected_hyp is not None
+            else None
+        ),
+        "asked_questions": [
+            {
+                "id": str(q.get("id") or "")[:96],
+                "text": str(q.get("text") or "")[:240],
+                "target_field": str(q.get("target_field") or "")[:40],
+            }
+            for q in state.asked_questions[-12:]
+        ],
+        "conversation_summary": [
+            {"role": str(item.get("role") or "founder"), "text": str(item.get("text") or "")[:400]}
+            for item in state.conversation_history[-12:]
+        ],
+        "confirmed_statements": confirmed_statements,
+        "withdrawn_fields": withdrawn_fields,
+    }
+
+
+def _build_planner_review_blob(state: PlannerCaseState, ref: PlannerCaseRef) -> dict[str, Any]:
+    assert state.establishment_roadmap is not None
+    blob: dict[str, Any] = {
+        "case_ref": ref.model_dump(mode="json"),
+        "status": "provisional",
+        "chosen_hypothesis_id": state.chosen_hypothesis_id,
+        "chosen_model_title": state.establishment_roadmap.chosen_model_title,
+        "roadmap_phase_count": len(state.establishment_roadmap.phases),
+        "phases": [
+            {
+                "phase_key": phase.phase_key,
+                "title": phase.title,
+                "guidance": phase.guidance,
+                "unknowns": phase.unknowns,
+                "status": "ready_to_review" if phase.status == "reviewed" else phase.status,
+            }
+            for phase in state.establishment_roadmap.phases
+        ],
+    }
+    if state.latest_turn is not None and state.latest_turn.interaction.kind == "task":
+        task = state.latest_turn.interaction.task
+        blob["next_task"] = {
+            "id": task.id,
+            "title": task.title,
+            "reason": task.reason,
+            "unknowns": task.unknowns,
+            "status": "ready_to_review",
+        }
+    return blob
+
+
+def _confirmed_facts_for_venture(state: PlannerCaseState) -> tuple[dict[str, FounderStatementRecord], dict[str, str]]:
+    cur = {
+        k: v
+        for k, v in state.current_statement_map().items()
+        if v.provenance == "founder_confirmed_edit" and not v.is_unknown
+    }
+    facts = {
+        k: cur[k].value[:240]
+        for k in (
+            "skills",
+            "experience",
+            "education",
+            "resources_equipment",
+            "help_available",
+            "available_time",
+            "potential_customers",
+            "buyer_observations",
+            "business_idea",
+            "premises",
+        )
+        if k in cur
+    }
+    return cur, facts
+
+
 async def persist_reviewed_plan_to_db(
     *,
     state: PlannerCaseState | None,
@@ -840,19 +977,19 @@ async def persist_reviewed_plan_to_db(
     csrf_hash: str,
     is_current: Callable[[], bool],
 ) -> FounderPlannerReviewSaveResponse:
-    """One new owner draft; durable request replay under owner advisory lock.
+    """Persist a new reviewed draft (rev 1) or update an explicitly resumed venture (rev 2+).
 
-    No RAM is needed for an exact replay. Old audit formats cannot establish
-    identity, and a different operation for the same planner case cannot mint
-    another venture. The current case claim remains pinned until commit.
+    Uses `REVIEW_SAVE_AUDIT_EVENT` strictly for rev 1 so `GET /v1/venture-cases/{id}/reviewed-plan`
+    always retains `len(audits) == 1`. Uses `REVIEW_UPDATE_AUDIT_EVENT` for rev 2+ updates.
+    NEVER creates any financial records.
     """
     if (
         payload.founder_confirmed is not True
-        or payload.link_existing_venture_id is not None
         or payload.expected_as_of != trusted_ist_today().isoformat()
     ):
         raise _save_hold()
     founder_id = authority.founder_id
+    is_update_save = payload.link_existing_venture_id is not None
     digest = _save_request_digest(case_id, payload, authority)
     ref = PlannerCaseRef(
         case_id=case_id,
@@ -869,7 +1006,9 @@ async def persist_reviewed_plan_to_db(
                     select(AuditEvent)
                     .where(
                         AuditEvent.founder_id == founder_id,
-                        AuditEvent.event_type == REVIEW_SAVE_AUDIT_EVENT,
+                        AuditEvent.event_type.in_(
+                            (REVIEW_SAVE_AUDIT_EVENT, REVIEW_UPDATE_AUDIT_EVENT)
+                        ),
                         AuditEvent.operation_id == payload.operation_id,
                     )
                     .limit(2)
@@ -887,6 +1026,12 @@ async def persist_reviewed_plan_to_db(
                 revision = int(meta["venture_case_revision"])
                 if meta["planner_ref"] != ref.model_dump(mode="json"):
                     raise ValueError("different ref")
+                if is_update_save and (
+                    venture_id != payload.link_existing_venture_id or revision < 2
+                ):
+                    raise ValueError("update replay mismatch")
+                if not is_update_save and revision != 1:
+                    raise ValueError("initial replay mismatch")
                 existing = (
                     await session.execute(
                         select(VentureCase).where(
@@ -895,17 +1040,26 @@ async def persist_reviewed_plan_to_db(
                         )
                     )
                 ).scalar_one_or_none()
-                if existing is None or existing.case_revision < revision or revision != 1:
+                if existing is None or existing.case_revision < revision:
                     raise ValueError("missing saved revision")
-                witness = (await session.execute(select(VentureCaseRevision).where(
-                    VentureCaseRevision.founder_id == founder_id,
-                    VentureCaseRevision.venture_id == venture_id,
-                    VentureCaseRevision.case_revision == revision,
-                    VentureCaseRevision.event_kind == "created",
-                ))).scalar_one_or_none()
-                if (witness is None or (witness.snapshot_json or {}).get("planner_review", {}).get("case_ref") != ref.model_dump(mode="json")
-                        or trusted_ist_today().isoformat() != ref.as_of
-                        or (auth is not None and auth.expires_at <= datetime.now(UTC))):
+                expected_kind = "planner_reviewed_update" if is_update_save else "created"
+                witness = (
+                    await session.execute(
+                        select(VentureCaseRevision).where(
+                            VentureCaseRevision.founder_id == founder_id,
+                            VentureCaseRevision.venture_id == venture_id,
+                            VentureCaseRevision.case_revision == revision,
+                            VentureCaseRevision.event_kind == expected_kind,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if (
+                    witness is None
+                    or (witness.snapshot_json or {}).get("planner_review", {}).get("case_ref")
+                    != ref.model_dump(mode="json")
+                    or trusted_ist_today().isoformat() != ref.as_of
+                    or (auth is not None and auth.expires_at <= datetime.now(UTC))
+                ):
                     raise ValueError("missing current receipt witness")
                 _check_save_barrier(authority)
                 return _receipt(
@@ -919,102 +1073,196 @@ async def persist_reviewed_plan_to_db(
                 )
             except (KeyError, ValueError, TypeError):
                 raise _save_hold("OPERATION_CONFLICT") from None
-        duplicate = (
-            await session.execute(
-                select(AuditEvent.id)
-                .where(
-                    AuditEvent.founder_id == founder_id,
-                    AuditEvent.event_type == REVIEW_SAVE_AUDIT_EVENT,
-                    AuditEvent.payload_json["planner_case_id"].astext == case_id,
+
+        if not is_update_save:
+            duplicate = (
+                await session.execute(
+                    select(AuditEvent.id)
+                    .where(
+                        AuditEvent.founder_id == founder_id,
+                        AuditEvent.event_type == REVIEW_SAVE_AUDIT_EVENT,
+                        AuditEvent.payload_json["planner_case_id"].astext == case_id,
+                    )
+                    .limit(1)
                 )
-                .limit(1)
+            ).scalar_one_or_none()
+            if duplicate is not None:
+                raise _save_hold("OPERATION_CONFLICT")
+            if (
+                state is None
+                or state.owner_id != founder_id
+                or state.session_id != authority.session_id
+                or state.permission_epoch != authority.permission_epoch
+                or state.current_case_ref() != ref
+                or state.persisted_venture_id is not None
+                or not is_current()
+                or not save_ready(state)
+            ):
+                raise _save_hold()
+            cur, facts = _confirmed_facts_for_venture(state)
+            now = datetime.now(UTC)
+            venture_id = uuid4()
+            row = VentureCase(
+                id=uuid4(),
+                founder_id=founder_id,
+                venture_id=venture_id,
+                label=payload.plan_label,
+                entry_mode=state.entry_mode,
+                business_category=state.business_category,
+                status="active",
+                case_revision=1,
+                work_place=cur["work_place"].value[:120] if "work_place" in cur else None,
+                sell_place=cur["sell_place"].value[:120] if "sell_place" in cur else None,
+                channel=cur["channel"].value[:80] if "channel" in cur else None,
+                authored_text=cur["business_idea"].value[:2000] if "business_idea" in cur else None,
+                confirmed_facts_json=facts,
+                withdrawn_dependencies_json=[],
+                created_at=now,
+                updated_at=now,
             )
-        ).scalar_one_or_none()
-        if duplicate is not None:
-            raise _save_hold("OPERATION_CONFLICT")
+            session.add(row)
+            await session.flush()
+            snapshot = _snapshot(row)
+            snapshot["planner_review"] = _build_planner_review_blob(state, ref)
+            snapshot["planner_resume"] = _build_planner_resume_blob(state)
+            session.add(
+                VentureCaseRevision(
+                    id=uuid4(),
+                    founder_id=founder_id,
+                    venture_id=venture_id,
+                    case_revision=1,
+                    event_kind="created",
+                    changed_fields_json=sorted(snapshot.keys()),
+                    snapshot_json=snapshot,
+                    created_at=now,
+                )
+            )
+            session.add(
+                AuditEvent(
+                    founder_id=founder_id,
+                    event_type=REVIEW_SAVE_AUDIT_EVENT,
+                    entity_type="venture_cases",
+                    entity_id=str(venture_id),
+                    operation_id=payload.operation_id,
+                    payload_json={
+                        "version": 2,
+                        "save_digest": digest,
+                        "planner_case_id": case_id,
+                        "planner_ref": ref.model_dump(mode="json"),
+                        "venture_case_revision": 1,
+                        "locale": state.locale,
+                        "entry_mode": state.entry_mode,
+                        "category": state.business_category,
+                    },
+                )
+            )
+            await session.flush()
+            if (
+                not is_current()
+                or not save_ready(state)
+                or (auth is not None and auth.expires_at <= datetime.now(UTC))
+            ):
+                raise _save_hold()
+            _check_save_barrier(authority)
+            return _receipt(
+                ref=ref,
+                venture_id=venture_id,
+                revision=1,
+                locale=state.locale,
+                entry_mode=state.entry_mode,
+                category=state.business_category,
+                replay=False,
+            )
+
+        # Revision 2+ update save strictly for an explicitly resumed owned venture
+        target_venture_id = payload.link_existing_venture_id
+        assert target_venture_id is not None
         if (
             state is None
             or state.owner_id != founder_id
             or state.session_id != authority.session_id
             or state.permission_epoch != authority.permission_epoch
             or state.current_case_ref() != ref
-            or state.persisted_venture_id is not None
+            or state.persisted_venture_id != target_venture_id
             or not is_current()
             or not save_ready(state)
         ):
             raise _save_hold()
-        cur = {
-            k: v
-            for k, v in state.current_statement_map().items()
-            if v.provenance == "founder_confirmed_edit" and not v.is_unknown
-        }
-        facts = {
-            k: cur[k].value[:240]
-            for k in (
-                "skills",
-                "experience",
-                "education",
-                "resources_equipment",
-                "help_available",
-                "available_time",
-                "potential_customers",
-                "buyer_observations",
-                "business_idea",
-                "premises",
+
+        dup_update = (
+            await session.execute(
+                select(AuditEvent.id)
+                .where(
+                    AuditEvent.founder_id == founder_id,
+                    AuditEvent.event_type == REVIEW_UPDATE_AUDIT_EVENT,
+                    AuditEvent.payload_json["planner_case_id"].astext == case_id,
+                    AuditEvent.payload_json["planner_ref"]["revision"].as_integer()
+                    == ref.revision,
+                )
+                .limit(1)
             )
-            if k in cur
-        }
-        now = datetime.now(UTC)
-        venture_id = uuid4()
-        row = VentureCase(
-            id=uuid4(),
-            founder_id=founder_id,
-            venture_id=venture_id,
-            label=payload.plan_label,
-            entry_mode=state.entry_mode,
-            business_category=state.business_category,
-            status="active",
-            case_revision=1,
-            work_place=cur["work_place"].value[:120] if "work_place" in cur else None,
-            sell_place=cur["sell_place"].value[:120] if "sell_place" in cur else None,
-            channel=cur["channel"].value[:80] if "channel" in cur else None,
-            authored_text=cur["business_idea"].value[:2000] if "business_idea" in cur else None,
-            confirmed_facts_json=facts,
-            withdrawn_dependencies_json=[],
-            created_at=now,
-            updated_at=now,
+        ).scalar_one_or_none()
+        if dup_update is not None:
+            raise _save_hold("OPERATION_CONFLICT")
+
+        row = (
+            await session.execute(
+                select(VentureCase)
+                .where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == target_venture_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if row is None or row.status == "revoked":
+            raise _save_hold("VENTURE_CASE_NOT_FOUND" if row is None else "VENTURE_CASE_REVOKED")
+
+        expected_v_rev = (
+            payload.expected_venture_case_revision
+            if payload.expected_venture_case_revision is not None
+            else state.persisted_venture_revision
         )
-        session.add(row)
+        if expected_v_rev is None or row.case_revision != expected_v_rev:
+            raise SahayakError(
+                code="CASE_REVISION_CONFLICT",
+                message_en=f"Stale venture revision. Current revision is {row.case_revision}.",
+                message_te=f"పాత వ్యాపార వెర్షన్. ప్రస్తుత వెర్షన్ {row.case_revision}.",
+                message_hi=f"पुराना कारोबार संस्करण। वर्तमान संस्करण {row.case_revision} है।",
+                status_code=status.HTTP_409_CONFLICT,
+                details={"current_case_revision": row.case_revision},
+            )
+
+        cur, facts = _confirmed_facts_for_venture(state)
+        now = datetime.now(UTC)
+        merged_facts = dict(row.confirmed_facts_json or {})
+        merged_facts.update(facts)
+        row.label = payload.plan_label
+        row.entry_mode = state.entry_mode
+        row.business_category = state.business_category
+        if "work_place" in cur:
+            row.work_place = cur["work_place"].value[:120]
+        if "sell_place" in cur:
+            row.sell_place = cur["sell_place"].value[:120]
+        if "channel" in cur:
+            row.channel = cur["channel"].value[:80]
+        if "business_idea" in cur:
+            row.authored_text = cur["business_idea"].value[:2000]
+        row.confirmed_facts_json = merged_facts
+        row.case_revision += 1
+        row.updated_at = now
         await session.flush()
-        assert state.establishment_roadmap is not None
+
         snapshot = _snapshot(row)
-        # Keep the selected suggestion as explicit provisional provenance in
-        # the immutable revision, not a founder-confirmed fact or authored text.
-        snapshot["planner_review"] = {
-            "case_ref": ref.model_dump(mode="json"),
-            "status": "provisional",
-            "chosen_hypothesis_id": state.chosen_hypothesis_id,
-            "chosen_model_title": state.establishment_roadmap.chosen_model_title,
-            "roadmap_phase_count": len(state.establishment_roadmap.phases),
-            "phases": [
-                {"phase_key": phase.phase_key, "title": phase.title, "guidance": phase.guidance,
-                 "unknowns": phase.unknowns, "status": "ready_to_review" if phase.status == "reviewed" else phase.status}
-                for phase in state.establishment_roadmap.phases
-            ],
-        }
-        # Preserve the selected task without converting its wording into an
-        # operation or checked financial record.
-        if state.latest_turn is not None and state.latest_turn.interaction.kind == "task":
-            task = state.latest_turn.interaction.task
-            snapshot["planner_review"]["next_task"] = {"id": task.id, "title": task.title,
-                "reason": task.reason, "unknowns": task.unknowns, "status": "ready_to_review"}
+        snapshot["planner_review"] = _build_planner_review_blob(state, ref)
+        snapshot["planner_resume"] = _build_planner_resume_blob(state)
         session.add(
             VentureCaseRevision(
                 id=uuid4(),
                 founder_id=founder_id,
-                venture_id=venture_id,
-                case_revision=1,
-                event_kind="created",
+                venture_id=target_venture_id,
+                case_revision=row.case_revision,
+                event_kind="planner_reviewed_update",
                 changed_fields_json=sorted(snapshot.keys()),
                 snapshot_json=snapshot,
                 created_at=now,
@@ -1023,16 +1271,16 @@ async def persist_reviewed_plan_to_db(
         session.add(
             AuditEvent(
                 founder_id=founder_id,
-                event_type=REVIEW_SAVE_AUDIT_EVENT,
+                event_type=REVIEW_UPDATE_AUDIT_EVENT,
                 entity_type="venture_cases",
-                entity_id=str(venture_id),
+                entity_id=str(target_venture_id),
                 operation_id=payload.operation_id,
                 payload_json={
                     "version": 2,
                     "save_digest": digest,
                     "planner_case_id": case_id,
                     "planner_ref": ref.model_dump(mode="json"),
-                    "venture_case_revision": 1,
+                    "venture_case_revision": row.case_revision,
                     "locale": state.locale,
                     "entry_mode": state.entry_mode,
                     "category": state.business_category,
@@ -1040,8 +1288,6 @@ async def persist_reviewed_plan_to_db(
             )
         )
         await session.flush()
-        # Last synchronous in-memory check before commit, while owner/session
-        # locks and current case claim are held; rollback on revocation/stale day.
         if (
             not is_current()
             or not save_ready(state)
@@ -1051,10 +1297,709 @@ async def persist_reviewed_plan_to_db(
         _check_save_barrier(authority)
         return _receipt(
             ref=ref,
-            venture_id=venture_id,
-            revision=1,
+            venture_id=target_venture_id,
+            revision=row.case_revision,
             locale=state.locale,
             entry_mode=state.entry_mode,
             category=state.business_category,
             replay=False,
+        )
+
+
+async def _load_latest_planner_revision(
+    session: AsyncSession, founder_id: UUID, venture_id: UUID
+) -> tuple[VentureCaseRevision, dict[str, Any], dict[str, Any] | None, AuditEvent | None] | None:
+    revs = (
+        await session.execute(
+            select(VentureCaseRevision)
+            .where(
+                VentureCaseRevision.founder_id == founder_id,
+                VentureCaseRevision.venture_id == venture_id,
+                VentureCaseRevision.event_kind.in_(("created", "planner_reviewed_update")),
+            )
+            .order_by(VentureCaseRevision.case_revision.desc())
+        )
+    ).scalars().all()
+    chosen_rev: VentureCaseRevision | None = None
+    review_blob: dict[str, Any] | None = None
+    resume_blob: dict[str, Any] | None = None
+    for rev in revs:
+        snap = rev.snapshot_json
+        if isinstance(snap, dict) and isinstance(snap.get("planner_review"), dict):
+            chosen_rev = rev
+            review_blob = snap["planner_review"]
+            raw_resume = snap.get("planner_resume")
+            resume_blob = raw_resume if isinstance(raw_resume, dict) else None
+            break
+    if chosen_rev is None or review_blob is None:
+        return None
+    audit = (
+        await session.execute(
+            select(AuditEvent)
+            .where(
+                AuditEvent.founder_id == founder_id,
+                AuditEvent.event_type.in_((REVIEW_SAVE_AUDIT_EVENT, REVIEW_UPDATE_AUDIT_EVENT)),
+                AuditEvent.entity_type == "venture_cases",
+                AuditEvent.entity_id == str(venture_id),
+                AuditEvent.payload_json["venture_case_revision"].as_integer()
+                == chosen_rev.case_revision,
+            )
+            .order_by(AuditEvent.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return chosen_rev, review_blob, resume_blob, audit
+
+
+def _safe_locale(value: Any) -> PlannerLocale:
+    return value if value in ("en", "te", "hi") else "en"
+
+
+def _resume_loc(locale: PlannerLocale, te: str, hi: str, en: str) -> str:
+    return te if locale == "te" else (hi if locale == "hi" else en)
+
+
+async def list_saved_planner_cases_from_db(
+    *, authority: PlannerAuthorityContext
+) -> FounderPlannerSavedCaseListResponse:
+    """List saved planner-backed venture cases for the authenticated founder under RLS."""
+    founder_id = authority.founder_id
+    today = trusted_ist_today().isoformat()
+    summaries: list[FounderPlannerSavedCaseSummary] = []
+    async with founder_rls_transaction(founder_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one_or_none()
+        if founder is None or founder.erased_at is not None or founder.practice_mode_enabled:
+            raise _save_hold("PLANNER_ACCESS_DENIED")
+        rows = (
+            await session.execute(
+                select(VentureCase)
+                .where(VentureCase.founder_id == founder_id)
+                .order_by(VentureCase.updated_at.desc())
+            )
+        ).scalars().all()
+        for row in rows:
+            loaded = await _load_latest_planner_revision(session, founder_id, row.venture_id)
+            if loaded is None:
+                continue
+            saved_rev_row, review_blob, resume_blob, audit = loaded
+            raw_ref = review_blob.get("case_ref")
+            if not isinstance(raw_ref, dict):
+                continue
+            try:
+                planner_ref = PlannerCaseRef.model_validate(raw_ref)
+            except Exception:
+                continue
+            locale = _safe_locale(
+                (audit.payload_json or {}).get("locale")
+                if audit is not None
+                else (resume_blob.get("locale") if resume_blob else "en")
+            )
+            transition = (
+                await session.execute(
+                    select(AuditEvent)
+                    .where(
+                        AuditEvent.founder_id == founder_id,
+                        AuditEvent.event_type == MANAGEMENT_TRANSITION_AUDIT_EVENT,
+                        AuditEvent.entity_type == "venture_cases",
+                        AuditEvent.entity_id == str(row.venture_id),
+                    )
+                    .order_by(AuditEvent.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            next_task_raw = review_blob.get("next_task")
+            next_task_title = (
+                str(next_task_raw.get("title") or "")[:120] or None
+                if isinstance(next_task_raw, dict)
+                else None
+            )
+            plan_stale = (
+                row.case_revision != saved_rev_row.case_revision
+                or row.status != "active"
+                or planner_ref.as_of != today
+            )
+            summaries.append(
+                FounderPlannerSavedCaseSummary(
+                    venture_id=row.venture_id,
+                    label=row.label,
+                    status=row.status,  # type: ignore[arg-type]
+                    entry_mode=row.entry_mode,  # type: ignore[arg-type]
+                    business_category=row.business_category,
+                    venture_case_revision=row.case_revision,
+                    saved_plan_revision=saved_rev_row.case_revision,
+                    planner_case_ref=planner_ref,
+                    locale=locale,
+                    chosen_model_title=str(review_blob.get("chosen_model_title") or row.label)[
+                        :100
+                    ],
+                    next_task_title=next_task_title,
+                    work_place=row.work_place,
+                    sell_place=row.sell_place,
+                    channel=row.channel,
+                    plan_stale=plan_stale,
+                    management_transitioned=transition is not None,
+                    management_transitioned_at=(
+                        transition.created_at if transition is not None else None
+                    ),
+                    created_at=row.created_at,
+                    updated_at=row.updated_at,
+                )
+            )
+    return FounderPlannerSavedCaseListResponse(cases=summaries)
+
+
+async def resume_planner_case_state_from_db(
+    *,
+    venture_id: UUID,
+    payload: FounderPlannerResumeRequest,
+    authority: PlannerAuthorityContext,
+    store: PlannerSessionStore = planner_session_store,
+) -> tuple[PlannerCaseState, int, bool]:
+    """Rehydrate a session-bound PlannerCaseState from PostgreSQL without creating financial records."""
+    founder_id = authority.founder_id
+    eval_date = trusted_ist_today()
+    today = eval_date.isoformat()
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id))
+        ).scalar_one_or_none()
+        if founder is None or founder.erased_at is not None or founder.practice_mode_enabled:
+            raise _save_hold("PLANNER_ACCESS_DENIED")
+        row = (
+            await session.execute(
+                select(VentureCase).where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise SahayakError(
+                code="VENTURE_CASE_NOT_FOUND",
+                message_en="Saved venture case not found.",
+                message_te="సేవ్ చేసిన వ్యాపార కేసు కనుగొనబడలేదు.",
+                message_hi="सेव किया गया कारोबार केस नहीं मिला।",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if row.status == "revoked":
+            raise SahayakError(
+                code="VENTURE_CASE_REVOKED",
+                message_en="This venture case is revoked and cannot be resumed.",
+                message_te="ఈ వ్యాపార కేసు రద్దు చేయబడింది; తిరిగి ప్రారంభించలేము.",
+                message_hi="यह कारोबार केस रद्द हो चुका है; इसे फिर से शुरू नहीं किया जा सकता।",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if (
+            payload.expected_venture_case_revision is not None
+            and row.case_revision != payload.expected_venture_case_revision
+        ):
+            raise SahayakError(
+                code="CASE_REVISION_CONFLICT",
+                message_en=f"Stale venture revision. Current revision is {row.case_revision}.",
+                message_te=f"పాత వ్యాపార వెర్షన్. ప్రస్తుత వెర్షన్ {row.case_revision}.",
+                message_hi=f"पुराना कारोबार संस्करण। वर्तमान संस्करण {row.case_revision} है।",
+                status_code=status.HTTP_409_CONFLICT,
+                details={"current_case_revision": row.case_revision},
+            )
+        loaded = await _load_latest_planner_revision(session, founder_id, venture_id)
+        if loaded is None:
+            raise SahayakError(
+                code="PLANNER_CASE_NOT_FOUND",
+                message_en="No saved founder planner snapshot exists for this venture.",
+                message_te="ఈ వ్యాపారానికి సేవ్ చేసిన ప్లానర్ స్నాప్‌షాట్ లేదు.",
+                message_hi="इस कारोबार के लिए कोई सेव किया गया प्लानर स्नैपशॉट नहीं मिला।",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        saved_rev_row, review_blob, resume_blob, audit = loaded
+        raw_ref = review_blob.get("case_ref")
+        if not isinstance(raw_ref, dict):
+            raise _save_hold("PLANNER_RESUME_INVALID")
+        planner_ref = PlannerCaseRef.model_validate(raw_ref)
+        saved_locale = _safe_locale(
+            (audit.payload_json or {}).get("locale")
+            if audit is not None
+            else (resume_blob.get("locale") if resume_blob else "en")
+        )
+        effective_locale = payload.locale or saved_locale
+        plan_stale = (
+            row.case_revision != saved_rev_row.case_revision
+            or row.status != "active"
+            or planner_ref.as_of != today
+        )
+        new_case_id = f"plan-resumed-{uuid4().hex[:12]}"
+        new_rev = max(planner_ref.revision + 1, 2)
+        new_snap = f"snap-{new_rev}-{uuid4().hex[:12]}"
+        new_turn_id = f"turn-{uuid4().hex[:16]}"
+        from app.services.cofounder.planner.financing_authority import set_financing_authority
+        from app.services.cofounder.planner.grounding import build_grounding_packet
+
+        state = PlannerCaseState(
+            owner_id=founder_id,
+            session_id=authority.session_id,
+            permission_epoch=authority.permission_epoch,
+            case_id=new_case_id,
+            as_of=today,
+            entry_mode=row.entry_mode,  # type: ignore[arg-type]
+            business_category=row.business_category,
+            locale=effective_locale,
+            stage=str((resume_blob or {}).get("stage") or "establish"),  # type: ignore[arg-type]
+            status="active" if row.status == "active" else "paused",
+            revision=new_rev,
+            current_snapshot_id=new_snap,
+            suggested_entry_mode=(resume_blob or {}).get("suggested_entry_mode"),
+            suggested_category=(resume_blob or {}).get("suggested_category"),
+            synthetic_approved=False,
+            synthetic_session_id=None,
+            persisted_venture_id=venture_id,
+            persisted_venture_revision=row.case_revision,
+        )
+        fin_req = bool((resume_blob or {}).get("financing_requested", False))
+        fin_ref = bool((resume_blob or {}).get("financing_refused", False))
+        set_financing_authority(
+            state,
+            revision=new_rev,
+            requested=fin_req and not fin_ref,
+            refused=fin_ref,
+        )
+
+        # Restore confirmed statements from VentureCase columns + planner_resume blob
+        restored_fields: set[str] = set()
+        for field_name, val in (
+            ("work_place", row.work_place),
+            ("sell_place", row.sell_place),
+            ("channel", row.channel),
+            ("business_idea", row.authored_text),
+        ):
+            if val:
+                state.founder_statements.append(
+                    FounderStatementRecord(
+                        fact_id=f"fact-{uuid4().hex[:10]}",
+                        field=field_name,  # type: ignore[arg-type]
+                        value=str(val)[:240],
+                        status="current",
+                        provenance="founder_confirmed_edit",
+                        is_unknown=False,
+                        reported_at_revision=new_rev,
+                    )
+                )
+                restored_fields.add(field_name)
+        for k, v in (row.confirmed_facts_json or {}).items():
+            if k in restored_fields or k == "financing_requested":
+                continue
+            txt = ", ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+            if txt.strip():
+                state.founder_statements.append(
+                    FounderStatementRecord(
+                        fact_id=f"fact-{uuid4().hex[:10]}",
+                        field=k,  # type: ignore[arg-type]
+                        value=txt[:240],
+                        status="current",
+                        provenance="founder_confirmed_edit",
+                        is_unknown=False,
+                        reported_at_revision=new_rev,
+                    )
+                )
+                restored_fields.add(k)
+        for stmt_raw in (resume_blob or {}).get("confirmed_statements", []):
+            if not isinstance(stmt_raw, dict):
+                continue
+            f_name = str(stmt_raw.get("field") or "")
+            if not f_name or f_name in restored_fields or f_name == "financing_requested":
+                continue
+            val = str(stmt_raw.get("value") or "").strip()
+            if not val:
+                continue
+            raw_paise = stmt_raw.get("paise_value")
+            state.founder_statements.append(
+                FounderStatementRecord(
+                    fact_id=f"fact-{uuid4().hex[:10]}",
+                    field=f_name,  # type: ignore[arg-type]
+                    value=val[:240],
+                    status="current",
+                    provenance="founder_confirmed_edit",
+                    is_unknown=bool(stmt_raw.get("is_unknown", False)),
+                    reported_at_revision=new_rev,
+                    paise_value=int(raw_paise) if type(raw_paise) is int and raw_paise >= 0 else None,
+                )
+            )
+            restored_fields.add(f_name)
+        for w_raw in (resume_blob or {}).get("withdrawn_fields", []):
+            if not isinstance(w_raw, dict):
+                continue
+            f_name = str(w_raw.get("field") or "")
+            val = str(w_raw.get("value") or "Withdrawn by founder").strip()
+            if f_name:
+                state.founder_statements.append(
+                    FounderStatementRecord(
+                        fact_id=f"fact-{uuid4().hex[:10]}",
+                        field=f_name,  # type: ignore[arg-type]
+                        value=val[:200],
+                        status="withdrawn",
+                        provenance="founder_confirmed_edit",
+                        is_unknown=True,
+                        reported_at_revision=new_rev,
+                    )
+                )
+
+        if resume_blob:
+            for q in resume_blob.get("asked_questions", []):
+                if isinstance(q, dict) and q.get("id") and q.get("text"):
+                    state.asked_questions.append(
+                        {
+                            "id": str(q["id"])[:96],
+                            "text": str(q["text"])[:240],
+                            "target_field": str(q.get("target_field") or "")[:40],
+                        }
+                    )
+            for h_turn in resume_blob.get("conversation_summary", []):
+                if isinstance(h_turn, dict) and h_turn.get("text"):
+                    state.append_history(
+                        str(h_turn.get("role") or "founder"),
+                        str(h_turn["text"])[:400],
+                    )
+
+        chosen_id = str(review_blob.get("chosen_hypothesis_id") or f"opt-resumed-{uuid4().hex[:8]}")
+        chosen_title = str(review_blob.get("chosen_model_title") or row.label)[:100]
+        sel_raw = (resume_blob or {}).get("selected_hypothesis")
+        state.chosen_hypothesis_id = chosen_id
+        state.model_hypotheses.append(
+            ModelHypothesisRecord(
+                id=chosen_id,
+                title=chosen_title,
+                business_model_type=str(
+                    (sel_raw or {}).get("business_model_type") or row.business_category
+                )[:80],
+                reason=str(
+                    (sel_raw or {}).get("reason")
+                    or _resume_loc(
+                        effective_locale,
+                        "మీరు సేవ్ చేసిన వ్యాపార ఎంపిక.",
+                        "आपका सेव किया गया कारोबार विकल्प।",
+                        "Your saved business model selection.",
+                    )
+                )[:280],
+                target_customers=str(
+                    (sel_raw or {}).get("target_customers") or "Local buyers (unverified)"
+                )[:180],
+                evidence_refs=[],
+                unknowns=list((sel_raw or {}).get("unknowns") or [])[:8],
+                status="selected",
+                proposed_at_revision=new_rev,
+            )
+        )
+
+        raw_phases = review_blob.get("phases")
+        phases: list[RoadmapPhaseItem] = []
+        if isinstance(raw_phases, list) and len(raw_phases) == len(ROADMAP_PHASE_KEYS):
+            for p_raw in raw_phases:
+                if not isinstance(p_raw, dict):
+                    continue
+                p_status = str(p_raw.get("status") or "ready_to_review")
+                if plan_stale:
+                    p_status = "stale"
+                elif p_status not in ("pending", "ready_to_review", "blocked", "reviewed", "stale"):
+                    p_status = "ready_to_review"
+                phases.append(
+                    RoadmapPhaseItem(
+                        phase_key=p_raw["phase_key"],
+                        title=str(p_raw.get("title") or p_raw["phase_key"])[:120],
+                        guidance=str(p_raw.get("guidance") or "")[:400],
+                        basis="model_hypothesis",
+                        status=p_status,  # type: ignore[arg-type]
+                        evidence_refs=[],
+                        unknowns=[str(u)[:220] for u in (p_raw.get("unknowns") or [])][:6],
+                    )
+                )
+        if len(phases) == len(ROADMAP_PHASE_KEYS):
+            state.establishment_roadmap = EstablishmentRoadmap(
+                chosen_hypothesis_id=chosen_id,
+                chosen_model_title=chosen_title,
+                generated_at_revision=new_rev if not plan_stale else planner_ref.revision,
+                stale=plan_stale,
+                phases=phases,
+            )
+
+        grounding = build_grounding_packet(state, as_of=eval_date)
+        state.verified_evidence = grounding.verified_evidence
+        state.checked_calculations = grounding.checked_calculations
+        state.decision_receipt = grounding.decision_receipt
+        state.last_receipt_request = grounding.receipt_request
+        state.last_scenario_request = grounding.scenario_request
+        state.last_policy_facts = grounding.policy_facts
+        state.catchment_warnings = grounding.catchment_warnings
+
+        ev_list = grounding.evidence_catalog[:12]
+        ev_refs = [e.id for e in ev_list[:2]]
+        default_unknown = _resume_loc(
+            effective_locale,
+            "మార్కెట్ డిమాండ్, ధరలు మరియు స్థానిక నియమాలు ఇంకా తనిఖీ చేయలేదు.",
+            "बाज़ार की माँग, भाव और स्थानीय नियम अभी जाँचे नहीं गए हैं।",
+            "Local demand, prices, and applicable rules still need checking.",
+        )
+        saved_task_raw = review_blob.get("next_task")
+        if effective_locale == saved_locale and isinstance(saved_task_raw, dict):
+            task_id = str(saved_task_raw.get("id") or f"resumed-task-{new_rev}")
+            if not is_valid_token(task_id):
+                task_id = f"resumed-task-{new_rev}"
+            task_unknowns = [
+                str(u)[:220] for u in (saved_task_raw.get("unknowns") or []) if str(u).strip()
+            ][:8] or [default_unknown]
+            task_obj = PlannerTask(
+                id=task_id,
+                title=str(saved_task_raw.get("title") or row.label)[:120],
+                reason=str(saved_task_raw.get("reason") or default_unknown)[:280],
+                status="blocked" if plan_stale else "ready_to_review",
+                evidence_refs=ev_refs,
+                unknowns=task_unknowns,
+            )
+            turn_unknowns = task_unknowns[:8]
+        else:
+            task_obj = PlannerTask(
+                id=f"resumed-task-{new_rev}",
+                title=_resume_loc(
+                    effective_locale,
+                    "మీ సేవ్ చేసిన ప్లాన్‌ను చూసి తదుపరి దశను కొనసాగించండి",
+                    "अपनी सेव की गई योजना देखकर अगला कदम तय करें",
+                    "Review your saved plan and continue your next step",
+                ),
+                reason=_resume_loc(
+                    effective_locale,
+                    "భాష లేదా తేదీ మారినందున మార్పులు ఉంటే తెలియజేయండి. ఆర్థిక రికార్డులు ఏవీ సృష్టించబడలేదు.",
+                    "भाषा या तारीख़ बदली है; कोई बदलाव हो तो बताएँ। कोई वित्तीय रिकॉर्ड नहीं बनाया गया है।",
+                    "Continue from your saved plan in this language. No financial records were created.",
+                ),
+                status="blocked" if plan_stale else "ready_to_review",
+                evidence_refs=ev_refs,
+                unknowns=[default_unknown],
+            )
+            turn_unknowns = [default_unknown]
+
+        new_ref = state.current_case_ref()
+        reply_text = _resume_loc(
+            effective_locale,
+            f"మీరు సేవ్ చేసిన ప్లాన్ ({row.label}) మళ్లీ తెరవబడింది. మార్పులు లేదా ప్రశ్నలు ఉంటే చెప్పండి. ఆర్థిక రికార్డులు ఏవీ సృష్టించబడలేదు.",
+            f"आपकी सेव की गई योजना ({row.label}) फिर से खुल गई है। कोई बदलाव या सवाल हो तो बताएँ। कोई वित्तीय रिकॉर्ड नहीं बनाया गया है।",
+            f"Resumed your saved plan ({row.label}). Share any update, correction, or question to continue. No financial records were created.",
+        )[:500]
+        state.latest_turn = PlannerTurn(
+            turn_id=new_turn_id,
+            case_ref=new_ref,
+            locale=effective_locale,
+            stage=state.stage,
+            reply=reply_text,
+            evidence=ev_list,
+            unknowns=turn_unknowns,
+            interaction=PlannerTaskInteraction(kind="task", task=task_obj),
+        )
+        state.seen_turn_ids.add(new_turn_id)
+        state.seen_snapshot_ids.add(new_snap)
+
+        if not store.insert_if_absent(state):
+            raise _save_hold("PLANNER_CONCURRENT_MODIFICATION")
+        return state, saved_rev_row.case_revision, plan_stale
+
+
+async def transition_venture_to_management_in_db(
+    *,
+    venture_id: UUID,
+    payload: FounderManagementTransitionRequest,
+    authority: PlannerAuthorityContext,
+    csrf_hash: str,
+) -> FounderManagementTransitionResponse:
+    """Record explicit founder confirmation to enter business management. Zero financial records."""
+    if payload.founder_confirmed is not True:
+        raise _save_hold("CONFIRMATION_REQUIRED")
+    founder_id = authority.founder_id
+    digest = hashlib.sha256(
+        json.dumps(
+            {
+                "v": 1,
+                "venture_id": str(venture_id),
+                "request": payload.model_dump(mode="json"),
+                "owner": str(founder_id),
+                "session": authority.session_id,
+                "epoch": authority.permission_epoch,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await lock_owner_ledger(session, founder_id)
+        founder = (
+            await session.execute(select(Founder).where(Founder.id == founder_id).with_for_update())
+        ).scalar_one_or_none()
+        if (
+            founder is None
+            or founder.erased_at is not None
+            or founder.practice_mode_enabled
+            or founder.permission_epoch != authority.permission_epoch
+        ):
+            raise _save_hold("PLANNER_ACCESS_DENIED")
+        if authority.auth_mode != "cookie" or not authority.session_token_hash or not csrf_hash:
+            raise _save_hold("PLANNER_SAVE_COOKIE_REQUIRED")
+        auth = (
+            await session.execute(
+                select(AuthSession)
+                .where(
+                    AuthSession.founder_id == founder_id,
+                    AuthSession.session_token_hash == authority.session_token_hash,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if (
+            auth is None
+            or authority.session_id != f"cookie:{auth.id}"
+            or auth.revoked_at is not None
+            or auth.expires_at <= datetime.now(UTC)
+            or auth.permission_epoch != authority.permission_epoch
+            or auth.csrf_token_hash != csrf_hash
+        ):
+            raise _save_hold("SESSION_REVOKED")
+        audience_consent = (
+            await session.execute(
+                select(Consent.status)
+                .where(
+                    Consent.founder_id == founder_id,
+                    Consent.purpose == AUDIENCE_ATTESTED_PURPOSE,
+                )
+                .order_by(Consent.created_at.desc(), Consent.id.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if audience_consent != "granted":
+            raise _save_hold("AUDIENCE_NOT_ATTESTED")
+        _check_save_barrier(authority)
+
+        existing_ops = (
+            await session.execute(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.founder_id == founder_id,
+                    AuditEvent.event_type == MANAGEMENT_TRANSITION_AUDIT_EVENT,
+                    AuditEvent.operation_id == payload.operation_id,
+                )
+                .limit(2)
+            )
+        ).scalars().all()
+        already_transitioned = False
+        if existing_ops:
+            meta = existing_ops[0].payload_json or {}
+            if (
+                len(existing_ops) != 1
+                or existing_ops[0].entity_id != str(venture_id)
+                or meta.get("transition_digest") != digest
+            ):
+                raise _save_hold("OPERATION_CONFLICT")
+            already_transitioned = True
+
+        row = (
+            await session.execute(
+                select(VentureCase)
+                .where(
+                    VentureCase.founder_id == founder_id,
+                    VentureCase.venture_id == venture_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise SahayakError(
+                code="VENTURE_CASE_NOT_FOUND",
+                message_en="Saved venture case not found.",
+                message_te="సేవ్ చేసిన వ్యాపార కేసు కనుగొనబడలేదు.",
+                message_hi="सेव किया गया कारोबार केस नहीं मिला।",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if row.status != "active":
+            raise SahayakError(
+                code="VENTURE_CASE_NOT_ACTIVE",
+                message_en="Only an active venture case can transition into business management.",
+                message_te="సక్రియంగా ఉన్న వ్యాపార కేసు మాత్రమే నిర్వహణకు మార్చగలరు.",
+                message_hi="केवल सक्रिय कारोबार केस को ही प्रबंधन में ले जाया जा सकता है।",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if row.case_revision != payload.expected_venture_case_revision:
+            raise SahayakError(
+                code="CASE_REVISION_CONFLICT",
+                message_en=f"Stale venture revision. Current revision is {row.case_revision}.",
+                message_te=f"పాత వ్యాపార వెర్షన్. ప్రస్తుత వెర్షన్ {row.case_revision}.",
+                message_hi=f"पुराना कारोबार संस्करण। वर्तमान संस्करण {row.case_revision} है।",
+                status_code=status.HTTP_409_CONFLICT,
+                details={"current_case_revision": row.case_revision},
+            )
+        loaded = await _load_latest_planner_revision(session, founder_id, venture_id)
+        if loaded is None:
+            raise SahayakError(
+                code="PLANNER_REVIEW_REQUIRED",
+                message_en="Save a reviewed founder plan before transitioning into business management.",
+                message_te="వ్యాపార నిర్వహణకు వెళ్లే ముందు సమీక్షించిన ప్లాన్‌ను సేవ్ చేయండి.",
+                message_hi="कारोबार प्रबंधन में जाने से पहले जाँची हुई योजना सेव करें।",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        saved_rev_row, review_blob, resume_blob, audit = loaded
+        saved_locale = _safe_locale(
+            (audit.payload_json or {}).get("locale")
+            if audit is not None
+            else (resume_blob.get("locale") if resume_blob else "en")
+        )
+        effective_locale = payload.locale or saved_locale
+        if not already_transitioned:
+            session.add(
+                AuditEvent(
+                    founder_id=founder_id,
+                    event_type=MANAGEMENT_TRANSITION_AUDIT_EVENT,
+                    entity_type="venture_cases",
+                    entity_id=str(venture_id),
+                    operation_id=payload.operation_id,
+                    payload_json={
+                        "version": 1,
+                        "transition_digest": digest,
+                        "venture_case_revision": row.case_revision,
+                        "saved_plan_revision": saved_rev_row.case_revision,
+                        "locale": effective_locale,
+                        "financial_records_created": 0,
+                    },
+                )
+            )
+            await session.flush()
+
+        next_task_raw = review_blob.get("next_task")
+        next_action = (
+            str(next_task_raw.get("title") or "")[:120] or None
+            if isinstance(next_task_raw, dict)
+            else None
+        )
+        open_unknowns = (
+            [str(u)[:220] for u in (next_task_raw.get("unknowns") or []) if str(u).strip()][:8]
+            if isinstance(next_task_raw, dict)
+            else []
+        )
+        return FounderManagementTransitionResponse(
+            transitioned=True,
+            already_transitioned=already_transitioned,
+            venture_id=row.venture_id,
+            venture_case_revision=row.case_revision,
+            saved_plan_revision=saved_rev_row.case_revision,
+            label=row.label,
+            status=row.status,  # type: ignore[arg-type]
+            locale=effective_locale,
+            entry_mode=row.entry_mode,  # type: ignore[arg-type]
+            business_category=row.business_category,
+            work_place=row.work_place,
+            sell_place=row.sell_place,
+            channel=row.channel,
+            confirmed_facts=dict(row.confirmed_facts_json or {}),
+            chosen_model_title=str(review_blob.get("chosen_model_title") or row.label)[:100],
+            next_practical_action=next_action,
+            open_unknowns=open_unknowns,
+            management_routes=build_business_management_routes(row.venture_id),
+            financial_records_created=0,
+            committed_money_or_order=False,
+            requires_separate_approval=True,
         )

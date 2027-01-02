@@ -1,0 +1,367 @@
+{
+  "started_utc": "2027-01-02T05:45:53.293466+00:00",
+  "alembic_head": "0006_written_quotes_and_barriers",
+  "model_probes": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "status": "ok",
+      "observed_model": "gemini-3.5-flash-lite",
+      "finish_reason": "STOP",
+      "latency_ms": 3463,
+      "input_tokens": 22,
+      "output_tokens": 11
+    }
+  ],
+  "selected_pinned_model": "gemini-3.5-flash-lite",
+  "journey_a_known_idea": {
+    "turns": [
+      {
+        "turn_id": "turn-833680c7217a43ad",
+        "revision": 1,
+        "locale": "te",
+        "stage": "compare",
+        "interaction_kind": "options",
+        "reply": "మీకు మిక్సర్, ఫ్యాన్ మరియు ఐరన్ బాక్స్ రిపేర్లలో 4 ఏళ్ల మంచి అనుభవం ఉండటం చాలా సంతోషం. విజయవాడలో ఇంటి నుండే రిపేర్ సేవలు అందించడానికి మీకున్న నైపుణ్యం చక్కగా సరిపోతుంది. మీ స్థానిక ప్రాంతంలో కస్టమర్లను చేరుకోవడానికి రెండు విభిన్న మార్గాలను పరిశీలించండి.",
+        "unknowns_count": 2,
+        "http_latency_ms": 6751,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 3715,
+        "output_tokens": 2435,
+        "validation_passed": true,
+        "options": [
+          {
+            "id": "opt-home_repair_service",
+            "title": "ఇంటి వద్దే రిపేర్ సేవలు",
+            "reason": "మీకు ఇప్పటికే ఇంట్లోనే పనిచేసే అనుభవం ఉంది కాబట్టి, దుకాణ అద్దె ఖర్చు లేకుండా నేరుగా కస్టమర్ల ఇళ్లకు వెళ్లి లేదా ఇంట్లోనే కూర్చుని రిపేర్లు చేయవచ్చు."
+          },
+          {
+            "id": "opt-local_doorstep_pickup",
+            "title": "డెలివరీ మరియు పికప్ సర్వీస్",
+            "reason": "కస్టమర్ల ఇళ్ల వద్దే వస్తువులను సేకరించి, మీ ఇంటికి తెచ్చి బాగు చేసి తిరిగి ఇవ్వడం ద్వారా చుట్టుపక్కల ప్రాంతాలలో మంచి నమ్మకం సంపాదించవచ్చు."
+          }
+        ]
+      },
+      {
+        "turn_id": "turn-f3e0613600d148cc",
+        "revision": 2,
+        "locale": "te",
+        "stage": "compare",
+        "interaction_kind": "options",
+        "reply": "మీరు ఇంటి నుండే పూర్తిగా ఈ పని చేస్తానని చెప్పడం మరియు అప్పు తీసుకోనని స్పష్టం చేయడం చాలా మంచి నిర్ణయం. పైగా మీ వీధిలోనే 6 కుటుంబాలు మిక్సర్ రిపేర్ అడగడం ప్రారంభానికి పెద్ద బలం. ఈ నైపుణ్యంతో రెండు రకాల మార్గాలను పరిశీలించండి.",
+        "unknowns_count": 2,
+        "http_latency_ms": 6582,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 4136,
+        "output_tokens": 2451,
+        "validation_passed": true,
+        "options": [
+          {
+            "id": "opt-neighborhood_direct_repair",
+            "title": "ఇంటి వద్దే నేరుగా రిపేర్ సేవ",
+            "reason": "మీ సొంత ఇంటి నుండి ఎలాంటి అద్దె ఖర్చు లేకుండా, మీ వీధిలోని ఆసక్తి చూపిన 6 కుటుంబాలతో నేరుగా తక్కువ ఖర్చుతో మొదలుపెట్టవచ్చు."
+          },
+          {
+            "id": "opt-word_of_mouth_pickup",
+            "title": "స్థానిక పరిచయస్తుల ద్వారా పికప్ మరియు డెలివరీ",
+            "reason": "మీరు బయటికి వెళ్లకుండానే, తెలిసిన వారి ద్వారా పాడైపోయిన మిక్సర్లు తెప్పించుకుని ఇంట్లోనే రిపేర్ చేసి తిరిగి ఇవ్వవచ్చు."
+          }
+        ]
+      },
+      {
+        "turn_id": "turn-449da77a6e4942e0",
+        "revision": 3,
+        "locale": "en",
+        "stage": "establish",
+        "interaction_kind": "task",
+        "reply": "You have chosen the neighborhood direct repair service model. Since you already have six families in your street asking for mixer repairs and you are working entirely from home without any loans or rent, your immediate focus should be confirming what tools and spare parts you have on hand and talking directly to those six neighbors to inspect their appliances.",
+        "unknowns_count": 2,
+        "http_latency_ms": 4955,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 4439,
+        "output_tokens": 1793,
+        "validation_passed": true,
+        "task": {
+          "id": "task-inspect_six_neighbors_appliances",
+          "title": "Visit or speak with the 6 neighbors to inspect their appliances",
+          "reason": "You have confirmed demand from six families on your street; verifying the exact faults before spending money on parts ensures you take zero financial risk.",
+          "status": "ready_to_review"
+        },
+        "roadmap_phase_count": 12,
+        "roadmap_stale": false,
+        "financing_phase_status": "pending",
+        "financing_phase_guidance": "Rely strictly on self-funded, zero-debt operations without taking loans or borrowing money."
+      },
+      {
+        "turn_id": "turn-b07d465eeba44b0b",
+        "revision": 5,
+        "locale": "hi",
+        "stage": "establish",
+        "interaction_kind": "task",
+        "reply": "बहुत बढ़िया! आपने 4 पड़ोसियों से बात करके यह पक्का कर लिया है कि वे छोटे उपकरणों की मरम्मत करवाना चाहते हैं। चूंकि आप बिना किसी लोन या अतीरिक्त खर्च के पूरी तरह घर से ही यह काम कर रहे हैं, आपका अगला कदम यह जाँच करना है कि आपके पास कौन से औज़ार और स्पेयर पार्ट्स पहले से मौजूद हैं ताकि आप तुरंत काम शुरू कर सकें।",
+        "unknowns_count": 2,
+        "http_latency_ms": 4828,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 4105,
+        "output_tokens": 1760,
+        "validation_passed": true,
+        "task": {
+          "id": "task-inspect_tools_and_parts",
+          "title": "अपने पास मौजूद औज़ारों और उपकरणों की सूची बनाएँ",
+          "reason": "चूंकि 4 पड़ोसियों ने मरम्मत के लिए कहा है, यह देखना ज़रूरी है कि आपके पास कौन से स्क्रू ड्राइवर, टेस्टर और अन्य औज़ार घर पर उपलब्ध हैं।",
+          "status": "ready_to_review"
+        },
+        "roadmap_phase_count": 12,
+        "roadmap_stale": false,
+        "financing_phase_status": "pending",
+        "financing_phase_guidance": "किसी भी प्रकार के बैंक ऋण या बाहरी उधार के बिना पूरी तरह से स्व-वित्तपोषित कार्य।"
+      }
+    ],
+    "failures": [],
+    "venture_id": "5f05010a-4ad3-4d2b-8e70-2ba2f290dfcc",
+    "final_venture_case_revision": 2,
+    "reviewed_plan_backward_compat": {
+      "saved_venture_revision": 1,
+      "current_venture_revision": 2,
+      "stale": true
+    },
+    "transition_confirmed": true,
+    "financial_records_created": 0
+  },
+  "journey_b_no_idea_discovery": {
+    "turns": [
+      {
+        "turn_id": "turn-00f54a4c77714552",
+        "revision": 1,
+        "locale": "hi",
+        "stage": "discover",
+        "interaction_kind": "question",
+        "reply": "नमस्ते! आपने बताया कि आप घर से बिना किसी लोन के नया काम शुरू करना चाहती हैं। यह बहुत अच्छा फैसला है। अपने हुनर और अनुभव के हिसाब से सही रास्ता चुनने के लिए, कृपया यह बताइए कि आपके पास कौन से हुनर, औजार या संसाधन उपलब्ध हैं?",
+        "unknowns_count": 3,
+        "http_latency_ms": 1625,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 3363,
+        "output_tokens": 252,
+        "validation_passed": true,
+        "question_id": "q-skills-discovery-1",
+        "question_text": "आपके पास कौन-कौन से हुनर या काम करने का अनुभव है?"
+      },
+      {
+        "turn_id": "turn-9bd882cec3e24995",
+        "revision": 2,
+        "locale": "hi",
+        "stage": "compare",
+        "interaction_kind": "options",
+        "reply": "गणित-विज्ञान पढ़ाने और कंप्यूटर टाइपिंग का आपका हुनर घर से शुरू करने के लिए बहुत बढ़िया है। आपके पास शाम 4 से 7 बजे का समय भी तय है। इन दोनों हुनर के आधार पर आपके लिए दो रास्ते हैं। आप कौन सा चुनना चाहेंगी?",
+        "unknowns_count": 2,
+        "http_latency_ms": 4880,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 3596,
+        "output_tokens": 590,
+        "validation_passed": true,
+        "options": [
+          {
+            "id": "opt-tuition-home",
+            "title": "घर से बच्चों की ट्यूशन कक्षाएँ",
+            "reason": "आपके पास गणित और विज्ञान पढ़ाने का सीधा हुनर और घर पर शाम का तय समय है।"
+          },
+          {
+            "id": "opt-typing-service",
+            "title": "घर से दस्तावेज़ और टाइपिंग सेवा",
+            "reason": "आपके पास कंप्यूटर टाइपिंग का कौशल है जिसे घर से ही बिना किसी बड़े निवेश के शुरू किया जा सकता है।"
+          }
+        ]
+      },
+      {
+        "turn_id": "turn-2c3ae72ca89f489b",
+        "revision": 3,
+        "locale": "hi",
+        "stage": "compare",
+        "interaction_kind": "options",
+        "reply": "हमने आपके सुधार को नोट कर लिया है—आपका कंप्यूटर खराब है और टाइपिंग सेवा अभी संभव नहीं है, साथ ही आपको कोई लोन नहीं चाहिए। मोहल्ले के माता-पिता बच्चों की पढ़ाई में मदद के लिए कह रहे हैं, इसलिए बिना कंप्यूटर के घर से शुरू करने के लिए यहाँ दो बेहतरीन विकल्प हैं:",
+        "unknowns_count": 2,
+        "http_latency_ms": 2851,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 4048,
+        "output_tokens": 611,
+        "validation_passed": true,
+        "options": [
+          {
+            "id": "opt-home-math-science-tuition",
+            "title": "घर पर गणित और विज्ञान की ट्यूशन कक्षाएँ",
+            "reason": "चूँकि आपको स्कूल के बच्चों को गणित और विज्ञान पढ़ाना आता है और मोहल्ले के माता-पिता बच्चों की पढ़ाई में मदद माँग रहे हैं, आप घर से बिना किसी उपकरण के शाम 4 से 7 बजे के बीच यह सेवा शुरू कर सकती हैं।"
+          },
+          {
+            "id": "opt-home-homework-help-group",
+            "title": "शाम की होममेकर्स होमवर्क और स्टडी हेल्प क्लास",
+            "reason": "यह विकल्प कम समय में बच्चों को स्कूल के होमवर्क और बुनियादी विषयों में मदद देने पर केंद्रित है, जिसके लिए किसी कंप्यूटर या महंगे सामान की ज़रूरत नहीं है।"
+          }
+        ]
+      },
+      {
+        "turn_id": "turn-27aa719443f64fa4",
+        "revision": 4,
+        "locale": "te",
+        "stage": "establish",
+        "interaction_kind": "task",
+        "reply": "మీరు ఇంటి వద్దే గణితం మరియు సైన్స్ ట్యూషన్ తరగతులను ఎంచుకోవడం చాలా సంతోషకరమైన విషయం. ఎలాంటి రుణం లేకుండా మీ నైపుణ్యంతో ఈ పనిని ప్రారంభించడానికి మొదటి ఆచరణాత్మక అడుగు వేద్దాం.",
+        "unknowns_count": 1,
+        "http_latency_ms": 7357,
+        "observed_model": "gemini-3.5-flash-lite",
+        "requested_model": "gemini-3.5-flash-lite",
+        "execution_mode": "live_gemini",
+        "finish_reason": "STOP",
+        "input_tokens": 4680,
+        "output_tokens": 2029,
+        "validation_passed": true,
+        "task": {
+          "id": "task-math-science-tuition-1",
+          "title": "ఇరుగుపొరుగు తల్లిదండ్రులతో మాట్లాడి పిల్లల అవసరాలు తెలుసుకోండి",
+          "reason": "మీ చుట్టుపక్కల ఎవరికి ఏ సబ్జెక్టులో సహాయం కావాలో ముందే తెలుసుకోవడం ద్వారా సులభంగా ప్రారంభించవచ్చు.",
+          "status": "ready_to_review"
+        },
+        "roadmap_phase_count": 12,
+        "roadmap_stale": false,
+        "financing_phase_status": "pending",
+        "financing_phase_guidance": "రుణాలు తీసుకోకుండా మీ సొంత వనరులతో పూర్తిగా శూన్య పెట్టుబడి విధానంలో దీన్ని నిర్వహించండి."
+      }
+    ],
+    "failures": [],
+    "venture_id": "e401dcc3-e984-4ec4-8871-128287725385",
+    "final_venture_case_revision": 1,
+    "transition_confirmed": true,
+    "financial_records_created": 0
+  },
+  "security_and_outage_checks": {
+    "cross_tenant_rls_isolated": true,
+    "child_audience_saved_cases_status": 403,
+    "forged_adult_attestation_consent_status": 422,
+    "emergency_stop_egress_status": 503,
+    "missing_credentials": {
+      "http_status": 503,
+      "error_code": "PLANNER_CREDENTIALS_MISSING",
+      "state_mutated": false
+    },
+    "provider_503": {
+      "http_status": 503,
+      "error_code": "PLANNER_PROVIDER_UNAVAILABLE",
+      "attempts": 1,
+      "state_mutated": false
+    },
+    "provider_timeout": {
+      "http_status": 504,
+      "error_code": "PLANNER_PROVIDER_TIMEOUT",
+      "attempts": 1,
+      "state_mutated": false
+    }
+  },
+  "db_counts": {
+    "transactions": 0,
+    "orders": 0,
+    "order_ledger_events": 0,
+    "financial_scenarios": 0,
+    "venture_written_quotes": 0,
+    "inventory_stock": 0,
+    "daily_actions": 0,
+    "venture_cases": 2,
+    "venture_case_revisions": 3,
+    "audit_events_by_type": {
+      "founder_planner_management_transition": 2,
+      "founder_planner_provider_attempt": 11,
+      "founder_planner_reviewed_save": 2,
+      "founder_planner_reviewed_update": 1
+    }
+  },
+  "release_drills": {
+    "all_passed": true,
+    "drills": [
+      {
+        "name": "alembic_head",
+        "passed": true,
+        "detail": "Alembic head is 0006_written_quotes_and_barriers.",
+        "metadata": {
+          "expected": "0006_written_quotes_and_barriers",
+          "actual": [
+            "0006_written_quotes_and_barriers"
+          ]
+        }
+      },
+      {
+        "name": "append_only_triggers",
+        "passed": true,
+        "detail": "Verified 4 append-only triggers reject UPDATE/DELETE.",
+        "metadata": {
+          "triggers_checked": [
+            "trg_transactions_append_only",
+            "trg_audit_events_append_only",
+            "trg_venture_case_revisions_append_only",
+            "trg_order_ledger_events_append_only"
+          ],
+          "missing_triggers": [],
+          "failures": []
+        }
+      },
+      {
+        "name": "force_rls_isolation",
+        "passed": true,
+        "detail": "FORCE RLS & sahayak_app cross-owner isolation verified across 6 tables.",
+        "metadata": {
+          "tables_checked": [
+            "founders",
+            "transactions",
+            "venture_cases",
+            "venture_written_quotes",
+            "order_ledger_events",
+            "auth_sessions"
+          ],
+          "failures": []
+        }
+      },
+      {
+        "name": "backup_restore_erasure_survival",
+        "passed": true,
+        "detail": "Restored pre-erasure DB rows remained blocked (401) for both Bearer and cookie via out-of-DB barrier.",
+        "metadata": {
+          "failures": []
+        }
+      },
+      {
+        "name": "pinned_sha256_integrity",
+        "passed": true,
+        "detail": "All 6 SHA-256 pinned files match.",
+        "metadata": {
+          "checked_count": 6,
+          "missing": [],
+          "mismatches": []
+        }
+      }
+    ]
+  },
+  "cleanup_confirmed": true,
+  "live_db_pytest": {
+    "returncode": 0,
+    "stdout_tail": "..                                                                       [100%]\n2 passed, 144 deselected in 6.63s",
+    "stderr_tail": ""
+  },
+  "finished_utc": "2027-01-02T05:47:04.945742+00:00"
+}
