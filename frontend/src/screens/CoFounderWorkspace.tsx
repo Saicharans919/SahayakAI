@@ -182,9 +182,9 @@ export function CoFounderWorkspace(props: CoFounderWorkspaceProps) {
     if(props.compactVoiceOnly)return null;
     if(OwnerPlannerSurface&&props.ownerPlannerPort&&props.ownerPlannerPort.isCurrent()&&props.authenticated&&props.authToken===COOKIE_SESSION_SENTINEL&&!props.practiceMode&&(locale==="en"||locale==="te"||locale==="hi")){
       const p=props.ownerPlannerPort;
-      return <Suspense fallback={null}><OwnerPlannerSurface key={p.owner_id+":"+p.session_generation}
+      return <div data-testid="cofounder-workspace" lang={locale} className="min-w-0"><Suspense fallback={null}><OwnerPlannerSurface key={p.owner_id+":"+p.session_generation}
         locale={locale} port={p} hideAmounts={props.hideAmounts} sanitizeText={redactFounderText}
-        onOpenSaved={props.onOpenOwnerPlannerSaved} initialCaseView={props.ownerPlannerInitialCase} initialCaseSource={props.ownerPlannerInitialSource}/></Suspense>;
+        onOpenSaved={props.onOpenOwnerPlannerSaved} initialCaseView={props.ownerPlannerInitialCase} initialCaseSource={props.ownerPlannerInitialSource}/></Suspense></div>;
     }
     return <p role="status" data-testid="owner-planner-held">{locale==="te"?"ప్లానర్ ఇప్పుడు అందుబాటులో లేదు. ఏ సమాచారమూ పంపలేదు.":locale==="hi"?"योजना सहायता अभी उपलब्ध नहीं है। कोई जानकारी नहीं भेजी गई है।":"The founder planner is unavailable. Nothing was sent."}</p>;
   }
