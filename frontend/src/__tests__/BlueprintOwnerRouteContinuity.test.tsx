@@ -46,3 +46,19 @@ test("learning choice never uses stale owner route",async()=>{
  expect(screen.queryByTestId("observed-owner-entry")).toBeNull();
  expect(fetcher).not.toHaveBeenCalled();
 });
+
+// Imperative headings avoid a detached question-mark glyph on narrow screens.
+test.each([
+ ["en","Choose how to use SahayakAI","Choose your next step"],
+ ["te","సహాయక్ AIని ఎలా వాడాలో ఎంచుకోండి","మీకు కావాల్సినది ఎంచుకోండి"],
+ ["hi","सहायक AI का इस्तेमाल करने का तरीका चुनें","अपना अगला कदम चुनें"],
+] as const)("plain audience heading in %s never ends in orphan punctuation",async(locale,guestHeading,ownerHeading)=>{
+ const {AudienceGate}=await import("../screens/AudienceGate");
+ const props={locale,onAdult:vi.fn(),onLearning:vi.fn(),onLanguage:vi.fn()};
+ const {rerender}=render(<AudienceGate {...props}/>);
+ expect(screen.getByRole("heading",{level:1})).toHaveTextContent(guestHeading);
+ expect(screen.getByRole("heading",{level:1})).not.toHaveTextContent(/\?\s*$/);
+ rerender(<AudienceGate {...props} onSignIn={vi.fn()}/>);
+ expect(screen.getByRole("heading",{level:1})).toHaveTextContent(ownerHeading);
+ expect(screen.getByRole("heading",{level:1})).not.toHaveTextContent(/\?\s*$/);
+});

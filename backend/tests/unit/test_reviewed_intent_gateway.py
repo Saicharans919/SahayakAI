@@ -238,6 +238,7 @@ async def test_actual_disconnect_cancels_and_no_publication_no_retained_task(mon
            "method":"POST","path":PATH,"raw_path":PATH.encode(),"root_path":"","query_string":b"",
            "scheme":"http","server":("app.invalid",80),"client":("test.invalid",1),
            "headers":[(b"content-type",b"application/json"),
+                      (b"x-sahayak-audience",b"adult"),
                       (b"authorization",("Bearer "+create_access_token(SUBJECT)).encode())]}
     before=set(asyncio.all_tasks())
     await asyncio.wait_for(app(scope,receive,publish),timeout=1)

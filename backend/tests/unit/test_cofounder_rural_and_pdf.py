@@ -238,3 +238,30 @@ def test_generated_labels_and_marketing_prose_are_filtered(monkeypatch):
     assert all(option.startup_cost_inr != Decimal("400") for option in out.proposal.business_options)
 
 
+
+
+def test_prospective_tea_cost_question_is_guidance_not_money(monkeypatch):
+    text = "ఉదయం టీ అమ్మడానికి ఎక్కడ మొదలు పెట్టాలి? ముందుగా ఏ ఖర్చులు చూడాలి?"
+    active = CoFounderActiveBusinessInput(title="టీ దుకాణం", business_category="food")
+    from app.services.compiler.pipeline import reported_transactions
+
+    assert reported_transactions(text) == ([], {"unconfirmed"})
+    contextual = "ముందుగా మార్కెట్ దగ్గర ఉదయం టీ కొనేవాళ్లను అడగండి."
+    guide = turn(monkeypatch, text, active=active, lang="te", llm={
+        "intent": "business_playbook_guide", "assistant_reply": contextual,
+    })
+    assert guide.intent == "business_playbook_guide" and guide.proposal is not None
+    assert not guide.proposal.can_approve and not guide.proposal.money_drafts
+    assert contextual in guide.assistant_reply and "పాలు" in guide.assistant_reply
+    malicious = turn(monkeypatch, text, active=active, lang="te", llm={
+        "intent": "record_money", "assistant_reply": "₹999 సేవ్ చేశాను.",
+        "money_drafts": [{"amount_inr": "999", "action_type": "expense"}],
+    })
+    assert malicious.intent == "business_playbook_guide" and malicious.proposal is not None
+    assert not malicious.proposal.can_approve and not malicious.proposal.money_drafts
+    assert "999" not in malicious.assistant_reply
+    actual_q = turn(monkeypatch, "ఈరోజు టీ అమ్మాను 700 రూపాయలు వచ్చాయా?", active=active, lang="te", llm={
+        "intent": "business_playbook_guide", "assistant_reply": contextual,
+    })
+    assert actual_q.intent == "clarify"
+    assert actual_q.proposal is not None and not actual_q.proposal.money_drafts

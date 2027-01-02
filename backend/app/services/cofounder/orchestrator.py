@@ -1380,6 +1380,27 @@ _START_BUSINESS_INTENT_RE = re.compile(
     r"(?:business|mushroom|tuition|tiffin|food|tailor(?:ing)?|shop|trading|tea\s+stall)"
     r"|\bhelp\s+me\s+start\b|వ్యాపారం\s+మొదలు|టీ\s*(?:స్టాల్|దుకాణం)\s*(?:పెట్ట|మొదలు|ప్రారంభించ)|\btea\s+stall\s+(?:pettali|pettalanukuntunnaanu|pettalanukuntunnanu)\b|बिज़?नेस\s+शुरू|कारोबार\s+शुरू", re.I
 )
+# Prospective business questions aren't completed ledger entries. The
+# compiler still holds these utterances; only the read-only guidance router
+# may classify them separately. A past sale/purchase/receipt always stays on
+# the ordinary accounting hold path.
+_PROSPECTIVE_COST_CUE = re.compile(
+    r"ఎక్కడ\s*మొదలు|మొదలు\s*పెట్టాలి|ఏ\s*ఖర్చులు?\s*చూడాలి|అమ్మడానికి|"
+    r"ముందుగా.{0,45}(?:చూడాలి|తెలుసుకోవాలి|అడగాలి)|"
+    r"\b(?:how (?:do|can|should) i (?:start|sell)|what costs? should i (?:check|consider)|before (?:starting|selling))\b|"
+    r"बेचने से पहले|कौन से खर्च|कैसे शुरू", re.I,
+)
+_COMPLETED_MONEY_ASSERTION = re.compile(
+    r"అమ్మాను|అమ్మాము|అమ్మేశాను|కొన్నాను|చెల్లించాను|వచ్చాయి|వచ్చింది|ఖర్చు\s*(?:అయ్యింది|అయింది|చేశాను)|"
+    r"\b(?:sold|spent|bought|paid|received|earned|ammanu|ammaanu|konnanu|konnaanu|pettanu)\b|"
+    r"बेचा|खरीदा|चुकाया|मिला", re.I,
+)
+
+
+def _prospective_cost_question(text: str) -> bool:
+    return bool(_PROSPECTIVE_COST_CUE.search(text) and not _COMPLETED_MONEY_ASSERTION.search(text))
+
+
 _OFFICE_CUE_RE = re.compile(
     r"\b(nearest\s+office|local\s+office|where\s+to\s+go|office\s+address|dic\b|csc\b|"
     r"meeseva|mee\s*seva|lead\s+bank|branch\s+address|rseti|office)\b|"
@@ -1682,13 +1703,13 @@ def _prefer_llm_reply(
             forbidden_hit = contains_forbidden_terms(pack, raw)
         except KeyError:
             forbidden_hit = False
-    planning_only = intent == "explore_business" and (proposal is None or not proposal.can_approve)
+    planning_only = intent == "explore_business"
     if (not forbidden_hit and llm_data and llm_data.get("intent") == intent and _script_clean(raw, lang)
             and not _UNCHECKED_OUTCOME.search(raw)
             and not (planning_only and _SPEND_DIRECTIVE.search(raw))):
         numbers = _decimal_tokens(raw)
         evidence = _reply_numeric_evidence(intent, proposal, fallback)
-        if numbers <= _decimal_tokens(evidence):
+        if numbers <= _decimal_tokens(evidence) and not (planning_only and numbers):
             result = raw.strip()
             if planning_only:
                 # Keep the funding caveat even if the model's wording is fluent.
@@ -2119,6 +2140,7 @@ async def run_cofounder_turn(
     last_answer = next((h for h in reversed(turn_history) if h.role == "assistant"), None)
     office_request = _office_request(clean_msg, turn_history)
     reported = reported_transactions(clean_msg)
+    prospective_cost = bool(reported is not None and "unconfirmed" in reported[1] and _prospective_cost_question(clean_msg))
     if _tool_intent is not None:
         # Server-selected, read-only tool; never accepted from the wire.
         intent = _tool_intent
@@ -2127,6 +2149,10 @@ async def run_cofounder_turn(
         intent = "clarify"
     elif _DOC_CUE_RE.search(clean_msg):
         intent = "generate_document"
+    elif prospective_cost:
+        # A safe non-writing guide may answer a planning question; even a
+        # model's conflicting accounting intent cannot create a money draft.
+        intent = "explore_business" if llm_intent == "explore_business" else "business_playbook_guide"
     elif reported is not None and not (_SCHEME_CUE_RE.search(clean_msg) or _REG_FEE_RE.search(clean_msg)) and _parse_deterministic_profit_inputs(clean_msg) is None:
         intent = "clarify" if "unconfirmed" in reported[1] else "record_money"
     elif office_request and not _SCHEME_CUE_RE.search(clean_msg):
@@ -2278,6 +2304,18 @@ async def run_cofounder_turn(
             "ఇవి ఉదాహరణ ధరలే. మీ దగ్గర ఒకరు ఈ ధరకు కొంటారో అడిగి చూడండి.",
             "ये दाम सिर्फ़ उदाहरण हैं। पास के एक ग्राहक से पूछिए कि क्या वे इस दाम पर खरीदेंगे।",
             "These prices are examples, not a local quote or guaranteed income. Ask one potential customer what they would pay.")
+        if prospective_cost:
+            if re.search(r"టీ|చాయ్|\btea\b|चाय", clean_msg, re.I):
+                reply = _pick(lang,
+                    "ఉదయం టీ కొనేవాళ్లు ఎక్కడ ఉంటారో ముందుగా చూడండి. పాలు, టీ పొడి, చక్కెర, ఇంధనం, కప్పుల ధరలు అడిగి రాయండి. ఇప్పుడే కొనకుండా కస్టమర్లకు ఎంత ధర సరిపోతుందో తెలుసుకోండి.",
+                    "पहले देखिए सुबह चाय खरीदने वाले कहाँ मिलते हैं। दूध, चायपत्ती, चीनी, ईंधन और कप के दाम लिखिए। अभी सामान खरीदे बिना ग्राहकों से उनकी पसंद पूछिए।",
+                    "First find where morning tea buyers gather. Write down actual milk, tea powder, sugar, fuel and cup prices. Ask buyers what they would pay before buying stock.")
+            else:
+                reply = _pick(lang,
+                    "ముందుగా కస్టమర్ల అవసరం, వారు ఇచ్చే ధర, సరుకు మరియు రోజువారీ ఖర్చులు అడిగి రాయండి. నిజమైన ధరలు తెలియకముందు ఖర్చు చేయవద్దు.",
+                    "पहले ग्राहकों की ज़रूरत, उनका दाम, सामग्री और रोज़ के खर्च पूछकर लिखें। असली दाम जाने बिना खर्च न करें।",
+                    "Ask potential customers what they need and would pay, then note actual materials and daily costs. Do not spend before checking prices.")
+            reply += " " + _pick(lang, "కింద ఉన్న ధరలు ఊహా ఉదాహరణలే.", "नीचे के दाम सिर्फ़ उदाहरण हैं।", "The prices below are hypothetical examples.")
         proposal = CoFounderProposal(
             proposal_id=proposal_id,
             intent="business_playbook_guide",
@@ -2646,14 +2684,22 @@ async def run_cofounder_turn(
 
     # A model paraphrase must not drop a required amount question, relabel an expense, or reintroduce loans.
     if not negated_loan and (reported is None or intent not in {"record_money", "clarify"}):
+        prior_reply = reply
+        safe_reply_data = llm_data
+        if prospective_cost and intent == "business_playbook_guide":
+            raw = (llm_data or {}).get("assistant_reply")
+            if not isinstance(raw, str) or _SPEND_DIRECTIVE.search(raw) or _decimal_tokens(raw):
+                safe_reply_data = None
         reply = _prefer_llm_reply(
-            llm_data,
+            safe_reply_data,
             lang=lang,
             intent=intent,
             fallback=reply,
             proposal=proposal,
             business_category=active_business.business_category if active_business else None,
         )
+        if prospective_cost and intent == "business_playbook_guide" and reply != prior_reply:
+            reply = f"{reply} {prior_reply}"
     if proposal and proposal.intent == "clarify":
         proposal.summary = reply
     next_suggestions = [item for item in next_suggestions if _script_clean(item, lang)
