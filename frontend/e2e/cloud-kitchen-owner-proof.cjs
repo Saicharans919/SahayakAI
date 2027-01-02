@@ -33,7 +33,7 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
       assert(headers["x-csrf-token"]);
       assert(!headers.authorization && !headers["x-llm-model"]);
     }
-    if(method!=="GET" && method!=="HEAD" && (/^\/v1\/(ops|finance|transactions|orders|billing)(?:\/|$)/u.test(url.pathname)) && !permittedOperatingWrite) financial.push(url.pathname);
+    if(method!=="GET" && method!=="HEAD" && (/^\/v1\/(ops|finance|transactions|orders|billing)(?:\/|$)/u.test(url.pathname)||/^\/v1\/venture-cases\/[^/]+\/orders$/u.test(url.pathname)) && !permittedOperatingWrite) financial.push(url.pathname);
     return route.continue();
   });
   const counts = async expected => {
@@ -43,10 +43,10 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
     if(expected!==undefined) {assert.equal(n.venture_cases,1); assert.equal(n.venture_case_revisions,expected);}
     return n;
   };
-  const http = async (suffix, perform, method="POST") => {
+  const http = async (suffix, perform, method="POST", expectedStatus=200) => {
     const response=page.waitForResponse(r=>r.url()===origin+suffix && r.request().method()===method);
     await perform();
-    const r=await response; assert.equal(r.status(),200);
+    const r=await response; assert.equal(r.status(),expectedStatus);
     assert.match(r.headers()["cache-control"]??"", /no-store/i);
     const body=await r.json();
     return { body, request:method==="POST"?r.request().postDataJSON():null };
@@ -99,14 +99,34 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await expect(q("planner-next-task")).toBeVisible();
   await q("lang-pill").click(); await q("lang-option-en").click();
   await expect(q("cofounder-workspace")).toHaveAttribute("lang","en");
-  const caseId=prior.case_ref.case_id, path="/v1/cofounder/planner/cases/"+caseId;
+  let caseId=prior.case_ref.case_id, path="/v1/cofounder/planner/cases/"+caseId;
+  const initialCaseId=caseId;
+  const readDetail=async()=>{const r=await page.request.get(origin+path,{headers:{"X-Sahayak-Audience":"adult"}});assert.equal(r.status(),200);return r.json()};
+  const budgetValue=detail=>{const f=detail.founder_statements.find(x=>x.field==="available_capital"&&x.status==="current"&&x.provenance==="founder_confirmed_edit"&&!x.is_unknown);return f?.paise_value;};
+  let current=await readDetail();
+  const capProposal=current.proposed_fact_extractions.find(x=>x.field==="available_capital"&&x.status==="unconfirmed_model_suggestion"&&x.paise_value===200000);
+  assert(capProposal,"Fixture must propose the founder-authored business budget, not silently confirm it");
+  assert.equal(budgetValue(current),undefined);
+  await q("planner-proposal-details").click();
+  if(await q("planner-proposal-select").count())await q("planner-proposal-select").selectOption(capProposal.draft_id);
+  await expect(q("planner-proposal-current")).toBeVisible();
+  const checked=await http(path+"/edit",()=>q("planner-proposal-confirm").click());
+  assert.deepEqual(checked.request.confirm_draft_ids,[capProposal.draft_id]);
+  assert.equal(checked.body.case_ref.case_id,caseId);
+  assert(checked.body.case_ref.revision>prior.case_ref.revision);
+  assert.equal(budgetValue(checked.body),200000);
+  prior={...checked.body.latest_turn,case_ref:checked.body.case_ref};
+  await expect(q("planner-roadmap-stale")).toBeVisible();
+  await turn(()=>q("planner-review-task").click(),"review_task","en");
+  assert.equal(prior.interaction.kind,"task");
+  current=await readDetail();assert.equal(budgetValue(current),200000);assert.equal(current.establishment_roadmap.stale,false);
   async function save(expectedVenture, expectedRev) {
     await q("planner-save-details").click(); await expect(q("planner-save-label")).toBeVisible();
     await q("planner-save-label").fill(CASE_LABEL);
     await expect(q("planner-save-confirmed")).toBeDisabled();
     await q("planner-save-confirm").check(); await expect(q("planner-save-confirmed")).toBeEnabled();
     const {body,request}=await http(path+"/review-save",()=>q("planner-save-confirmed").click());
-    assert.equal(body.saved,true); assert.equal(request.plan_label,CASE_LABEL);
+    assert.equal(body.saved,true); assert.equal(request.plan_label,CASE_LABEL);assert.equal(body.case_ref.case_id,caseId);assert.equal(body.venture_case_revision,expectedRev===null?1:expectedRev+1);
     assert.equal(request.founder_confirmed,true);
     assert.equal(body.downstream_handoff.committed_money_or_order,false);
     assert.equal(body.downstream_handoff.requires_separate_approval,true);
@@ -122,14 +142,18 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   await expect(q("venture-case-selected")).toContainText(CASE_LABEL);
   await expect(q("venture-case-item-"+venture)).toBeVisible();
   // Fresh document load must read the durable selected business, not local wizard memory.
-  await page.reload(); await openSavedBusiness(page,venture);
+  await page.reload(); await openSavedBusiness(page,venture,{relogin:true});
   await expect(q("venture-case-item-"+venture)).toBeVisible();
   const resumed=await http("/v1/cofounder/planner/ventures/"+venture+"/resume",()=>q(resumeId(venture)).click());
-  assert.equal(resumed.request.expected_venture_case_revision,1);
+  assert.deepEqual(resumed.request,{locale:"en",expected_venture_case_revision:1});
+  assert.equal(resumed.body.venture_id,venture);assert.equal(resumed.body.venture_case_revision,1);assert.equal(resumed.body.saved_plan_revision,1);assert.equal(resumed.body.resumed,true);
+  assert.equal(resumed.body.committed_money_or_order,false);assert.equal(resumed.body.financial_records_created,0);
   const detail=resumed.body.case_detail;
   assert.equal(detail.persisted_venture_id,venture);
-  assert.equal(detail.case_ref.case_id,caseId);
-  assert.equal(detail.telemetry.length,0);
+  assert.notEqual(detail.case_ref.case_id,initialCaseId);assert.match(detail.case_ref.case_id,/^plan-resumed-/);
+  assert(detail.case_ref.revision>saved.case_ref.revision);
+  assert.equal(detail.telemetry.length,0);assert.equal(budgetValue(detail),200000);
+  caseId=detail.case_ref.case_id;path="/v1/cofounder/planner/cases/"+caseId;
   assert(detail.latest_turn);
   // Canonical resumption may mint a new planner revision; use the authoritative readback.
   prior={...detail.latest_turn,case_ref:detail.case_ref};
@@ -149,7 +173,8 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   assert.deepEqual(Object.keys(transition.request).sort(),["expected_venture_case_revision","founder_confirmed","locale","operation_id"].sort());
   assert.equal(transition.request.expected_venture_case_revision,2);
   assert.equal(transition.request.founder_confirmed,true);
-  assert.equal(transition.body.financial_records_created,0);
+  assert.equal(transition.body.financial_records_created,0);assert.equal(transition.body.venture_id,venture);assert.equal(transition.body.saved_plan_revision,2);assert.equal(transition.body.venture_case_revision,2);assert.equal(transition.body.transitioned,true);assert.equal(transition.body.committed_money_or_order,false);assert.equal(transition.body.requires_separate_approval,true);
+  await expect(q("owner-planner-management-receipt")).toBeVisible();
   proof.financialRecordsCreatedByTransition=0;
   await counts(); assert.deepEqual(financial,[]); assert.deepEqual(denied,[]); assert.deepEqual(failures,[]);
   proof.sameCase=true;
@@ -161,20 +186,22 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   const csrf=(await page.context().cookies()).find(c=>c.name==="sahayak_csrf")?.value;
   assert(csrf); const headers={"X-Sahayak-Audience":"adult","X-CSRF-Token":csrf,"Origin":origin};
   const base=origin+"/v1/venture-cases/"+venture;
-  const order=await page.request.post(origin+"/v1/ops/orders",{headers,data:{
-    customer_label:"Synthetic office buyer",items:[{name:"Lunch box",qty:5,unit:"pack"}],
-    total_amount_inr:"425.00",status:"confirmed",business_category:"food",
-    unit_label:"pack",operation_id:"synthetic-cloud-kitchen-"+Date.now()
-  }});
-  assert.equal(order.status(),201);
-  const orderBody=await order.json(),orderId=orderBody.id;
-  assert(orderId);
-  await q("venture-order-links-open").click();
-  await q("venture-order-link-select").selectOption(orderId);
-  await q("venture-order-link-review-button").click();
-  await expect(q("venture-order-link-submit")).toBeDisabled();
-  await q("venture-order-link-confirm").check();
-  await q("venture-order-link-submit").click();
+  // Distinguish this next simulated confirmed buyer from the earlier interest-only replies.
+  await q("venture-add-order-open").click();
+  await expect(q("venture-add-order-case")).toContainText(CASE_LABEL);
+  const day=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+  for(const [field,value] of Object.entries({buyer:"Synthetic confirmed office buyer",item:"Lunch box",quantity:"5",unit:"pack",total:"425",day}))
+    await q("venture-add-order-"+field).fill(value);
+  await q("venture-add-order-review").click();
+  await expect(q("venture-add-order-review-panel")).toContainText("Lunch box");
+  await expect(q("venture-add-order-save")).toBeDisabled();
+  assert.equal((await readCounts()).orders,0);
+  await q("venture-add-order-confirm").check();
+  const order=await http("/v1/venture-cases/"+venture+"/orders",()=>q("venture-add-order-save").click(),"POST",201);
+  assert.equal(order.request.founder_confirmed,true);assert.equal(order.request.expected_case_revision,2);
+  assert.equal(order.request.total_paise,42500);assert.equal(order.request.quantity,5);
+  assert.equal(order.body.venture_id,venture);assert.equal(order.body.linked_case_revision,2);
+  const orderId=order.body.order.id;assert(orderId);
   await expect(q("venture-linked-order-"+orderId)).toBeVisible();
   await q("venture-linked-order-check-"+orderId).click();
   await expect(q("venture-order-received")).toContainText("₹0.00");
