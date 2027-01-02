@@ -125,3 +125,15 @@ async def test_turn_preserves_actual_amount_and_separate_money_drafts() -> None:
     expenses = await run_cofounder_turn(message="ఈరోజు పాలు 300, టీ పొడి 150 ఖర్చు అయ్యింది", language_code="te", llm_model="mock", _local_only=True)
     assert expenses.proposal is not None
     assert [(r.item, r.amount_inr) for r in expenses.proposal.money_drafts] == [("పాలు", Decimal(300)), ("టీ పొడి", Decimal(150))]
+
+
+@pytest.mark.parametrize(("utterance", "expected"), [
+    ("పది ₹100 టిఫిన్లు చెల్లించారు, ₹600 కూరగాయలు కొన్నాను", ["sale:1000.00", "expense:600.00"]),
+    ("12 packets ₹100 each नगद, ₹900 सब्जी खरीदा", ["sale:1200.00", "expense:900.00"]),
+    ("10 ₹100 tiffins paid, ₹600 vegetables bought", ["sale:1000.00", "expense:600.00"]),
+    ("4 blouses ₹350 each cash, ₹360 lining bought", ["sale:1400.00", "expense:360.00"]),
+])
+def test_completed_tender_sale_does_not_get_absorbed_by_expense_list(utterance: str, expected: list[str]) -> None:
+    rows, missing = reported_transactions(utterance) or ([], {"missing"})
+    assert not missing
+    assert [f'{r["action_type"]}:{r["amount_inr"]}' for r in rows] == expected

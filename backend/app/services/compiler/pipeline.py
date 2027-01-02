@@ -323,6 +323,16 @@ def _expense_item_list(text: str) -> list[dict[str, Any]] | None:
     # Only actual comma-separated expense-like clauses enter this grammar.
     if "," not in text:
         return None
+    # A count × unit price and completed tender is the existing explicit
+    # sale grammar even without the literal verb "sold". Never consume that
+    # clause as one expense or hold its valid sibling cost; defer to the
+    # canonical mixed transaction parser.
+    if any(
+        _TENDER.search(piece)
+        and (_PRICED_NOUN.search(piece) or (_QTY.search(piece) and _EACH.search(piece)))
+        for piece in pieces
+    ):
+        return None
     rows: list[dict[str, Any]] = []
     for piece in pieces:
         clean = _EXPENSE_LIST_FILLER.sub(" ", piece).strip(" :")

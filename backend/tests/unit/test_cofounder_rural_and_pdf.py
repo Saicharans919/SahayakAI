@@ -230,5 +230,11 @@ def test_generated_labels_and_marketing_prose_are_filtered(monkeypatch):
     out = turn(monkeypatch, "ఇంటి బడి మొదలుపెట్టాలి", active=active, llm=llm_option, lang="te")
     assert out.proposal.business_options
     assert "ABCDE1234F" not in out.proposal.model_dump_json() and "udhaar_sale" not in out.proposal.title
-    assert out.proposal.business_options[0].why_it_fits == ""
+    # An incomplete unsafe model option is now rejected rather than filled
+    # with guessed ₹100/₹55/10 economics. Any deterministic example must be
+    # clearly labeled hypothetical and contain no unsafe generated prose.
+    assert "uyuy_hello" not in out.proposal.model_dump_json()
+    assert "ఊహా లెక్కలు" in out.assistant_reply
+    assert all(option.startup_cost_inr != Decimal("400") for option in out.proposal.business_options)
+
 
