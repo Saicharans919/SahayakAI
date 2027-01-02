@@ -165,7 +165,13 @@ export function MyBusinessView({
     setActiveTab(tab);
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
-  const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>!!ownerPlannerSelectedId||focusedTask==="plan"||(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer()));
+  const ordinaryOwnerScope=ownerPlannerPort?.isCurrent()?`${ownerPlannerPort.owner_id}:${ownerPlannerPort.session_generation}`:null;
+  const openedOrdinaryOwner=useRef<string|null>(null);
+  const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>!!ordinaryOwnerScope||!!ownerPlannerSelectedId||focusedTask==="plan"||(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer()));
+  // The verified normal-owner workspace leads with saved businesses. Hydration may
+  // make the first port available after this view mounted; open exactly once per
+  // owner/generation, without overriding a subsequent manual close.
+  useLayoutEffect(()=>{if(ordinaryOwnerScope&&openedOrdinaryOwner.current!==ordinaryOwnerScope){openedOrdinaryOwner.current=ordinaryOwnerScope;setVentureCasesOpen(true);}},[ordinaryOwnerScope]);
   const [orderLedgerOpen, setOrderLedgerOpen] = useState(()=>focusedTask==="orders"||focusedTask==="cash");
   useLayoutEffect(()=>{if(arrival.destination&&receiptScope!==arrival.scope){currentTab.current="plan";setActiveTab("plan");setManualPlanOpen(false);}},[arrival,receiptScope]);
 
