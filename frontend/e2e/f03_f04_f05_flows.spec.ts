@@ -47,6 +47,10 @@ for (const width of [320, 375] as const) {
     await local(page, "terms-noOther").click();
     await local(page, "businessCash").fill("140");
     await local(page, "review-offer").click();
+    const details = local(page, "review-details");
+    await expect(details).toBeVisible();
+    if (!(await details.evaluate(el => (el.parentElement as HTMLDetailsElement).open))) await details.click();
+    await expect(local(page, "cycle-toggle")).toBeVisible();
     await expect(local(page, "decision-basis-evidence")).toHaveAttribute("data-grade", "noneAdmitted");
     await expect(local(page, "accepted-capacity")).toHaveAttribute("data-capacity", "3");
 

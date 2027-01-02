@@ -137,7 +137,12 @@ for (const lang of langs) for (const theme of themes) for (const size of sizes) 
     await by("local-founder-step-next").click();
     await by("local-founder-cash-noSpend").click();
     await by("local-founder-review-offer").click();
+    const details = by("local-founder-review-details");
+    await expect(details).toBeVisible();
+    if (!(await details.evaluate(el => (el.parentElement as HTMLDetailsElement).open))) await details.click();
+    await expect(by("local-founder-authored-offer")).toBeVisible();
     await expect(by("local-founder-authored-offer")).toHaveText("Repair a demo bag 731");
+    await expect(by("local-founder-idea-difference-toggle")).toBeVisible();
     await by("local-founder-idea-difference-toggle").click();
     await expect(by("local-founder-idea-difference-toggle")).toHaveAttribute("aria-expanded","true");
     await check("FounderLocalJourney: reviewed decision and active idea check");

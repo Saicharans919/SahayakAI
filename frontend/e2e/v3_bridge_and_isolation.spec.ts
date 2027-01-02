@@ -309,6 +309,10 @@ for (const locale of locales) {
     await clickLocal(page, "terms-noOther");
     await fillLocal(page, "businessCash", "309.23");
     await clickLocal(page, "review-offer");
+    const details = local(page, "review-details");
+    await expect(details).toBeVisible();
+    if (!(await details.evaluate(el => (el.parentElement as HTMLDetailsElement).open))) await details.click();
+    await expect(local(page, "authored-offer")).toBeVisible();
     await expect(local(page, "authored-offer")).toHaveText(authoredOffer[locale]);
     await expect(local(page, "accepted-capacity")).toHaveAttribute("data-capacity", "3");
     await grade(page, "quantity", "founderReviewed");
@@ -317,6 +321,7 @@ for (const locale of locales) {
     expect(cash).toContain("111.63");
     await grade(page, "cost", "assumption");
     await grade(page, "evidence", "noneAdmitted");
+    await expect(local(page, "reviewed-scope").locator("summary")).toBeVisible();
     await local(page, "reviewed-scope").locator("summary").click();
     await expect(local(page, "reviewed-work")).toContainText(work);
     await expect(local(page, "reviewed-sell")).toContainText(sell);
