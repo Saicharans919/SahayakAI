@@ -40,8 +40,8 @@ required for any actual Gemini or voice claim.
    test's cross-owner denial checks must still pass.
 6. Only one video and a nonsecret manifest may become a short-lived Actions
    artifact following all pass gates; no raw frames, test JSON, cookies, tokens,
-   database records or logs are included. The video is H.264 MP4, silent,
-   under 100,000,000 bytes, rendered from actual monotonic Chromium paint times
+   database records or logs are included. The video is Chromium VP8 WebM, silent,
+   under 25,000,000 bytes, rendered from actual monotonic Chromium paint times
    with a permanent truthful synthetic-isolation / mock-adapter caption.
    Any missing prerequisite or unsuccessful test produces no artifact.
 

@@ -1,6 +1,5 @@
 import { expect, type CDPSession, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -56,11 +55,6 @@ export class OwnerOperationsCapture {
     const tree = process.env.SAHAYAK_CAPTURE_TREE ?? "";
     const dir = process.env.SAHAYAK_CAPTURE_DIR ?? "";
     const runner = process.env.RUNNER_TEMP;
-    for (const binary of ["SAHAYAK_CAPTURE_FFMPEG", "SAHAYAK_CAPTURE_FFPROBE"]) {
-      const executable = process.env[binary] ?? "";
-      gate(path.isAbsolute(executable) && fs.existsSync(executable) && fs.statSync(executable).isFile(), "encoder executable unavailable");
-      fs.accessSync(executable, fs.constants.X_OK);
-    }
     gate(process.env.GITHUB_ACTIONS === "true" && process.env.GITHUB_WORKFLOW === "Opt-in isolated owner operations recording" &&
       (process.env.GITHUB_EVENT_NAME === "workflow_dispatch" ||
         process.env.GITHUB_REF === "refs/heads/v3/jan2-operations-recording-" + sha) && process.env.APP_ENV === "test" &&
@@ -162,48 +156,74 @@ export class OwnerOperationsCapture {
     await this.cdp.send("Page.stopScreencast");
     await this.cdp.detach();
     gate(this.frames.length >= 10 && end <= MAX_DURATION && !this.invalid, "insufficient actual frames");
-    // Hold the actual painted JPEG at each 20-fps time slot using a
-    // hardlink, avoiding concat demuxer variability. No new pixels are
-    // generated: the monotonic actual frame timestamps choose the source.
-    const seq = path.join(this.framesDir, "sequence");
-    fs.mkdirSync(seq, {mode: 0o700});
-    const slots = Math.max(1, Math.ceil(end / 50));
-    gate(slots <= 3600, "capture budget");
-    let index = 0;
-    for (let i = 0; i < slots; i++) {
-      const ms = i * 50;
-      while (index + 1 < this.frames.length && this.frames[index + 1].ms <= ms) index++;
-      fs.linkSync(path.join(this.framesDir, this.frames[index].file), path.join(seq, String(i).padStart(5, "0") + ".jpg"));
-    }
-    const video = path.join(this.dir, "owner-operations.mp4");
-    // Add a fixed truthful border below the actual captured app; no footage
-    // editing to imply a live AI response or a transfer of real money.
-    try { execFileSync(process.env.SAHAYAK_CAPTURE_FFMPEG!, ["-hide_banner", "-loglevel", "error", "-n", "-threads", "2", "-filter_threads", "1", "-f", "image2", "-framerate", "20", "-start_number", "0",
-      "-i", path.join(seq, "%05d.jpg"), "-vf", "scale=720:-2,pad=iw:ih+82:0:0:color=0x172135," +
-      "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Isolated test records - no real money':fontsize=24:fontcolor=white:x=(w-tw)/2:y=h-67," +
-      "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Actual app and database - mock model adapters':fontsize=20:fontcolor=white:x=(w-tw)/2:y=h-35",
-      "-an", "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "23", "-pix_fmt", "yuv420p",
-      "-movflags", "+faststart", video], { stdio: ["ignore", "ignore", "pipe"], timeout: 120_000 });
-    } catch (error) {
-      const fault = error as {stderr?: Buffer; code?: string; status?: number; signal?: string};
-      const detail = fault.stderr?.toString("utf8") ?? "";
-      const category = fault.code === "ENOENT" ? "encoder_missing" : fault.code === "EACCES" ? "encoder_permission" : fault.code === "ENOBUFS" ? "encoder_buffer" : fault.code === "ETIMEDOUT" ? "encoder_timeout" :
-        /unknown encoder|codec not found|encoder not found|error while opening encoder/i.test(detail) ? "encoder_codec" :
-        /invalid data|no streams|no stream|does not contain any stream|packet|decode|decoding/i.test(detail) ? "encoder_decode" :
-        /already exists|permission denied|no space left|read-only|unable to choose an output format|could not write header|error writing/i.test(detail) ? "encoder_output" :
-        /unrecognized option|option not found|error splitting/i.test(detail) ? "encoder_option" :
-        /resource temporarily unavailable|cannot allocate memory|thread/i.test(detail) ? "encoder_resource" :
-        /drawtext|font|freetype/i.test(detail) ? "encoder_font" :
-        /unsafe file name|impossible to open|no such file|concat/i.test(detail) ? "encoder_input" :
-        /invalid argument|filter|dimensions|width|height/i.test(detail) ? "encoder_filter" : "encoder_other";
-      throw new Error("Owner capture held: " + category + "; encoder_status=" + (Number.isInteger(fault.status) && Math.abs(fault.status!) <= 255 ? String(fault.status) : "none") + "; encoder_stderr_bucket=" + (detail.length === 0 ? "empty" : detail.length < 128 ? "short" : detail.length < 4096 ? "medium" : "long") + "; encoder_signal=" + (fault.signal === "SIGTERM" || fault.signal === "SIGKILL" || fault.signal === "SIGSEGV" ? fault.signal : "none"));
-    }
-    const probe = JSON.parse(execFileSync(process.env.SAHAYAK_CAPTURE_FFPROBE!, ["-v", "error", "-show_streams", "-show_format", "-of", "json", video], { encoding: "utf8", timeout: 15_000 }));
-    const bytes = fs.statSync(video).size;
-    const seconds = Number(probe.format?.duration);
-    gate(bytes > 0 && bytes < LIMIT && Number.isFinite(seconds) && seconds > 10 &&
-      seconds <= MAX_DURATION / 1000 + 1 && probe.streams?.length === 1 &&
-      probe.streams[0].codec_type === "video" && probe.streams[0].codec_name === "h264", "MP4 proof failed");
+    // Render ONLY existing Chromium-painted frames using their actual elapsed
+    // times. A fresh network-denied blank browser context has no owner cookies;
+    // the browser's own WebM encoder avoids any external binary dependency.
+    const browser = this.page.context().browser();
+    gate(browser, "private browser encoder unavailable");
+    const encodingContext = await browser.newContext({serviceWorkers:"block"});
+    const video = path.join(this.dir, "owner-operations.webm");
+    let seconds = 0;
+    let bytes = 0;
+    try {
+      await encodingContext.route("**/*", route => route.abort("blockedbyclient"));
+      await encodingContext.routeWebSocket("**/*", ws => ws.close());
+      const blank = await encodingContext.newPage();
+      await blank.setContent("<!doctype html><canvas id='recording'></canvas>");
+      const localFrameBytes = this.frames.reduce((n,f)=>n+fs.statSync(path.join(this.framesDir,f.file)).size,0);
+      gate(localFrameBytes <= 60_000_000, "encoder frame input budget");
+      for (const f of this.frames) {
+        const jpg = fs.readFileSync(path.join(this.framesDir, f.file)).toString("base64");
+        await blank.evaluate(async ({jpg,ms})=>{
+          const image = new Image(); image.src = "data:image/jpeg;base64," + jpg;
+          await image.decode();
+          const scope = window as unknown as {actualFrames?: {image:HTMLImageElement,ms:number}[]};
+          (scope.actualFrames ??= []).push({image,ms});
+        }, {jpg,ms:f.ms});
+      }
+      const output = await blank.evaluate(async ({end})=>{
+        const frames = (window as unknown as {actualFrames:{image:HTMLImageElement,ms:number}[]}).actualFrames;
+        const canvas = document.getElementById("recording") as HTMLCanvasElement;
+        canvas.width=720; canvas.height=Math.round((720*frames[0].image.height/frames[0].image.width)/2)*2+82;
+        const ctx=canvas.getContext("2d"); if(!ctx) throw Error("canvas");
+        const mime="video/webm;codecs=vp8"; if(!MediaRecorder.isTypeSupported(mime)) throw Error("codec");
+        const stream=canvas.captureStream(20);
+        const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1_200_000});
+        const chunks:Blob[]=[];
+        rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+        const stopped=new Promise<void>((resolve,reject)=>{rec.onstop=()=>resolve();rec.onerror=()=>reject(Error("recorder"));});
+        let index=0;
+        const paint=(elapsed:number)=>{
+          while(index+1<frames.length && frames[index+1].ms<=elapsed)index++;
+          ctx.fillStyle="#172135";ctx.fillRect(0,0,canvas.width,canvas.height);
+          const photo=frames[index].image, available=canvas.height-82;
+          const scale=Math.min(canvas.width/photo.width,available/photo.height);
+          ctx.drawImage(photo,(canvas.width-photo.width*scale)/2,(available-photo.height*scale)/2,photo.width*scale,photo.height*scale);
+          ctx.fillStyle="white";ctx.textAlign="center";ctx.font="24px sans-serif";
+          ctx.fillText("Isolated test records - no real money",360,canvas.height-52);
+          ctx.font="20px sans-serif";ctx.fillText("Actual app and database - mock model adapters",360,canvas.height-20);
+        };
+        paint(0);rec.start(1000);
+        const started=performance.now();
+        for(let i=0;i<Math.ceil(end/50);i++){
+          const wait=i*50-(performance.now()-started);
+          if(wait>0)await new Promise<void>(r=>setTimeout(r,wait));
+          paint(Math.min(end,performance.now()-started));
+        }
+        const delay=end-(performance.now()-started);
+        if(delay>0)await new Promise<void>(r=>setTimeout(r,delay));
+        rec.stop();await stopped;stream.getTracks().forEach(t=>t.stop());
+        const blob=new Blob(chunks,{type:"video/webm"});
+        if(blob.size<=0||blob.size>=25_000_000)throw Error("size");
+        const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error("blob"));reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.readAsDataURL(blob);});
+        return {data,seconds:(performance.now()-started)/1000};
+      },{end});
+      const file=Buffer.from(output.data,"base64");
+      bytes=file.length;seconds=output.seconds;
+      gate(bytes>0 && bytes<25_000_000 && file.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])) &&
+        Number.isFinite(seconds)&&seconds>10&&seconds<=MAX_DURATION/1000+8,"WebM proof failed");
+      fs.writeFileSync(video,file,{mode:0o600,flag:"wx"});
+    } finally { await encodingContext.close(); }
     gate(!this.invalid && !this.denied, "capture safety changed during encoding");
     const manifest = {
       format: "sahayak-owner-operations-capture-v1",

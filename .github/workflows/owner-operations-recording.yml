@@ -140,8 +140,6 @@ jobs:
           [[ "$(psql_local -c "SELECT current_database()")" == sahayakai_recording_ci ]]
           [[ "$(psql_local -c "SELECT (SELECT count(*) FROM founders),(SELECT count(*) FROM venture_cases),(SELECT count(*) FROM orders),(SELECT count(*) FROM venture_case_links),(SELECT count(*) FROM order_ledger_events)")" == '0|0|0|0|0' ]]
           echo 'SAHAYAK_CAPTURE_FRESH_PG16=1' >> "$GITHUB_ENV"
-          command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null
-          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 
       - name: Build exact owner browser test profile
         working-directory: frontend
@@ -183,11 +181,6 @@ jobs:
           # screenshot artifact, or logs. Hook requires actual cookie auth.
           export SAHAYAK_CAPTURE_OPT_IN=disposable-owner-operations-v1
           export SAHAYAK_CAPTURE_DIR="$capture"
-          export SAHAYAK_CAPTURE_FFMPEG="$(realpath "$(command -v ffmpeg)")"
-          export SAHAYAK_CAPTURE_FFPROBE="$(realpath "$(command -v ffprobe)")"
-          [[ -x "$SAHAYAK_CAPTURE_FFMPEG" && -x "$SAHAYAK_CAPTURE_FFPROBE" ]]
-          "$SAHAYAK_CAPTURE_FFMPEG" -version >/dev/null
-          "$SAHAYAK_CAPTURE_FFPROBE" -version >/dev/null
           if ! (cd frontend && npx playwright test e2e/v3_integrated_live.spec.ts \
             --grep 'saved business workspace preserves one identity across linked order, payments, material check, updated plan and return' \
             --workers=1 --retries=0 --trace=off --reporter=json) >"$logs/test.json" 2>"$logs/test.stderr"; then
@@ -201,7 +194,7 @@ jobs:
                    "capture safety changed", "incomplete actual journey", "insufficient actual frames",
                    "MP4 proof failed", "capture safety changed during encoding",
                    "encoder_timeout", "encoder_resource", "encoder_font", "encoder_input", "encoder_filter", "encoder_other",
-                   "encoder executable unavailable", "encoder_missing", "encoder_permission", "encoder_buffer", "encoder_codec", "encoder_decode", "encoder_output", "encoder_option")
+                   "private browser encoder unavailable", "encoder frame input budget", "WebM proof failed", "encoder executable unavailable", "encoder_missing", "encoder_permission", "encoder_buffer", "encoder_codec", "encoder_decode", "encoder_output", "encoder_option")
           try:
               report = json.loads(Path(sys.argv[1]).read_text())
               errors = []
@@ -243,8 +236,8 @@ jobs:
           import hashlib, json, os, re, sys
           from pathlib import Path
           capture, publish = map(Path, sys.argv[1:])
-          assert {p.name for p in capture.iterdir()} == {"capture-manifest.json", "owner-operations.mp4"}
-          video = capture / "owner-operations.mp4"
+          assert {p.name for p in capture.iterdir()} == {"capture-manifest.json", "owner-operations.webm"}
+          video = capture / "owner-operations.webm"
           receipt = capture / "capture-manifest.json"
           assert video.is_file() and receipt.is_file() and not video.is_symlink() and not receipt.is_symlink()
           info = json.loads(receipt.read_text())
@@ -253,7 +246,8 @@ jobs:
           assert info["source_tree"] == os.environ["SAHAYAK_CAPTURE_TREE"]
           assert info["actual_application"] is True and info["synthetic_data"] is True
           assert info["live_ai_claim"] is False and info["real_money_transfer"] is False
-          assert 0 < info["bytes"] == video.stat().st_size < 100_000_000
+          assert 0 < info["bytes"] == video.stat().st_size < 25_000_000
+          assert video.read_bytes()[:4] == bytes.fromhex("1a45dfa3")
           assert info["video_sha256"] == hashlib.sha256(video.read_bytes()).hexdigest()
           assert len(info["timeline"]) == 12
           # Manifest has no raw browser/backend logs, database IDs or credentials.
@@ -275,7 +269,7 @@ jobs:
         with:
           name: isolated-owner-operations-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/sahayak-owner-recording-verified/owner-operations.mp4
+            ${{ runner.temp }}/sahayak-owner-recording-verified/owner-operations.webm
             ${{ runner.temp }}/sahayak-owner-recording-verified/capture-manifest.json
           if-no-files-found: error
           retention-days: 1
