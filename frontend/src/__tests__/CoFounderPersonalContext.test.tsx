@@ -134,3 +134,23 @@ it("keeps checked state and hours through successful first and second turns desp
  field("cofounder-text-input","Unsent next question.");host.rerender(<Host offeringName="Tea stall" businessCategory="food" dailyHours={5} language="te" t={getTranslations("te")}/>);expect(q("personal-context-confirmed")).toBeNull();expect(g("cofounder-text-input")).toHaveValue("");
  confirm("2");field("cofounder-text-input","Unsent question from this owner.");host.rerender(<Host authToken="fake-owner-b" offeringName="Tea stall" businessCategory="food" dailyHours={5} language="te" t={getTranslations("te")}/>);expect(g("cofounder-text-input")).toHaveValue("");expect(q("personal-context-confirmed")).toBeNull();expect(sender).toHaveBeenCalledTimes(3);
 });
+
+
+it.each([
+ {name:"exact",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:true},
+ {name:"missing total",total:undefined,reserve:"3000.00",limit:"2000.00",accepted:false},
+ {name:"missing reserve",total:"5000.00",reserve:undefined,limit:"2000.00",accepted:false},
+ {name:"wrong total",total:"6000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
+ {name:"wrong reserve",total:"5000.00",reserve:"2000.00",limit:"2000.00",accepted:false},
+ {name:"wrong limit",total:"5000.00",reserve:"3000.00",limit:"5000.00",accepted:false},
+ {name:"noncanonical limit",total:"5000.00",reserve:"3000.00",limit:"2e3",accepted:false},
+])("admits business setup receipt only when exact founder money is echoed ($name)",async({total,reserve,limit,accepted})=>{
+ const idea={turn_id:"tea-plan",intent:"explore_business",workflow_stage:"S1_IDEA_SETUP",assistant_reply:"Check tea demand first.",spoken_reply:"Check tea demand first.",next_suggestions:[],proposal:{proposal_id:"tea-setup",intent:"explore_business",title:"Tea stall plan",summary:"Check tea demand first.",can_approve:true,business_options:[{option_id:"tea",title:"Tea stall",why_it_fits:"Check nearby buyers",business_category:"food",economic_archetype:"make_to_order",unit_label:"cup",startup_cost_inr:"1000.00",expected_daily_profit_min_inr:"0",expected_daily_profit_max_inr:"0",recommended_business_budget_inr:"4000.00",recommended_home_reserve_inr:"6000.00",recommended_total_savings_inr:"10000.00",suggested_daily_units:1,suggested_price_inr:"1",suggested_unit_cost_inr:"1",first_three_steps:["Ask nearby buyers"],schemes:[]}],schemes:[],clarify_options:[],money_drafts:[]}};
+ vi.spyOn(apiClient,"coFounderStream").mockResolvedValue({turn:idea,proposals:[idea.proposal],founder_case:null,error:null} as never);
+ const apply=vi.spyOn(apiClient,"coFounderApply").mockResolvedValue({applied:true,apply_type:"business_setup",persisted_remotely:true,total_savings_inr:total,household_reserve_inr:reserve,business_limit_inr:limit,message:"Saved",capital_reserve_warning:false,over_limit_by_inr:"0.00"} as never);
+ const approved=vi.fn();render(<Host onBusinessApproved={approved}/>);confirm("4");field("cofounder-text-input","I want a tea stall in Kurnool.");click("cofounder-send-btn");
+ await screen.findByTestId("proposal-card-explore_business");click("proposal-edit-toggle");field("proposal-edit-biz-name","My tea stall");field("proposal-edit-savings","5000");field("proposal-edit-reserve","3000");click("proposal-approve-btn");
+ await waitFor(()=>expect(apply).toHaveBeenCalledTimes(1));expect(apply.mock.calls[0]![0].business_setup).toMatchObject({total_savings_inr:"5000",household_reserve_inr:"3000"});
+ if(accepted){await screen.findByTestId("proposal-saved-badge");expect(approved).toHaveBeenCalledOnce();expect(approved).toHaveBeenCalledWith(expect.objectContaining({totalSavingsInr:5000,householdReserveInr:3000,businessLimitInr:2000}),"remote");}
+ else{await screen.findByTestId("proposal-save-unknown");expect(approved).not.toHaveBeenCalled();expect(q("proposal-approve-btn")).toBeNull();expect(q("proposal-saved-badge")).toBeNull();}
+});

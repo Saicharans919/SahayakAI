@@ -145,6 +145,18 @@ function ownsMoneyRow(turn: CoFounderTurnEntry, key: string) {
 function applyMatchesScope(persisted: unknown, hasAccount: boolean) {
   return persisted === hasAccount;
 }
+// Approval DTOs are canonical decimal strings. Compare integer paise, never
+// permissive Number coercion or a client-side substitute for missing receipts.
+function canonicalSetupPaise(raw:unknown):number|null {
+  if(typeof raw!=="string"||raw.length>32||!/^\d+(?:\.\d{1,2})?$/u.test(raw))return null;
+  const [whole,fraction=""]=raw.split(".");
+  const paise=BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"));
+  return paise<=BigInt(Number.MAX_SAFE_INTEGER)?Number(paise):null;
+}
+function localSetupRupees(paise:number):number|null {
+  const rupees=paise/100;
+  return Math.round(rupees*100)===paise?rupees:null;
+}
 function positiveAmount(value: unknown): value is string {
   return typeof value === "string" && /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0;
 }
@@ -629,6 +641,8 @@ function LegacyCoFounderWorkspace({
     if(isHidden.current||applyLock.current.has(turnId))return;
     if(!personal.isCurrent())return;
     const facts=personal.read();if(!facts){personal.ask(true);setErrorMsg(personal.notice);return;}
+    const requestedTotal=canonicalSetupPaise(data.totalSavingsInr),requestedReserve=canonicalSetupPaise(data.householdReserveInr);
+    if(requestedTotal===null||requestedReserve===null||requestedReserve>requestedTotal||[requestedTotal,requestedReserve,requestedTotal-requestedReserve].some(p=>localSetupRupees(p)===null)){setErrorMsg(copy.invalidSave);return;}
     applyLock.current.add(turnId);const id=generation.current;
     updateTurnStatus(turnId, "saving");
     const call=startApply(turnId);
@@ -653,15 +667,18 @@ function LegacyCoFounderWorkspace({
         practiceMode ? undefined : authToken ?? undefined, call.signal,
       );
       if (!mounted.current||id!==generation.current)return;
-      if(!res.applied||res.apply_type!=="business_setup"||res.business_limit_inr==null||!applyMatchesScope(res.persisted_remotely,!!authToken&&!practiceMode))throw new Error("Unverified plan");
+      const total=canonicalSetupPaise(res.total_savings_inr),reserve=canonicalSetupPaise(res.household_reserve_inr),limit=canonicalSetupPaise(res.business_limit_inr);
+      if(!res.applied||res.apply_type!=="business_setup"||!applyMatchesScope(res.persisted_remotely,!!authToken&&!practiceMode)||total===null||reserve===null||limit===null||total!==requestedTotal||reserve!==requestedReserve||limit!==requestedTotal-requestedReserve)throw new Error("Unverified plan receipt");
+      const totalRupees=localSetupRupees(total),reserveRupees=localSetupRupees(reserve),limitRupees=localSetupRupees(limit);
+      if(totalRupees===null||reserveRupees===null||limitRupees===null)throw new Error("Plan receipt cannot be represented exactly");
       onBusinessApproved({
         businessCategory: data.option.business_category,
         offeringName: redactFounderText(data.offeringName),
         unitLabel: redactFounderText(data.option.unit_label),
         startupCostInr: Number(data.option.startup_cost_inr),
-        totalSavingsInr: Number(res.total_savings_inr ?? data.totalSavingsInr),
-        householdReserveInr: Number(res.household_reserve_inr ?? data.householdReserveInr),
-        businessLimitInr: Number(res.business_limit_inr),
+        totalSavingsInr: totalRupees,
+        householdReserveInr: reserveRupees,
+        businessLimitInr: limitRupees,
         expectedDailyProfitMinInr: Number(data.option.expected_daily_profit_min_inr),
         expectedDailyProfitMaxInr: Number(data.option.expected_daily_profit_max_inr),
         firstThreeSteps: data.option.first_three_steps ?? [],
