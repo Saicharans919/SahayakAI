@@ -157,17 +157,24 @@ export class OwnerOperationsCapture {
     await this.cdp.send("Page.stopScreencast");
     await this.cdp.detach();
     gate(this.frames.length >= 10 && end <= MAX_DURATION && !this.invalid, "insufficient actual frames");
-    const timeline = this.frames.map((frame, idx) =>
-      "file '" + frame.file + "'\nduration " +
-      (Math.max(1, (this.frames[idx+1]?.ms ?? end) - frame.ms) / 1000).toFixed(3)).join("\n") +
-      "\nfile '" + this.frames.at(-1)!.file + "'\n";
-    const concat = path.join(this.framesDir, "frames.ffconcat");
-    fs.writeFileSync(concat, "ffconcat version 1.0\n" + timeline, { mode: 0o600 });
+    // Hold the actual painted JPEG at each 20-fps time slot using a
+    // hardlink, avoiding concat demuxer variability. No new pixels are
+    // generated: the monotonic actual frame timestamps choose the source.
+    const seq = path.join(this.framesDir, "sequence");
+    fs.mkdirSync(seq, {mode: 0o700});
+    const slots = Math.max(1, Math.ceil(end / 50));
+    gate(slots <= 3600, "capture budget");
+    let index = 0;
+    for (let i = 0; i < slots; i++) {
+      const ms = i * 50;
+      while (index + 1 < this.frames.length && this.frames[index + 1].ms <= ms) index++;
+      fs.linkSync(path.join(this.framesDir, this.frames[index].file), path.join(seq, String(i).padStart(5, "0") + ".jpg"));
+    }
     const video = path.join(this.dir, "owner-operations.mp4");
     // Add a fixed truthful border below the actual captured app; no footage
     // editing to imply a live AI response or a transfer of real money.
-    try { execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-n", "-threads", "2", "-filter_threads", "1", "-f", "concat", "-safe", "1",
-      "-i", concat, "-vf", "fps=20,scale=720:-2,pad=iw:ih+82:0:0:color=0x172135," +
+    try { execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-n", "-threads", "2", "-filter_threads", "1", "-f", "image2", "-framerate", "20", "-start_number", "0",
+      "-i", path.join(seq, "%05d.jpg"), "-vf", "scale=720:-2,pad=iw:ih+82:0:0:color=0x172135," +
       "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Isolated test records - no real money':fontsize=24:fontcolor=white:x=(w-tw)/2:y=h-67," +
       "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Actual app and database - mock model adapters':fontsize=20:fontcolor=white:x=(w-tw)/2:y=h-35",
       "-an", "-c:v", "libx264", "-threads", "2", "-preset", "fast", "-crf", "23", "-pix_fmt", "yuv420p",
