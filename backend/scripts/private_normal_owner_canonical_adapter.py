@@ -14,6 +14,7 @@ from scripts.private_normal_owner_relay_policy import ORIGIN, RelayState, exact
 
 class CanonicalOwnerAdapter:
     def __init__(self, client, admin, owner, state:RelayState, report, *, mode):
+        require(mode!="actual","owner_actual_canonical_adapter_held")
         import httpx
         require(isinstance(client,httpx.AsyncClient) and isinstance(client._transport,httpx.ASGITransport)
                 and str(client.base_url).rstrip("/")==ORIGIN and mode in {"actual","mock","provider-off"},
