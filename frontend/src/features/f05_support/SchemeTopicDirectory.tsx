@@ -143,7 +143,7 @@ export function SchemeTopicDirectory({language, visit, currentVisit}: {
     {choice.topic==="micro"&&<div className="grid min-w-0 gap-2 sm:grid-cols-2">{card("udyam")}{card("esdp")}</div>}
     {choice.topic==="street"&&<div className="space-y-2">
       {card("vending")}
-      <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="official-source-street-borrowing"
+      <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" className="h-[48px] w-[48px] min-h-[48px] min-w-[48px] shrink-0 cursor-pointer accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" data-testid="official-source-street-borrowing"
         checked={choice.borrow} onChange={event=>borrowing(event.currentTarget.checked)}/>{c.borrow}</label>
       {choice.borrow&&card("svanidhi")}
     </div>}
