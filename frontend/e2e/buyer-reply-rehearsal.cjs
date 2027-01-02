@@ -195,7 +195,7 @@ async function run() {
       await g("amounts-visibility").click();
       for(const id of ["reply-practice-result","reply-practice-toggle","buyer-result","no-spend-next"])await expect(g(id)).toHaveCount(0);
       await g("amounts-visibility").click();
-      await expect(g("buyer-result")).toHaveText(reviewedNote);
+      await expect(g("buyer-result")).toHaveText(reviewedNote,{useInnerText:true});
       await expect(g("buyer-result")).toHaveAttribute("data-source-status","notDemandEvidence");
       await expect(g("no-spend-next")).toBeVisible();
       await expect(toggle).toHaveAttribute("aria-expanded","false");
