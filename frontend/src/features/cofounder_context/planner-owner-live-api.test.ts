@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {admitOwnerSavedList,ownerActionAllowed,type OwnerLiveCaseProjection} from "./planner-owner-live-api";
+import {admitOwnerSavedList,ownerActionAllowed,ownerReadContinuationAllowed,type OwnerLiveCaseProjection} from "./planner-owner-live-api";
 const id="11111111-2222-4333-8444-555555555555";
 const row={venture_id:id,label:"Home kitchen",status:"active",entry_mode:"challenge_idea",business_category:"food",venture_case_revision:2,saved_plan_revision:1,planner_case_ref:{case_id:"plan-123",snapshot_id:"snap-2",revision:2,as_of:"2027-01-02"},locale:"en",chosen_model_title:"Home pre-orders",next_task_title:"Ask five nearby buyers",work_place:"Markapur",sell_place:null,channel:"Zomato",plan_stale:true,management_transitioned:false,management_transitioned_at:null,created_at:"2027-01-02T05:00:00Z",updated_at:"2027-01-02T06:00:00Z"};
 describe("ordinary owner saved list exact admission",()=>{
@@ -16,5 +16,17 @@ describe("ordinary owner blocked task review",()=>{
  expect(ownerActionAllowed(body,prior)).toBe(true);
  expect(ownerActionAllowed({...body,action:{...body.action,task_id:"old"}},prior)).toBe(false);
  expect(ownerActionAllowed({...body,case_ref:{...ref,revision:1}},prior)).toBe(false);
+ });
+});
+describe("ordinary owner same-case read continuity",()=>{
+ it("holds external persisted venture or reviewed-plan revision changes instead of silently rebasing",()=>{
+  const ref={case_id:"plan-123",snapshot_id:"snap-2",revision:2,as_of:"2027-01-02"};
+  const before={ref,savedVentureId:id,savedVentureRevision:1,savedPlanRevision:1} as unknown as OwnerLiveCaseProjection;
+  expect(ownerReadContinuationAllowed(before,{...before},ref.case_id)).toBe(true);
+  expect(ownerReadContinuationAllowed(before,{...before,savedVentureRevision:2},ref.case_id)).toBe(false);
+  expect(ownerReadContinuationAllowed(before,{...before,savedPlanRevision:2,savedVentureRevision:2},ref.case_id)).toBe(false);
+  expect(ownerReadContinuationAllowed(before,{...before,ref:{...ref,snapshot_id:"another"}},ref.case_id)).toBe(false);
+  const ownSave={...before,savedVentureRevision:2,savedPlanRevision:2};
+  expect(ownerReadContinuationAllowed(ownSave,{...ownSave},ref.case_id)).toBe(true);
  });
 });

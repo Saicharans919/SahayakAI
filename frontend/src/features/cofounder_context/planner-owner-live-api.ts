@@ -100,6 +100,14 @@ export function admitOwnerSavedList(raw:unknown):FounderPlannerSavedCaseListResp
  return structuredClone(raw) as unknown as FounderPlannerSavedCaseListResponse;
 }
 
+/** A same-session read never rebases a live conversation onto an externally changed
+ * durable plan revision. Own review-save updates the in-memory witness atomically;
+ * a different saved revision must be explicitly resumed. */
+export function ownerReadContinuationAllowed(last:OwnerLiveCaseProjection|null,next:OwnerLiveCaseProjection,id:string){
+ return next.ref.case_id===id&&(!last||last.ref.case_id!==id||
+   (next.ref.revision>=last.ref.revision&&(next.ref.revision!==last.ref.revision||samePlannerRef(next.ref,last.ref))&&
+    next.savedVentureId===last.savedVentureId&&next.savedVentureRevision===last.savedVentureRevision&&next.savedPlanRevision===last.savedPlanRevision));
+}
 function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
  const candidate=mock?createOwnerContractTestTransport(scope):createOwnerTransport(scope);if(!candidate)return null;
  const wire=candidate;
@@ -125,7 +133,7 @@ function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
    return wire.checked(signal,{consent:false,writes:false},async(_csrf,locale)=>{
      const raw=await wire.json(casePath(id),signal,undefined,undefined,expectedLocale??locale);
      const next=await project(raw,expectedLocale??locale,signal,undefined,resumed&&last?.ref.case_id===id);
-     if(next.ref.case_id!==id||last&&last.ref.case_id===id&&(next.ref.revision<last.ref.revision||next.ref.revision===last.ref.revision&&!samePlannerRef(next.ref,last.ref)||last.savedVentureId!==null&&next.savedVentureId!==last.savedVentureId))return fail("stale");
+     if(!ownerReadContinuationAllowed(last,next,id))return fail("stale");
      last=next;return next;
    });
  }
