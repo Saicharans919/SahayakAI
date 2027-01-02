@@ -488,7 +488,10 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   await expect(page.getByTestId("cofounder-text-input")).not.toHaveValue("");
   await page.getByTestId("cofounder-send-btn").click();
   await expect(page.getByTestId("proposal-card-explore_business")).toBeVisible();
-  await expect(page.getByTestId("proposal-edit-panel")).toHaveCount(0);
+  await expect(page.getByTestId("proposal-edit-panel")).toBeVisible();
+  await expect(page.getByTestId("proposal-edit-savings")).toHaveValue("");
+  await expect(page.getByTestId("proposal-edit-reserve")).toHaveValue("");
+  await expect(page.getByTestId("proposal-approve-btn")).toBeDisabled();
 
   // Check axe-core, 48px touch targets, 0px overflow & zero raw enums on Proposal Card
   await assertGate(page, "360x800/en/proposal-mushroom");
@@ -499,8 +502,9 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   await page.getByTestId("header-privacy-toggle").click();
 
   await confirmFounderContext(page);
-  // Expand Edit Details -> customize name -> Approve & Save
-  await page.getByTestId("proposal-edit-toggle").click();
+  // Explicitly enter actual savings and household reserve before Approve & Save
+  await page.getByTestId("proposal-edit-savings").fill("10,000");
+  await page.getByTestId("proposal-edit-reserve").fill("6000");
   await page.getByTestId("proposal-edit-biz-name").fill("My Oyster Mushroom Unit");
   await page.getByTestId("proposal-approve-btn").click();
   await expect(page.getByTestId("proposal-saved-badge")).toBeVisible();
@@ -788,3 +792,4 @@ test("v3 owner without voice consent makes no microphone request", async ({page}
   await expect(page.getByTestId("cofounder-upload-audio-btn")).toBeDisabled();
   expect(await page.evaluate(()=>(window as unknown as {__voiceAttempts:number}).__voiceAttempts)).toBe(0);
 });
+

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { apiClient } from "../api/client";
 import {ProfitInputReview} from "../features/cofounder_context/ProfitInputReview";
+import {convertIndicDigits,hasAmbiguousDigitScript} from "../features/entries/draft";
 import type {ConfirmedProfitInputs} from "../features/cofounder_context/profit-inputs";
 
 import type {
@@ -125,13 +126,17 @@ function decimalSignificantDigits(value: string): string {
   const [left, right = ""] = value.trim().split(".");
   return (left.replace(/^0+/, "") || "0") + "." + right.replace(/0+$/, "");
 }
-function parseApprovalNumber(value: string): number | null {
-  // Empty or invalid is not zero. Allow valid decimal rupee values, not
-  // Infinity, exponent/hex notation or signed values.
-  const raw = value.trim();
-  if (!/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/.test(raw)) return null;
-  const n = Number(raw);
-  return Number.isFinite(n) && n <= Number.MAX_SAFE_INTEGER ? n : null;
+function parseApprovalAmount(value: string): {canonical:string;paise:bigint} | null {
+  // Never strip arbitrary punctuation, mix scripts, round paise, or coerce
+  // empty input to zero. A locally entered valid 0 is explicit.
+  const text=value.trim();
+  if(!text||hasAmbiguousDigitScript(text))return null;
+  const raw=convertIndicDigits(text);
+  if(!/^(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+|[1-9][0-9]?(?:,[0-9]{2})+,[0-9]{3})(?:\.[0-9]{1,2})?$/.test(raw))return null;
+  const canonical=raw.replace(/,/g,"");
+  const [whole,fraction=""]=canonical.split(".");
+  const paise=BigInt(whole!)*100n+BigInt(fraction.padEnd(2,"0"));
+  return paise<=BigInt(Number.MAX_SAFE_INTEGER)?{canonical,paise}:null;
 }
 function cleanPdfText(value: string, limit: number): string {
   return value.normalize("NFKC").replace(/(?<![\p{L}\p{N}])[A-Z]{5}\p{Nd}{4}[A-Z](?![\p{L}\p{N}])/giu, " ").replace(/(?<!\p{Nd})\p{Nd}{4}[ -]?\p{Nd}{4}[ -]?\p{Nd}{4}(?!\p{Nd})/gu, " ").trim().slice(0, limit);
@@ -243,6 +248,8 @@ export function CoFounderProposalCard({
   const schemes = proposal.schemes ?? [];
   const clarifyOptions = Array.isArray(proposal.clarify_options)?proposal.clarify_options.slice(0,8).filter(opt=>!!opt&&referenceOnly(opt.label)!==null&&referenceOnly(opt.reply_text)!==null):[];
 
+  const editEpoch=useRef(0);
+  const renderedEpoch=editEpoch.current;
   const [selectedOptIdx, setSelectedOptIdx] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   useEffect(() => { if (hideAmounts) setEditOpen(false); }, [hideAmounts]);
@@ -253,12 +260,10 @@ export function CoFounderProposalCard({
 
   // Optional edit buffers (only shown when founder taps Edit Details)
   const [editBizName, setEditBizName] = useState(activeOpt?.title ?? "");
-  const [editSavings, setEditSavings] = useState(
-    String(activeOpt?.recommended_total_savings_inr ?? ""),
-  );
-  const [editReserve, setEditReserve] = useState(
-    String(activeOpt?.recommended_home_reserve_inr ?? ""),
-  );
+  // An option's illustrative budget is not the founder's actual savings.
+  // Require an explicit founder-entered pair before any business setup write.
+  const [editSavings, setEditSavings] = useState("");
+  const [editReserve, setEditReserve] = useState("");
 
   const [editItem, setEditItem] = useState(firstDraft?.item ?? "");
   const [editAmount, setEditAmount] = useState(
@@ -277,20 +282,19 @@ export function CoFounderProposalCard({
   };
 
   function handleSelectOption(idx: number) {
+    editEpoch.current++;
     setSelectedOptIdx(idx);
     const opt = businessOptions[idx];
     if (opt) {
       setEditBizName(opt.title);
-      setEditSavings(String(opt.recommended_total_savings_inr ?? ""));
-      setEditReserve(String(opt.recommended_home_reserve_inr ?? ""));
     }
   }
 
-  const savings = parseApprovalNumber(editSavings);
-  const reserve = parseApprovalNumber(editReserve);
-  const amount = parseApprovalNumber(editAmount);
-  const validBusiness = savings !== null && reserve !== null && reserve <= savings;
-  const validEntry = amount !== null && amount > 0;
+  const savings = parseApprovalAmount(editSavings);
+  const reserve = parseApprovalAmount(editReserve);
+  const amount = parseApprovalAmount(editAmount);
+  const validBusiness = savings !== null && reserve !== null && reserve.paise <= savings.paise;
+  const validEntry = amount !== null && amount.paise > 0n;
   // A calculated projection from suggested inputs is not the founder's reviewed profit.
   const needsProfitRecheck = Boolean(proposal.intent === "plan_profit" && !verifiedProfit);
   const showOriginalProfitDetails = !needsProfitRecheck && (verifiedProfit?.originalDetailsMatch ?? true);
@@ -299,29 +303,29 @@ export function CoFounderProposalCard({
     : false;
 
   async function handleApproveClick() {
-    if (approvalRef.current || status !== "pending" || masked.current || !proposal.can_approve || invalidApproval) return;
+    if (approvalRef.current || renderedEpoch!==editEpoch.current || status !== "pending" || masked.current || !proposal.can_approve || invalidApproval) return;
     approvalRef.current = true;
     try { await approveCurrent(); } finally { approvalRef.current = false; }
   }
   async function approveCurrent() {
-    if (proposal.intent === "explore_business" && activeOpt && validBusiness) {
+    if (proposal.intent === "explore_business" && activeOpt && validBusiness && savings && reserve) {
       await onApproveBusiness({
         option: activeOpt,
         offeringName: editBizName.trim() || activeOpt.title,
-        totalSavingsInr: editSavings.trim(),
-        householdReserveInr: editReserve.trim(),
+        totalSavingsInr: savings.canonical,
+        householdReserveInr: reserve.canonical,
       });
       return;
     }
-    if (proposal.intent === "record_money" && firstDraft && validEntry) {
+    if (proposal.intent === "record_money" && firstDraft && validEntry && amount) {
       const nextItem = editItem.trim() || firstDraft.item;
-      const edited = decimalSignificantDigits(editAmount) !== decimalSignificantDigits(String(firstDraft.amount_inr)) ||
+      const edited = decimalSignificantDigits(amount.canonical) !== decimalSignificantDigits(String(firstDraft.amount_inr)) ||
         editKind !== firstDraft.action_type ||
         nextItem !== firstDraft.item;
       await onApproveMoney({
         draft: firstDraft,
         item: nextItem,
-        amountInr: editAmount.trim(),
+        amountInr: amount.canonical,
         actionType: editKind,
         edited,
       });
@@ -647,46 +651,45 @@ export function CoFounderProposalCard({
       )}
 
       {/* OPTIONAL COLLAPSED EDIT DETAILS */}
-      {canApprove && status !== "approved" && !hideAmounts && editOpen && (
+      {canApprove && status !== "approved" && !hideAmounts && (editOpen || proposal.intent === "explore_business") && (
         <div
           data-testid="proposal-edit-panel"
           className="space-y-3 rounded-xl border border-borderStrong bg-canvas p-3.5"
         >
           {proposal.intent === "explore_business" && activeOpt && (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <p className="sm:col-span-3 text-sm font-semibold text-inkMuted">
+                {({en:"Enter your actual savings and the amount to keep for home. These are not the example amounts above.",te:"మీ దగ్గర నిజంగా ఎంత డబ్బు ఉందో, ఇంటికి ఎంత పక్కన పెట్టాలో రాయండి. పైన చూపిన లెక్కలు ఉదాహరణ మాత్రమే.",hi:"अपनी असली बचत और घर के लिए अलग रखने वाली रकम भरें। ऊपर की रकम सिर्फ़ उदाहरण है।"} as const)[language==="te"||language==="hi"?language:"en"]}
+              </p>
               <label className="space-y-1 text-sm font-bold text-ink sm:col-span-3">
                 <span>{cf.editBusinessName}</span>
                 <input
                   type="text"
                   data-testid="proposal-edit-biz-name"
                   value={editBizName}
-                  onChange={(e) => setEditBizName(e.target.value)}
+                  onChange={(e) => {editEpoch.current++;setEditBizName(e.target.value);}}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold text-ink"
                 />
               </label>
               <label className="space-y-1 text-sm font-bold text-ink">
                 <span>{cf.editSavings}</span>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min="0"
-                  step="any"
                   data-testid="proposal-edit-savings"
                   value={editSavings}
-                  onChange={(e) => setEditSavings(e.target.value)}
+                  onChange={(e) => {editEpoch.current++;setEditSavings(e.target.value);}}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold tabular-nums text-ink"
                 />
               </label>
               <label className="space-y-1 text-sm font-bold text-ink">
                 <span>{cf.editReserve}</span>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min="0"
-                  step="any"
                   data-testid="proposal-edit-reserve"
                   value={editReserve}
-                  onChange={(e) => setEditReserve(e.target.value)}
+                  onChange={(e) => {editEpoch.current++;setEditReserve(e.target.value);}}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold tabular-nums text-ink"
                 />
               </label>
@@ -700,9 +703,7 @@ export function CoFounderProposalCard({
                 <select
                   data-testid="proposal-edit-kind"
                   value={editKind}
-                  onChange={(e) =>
-                    setEditKind(e.target.value as CoFounderMoneyDraftProposal["action_type"])
-                  }
+                  onChange={(e) => {editEpoch.current++;setEditKind(e.target.value as CoFounderMoneyDraftProposal["action_type"]);}}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold text-ink"
                 >
                   {(["expense", "sale", "advance", "udhaar_sale", "owner_draw"] as const).map(
@@ -720,26 +721,32 @@ export function CoFounderProposalCard({
                   type="text"
                   data-testid="proposal-edit-item"
                   value={editItem}
-                  onChange={(e) => setEditItem(e.target.value)}
+                  onChange={(e) => {editEpoch.current++;setEditItem(e.target.value);}}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold text-ink"
                 />
               </label>
               <label className="space-y-1 text-sm font-bold text-ink">
                 <span>{cf.editAmount}</span>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min="0"
-                  step="any"
                   data-testid="proposal-edit-amount"
                   value={editAmount}
-                  onChange={(e) => setEditAmount(e.target.value)}
+                  onChange={(e) => {editEpoch.current++;setEditAmount(e.target.value);}}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold tabular-nums text-ink"
                 />
               </label>
             </div>
           )}
         </div>
+      )}
+
+      {canApprove && status === "pending" && !hideAmounts && proposal.intent==="explore_business" && validBusiness && savings && reserve && (
+        <p data-testid="proposal-actual-budget" className="rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold">
+          {language==="te"?"మీ వ్యాపారానికి మిగిలే డబ్బు":language==="hi"?"कारोबार के लिए बची रकम":"Money remaining for your business"}: {fmt(Number(savings.paise-reserve.paise)/100)}
+          {activeOpt&&parseApprovalAmount(String(activeOpt.startup_cost_inr))&&parseApprovalAmount(String(activeOpt.startup_cost_inr))!.paise>savings.paise-reserve.paise
+            ? <span className="block font-normal">{language==="te"?"అంచనా ప్రారంభ ఖర్చు ఈ మొత్తానికి మించి ఉంది. ఇప్పుడే ఖర్చు చేయవద్దు.":language==="hi"?"अनुमानित शुरुआती खर्च इस रकम से ज़्यादा है। अभी खर्च न करें।":"Estimated startup cost exceeds this amount. Do not spend yet."}</span>:null}
+        </p>
       )}
 
       {canApprove && status === "pending" && !hideAmounts && invalidApproval && (
@@ -762,7 +769,7 @@ export function CoFounderProposalCard({
             <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
             <span>{cf.approveAndSave}</span>
           </button>
-          <button
+          {proposal.intent !== "explore_business" && <button
             type="button"
             data-testid="proposal-edit-toggle"
             aria-expanded={editOpen && !hideAmounts}
@@ -772,7 +779,7 @@ export function CoFounderProposalCard({
           >
             <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{editOpen ? cf.hideDetails : cf.editDetails}</span>
-          </button>
+          </button>}
           <button
             type="button"
             data-testid="proposal-cancel-btn"

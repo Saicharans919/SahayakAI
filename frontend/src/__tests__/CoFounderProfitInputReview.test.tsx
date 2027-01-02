@@ -20,34 +20,35 @@ const apply=()=>vi.spyOn(apiClient,"coFounderApply").mockResolvedValue({applied:
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 describe("founder-reviewed profit assumptions",()=>{
  it("never maps a missing response field to a known assumption",()=>{
- const d=initialProfitDraft(plan);expect(readProfitDraft(d)).toBeNull();
+ const unreviewed=initialProfitDraft(plan);expect(unreviewed.cost).toBe("");expect(readProfitDraft(unreviewed)).toBeNull();
+ const d={...unreviewed,cost:"0"};
  const reviewed=readProfitDraft({...d,hours:"०",overhead:"౦",waste:"0"});expect(reviewed).toMatchObject({founderHoursPerDay:"0",fixedDailyOverheadInr:"0",wastagePercent:"0"});expect(sameProfitInputs(plan,reviewed!)).toBe(false);
  for(const [key,value] of [["hours","25"],["waste","101"],["overhead","-1"],["units","2.2"],["price","1e3"],["cost","0.004"]])expect(readProfitDraft({...d,hours:"2",overhead:"0",waste:"0",[key!]:value})).toBeNull();
  });
  it("holds mixed script in a reviewed numeric field without treating distinct single-script fields as mixed",()=>{
- const d={...initialProfitDraft(plan),hours:"०",overhead:"౦",waste:"0"};
+ const d={...initialProfitDraft(plan),cost:"0",hours:"०",overhead:"౦",waste:"0"};
  expect(readProfitDraft(d)).not.toBeNull();
  for(const raw of ["३0౦0","౩౦౦०","१३.25"])expect(readProfitDraft({...d,price:raw})).toBeNull();
  });
  it.each(["en","te","hi"] as Language[])("in %s, no save until six visible facts are reviewed; exact current values, not original defaults, go to the mock",async language=>{
  const post=apply(),done=vi.fn();render(<Host language={language} onProfitApproved={done}/>);
  expect(document.body).not.toHaveTextContent("9300");expect(query("next-suggestion-0")).toBeNull();expect(query("proposal-profit-value")).toBeNull();expect(query("proposal-approve-btn")).toBeNull();expect(get("proposal-review-profit")).toBeDisabled();
- edit("hours","౨.౫");edit("overhead","०");edit("waste","౬");expect(post).not.toHaveBeenCalled();press("proposal-review-profit");expect(post).not.toHaveBeenCalled();press("proposal-approve-btn");
+ edit("cost","0");edit("hours","౨.౫");edit("overhead","०");edit("waste","౬");expect(post).not.toHaveBeenCalled();press("proposal-review-profit");expect(post).not.toHaveBeenCalled();press("proposal-approve-btn");
  await waitFor(()=>expect(done).toHaveBeenCalledTimes(1));expect(post).toHaveBeenCalledTimes(1);expect(post.mock.calls[0]![0].profit_plan).toMatchObject({selling_price_per_unit_inr:"111",unit_cost_inr:"0",units_per_day:2,founder_hours_per_day:"2.5",fixed_daily_overhead_inr:"0",wastage_percent:"6"});
  expect(done.mock.calls[0]![0]).not.toHaveProperty("cashOnHandInr");expect(done.mock.calls[0]![0]).not.toHaveProperty("hourlyEarningsInr");expect(get("proposal-profit-value")).toHaveTextContent("222");expect(screen.queryByText("Original detail")).toBeNull();
  });
  it.each(["rejected","unknown"] as const)("a %s outcome never reports success; only a verified rejection permits newly reviewed terms",async mode=>{
  const post=apply().mockRejectedValueOnce(mode==="unknown"?new Error("lost reply"):new ApiError("rejected",422));const done=vi.fn();render(<Host onProfitApproved={done}/>);
- edit("hours","4");edit("overhead","0");edit("waste","0");press("proposal-review-profit");const old=handler("proposal-approve-btn");press("proposal-approve-btn");
+ edit("cost","0");edit("hours","4");edit("overhead","0");edit("waste","0");press("proposal-review-profit");const old=handler("proposal-approve-btn");press("proposal-approve-btn");
  if(mode==="unknown"){await screen.findByTestId("proposal-save-unknown");expect(query("proposal-profit-input-review")).toBeNull();act(()=>old());expect(post).toHaveBeenCalledTimes(1);expect(done).not.toHaveBeenCalled();}
- else{await waitFor(()=>expect(get("proposal-edit-hours")).toHaveValue(""));act(()=>old());expect(post).toHaveBeenCalledTimes(1);edit("hours","0");edit("overhead","3.50");edit("waste","0");press("proposal-review-profit");press("proposal-approve-btn");await waitFor(()=>expect(done).toHaveBeenCalledTimes(1));
+ else{await waitFor(()=>expect(get("proposal-edit-hours")).toHaveValue(""));act(()=>old());expect(post).toHaveBeenCalledTimes(1);edit("cost","0");edit("hours","0");edit("overhead","3.50");edit("waste","0");press("proposal-review-profit");press("proposal-approve-btn");await waitFor(()=>expect(done).toHaveBeenCalledTimes(1));
  const [first,second]=post.mock.calls.map(x=>x[0].profit_plan!);expect(second?.operation_id).not.toBe(first?.operation_id);expect(second?.founder_hours_per_day).toBe("0");}
  });
  it("blocks retained Save after edit/undo, same-batch review edits and Hide; a new single-use review saves once",async()=>{
- const post=apply();const v=render(<Host/>);edit("hours","3");edit("overhead","0");edit("waste","0");press("proposal-review-profit");const old=handler("proposal-approve-btn");
- press("proposal-edit-toggle");edit("hours","5");edit("hours","3");act(()=>old());expect(post).not.toHaveBeenCalled();press("proposal-review-profit");
+ const post=apply();const v=render(<Host/>);edit("cost","0");edit("hours","3");edit("overhead","0");edit("waste","0");press("proposal-review-profit");const old=handler("proposal-approve-btn");
+ press("proposal-edit-toggle");edit("cost","0");edit("hours","5");edit("cost","0");edit("hours","3");act(()=>old());expect(post).not.toHaveBeenCalled();press("proposal-review-profit");
  const beforeMask=handler("proposal-approve-btn");v.rerender(<Host hideAmounts/>);act(()=>beforeMask());expect(post).not.toHaveBeenCalled();expect(query("proposal-profit-input-review")).toBeNull();
- v.rerender(<Host/>);expect(get("proposal-edit-hours")).toHaveValue("");edit("hours","4");edit("overhead","0");edit("waste","0");press("proposal-review-profit");
+ v.rerender(<Host/>);expect(get("proposal-edit-hours")).toHaveValue("");edit("cost","0");edit("hours","4");edit("overhead","0");edit("waste","0");press("proposal-review-profit");
  const current=handler("proposal-approve-btn");act(()=>{old();beforeMask();current();current();});await waitFor(()=>expect(get("proposal-saved-badge")).toBeVisible());expect(post).toHaveBeenCalledTimes(1);
  });
 });

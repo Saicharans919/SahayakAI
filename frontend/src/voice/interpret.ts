@@ -79,7 +79,7 @@ const STOP_CANCEL_RE =
 const REPEAT_RE = /(మళ్లీ చెప్పు|మళ్ళీ చెప్పు|మళ్లీ విను|फिर से|दोबारा|repeat\b|say again)/i;
 const HELP_RE = /(సహాయం|ఎలా|मदद|कैसे|help\b|what can i say)/i;
 
-const SALE_RE = /(అమ్మకం|అమ్మాను|అమ్మిన|बिक्री|बेचा|बेचे|sold\b|sale\b)/i;
+const SALE_RE = /(అమ్మకం|అమ్మకాలు|అమ్మాను|అమ్మాము|అమ్మిన|बिक्री|बेचा|बेचे|sold\b|sale\b|\b(?:ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b)/i;
 const UDHAAR_RE = /(ఉధార్|బాకీ|అప్పు|उधार|बाकी|credit\b|udhaar\b)/i;
 const ADVANCE_RE = /(అడ్వాన్స్|एडवांस|advance\b)/i;
 const OWNER_DRAW_RE = /(సొంత ఖర్చు|ఇంటి ఖర్చు|निजी खर्च|घर खर्च|owner draw|personal)/i;
@@ -210,6 +210,9 @@ function looksComplexMultiPart(text: string): boolean {
   if (mentions.length >= 2 && !CORRECTION_PREFIX_RE.test(text)) {
     return true;
   }
+  // A comma-separated named expense list may use spoken rather than digit
+  // numerals. Let the canonical compiler bind each item to its amount.
+  if(/,(?![\p{Nd}])|;/u.test(text)&&/(ఖర్చు|కొన్నాను|\b(?:kharchu|kharcu|konnanu|konnaanu|spent|bought)\b|खर्च|खरीदा)/iu.test(text))return true;
   return /(\band\b|మరియు|అలాగే|और|तथा)/i.test(text);
 }
 
@@ -239,6 +242,9 @@ export function interpretUtterance(raw: string, ctx: InterpretContext): VoiceInt
     return ctx.hasActiveDraft&&negativeWrite[0].toLowerCase()===exact.toLowerCase()?{type:"stop_cancel"}:{type:"review_required"};
   }
   if(NEGATIVE_CUE_RE.test(whole)){
+    // Keep the existing conservative review boundary for grouped fractional
+    // replacement commands; a precise numeric decoder is not write authority.
+    if(/\d+(?:,\d+)+\.\d+/u.test(normalizeDigits(whole)))return {type:"review_required"};
     if(ctx.hasActiveDraft){
       if(BARE_NEGATIVE_RE.test(whole))return {type:"stop_cancel"};
       if(!needsManualAmountReview(text)){
