@@ -183,6 +183,11 @@ jobs:
           # screenshot artifact, or logs. Hook requires actual cookie auth.
           export SAHAYAK_CAPTURE_OPT_IN=disposable-owner-operations-v1
           export SAHAYAK_CAPTURE_DIR="$capture"
+          export SAHAYAK_CAPTURE_FFMPEG="$(realpath "$(command -v ffmpeg)")"
+          export SAHAYAK_CAPTURE_FFPROBE="$(realpath "$(command -v ffprobe)")"
+          [[ -x "$SAHAYAK_CAPTURE_FFMPEG" && -x "$SAHAYAK_CAPTURE_FFPROBE" ]]
+          "$SAHAYAK_CAPTURE_FFMPEG" -version >/dev/null
+          "$SAHAYAK_CAPTURE_FFPROBE" -version >/dev/null
           if ! (cd frontend && npx playwright test e2e/v3_integrated_live.spec.ts \
             --grep 'saved business workspace preserves one identity across linked order, payments, material check, updated plan and return' \
             --workers=1 --retries=0 --trace=off --reporter=json) >"$logs/test.json" 2>"$logs/test.stderr"; then
@@ -196,7 +201,7 @@ jobs:
                    "capture safety changed", "incomplete actual journey", "insufficient actual frames",
                    "MP4 proof failed", "capture safety changed during encoding",
                    "encoder_timeout", "encoder_resource", "encoder_font", "encoder_input", "encoder_filter", "encoder_other",
-                   "encoder_missing", "encoder_permission", "encoder_buffer", "encoder_codec", "encoder_decode", "encoder_output", "encoder_option")
+                   "encoder executable unavailable", "encoder_missing", "encoder_permission", "encoder_buffer", "encoder_codec", "encoder_decode", "encoder_output", "encoder_option")
           try:
               report = json.loads(Path(sys.argv[1]).read_text())
               errors = []

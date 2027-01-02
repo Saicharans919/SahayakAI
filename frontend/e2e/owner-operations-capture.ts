@@ -56,6 +56,11 @@ export class OwnerOperationsCapture {
     const tree = process.env.SAHAYAK_CAPTURE_TREE ?? "";
     const dir = process.env.SAHAYAK_CAPTURE_DIR ?? "";
     const runner = process.env.RUNNER_TEMP;
+    for (const binary of ["SAHAYAK_CAPTURE_FFMPEG", "SAHAYAK_CAPTURE_FFPROBE"]) {
+      const executable = process.env[binary] ?? "";
+      gate(path.isAbsolute(executable) && fs.existsSync(executable) && fs.statSync(executable).isFile(), "encoder executable unavailable");
+      fs.accessSync(executable, fs.constants.X_OK);
+    }
     gate(process.env.GITHUB_ACTIONS === "true" && process.env.GITHUB_WORKFLOW === "Opt-in isolated owner operations recording" &&
       (process.env.GITHUB_EVENT_NAME === "workflow_dispatch" ||
         process.env.GITHUB_REF === "refs/heads/v3/jan2-operations-recording-" + sha) && process.env.APP_ENV === "test" &&
@@ -173,7 +178,7 @@ export class OwnerOperationsCapture {
     const video = path.join(this.dir, "owner-operations.mp4");
     // Add a fixed truthful border below the actual captured app; no footage
     // editing to imply a live AI response or a transfer of real money.
-    try { execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-n", "-threads", "2", "-filter_threads", "1", "-f", "image2", "-framerate", "20", "-start_number", "0",
+    try { execFileSync(process.env.SAHAYAK_CAPTURE_FFMPEG!, ["-hide_banner", "-loglevel", "error", "-n", "-threads", "2", "-filter_threads", "1", "-f", "image2", "-framerate", "20", "-start_number", "0",
       "-i", path.join(seq, "%05d.jpg"), "-vf", "scale=720:-2,pad=iw:ih+82:0:0:color=0x172135," +
       "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Isolated test records - no real money':fontsize=24:fontcolor=white:x=(w-tw)/2:y=h-67," +
       "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='Actual app and database - mock model adapters':fontsize=20:fontcolor=white:x=(w-tw)/2:y=h-35",
@@ -193,7 +198,7 @@ export class OwnerOperationsCapture {
         /invalid argument|filter|dimensions|width|height/i.test(detail) ? "encoder_filter" : "encoder_other";
       throw new Error("Owner capture held: " + category + "; encoder_status=" + (Number.isInteger(fault.status) && Math.abs(fault.status!) <= 255 ? String(fault.status) : "none") + "; encoder_stderr_bucket=" + (detail.length === 0 ? "empty" : detail.length < 128 ? "short" : detail.length < 4096 ? "medium" : "long") + "; encoder_signal=" + (fault.signal === "SIGTERM" || fault.signal === "SIGKILL" || fault.signal === "SIGSEGV" ? fault.signal : "none"));
     }
-    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", video], { encoding: "utf8", timeout: 15_000 }));
+    const probe = JSON.parse(execFileSync(process.env.SAHAYAK_CAPTURE_FFPROBE!, ["-v", "error", "-show_streams", "-show_format", "-of", "json", video], { encoding: "utf8", timeout: 15_000 }));
     const bytes = fs.statSync(video).size;
     const seconds = Number(probe.format?.duration);
     gate(bytes > 0 && bytes < LIMIT && Number.isFinite(seconds) && seconds > 10 &&
