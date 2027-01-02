@@ -1,0 +1,73 @@
+name: Opt-in actual founder guided review
+
+on:
+  push:
+    branches: ["capture/jan2-founder-review-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  founder-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact capture branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/capture/jan2-founder-review-$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD^)" == "342c4df0bd1b03b25082e9fb23a4435d8960a475" ]]
+          git diff --quiet
+          echo "SAHAYAK_PRODUCT_PARENT=342c4df0bd1b03b25082e9fb23a4435d8960a475" >> "$GITHUB_ENV"
+          echo "SAHAYAK_CAPTURE_TREE=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Capture real built guest application, no provider or account
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          capture="$(mktemp -d "$RUNNER_TEMP/founder-review-XXXXXXXX")"
+          publish="$RUNNER_TEMP/founder-review-verified"
+          trap 'rm -rf "$capture" frontend/test-results frontend/playwright-report' EXIT
+          export SAHAYAK_CAPTURE_DIR="$capture"
+          (cd frontend && node e2e/founder-guided-review-recording.cjs)
+          python - "$capture" "$publish" <<'PY_GATE'
+          import hashlib,json,os,re,sys
+          from pathlib import Path
+          cap,publish=map(Path,sys.argv[1:])
+          assert set(x.name for x in cap.iterdir())=={"founder-guided-review.webm","capture-manifest.json"}
+          m=json.loads((cap/"capture-manifest.json").read_text())
+          b=(cap/"founder-guided-review.webm").read_bytes()
+          assert m["source_commit"]==os.environ["GITHUB_SHA"] and m["source_tree"]==os.environ["SAHAYAK_CAPTURE_TREE"]
+          assert m["product_parent"]=="342c4df0bd1b03b25082e9fb23a4435d8960a475"
+          assert m["actual_application"] and m["synthetic_data"] and m["guided_practice_only"] and not m["live_ai_claim"]
+          assert m["provider_calls"]==m["business_writes"]==0 and m["guest_practice_cleared"]
+          assert len(m["timeline"])==12 and 0<len(b)==m["bytes"]<25000000 and b[:4]==bytes.fromhex("1a45dfa3")
+          assert hashlib.sha256(b).hexdigest()==m["video_sha256"]
+          assert not re.search(r"(?i)bearer|csrf|password|secret|api[_-]?key|sahayak_session",json.dumps(m))
+          publish.mkdir(mode=0o700)
+          for p in cap.iterdir():p.rename(publish/p.name)
+          PY_GATE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: founder-guided-review-${{ github.sha }}
+          path: ${{ runner.temp }}/founder-review-verified/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Remove private temporary output
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/founder-review-verified"
