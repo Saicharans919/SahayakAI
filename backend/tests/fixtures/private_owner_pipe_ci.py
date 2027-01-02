@@ -160,6 +160,7 @@ async def run():
                                     require(events.get(k)==n,"ci_audit_counts")
                         print("Private no-listener serial ASGI UI PASS:",mode,"real=0 mock="+str(expected),"witness="+str(state.witness),"financial=0",flush=True)
                     finally:
+                        print("Closed request histogram",json.dumps(relay.request_histogram,sort_keys=True),"serial",relay.last_id,"sent",state.sent,"witness",state.witness,"saved",state.saved_rev,"transitioned",state.transitioned,flush=True)
                         if not relay.completed:
                             if report.get("last_http_hold"):print("Canonical closed hold status",json.dumps(report["last_http_hold"]),flush=True)
                             await adapter.close()

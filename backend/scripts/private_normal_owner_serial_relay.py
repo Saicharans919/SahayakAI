@@ -17,7 +17,7 @@ from scripts.prove_cloud_kitchen_owner import Held, require
 from scripts.private_normal_owner_relay_policy import RelayState
 
 MAX_MESSAGE=800000
-MAX_REQUESTS=240
+MAX_REQUESTS=500
 MAX_APPROVAL_SECONDS=30
 
 class SerialRelay:
@@ -34,6 +34,7 @@ class SerialRelay:
         self.verify_witness=verify_witness
         self.close_private=close_private
         self.last_id=0
+        self.request_histogram={}
         self.busy=False
         self.completed=False
 
@@ -75,6 +76,10 @@ class SerialRelay:
                         and len(request["body"].encode())<=16000,"owner_pipe_request_body")
                 body=strict_founder_json(request["body"].encode(),16000) if request["body"] else None
                 gate,path=self.state.validate(request,body)
+                tail=path.rsplit("/",1)[-1]
+                category=tail if tail in {"bootstrap","session","login","logout","me","status","turn","edit","review-save","resume","transition-to-management","preferences","consents","saved-cases","business-profile","capital-firewall","inventory","orders","udhaar","scenarios","reviewed-basis","quotes","reviewed-plan","order-workspace","venture-cases"} else "bound-read"
+                key=request["method"]+":"+category
+                self.request_histogram[key]=self.request_histogram.get(key,0)+1
                 approved=gate in {"read","login","logout","preference"} or await self._terminal(gate,body,ident)
                 self.state.begin(request,body,terminal_approved=approved,current_view=approved)
                 # The reviewed canonical callback must independently assert exact

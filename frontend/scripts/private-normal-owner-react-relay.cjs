@@ -305,6 +305,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
       await q("planner-open-saved").click();await business(true);
       await q("owner-planner-transition-open").click();await q("owner-planner-transition-confirm").check();await q("owner-planner-transition-send").click();
       await wait(()=>management!==null&&!fatal);
+      console.error("Private mock stage: management receipt returned");
     }
     // Parent-owned human navigation/consent/actions only. No auto-send or retry.
     // The child sees only ephemeral synthetic login, never a provider key.
@@ -316,6 +317,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
       }
       if(management){
         await expect(q("owner-planner-management-receipt")).toBeVisible();
+        if(mode==="mock")console.error("Private mock stage: management receipt visible");
         if(mode==="actual")await page.screenshot({path:path.join(record,"owner-management.png"),fullPage:false});
         const review=await pipe.exchange({kind:"management-witness",venture_id:management.venture_id,revision:management.venture_case_revision},async()=>await visible()&&await q("owner-planner-management-receipt").isVisible());
         assert.equal(review.ok,true);assert.equal(review.clearCookies,true);await context.clearCookies();loggedOut=true;management=null;
