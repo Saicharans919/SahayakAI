@@ -1,0 +1,55 @@
+name: Synthetic cookie owner binding registered-route proof
+on:
+  push:
+    branches: ["qa/jan2-cookie-owner-binding-*"]
+permissions:
+  contents: read
+jobs:
+  cookie_owner_binding:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sahayakai_cookie_owner_ci
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sahayakai_cookie_owner_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      APP_ENV: test
+      DATABASE_ADMIN_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/sahayakai_cookie_owner_ci
+      DATABASE_URL: postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:55432/sahayakai_cookie_owner_ci
+      RUN_LIVE_DB_TESTS: "1"
+      RUN_LIVE_GEMINI_TESTS: "0"
+      GEMINI_API_KEY: ""
+      SARVAM_API_KEY: ""
+      OPENAI_API_KEY: ""
+      BHASHINI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: |
+          uv python install 3.12
+          uv sync --all-extras
+      - name: Prepare fresh disposable PostgreSQL
+        run: |
+          sed 's/ON DATABASE sahayakai TO/ON DATABASE sahayakai_cookie_owner_ci TO/' backend/docker/init-db.sql | PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55432 -U postgres -d sahayakai_cookie_owner_ci
+          (cd backend && uv run --no-sync alembic upgrade head && uv run --no-sync python scripts/apply_hardening_sql.py)
+      - name: Actual registered API owner fence and strict cookie tests
+        working-directory: backend
+        run: |
+          uv run --no-sync ruff check app/core/security.py app/core/config.py app/core/reviewed_transport.py tests/test_cookie_owner_binding.py
+          uv run --no-sync pytest -q tests/test_cookie_owner_binding.py
