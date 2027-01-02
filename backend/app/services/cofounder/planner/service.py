@@ -68,6 +68,13 @@ from app.services.cofounder.planner.gateway import (
     PlannerProviderError,
 )
 from app.services.cofounder.planner.grounding import build_grounding_packet
+from app.services.cofounder.planner.judge_event import (
+    JUDGE_CAP,
+    JUDGE_OWNER,
+    JUDGE_SCENARIO,
+    JUDGE_TTL,
+    JudgeInvitation,
+)
 from app.services.cofounder.planner.store import (
     PlannerCaseState,
     PlannerSessionStore,
@@ -1640,6 +1647,23 @@ def _build_allowed_next_turn(
     )
 
 
+def _hosted_judge_expiry(
+    invitation: JudgeInvitation | None, app_env: str, authority: PlannerAuthorityContext,
+) -> datetime | None:
+    """Only the distinct private server app supplies this server-owned context.
+    It cannot be submitted using the canonical ordinary planner wire schema.
+    The mounted app separately verifies the durable invitation/consent before
+    every turn and dispatch; this helper is only the internal lifetime gate.
+    """
+    if (type(invitation) is not JudgeInvitation or invitation.hosted_profile is not True
+        or invitation.enabled is not True or app_env != "staging"
+        or authority.founder_id != JUDGE_OWNER or authority.auth_mode != "cookie"
+        or not isinstance(invitation.expires_at, datetime)
+        or invitation.expires_at.utcoffset() != timedelta(0)):
+        return None
+    return invitation.expires_at
+
+
 async def create_synthetic_test_session(
     *,
     payload: SyntheticTestSessionCreateRequest,
@@ -1656,6 +1680,7 @@ async def create_synthetic_test_session(
     store: PlannerSessionStore = planner_session_store,
     synthetic_store: SyntheticTestSessionStore = synthetic_test_session_store,
     now_utc: datetime | None = None,
+    hosted_judge: JudgeInvitation | None = None,
 ) -> FounderPlannerSyntheticSessionStatusResponse:
     """Create a server-bound synthetic multi-turn test session for (owner, session_id, epoch)."""
     observed_synth = synthetic_store.get(
@@ -1669,7 +1694,17 @@ async def create_synthetic_test_session(
         session_token_hash=authority.session_token_hash,
         require_egress_grant=True,
     )
-    if app_env not in ("development", "test"):
+    hosted_expiry = _hosted_judge_expiry(hosted_judge, app_env, authority)
+    hosted_allowed = (
+        hosted_expiry is not None
+        and observed_at < hosted_expiry <= observed_at + timedelta(seconds=JUDGE_TTL)
+        and payload.scenario_id == JUDGE_SCENARIO
+        and payload.ttl_seconds == JUDGE_TTL and payload.max_attempts == JUDGE_CAP
+        and max_attempts_per_case == JUDGE_CAP and live_model_enabled
+        and not real_founder_data_allowed and not emergency_stop_egress
+        and not has_injected_gateway
+    )
+    if app_env not in ("development", "test") and not hosted_allowed:
         raise SahayakError(
             code="REAL_FOUNDER_DATA_BLOCKED",
             message_en="Synthetic developer-only planner sessions are restricted to development/test.",
@@ -1688,7 +1723,8 @@ async def create_synthetic_test_session(
         scenario_id=scenario.scenario_id,
         locale=scenario.locale,
         created_at=now,
-        expires_at=now + timedelta(seconds=payload.ttl_seconds),
+        expires_at=min(now + timedelta(seconds=payload.ttl_seconds), hosted_expiry)
+            if hosted_allowed else now + timedelta(seconds=payload.ttl_seconds),
         max_attempts=max_att,
     )
     if (
@@ -1718,6 +1754,7 @@ async def create_synthetic_test_session(
         store=store,
         synthetic_store=synthetic_store,
         now_utc=now_utc,
+        hosted_judge=hosted_judge,
     )
 
 
@@ -1736,6 +1773,7 @@ async def revoke_synthetic_test_session(
     store: PlannerSessionStore = planner_session_store,
     synthetic_store: SyntheticTestSessionStore = synthetic_test_session_store,
     now_utc: datetime | None = None,
+    hosted_judge: JudgeInvitation | None = None,
 ) -> FounderPlannerSyntheticSessionStatusResponse:
     observed = synthetic_store.get(
         authority.founder_id, authority.session_id, authority.permission_epoch
@@ -1781,6 +1819,7 @@ async def revoke_synthetic_test_session(
         store=store,
         synthetic_store=synthetic_store,
         now_utc=now_utc,
+        hosted_judge=hosted_judge,
     )
 
 
@@ -1800,6 +1839,7 @@ async def get_synthetic_session_status(
     store: PlannerSessionStore = planner_session_store,
     synthetic_store: SyntheticTestSessionStore = synthetic_test_session_store,
     now_utc: datetime | None = None,
+    hosted_judge: JudgeInvitation | None = None,
 ) -> FounderPlannerSyntheticSessionStatusResponse:
     """Return server-bound synthetic test-session route, authority, cap, allowed next turn & usage."""
     observed = synthetic_store.get(
@@ -1827,10 +1867,15 @@ async def get_synthetic_session_status(
         else:
             raise
 
+    hosted_expiry = _hosted_judge_expiry(hosted_judge, app_env, authority)
+    hosted_active = (
+        hosted_expiry is not None and (now_utc or datetime.now(UTC)) < hosted_expiry
+        and not real_founder_data_allowed and not has_injected_gateway
+    )
     synthetic_only_enforced = not has_injected_gateway and not real_founder_data_allowed
     if emergency_stop_egress:
         active_route = "blocked_by_kill_switch"
-    elif app_env not in ("development", "test"):
+    elif app_env not in ("development", "test") and not hosted_active:
         active_route = "blocked_by_environment"
     elif has_injected_gateway:
         active_route = "mock_injected"
@@ -1947,7 +1992,8 @@ async def get_synthetic_session_status(
         "synthetic_only_enforced": synthetic_only_enforced or synth_sess is not None,
         "adult_audience_verified": True,
         "egress_consent_granted": egress_consent_granted,
-        "approved_synthetic_scenario_ids": [s.scenario_id for s in APPROVED_SYNTHETIC_SCENARIOS],
+        "approved_synthetic_scenario_ids": [JUDGE_SCENARIO] if hosted_expiry is not None
+            else [s.scenario_id for s in APPROVED_SYNTHETIC_SCENARIOS],
         "synthetic_session": synth_summary,
     }
 

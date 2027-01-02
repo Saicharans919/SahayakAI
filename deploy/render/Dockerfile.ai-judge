@@ -1,0 +1,21 @@
+# Separate, API-only invited judge image. No .env or general app entrypoint.
+FROM python:3.12-slim AS builder
+WORKDIR /app/backend
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+RUN pip install --no-cache-dir uv
+COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+FROM python:3.12-slim
+WORKDIR /app/backend
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/backend/.venv/bin:$PATH"
+COPY --from=builder /app/backend/.venv /app/backend/.venv
+COPY backend/app ./app
+COPY policy_corpus /app/policy_corpus
+COPY domain_packs /app/domain_packs
+COPY features.yaml /app/features.yaml
+RUN groupadd --system appuser && useradd --system --gid appuser --home-dir /nonexistent --no-create-home appuser
+USER appuser
+EXPOSE 10000
+# One worker; crash/restart consumes the durable event, never restores a lease.
+CMD ["uvicorn","app.judge_service:create_judge_app","--factory","--host","0.0.0.0","--port","10000","--workers","1","--no-access-log"]

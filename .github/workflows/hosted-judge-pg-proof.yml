@@ -1,0 +1,94 @@
+name: Separate hosted judge actual PG admission proof (provider held)
+on:
+  push:
+    paths:
+      - ".github/workflows/hosted-judge-pg-proof.yml"
+      - "backend/app/judge_service.py"
+      - "backend/app/services/cofounder/planner/**"
+      - "backend/app/api/v1/**"
+      - "backend/app/core/**"
+      - "backend/app/models/**"
+      - "backend/app/schemas/**"
+      - "backend/alembic/**"
+      - "backend/tests/contract/test_hosted_judge_pg_ci.py"
+      - "backend/tests/unit/test_hosted_judge_service.py"
+      - "backend/uv.lock"
+      - "deploy/render/prepare-ai-judge.sql"
+      - "deploy/render/Dockerfile.ai-judge"
+      - "render-ai-judge.yaml"
+  pull_request:
+    paths:
+      - ".github/workflows/hosted-judge-pg-proof.yml"
+      - "backend/app/judge_service.py"
+      - "backend/app/services/cofounder/planner/**"
+      - "backend/app/api/v1/**"
+      - "backend/app/core/**"
+      - "backend/app/models/**"
+      - "backend/app/schemas/**"
+      - "backend/alembic/**"
+      - "backend/tests/contract/test_hosted_judge_pg_ci.py"
+      - "backend/uv.lock"
+      - "deploy/render/prepare-ai-judge.sql"
+      - "deploy/render/Dockerfile.ai-judge"
+      - "render-ai-judge.yaml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-judge-pg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sahayakai_judge_ci_anchor
+        ports:
+          - 55435:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sahayakai_judge_ci_anchor"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      SAHAYAK_RUN_HOSTED_JUDGE_PG_PROOF: "1"
+      RUN_LIVE_DB_TESTS: "0"
+      RUN_LIVE_GEMINI_TESTS: "0"
+      GEMINI_API_KEY: ""
+      JUDGE_GEMINI_API_KEY: ""
+      SARVAM_API_KEY: ""
+      OPENAI_API_KEY: ""
+      BHASHINI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - name: Locked backend dependencies
+        working-directory: backend
+        run: |
+          uv python install 3.12
+          uv sync --locked --all-extras
+      - name: Enable TLS on disposable database (no production credential)
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/judge.key" -out "$RUNNER_TEMP/judge.crt" >/dev/null 2>&1
+          docker cp "$RUNNER_TEMP/judge.key" "$PG_CONTAINER":/tmp/ci-judge.key
+          docker cp "$RUNNER_TEMP/judge.crt" "$PG_CONTAINER":/tmp/ci-judge.crt
+          docker exec --user root "$PG_CONTAINER" sh -c 'install -o postgres -g postgres -m 0600 /tmp/ci-judge.key "$PGDATA/server.key"; install -o postgres -g postgres -m 0644 /tmp/ci-judge.crt "$PGDATA/server.crt"; rm /tmp/ci-judge.key /tmp/ci-judge.crt'
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55435 -U postgres -d sahayakai_judge_ci_anchor -c "ALTER SYSTEM SET ssl = on"
+          psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55435 -U postgres -d sahayakai_judge_ci_anchor -c "SELECT pg_reload_conf()"
+          for i in {1..10}; do
+            if psql "host=127.0.0.1 port=55435 dbname=sahayakai_judge_ci_anchor user=postgres sslmode=require" -Atc 'SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()' | grep -qx t; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Actual migrations, owner cookie, isolated ASGI, durable attempt hold, cleanup
+        working-directory: backend
+        run: uv run --no-sync pytest -q -rs tests/contract/test_hosted_judge_pg_ci.py
+      - name: Remove transient certificate files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/judge.key" "$RUNNER_TEMP/judge.crt"

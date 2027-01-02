@@ -1,0 +1,73 @@
+# REVIEW ONLY. Do not apply this blueprint until the isolated DB, persistent
+# revocation barrier, approved synthetic event, provider budget, and UI are reviewed.
+# This is NOT the existing Render auth-test g2 service.
+services:
+  - type: web
+    name: sahayakai-ai-judge
+    runtime: docker
+    region: singapore
+    plan: starter
+    autoDeployTrigger: off
+    dockerfilePath: ./deploy/render/Dockerfile.ai-judge
+    dockerContext: .
+    healthCheckPath: /ready
+    disk:
+      name: judge-revocation
+      mountPath: /var/data/judge
+      sizeGB: 1
+    envVars:
+      - key: JUDGE_PROFILE_MODE
+        value: isolated-synthetic-judge-v1
+      - key: JUDGE_ACTUAL_ENABLED
+        value: "false"
+      - key: APP_ENV
+        value: staging
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_ADMIN_URL
+        value: ""
+      - key: CORS_ORIGINS
+        value: https://sahayakai-ai-judge.onrender.com
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: JWT_EXPIRE_MINUTES
+        value: "15"
+      - key: REQUIRE_COOKIE_SESSION_AUTH
+        value: "true"
+      - key: REQUIRE_EXPLICIT_AUDIENCE_GATE
+        value: "true"
+      - key: EMERGENCY_STOP_WRITES
+        value: "true"
+      - key: EMERGENCY_STOP_EGRESS
+        value: "true"
+      - key: REVOCATION_BARRIER_REQUIRED
+        value: "true"
+      - key: REVOCATION_BARRIER_PATH
+        value: /var/data/judge/revocations.jsonl
+      - key: STAGING_DEMO_ENABLED
+        value: "false"
+      - key: ARENA_ALLOW_HEADER_OVERRIDE
+        value: "false"
+      - key: ASR_MODEL
+        value: mock
+      - key: LLM_MODEL
+        value: mock
+      - key: TTS_MODEL
+        value: mock
+      - key: VLM_MODEL
+        value: mock
+      - key: FOUNDER_PLANNER_ENABLED
+        value: "false"
+      - key: FOUNDER_PLANNER_LIVE_MODEL_ENABLED
+        value: "false"
+      - key: FOUNDER_PLANNER_ALLOW_REAL_FOUNDER_DATA
+        value: "false"
+      - key: FOUNDER_PLANNER_PINNED_MODEL
+        value: gemini-3.5-flash-lite
+      - key: FOUNDER_PLANNER_MAX_ATTEMPTS_PER_CASE
+        value: "3"
+      - key: FOUNDER_PLANNER_MAX_ATTEMPTS_PER_OWNER_HOUR
+        value: "3"
+# Only after separate approval, inject JUDGE_GEMINI_API_KEY through Render's
+# secret environment UI; set JUDGE_INVITATION_EXPIRES_AT to UTC <=15m from entry.
+# Never set GEMINI_API_KEY or enable general planner flags.

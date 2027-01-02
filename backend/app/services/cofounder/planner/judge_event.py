@@ -1,5 +1,4 @@
-"""Dormant fixed-fictional judge authority. No router, configuration reader,
-provider, business write, or automatic activation.
+"""Fixed-fictional judge authority. No automatic activation or provider here.
 
 A future separately approved private profile must explicitly construct the
 invitation, provision existing server Consent rows, and use the canonical
@@ -45,6 +44,10 @@ JUDGE_EVENT = "sahayakai-invited-kirana-v1"
 JUDGE_ORIGIN = "https://sahayakai-auth-test.onrender.com"
 JUDGE_DB = "sahayakai_auth_test_g2"
 JUDGE_ROLE = "sahayak_auth_test_g2_app"
+# The separate service never inherits the auth-test DB or service origin.
+HOSTED_JUDGE_ORIGIN = "https://sahayakai-ai-judge.onrender.com"
+HOSTED_JUDGE_DB = "sahayakai_ai_judge_v1"
+HOSTED_JUDGE_ROLE = "sahayak_ai_judge_app"
 JUDGE_SCENARIO = "kirana_hi_hinglish"
 JUDGE_MODEL = "gemini-3.5-flash-lite"
 JUDGE_CAP = 3
@@ -85,6 +88,13 @@ class JudgeInvitation:
     """Server-owned release input only. No environment or HTTP reader."""
     enabled: bool = False
     expires_at: datetime | None = None
+    hosted_profile: bool = False
+
+    @property
+    def identity(self) -> tuple[str, str, str]:
+        if self.hosted_profile is True:
+            return HOSTED_JUDGE_ORIGIN, HOSTED_JUDGE_DB, HOSTED_JUDGE_ROLE
+        return JUDGE_ORIGIN, JUDGE_DB, JUDGE_ROLE
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,6 +231,7 @@ def _scope_gate(invitation: JudgeInvitation, request: Request,
     cfg=get_settings()
     now=datetime.now(UTC)
     exp=invitation.expires_at
+    expected_origin, expected_db, expected_role = invitation.identity
     try:
         db=make_url(cfg.database_url)
     except Exception:
@@ -230,8 +241,8 @@ def _scope_gate(invitation: JudgeInvitation, request: Request,
         or not cfg.emergency_stop_writes or not cfg.revocation_barrier_required
         or cfg.founder_planner_enabled or cfg.founder_planner_live_model_enabled
         or cfg.founder_planner_allow_real_founder_data or cfg.arena_allow_header_override
-        or cfg.staging_demo_enabled or cfg.database_admin_url!="" or cfg.cors_origins!=JUDGE_ORIGIN
-        or db.database!=JUDGE_DB or db.username!=JUDGE_ROLE
+        or cfg.staging_demo_enabled or cfg.database_admin_url!="" or cfg.cors_origins!=expected_origin
+        or db.database!=expected_db or db.username!=expected_role
         or any((value or "").strip() for value in (
             cfg.gemini_api_key,cfg.openai_api_key,cfg.sarvam_api_key,cfg.bhashini_api_key,cfg.bhashini_user_id,
             cfg.asr_provider,cfg.tts_provider,cfg.llm_provider,cfg.vlm_provider,
@@ -257,7 +268,7 @@ def _scope_gate(invitation: JudgeInvitation, request: Request,
         or getattr(state,"auth_mode",None)!="cookie" or str(getattr(state,"session_id",""))!=sid
         or getattr(state,"session_token_hash",None)!=digest
         or getattr(state,"permission_epoch",None)!=authority.permission_epoch
-        or request.headers.get("authorization") or request.headers.get("host")!=JUDGE_ORIGIN.removeprefix("https://")):
+        or request.headers.get("authorization") or request.headers.get("host")!=expected_origin.removeprefix("https://")):
         raise _held()
     origins=request.headers.getlist("origin")
     origin=request.headers.get("origin")
@@ -265,8 +276,8 @@ def _scope_gate(invitation: JudgeInvitation, request: Request,
         or len(request.headers.getlist("x-sahayak-audience"))!=1
         or len(request.headers.getlist("x-sahayak-synthetic-session-id"))>1):
         raise _held()
-    if (request.method in {"POST","DELETE"} and (origin!=JUDGE_ORIGIN or request.url.query)
-        or request.method not in {"GET","POST","DELETE"} or (origin and origin!=JUDGE_ORIGIN)):
+    if (request.method in {"POST","DELETE"} and (origin!=expected_origin or request.url.query)
+        or request.method not in {"GET","POST","DELETE"} or (origin and origin!=expected_origin)):
         raise _held()
     return exp
 
@@ -324,7 +335,7 @@ class PostgresJudgeEvent:
             AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND rolcanlogin
             AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication)
             AND NOT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=pg_roles.oid))"""),
-            {"db":JUDGE_DB,"role":JUDGE_ROLE})).scalar_one()
+            {"db":self._invitation.identity[1],"role":self._invitation.identity[2]})).scalar_one()
         if identity is not True:
             raise _held()
 
@@ -494,7 +505,8 @@ class PostgresJudgeEvent:
         _strict_scope_barrier(self._invitation,request,authority,purpose=True)
 
     async def attempts_used(self,request: Request,authority: PlannerAuthorityContext,claim: JudgeClaim) -> int:
-        if request.url.path not in {_BASE+"/synthetic-session",_BASE+"/synthetic-session-status",_BASE+"/turn"}:
+        if (request.url.path not in {_BASE+"/synthetic-session",_BASE+"/synthetic-session-status",_BASE+"/turn"}
+            and not (request.method == "GET" and request.url.path.startswith(_BASE+"/cases/"))):
             raise _held()
         await self._authorize(request,authority,purpose=False)
         async with founder_rls_transaction(JUDGE_OWNER) as session:
@@ -503,6 +515,12 @@ class PostgresJudgeEvent:
             count=len(self._match(state,claim,authority,active=False).slots)
         _strict_scope_barrier(self._invitation,request,authority,purpose=False)
         return count
+
+    async def verify_read(self, request: Request, authority: PlannerAuthorityContext) -> None:
+        """Verify an adult cookie within the exact profile before any status/read."""
+        await self._authorize(request, authority, purpose=False)
+        async with founder_rls_transaction(JUDGE_OWNER) as session:
+            await self._session(session, request, authority, purpose=False)
 
     async def close(self,request: Request,authority: PlannerAuthorityContext,claim: JudgeClaim) -> None:
         if ((request.method,request.url.path)!=("DELETE",_BASE+"/synthetic-session")
