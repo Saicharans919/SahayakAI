@@ -69,8 +69,10 @@ export default function OwnerPlannerConversationSurface({locale,port,hideAmounts
    const next=admitPlannerTurn(raw,a.locale,a.previous?.turn??null,seen.current,port.snapshot_day);
    if(!next||!plannerTurnDisplaySafe(next,sanitizeText)||next.case_ref.revision!==(a.previous?.ref.revision??0)+1)throw new OwnerPlannerHold("uncertain");
    allowReload(next.case_ref.case_id);
-   const detail=await port.readCase(next.case_ref.case_id,c.signal,a.locale);if(!valid(c,a.previous))return;
-   if(!displaySafe(detail,sanitizeText)||!samePlannerRef(detail.ref,next.case_ref)||!same(detail.turn,next)||detail.savedVentureId!==(a.previous?.savedVentureId??null)||detail.savedVentureRevision!==(a.previous?.savedVentureRevision??null)||!same(detail.attachedCash,a.previous?.attachedCash??null)||!preservesReviewedFacts(a.previous,detail,a.action)||a.previous&&(detail.category!==a.previous.category||detail.entryMode!==a.previous.entryMode))throw new OwnerPlannerHold("uncertain");
+   // The dedicated owner port already performed the authoritative readback and final owner fence.
+   // Use its exact admitted projection; never dispatch a redundant full read or trust the raw turn alone.
+   const detail=port.currentCase();if(!valid(c,a.previous))return;
+   if(!detail||!displaySafe(detail,sanitizeText)||!samePlannerRef(detail.ref,next.case_ref)||!same(detail.turn,next)||detail.savedVentureId!==(a.previous?.savedVentureId??null)||detail.savedVentureRevision!==(a.previous?.savedVentureRevision??null)||!same(detail.attachedCash,a.previous?.attachedCash??null)||!preservesReviewedFacts(a.previous,detail,a.action)||a.previous&&(detail.category!==a.previous.category||detail.entryMode!==a.previous.entryMode))throw new OwnerPlannerHold("uncertain");
    install(detail,"live");
   }catch(e){if(valid(c,a.previous))holdNow(errorKind(e))}finally{finish(c)}
  }

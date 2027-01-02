@@ -11,9 +11,16 @@ const q=(n:number,locale:PlannerLocale)=>turn(n,locale,{kind:"question",id:"ques
 const options=(n:number,locale:PlannerLocale)=>turn(n,locale,{kind:"options",options:[{id:"home",title:"Home kitchen",reason:"Use existing space",evidence_refs:[],unknowns:["Demand unknown"]}]});
 const task=(n:number,locale:PlannerLocale)=>turn(n,locale,{kind:"task",task:{id:"prepare",title:"Check buyer needs",reason:"No spending yet",status:"ready_to_review",evidence_refs:[],unknowns:["Demand unknown"]}});
 const detail=(t:PlannerTurn,stored=false):OwnerLiveCaseProjection=>({ref:t.case_ref,turn:t,status:"active",facts:[],proposals:[],category:"food",entryMode:"challenge_idea",suggestedCategory:null,suggestedEntryMode:null,roadmap:t.interaction.kind==="task"?{title:"Kitchen",stale:false,phases:roadmapPhaseKeys.map(key=>({key,title:key,guidance:"Check before spending",status:"ready_to_review",unknowns:["Demand unknown"]}))}:null,savedVentureId:stored?venture:null,savedVentureRevision:stored?1:null,savedPlanRevision:stored?1:null,attachedCash:null});
-function port(request=vi.fn(),readCase=vi.fn(),saveCase=vi.fn(),grantConsent=vi.fn()){
- // Unit mock of an already admitted owner port, not a live model/provider.
- return {mode:"owner_live_api",owner_id:owner,session_generation:1,snapshot_day:day,isCurrent:()=>true,currentCase:vi.fn().mockReturnValue(null),request,readCase,saveCase,editCase:vi.fn(),grantConsent} as unknown as OwnerPlannerLivePort;
+function port(request=vi.fn(),admittedProjection=vi.fn(),saveCase=vi.fn(),grantConsent=vi.fn()){
+ // Unit mock of the owner port's internal admitted readback, not a real model/provider.
+ // The UI must consume currentCase after request instead of redispatching readCase.
+ const currentCase=vi.fn().mockReturnValue(null);
+ const checkedRequest=vi.fn(async(body:PlannerRequest,signal:AbortSignal)=>{
+  const raw=await request(body,signal);
+  if(!signal.aborted){const admitted=await admittedProjection();if(!signal.aborted&&admitted!==undefined)currentCase.mockReturnValue(admitted)}
+  return raw;
+ });
+ return {mode:"owner_live_api",owner_id:owner,session_generation:1,snapshot_day:day,isCurrent:()=>true,currentCase,request:checkedRequest,readCase:vi.fn(),saveCase,editCase:vi.fn(),grantConsent} as unknown as OwnerPlannerLivePort;
 }
 const write=(value:string)=>fireEvent.change(screen.getByTestId("cofounder-text-input"),{target:{value}});
 const click=(id:string)=>fireEvent.click(screen.getByTestId(id));
@@ -32,7 +39,7 @@ it("keeps the real owner case across language switches and allows message correc
  expect(request.mock.calls[2][0]).toMatchObject({locale:"hi",case_ref:two.case_ref,action:{kind:"message",text:"कर्ज़ नहीं चाहिए"}});
  host.rerender(renderSurface(p,"en"));send("What about packing costs?");await waitFor(()=>expect(request).toHaveBeenCalledTimes(4));
  expect(request.mock.calls[3][0]).toMatchObject({locale:"en",case_ref:three.case_ref,action:{kind:"message",text:"What about packing costs?"}});
- await screen.findByTestId("planner-owner-live-reply");
+ await screen.findByTestId("planner-owner-live-reply");expect(read).toHaveBeenCalledTimes(4);expect(p.readCase).not.toHaveBeenCalled();
 });
 it("resumes a stored business without claiming a fresh AI call, and updates only its explicit reviewed revision",async()=>{
  const seed=detail(task(2,"te"),true),fresh={...seed,savedVentureRevision:2,savedPlanRevision:2};
@@ -68,7 +75,7 @@ it("disposable contract test path is explicitly labelled as synthetic and never 
  const one=q(1,"en"),p={...port(vi.fn().mockResolvedValue(one),vi.fn().mockResolvedValue(detail(one))),mode:"owner_contract_test" as const};
  render(<OwnerPlannerConversationSurface locale="en" port={p} hideAmounts={false} sanitizeText={sanitize}/>);
  expect(screen.getByTestId("planner-owner-contract-test")).toHaveTextContent("No live AI or real business actions");
- send("Fictional kitchen");await screen.findByTestId("planner-owner-contract-reply");expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(screen.getByTestId("planner-owner-cash-details")).toBeVisible();
+ send("Fictional kitchen");await screen.findByTestId("planner-owner-contract-reply");expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(screen.getByTestId("planner-owner-cash-details")).toBeVisible();expect(p.readCase).not.toHaveBeenCalled();
 });
 it("admits server-attested removal of borrowing permission on founder text but rejects any changed reviewed money",async()=>{
  const finance={id:"finance",field:"financing_requested" as const,value:"true",unknown:false,provenance:"founder_confirmed_edit" as const,paise:null};
@@ -87,7 +94,7 @@ it("restores the exact current unsaved case on route re-entry without a new requ
  const first=render(renderSurface(p));send("Fictional kitchen");await screen.findByTestId("planner-question");
  vi.mocked(p.currentCase).mockReturnValue(active);first.unmount();
  const returned=render(renderSurface(p,"hi",active));await screen.findByTestId("planner-owner-restored");
- expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(request).toHaveBeenCalledTimes(1);expect(read).toHaveBeenCalledTimes(1);
+ expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(request).toHaveBeenCalledTimes(1);expect(read).toHaveBeenCalledTimes(1);expect(p.readCase).not.toHaveBeenCalled();
  send("घर से खाना बनाती हूँ");await screen.findByTestId("planner-options");
  expect(request.mock.calls[1][0]).toMatchObject({locale:"hi",case_ref:one.case_ref});
  vi.mocked(p.currentCase).mockReturnValue(next);returned.unmount();
@@ -117,4 +124,20 @@ it.each(["owner_live_api","owner_contract_test"] as const)("checks shared home/b
  const result=await screen.findByTestId("planner-owner-cash-result");expect(result).toHaveTextContent("₹2000.00");expect(result).toHaveTextContent("not a recommendation to spend or borrow");
  expect(p.editCase).toHaveBeenCalledOnce();expect(p.editCase).toHaveBeenCalledWith(seed.ref.case_id,expect.objectContaining({expected_revision:2,expected_snapshot_id:"s2",expected_as_of:day,locale:"en",updates:expect.arrayContaining([expect.objectContaining({field:"available_capital",action:"set",paise_value:500000}),expect.objectContaining({field:"cash_pool",action:"set",value:"includes_household"}),expect.objectContaining({field:"household_reserve",action:"set",paise_value:300000})])}),expect.any(AbortSignal));
  expect(request).not.toHaveBeenCalled();expect(p.saveCase).not.toHaveBeenCalled();
+});
+
+it("rejects stale admitted projection without a redundant read and only reads on explicit reload",async()=>{
+ const one=q(1,"en"),two=options(2,"en"),stale=detail(one),next=detail(two);
+ const request=vi.fn().mockResolvedValueOnce(one).mockResolvedValueOnce(two),project=vi.fn().mockResolvedValueOnce(stale).mockResolvedValueOnce(stale),p=port(request,project);
+ render(renderSurface(p));send("Fictional kitchen");await screen.findByTestId("planner-question");
+ send("I can cook lunch");await screen.findByText(/could not confirm the result/);
+ expect(screen.queryByTestId("planner-options")).toBeNull();expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(request).toHaveBeenCalledTimes(2);expect(p.readCase).not.toHaveBeenCalled();
+ vi.mocked(p.readCase).mockResolvedValue(next);click("planner-reload-case");await screen.findByTestId("planner-owner-restored");
+ expect(screen.getByTestId("planner-options")).toBeVisible();expect(p.readCase).toHaveBeenCalledOnce();expect(p.readCase).toHaveBeenCalledWith(two.case_ref.case_id,expect.any(AbortSignal),"en");
+ expect(request).toHaveBeenCalledTimes(2);
+});
+it("does not display an unpaired raw reply when no owner projection has been admitted",async()=>{
+ const p=port(vi.fn().mockResolvedValue(q(1,"en")));
+ render(renderSurface(p));send("Fictional kitchen");await screen.findByText(/could not confirm the result/);
+ expect(screen.queryByTestId("planner-question")).toBeNull();expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(p.readCase).not.toHaveBeenCalled();
 });
