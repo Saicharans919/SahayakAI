@@ -47,14 +47,11 @@ const entryModes=new Set<EntryMode>(["discover_skill","challenge_idea","existing
 
 // Only validated, current fields are projected for rendering. No raw receipt,
 // provider text, evidence URL, telemetry claim or downstream command is rendered.
-export function admitPlannerCase(raw:unknown,locale:PlannerLocale,day:string,sanitize:(s:string)=>string,expected?:PlannerTurn):PlannerCaseView|null{
+function admitCaseWithTelemetry(raw:unknown,locale:PlannerLocale,day:string,sanitize:(s:string)=>string,expected:PlannerTurn|undefined,admitTelemetry:(rows:readonly unknown[],turn:PlannerTurn,expected:PlannerTurn|undefined)=>boolean):PlannerCaseView|null{
  const d=obj(raw);if(!d||d.locale!==locale||!["active","paused","revoked"].includes(String(d.status))||!Array.isArray(d.telemetry)||d.telemetry.length>100||!d.telemetry.length||!categories.has(d.business_category as Category)||!entryModes.has(d.entry_mode as EntryMode)||d.suggested_category!==null&&!categories.has(d.suggested_category as Category)||d.suggested_entry_mode!==null&&!entryModes.has(d.suggested_entry_mode as EntryMode))return null;
  const turn=admitPlannerTurn(d.latest_turn,locale,null,new Set(),day);
  if(!turn||!plannerTurnDisplaySafe(turn,sanitize)||!samePlannerRef(d.case_ref,turn.case_ref)||d.stage!==turn.stage||expected&&JSON.stringify(turn)!==JSON.stringify(expected))return null;
- // Real provider is deliberately not admitted in this local developer build.
- if(d.telemetry.some(x=>{const t=obj(x);return !t||!token(t.turn_id)||t.execution_mode!=="mock_injected"||t.validation_passed!==true||t.finish_reason!=="STOP"||t.attempts!==1||!nonnegative(t.input_tokens)||!nonnegative(t.output_tokens)||!nonnegative(t.latency_ms)}))return null;
- // A regular accepted turn has exact mock telemetry; deterministic edit may not.
- if(expected&&!d.telemetry.some(x=>obj(x)?.turn_id===turn.turn_id))return null;
+ if(!admitTelemetry(d.telemetry,turn,expected))return null;
  const cleanFacts:Fact[]=[],factIds=new Set<string>();if(!Array.isArray(d.founder_statements)||d.founder_statements.length>160)return null;
  for(const rawFact of d.founder_statements){const f=obj(rawFact);if(!f||!token(f.fact_id)||!fields.has(f.field as PlannerFactField)||factIds.has(f.fact_id)||!["founder_verbatim","founder_confirmed_edit"].includes(String(f.provenance))||(f.field==="authored_utterance")!==(f.provenance==="founder_verbatim")||!(f.paise_value===null||nonnegative(f.paise_value))||typeof f.is_unknown!=="boolean"||!["current","superseded","withdrawn"].includes(String(f.status))||!positive(f.reported_at_revision)||f.reported_at_revision>turn.case_ref.revision||!safe(f.value,240,sanitize,true))return null;
   factIds.add(f.fact_id);
@@ -81,6 +78,39 @@ export function admitPlannerCase(raw:unknown,locale:PlannerLocale,day:string,san
  if(d.persisted_venture_id!==null&&d.persisted_venture_id!==undefined&&!uuid(d.persisted_venture_id))return null;
  return Object.freeze({ref:turn.case_ref,turn,status:d.status as PlannerCaseView["status"],facts:Object.freeze(cleanFacts),proposals:Object.freeze(proposals),category:d.business_category as Category,entryMode:d.entry_mode as EntryMode,suggestedCategory:d.suggested_category as Category|null,suggestedEntryMode:d.suggested_entry_mode as EntryMode|null,roadmap,savedVentureId:typeof d.persisted_venture_id==="string"?d.persisted_venture_id:null,attachedCash});
 }
+/** Existing local mock contract stays mock-only. The private live proof has its
+ * own independent exact session decoder and does not use this function. */
+export function admitPlannerCase(raw:unknown,locale:PlannerLocale,day:string,sanitize:(s:string)=>string,expected?:PlannerTurn):PlannerCaseView|null{
+ return admitCaseWithTelemetry(raw,locale,day,sanitize,expected,(rows,turn,wanted)=>
+  !rows.some(x=>{const t=obj(x);return !t||!token(t.turn_id)||t.execution_mode!=="mock_injected"||t.validation_passed!==true||t.finish_reason!=="STOP"||t.attempts!==1||!nonnegative(t.input_tokens)||!nonnegative(t.output_tokens)||!nonnegative(t.latency_ms)})
+  &&(!wanted||rows.some(x=>obj(x)?.turn_id===turn.turn_id)));
+}
+
+export type OwnerLiveCaseProjection=Readonly<{view:PlannerCaseView;latestModelId:string|null}>;
+const actualTelemetryKeys=["turn_id","actual_model_id","requested_model_id","execution_mode","finish_reason","attempts","input_tokens","output_tokens","latency_ms","validation_passed","repair_attempted"] as const;
+const strictExact=(raw:unknown,keys:readonly string[])=>{if(!raw||typeof raw!=="object"||Array.isArray(raw))return false;const p=Object.getPrototypeOf(raw),d=Object.getOwnPropertyDescriptors(raw);return (p===Object.prototype||p===null)&&Reflect.ownKeys(d).length===keys.length&&keys.every(k=>Object.hasOwn(d,k)&&Object.hasOwn(d[k],"value"))};
+const canonicalCaseKeys=["case_ref","entry_mode","business_category","suggested_entry_mode","suggested_category","locale","stage","status","persisted_venture_id","founder_statements","proposed_fact_extractions","model_hypotheses","verified_evidence","confirmed_dated_cash_schedule","checked_calculations","establishment_roadmap","decision_receipt","latest_turn","telemetry"] as const;
+/** Pure projection for an independently authorized owner-live adapter, not
+ * permission to send. No mock, repair, mixed model history or fabricated
+ * attestation. A resumed deterministic blocked edit can be read but not
+ * represented as a newly model-generated turn. */
+export function admitOwnerLivePlannerCase(raw:unknown,locale:PlannerLocale,day:string,sanitize:(s:string)=>string,pinnedModel:string,expected?:PlannerTurn):OwnerLiveCaseProjection|null{
+ if(!token(pinnedModel)||!strictExact(raw,canonicalCaseKeys))return null;
+ let latestModelId:string|null=null;
+ const view=admitCaseWithTelemetry(raw,locale,day,sanitize,expected,(rows,turn,wanted)=>{
+  const ids=new Set<string>();
+  for(const x of rows){
+   const t=obj(x);if(!t||!strictExact(t,actualTelemetryKeys)||!token(t.turn_id)||ids.has(t.turn_id)||t.execution_mode!=="live_gemini"||
+     t.actual_model_id!==pinnedModel||t.requested_model_id!==pinnedModel||t.finish_reason!=="STOP"||t.attempts!==1||
+     t.validation_passed!==true||t.repair_attempted!==false||!positive(t.input_tokens)||!positive(t.output_tokens)||!positive(t.latency_ms))return false;
+   ids.add(t.turn_id);
+  }
+  if(ids.has(turn.turn_id)){if(obj(rows.at(-1))?.turn_id!==turn.turn_id)return false;latestModelId=pinnedModel;return true}
+  return !wanted&&turn.interaction.kind==="task"&&turn.interaction.task.status==="blocked";
+ });
+ return view?Object.freeze({view,latestModelId}):null;
+}
+
 // The founder explicitly checks one proposal. Schedule and financing choices
 // need their own complete reviewed controls, not an inferred generic confirmation.
 export const proposalConfirmable=(p:PlannerProposal)=>p.status==="unconfirmed_model_suggestion"&&p.field!=="dated_cash_event"&&p.field!=="financing_requested"&&p.field!=="cash_pool"&&p.field!=="authored_utterance"&&(p.action==="set"?!p.unknown&&!!p.value&&(new Set(["available_capital","household_reserve"]).has(p.field)?p.paise!==null:p.paise===null):p.action==="mark_unknown"?p.unknown&&p.paise===null:!p.unknown&&p.paise===null);
