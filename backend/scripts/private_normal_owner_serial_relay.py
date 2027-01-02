@@ -23,13 +23,16 @@ MAX_APPROVAL_SECONDS=30
 class SerialRelay:
     def __init__(self,state: RelayState, canonical: Callable[...,Awaitable[dict]],
                  pipe_read:Callable[...,Awaitable[dict]], pipe_write:Callable[...,Awaitable[None]],
-                 terminal_approve:Callable[...,Awaitable[bool]], verify_witness:Callable[...,Awaitable[bool]]):
+                 terminal_approve:Callable[...,Awaitable[bool]], verify_witness:Callable[...,Awaitable[bool]], close_private:Callable[...,Awaitable[bool]], *, mode):
+        require(mode in {"actual","mock","provider-off"},"owner_pipe_mode")
+        self.mode=mode
         self.state=state
         self.canonical=canonical
         self.read=pipe_read
         self.write=pipe_write
         self.approve=terminal_approve
         self.verify_witness=verify_witness
+        self.close_private=close_private
         self.last_id=0
         self.busy=False
         self.completed=False
@@ -43,8 +46,10 @@ class SerialRelay:
         return True
 
     async def _terminal(self,kind,body,ident):
-        require(sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty(),
-                "interactive_tty_required")
+        require(self.mode!="provider-off","owner_pipe_egress_off")
+        if self.mode=="actual":
+            require(sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty(),
+                    "interactive_tty_required")
         start=time.monotonic()
         approved=await self.approve(kind,body)
         require(approved is True and time.monotonic()-start<MAX_APPROVAL_SECONDS,
@@ -76,7 +81,7 @@ class SerialRelay:
                 # current canonical detail, and zero-money database invariants.
                 actual=await self.canonical(request,body,gate,path)
                 require(type(actual) is dict and actual.get("strict_verified") is True
-                        and type(actual.get("result")) is dict and type(actual.get("wire")) is dict,
+                        and type(actual.get("result")) in ({dict,list} if gate=="read" else {dict}) and type(actual.get("wire")) is dict,
                         "owner_pipe_canonical_hold")
                 nonce=secrets.token_hex(16) if gate=="turn" else None
                 self.state.accepted(actual["result"],detail=actual.get("detail"),
@@ -94,6 +99,22 @@ class SerialRelay:
                 self.state.admit_witness(nonce=row["nonce"],turn_id=row["turn_id"],current_view=approval,
                                          same_rendered_turn=verified,terminal_reviewed=approval)
                 await self.write({"id":ident,"ok":True})
+            elif kind=="offline-held":
+                require(self.mode=="provider-off" and set(row)=={"id","kind"} and self.state.sent==self.state.witness==0
+                        and not self.state.venture and not self.state.transitioned,"owner_pipe_offline_hold")
+                require(await self.close_private(),"owner_pipe_closure")
+                self.completed=True
+                await self.write({"id":ident,"ok":True})
+            elif kind=="management-witness":
+                require(set(row)=={"id","kind","venture_id","revision"} and
+                        self.state.transitioned and self.state.saved_rev==2 and row["venture_id"]==self.state.venture
+                        and type(row["revision"]) is int and row["revision"]==2
+                        and self.state.sent==self.state.witness==7,"owner_pipe_management_witness")
+                require(await self.verify_witness(row,{"venture_id":self.state.venture,"revision":2}),"owner_pipe_management_dom")
+                require(await self._terminal("management-witness",{"revision":2},ident),"owner_pipe_management_review")
+                require(await self.close_private(),"owner_pipe_closure")
+                self.state.cookies.clear();self.state.granted=False
+                await self.write({"id":ident,"ok":True,"clearCookies":True})
             elif kind=="done":
                 require(set(row)=={"id","kind"} and self.state.sent==self.state.witness==7
                         and self.state.saved_rev==2 and self.state.transitioned and
