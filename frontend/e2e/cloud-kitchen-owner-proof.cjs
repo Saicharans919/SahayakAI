@@ -10,10 +10,11 @@ const OPTION_FOLLOWUP = "I cannot rent a kitchen or borrow money. Can I first as
 const TASK_FOLLOWUP = "నేను అప్పు తీసుకోను. ముందుగా ఐదుగురిని భోజనం గురించి అడుగుతాను. డబ్బు ఖర్చు చేయను.";
 const RESUMED_FOLLOWUP = "I asked five people, two liked the idea but nobody has ordered. Keep my Rs 2000 limit and do not borrow. What should I do next?";
 
-async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
+async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, openSavedBusiness, mockNoticeId, resumeId, transitionId, transitionConfirmId, transitionSubmitId }) {
   assert(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/u.test(origin), "Only disposable loopback");
   assert.equal(typeof openOwner, "function");
   assert.equal(typeof readCounts, "function");
+  assert.equal(typeof mockNoticeId,"string");
   // Transitional UI integration IDs supplied by the exact reviewed mount, not guessed routes.
   for (const selector of [resumeId, transitionId, transitionConfirmId, transitionSubmitId])
     assert.equal(typeof selector, "function");
@@ -74,7 +75,8 @@ async function runCloudKitchenOwnerProof({ page, origin, openOwner, readCounts, 
   };
   await page.setViewportSize({width:390,height:844});
   await openOwner(page); // Harness must login via real owner auth or create approved disposable owner.
-  await expect(q("planner-owner-live")).toBeVisible();
+  await expect(q(mockNoticeId)).toBeVisible();
+  await expect(q(mockNoticeId)).toContainText(/mock|fixture|no live AI/i);
   const first=await turn(()=>submit(OPENING),"start","en");
   assert.equal(first.interaction.kind,"question");
   const options=await turn(()=>submit(ANSWER),"answer","en");
