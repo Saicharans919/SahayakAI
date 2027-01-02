@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.schemas.decision_receipt import ReceiptLanguage, ScenarioEstimateRequest
-from app.schemas.domain import OrderLedgerProjectionResponse
+from app.schemas.domain import OrderLedgerProjectionResponse, OrderResponse
 
 VentureEntryMode = Literal["challenge_idea", "discover_skill", "existing_operator"]
 VentureCaseStatus = Literal["active", "paused", "revoked"]
@@ -123,6 +123,28 @@ class VentureOrderLinkRequest(BaseModel):
     expected_case_revision: int = Field(ge=1, strict=True)
     expected_order_version: int = Field(ge=1, strict=True)
     founder_confirmed: StrictBool
+
+
+class VentureOrderCreateRequest(BaseModel):
+    """One founder-reviewed confirmed customer order, with no payment or stock mutation."""
+
+    model_config = ConfigDict(extra="forbid")
+    expected_case_revision: int = Field(ge=1, strict=True)
+    founder_confirmed: StrictBool
+    operation_id: UUID
+    customer_label: str = Field(min_length=1, max_length=120)
+    item: str = Field(min_length=1, max_length=160)
+    quantity: int = Field(ge=1, le=500, strict=True)
+    unit: str = Field(min_length=1, max_length=30)
+    total_paise: int = Field(ge=1, le=99_999_999, strict=True)
+    scheduled_for: date
+
+
+class VentureOrderCreateResponse(BaseModel):
+    venture_id: UUID
+    linked_case_revision: int
+    order: OrderResponse
+    already_linked: bool
 
 
 class VentureOrderChoice(BaseModel):

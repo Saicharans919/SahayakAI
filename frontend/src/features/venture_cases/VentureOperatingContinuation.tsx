@@ -5,6 +5,7 @@ import { humanizeOrderStatus } from "../../i18n/humanize";
 import { formatPaise } from "../../i18n/localNumbers";
 import type { LinkedMaterialLine } from "../f04_operate/material-line-review";
 import { admitLinkedOrderContext, linkedOrderNext, type LinkedOrderContext } from "./linked-order-context";
+import VentureAddOrder from "./VentureAddOrder";
 
 type Locale = "en" | "te" | "hi";
 type Workspace = components["schemas"]["VentureOrderWorkspaceResponse"];
@@ -31,7 +32,7 @@ const words = {
     submit: "Confirm order link", noOrders: "No unlinked confirmed orders are available. Open orders and payments when you actually have an order.",
     note: "Only the association is saved. No order, payment, stock or account-wide balance changes. Linking does not approve business setup.",
     busy: "Checking the account…", held: "Could not verify this link. Refresh the list before trying again. Do not create another order.",
-    saved: "Order link recorded.", refresh: "Refresh recorded orders", close: "Close order links", limited: "Showing up to 100 recent orders.",
+    added: "Order saved for this business.", saved: "Order link recorded.", refresh: "Refresh recorded orders", close: "Close order links", limited: "Showing up to 100 recent orders.",
     unspecified: "Date not recorded", noLinks: "No orders linked yet.", reviewLabel: "Selected order", change: "Choose a different order",
   },
   te: {
@@ -51,7 +52,7 @@ const words = {
     submit: "ఆర్డర్‌ను కలపండి", noOrders: "కలపని నిర్ధారించిన ఆర్డర్లు లేవు. నిజంగా ఆర్డర్ వచ్చినప్పుడు ఆర్డర్లు, చెల్లింపులు తెరవండి.",
     note: "ఆర్డర్, ప్లాన్ మధ్య సంబంధం మాత్రమే సేవ్ అవుతుంది. ఆర్డర్, చెల్లింపు, స్టాక్, ఖాతా డబ్బు మారవు. వ్యాపారం మొదలుపెట్టే అనుమతి కాదు.",
     busy: "ఖాతా చూస్తున్నాం…", held: "ఆర్డర్ కలిసిందో నిర్ధారించలేకపోయాం. మళ్లీ జాబితా చూడండి. మరో ఆర్డర్ సృష్టించవద్దు.",
-    saved: "ఆర్డర్ ప్లాన్‌తో కలిసింది.", refresh: "నమోదైన ఆర్డర్లు మళ్లీ చూడండి", close: "ఆర్డర్ సంబంధాలు మూసేయండి", limited: "ఇటీవలి 100 ఆర్డర్ల వరకు చూపుతున్నాం.",
+    added: "ఈ వ్యాపారానికి ఆర్డర్ సేవ్ అయింది.", saved: "ఆర్డర్ ప్లాన్‌తో కలిసింది.", refresh: "నమోదైన ఆర్డర్లు మళ్లీ చూడండి", close: "ఆర్డర్ సంబంధాలు మూసేయండి", limited: "ఇటీవలి 100 ఆర్డర్ల వరకు చూపుతున్నాం.",
     unspecified: "తేదీ నమోదు కాలేదు", noLinks: "ఇంకా ఆర్డర్లు కలపలేదు.", reviewLabel: "ఎంచుకున్న ఆర్డర్", change: "వేరే ఆర్డర్ ఎంచుకోండి",
   },
   hi: {
@@ -71,7 +72,7 @@ const words = {
     submit: "ऑर्डर जोड़ने की पुष्टि करें", noOrders: "कोई बिना जुड़ा हुआ पक्का ऑर्डर उपलब्ध नहीं। ऑर्डर मिलने पर ऑर्डर और भुगतान खोलें।",
     note: "सिर्फ संबंध सेव होगा। ऑर्डर, भुगतान, स्टॉक या खाते की रकम नहीं बदलेगी। यह कारोबार शुरू करने की मंज़ूरी नहीं है।",
     busy: "खाता जाँच रहे हैं…", held: "ऑर्डर का जुड़ना सत्यापित नहीं हुआ। फिर सूची देखें। दूसरा ऑर्डर न बनाएँ।",
-    saved: "ऑर्डर प्लान से जुड़ा।", refresh: "दर्ज ऑर्डर फिर देखें", close: "ऑर्डर जोड़ना बंद करें", limited: "हाल के 100 तक ऑर्डर दिखाए गए हैं।",
+    added: "इस कारोबार का ऑर्डर सेव हुआ।", saved: "ऑर्डर प्लान से जुड़ा।", refresh: "दर्ज ऑर्डर फिर देखें", close: "ऑर्डर जोड़ना बंद करें", limited: "हाल के 100 तक ऑर्डर दिखाए गए हैं।",
     unspecified: "तारीख़ दर्ज नहीं", noLinks: "अभी कोई ऑर्डर नहीं जुड़ा।", reviewLabel: "चुना गया ऑर्डर", change: "दूसरा ऑर्डर चुनें",
   },
 } as const;
@@ -121,13 +122,14 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
   const current=useRef(currentVisit);useLayoutEffect(()=>{current.current=currentVisit},[currentVisit]);
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[workspace,setWorkspace]=useState<Workspace|null>(null);
   const [choice,setChoice]=useState(""),[checked,setChecked]=useState(false),[review,setReview]=useState<Choice|null>(null);
-  const [message,setMessage]=useState<"held"|"saved"|null>(null);
+  const [message,setMessage]=useState<"held"|"saved"|"added"|null>(null);
+  const [addOrder,setAddOrder]=useState(false);
   const [orderDetail,setOrderDetail]=useState<{choice:Choice; context:LinkedOrderContext|null}|null>(null);
   function clearOrderDetail(){setOrderDetail(null);}
   const [editField,setEditField]=useState<EditableField|null>(null),[editValue,setEditValue]=useState(""),[editReview,setEditReview]=useState(false),[editConfirmed,setEditConfirmed]=useState(false),[editHeld,setEditHeld]=useState(false);
   const witness=useRef<string|null>(null);
   function resetEdit(){setEditField(null);setEditValue("");setEditReview(false);setEditConfirmed(false);setEditHeld(false);}
-  function clearPrivate(){retire();witness.current=null;setOpen(false);setBusy(false);setWorkspace(null);setMessage(null);clearOrderDetail();resetChoice();resetEdit();}
+  function clearPrivate(){retire();witness.current=null;setAddOrder(false);setOpen(false);setBusy(false);setWorkspace(null);setMessage(null);clearOrderDetail();resetChoice();resetEdit();}
 
   const retire=()=>{lease.current={};request.current?.abort();request.current=null};
   useLayoutEffect(()=>{
@@ -221,6 +223,8 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
     }catch{if(valid(c)){setEditHeld(true);setWorkspace(null);clearOrderDetail();setOpen(false);}}
     finally{if(valid(c)){request.current=null;setBusy(false);}}
   }
+  if(addOrder&&allowLink)return <VentureAddOrder locale={locale} token={token} ownerId={ownerId} venture={venture} currentVisit={currentVisit}
+    onClose={()=>{setAddOrder(false);void load()}} onVerified={(ws,chosen,detail)=>{if(!live()||!admitted(ws,venture)||!ws.linked_orders.includes(chosen)||!csrfValue())return;witness.current=csrfValue();setAddOrder(false);setOpen(true);setWorkspace(ws);setOrderDetail({choice:chosen,context:detail});setMessage("added");}}/>;
   return <section className="rounded-xl border border-primary/40 bg-surfaceRaised p-3 space-y-2" data-testid="venture-operating-continuation">
     <h5 className="font-extrabold">{w.title}</h5><p>{w.boundary}</p>
     <div className="space-y-2 rounded-xl border border-borderSubtle bg-canvas p-3" data-testid="venture-current-next-check"><p className="font-bold">{w.next}</p>
@@ -235,6 +239,7 @@ export default function VentureOperatingContinuation({locale,token,ownerId,ventu
         <><p>{w[workspaceNext(venture)]}</p><p className="text-sm text-inkMuted">{w.nextNote}</p></>}
     </div>
     {!allowLink&&<p role="note" className="text-sm text-inkMuted" data-testid="venture-workspace-profile-boundary">{w.heldProfile}</p>}
+    {allowLink&&<button type="button" className={css+" bg-primary text-primaryInk"} data-testid="venture-add-order-open" disabled={busy} onClick={()=>{if(live()&&!request.current&&csrfValue()){clearPrivate();setAddOrder(true)}}}>{({en:"Add an order for this business",te:"ఈ వ్యాపారానికి ఆర్డర్ రాయండి",hi:"इस कारोबार के लिए ऑर्डर लिखें"})[locale]}</button>}
     <button type="button" className={css+" bg-primary text-primaryInk"} data-testid="venture-operating-open" disabled={busy} onClick={()=>navigate("orders")}>{w.open}</button>
     <div className="grid gap-2 sm:grid-cols-2" data-testid="venture-workspace-tasks">
       {(["stock","cash","profit","schemes"] as const).map(task=><button type="button" key={task} className={css+" text-start"} data-testid={"venture-workspace-task-"+task} disabled={busy} onClick={()=>navigate(task)}>{w[task]}</button>)}

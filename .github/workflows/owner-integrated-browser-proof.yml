@@ -152,16 +152,18 @@ jobs:
           CORS_ORIGINS: http://localhost:5173
         run: |
           test_report="$RUNNER_TEMP/venture-order-workspace.xml"
-          uv run --no-sync pytest -q tests/contract/test_venture_order_workspace.py -k "saved_case_order_link_roundtrip" --junitxml "$test_report"
+          uv run --no-sync pytest -q tests/contract/test_venture_order_workspace.py tests/contract/test_venture_create_order.py -k "saved_case_order_link_roundtrip or create_linked_order_atomic_owner_replay_and_rollback" --junitxml "$test_report"
           python - "$test_report" <<'PY_GATE'
           import sys
           import xml.etree.ElementTree as ET
           cases = ET.parse(sys.argv[1]).getroot().findall(".//testcase")
-          if len(cases) != 1 or cases[0].get("name") != "test_saved_case_order_link_roundtrip_isolated_and_replay":
-              raise SystemExit("Expected exactly one live same-case order association contract test")
-          if any(cases[0].find(tag) is not None for tag in ("skipped", "error", "failure")):
-              raise SystemExit("Live saved-case/order contract must pass without skips")
-          print("Live saved-case/order linkage contract passed, no skips")
+          expected = {"test_saved_case_order_link_roundtrip_isolated_and_replay",
+                      "test_create_linked_order_atomic_owner_replay_and_rollback"}
+          if len(cases) != 2 or {case.get("name") for case in cases} != expected:
+              raise SystemExit("Expected exactly two live same-case order contracts")
+          if any(case.find(tag) is not None for case in cases for tag in ("skipped", "error", "failure")):
+              raise SystemExit("Live saved-case/order contracts must pass without skips")
+          print("Live existing and new saved-case/order linkage contracts passed, no skips")
           PY_GATE
 
       - name: Build exact owner browser test profile

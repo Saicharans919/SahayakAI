@@ -2184,6 +2184,16 @@ const realApiClient = {
       token, signal, 15_000,
       headers => { if (!/\bno-store\b/iu.test(headers.get("cache-control") || "")) throw new ApiError("Private response not confirmed", 409); },
     ),
+  createLinkedVentureOrder: (ventureId: string, body: components["schemas"]["VentureOrderCreateRequest"], token: string, signal?: AbortSignal) => {
+    if (import.meta.env.VITE_RENDER_AUTH_TEST === "true" || import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" || token !== COOKIE_SESSION_SENTINEL)
+      throw new ApiError("Saved-business order creation is unavailable in this profile", 403);
+    return requestJson<components["schemas"]["VentureOrderCreateResponse"]>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/orders`,
+      { method: "POST", headers: { "X-Sahayak-Audience": "adult" }, cache: "no-store", redirect: "error", body: JSON.stringify(body) },
+      token, signal, 15_000,
+      headers => { if (!/\bno-store\b/iu.test(headers.get("cache-control") || "")) throw new ApiError("Private response not confirmed", 409); },
+    );
+  },
   linkExistingVentureOrder: (ventureId: string, body: components["schemas"]["VentureOrderLinkRequest"], token: string, signal?: AbortSignal) =>
     requestJson<components["schemas"]["VentureOrderLinkResponse"]>(
       `/v1/venture-cases/${encodeURIComponent(ventureId)}/order-links`,

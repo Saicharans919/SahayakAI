@@ -2039,6 +2039,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/venture-cases/{venture_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Linked Venture Order
+         * @description Atomically create an actual confirmed order and its reviewed saved-plan link.
+         */
+        post: operations["create_linked_venture_order_v1_venture_cases__venture_id__orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/venture-cases/{venture_id}/quotes": {
         parameters: {
             query?: never;
@@ -10666,6 +10686,49 @@ export interface components {
             scheduled_for: string | null;
         };
         /**
+         * VentureOrderCreateRequest
+         * @description One founder-reviewed confirmed customer order, with no payment or stock mutation.
+         */
+        VentureOrderCreateRequest: {
+            /** Customer Label */
+            customer_label: string;
+            /** Expected Case Revision */
+            expected_case_revision: number;
+            /** Founder Confirmed */
+            founder_confirmed: boolean;
+            /** Item */
+            item: string;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Scheduled For
+             * Format: date
+             */
+            scheduled_for: string;
+            /** Total Paise */
+            total_paise: number;
+            /** Unit */
+            unit: string;
+        };
+        /** VentureOrderCreateResponse */
+        VentureOrderCreateResponse: {
+            /** Already Linked */
+            already_linked: boolean;
+            /** Linked Case Revision */
+            linked_case_revision: number;
+            order: components["schemas"]["OrderResponse"];
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+        };
+        /**
          * VentureOrderLinkRequest
          * @description Explicitly attribute one existing order; never create or modify it.
          */
@@ -15471,6 +15534,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VentureLinkedOrderDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_linked_venture_order_v1_venture_cases__venture_id__orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureOrderCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureOrderCreateResponse"];
                 };
             };
             /** @description Validation Error */

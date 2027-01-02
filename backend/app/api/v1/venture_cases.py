@@ -2,6 +2,7 @@
 
 import re
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -10,7 +11,13 @@ from sqlalchemy import desc, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.ops import _order_total_paise, _projection_dto, _to_ledger_records
+from app.api.v1.ops import (
+    _create_order_in_tx,
+    _order_total_paise,
+    _projection_dto,
+    _to_ledger_records,
+    _validate_order_create,
+)
 from app.core.auth_test_records import authorized as auth_test_write
 from app.core.config import get_settings
 from app.core.database import (
@@ -38,6 +45,7 @@ from app.schemas.decision_receipt import (
     DecisionReceiptBuildResponse,
     WrittenQuoteLineInput,
 )
+from app.schemas.domain import OrderCreateRequest
 from app.schemas.founder_planner import is_valid_token
 from app.schemas.venture_cases import (
     VentureCaseCreateRequest,
@@ -49,6 +57,8 @@ from app.schemas.venture_cases import (
     VentureLinkedMaterialLine,
     VentureLinkedOrderDetail,
     VentureOrderChoice,
+    VentureOrderCreateRequest,
+    VentureOrderCreateResponse,
     VentureOrderLinkRequest,
     VentureOrderLinkResponse,
     VentureOrderWorkspaceResponse,
@@ -596,6 +606,95 @@ async def link_venture_order(
         return VentureOrderLinkResponse(
             venture_id=venture_id, order_id=order.id, linked_case_revision=link.case_revision,
             already_linked=inserted is None,
+        )
+
+
+@router.post("/{venture_id}/orders", status_code=201, response_model=VentureOrderCreateResponse)
+async def create_linked_venture_order(
+    venture_id: UUID, payload: VentureOrderCreateRequest, request: Request, response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureOrderCreateResponse:
+    """Atomically create an actual confirmed order and its reviewed saved-plan link."""
+    require_adult_audience(request)
+    # No synthetic hosted exception: this route is ordinary owner-only even
+    # if a different test capability is ever present on the request.
+    require_writes_allowed()
+    if auth_test_write(request, founder_id):
+        raise _order_link_conflict()
+    response.headers["Cache-Control"] = "private, no-store"
+    scope = _reviewed_plan_cookie_scope(request)
+    if payload.founder_confirmed is not True:
+        raise _order_link_conflict()
+    for field, limit in ((payload.customer_label, 120), (payload.item, 160), (payload.unit, 30)):
+        if not literal(field, limit) or re.search(r"https?://|www\.|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|\d{7,}", field, re.I):
+            raise _order_link_conflict()
+
+    # Namespace by operation only, NOT case: replaying the same operation
+    # against a different case must conflict, not generate a second order.
+    op_id = f"case-order-{payload.operation_id.hex}"
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await lock_owner_ledger(session, founder_id)
+        sid, digest, _ = scope
+        await session.execute(select(Founder.id).where(Founder.id == founder_id).with_for_update())
+        await session.execute(select(AuthSession.id).where(
+            AuthSession.id == sid, AuthSession.founder_id == founder_id,
+            AuthSession.session_token_hash == digest,
+        ).with_for_update())
+        case = (await session.execute(select(VentureCase).where(
+            VentureCase.founder_id == founder_id, VentureCase.venture_id == venture_id,
+        ).with_for_update())).scalar_one_or_none()
+        if case is None:
+            raise _not_found()
+        if await _current_reviewed_plan_scope(session, founder_id, venture_id, scope) != (payload.expected_case_revision, "active"):
+            raise _order_link_conflict()
+        if case.business_category not in {"food", "tailoring", "retail_vending", "care_repair", "tuition", "crafts", "custom"}:
+            raise _order_link_conflict()
+        body = OrderCreateRequest(
+            customer_label=payload.customer_label,
+            items=[{"name": payload.item, "qty": payload.quantity, "unit": payload.unit}],
+            total_amount_inr=Decimal(payload.total_paise) / Decimal(100),
+            business_category=case.business_category,
+            unit_label=payload.unit,
+            status="confirmed",
+            scheduled_for=payload.scheduled_for,
+            operation_id=op_id,
+        )
+        # Canonical creator retains its exact replay comparison and audit
+        # rules, including conflicts for divergent payloads or changed order.
+        prior = (await session.execute(select(AuditEvent.id).where(
+            AuditEvent.founder_id == founder_id, AuditEvent.event_type == "order_created",
+            AuditEvent.operation_id == op_id,
+        ).limit(2))).scalars().all()
+        order = await _create_order_in_tx(session, body, request, founder_id,
+                                          _validate_order_create(body), owner_ledger_locked=True)
+        if order.status != "confirmed" or order.record_version != 1:
+            raise _order_link_conflict()
+        statement = insert(VentureCaseLink).values(
+            id=uuid4(), founder_id=founder_id, venture_id=venture_id,
+            entity_type=_ORDER_LINK_TYPE, entity_id=order.id, case_revision=case.case_revision,
+        ).on_conflict_do_nothing(constraint="uq_venture_case_links_entity").returning(VentureCaseLink.id)
+        # New creation and link share one transaction. A replay requires the
+        # original link to exactly this case and revision; never reassign.
+        inserted = None if prior else (await session.execute(statement)).scalar_one_or_none()
+        if not prior and inserted is None:
+            raise _order_link_conflict()
+        link = (await session.execute(select(VentureCaseLink).where(
+            VentureCaseLink.founder_id == founder_id, VentureCaseLink.venture_id == venture_id,
+            VentureCaseLink.entity_type == _ORDER_LINK_TYPE, VentureCaseLink.entity_id == order.id,
+        ))).scalar_one_or_none()
+        if link is None or link.case_revision != payload.expected_case_revision:
+            raise _order_link_conflict()
+        if inserted is not None:
+            session.add(AuditEvent(
+                founder_id=founder_id, event_type="venture_order_linked", entity_type="venture_case_links",
+                entity_id=str(link.id), payload_json={"case_revision": link.case_revision},
+            ))
+            await session.flush()
+        if await _current_reviewed_plan_scope(session, founder_id, venture_id, scope) != (payload.expected_case_revision, "active"):
+            raise _order_link_conflict()
+        return VentureOrderCreateResponse(
+            venture_id=venture_id, linked_case_revision=link.case_revision,
+            order=order, already_linked=inserted is None,
         )
 
 

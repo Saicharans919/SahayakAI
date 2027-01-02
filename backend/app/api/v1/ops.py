@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import desc, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.context import get_active_business_profile_in_tx
 from app.core.auth_test_records import authorized as auth_test_write
@@ -242,6 +243,12 @@ async def create_order(
 ) -> OrderResponse:
     require_adult_audience(request)
     require_writes_allowed(request, founder_id)
+    amounts = _validate_order_create(payload)
+    async with founder_rls_transaction(founder_id) as session:
+        return await _create_order_in_tx(session, payload, request, founder_id, amounts)
+
+
+def _validate_order_create(payload: OrderCreateRequest) -> tuple[Decimal, Decimal, Decimal, Decimal]:
     total = quantize_inr(payload.total_amount_inr)
     advance = quantize_inr(payload.advance_paid_inr)
     amount_paid = quantize_inr(payload.amount_paid_inr)
@@ -257,176 +264,184 @@ async def create_order(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
+    return total, advance, amount_paid, udhaar_due
+
+
+async def _create_order_in_tx(
+    session: AsyncSession, payload: OrderCreateRequest, request: Request, founder_id: UUID,
+    amounts: tuple[Decimal, Decimal, Decimal, Decimal], *, owner_ledger_locked: bool = False,
+) -> OrderResponse:
+    """Canonical order creation/replay inside a caller-owned atomic transaction."""
+    total, advance, amount_paid, udhaar_due = amounts
     customer_label = payload.customer_label.strip()
     op_id = payload.operation_id.strip() if payload.operation_id else None
     requested_schedule = payload.scheduled_for.isoformat() if payload.scheduled_for is not None else None
 
-    async with founder_rls_transaction(founder_id) as session:
-        if advance > ZERO or udhaar_due > ZERO or op_id is not None:
-            await lock_owner_ledger(session, founder_id)
-        if op_id is not None:
-            prior_audits = (
+    if not owner_ledger_locked and (advance > ZERO or udhaar_due > ZERO or op_id is not None):
+        await lock_owner_ledger(session, founder_id)
+    if op_id is not None:
+        prior_audits = (
+            await session.execute(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.founder_id == founder_id,
+                    AuditEvent.event_type == "order_created",
+                    AuditEvent.operation_id == op_id,
+                )
+                .limit(2)
+            )
+        ).scalars().all()
+        if prior_audits:
+            if len(prior_audits) != 1:
+                raise _order_operation_conflict()
+            prior_audit = prior_audits[0]
+            prior_payload = prior_audit.payload_json
+            if (
+                prior_audit.entity_type != "orders"
+                or not isinstance(prior_audit.entity_id, str)
+                or not isinstance(prior_payload, dict)
+                or prior_payload.get("status") != payload.status
+            ):
+                raise _order_operation_conflict()
+            try:
+                prior_order_id = UUID(prior_audit.entity_id)
+            except ValueError:
+                raise _order_operation_conflict() from None
+            existing_order = (
                 await session.execute(
-                    select(AuditEvent)
-                    .where(
-                        AuditEvent.founder_id == founder_id,
-                        AuditEvent.event_type == "order_created",
-                        AuditEvent.operation_id == op_id,
+                    select(Order).where(
+                        Order.founder_id == founder_id,
+                        Order.id == prior_order_id,
                     )
-                    .limit(2)
                 )
-            ).scalars().all()
-            if prior_audits:
-                if len(prior_audits) != 1:
-                    raise _order_operation_conflict()
-                prior_audit = prior_audits[0]
-                prior_payload = prior_audit.payload_json
-                if (
-                    prior_audit.entity_type != "orders"
-                    or not isinstance(prior_audit.entity_id, str)
-                    or not isinstance(prior_payload, dict)
-                    or prior_payload.get("status") != payload.status
-                ):
-                    raise _order_operation_conflict()
-                try:
-                    prior_order_id = UUID(prior_audit.entity_id)
-                except ValueError:
-                    raise _order_operation_conflict() from None
-                existing_order = (
-                    await session.execute(
-                        select(Order).where(
-                            Order.founder_id == founder_id,
-                            Order.id == prior_order_id,
-                        )
-                    )
-                ).scalar_one_or_none()
-                if existing_order is None:
-                    raise _order_operation_conflict()
-                try:
-                    same_amounts = (
-                        quantize_inr(existing_order.total_amount) == total
-                        and quantize_inr(existing_order.advance_paid) == advance
-                        and quantize_inr(existing_order.amount_paid) == amount_paid
-                        and quantize_inr(existing_order.udhaar_due) == udhaar_due
-                    )
-                except (ArithmeticError, TypeError, ValueError):
-                    raise _order_operation_conflict() from None
-                if (
-                    existing_order.id != prior_order_id
-                    or existing_order.founder_id != founder_id
-                    or existing_order.customer_label != customer_label
-                    or not same_amounts
-                    or not _same_order_items(existing_order.items_json, payload.items)
-                    or existing_order.unit_label != payload.unit_label
-                    or existing_order.business_category != payload.business_category
-                    or existing_order.udhaar_due_date != payload.udhaar_due_date
-                    or existing_order.customer_phone_hint != payload.customer_phone_hint
-                    or existing_order.status not in ("draft", "confirmed", "fulfilled", "cancelled", "refunded")
-                    # Older audit rows lack the original nullable requested date.
-                    # Match explicit dates to the stored date, but preserve legacy
-                    # ordinary omitted-date retries without deriving today's date.
-                    or ("scheduled_for_requested" in prior_payload
-                        and prior_payload["scheduled_for_requested"] != requested_schedule)
-                    or ((payload.scheduled_for is not None or auth_test_write(request, founder_id))
-                        and existing_order.scheduled_for != payload.scheduled_for)
-                ):
-                    raise _order_operation_conflict()
-                return OrderResponse(
-                    id=existing_order.id,
-                    customer_label=existing_order.customer_label,
-                    items=existing_order.items_json,
-                    total_amount_inr=quantize_inr(existing_order.total_amount),
-                    advance_paid_inr=quantize_inr(existing_order.advance_paid),
-                    business_category=existing_order.business_category,
-                    unit_label=existing_order.unit_label,
-                    amount_paid_inr=quantize_inr(existing_order.amount_paid),
-                    udhaar_due_inr=quantize_inr(existing_order.udhaar_due),
-                    udhaar_due_date=existing_order.udhaar_due_date,
-                    status=existing_order.status,  # type: ignore[arg-type]
-                    record_version=existing_order.record_version,
-                    scheduled_for=existing_order.scheduled_for,
+            ).scalar_one_or_none()
+            if existing_order is None:
+                raise _order_operation_conflict()
+            try:
+                same_amounts = (
+                    quantize_inr(existing_order.total_amount) == total
+                    and quantize_inr(existing_order.advance_paid) == advance
+                    and quantize_inr(existing_order.amount_paid) == amount_paid
+                    and quantize_inr(existing_order.udhaar_due) == udhaar_due
                 )
-        order = Order(
-            founder_id=founder_id,
-            customer_label=customer_label,
-            items_json=payload.items,
-            total_amount=total,
-            advance_paid=advance,
-            business_category=payload.business_category,
-            unit_label=payload.unit_label,
-            amount_paid=amount_paid,
-            udhaar_due=udhaar_due,
-            udhaar_due_date=payload.udhaar_due_date,
-            customer_phone_hint=payload.customer_phone_hint,
-            status=payload.status,
-            scheduled_for=payload.scheduled_for or date.today(),
-        )
-        session.add(order)
-        await session.flush()
-
-        if advance > ZERO:
-            session.add(
-                Transaction(
-                    founder_id=founder_id,
-                    operation_id=f"op_adv_{op_id[:100]}" if op_id else f"op_adv_{order.id.hex[:12]}",
-                    txn_type="advance",
-                    amount=advance,
-                    currency="INR",
-                    committed_status="committed",
-                    order_id=order.id,
-                    counterparty_label=order.customer_label,
-                    note=f"Customer advance liability ({order.customer_label})",
-                )
+            except (ArithmeticError, TypeError, ValueError):
+                raise _order_operation_conflict() from None
+            if (
+                existing_order.id != prior_order_id
+                or existing_order.founder_id != founder_id
+                or existing_order.customer_label != customer_label
+                or not same_amounts
+                or not _same_order_items(existing_order.items_json, payload.items)
+                or existing_order.unit_label != payload.unit_label
+                or existing_order.business_category != payload.business_category
+                or existing_order.udhaar_due_date != payload.udhaar_due_date
+                or existing_order.customer_phone_hint != payload.customer_phone_hint
+                or existing_order.status not in ("draft", "confirmed", "fulfilled", "cancelled", "refunded")
+                # Older audit rows lack the original nullable requested date.
+                # Match explicit dates to the stored date, but preserve legacy
+                # ordinary omitted-date retries without deriving today's date.
+                or ("scheduled_for_requested" in prior_payload
+                    and prior_payload["scheduled_for_requested"] != requested_schedule)
+                or ((payload.scheduled_for is not None or auth_test_write(request, founder_id))
+                    and existing_order.scheduled_for != payload.scheduled_for)
+            ):
+                raise _order_operation_conflict()
+            return OrderResponse(
+                id=existing_order.id,
+                customer_label=existing_order.customer_label,
+                items=existing_order.items_json,
+                total_amount_inr=quantize_inr(existing_order.total_amount),
+                advance_paid_inr=quantize_inr(existing_order.advance_paid),
+                business_category=existing_order.business_category,
+                unit_label=existing_order.unit_label,
+                amount_paid_inr=quantize_inr(existing_order.amount_paid),
+                udhaar_due_inr=quantize_inr(existing_order.udhaar_due),
+                udhaar_due_date=existing_order.udhaar_due_date,
+                status=existing_order.status,  # type: ignore[arg-type]
+                record_version=existing_order.record_version,
+                scheduled_for=existing_order.scheduled_for,
             )
+    order = Order(
+        founder_id=founder_id,
+        customer_label=customer_label,
+        items_json=payload.items,
+        total_amount=total,
+        advance_paid=advance,
+        business_category=payload.business_category,
+        unit_label=payload.unit_label,
+        amount_paid=amount_paid,
+        udhaar_due=udhaar_due,
+        udhaar_due_date=payload.udhaar_due_date,
+        customer_phone_hint=payload.customer_phone_hint,
+        status=payload.status,
+        scheduled_for=payload.scheduled_for or date.today(),
+    )
+    session.add(order)
+    await session.flush()
 
-        if udhaar_due > ZERO:
-            session.add(
-                Transaction(
-                    founder_id=founder_id,
-                    operation_id=f"op_udh_{op_id[:100]}" if op_id else f"op_udh_{order.id.hex[:12]}",
-                    txn_type="udhaar_sale",
-                    amount=udhaar_due,
-                    currency="INR",
-                    committed_status="committed",
-                    order_id=order.id,
-                    is_udhaar=True,
-                    counterparty_label=order.customer_label,
-                    note=f"Credit sale (Udhaar) for {order.customer_label}",
-                )
-            )
-
+    if advance > ZERO:
         session.add(
-            AuditEvent(
+            Transaction(
                 founder_id=founder_id,
-                event_type="order_created",
-                entity_type="orders",
-                entity_id=str(order.id),
-                operation_id=op_id,
-                payload_json={
-                    "status": order.status,
-                    "scheduled_for_requested": requested_schedule,
-                    "business_category": order.business_category,
-                    "total_amount_inr": str(total),
-                    "udhaar_due_inr": str(udhaar_due),
-                },
+                operation_id=f"op_adv_{op_id[:100]}" if op_id else f"op_adv_{order.id.hex[:12]}",
+                txn_type="advance",
+                amount=advance,
+                currency="INR",
+                committed_status="committed",
+                order_id=order.id,
+                counterparty_label=order.customer_label,
+                note=f"Customer advance liability ({order.customer_label})",
             )
         )
 
-        return OrderResponse(
-            id=order.id,
-            customer_label=order.customer_label,
-            items=order.items_json,
-            total_amount_inr=total,
-            advance_paid_inr=advance,
-            business_category=order.business_category,
-            unit_label=order.unit_label,
-            amount_paid_inr=amount_paid,
-            udhaar_due_inr=udhaar_due,
-            udhaar_due_date=order.udhaar_due_date,
-            status=order.status,  # type: ignore[arg-type]
-            record_version=order.record_version,
-            scheduled_for=order.scheduled_for,
+    if udhaar_due > ZERO:
+        session.add(
+            Transaction(
+                founder_id=founder_id,
+                operation_id=f"op_udh_{op_id[:100]}" if op_id else f"op_udh_{order.id.hex[:12]}",
+                txn_type="udhaar_sale",
+                amount=udhaar_due,
+                currency="INR",
+                committed_status="committed",
+                order_id=order.id,
+                is_udhaar=True,
+                counterparty_label=order.customer_label,
+                note=f"Credit sale (Udhaar) for {order.customer_label}",
+            )
         )
+
+    session.add(
+        AuditEvent(
+            founder_id=founder_id,
+            event_type="order_created",
+            entity_type="orders",
+            entity_id=str(order.id),
+            operation_id=op_id,
+            payload_json={
+                "status": order.status,
+                "scheduled_for_requested": requested_schedule,
+                "business_category": order.business_category,
+                "total_amount_inr": str(total),
+                "udhaar_due_inr": str(udhaar_due),
+            },
+        )
+    )
+
+    return OrderResponse(
+        id=order.id,
+        customer_label=order.customer_label,
+        items=order.items_json,
+        total_amount_inr=total,
+        advance_paid_inr=advance,
+        business_category=order.business_category,
+        unit_label=order.unit_label,
+        amount_paid_inr=amount_paid,
+        udhaar_due_inr=udhaar_due,
+        udhaar_due_date=order.udhaar_due_date,
+        status=order.status,  # type: ignore[arg-type]
+        record_version=order.record_version,
+        scheduled_for=order.scheduled_for,
+    )
 
 
 @router.get(

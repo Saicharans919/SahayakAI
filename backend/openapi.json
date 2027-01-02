@@ -21435,6 +21435,102 @@
         "title": "VentureOrderChoice",
         "type": "object"
       },
+      "VentureOrderCreateRequest": {
+        "additionalProperties": false,
+        "description": "One founder-reviewed confirmed customer order, with no payment or stock mutation.",
+        "properties": {
+          "customer_label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Customer Label",
+            "type": "string"
+          },
+          "expected_case_revision": {
+            "minimum": 1.0,
+            "title": "Expected Case Revision",
+            "type": "integer"
+          },
+          "founder_confirmed": {
+            "title": "Founder Confirmed",
+            "type": "boolean"
+          },
+          "item": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Item",
+            "type": "string"
+          },
+          "operation_id": {
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "quantity": {
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "scheduled_for": {
+            "format": "date",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "total_paise": {
+            "maximum": 99999999.0,
+            "minimum": 1.0,
+            "title": "Total Paise",
+            "type": "integer"
+          },
+          "unit": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_case_revision",
+          "founder_confirmed",
+          "operation_id",
+          "customer_label",
+          "item",
+          "quantity",
+          "unit",
+          "total_paise",
+          "scheduled_for"
+        ],
+        "title": "VentureOrderCreateRequest",
+        "type": "object"
+      },
+      "VentureOrderCreateResponse": {
+        "properties": {
+          "already_linked": {
+            "title": "Already Linked",
+            "type": "boolean"
+          },
+          "linked_case_revision": {
+            "title": "Linked Case Revision",
+            "type": "integer"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderResponse"
+          },
+          "venture_id": {
+            "format": "uuid",
+            "title": "Venture Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venture_id",
+          "linked_case_revision",
+          "order",
+          "already_linked"
+        ],
+        "title": "VentureOrderCreateResponse",
+        "type": "object"
+      },
       "VentureOrderLinkRequest": {
         "additionalProperties": false,
         "description": "Explicitly attribute one existing order; never create or modify it.",
@@ -30264,6 +30360,65 @@
           }
         ],
         "summary": "Get Venture Linked Order Detail",
+        "tags": [
+          "venture-cases"
+        ]
+      }
+    },
+    "/v1/venture-cases/{venture_id}/orders": {
+      "post": {
+        "description": "Atomically create an actual confirmed order and its reviewed saved-plan link.",
+        "operationId": "create_linked_venture_order_v1_venture_cases__venture_id__orders_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venture_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Venture Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentureOrderCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentureOrderCreateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Linked Venture Order",
         "tags": [
           "venture-cases"
         ]

@@ -528,6 +528,40 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
     expect(stored.linked_orders[0].linked_case_revision).toBe(1);
     const all=await page.request.get(base+"/v1/venture-cases",{headers});
     expect((await all.json()).cases).toHaveLength(1);
+    // New actual business-context order: review in this same saved case,
+    // then atomic create+link, with no account-wide manual reconciliation.
+    await q("venture-operating-return").click();
+    await expect(q("venture-case-selected")).toContainText("Test lunch plan");
+    await q("venture-add-order-open").click();
+    await expect(q("venture-add-order-case")).toContainText("Test lunch plan");
+    await q("venture-add-order-buyer").fill("Test Customer Direct");
+    await q("venture-add-order-item").fill("Test office lunch");
+    await q("venture-add-order-quantity").fill("3");
+    await q("venture-add-order-unit").fill("pack");
+    await q("venture-add-order-total").fill("450");
+    await q("venture-add-order-day").fill("2027-01-03");
+    await q("venture-add-order-review").click();
+    await expect(q("venture-add-order-save")).toBeDisabled();
+    expect((await (await page.request.get(base+"/v1/ops/orders",{headers})).json())).toHaveLength(1);
+    await q("venture-add-order-confirm").check();
+    await q("venture-add-order-save").click();
+    await expect(q("venture-order-link-status")).toContainText("Order saved for this business.");
+    await expect(q("venture-case-selected")).toContainText("Version 2");
+    const directOrders=await (await page.request.get(base+"/v1/ops/orders",{headers})).json();
+    expect(directOrders).toHaveLength(2);
+    const direct=directOrders.find((o:{customer_label:string})=>o.customer_label==="Test Customer Direct");
+    expect(direct).toBeTruthy();
+    const directWorkspace=await (await page.request.get(path+"/order-workspace",{headers})).json();
+    expect(directWorkspace.linked_orders.map((o:{order_id:string})=>o.order_id).sort()).toEqual([direct.id,orderId].sort());
+    expect(directWorkspace.available_orders).toEqual([]);
+    await expect(q("venture-linked-order-detail-"+direct.id)).toBeVisible();
+    await expect(q("venture-order-total")).toContainText("₹450.00");
+    await expect(q("venture-order-received")).toContainText("₹0.00");
+    await q("venture-linked-order-"+direct.id).click();
+    await expect(q("order-ledger-order-id")).toHaveValue(direct.id);
+    await expect(q("ledger-cash")).toContainText("₹0");
+    await q("venture-operating-return").click();
+    await expect(q("venture-case-selected")).toContainText("Version 2");
     const other=await playwrightRequest.newContext();
     try{
       const reg=await other.post(base+"/v1/auth/register",{data:{display_name:"Case Workspace B",phone:otherPhone,password,preferred_language:"en-IN"}});
@@ -535,6 +569,7 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
       const h={"X-Sahayak-Audience":"adult","X-CSRF-Token":(await reg.json()).csrf_token,"Origin":origin};
       expect((await other.get(path+"/order-workspace",{headers:h})).status()).toBe(404);
       expect((await other.get(path+"/order-workspace/"+orderId,{headers:h})).status()).toBe(404);
+      expect((await other.get(path+"/order-workspace/"+direct.id,{headers:h})).status()).toBe(404);
       expect((await other.post(path+"/order-links",{headers:h,data:{order_id:orderId,expected_case_revision:2,expected_order_version:orderBody.record_version,founder_confirmed:true}})).status()).toBe(404);
     }finally{await other.dispose();}
   });
