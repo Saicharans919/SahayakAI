@@ -58,12 +58,24 @@ let stage="start";
    await expect(q("planner-owner-live")).toHaveCount(0);await expect(q("planner-owner-contract-test")).toHaveCount(0);
    await expect(q("personal-context")).toBeVisible();
  }
- async function reviewContext(){
+ async function reviewContext(draft){
    if(!await q("personal-context-confirmed").isVisible()){
-     if(!await q("personal-context-state").isVisible())await q("personal-context-open").click();
-     await q("personal-context-state").selectOption("Andhra Pradesh");
-     await q("personal-context-hours").fill("4");
      const n=streamCalls;
+     if(draft){
+       await q("cofounder-text-input").fill(draft);await q("cofounder-send-btn").click();
+       await expect(q("personal-context-state")).toBeVisible();
+       assert.equal(streamCalls,n,"Unreviewed draft must not dispatch");
+     }else if(!await q("personal-context-state").isVisible())await q("personal-context-open").click();
+     await q("personal-context-state").selectOption("Andhra Pradesh");
+     await expect(q("personal-context-state")).toHaveValue("Andhra Pradesh");
+     await q("personal-context-hours").fill("4");
+     try{
+       await expect(q("personal-context-state")).toHaveValue("Andhra Pradesh");
+       await expect(q("personal-context-hours")).toHaveValue("4");
+       await expect(q("personal-context-confirm")).toBeEnabled();
+     }catch(e){
+       console.error("Legacy review closed diagnostic "+JSON.stringify({stateCorrect:await q("personal-context-state").inputValue().catch(()=>null)==="Andhra Pradesh",hoursCorrect:await q("personal-context-hours").inputValue().catch(()=>null)==="4",confirmEnabled:await q("personal-context-confirm").isEnabled().catch(()=>false),streamCalls}));throw e;
+     }
      await q("personal-context-confirm").click();
      await expect(q("personal-context-confirmed")).toBeVisible();
      assert.equal(streamCalls,n,"Review alone must not dispatch");
@@ -84,17 +96,19 @@ let stage="start";
    const r=await p;assert.equal(r.status(),200);assert.match(r.headers()["content-type"],/text\/event-stream/);
    assert.match(r.headers()["cache-control"],/no-store/i);
    const req=r.request().postDataJSON();
+   assert.equal(r.request().headers()["x-sahayak-audience"],"adult");
    assert.equal(req.message,message);assert.equal(req.language_code,"te");
    assert.equal(req.founder_context.state,"Andhra Pradesh");assert.equal(Number(req.founder_context.daily_hours),4);
    const payload=finalEvent(await r.text());
    assert.equal(streamCalls,before+1);
-   await expect(q("cofounder-assistant-reply")).toHaveCount(priorReplies+1);
+   if(baseline)await expect(q("cofounder-assistant-reply")).toHaveCount(priorReplies+1);
+   else await expect(page.locator("article.cf-turn").last().locator(".cf-utterance")).toContainText(message);
    await expect(q("cofounder-assistant-reply").last()).toBeVisible();await expect(q("cofounder-send-btn")).toBeDisabled();
    return {req,payload};
  }
  await signIn();await mountLegacy();
  stage="Turn1 review then exact legacy SSE";
- await reviewContext();
+ await reviewContext(h.start);
  const first=await send(h.start);
  assert.equal(first.payload.turn.intent,"explore_business");
  assert.equal(first.payload.turn.provider,"fixture-structured-kurnool-v1");
@@ -118,7 +132,7 @@ let stage="start";
       contextStillReviewed:beforeContext,examplePrefilled,approximateSavedCandidate:examplePrefilled?10000:null,approvalEnabled:approveEnabled,
       rawOptionHasLegacyPolicy:rawOptions.some(o=>o.schemes?.length)}));
    assert.equal(applyCalls,0);
-   if(!beforeContext)await reviewContext();
+   if(!beforeContext)await reviewContext(h.follow);
  }else{
    assert(beforeContext,"Context must survive first actual turn");
    await expect(firstReply).toContainText(h.practical);
@@ -167,7 +181,7 @@ let stage="start";
  assert.equal(Number(receipt.business_limit_inr),3000);
  await expect(firstCard.getByTestId("proposal-saved-badge")).toBeVisible();
  assert.equal(applyCalls,1);
- await reviewContext();
+ await reviewContext(h.sale);
  stage="explicit sale preview and commit";
  const sale=await send(h.sale);
  assert.equal(sale.payload.turn.intent,"record_money");
