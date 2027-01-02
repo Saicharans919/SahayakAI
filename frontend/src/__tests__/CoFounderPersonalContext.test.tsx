@@ -118,7 +118,7 @@ it("keeps checked state and hours through successful first and second turns desp
  expect(g("personal-context-confirmed")).toHaveTextContent("Andhra Pradesh");expect(g("personal-context-confirmed")).toHaveTextContent("4");
  host.rerender(<Host offeringName="Tea stall" businessCategory="food" dailyHours={5} savedState={{...EMPTY_COFOUNDER_STATE,state:"Telangana"}}/>);
  expect(g("personal-context-confirmed")).toHaveTextContent("Andhra Pradesh");expect(g("personal-context-confirmed")).toHaveTextContent("4");
- field("cofounder-text-input","What should I check first?");click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(2));await waitFor(()=>expect(screen.getAllByTestId("cofounder-assistant-reply")).toHaveLength(2));
+ field("cofounder-text-input","What should I check first?");click("cofounder-send-btn");await waitFor(()=>expect(sender).toHaveBeenCalledTimes(2));await waitFor(()=>expect(g("cofounder-assistant-reply").closest("article")).toHaveTextContent("What should I check first?")); // Earlier replies remain intentionally collapsed.
  expect(sender.mock.calls[1]![0].founder_context).toMatchObject({state:"Andhra Pradesh",daily_hours:"4",area_type:null,pincode:null});
  expect(sender.mock.calls[1]![0].history).toEqual(expect.arrayContaining([{role:"user",text:"I want to start a tea stall in Kurnool."},expect.objectContaining({role:"assistant",text:"Ask nearby buyers what tea they prefer."})]));
  click("personal-context-open");field("personal-context-hours","3");field("personal-context-state","Telangana");field("cofounder-text-input","Check my revised time.");click("cofounder-send-btn");expect(sender).toHaveBeenCalledTimes(2);
