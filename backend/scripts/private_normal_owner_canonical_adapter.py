@@ -108,8 +108,9 @@ class CanonicalOwnerAdapter:
         await self.invariant()
         method=request["method"]
         unauth_probe=gate=="read" and path=="/v1/auth/session" and not self.state.cookies
+        missing_optional_firewall=gate=="read" and path=="/v1/context/capital-firewall" and bool(self.state.cookies)
         result,r=await self.internal(method,path,body,csrf=method!="GET" and gate!="login",
-             status=(401,) if unauth_probe else (200,204) if gate=="logout" else 201 if gate in {"grant","withdraw"} else 200,
+             status=(401,) if unauth_probe else (200,404) if missing_optional_firewall else (200,204) if gate=="logout" else 201 if gate in {"grant","withdraw"} else 200,
              allow_empty=gate=="logout",
              must_private=not unauth_probe and (gate in {"turn","edit","save","resume","transition","login","logout"} or path.startswith(BASE)))
         detail=None
