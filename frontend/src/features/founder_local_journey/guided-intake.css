@@ -258,6 +258,8 @@
 .focused-trial { max-inline-size: 48rem; }
 .focused-trial .trial-heading { margin-block-start: 0; }
 .focused-trial .trial-entry { display: block; margin-block-start: 0; }
+/* Discovery has no progress rail until an offer is selected; do not place its sole panel in the rail column. */
+.focused-trial .trial-intake > .trial-step:only-child { grid-column: 1 / -1; }
 .focused-trial .trial-intent-grid { display: grid; grid-template-columns: 1fr; }
 .focused-trial .trial-intent-grid > button { grid-template-columns: 40px minmax(0,1fr); align-items: center; min-height: 64px; padding: 10px 14px; box-shadow: none; }
 .focused-trial .trial-heading h1 { font-size: clamp(1.5rem, 3.5vw, 2.2rem); }

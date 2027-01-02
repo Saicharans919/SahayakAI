@@ -86,7 +86,42 @@ async function run() {
       await expect(page.getByTestId("authenticated-test-notice")).toBeVisible();
       await page.getByTestId("audience-adult").click();
       const g = s => page.getByTestId("local-founder-" + s);
-      await g("mode-discover").click(); await g("skill-cook").click(); await g("skill-idea-0").click();
+      // Discovery omits the progress rail until an offer is selected. In a wide
+      // viewport the only panel must occupy the full form, not its 13rem rail.
+      async function checkDiscoveryLayout(stage, width) {
+        await page.setViewportSize({ width, height: 926 });
+        await page.evaluate(async () => { await document.fonts.ready; });
+        const geometry = await page.evaluate(() => {
+          const form = document.querySelector(".trial-intake").getBoundingClientRect();
+          const panel = document.querySelector(".trial-step").getBoundingClientRect();
+          const rail = document.querySelector(".trial-progress")?.getBoundingClientRect();
+          const tiles = [...document.querySelectorAll("button[data-testid^=local-founder-skill-]")].map(e => e.getBoundingClientRect());
+          return { formWidth: form.width, panelWidth: panel.width, hasRail: !!rail,
+            railBeside: !!rail && rail.right <= panel.left + 1,
+            railAbove: !!rail && rail.bottom <= panel.top + 1,
+            minTileWidth: Math.min(...tiles.map(t => t.width)),
+            safeTiles: tiles.length >= 6 && tiles.every(t => t.width >= 48 && t.height >= 48 && t.left >= -1 && t.right <= innerWidth + 1),
+            noOverflow: document.documentElement.scrollWidth <= innerWidth + 1 };
+        });
+        const label = lang + " " + stage + " " + width + "px";
+        assert(geometry.safeTiles && geometry.noOverflow, label + ": reachable tiles without horizontal overflow");
+        if (stage !== "offer") {
+          assert.equal(geometry.hasRail, false, label + ": progress rail is absent");
+          assert(geometry.panelWidth >= geometry.formWidth - 1, label + ": sole panel spans full form");
+          if (width >= 850) assert(geometry.minTileWidth >= 200, label + ": desktop skill tiles have usable width");
+        } else {
+          assert.equal(geometry.hasRail, true, label + ": progress rail returns");
+          assert(width >= 850 ? geometry.railBeside : geometry.railAbove, label + ": rail remains correctly placed");
+        }
+      }
+      for (const stage of ["initial", "skill", "offer"]) {
+        if (stage === "initial") await g("mode-discover").click();
+        if (stage === "skill") await g("skill-cook").click();
+        if (stage === "offer") await g("skill-idea-0").click();
+        for (const width of [320, 1348]) await checkDiscoveryLayout(stage, width);
+      }
+      await page.setViewportSize({ width: 320, height: 720 });
+      console.log(lang + ": discovery layout passed 3 stages x 2 viewports");
       await g("buyer-open").click(); await g("buyer-hypothesis").click(); await g("buyer-review").click();
       const toggle = g("reply-practice-toggle"), first = g("reply-practice-praise");
       await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(first).toHaveCount(0);
