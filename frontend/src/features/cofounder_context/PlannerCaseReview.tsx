@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import type {PlannerLocale} from "./planner-ui-contract";
 import type {OwnerLiveCaseProjection} from "./planner-owner-live-api";
+import {buildOwnerCashEdit} from "./owner-planner-cash-review";
 import {PlannerDatedCashReview,AttachedCashSummary} from "./PlannerDatedCashReview";
 import type {PlannerCashRequest} from "./planner-dated-cash";
 import type {PlannerCaseRef} from "./planner-ui-contract";
@@ -72,7 +73,39 @@ export function PlannerProvisionalRoadmap({roadmap,locale}:{roadmap:NonNullable<
   </details>
  </div>;
 }
-export default function PlannerCaseReview({view,locale,busy,sanitize,onEdit,onSave,saved,onOpenSaved,cashPreview,isCurrent,ownerView}:{view:PlannerCaseView;ownerView?:OwnerLiveCaseProjection;locale:PlannerLocale;busy:boolean;sanitize:(s:string)=>string;onEdit:(expected:PlannerCaseView,body:PlannerEdit)=>void;onSave:(expected:PlannerCaseView,body:PlannerSave)=>void;saved:PlannerSaveProof|null;onOpenSaved?:(id:string)=>void;cashPreview?:(ref:PlannerCaseRef,body:PlannerCashRequest,signal:AbortSignal)=>Promise<unknown>;isCurrent?:()=>boolean}){
+
+const cashWords={
+ en:{title:"Check money for your business",question:"Is this money only for your business, or does it include home expenses?",choose:"Choose one",uncertain:"I don’t know yet",unknownAmount:"No business amount will be assumed.",business:"Only for the business",shared:"It includes home expenses",totalBusiness:"Money set aside for business (₹)",totalShared:"Total money you have (₹)",reserve:"Money to keep for home expenses (₹)",preview:"Based on your amounts, money left for business (not confirmed yet)",result:"Business money limit before other commitments",note:"This is a limit to plan with, not a recommendation to spend or borrow.",remain:"Other payments you owe still need to be checked.",invalid:"Enter valid amounts. Money kept for home cannot be more than the total.",confirm:"I checked these details. Replace earlier money guesses or details; use them to plan, not to spend.",apply:"Confirm my money details",reviewInstead:"Check these amounts together in ‘Check money for your business’ above."},
+ te:{title:"వ్యాపారానికి ఎంత డబ్బు ఉందో చూసుకోండి",question:"ఈ డబ్బు వ్యాపారానికేనా? లేక ఇంటి ఖర్చులకు కూడా ఇందులో నుంచే తీసుకుంటారా?",choose:"ఒకటి ఎంచుకోండి",uncertain:"ఇంకా తెలియదు",unknownAmount:"వ్యాపారానికి ఎంత డబ్బుందో ఊహించం.",business:"వ్యాపారానికి మాత్రమే",shared:"ఇంటి ఖర్చులకు కూడా ఇందులో నుంచే",totalBusiness:"వ్యాపారం కోసం పెట్టిన డబ్బు (₹)",totalShared:"మీ దగ్గర ఉన్న మొత్తం డబ్బు (₹)",reserve:"ఇంటి ఖర్చులకు ఉంచాల్సిన డబ్బు (₹)",preview:"మీరు చెప్పిన లెక్కల ప్రకారం వ్యాపారానికి మిగిలేది (ఇంకా నిర్ధారించలేదు)",result:"ఇతర చెల్లింపులు తీసేయక ముందు వ్యాపారానికి డబ్బు పరిమితి",note:"ఇది ప్లాన్ వేసుకోవడానికి మాత్రమే. ఖర్చు చేయమని లేదా అప్పు తీసుకోమని కాదు.",remain:"ఇంకా చెల్లించాల్సిన డబ్బు ఉంటే అది కూడా చూసుకోవాలి.",invalid:"సరైన మొత్తాలు ఇవ్వండి. ఇంటికి ఉంచే డబ్బు మొత్తం డబ్బు కంటే ఎక్కువ ఉండకూడదు.",confirm:"ఈ వివరాలు చూసుకున్నాను. ముందు చెప్పిన డబ్బు వివరాలు మార్చండి; ప్లాన్ కోసం మాత్రమే వాడండి, ఖర్చు పెట్టవద్దు.",apply:"నా డబ్బు వివరాలు నిర్ధారించండి",reviewInstead:"పైన ‘వ్యాపారానికి ఎంత డబ్బు ఉందో చూసుకోండి’లో ఈ మొత్తాలు కలిపి చూడండి."},
+ hi:{title:"कारोबार के लिए अपना पैसा जाँचें",question:"क्या यह पैसा सिर्फ कारोबार के लिए है, या इसमें घर का खर्च भी शामिल है?",choose:"एक चुनें",uncertain:"अभी पता नहीं",unknownAmount:"कारोबार की रकम का अनुमान नहीं लगाया जाएगा।",business:"सिर्फ कारोबार के लिए",shared:"इसमें घर का खर्च भी है",totalBusiness:"कारोबार के लिए अलग रखा पैसा (₹)",totalShared:"आपके पास कुल पैसा (₹)",reserve:"घर के खर्च के लिए बचाकर रखा पैसा (₹)",preview:"आपकी बताई रकम से कारोबार के लिए बचता है (अभी पुष्टि नहीं हुई)",result:"बाकी देनदारियाँ घटाने से पहले कारोबार की पैसे की सीमा",note:"यह प्लान बनाने की सीमा है, खर्च करने या कर्ज़ लेने की सलाह नहीं।",remain:"जो दूसरे भुगतान बाकी हैं, उन्हें भी जाँचना होगा।",invalid:"सही रकम लिखें। घर के लिए रखी रकम कुल रकम से अधिक नहीं हो सकती।",confirm:"मैंने जानकारी जाँची है। पहले की रकम या अनुमान बदलें; प्लान में इस्तेमाल करें, खर्च के लिए नहीं।",apply:"मेरे पैसे की जानकारी पक्की करें",reviewInstead:"ऊपर ‘कारोबार के लिए अपना पैसा जाँचें’ में इन रकमों को साथ जाँचें।"}
+} as const;
+function OwnerCashReview({view,locale,busy,isCurrent,onEdit,detailsName}:{view:OwnerLiveCaseProjection;locale:PlannerLocale;busy:boolean;isCurrent:()=>boolean;onEdit:(expected:PlannerCaseView,body:PlannerEdit)=>void;detailsName:string}){
+ const w=cashWords[locale],details=useRef<HTMLDetailsElement>(null),authority=useRef<object|null>(null),sent=useRef(false),renderToken={};
+ const [pool,setPool]=useState<""|"business_only"|"includes_household"|"unknown">(""),[total,setTotal]=useState(""),[reserve,setReserve]=useState(""),[confirmed,setConfirmed]=useState(false);
+ useLayoutEffect(()=>{authority.current=renderToken;return()=>{if(authority.current===renderToken)authority.current=null}});
+ const retire=()=>{authority.current=null;setConfirmed(false)};
+ const body=pool?buildOwnerCashEdit(view.ref,view.turn.locale,{pool,totalRupees:total,reserveRupees:reserve},locale,view.proposals):null;
+ const totalPaise=body?.updates?.find(f=>f.field==="available_capital")?.paise_value,reservePaise=body?.updates?.find(f=>f.field==="household_reserve")?.paise_value;
+ const preview=typeof totalPaise==="number"?(pool==="business_only"?totalPaise:typeof reservePaise==="number"?totalPaise-reservePaise:null):null;
+ const canApply=!!body&&confirmed&&!busy&&!sent.current&&isCurrent();
+ return <section aria-label={w.title}>
+  {typeof view.ownerCashBasis?.upperBoundPaise==="number"&&<div className="planner-fact-readback" role="status" data-testid="planner-owner-cash-result"><p>{w.result}: <strong>{rupees(view.ownerCashBasis.upperBoundPaise)}</strong></p>{view.ownerCashBasis.commitmentsUnresolved&&<p>{w.remain}</p>}<p>{w.note}</p></div>}
+  <details ref={details} name={detailsName} className="planner-tool" onToggle={e=>{if(!e.currentTarget.open)retire();else if(!sent.current)authority.current=renderToken}}>
+   <summary className="min-h-[48px] cursor-pointer font-semibold" data-testid="planner-owner-cash-details">{w.title}</summary>
+   <div className="space-y-3 py-2">
+    <label className="block">{w.question}<select className={control+" text-ink"} data-testid="planner-owner-cash-pool" value={pool} disabled={busy||sent.current} onChange={e=>{retire();const v=e.target.value;setPool(v==="business_only"||v==="includes_household"||v==="unknown"?v:"");setTotal("");setReserve("")}}><option value="">{w.choose}</option><option value="business_only">{w.business}</option><option value="includes_household">{w.shared}</option><option value="unknown">{w.uncertain}</option></select></label>
+    {pool&&pool!=="unknown"&&<label className="block">{pool==="business_only"?w.totalBusiness:w.totalShared}<input className={control+" text-ink"} type="text" inputMode="decimal" autoComplete="off" maxLength={24} data-testid="planner-owner-cash-total" value={total} disabled={busy||sent.current} onChange={e=>{retire();setTotal(e.target.value)}}/></label>}
+    {pool==="includes_household"&&<label className="block">{w.reserve}<input className={control+" text-ink"} type="text" inputMode="decimal" autoComplete="off" maxLength={24} data-testid="planner-owner-cash-reserve" value={reserve} disabled={busy||sent.current} onChange={e=>{retire();setReserve(e.target.value)}}/></label>}
+    {pool==="unknown"&&<p role="status">{w.unknownAmount}</p>}
+    {preview!==null&&<p className="planner-fact-readback" data-testid="planner-owner-cash-preview">{w.preview}: <strong>{rupees(preview)}</strong></p>}
+    {pool&&total.trim()&&(pool==="business_only"||reserve.trim())&&!body&&<p role="alert">{w.invalid}</p>}
+    {body&&<><p>{w.note}</p><label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="planner-owner-cash-confirm" checked={confirmed} disabled={busy||sent.current} onChange={e=>{if(!details.current?.open||busy||sent.current||!isCurrent()||authority.current!==renderToken){e.currentTarget.checked=false;retire();return}authority.current=null;setConfirmed(e.target.checked)}}/>{w.confirm}</label></>}
+    {pool&&<button className={control+" planner-primary"} type="button" data-testid="planner-owner-cash-apply" disabled={!canApply} onClick={()=>{if(canApply&&body&&details.current?.open&&isCurrent()&&authority.current===renderToken){sent.current=true;retire();onEdit(view,body)}}}>{w.apply}</button>}
+   </div>
+  </details>
+ </section>;
+}
+export default function PlannerCaseReview({view,locale,busy,sanitize,onEdit,onSave,saved,onOpenSaved,cashPreview,isCurrent,ownerView,ownerCashReview=false}:{view:PlannerCaseView;ownerView?:OwnerLiveCaseProjection;ownerCashReview?:boolean;locale:PlannerLocale;busy:boolean;sanitize:(s:string)=>string;onEdit:(expected:PlannerCaseView,body:PlannerEdit)=>void;onSave:(expected:PlannerCaseView,body:PlannerSave)=>void;saved:PlannerSaveProof|null;onOpenSaved?:(id:string)=>void;cashPreview?:(ref:PlannerCaseRef,body:PlannerCashRequest,signal:AbortSignal)=>Promise<unknown>;isCurrent?:()=>boolean}){
  const w=ownerView?{...words[locale],...liveSaveWords[locale]}:words[locale],pw=proposalWords[locale],mw=mapCopy[locale],li=locale==="en"?0:locale==="te"?1:2,ref=view.ref;
  const [phase,setPhase]=useState<string>("next_practical_action");
  const [editField,setEditField]=useState<PlannerFactField|"">(""),[editText,setEditText]=useState(""),[editUnknown,setEditUnknown]=useState(false),[checkedEdit,setCheckedEdit]=useState(false);
@@ -110,6 +143,7 @@ export default function PlannerCaseReview({view,locale,busy,sanitize,onEdit,onSa
  return <section className="planner-case-review"  data-testid="planner-case-review">
   {persisted&&<div className="planner-saved" data-testid="planner-save-result"><p ref={savedMessage} tabIndex={-1} role="status">{saved?w.saved:w.priorSaved}</p>{onOpenSaved&&<button type="button" className={control+" planner-primary"} data-testid="planner-open-saved" disabled={busy} onClick={()=>onOpenSaved(persisted)}>{w.open}</button>}</div>}
   {view.status!=="active"&&<p role="status">{w.notActive}</p>}
+  {ownerCashReview&&ownerView===view&&view.status==="active"&&isCurrent&&<OwnerCashReview view={ownerView} locale={locale} busy={busy} isCurrent={isCurrent} onEdit={onEdit} detailsName={detailsName}/>}
   {view.roadmap&&<>{view.roadmap.stale&&<p role="status" data-testid="planner-roadmap-stale">{w.stale}</p>}
    <details name={detailsName} className="planner-tool planner-steps" onToggle={showOpened}><summary className="min-h-[48px] cursor-pointer" data-testid="planner-roadmap-details">{mw.other}</summary>
     <label className="block">{w.step}<select className={control} data-testid="planner-phase-select" value={phase} onChange={e=>setPhase(e.target.value)}>{view.roadmap.phases.map(p=><option key={p.key} value={p.key}>{p.title}</option>)}</select></label>
@@ -130,7 +164,7 @@ export default function PlannerCaseReview({view,locale,busy,sanitize,onEdit,onSa
     {proposal.paise!==null&&<p>{pw.money}: <strong className="whitespace-nowrap">{rupees(proposal.paise)}</strong></p>}
     {proposal.openingPaise!==null&&<p>{pw.opening}: {rupees(proposal.openingPaise)}</p>}
     {proposal.cashEvents.length>0&&<ul>{proposal.cashEvents.map((e,i)=><li key={i}>{pw.day} {e.day} · {pw[e.kind]} · {e.label} · {rupees(e.paise)} (#{e.sequence})</li>)}</ul>}
-    {proposalConfirmable(proposal)?<button type="button" className={control+" planner-primary"} disabled={busy} data-testid="planner-proposal-confirm" onClick={()=>proposalEdit({confirm_draft_ids:[proposal.id]})}>{pw.yes}</button>:<p>{pw.later}</p>}
+    {ownerCashReview&&["available_capital","household_reserve","cash_pool"].includes(proposal.field)?<p>{cashWords[locale].reviewInstead}</p>:proposalConfirmable(proposal)?<button type="button" className={control+" planner-primary"} disabled={busy} data-testid="planner-proposal-confirm" onClick={()=>proposalEdit({confirm_draft_ids:[proposal.id]})}>{pw.yes}</button>:<p>{pw.later}</p>}
     <button type="button" className={control} disabled={busy} data-testid="planner-proposal-reject" onClick={()=>proposalEdit({reject_draft_ids:[proposal.id]})}>{pw.no}</button>
    </div>}
    {(suggestedCategory||suggestedEntry)&&<details className="planner-meta-detail"><summary>{mw.meta}</summary>{suggestedCategory&&<div className="space-y-2 py-2"><p>{pw.category}: {categoryLabels[suggestedCategory][li]}</p><button type="button" className={control} data-testid="planner-category-confirm" disabled={busy} onClick={()=>proposalEdit({confirm_business_category:suggestedCategory})}>{pw.use}</button></div>}

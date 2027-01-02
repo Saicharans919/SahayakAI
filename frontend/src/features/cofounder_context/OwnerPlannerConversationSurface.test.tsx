@@ -68,7 +68,7 @@ it("disposable contract test path is explicitly labelled as synthetic and never 
  const one=q(1,"en"),p={...port(vi.fn().mockResolvedValue(one),vi.fn().mockResolvedValue(detail(one))),mode:"owner_contract_test" as const};
  render(<OwnerPlannerConversationSurface locale="en" port={p} hideAmounts={false} sanitizeText={sanitize}/>);
  expect(screen.getByTestId("planner-owner-contract-test")).toHaveTextContent("No live AI or real business actions");
- send("Fictional kitchen");await screen.findByTestId("planner-owner-contract-reply");expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();
+ send("Fictional kitchen");await screen.findByTestId("planner-owner-contract-reply");expect(screen.queryByTestId("planner-owner-live-reply")).toBeNull();expect(screen.queryByTestId("planner-owner-cash-details")).toBeNull();
 });
 it("admits server-attested removal of borrowing permission on founder text but rejects any changed reviewed money",async()=>{
  const finance={id:"finance",field:"financing_requested" as const,value:"true",unknown:false,provenance:"founder_confirmed_edit" as const,paise:null};
@@ -92,4 +92,29 @@ it("restores the exact current unsaved case on route re-entry without a new requ
  expect(request.mock.calls[1][0]).toMatchObject({locale:"hi",case_ref:one.case_ref});
  vi.mocked(p.currentCase).mockReturnValue(next);returned.unmount();
  render(renderSurface(p,"hi",active));expect(screen.queryByTestId("planner-current-turn")).toBeNull();expect(screen.getByTestId("cofounder-text-input")).toHaveValue("");expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("checks shared home/business money atomically in the real owner UI and displays the exact admitted server bound",async()=>{
+ const seed=detail(task(2,"en")),afterTurn=turn(3,"en",{kind:"task",task:{id:"recheck-3",title:"Check updated money details",reason:"Review the next step before spending",status:"blocked",evidence_refs:[],unknowns:["Demand unknown"]}});
+ const request=vi.fn(),p=port(request);vi.mocked(p.currentCase).mockReturnValue(seed);
+ vi.mocked(p.editCase).mockImplementation(async(_id,body)=>{
+  const after=detail(afterTurn);
+  return {...after,roadmap:after.roadmap?{...after.roadmap,stale:true,phases:after.roadmap.phases.map(p=>({...p,status:"stale" as const}))}:null,facts:(body.updates??[]).map((f,i)=>({id:"cash"+i,field:f.field,value:f.value??"",unknown:f.action==="mark_unknown",provenance:"founder_confirmed_edit" as const,paise:f.paise_value??null})),ownerCashBasis:{pool:"includes_household" as const,totalPaise:500000,householdReservePaise:300000,upperBoundPaise:200000,commitmentsUnresolved:true,shortfall:false}};
+ });
+ render(renderSurface(p,"en",seed));
+ const disclosure=screen.getByTestId("planner-owner-cash-details").closest("details")!;disclosure.open=true;fireEvent(disclosure,new Event("toggle"));
+ fireEvent.change(screen.getByTestId("planner-owner-cash-pool"),{target:{value:"includes_household"}});
+ fireEvent.change(screen.getByTestId("planner-owner-cash-total"),{target:{value:"३0౦0"}});
+ fireEvent.change(screen.getByTestId("planner-owner-cash-reserve"),{target:{value:"3000"}});
+ expect(screen.getByTestId("planner-owner-cash-apply")).toBeDisabled();expect(screen.queryByTestId("planner-owner-cash-confirm")).toBeNull();
+ fireEvent.change(screen.getByTestId("planner-owner-cash-total"),{target:{value:"2000"}});
+ expect(screen.getByTestId("planner-owner-cash-apply")).toBeDisabled();
+ fireEvent.change(screen.getByTestId("planner-owner-cash-total"),{target:{value:"5000"}});
+ expect(screen.getByTestId("planner-owner-cash-preview")).toHaveTextContent("₹2000.00");expect(screen.getByTestId("planner-owner-cash-apply")).toBeDisabled();
+ click("planner-owner-cash-confirm");expect(screen.getByTestId("planner-owner-cash-apply")).toBeEnabled();
+ fireEvent.change(screen.getByTestId("planner-owner-cash-reserve"),{target:{value:"2000"}});expect(screen.getByTestId("planner-owner-cash-apply")).toBeDisabled();
+ fireEvent.change(screen.getByTestId("planner-owner-cash-reserve"),{target:{value:"3000"}});click("planner-owner-cash-confirm");click("planner-owner-cash-apply");
+ const result=await screen.findByTestId("planner-owner-cash-result");expect(result).toHaveTextContent("₹2000.00");expect(result).toHaveTextContent("not a recommendation to spend or borrow");
+ expect(p.editCase).toHaveBeenCalledOnce();expect(p.editCase).toHaveBeenCalledWith(seed.ref.case_id,expect.objectContaining({expected_revision:2,expected_snapshot_id:"s2",expected_as_of:day,locale:"en",updates:expect.arrayContaining([expect.objectContaining({field:"available_capital",action:"set",paise_value:500000}),expect.objectContaining({field:"cash_pool",action:"set",value:"includes_household"}),expect.objectContaining({field:"household_reserve",action:"set",paise_value:300000})])}),expect.any(AbortSignal));
+ expect(request).not.toHaveBeenCalled();expect(p.saveCase).not.toHaveBeenCalled();
 });

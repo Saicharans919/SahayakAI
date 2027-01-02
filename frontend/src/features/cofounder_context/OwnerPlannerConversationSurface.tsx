@@ -1,7 +1,8 @@
 import {useLayoutEffect,useMemo,useRef,useState} from "react";
 import "./planner-conversation.css";
 import PlannerCaseReview,{PlannerRoadmapMap,plannerEntryContext} from "./PlannerCaseReview";
-import {admitsReviewedEdit,samePlannerRef,type PlannerEdit,type PlannerSave,type PlannerSaveProof} from "./planner-local-api";
+import {samePlannerRef,type PlannerEdit,type PlannerSave,type PlannerSaveProof} from "./planner-local-api";
+import {admitOwnerReviewedEdit} from "./owner-planner-cash-review";
 import {OwnerPlannerHold,type OwnerPlannerLivePort,type OwnerPlannerContractTestPort,type OwnerLiveCaseProjection} from "./planner-owner-live-api";
 import {admitPlannerTurn,plannerTurnDisplaySafe,type PlannerAction,type PlannerLocale,type PlannerRequest} from "./planner-ui-contract";
 
@@ -96,7 +97,7 @@ export default function OwnerPlannerConversationSurface({locale,port,hideAmounts
  async function edit(expected:OwnerLiveCaseProjection,body:PlannerEdit){
    if(caseRef.current!==expected||holdCurrent.current||body.expected_revision!==expected.ref.revision||body.expected_snapshot_id!==expected.ref.snapshot_id||body.expected_as_of!==expected.ref.as_of)return;const c=start();if(!c)return;allowReload(expected.ref.case_id);
    try{const after=await port.editCase(expected.ref.case_id,body,c.signal);if(!valid(c,expected))return;
-    if(!displaySafe(after,sanitizeText)||!admitsReviewedEdit(expected,after,body)||after.savedVentureRevision!==expected.savedVentureRevision)throw new OwnerPlannerHold("uncertain");
+    if(!displaySafe(after,sanitizeText)||!admitOwnerReviewedEdit(expected,after,body)||after.savedVentureRevision!==expected.savedVentureRevision)throw new OwnerPlannerHold("uncertain");
     install(after,null)
    }catch(e){if(valid(c,expected))holdNow(errorKind(e))}finally{finish(c)}
  }
@@ -143,6 +144,6 @@ export default function OwnerPlannerConversationSurface({locale,port,hideAmounts
    <form className="cf-type" onSubmit={submit}><input data-testid="cofounder-text-input" type="text" autoComplete="off" value={draft} maxLength={600} aria-label={w.input} placeholder={w.input} enterKeyHint="send" onChange={e=>{if(act()&&caseRef.current===view&&!request.current){draftRef.current=e.target.value;setDraft(e.target.value);setPrivateText(false)}}}/><button type="submit" className="cf-icon planner-primary min-h-[48px] min-w-[48px]" data-testid="cofounder-send-btn" disabled={!draft.trim()}>{w.send}</button></form>
    <p className="planner-typed-note">{w.voice}</p>{privateText&&<p role="alert">{w.privacy}</p>}
   </section>}
-  {shown&&<PlannerCaseReview key={shown.ref.snapshot_id+":"+locale} view={shown} ownerView={shown} locale={locale} busy={busy} sanitize={sanitizeText} saved={saved} isCurrent={()=>act()&&caseRef.current===shown&&!request.current} cashPreview={port.previewCash} onEdit={(expected,body)=>{if(expected===shown)void edit(shown,body)}} onSave={(expected,body)=>{if(expected===shown)void save(shown,body)}} onOpenSaved={onOpenSaved?(id)=>{if(act()&&caseRef.current===shown&&shown.savedVentureId===id)onOpenSaved(id)}:undefined}/>}
+  {shown&&<PlannerCaseReview key={shown.ref.snapshot_id+":"+locale} view={shown} ownerView={shown} ownerCashReview={!contractTest} locale={locale} busy={busy} sanitize={sanitizeText} saved={saved} isCurrent={()=>act()&&caseRef.current===shown&&!request.current} cashPreview={port.previewCash} onEdit={(expected,body)=>{if(expected===shown)void edit(shown,body)}} onSave={(expected,body)=>{if(expected===shown)void save(shown,body)}} onOpenSaved={onOpenSaved?(id)=>{if(act()&&caseRef.current===shown&&shown.savedVentureId===id)onOpenSaved(id)}:undefined}/>}
  </section></div>
 }
