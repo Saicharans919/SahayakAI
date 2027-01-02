@@ -141,7 +141,7 @@ function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
  async function request(body:PlannerRequest,signal:AbortSignal){
    const payload=structuredClone(body),lease=last,prior=body.action.kind==="start"?null:last;
    if(!exactKeys(payload,["version","locale","case_ref","action"])||!exactAction(payload.action)||!ownerActionAllowed(payload,prior))return fail("authority");
-   return wire.checked(signal,{consent:true,writes:false},async(csrf,locale)=>{
+   const admitted=await wire.checked(signal,{consent:true,writes:false},async(csrf,locale)=>{
      if(last!==lease||payload.locale!==locale)return fail("stale");
      const raw=await wire.json("/v1/cofounder/planner/turn",signal,payload,csrf,payload.locale);
      const turn=exactAfterTurn(raw,payload,prior,wire.day);
@@ -149,8 +149,14 @@ function createPort(scope:OwnerScope,mock:boolean):OwnerPlannerPort|null{
      if(after.savedVentureId!==(prior?.savedVentureId??null)||after.savedVentureRevision!==(prior?.savedVentureRevision??null)||!eq(after.attachedCash,prior?.attachedCash??null)||
        !eq(after.facts.filter(f=>f.provenance==="founder_confirmed_edit"&&f.field!=="financing_requested"),prior?.facts.filter(f=>f.provenance==="founder_confirmed_edit"&&f.field!=="financing_requested")??[])||after.facts.some(f=>f.field==="financing_requested"&&f.provenance==="founder_confirmed_edit"&&!prior?.facts.some(old=>eq(old,f)))||
        prior&&(after.category!==prior.category||after.entryMode!==prior.entryMode))return fail("uncertain");
-     last=after;resumed=false;return turn;
+     return {turn,detail:after};
    });
+   // Publish only after the transport has completed the final server owner,
+   // cookie, CSRF and permission-epoch fence. The UI may reuse this exact
+   // already-read projection rather than issuing a second identical GET.
+   if(signal.aborted||!wire.current())return fail("authority");
+   if(last!==lease)return fail("stale");
+   last=admitted.detail;resumed=false;return admitted.turn;
  }
  async function editCase(id:string,body:PlannerEdit,signal:AbortSignal){
    const prior=last,payload=structuredClone(body);
