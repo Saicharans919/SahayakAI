@@ -27,6 +27,7 @@ describe("exact linked order line -> existing material recipe review",()=>{
  it("uses recorded date, order version and line, no re-entry or write, explicit material and recipe check",async()=>{
    mount();
    expect(await screen.findByTestId("material-linked-line-readback")).toHaveTextContent("2027-01-02 · Lunch box · 2 pack");
+   expect(screen.getByTestId("material-linked-recipe-guide")).toHaveTextContent("Choose one material you really use");
    expect(screen.queryByTestId("material-order-day")).toBeNull();expect(screen.queryByTestId("material-order-line")).toBeNull();
    expect(reviewOrderMaterial).not.toHaveBeenCalled();
    await fill();reviewOrderMaterial.mockResolvedValue({basis:"reviewed_material_v1",order_id:id,order_version:3,line_index:1,
@@ -36,6 +37,7 @@ describe("exact linked order line -> existing material recipe review",()=>{
    fireEvent.click(screen.getByTestId("material-order-review"));
    expect(await screen.findByTestId("material-order-required")).toHaveTextContent("4 kg");
    expect(screen.getByTestId("material-order-gap")).toHaveTextContent("1 kg");
+   expect(screen.getByTestId("material-linked-result-guide")).toHaveTextContent("what you physically have");
    expect(getVentureLinkedOrderDetail).toHaveBeenCalledTimes(2);
    expect(reviewOrderMaterial.mock.calls[0][1]).toEqual({basis:"reviewed_material_v1",order_id:id,order_version:3,line_index:1,
      stock_id:stock,stock_version:7,work_day:target.day,recipe:{output_quantity:"1",output_unit:"pack",material_quantity:"2",material_unit:"kg",confirmed_same_output_material_and_site:true}});
