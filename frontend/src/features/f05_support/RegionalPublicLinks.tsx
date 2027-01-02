@@ -161,7 +161,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose, sav
     <summary className="min-h-[48px] font-bold cursor-pointer flex items-center">{schemeDirectory ? schemeDirectoryCopy[language].title : establishment ? localCopy.title : c.title}</summary>
     <p>{schemeDirectory ? schemeDirectoryCopy[language].question : establishment ? localCopy.question : c.question}</p>
     <label className="block space-y-1">{c.choose}
-      <select data-testid="regional-public-area" className="w-full min-h-[48px] rounded-xl border border-borderStrong px-3 py-2"
+      <select data-testid="regional-public-area" className="w-full min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-ink"
         value={chosen.id} onChange={event => {
           if (!active()) return;
           const next = event.currentTarget.value;
