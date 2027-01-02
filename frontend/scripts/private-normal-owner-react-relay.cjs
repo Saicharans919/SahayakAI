@@ -87,7 +87,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
   const browser=await chromium.launch({headless:mode!=="actual",args:[
     "--disable-background-networking","--disable-component-update","--disable-sync","--no-first-run",
     "--dns-prefetch-disable","--host-resolver-rules=MAP * ~NOTFOUND","--proxy-server=http://127.0.0.1:1"]});
-  let fatal=false, received=0, witnessed=0, pendingWitness=null;
+  let fatal=false, received=0, witnessed=0, pendingWitness=null, saved=0, reloginNeeded=false, transitioned=false, loggedOut=false, management=null;
   try{
     const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block",permissions:[],acceptDownloads:false});
     await context.addInitScript(()=>{
@@ -138,7 +138,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
             if(!await visible()||failed.has(request))return false;
             const path=u.pathname;
             if(path.endsWith("/turn"))return await q("planner-owner-live").or(q("planner-owner-contract-test")).first().isVisible();
-            if(path.endsWith("/edit"))return await q("planner-proposal-current").isVisible();
+            if(path.endsWith("/edit"))return await q("planner-owner-cash-confirm").isVisible()&&await q("planner-owner-cash-confirm").isChecked();
             if(path.endsWith("/review-save"))return await q("planner-save-label").isVisible();
             if(path.endsWith("/resume"))return await q("owner-planner-resume").isVisible();
             if(path.endsWith("/transition-to-management"))return await q("owner-planner-transition-open").isVisible();
@@ -147,14 +147,17 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
           });
         const reply=result.reply;assert(reply&&Number.isInteger(reply.status)&&typeof reply.body==="string");
         if(reply.cookies?.length)await context.addCookies(reply.cookies);
-        if(reply.clearCookies)await context.clearCookies();
+        if(reply.clearCookies){await context.clearCookies(); if(transitioned)loggedOut=true;else if(saved===1)reloginNeeded=true;}
         await route.fulfill({status:reply.status,headers:reply.headers,body:reply.body});
+        if(u.pathname.endsWith("/review-save")&&request.method()==="POST"&&reply.status===200)saved++;
+        if(u.pathname.endsWith("/transition-to-management")&&request.method()==="POST"&&reply.status===200){transitioned=true;management=JSON.parse(reply.body);}
         if(u.pathname.endsWith("/turn")&&request.method()==="POST"&&reply.status===200){
           assert(!pendingWitness&&result.witness_nonce);received++;
           pendingWitness={nonce:result.witness_nonce,turn:JSON.parse(reply.body)};
         }
       }catch{fatal=true;try{await route.abort()}catch{/* canceled */}}
     });
+    const signIn=async()=>{
     await page.goto(ORIGIN+"/");
     const login=q("auth-screen"),choose=q("start-select-en"),adult=q("audience-adult"),entry=q("blueprint-owner-entry");
     await expect(login.or(choose).or(adult).or(entry).first()).toBeVisible();
@@ -163,12 +166,26 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
     if(await entry.isVisible())await entry.click();
     await expect(login).toBeVisible();
     await q("auth-phone-input").fill("0000000001");await q("auth-password-input").fill(password);
-    password=null;
     await q("auth-submit-btn").click();
+    };
+    await signIn();
+    if(mode==="provider-off"){
+      await expect(q("nav-cofounder").or(q("planner-owner-live")).first()).toBeVisible();
+      if(!await q("planner-owner-live").isVisible())await q("nav-cofounder").click();
+      await expect(q("planner-owner-live")).toBeVisible();
+      await q("cofounder-text-input").fill("I want to open a cloud kitchen at home in Markapur and sell lunch boxes on Zomato. I have Rs 5000, keep Rs 3000 for my home, use at most Rs 2000 for business. I do not want a loan.");
+      await q("cofounder-send-btn").click();
+      await expect(page.getByRole("alert")).toBeVisible();
+      await expect(q("planner-owner-live-reply")).toHaveCount(0);
+      assert.equal(received,0);
+      const done=await pipe.exchange({kind:"offline-held"},async()=>false);assert.equal(done.ok,true);
+      return {received:0,witnessed:0,mode};
+    }
     // Parent-owned human navigation/consent/actions only. No auto-send or retry.
     // The child sees only ephemeral synthetic login, never a provider key.
     const start=Date.now();
-    while(!page.isClosed()&&!fatal&&Date.now()-start<900000){
+    while(!page.isClosed()&&!fatal&&!loggedOut&&Date.now()-start<900000){
+      if(reloginNeeded){reloginNeeded=false;await signIn();}
       if(pendingWitness){
         const {turn,nonce}=pendingWitness;
         assert(await proveDOM(turn));
@@ -178,9 +195,16 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
         const reply=await pipe.exchange({kind:"witness",nonce,turn_id:turn.turn_id,screen},async()=>proveDOM(turn));
         assert.equal(reply.ok,true);witnessed++;pendingWitness=null;
       }
+      if(management){
+        await expect(q("owner-planner-management-receipt")).toBeVisible();
+        await page.screenshot({path:path.join(record,"owner-management.png"),fullPage:false});
+        const review=await pipe.exchange({kind:"management-witness",venture_id:management.venture_id,revision:management.venture_case_revision},async()=>await visible()&&await q("owner-planner-management-receipt").isVisible());
+        assert.equal(review.ok,true);assert.equal(review.clearCookies,true);await context.clearCookies();loggedOut=true;management=null;
+      }
       await new Promise(r=>setTimeout(r,150));
     }
-    assert(!fatal&&received===witnessed);
+    assert(!fatal&&loggedOut&&transitioned&&saved===2&&received===7&&witnessed===7);
+    const done=await pipe.exchange({kind:"done"},async()=>false);assert.equal(done.ok,true);
     return {received,witnessed,mode};
   }finally{await browser.close();}
 }
