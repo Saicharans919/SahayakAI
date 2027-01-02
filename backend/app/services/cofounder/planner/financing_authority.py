@@ -10,12 +10,20 @@ if TYPE_CHECKING:
 
 _NO_LOAN_REFUSAL = re.compile(
     r"(?:\bno\s+loan\b|\bloan\s+nahi\b|\bloan\s+vaddu\b|"
-    r"\b(?:do\s+not|don'?t|no\s+longer)\s+(?:want|need)\s+(?:(?:a|any)\s+)?loan\b|"
+    r"\b(?:do\s+not|don'?t|no\s+longer)\s+(?:want|need)\s+(?:(?:a|any)\s+)?(?:loan|debt)\b|"
     r"\b(?:do\s+not|don'?t|no\s+longer)\s+(?:want|need)\s+to\s+borrow\b|"
+    r"\b(?:refuse\s+to|will\s+not|won'?t|not\s+willing\s+to|avoid)\s+borrow(?:ing)?\b|"
+    r"\b(?:will\s+not|won'?t)\s+take\s+(?:a\s+|any\s+)?loan\b|"
+    r"\bno\s+debt\b|\bavoid\s+loans?\b|"
     r"\bno\s+need\s+for\s+(?:a\s+)?loan\b|\bwithout\s+a\s+loan\b|\bno\s+borrowing\b|\bno\s+financing\b|\bkarz\s+nahi\b|"
     r"\b(?:loan|karz)\s+mat\s+(?:lo|lena)\b|\b(?:appu|runam)\s+vaddu\b|"
+    r"\b(?:appu|runam|loan)\s+(?:cheyanu|teesukonu|tiskonu|lekunda|akkarledu)\b|"
     r"\bloan\s+avasaram\s+ledu\b|లోన్\s+వద్దు|రుణం\s+వద్దు|అప్పు\s+వద్దు|(?:లోన్|రుణం|అప్పు)\s+అవసరం\s+లేదు|"
-    r"(?:అప్పు|రుణం|లోన్)\s+తీసుకోవడం\s+ఇష్టం\s+లేదు|(?:लोन|कर्ज़?|ऋण)\s+लेना\s+नहीं|लोन\s+नहीं|कर्ज़?\s+नहीं|ऋण\s+नहीं|उधार\s+नहीं)",
+    r"(?:అప్పు|రుణం|లోన్)\s+(?:చేయను|తీసుకోను|తీసుకోదలచుకోలేదు|అక్కర్లేదు|సూచించవద్దు|లేకుండా)|"
+    r"(?:అప్పు|రుణం|లోన్)\s+తీసుకోవడం\s+ఇష్టం\s+లేదు|"
+    r"(?:लोन|कर्ज़?|ऋण|उधार)\s+(?:नहीं\s+लेन|नहीं\s+लूँ|नहीं\s+लेंगे|नहीं\s+चाहिए|मत\s+सुझा|न\s+सुझा)|"
+    r"बिना\s+(?:लोन|कर्ज़?|ऋण|उधार)|"
+    r"(?:लोन|कर्ज़?|ऋण)\s+लेना\s+नहीं|लोन\s+नहीं|कर्ज़?\s+नहीं|ऋण\s+नहीं|उधार\s+नहीं)",
     re.IGNORECASE,
 )
 _FINANCING_TOPIC = re.compile(

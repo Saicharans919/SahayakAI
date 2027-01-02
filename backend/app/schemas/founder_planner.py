@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -381,8 +381,23 @@ class PlannerReviewTaskAction(_StrictModel):
         return self
 
 
+class PlannerMessageAction(_StrictModel):
+    kind: Literal["message"]
+    text: str
+
+    @model_validator(mode="after")
+    def _validate(self) -> PlannerMessageAction:
+        if not is_valid_contract_text(self.text, 600):
+            raise ValueError("message text invalid")
+        return self
+
+
 PlannerAction = Annotated[
-    PlannerStartAction | PlannerAnswerAction | PlannerConsiderAction | PlannerReviewTaskAction,
+    PlannerStartAction
+    | PlannerAnswerAction
+    | PlannerConsiderAction
+    | PlannerReviewTaskAction
+    | PlannerMessageAction,
     Field(discriminator="kind"),
 ]
 
@@ -720,6 +735,7 @@ class FounderPlannerReviewSaveRequest(_StrictModel):
     plan_label: str = Field(min_length=1, max_length=80)
     operation_id: str = Field(min_length=4, max_length=80)
     link_existing_venture_id: UUID | None = None
+    expected_venture_case_revision: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _validate(self) -> FounderPlannerReviewSaveRequest:
@@ -889,3 +905,114 @@ class FounderPlannerSyntheticSessionStatusResponse(_StrictModel):
     total_thoughts_tokens: int = Field(default=0, ge=0)
     total_tokens: int = Field(default=0, ge=0)
     last_turn: SyntheticSessionTurnUsage | None = None
+
+
+# ---------------------------------------------------------------------------
+# C. Saved Cases, Resume & Business Management Transition (Zero Auto-Finance)
+# ---------------------------------------------------------------------------
+
+
+class BusinessManagementRoutes(_StrictModel):
+    venture_case: str
+    reviewed_plan: str
+    resume_planner: str
+    transition_to_management: str
+    decision_receipt: str
+    quotes: str
+    orders: str
+    scenario_estimate: str
+
+
+def build_business_management_routes(venture_id: UUID) -> BusinessManagementRoutes:
+    vid = str(venture_id)
+    return BusinessManagementRoutes(
+        venture_case=f"/v1/venture-cases/{vid}",
+        reviewed_plan=f"/v1/venture-cases/{vid}/reviewed-plan",
+        resume_planner=f"/v1/cofounder/planner/ventures/{vid}/resume",
+        transition_to_management=f"/v1/cofounder/planner/ventures/{vid}/transition-to-management",
+        decision_receipt=f"/v1/venture-cases/{vid}/decision-receipt",
+        quotes=f"/v1/venture-cases/{vid}/quotes",
+        orders="/v1/ops/orders",
+        scenario_estimate="/v1/finance/scenario-estimate",
+    )
+
+
+class FounderPlannerSavedCaseSummary(_StrictModel):
+    venture_id: UUID
+    label: str
+    status: PlannerCaseStatus
+    entry_mode: PlannerEntryMode
+    business_category: str
+    venture_case_revision: int = Field(ge=1)
+    saved_plan_revision: int = Field(ge=1)
+    planner_case_ref: PlannerCaseRef
+    locale: PlannerLocale
+    chosen_model_title: str
+    next_task_title: str | None = None
+    work_place: str | None = None
+    sell_place: str | None = None
+    channel: str | None = None
+    plan_stale: bool
+    management_transitioned: bool = False
+    management_transitioned_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class FounderPlannerSavedCaseListResponse(_StrictModel):
+    cases: list[FounderPlannerSavedCaseSummary]
+
+
+class FounderPlannerResumeRequest(_StrictModel):
+    locale: PlannerLocale | None = None
+    expected_venture_case_revision: int | None = Field(default=None, ge=1)
+
+
+class FounderPlannerResumeResponse(_StrictModel):
+    resumed: Literal[True] = True
+    venture_id: UUID
+    venture_case_revision: int = Field(ge=1)
+    saved_plan_revision: int = Field(ge=1)
+    plan_stale: bool
+    case_detail: FounderPlannerCaseDetail
+    management_routes: BusinessManagementRoutes
+    financial_records_created: Literal[0] = 0
+    committed_money_or_order: Literal[False] = False
+    requires_separate_approval: Literal[True] = True
+
+
+class FounderManagementTransitionRequest(_StrictModel):
+    expected_venture_case_revision: int = Field(ge=1)
+    founder_confirmed: Literal[True]
+    operation_id: str = Field(min_length=4, max_length=80)
+    locale: PlannerLocale | None = None
+
+    @model_validator(mode="after")
+    def _validate(self) -> FounderManagementTransitionRequest:
+        if not is_valid_token(self.operation_id):
+            raise ValueError("operation_id must be a safe token")
+        return self
+
+
+class FounderManagementTransitionResponse(_StrictModel):
+    transitioned: Literal[True] = True
+    already_transitioned: bool = False
+    venture_id: UUID
+    venture_case_revision: int = Field(ge=1)
+    saved_plan_revision: int = Field(ge=1)
+    label: str
+    status: PlannerCaseStatus
+    locale: PlannerLocale
+    entry_mode: PlannerEntryMode
+    business_category: str
+    work_place: str | None = None
+    sell_place: str | None = None
+    channel: str | None = None
+    confirmed_facts: dict[str, Any] = Field(default_factory=dict)
+    chosen_model_title: str
+    next_practical_action: str | None = None
+    open_unknowns: list[str] = Field(default_factory=list)
+    management_routes: BusinessManagementRoutes
+    financial_records_created: Literal[0] = 0
+    committed_money_or_order: Literal[False] = False
+    requires_separate_approval: Literal[True] = True
