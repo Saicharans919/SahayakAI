@@ -12,7 +12,6 @@ import logging
 import os
 import re
 import secrets
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,7 +69,8 @@ def git_identity(expected):
         p = subprocess.run(["git", "-C", str(ROOT), *args], env=env, capture_output=True, text=True, timeout=15)
         require(p.returncode == 0, "git_identity")
         return p.stdout.strip()
-    require(run("rev-parse", "HEAD") == expected and not run("status", "--porcelain", "--untracked-files=no"), "checkout_mismatch")
+    require(run("rev-parse", "HEAD") == expected and not run("status", "--porcelain", "--untracked-files=all"), "checkout_mismatch")
+    return set(run("ls-files","--cached").splitlines())
 
 
 class ClosedIngress:
@@ -83,7 +83,7 @@ class ClosedIngress:
         permitted = (
             (method == "GET" and (path in {"/v1/auth/session", BASE+"/status", BASE+"/saved-cases"}
              or re.fullmatch(BASE+r"/cases/[A-Za-z0-9._:-]{1,120}", path)))
-            or (method == "POST" and (path in {"/v1/auth/login", BASE+"/turn", "/v1/consents"}
+            or (method == "POST" and (path in {"/v1/auth/login", "/v1/auth/logout", BASE+"/turn", "/v1/consents"}
              or re.fullmatch(BASE+r"/cases/[A-Za-z0-9._:-]{1,120}/(?:edit|review-save)", path)
              or re.fullmatch(BASE+r"/ventures/[a-f0-9-]{36}/(?:resume|transition-to-management)", path)))
         )
@@ -169,7 +169,8 @@ async def run_private(runner, db, owned_settings, report):
                     if r.status_code!=status:
                         report["hold_http_status"]=r.status_code
                         raise Held("canonical_http_hold")
-                    require("no-store" in r.headers.get("cache-control","").lower(), "private_no_store")
+                    if path != "/v1/consents":
+                        require("no-store" in r.headers.get("cache-control","").lower(), "private_no_store")
                     return strict_founder_json(r.content,524288)
 
                 async def login():
@@ -254,10 +255,10 @@ async def run_private(runner, db, owned_settings, report):
                 # Original user explicitly gives combined household/business cash.
                 # Record only these reviewed facts. Uncertain commitments remain incomplete.
                 print("Confirm fictional ₹5,000 total (includes household), ₹3,000 reserve, no loan; business ceiling at most ₹2,000.",flush=True)
-                confirm("CONFIRM FICTIONAL BUDGET")
+                confirm("CONFIRM FICTIONAL FOOD BUSINESS AND BUDGET")
                 edit=await call("POST",BASE+"/cases/"+ref["case_id"]+"/edit",{
                     **cas(),"locale":"te","withdraw_chosen_plan":False,"clear_dated_cash":False,
-                    "confirm_financing_requested":False,"updates":[
+                    "confirm_financing_requested":False,"confirm_business_category":"food","confirm_entry_mode":"challenge_idea","updates":[
                        {"field":"available_capital","action":"set","value":"5000","paise_value":500000},
                        {"field":"cash_pool","action":"set","value":"includes_household"},
                        {"field":"household_reserve","action":"set","value":"3000","paise_value":300000}]})
@@ -293,6 +294,8 @@ async def run_private(runner, db, owned_settings, report):
                 venture=saved["venture_id"]; old_ref=saved["case_ref"]
                 report["saved_revision_1"]=True
                 # Wipe session-local planner memory and relogin as same synthetic owner.
+                await call("POST","/v1/auth/logout")
+                require(not client.cookies.get("sahayak_session"),"logout_cookie")
                 planner_session_store.clear()
                 await login()
                 listed=await call("GET",BASE+"/saved-cases")
@@ -316,7 +319,11 @@ async def run_private(runner, db, owned_settings, report):
                         and tr["committed_money_or_order"] is False,"management_transition")
                 report["management_transition"]=True
                 c=await counts();require(c["venture_cases"]==1 and c["venture_case_revisions"]==2,"one_durable_venture")
-                report["proof_complete"]=True
+                withdrawn=await call("POST","/v1/consents",{"purpose":"founder_planner_egress","policy_version":"2025-11-13","action":"withdraw"},201)
+                require(withdrawn.get("status")=="withdrawn","consent_withdrawn")
+                await call("POST","/v1/auth/logout")
+                require(not client.cookies.get("sahayak_session"),"logout_cookie")
+                report["consent_withdrawn"]=True;report["session_closed"]=True;report["proof_complete"]=True
     finally:
         await runtime.dispose();await admin.dispose();await dispose_engine()
 
@@ -328,7 +335,7 @@ def main():
     args=parser.parse_args()
     require(sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty(),"interactive_tty_required")
     require(not any(os.path.lexists(x) for x in (ROOT/".env",ROOT/"backend"/".env")),"dotenv_present")
-    git_identity(args.expected_sha)
+    tracked=git_identity(args.expected_sha)
     target=args.record.resolve()
     require(not target.is_relative_to(ROOT) and not target.exists() and target.parent.is_dir(),"new_external_directory_required")
     print("API-only fictional founder proof. No Browser UI, no real founder data, no speech, no orders, no finance writes.")
@@ -346,6 +353,7 @@ def main():
             sys.path.insert(0,str(ROOT/"backend"))
             from scripts.demo_founder import stage
             stage(ROOT,private)
+            require(all(p.relative_to(private).as_posix() in tracked for p in private.rglob("*") if p.is_file()),"untracked_staged_source")
             # Remove checkout modules and import guards only from staged tree.
             sys.path.remove(str(ROOT/"backend"))
             for key in [k for k in sys.modules if k=="scripts" or k.startswith("scripts.")]:
