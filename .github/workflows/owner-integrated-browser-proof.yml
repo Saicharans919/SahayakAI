@@ -49,7 +49,7 @@ jobs:
             integrated: "0"
             cookie_strict: "1"
             pattern: "Blueprint-v3 strict cookie-only"
-            expected: "2"
+            expected: "3"
             ledger_ui: "true"
     services:
       postgres:
@@ -234,11 +234,13 @@ jobs:
           set -e
           python - "$run_dir/playwright.json" "$OWNER_E2E_EXPECTED" "$playwright_status" <<'PY'
           import json
+          import re
           import sys
           from pathlib import Path
 
           try:
-              stats = json.loads(Path(sys.argv[1]).read_text())["stats"]
+              document = json.loads(Path(sys.argv[1]).read_text())
+              stats = document["stats"]
               counts = {name: stats[name] for name in ("expected", "unexpected", "flaky", "skipped")}
               assert all(type(value) is int and value >= 0 for value in counts.values())
           except (OSError, ValueError, KeyError, TypeError, AssertionError):
@@ -246,6 +248,10 @@ jobs:
           print("Disposable owner browser counts:", counts)
           if (int(sys.argv[3]) != 0 or counts["expected"] != int(sys.argv[2])
               or any(counts[name] != 0 for name in ("unexpected", "flaky", "skipped"))):
+              # Print only numeric source references from the known test file;
+              # never publish raw DOM, response data, request bodies, or traces.
+              refs = sorted({int(n) for n in re.findall(r"v3_integrated_live\.spec\.ts:(\d+):\d+", json.dumps(document))})
+              print("Owner browser source-reference lines:", refs[:20])
               raise SystemExit("Owner integrated browser proof did not meet the exact no-skip gate.")
           PY
 

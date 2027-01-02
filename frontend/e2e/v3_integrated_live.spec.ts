@@ -573,4 +573,98 @@ test.describe("Blueprint-v3 strict cookie-only & explicit audience gate E2E", ()
       expect((await other.post(path+"/order-links",{headers:h,data:{order_id:orderId,expected_case_revision:2,expected_order_version:orderBody.record_version,founder_confirmed:true}})).status()).toBe(404);
     }finally{await other.dispose();}
   });
+  test("default legacy reviewed setup opens one durable business and links an order after a fresh owner login",async({page,browser,request})=>{
+    test.setTimeout(180_000);
+    if(!/^http:\/\/127\.0\.0\.1:\d+$/u.test(API_BASE))throw Error("Disposable loopback only");
+    const origin="http://127.0.0.1:4173",tag=String(Date.now()).slice(-7);
+    const phone="974"+tag,password="LegacyCase!"+tag,label="Test Tea Stall "+tag;
+    const q=(id:string)=>page.getByTestId(id);
+    await page.setViewportSize({width:390,height:844});
+    await page.goto("/");
+    await q("start-select-en").click();await q("auth-test-sign-in").click();
+    await expect(q("auth-name-input")).toBeVisible();
+    await q("auth-name-input").fill("Legacy Case Founder");await q("auth-phone-input").fill(phone);await q("auth-password-input").fill(password);
+    const [registration]=await Promise.all([page.waitForResponse(r=>r.url()===API_BASE+"/v1/auth/register"&&r.request().method()==="POST"),q("auth-submit-btn").click()]);
+    expect(registration.status()).toBe(201);
+    await expect(q("cofounder-workspace")).toBeVisible();
+    if(!await q("personal-context-state").isVisible())await q("personal-context-open").click();
+    await q("personal-context-state").selectOption("Andhra Pradesh");
+    await q("personal-context-hours").fill("6");
+    await q("personal-context-confirm").click();
+    await q("cofounder-text-input").fill("I want to start a tea stall in Kurnool. I have Rs 10000 saved and can keep Rs 6000 for home.");
+    await q("cofounder-send-btn").click();
+    await expect(q("proposal-card-explore_business")).toBeVisible({timeout:25000});
+    await q("proposal-edit-biz-name").fill(label);await q("proposal-edit-savings").fill("10000");await q("proposal-edit-reserve").fill("6000");
+    await expect(q("proposal-approve-btn")).toContainText("Save as new business");
+    const [approval]=await Promise.all([page.waitForResponse(r=>r.url()===API_BASE+"/v1/cofounder/apply"&&r.request().method()==="POST"),q("proposal-approve-btn").click()]);
+    expect(approval.status()).toBe(200);
+    const payload=approval.request().postDataJSON(),receipt=await approval.json();
+    expect(payload.business_setup.venture_operation_id).toMatch(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i);
+    expect(receipt).toMatchObject({applied:true,persisted_remotely:true,venture_case_revision:1});
+    const venture=receipt.venture_id;expect(venture).toMatch(/^[a-f0-9-]{36}$/i);
+    await expect(q("proposal-saved-badge")).toBeVisible();
+    await expect(q("cofounder-workspace")).toBeVisible();
+    expect(await page.locator("[data-testid='my-business-view']").count()).toBe(0);
+    const csrf=(await page.context().cookies()).find(c=>c.name==="sahayak_csrf")?.value;expect(csrf).toBeTruthy();
+    const headers={"X-Sahayak-Audience":"adult","X-CSRF-Token":csrf!,"Origin":origin};
+    const replay=await page.request.post(API_BASE+"/v1/cofounder/apply",{headers,data:payload});
+    expect(replay.status()).toBe(200);expect((await replay.json()).venture_id).toBe(venture);
+    const list=await page.request.get(API_BASE+"/v1/venture-cases",{headers});expect(list.status()).toBe(200);
+    const rows=(await list.json()).cases;expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({venture_id:venture,case_revision:1,label,work_place:null,sell_place:null,channel:null});
+    expect(await (await page.request.get(API_BASE+"/v1/ops/orders",{headers})).json()).toEqual([]);
+    expect(await (await page.request.get(API_BASE+"/v1/finance/scenarios",{headers})).json()).toEqual([]);
+    await q("proposal-view-business-btn").click();
+    await expect(q("venture-case-selected")).toContainText(label);
+    await expect(q("venture-case-item-"+venture)).toBeVisible();
+    await expect(q("approved-business-plan-card")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/business$/);
+    // The same tab remembers only the explicit language; the existing cookie
+    // must not silently reopen an owner workspace.
+    await page.reload();
+    await expect(q("audience-gate")).toHaveAttribute("lang","en");
+    await expect(q("owner-route-hint")).toBeVisible();
+    await expect(q("language-start-screen")).toHaveCount(0);
+    await expect(q("my-business-view")).toHaveCount(0);
+    await expect(q("cofounder-workspace")).toHaveCount(0);
+    await q("legacy-owner-saved").click();
+    await expect(q("auth-screen")).toBeVisible();
+    await q("auth-phone-input").fill(phone);await q("auth-password-input").fill(password);await q("auth-submit-btn").click();
+    await expect(q("venture-case-item-"+venture)).toBeVisible({timeout:20000});
+    await expect(q("venture-case-selected")).toContainText(label);
+
+    // Separate browser context has no browser-only plan or authentication cache.
+    const fresh=await browser.newContext({serviceWorkers:"block",viewport:{width:390,height:844}});
+    try{
+      const p=await fresh.newPage(),f=(id:string)=>p.getByTestId(id);
+      await p.goto(origin+"/#/business");await expect(f("start-select-en")).toBeVisible();
+      await expect(f("my-business-view")).toHaveCount(0);await f("start-select-en").click();
+      await expect(f("owner-route-hint")).toBeVisible();await f("legacy-owner-saved").click();
+      await expect(f("auth-name-input")).toHaveCount(0);
+      await f("auth-phone-input").fill(phone);await f("auth-password-input").fill(password);await f("auth-submit-btn").click();
+      await expect(f("venture-case-item-"+venture)).toBeVisible({timeout:20000});
+      await expect(f("venture-case-selected")).toContainText(label);await expect(p).toHaveURL(/#\/business$/);
+      const c=(await fresh.cookies()).find(x=>x.name==="sahayak_csrf")?.value;expect(c).toBeTruthy();
+      const h={"X-Sahayak-Audience":"adult","X-CSRF-Token":c!,"Origin":origin};
+      await f("venture-add-order-open").click();
+      await expect(f("venture-add-order-case")).toContainText(label);
+      await f("venture-add-order-buyer").fill("Test Tea Buyer");await f("venture-add-order-item").fill("Test tea");
+      await f("venture-add-order-quantity").fill("2");await f("venture-add-order-unit").fill("cup");
+      await f("venture-add-order-total").fill("40");await f("venture-add-order-day").fill("2027-01-03");
+      await f("venture-add-order-review").click();
+      await expect(f("venture-add-order-save")).toBeDisabled();
+      expect(await (await p.request.get(API_BASE+"/v1/ops/orders",{headers:h})).json()).toEqual([]);
+      await f("venture-add-order-confirm").check();await f("venture-add-order-save").click();
+      await expect(f("venture-order-link-status")).toContainText("Order saved for this business.");
+      const stored=await (await p.request.get(API_BASE+"/v1/venture-cases/"+venture+"/order-workspace",{headers:h})).json();
+      expect(stored.case_revision).toBe(1);expect(stored.linked_orders).toHaveLength(1);
+      const orderId=stored.linked_orders[0].order_id;await expect(f("venture-linked-order-"+orderId)).toBeVisible();
+      expect((await (await p.request.get(API_BASE+"/v1/venture-cases",{headers:h})).json()).cases).toHaveLength(1);
+      // Explicit DPDP cleanup of disposable founder and its new business record.
+      await f("header-settings-btn").click();await f("dpdp-erase-toggle").click();
+      await f("dpdp-erase-password").fill(password);await f("dpdp-erase-confirm").click();await f("dpdp-erase-submit").click();
+      await expect.poll(async()=> (await request.post(API_BASE+"/v1/auth/login",{data:{phone,password}})).status()).toBe(401);
+    }finally{await fresh.close();}
+  });
+
 });
