@@ -176,6 +176,7 @@ class ClosedIngress:
         self.app = app
         self.denied = 0
         self.save_requests = 0
+        self.order_requests = 0
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -198,11 +199,15 @@ class ClosedIngress:
         if not ((method == "GET" and (api_read or static)) or (method == "POST" and post)):
             self.denied += 1
             return await Response(status_code=403)(scope, receive, send)
-        if save:
-            if self.save_requests >= 2 or scope.get("method") != "POST":
+        order = bool(re.fullmatch(r"/v1/venture-cases/[a-f0-9-]{36}/orders", path)) and method == "POST"
+        if save or order:
+            if (save and self.save_requests >= 2) or (order and self.order_requests >= 1) or method != "POST":
                 self.denied += 1
                 return await Response(status_code=403)(scope, receive, send)
-            self.save_requests += 1
+            if save:
+                self.save_requests += 1
+            else:
+                self.order_requests += 1
             # Admit exactly the invented draft label; actual schema/authority
             # still validates and binds the operation and current case.
             body = bytearray()
@@ -217,8 +222,12 @@ class ClosedIngress:
                     break
             try:
                 parsed = json.loads(body)
-                if not isinstance(parsed, dict) or parsed.get("plan_label") != LABEL or parsed.get("founder_confirmed") is not True:
+                if not isinstance(parsed, dict) or parsed.get("founder_confirmed") is not True:
+                    raise ValueError("explicit confirmation required")
+                if save and parsed.get("plan_label") != LABEL:
                     raise ValueError("exact label required")
+                if order and not (parsed.get("expected_case_revision") == 2 and parsed.get("customer_label") == "Synthetic confirmed office buyer" and parsed.get("item") == "Lunch box" and parsed.get("quantity") == 5 and parsed.get("unit") == "pack" and parsed.get("total_paise") == 42500):
+                    raise ValueError("exact disposable order required")
             except (ValueError, UnicodeError):
                 self.denied += 1
                 return await Response(status_code=403)(scope, receive, send)
@@ -274,6 +283,11 @@ async def _verify_and_purge(admin, *, passed: bool) -> None:
             row = (await conn.execute(text("""SELECT founder_id,case_revision,label,confirmed_facts_json,authored_text
                 FROM public.venture_cases"""))).one()
             assert row[0] == OWNER_A and row[1] == 2 and row[2] == LABEL
+            linked = (await conn.execute(text("""SELECT l.founder_id, l.case_revision, l.entity_type, o.customer_label
+                FROM public.venture_case_links l JOIN public.orders o ON o.id=l.entity_id AND o.founder_id=l.founder_id
+                JOIN public.venture_cases v ON v.venture_id=l.venture_id AND v.founder_id=l.founder_id
+                WHERE v.label=:label"""), {"label":LABEL})).one()
+            assert linked == (OWNER_A, 2, "order", "Synthetic confirmed office buyer")
             snapshot = (await conn.execute(text("SELECT snapshot_json FROM public.venture_case_revisions ORDER BY case_revision DESC LIMIT 1"))).scalar_one()
             assert snapshot["planner_review"]["status"] == "provisional"
             assert len(snapshot["planner_review"]["phases"]) == 12
@@ -391,7 +405,7 @@ async def run() -> None:
             )
             async with asyncio.timeout(180):
                 assert await child.wait() == 0, "Browser proof held"
-            assert ingress.denied == 0 and ingress.save_requests == 2 and len(gateway.calls) == 7
+            assert ingress.denied == 0 and ingress.save_requests == 2 and ingress.order_requests == 1 and len(gateway.calls) == 7
             assert get_planner_counters() == {"real_calls": 0, "mock_calls": 7, "failed_calls": 0}
             passed = True
             _stage = "direct PostgreSQL witness and purge"
