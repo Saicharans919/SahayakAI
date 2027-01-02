@@ -68,3 +68,20 @@ it("ordinary main guided entry keeps the same no-account bridge",async()=>{
  click("mode-critique");write("offer","Fictional book repair");click("step-next");write("unit","book");write("quantity","2");write("availableMinutes","60");write("minutesPerUnit","20");click("step-next");click("cash-noSpend");click("review-offer");
  expect(g("guided-continuation")).toBeVisible();click("daily-open");click("daily-confirm");expect(g("route")).toHaveAttribute("data-stage","offer");expect(g("offer")).toHaveValue("");expect(q("guided-continuation")).toBeNull();expect(network).not.toHaveBeenCalled();
 });
+
+for(const locale of languages){
+ it("setup offers a direct permit check and opt-in food platform links; changing topic or hiding retires them "+locale,async()=>{
+  const noIo=await reviewed(locale,"critique");
+  const detail=g("setup-toggle").parentElement as HTMLDetailsElement;detail.open=true;
+  write("setup-phase","8");click("setup-open-check");
+  expect((g("review-details").parentElement as HTMLDetailsElement).open).toBe(true);
+  expect(g("permit-topic")).toHaveFocus();
+  write("setup-phase","9");expect(q("food-channel-choice")).not.toBeNull();
+  expect(screen.queryByTestId("food-delivery-channel-resources")).toBeNull();
+  click("food-channel-zomato");expect(g("food-channel-zomato")).toHaveAttribute("aria-pressed","true");
+  write("setup-phase","6");expect(q("food-channel-choice")).toBeNull();
+  write("setup-phase","9");expect(g("food-channel-zomato")).toHaveAttribute("aria-pressed","false");
+  click("food-channel-swiggy");click("amounts-visibility");expect(q("food-channel-choice")).toBeNull();
+  click("amounts-visibility");const revealed=g("setup-toggle").parentElement as HTMLDetailsElement;revealed.open=true;write("setup-phase","9");expect(g("food-channel-swiggy")).toHaveAttribute("aria-pressed","false");noIo();
+ });
+}

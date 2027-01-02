@@ -1,5 +1,6 @@
 import {useLayoutEffect, useRef, useState} from "react";
 import type {CanvasLocale} from "../founder_canvas/model";
+import {FoodDeliveryChannelResources, type FoodDeliveryPlatform} from "../f05_support/FoodDeliveryChannelResources";
 
 // A local paper checklist, not a PlannerRoadmap or evidence receipt. Each
 // question is deliberately provisional; browsing it never completes a step.
@@ -66,23 +67,38 @@ const copy = {
  }
 } as const;
 
-export function GuidedContinuation({locale,stage,onDailyPractice,isCurrent}:{
+export function GuidedContinuation({locale,stage,onDailyPractice,isCurrent,onOpenCheck}:{
  locale:CanvasLocale; stage:"review"|"receipt"; onDailyPractice:()=>void; isCurrent:()=>boolean;
+ onOpenCheck?:(kind:"cost"|"rules")=>void;
 }) {
  const w=copy[locale], [phase,setPhase]=useState(0),[confirm,setConfirm]=useState(false);
+ const [platform,setPlatform]=useState<FoodDeliveryPlatform|null>(null);
+ const actionCopy=({
+  en:{cost:"Open the cost check for this idea",rules:"Open the permission and local rules check",food:"If you want to sell prepared food through an app, choose the app to check.",none:"Not using these apps / not sure"},
+  te:{cost:"ఈ ఆలోచనకు ఖర్చుల లెక్క తెరవండి",rules:"స్థానిక నిబంధనలు, అనుమతి గురించి చూడండి",food:"వండిన ఆహారాన్ని యాప్ ద్వారా అమ్మాలనుకుంటే, తెలుసుకోవాల్సిన యాప్ ఎంచుకోండి.",none:"ఈ యాప్‌లు వాడను / ఇంకా తెలియదు"},
+  hi:{cost:"इस विचार के खर्च का हिसाब खोलें",rules:"स्थानीय नियम और अनुमति की जाँच खोलें",food:"अगर पका हुआ खाना ऐप से बेचना चाहते हैं, तो जाँच के लिए ऐप चुनें।",none:"इन ऐप का इस्तेमाल नहीं / अभी पक्का नहीं"},
+ })[locale];
  const live=useRef<object|null>(null), disclosure=useRef<HTMLDetailsElement>(null);
  const token={};
  useLayoutEffect(()=>{live.current=token;return()=>{live.current=null}},[token]);
  const current=()=>live.current===token&&isCurrent();
  return <section aria-label={stage==="review"?w.title:w.later} data-testid="local-founder-guided-continuation" className="min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3 break-words">
   {stage==="review"&&<><h3 className="font-semibold">{w.title}</h3><p className="text-sm">{w.intro}</p>
-   <details ref={disclosure} onToggle={e=>{if(!e.currentTarget.open&&current())setPhase(0);}}>
+   <details ref={disclosure} onToggle={e=>{if(!e.currentTarget.open&&current()){setPhase(0);setPlatform(null);}}}>
     <summary data-testid="local-founder-setup-toggle" className="flex min-h-[48px] cursor-pointer items-center font-semibold">{w.details}</summary>
     <label className="block space-y-1">{w.choose}<select data-testid="local-founder-setup-phase" value={phase} className="min-h-[48px] min-w-0 w-full rounded-xl border border-borderStrong px-3"
-     onChange={e=>{const raw=Number(e.currentTarget.value);if(current()&&disclosure.current?.open&&Number.isInteger(raw)&&raw>=0&&raw<w.phases.length)setPhase(raw)}}>
+     onChange={e=>{const raw=Number(e.currentTarget.value);if(current()&&disclosure.current?.open&&Number.isInteger(raw)&&raw>=0&&raw<w.phases.length){setPhase(raw);setPlatform(null);}}}>
       {w.phases.map(([label],index)=><option key={index} value={index}>{label}</option>)}
      </select></label>
     <p data-testid="local-founder-setup-question" className="py-2" role="status">{w.phases[phase][1]}</p>
+    {onOpenCheck&&(phase===5||phase===8)&&<button type="button" className="min-h-[48px] rounded-xl border border-primary bg-primarySoft px-3 text-start font-semibold text-ink" data-testid="local-founder-setup-open-check" onClick={()=>{if(current()&&disclosure.current?.open)onOpenCheck(phase===8?"rules":"cost")}}>{phase===8?actionCopy.rules:actionCopy.cost}</button>}
+    {phase===9&&<div className="space-y-2" data-testid="local-founder-food-channel-choice">
+      <p>{actionCopy.food}</p>
+      <div className="grid gap-2" role="group" aria-label={actionCopy.food}>
+      {(["zomato","swiggy",null] as const).map(item=><button type="button" key={item??"none"} data-testid={"local-founder-food-channel-"+(item??"none")} aria-pressed={platform===item} className="min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-start text-ink" onClick={()=>{if(current()&&disclosure.current?.open&&phase===9)setPlatform(item)}}>{item==="zomato"?"Zomato":item==="swiggy"?"Swiggy":actionCopy.none}</button>)}
+      </div>
+      {platform&&<FoodDeliveryChannelResources platform={platform} language={locale}/>}
+    </div>}
     <p className="text-sm text-inkMuted">{w.caution}</p>
    </details></>}
   <div>
