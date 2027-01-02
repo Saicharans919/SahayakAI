@@ -2,6 +2,7 @@
 // A name, old outcome or government URL cannot authenticate their prose.
 import type { CoFounderProposal, CoFounderTurnResponse } from "../../api/client";
 import type { Language } from "../../i18n";
+import {redactFounderText} from "./founder-text-redaction";
 
 const COPY = {
   en: { checks:"Schemes and checks", unknown:"Programme information", ideas:"Business ideas", office:"Office referrals", guide:"Business guide", summary:"We haven’t confirmed which rules or schemes apply to your work.", next:"Check with the official source for your activity and work location.", category:"This check was not applied to the reported activity category. It does not establish an exemption.", doc:"Prepare a document checklist for my work." },
@@ -33,4 +34,26 @@ export function policyPresentation(p?: CoFounderProposal | null): "checks" | "id
 
 export function turnHasLegacyPolicy(turn: CoFounderTurnResponse, extra?: CoFounderProposal[]) {
   return turn.intent === "check_schemes" || !!policyPresentation(turn.proposal) || !!extra?.some(policyPresentation);
+}
+
+
+// A mixed response can contain useful business planning alongside an unreviewed
+// scheme row. Only admit an intact, independently framed business-check sentence.
+// This is NOT a policy validator: scheme/office replies and raw policy outcomes
+// still remain entirely held, even when an old source URL is present.
+const NON_POLICY_INTENTS=new Set(["explore_business","business_playbook_guide","clarify"]);
+const POLICY_OR_AUTHORITY= /\b(?:scheme|schemes|government|official|authority|authorities|eligible|eligibility|qualif\w*|entitl\w*|grant|grants|subsid\w*|benefit\w*|loan\w*|borrow\w*|bank\w*|lender\w*|credit|funding|register\w*|registration\w*|licen[cs]\w*|permit\w*|approval\w*|approv\w*|exempt\w*|tax\w*|gst|fssai|udyam|mudra|pmegp|svanidhi|requirement\w*|mandatory|legal|law|rule\w*|compli\w*|certificate\w*|document\w*|office\w*|application\w*|apply|fee\w*|guarante\w*|definitely|entirely|confirmed|verified)\b|(?:పథక|ప్రభుత్వ|అధికార|అర్హ|రుణ|అప్పు|లోన్|బ్యాంకు|సబ్సిడీ|లబ్ధి|లైసెన్స్|అనుమతి|నమోదు|మంజూరు|పన్ను|జీఎస్టీ|చట్ట|నిబంధన|మినహాయింపు|దరఖాస్తు|ఫీజు|గ్యారంటీ|ఖాయం|ఆమోద|ధ్రువీకరణ)|(?:योजना|सरकार|सरकारी|अधिकारी|पात्र|योग्य|ऋण|कर्ज़?|लोन|बैंक|सब्सिडी|लाभार्थी|लाइसेंस|अनुमति|पंजीकरण|रजिस्ट्र|मंज़?ूर|टैक्स|जीएसटी|कानून|नियम|छूट|आवेदन|शुल्क|गारंटी|पक्की|पक्का|प्रमाण)/iu;
+const BUSINESS_TOPIC= /\b(?:business|customer\w*|buyer\w*|sell\w*|sales?|stock|ingredient\w*|product\w*|service\w*|pric\w*|cost\w*|market\w*|demand|supplier\w*|menu|tea|stall|kitchen|sample\w*|offer\w*|savings|cash|household|idea\w*|tool\w*|work|time|cook\w*|packag\w*|food|location|equipment)\b|(?:వ్యాపార|కొనేవా|కస్టమ|వినియోగదార|అమ్మక|ధర|ఖర్చు|డిమాండ్|మార్కెట్|చాయ్|టీ|దుకాణ|వంట|పొదుపు|డబ్బు|పని|సరుకు|సమయం|పరికర|స్థల)|(?:कारोबार|व्यापार|ग्राहक|खरीददार|बिक्री|बेच|सामान|दाम|कीमत|खर्च|लागत|माँग|मांग|बाज़ार|बाजार|चाय|दुकान|रसोई|बचत|पैस|काम|समय|औज़ार|जगह)/iu;
+const BUSINESS_CHECK= /\b(?:ask|check|compare|test|consider|review|explore|estimate|plan|options?|find\s+out|start\s+small|before|first\s+talk|could|might|try)\b|(?:చూడ|తెలుసు|అడగ|పరిశీల|పోల్చ|పరీక్ష|ఆలోచ|ప్లాన్|ముందు|మార్గ)|(?:पूछ|जाँच|जांच|देख|तुलना|परख|सोच|योजना\s+बना|प्लान|पहले|विकल्प|समझ)/iu;
+const UNTRUSTED_FRAGMENT= /(?:https?:|www\.|[\p{Cc}\p{Cf}]|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+|[<>{}])/iu;
+const SPEND_DIRECTIVE= /\b(?:buy|purchase|pay|spend|invest|order|commit|take\s+out)\b|(?:కొనండి|కొనేయండి|చెల్లించండి|ఖర్చు\s*పెట్టండి|పెట్టుబడి\s*పెట్టండి)|(?:ख़?रीदें|ख़?रीद\s+लीजिए|भुगतान\s+करें|खर्च\s+करें|निवेश\s+करें)/iu;
+export function retainedBusinessNarrative(turn:CoFounderTurnResponse,extra?:CoFounderProposal[]):string|null{
+ if(!turnHasLegacyPolicy(turn,extra)||!NON_POLICY_INTENTS.has(turn.intent)||turn.proposal&&turn.proposal.intent!==turn.intent)return null;
+ const raw=turn.assistant_reply;
+ if(typeof raw!=="string"||raw.trim()!==raw||!raw||Array.from(raw).length>1000)return null;
+ // Line separators are used only to delimit sentences, not admitted as controls.
+ const valid=raw.split(/(?<=[.!?।])\s+|\r?\n+/u).map(s=>s.trim()).filter(s=>{
+  return s.length>0&&/[.!?।]$/u.test(s)&&redactFounderText(s)===s&&!UNTRUSTED_FRAGMENT.test(s)&&!POLICY_OR_AUTHORITY.test(s)&&!SPEND_DIRECTIVE.test(s)&&BUSINESS_TOPIC.test(s)&&BUSINESS_CHECK.test(s);
+ });
+ return valid.length?valid.join(" "):null;
 }

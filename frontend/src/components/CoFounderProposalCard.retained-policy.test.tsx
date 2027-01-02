@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CoFounderProposal, CoFounderSchemeMatch } from "../api/client";
+import type { CoFounderBusinessOption, CoFounderProposal, CoFounderSchemeMatch } from "../api/client";
 import {EMPTY_COFOUNDER_STATE} from "../app/coFounderStore";
 import {CoFounderWorkspace, coFounderHistory, type CoFounderTurnEntry} from "../screens/CoFounderWorkspace";
 import {getTranslations, type Language} from "../i18n";
@@ -87,4 +87,21 @@ describe("retained rows and containing transcript are not a source of current po
     render(workspace(old,"en"));
     expect(screen.getByText("Tell me about your tools")).toBeVisible();expect(screen.getByText("Paper example")).toBeVisible();expect(document.body).not.toHaveTextContent(privateClaim);
   });
+});
+
+
+it.each(langs)("keeps the intact business-check sentence of a mixed tea-stall response, with a separate warning and no raw policy claim in %s",language=>{
+ const actual={en:"Ask nearby customers what tea they prefer in the morning.",te:"ముందు దగ్గరలో ఉన్న కొనేవారిని ఏ టీ ఇష్టమో అడగండి.",hi:"पहले पास के ग्राहकों से पूछें कि उन्हें कैसी चाय पसंद है।"}[language];
+ const title={en:"Home tea preparation and nearby customer testing",te:"ఇంట్లో టీ తయారీ, దగ్గరలో కొనేవారి ఆసక్తి చూడటం",hi:"घर पर चाय बनाना और पास के ग्राहकों की पसंद जाँचना"}[language];
+ const option:CoFounderBusinessOption={option_id:"tea",title,why_it_fits:actual,business_category:"food",economic_archetype:"make_to_order",unit_label:"cup",startup_cost_inr:"0",expected_daily_profit_min_inr:"0",expected_daily_profit_max_inr:"0",recommended_business_budget_inr:"0",recommended_home_reserve_inr:"0",recommended_total_savings_inr:"0",suggested_daily_units:1,suggested_price_inr:"1",suggested_unit_cost_inr:"1",first_three_steps:[actual],schemes:[row]};
+ const p={...base,intent:"explore_business",title,summary:privateClaim,business_options:[option],schemes:[],can_approve:false} as CoFounderProposal;
+ const item=entry(p);item.turn={...item.turn,language_code:language,assistant_reply:actual+" "+privateClaim+".",spoken_reply:privateClaim};
+ const listen=vi.spyOn(audioController,"playServerTts").mockResolvedValue({spoke:false,text:"",provider:"fixture"});const caption=vi.fn();
+ render(workspace(item,language,{onCaptionUpdate:caption}));
+ expect(screen.getByTestId("cofounder-assistant-reply")).toHaveTextContent(actual);
+ const warning=screen.getByTestId("cofounder-policy-warning").textContent!;
+ expect(warning).toMatch(language==="en"?/haven’t confirmed/:language==="te"?/నిర్ధారించలేదు/:/पुष्टि नहीं/);
+ expect(screen.getByTestId("proposal-option-0")).toHaveTextContent(title);expect(document.body).not.toHaveTextContent(privateClaim);expect(screen.queryByTestId("next-suggestion-0")).toBeNull();
+ fireEvent.click(screen.getByRole("button",{name:getTranslations(language).repeatAudio}));expect(listen).toHaveBeenCalledWith(actual+" "+warning,expect.any(Object));expect(caption).toHaveBeenCalledWith(actual+" "+warning);
+ expect(coFounderHistory([item])).toEqual([{role:"user",text:"Paper example"},{role:"assistant",text:actual,intent:"explore_business",stage:"S1_IDEA_SETUP"}]);
 });

@@ -37,7 +37,7 @@ import {
   type CoFounderSchemeMatch, type CoFounderStreamEvent, type CoFounderFinalTurnPayload, type CoFounderProposal,
   type CoFounderTurnResponse,
 } from "../api/client";
-import { policyPresentation, retainedPolicyCopy, turnHasLegacyPolicy } from "../features/cofounder_context/retainedPolicyView";
+import { policyPresentation, retainedBusinessNarrative, retainedPolicyCopy, turnHasLegacyPolicy } from "../features/cofounder_context/retainedPolicyView";
 import {followUpQuestion,followUpCaption,referenceCaption,notebookTopics,referenceOnly,topicForReturnedIntent,type FollowUpTopic} from "../features/cofounder_context/followUpQuestions";
 import {starterQuestions,type ComposerQuestion} from "../features/cofounder_context/starterQuestions";
 import {usePersonalContextReview} from "../features/cofounder_context/PersonalContextReview";
@@ -167,10 +167,11 @@ function uiProposal(wire:NonNullable<CoFounderFinalTurnPayload["proposals"]>[num
 }
 function hasProfitProposal(turn:CoFounderTurnResponse,extra?:CoFounderProposal[]){return turn.intent==="plan_profit"||turn.proposal?.intent==="plan_profit"||!!extra?.some(p=>p.intent==="plan_profit");}
 export function coFounderHistory(turns: CoFounderTurnEntry[]): CoFounderHistoryTurn[] {
-  return turns.filter(t => !t.example).slice(-3).flatMap(({turn, userText, savedMessage, extraProposals}): CoFounderHistoryTurn[] => [
-    { role: "user", text: redactFounderText(userText).slice(0, 1000) },
-    ...(turnHasLegacyPolicy(turn,extraProposals) || (hasProfitProposal(turn,extraProposals)&&!savedMessage)?[]:[{role:"assistant" as const,text:redactFounderText(hasProfitProposal(turn,extraProposals)?savedMessage!:turn.assistant_reply).slice(0,1000),intent:turn.intent,stage:turn.workflow_stage}]),
-  ]).slice(-6);
+  return turns.filter(t => !t.example).slice(-3).flatMap(({turn, userText, savedMessage, extraProposals}): CoFounderHistoryTurn[] => {
+    const profit=hasProfitProposal(turn,extraProposals),policy=turnHasLegacyPolicy(turn,extraProposals);
+    const text=policy?(profit?null:retainedBusinessNarrative(turn,extraProposals)):profit?(savedMessage?redactFounderText(savedMessage):null):redactFounderText(turn.assistant_reply);
+    return [{role:"user",text:redactFounderText(userText).slice(0,1000)},...(text?[{role:"assistant" as const,text:text.slice(0,1000),intent:turn.intent,stage:turn.workflow_stage}]:[])];
+  }).slice(-6);
 }
 export function CoFounderWorkspace(props: CoFounderWorkspaceProps) {
   const fixture=props.plannerLocalApi??props.plannerFixture;
@@ -418,7 +419,9 @@ function LegacyCoFounderWorkspace({
   const activeBudgetInr = savedState.approvedPlan?.businessLimitInr??0;
   const activeReserveInr=savedState.approvedPlan?.householdReserveInr??0;
   const hasApprovedBusiness = Boolean(savedState.approvedPlan);
-  const personal=usePersonalContextReview({business:privateTimeBusiness,language,hidden:hideAmounts,hours:dailyHours,busy:busy||recording,mode:practiceMode});
+  // Personal details are explicitly reviewed once for this visit. A model-resolved draft name/category or profile refresh cannot erase them; an actual approved venture switch still retires them.
+  const personalBusiness=useMemo(()=>({}),[privateTimeOwner,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory]);
+  const personal=usePersonalContextReview({business:personalBusiness,language,hidden:hideAmounts,hours:dailyHours,busy:busy||recording,mode:practiceMode});
   const displayName = savedState.approvedPlan?.offeringName || offeringName;
   const stageNumber = Math.max(1, COFOUNDER_STAGES.indexOf(savedState.currentStage) + 1);
   const plan=savedState.approvedPlan;
@@ -476,7 +479,8 @@ function LegacyCoFounderWorkspace({
       onSchemesChecked(res.proposal.schemes ?? []);
     }
     if (!hideAmounts) {
-      onCaptionUpdate(hasProfitProposal(res,proposals)?t.cards.f03.title:turnHasLegacyPolicy(res,proposals)?retainedPolicyCopy(language).summary:(res.spoken_reply || res.assistant_reply));
+      const policy=turnHasLegacyPolicy(res,proposals),business=policy?retainedBusinessNarrative(res,proposals):null;
+      onCaptionUpdate(hasProfitProposal(res,proposals)?t.cards.f03.title:policy?[business,retainedPolicyCopy(language).summary].filter(Boolean).join(" "):redactFounderText(res.spoken_reply || res.assistant_reply));
     } else {
       onCaptionUpdate(t.home.summaryVoiceMasked);
     }
@@ -951,13 +955,16 @@ function LegacyCoFounderWorkspace({
   function turnView(item:CoFounderTurnEntry){
     const isProfit=hasProfitProposal(item.turn,item.extraProposals);
     const policy=turnHasLegacyPolicy(item.turn,item.extraProposals);
-    const reply=hideAmounts?t.home.summaryVoiceMasked:isProfit?(item.status==="unknown"?getDaybookCopy(language).unknownSave:item.savedMessage||t.cards.f03.title):policy?retainedPolicyCopy(language).summary:redactFounderText(item.turn.assistant_reply);
-    const spoken=hideAmounts||isProfit||policy?reply:redactFounderText(item.turn.spoken_reply||reply);
+    const business=policy&&!isProfit?retainedBusinessNarrative(item.turn,item.extraProposals):null;
+    const warning=retainedPolicyCopy(language).summary;
+    const reply=hideAmounts?t.home.summaryVoiceMasked:isProfit?(item.status==="unknown"?getDaybookCopy(language).unknownSave:item.savedMessage||t.cards.f03.title):policy?business||warning:redactFounderText(item.turn.assistant_reply);
+    const spoken=hideAmounts||isProfit?reply:policy?(business?`${business} ${warning}`:warning):redactFounderText(item.turn.spoken_reply||reply);
     return <article key={item.turn.turn_id} className="cf-turn">
       <small className="cf-kicker">{item.example?copy.sample:copy.guide}</small>
       {!hideAmounts&&<p className="cf-utterance">{redactFounderText(item.userText)}</p>}
-      <div className="cf-response"><p data-testid="cofounder-assistant-reply">{reply}</p><ListenPill variant="icon" text={spoken} ariaLabel={t.repeatAudio} stopLabel={t.stopAudioBtn}
+      <div className="cf-response"><p className="whitespace-pre-wrap break-words" data-testid="cofounder-assistant-reply">{reply}</p><ListenPill variant="icon" text={spoken} ariaLabel={t.repeatAudio} stopLabel={t.stopAudioBtn}
         language={language} silentMode={silentMode} hideAmounts={hideAmounts} slowMode={slowVoice} onSpoken={onCaptionUpdate}/></div>
+      {!hideAmounts&&!isProfit&&business&&<p className="text-sm text-inkMuted" role="note" data-testid="cofounder-policy-warning">{warning}</p>}
       {item.turn.proposal&&renderCard(item,item.turn.proposal,true)}
       {(item.extraProposals??[]).map(p=><details key={p.proposal_id} className="cf-fold"><summary>{hideAmounts?copy.more:cardTitle(p)}</summary>{renderCard(item,p,false)}</details>)}
       {!hideAmounts&&!!item.officialResources?.length&&<details className="cf-fold"><summary>{copy.resources}</summary>{item.officialResources.slice(0,3).map(s=>{
