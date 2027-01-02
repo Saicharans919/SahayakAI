@@ -43,16 +43,15 @@ class _PrivateDeskReads:
         path = scope.get("path") or ""
         is_desk_path = path in (_PATHS | {_DAILY, _CREDIT, "/v1/ops/shopping-list"})
         is_private = _is_private_prefix(path)
-        if not is_desk_path and not is_private:
-            return await self.app(scope, receive, send)
 
         async def mark(message):
-            if message["type"] == "http.response.start":
+            owner_checked = bool(scope.get("state", {}).get("cookie_owner_checked"))
+            if message["type"] == "http.response.start" and (is_desk_path or is_private or owner_checked):
                 headers = MutableHeaders(scope=message)
                 headers["Cache-Control"] = "private, no-store"
-                if is_private:
+                if is_private or owner_checked:
                     headers["Pragma"] = "no-cache"
-                    _merge_vary(headers, ("Cookie", "Authorization"))
+                    _merge_vary(headers, ("Cookie", "Authorization", "X-Sahayak-Expected-Owner"))
                 # CORS has already applied the configured origin check. Advertise
                 # only this route's optional marker, only when that result exists.
                 markers = {_DAILY: (DAILY_ACTION_BASIS_HEADER, DAILY_ACTION_BASIS),

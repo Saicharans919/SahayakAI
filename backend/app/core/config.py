@@ -56,6 +56,9 @@ class Settings(BaseSettings):
 
     # Blueprint v3 Sprint 3 & 4 security/operational gates (safe backward-compatible defaults)
     require_cookie_session_auth: bool = False
+    # A session cookie is shared by tabs. A private request must bind to the
+    # owner verified by its own tab; false is an explicit legacy compatibility opt-out.
+    require_cookie_owner_binding: bool = True
     require_explicit_audience_gate: bool = False
     emergency_stop_egress: bool = False
     emergency_stop_writes: bool = False

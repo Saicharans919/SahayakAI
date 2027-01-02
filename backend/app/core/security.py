@@ -26,6 +26,7 @@ from app.core.revocation_barrier import (
 SESSION_COOKIE_NAME = "sahayak_session"
 CSRF_COOKIE_NAME = "sahayak_csrf"
 CSRF_HEADER_NAME = "X-CSRF-Token"
+EXPECTED_OWNER_HEADER_NAME = "X-Sahayak-Expected-Owner"
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 _password_hasher = PasswordHasher()
@@ -246,6 +247,42 @@ def decode_access_token(token: str) -> UUID:
     return UUID(str(claims["sub"]))
 
 
+def _require_expected_cookie_owner(request: Request, authenticated_owner: UUID) -> None:
+    """Fence a tab's expected owner to the already authenticated cookie authority."""
+    request.state.cookie_owner_checked = True
+    supplied = request.headers.getlist(EXPECTED_OWNER_HEADER_NAME)
+    if not supplied:
+        bootstrap = request.method == "GET" and request.scope.get("path") in {
+            "/v1/auth/me",
+            "/v1/auth/session",
+        }
+        if get_settings().require_cookie_owner_binding and not bootstrap:
+            raise SahayakError(
+                code="EXPECTED_OWNER_REQUIRED",
+                message_en="Confirm your current account again before continuing.",
+                message_te="కొనసాగించే ముందు మీ ఖాతాను మళ్లీ నిర్ధారించండి.",
+                message_hi="आगे बढ़ने से पहले अपना खाता फिर से पक्का करें।",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        return
+
+    try:
+        expected = UUID(supplied[0]) if len(supplied) == 1 else None
+        if expected is not None and str(expected) != supplied[0].lower():
+            expected = None
+    except ValueError:
+        expected = None
+    if expected != authenticated_owner:
+        # Never disclose the authenticated cookie owner's identity in a conflict.
+        raise SahayakError(
+            code="SESSION_OWNER_MISMATCH",
+            message_en="The signed-in account has changed. Reopen your account to continue.",
+            message_te="లాగిన్ చేసిన ఖాతా మారింది. కొనసాగించడానికి మీ ఖాతాను మళ్లీ తెరవండి.",
+            message_hi="लॉगिन किया हुआ खाता बदल गया है। आगे बढ़ने के लिए अपना खाता फिर खोलें।",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
 async def _authenticate_cookie_session(request: Request, raw_session_token: str) -> UUID:
     from app.core.database import get_session_factory
 
@@ -308,6 +345,7 @@ async def _authenticate_cookie_session(request: Request, raw_session_token: str)
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Session blocked by security barrier ({reason}).",
         )
+    _require_expected_cookie_owner(request, founder_id)
     request.state.auth_mode = "cookie"
     request.state.session_id = UUID(str(row["session_id"]))
     request.state.session_token_hash = token_hash
