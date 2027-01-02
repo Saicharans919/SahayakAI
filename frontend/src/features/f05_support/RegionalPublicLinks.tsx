@@ -109,7 +109,7 @@ const schemeDirectoryCopy = {
   hi: {title: "स्थानीय सरकारी वेबसाइटें देखें", question: "जहाँ आप यह कारोबार करते हैं, वही इलाका चुनें, जहाँ रहते हैं, बेचते हैं या सामान पहुँचाते हैं वह नहीं। दूसरा इलाका या पता नहीं भी चुन सकते हैं। खाने के कारोबार की जानकारी अलग से चुनें।"},
 } as const;
 
-export function RegionalPublicLinks({language, visit, currentVisit, purpose, savedWorkAreaLabel}: {language: Language; visit: object; currentVisit: () => boolean; purpose?: "establishment" | "schemes"; savedWorkAreaLabel?: string | null}) {
+export function RegionalPublicLinks({language, visit, currentVisit, purpose, savedWorkAreaLabel, openRequest}: {language: Language; visit: object; currentVisit: () => boolean; purpose?: "establishment" | "schemes"; savedWorkAreaLabel?: string | null; openRequest?: object}) {
   const c = copy[language];
   const schemeDirectory = purpose === "schemes";
   const establishment = purpose === "establishment" || schemeDirectory;
@@ -128,6 +128,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose, sav
     hi:"सेव की गई काम की जगह के नाम से लिया चुनाव है, जगह की जाँच नहीं हुई। पुष्टि करें कि आप सच में यहाँ काम करते हैं।",
   } as const;
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const areaRef = useRef<HTMLSelectElement | null>(null), requestSeen = useRef<object | null>(null);
   const [chosen, setChosen] = useState<{id: string}>({id: ""});
   const [confirmed, setConfirmed] = useState<{id: string} | null>(null);
   const live = useRef(false);
@@ -152,6 +153,14 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose, sav
     setChosen(blank); setConfirmed(null);
     return () => { live.current = false; currentConfirmation.current = null; foodCurrent.current=null; supportCurrent.current=null; };
   }, [language, visit, purpose, savedDraft]);
+  // An explicit setup-navigation request reveals the existing controls only.
+  // It never chooses an area, confirms one, or checks the separate food box.
+  useLayoutEffect(() => {
+    if (purpose !== "establishment" || !openRequest || requestSeen.current === openRequest || !detailsRef.current) return;
+    requestSeen.current = openRequest;
+    detailsRef.current.open = true;
+    areaRef.current?.focus();
+  }, [openRequest, purpose]);
   const active = () => live.current && currentVisit() && (!establishment || detailsRef.current?.open === true);
   const canShow = selection && confirmed === chosen && currentChoice.current === chosen && active();
   const markapur = selection?.id === markapurEstablishment.id;
@@ -161,7 +170,7 @@ export function RegionalPublicLinks({language, visit, currentVisit, purpose, sav
     <summary className="min-h-[48px] font-bold cursor-pointer flex items-center">{schemeDirectory ? schemeDirectoryCopy[language].title : establishment ? localCopy.title : c.title}</summary>
     <p>{schemeDirectory ? schemeDirectoryCopy[language].question : establishment ? localCopy.question : c.question}</p>
     <label className="block space-y-1">{c.choose}
-      <select data-testid="regional-public-area" className="w-full min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-ink"
+      <select ref={areaRef} data-testid="regional-public-area" className="w-full min-h-[48px] rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-ink"
         value={chosen.id} onChange={event => {
           if (!active()) return;
           const next = event.currentTarget.value;
