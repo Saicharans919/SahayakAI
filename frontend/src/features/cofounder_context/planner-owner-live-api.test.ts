@@ -1,0 +1,10 @@
+import {describe,it,expect} from "vitest";
+import {admitOwnerSavedList} from "./planner-owner-live-api";
+const id="11111111-2222-4333-8444-555555555555";
+const row={venture_id:id,label:"Home kitchen",status:"active",entry_mode:"challenge_idea",business_category:"food",venture_case_revision:2,saved_plan_revision:1,planner_case_ref:{case_id:"plan-123",snapshot_id:"snap-2",revision:2,as_of:"2027-01-02"},locale:"en",chosen_model_title:"Home pre-orders",next_task_title:"Ask five nearby buyers",work_place:"Markapur",sell_place:null,channel:"Zomato",plan_stale:true,management_transitioned:false,management_transitioned_at:null,created_at:"2027-01-02T05:00:00Z",updated_at:"2027-01-02T06:00:00Z"};
+describe("ordinary owner saved list exact admission",()=>{
+ it("preserves server venture and plan revisions; does not infer fresh advice",()=>expect(admitOwnerSavedList({cases:[row]})?.cases).toEqual([row]));
+ it("holds duplicate, unrecognized schema, impossible revision or invalid reference",()=>{
+ for(const bad of [{cases:[row,row]},{cases:[{...row,owner_id:"other"}]},{cases:[{...row,saved_plan_revision:3}]},{cases:[{...row,planner_case_ref:{...row.planner_case_ref,revision:0}}]},{cases:[{...row,management_transitioned:true}]}])expect(admitOwnerSavedList(bad)).toBeNull();
+ });
+});

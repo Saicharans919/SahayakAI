@@ -19,6 +19,7 @@ export type PlannerTurn = Readonly<{
 export type PlannerAction =
  | Readonly<{kind:"start";text:string}>
  | Readonly<{kind:"answer";question_id:string;text:string}>
+ | Readonly<{kind:"message";text:string}>
  | Readonly<{kind:"consider";hypothesis_id:string}>
  | Readonly<{kind:"review_task";task_id:string}>;
 export type PlannerRequest = Readonly<{version:"founder-planner-ui-v1";locale:PlannerLocale;case_ref:PlannerCaseRef|null;action:PlannerAction}>;

@@ -37,12 +37,13 @@ const copy = {
 
 export const audienceCopy = copy;
 export const audienceButton = "practice-choice";
-export function AudienceGate({ locale, onAdult, onLearning, onLanguage, onSignIn }: {
-  locale: CanvasLocale; onAdult: () => void; onLearning: () => void; onLanguage: () => void; onSignIn?:()=>void;
+export function AudienceGate({ locale, onAdult, onLearning, onLanguage, onSignIn, ownerPlannerProfile }: {
+  locale: CanvasLocale; onAdult: () => void; onLearning: () => void; onLanguage: () => void; onSignIn?:()=>void; ownerPlannerProfile?:"live"|"test";
 }) {
   const c = copy[locale];
   const direct={en:{title:"What would you like to do?",note:"Adults can sign in or check an idea privately. Under 18 or unsure? Choose learning.",owner:"I run a business — sign in (18+)",guide:"I want to start or check a business (adult)",learning:"Learn about business (under 18 or unsure)"},te:{title:"మీరు ఏం చేయాలనుకుంటున్నారు?",note:"18 ఏళ్లు నిండితే ఖాతాలోకి వెళ్లండి లేదా వ్యాపార ఆలోచనను ఇక్కడ చూసుకుందాం. 18 లోపు ఉంటే లేదా వయసు గురించి సందేహముంటే నేర్చుకునే భాగాన్ని ఎంచుకోండి.",owner:"నాకు వ్యాపారం ఉంది — సైన్ ఇన్ (18+)",guide:"వ్యాపార ఆలోచనను చూద్దాం (18+)",learning:"వ్యాపారం గురించి నేర్చుకోవాలి (18 లోపు / తెలియదు)"},hi:{title:"आप क्या करना चाहते हैं?",note:"18 साल या उससे ज़्यादा उम्र है तो साइन इन करें या अपने विचार पर बात करें। कम उम्र या तय नहीं? सीखने वाला विकल्प चुनें।",owner:"मेरा कारोबार है — साइन इन (18+)",guide:"कारोबार शुरू करना है या विचार जाँचना है (18+)",learning:"कारोबार के बारे में सीखें (18 से कम / पता नहीं)"}} as const;
   const d=direct[locale];
+  const ownerCopy={en:{note:"Adults can sign in to start or continue their business. Under 18 or unsure? Choose learning.",plan:"Help me start a business — sign in (18+)",owner:"Open my saved business — sign in (18+)",test:"Test example only. Live AI is off."},te:{note:"18 ఏళ్లు నిండినవారు వ్యాపారం మొదలుపెట్టడానికి లేదా కొనసాగించడానికి ఖాతాలోకి వెళ్లవచ్చు. 18 లోపు లేదా సందేహం ఉంటే నేర్చుకునే భాగాన్ని ఎంచుకోండి.",plan:"వ్యాపారం మొదలుపెట్టడానికి సాయం కావాలి — సైన్ ఇన్ (18+)",owner:"సేవ్ చేసిన నా వ్యాపారాన్ని తెరవండి — సైన్ ఇన్ (18+)",test:"కల్పిత పరీక్ష మాత్రమే. లైవ్ AI లేదు."},hi:{note:"18 साल या ज़्यादा उम्र के लोग कारोबार शुरू करने या जारी रखने के लिए साइन इन करें। कम उम्र या तय नहीं? सीखने वाला विकल्प चुनें।",plan:"कारोबार शुरू करने में मदद चाहिए — साइन इन (18+)",owner:"मेरा सेव किया कारोबार खोलें — साइन इन (18+)",test:"केवल काल्पनिक परीक्षण। लाइव AI बंद है।"}}[locale];
   // Copy only: the existing adult auth-test entry opens either a new or an
   // existing founder's synthetic planner. Never imply a real guest planner.
   const testLoopback=import.meta.env.VITE_RENDER_AUTH_TEST==="true"&&typeof window!=="undefined"&&window.location.hostname==="127.0.0.1"&&window.location.protocol==="http:";
@@ -69,12 +70,12 @@ export function AudienceGate({ locale, onAdult, onLearning, onLanguage, onSignIn
   return <main data-testid="audience-gate" lang={locale} className="practice-page">
     <header className="practice-heading">
       <h1>{onSignIn?d.title:c.title}</h1>
-      <p>{planner?.note ?? (onSignIn?d.note:c.note)}</p>
+      <p>{ownerPlannerProfile==="test"?ownerCopy.note+" "+ownerCopy.test:ownerPlannerProfile?ownerCopy.note:planner?.note ?? (onSignIn?d.note:c.note)}</p>
     </header>
     <div className="practice-choices">
-      {onSignIn&&<button type="button" data-testid="auth-test-sign-in" className={audienceButton} onClick={onSignIn}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{planner?<>{planner.plan}<span className="block text-sm font-medium text-inkMuted">{testOwner[locale]}</span></>:d.owner}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false"/></button>}
+      {onSignIn&&<button type="button" data-testid="auth-test-sign-in" className={audienceButton} onClick={onSignIn}><BriefcaseBusiness aria-hidden="true" focusable="false"/><span>{planner?<>{planner.plan}<span className="block text-sm font-medium text-inkMuted">{testOwner[locale]}</span></>:ownerPlannerProfile?ownerCopy.owner:d.owner}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false"/></button>}
       <button type="button" data-testid="audience-adult" className={audienceButton} onClick={onAdult}>
-        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{planner?.practice ?? (onSignIn?d.guide:c.adult)}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
+        <BriefcaseBusiness aria-hidden="true" focusable="false" /><span>{ownerPlannerProfile?ownerCopy.plan:planner?.practice ?? (onSignIn?d.guide:c.adult)}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />
       </button>
       <button type="button" data-testid="audience-learning" className={audienceButton} onClick={onLearning}>
         <BookOpen aria-hidden="true" focusable="false" /><span>{planner?.learn ?? (onSignIn?d.learning:c.learning)}</span><ChevronRight className="practice-arrow" aria-hidden="true" focusable="false" />

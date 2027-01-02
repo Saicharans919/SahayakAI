@@ -20,6 +20,7 @@ type Theme = "light" | "dark" | "high-contrast";
 // Build-time containment for the public, fictional Render staging artifact.
 const fictionalStage = import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true";
 const authTestStage = import.meta.env.VITE_RENDER_AUTH_TEST === "true";
+const ownerPlannerEntryProfile=import.meta.env.MODE==="authenticated-owner-planner"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_AUTHENTICATED_LIVE==="true"?"live" as const:import.meta.env.MODE==="owner-planner-contract-test"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST==="true"?"test" as const:null;
 const privateSession = import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION === "true";
 const privatePlanner = import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE === "true";
 const testNotice={"en":"Test accounts only. Reviewed test records really save to the isolated test database. Start invented labels and notes with Test; never use real personal, customer or business details. No live AI, uploads, money transfer or outreach.","te":"పరీక్ష ఖాతాలు మాత్రమే. పరిశీలించిన పరీక్ష రికార్డులు ప్రత్యేక పరీక్ష డేటాబేస్‌లో సేవ్ అవుతాయి. కల్పిత పేర్లు, గమనికలు Test తో ప్రారంభించండి. నిజమైన వ్యక్తిగత, కస్టమర్ లేదా వ్యాపార వివరాలు వద్దు. ప్రత్యక్ష AI, ఫైళ్లు, డబ్బు పంపడం లేదా సందేశాలు లేవు.","hi":"केवल परीक्षण खाते। समीक्षा किए गए परीक्षण रिकॉर्ड अलग परीक्षण डेटाबेस में सच में सहेजे जाते हैं। काल्पनिक नाम और नोट Test से शुरू करें; वास्तविक निजी, ग्राहक या कारोबार के विवरण न दें। लाइव AI, फ़ाइल, पैसे भेजना या संदेश नहीं।"} as const;
@@ -123,7 +124,7 @@ export function BlueprintApp() {
       if (isPilot(language)) move(frame, "audience", language);
     }} />}
     {frame.step === "audience" && <AudienceGate key={frame.visit} locale={frame.locale}
-      onSignIn={authTestStage?()=>move(frame,"owner"):undefined} onAdult={() => move(frame, fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
+      ownerPlannerProfile={ownerPlannerEntryProfile??undefined} onSignIn={ownerPlannerEntryProfile?()=>move(frame,"owner",frame.locale,true):authTestStage?()=>move(frame,"owner"):undefined} onAdult={() => move(frame, ownerPlannerEntryProfile?"owner":fictionalStage ? "adultChoice" : "journey")} onLearning={() => move(frame, "learning")} onLanguage={() => move(frame, "language")} />}
     {fictionalStage && frame.step === "adultChoice" && <main data-testid="demo-adult-choice" lang={frame.locale} className="practice-page">
       <header className="practice-heading"><h1>{stageCompact[frame.locale].title}</h1><p>{stageCompact[frame.locale].intro}</p></header>
       <div className="practice-choices">

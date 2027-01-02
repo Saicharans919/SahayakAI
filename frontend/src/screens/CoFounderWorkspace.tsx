@@ -1,3 +1,4 @@
+import {redactFounderText} from "../features/cofounder_context/founder-text-redaction";
 import {
   Camera,
   LogIn,
@@ -14,6 +15,8 @@ import { demoSamples,demoWords,demoPrompt,parseDemoRequest } from "../demo/joine
 import type { FinalVoiceCandidate } from "../features/cofounder_context/finalVoiceTranscript";
 import type { PlannerFixturePort } from "../features/cofounder_context/planner-ui-contract";
 import type { PlannerLocalApiPort } from "../features/cofounder_context/planner-local-api";
+import {ownerPlannerProfileEnabled,type OwnerPlannerPort,type OwnerLiveCaseProjection} from "../features/cofounder_context/planner-owner-live-api";
+const OwnerPlannerSurface=ownerPlannerProfileEnabled()?lazy(()=>import("../features/cofounder_context/OwnerPlannerConversationSurface")):null;
 const PlannerConversationSurface=import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE==="true"||import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API==="true"
   ? lazy(()=>import("../features/cofounder_context/PlannerConversationSurface")) : null;
 
@@ -82,6 +85,11 @@ interface CoFounderWorkspaceProps {
   // Render wiring until the actual server planner contract is reviewed.
   plannerFixture?: PlannerFixturePort;
   plannerLocalApi?: PlannerLocalApiPort;
+  ownerPlannerLiveProfile?:boolean;
+  ownerPlannerPort?:OwnerPlannerPort;
+  ownerPlannerInitialCase?:OwnerLiveCaseProjection|null;
+  ownerPlannerInitialSource?:"resume"|"continuity";
+  onOpenOwnerPlannerSaved?:(ventureId:string)=>void;
   onOpenPlannerSaved?: (ventureId:string)=>void;
   compactVoiceOnly?: boolean;
   voiceAllowed?: boolean;
@@ -147,11 +155,7 @@ function makeOpId(): string {
   return `cf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-// Never forward government identifiers into prompt history, local previews or a PDF.
-export function redactFounderText(value: string): string {
-  return value.normalize("NFKC").replace(/(?<![\p{L}\p{N}])[A-Z]{5}[\p{Nd}]{4}[A-Z](?![\p{L}\p{N}])/giu,"••••")
-    .replace(/(?<!\p{Nd})\p{Nd}{4}[ -]?\p{Nd}{4}[ -]?\p{Nd}{4}(?!\p{Nd})/gu,"••••");
-}
+export {redactFounderText};
 function uiProposal(wire:NonNullable<CoFounderFinalTurnPayload["proposals"]>[number]):CoFounderProposal {
   const g=wire.playbook_guide,o=wire.office_locator,p=wire.document_packet;
   return {...wire,playbook_guide:g?{...g,fee_tiers:g.fee_tiers??[],customer_acquisition_steps:g.customer_acquisition_steps??[],compliance_notes:g.compliance_notes??[],quick_actions:g.quick_actions??[]}:null,
@@ -171,6 +175,19 @@ export function coFounderHistory(turns: CoFounderTurnEntry[]): CoFounderHistoryT
 export function CoFounderWorkspace(props: CoFounderWorkspaceProps) {
   const fixture=props.plannerLocalApi??props.plannerFixture;
   const locale=props.language;
+  if(props.ownerPlannerLiveProfile){
+    // A selected real-owner profile must not fall through into legacy cofounder
+    // or local fixture transport on a hold. The management view already owns
+    // its own canonical case and no independent legacy voice composer.
+    if(props.compactVoiceOnly)return null;
+    if(OwnerPlannerSurface&&props.ownerPlannerPort&&props.ownerPlannerPort.isCurrent()&&props.authenticated&&props.authToken===COOKIE_SESSION_SENTINEL&&!props.practiceMode&&(locale==="en"||locale==="te"||locale==="hi")){
+      const p=props.ownerPlannerPort;
+      return <Suspense fallback={null}><OwnerPlannerSurface key={p.owner_id+":"+p.session_generation}
+        locale={locale} port={p} hideAmounts={props.hideAmounts} sanitizeText={redactFounderText}
+        onOpenSaved={props.onOpenOwnerPlannerSaved} initialCaseView={props.ownerPlannerInitialCase} initialCaseSource={props.ownerPlannerInitialSource}/></Suspense>;
+    }
+    return <p role="status" data-testid="owner-planner-held">{locale==="te"?"ప్లానర్ ఇప్పుడు అందుబాటులో లేదు. ఏ సమాచారమూ పంపలేదు.":locale==="hi"?"योजना सहायता अभी उपलब्ध नहीं है। कोई जानकारी नहीं भेजी गई है।":"The founder planner is unavailable. Nothing was sent."}</p>;
+  }
   if(PlannerConversationSurface&&((fixture?.mode==="synthetic_fixture"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_UI_FIXTURE==="true")||(fixture?.mode==="synthetic_api"&&import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API==="true"))&&props.authenticated&&props.authToken===COOKIE_SESSION_SENTINEL&&
       (fixture.owner_id==="a1000000-0000-4000-8000-000000000001"||(fixture.mode==="synthetic_fixture"&&fixture.owner_id==="a1000000-0000-4000-8000-000000000002")||(fixture.mode==="synthetic_api"&&fixture.owner_id==="b1000000-0000-4000-8000-000000000002"))&&Number.isSafeInteger(fixture.session_generation)&&fixture.session_generation>=1&&!props.practiceMode&&
       !props.compactVoiceOnly&&(locale==="en"||locale==="te"||locale==="hi")){

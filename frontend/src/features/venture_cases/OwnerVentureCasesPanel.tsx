@@ -13,6 +13,9 @@ import {receiptActionText,receiptCalculationLabel,receiptDisplayValue,receiptFac
 import { emptyScenario, matchesReview, parseRupeesToPaise, reviewScenario } from "./receiptReview";
 import { VentureEvidence } from "./VentureEvidence";
 import ReviewedPlanSnapshot from "./ReviewedPlanSnapshot";
+import OwnerPlannerSavedCaseController from "./OwnerPlannerSavedCaseController";
+import {useOwnerSavedCaseList,type OwnerSavedCasePort} from "./owner-planner-saved-cases";
+import type {OwnerLiveCaseProjection} from "../cofounder_context/planner-owner-live-api";
 import TestPlanNextCheck from "./TestPlanNextCheck";
 import VentureOperatingContinuation, { type WorkspaceCase, type WorkspaceOrder, type WorkspaceTask } from "./VentureOperatingContinuation";
 import {localPlannerFixtureOwnerAvailable} from "../cofounder_context/planner-local-api";
@@ -29,6 +32,8 @@ interface OwnerVentureCasesPanelProps {
   onClose?: () => void;
   initialSelectedId?: string;
   onInitialSelected?: () => void;
+  ownerPlannerPort?: OwnerSavedCasePort;
+  onResumePlanner?: (view:OwnerLiveCaseProjection)=>void;
   onOpenOperating?: (scope: WorkspaceCase & {businessCategory:string;workAreaLabel:string|null}, task:WorkspaceTask, order?:WorkspaceOrder) => void;
 }
 
@@ -200,7 +205,7 @@ function OwnerCaseReview({
   locale,
   token, ownerId,
   hideAmounts,
-  onClose, initialSelectedId, onInitialSelected, onOpenOperating,
+  onClose, initialSelectedId, onInitialSelected, onOpenOperating,ownerPlannerPort,onResumePlanner,
 }: OwnerVentureCasesPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
   const abortRef = useRef<AbortController | null>(null);
@@ -309,6 +314,10 @@ function OwnerCaseReview({
 
   const quoteExpiryLabel=authTestRecords?({en:"Quote valid through (required for test)",te:"ఈ ధర ఏ తేదీ వరకు? (పరీక్షకు తప్పనిసరి)",hi:"भाव किस तारीख़ तक है? (टेस्ट में ज़रूरी)"})[locale]:c(COPY.quoteExpiry);
   const selectedCase = cases.find((item) => item.venture_id === selectedId) ?? null;
+  const ownerPlannerEnabled=!!ownerPlannerPort&&!!onResumePlanner&&!!ownerId&&token===COOKIE_SESSION_SENTINEL&&ownerPlannerPort.owner_id===ownerId&&!authTestRecords&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"&&!hideAmounts;
+  const savedCases=useOwnerSavedCaseList(ownerPlannerEnabled?ownerPlannerPort:undefined,cases,ownerPlannerEnabled&&initialListRead.current&&!busy&&!errorMsg,refresh);
+  const savedCase=selectedCase?savedCases.rows.get(selectedCase.venture_id)??null:null;
+
   useLayoutEffect(()=>{
     selectedQuoteCase.current=selectedCase;
     return()=>{selectedQuoteCase.current=null};
@@ -790,6 +799,10 @@ function OwnerCaseReview({
                     {item.work_place ? ` · ${c(COPY.workTag)}: ${item.work_place}` : ""}
                     {item.sell_place ? ` · ${c(COPY.sellTag)}: ${item.sell_place}` : ""}
                   </p>
+                  {ownerPlannerEnabled&&savedCases.rows.has(item.venture_id)&&<p className="text-xs text-inkMuted" data-testid={"owner-planner-summary-"+item.venture_id}>
+                    {({en:"Saved co-founder plan",te:"సేవ్ చేసిన సహాయకుడి ప్లాన్",hi:"सेव सहायक प्लान"})[locale]} · {savedCases.rows.get(item.venture_id)?.saved_plan_revision} · {savedCases.rows.get(item.venture_id)?.chosen_model_title}
+                    {savedCases.rows.get(item.venture_id)?.plan_stale?" · "+({en:"Needs review",te:"మళ్లీ చూడాలి",hi:"दोबारा जाँचें"})[locale]:""}
+                  </p>}
                 </button>
               );
             })}
@@ -865,6 +878,18 @@ function OwnerCaseReview({
             </p>
           </div>
 
+          {ownerPlannerEnabled&&ownerPlannerPort&&onResumePlanner&&!busy&&!errorMsg&&selectedCase.status!=="revoked"&&
+            <OwnerPlannerSavedCaseController key={ownerId+":"+selectedCase.venture_id+":"+selectedCase.case_revision+":"+locale}
+              locale={locale} port={ownerPlannerPort} row={savedCase} state={savedCases.status==="ready"&&!savedCase?"missing":savedCases.status}
+              current={()=>mountedRef.current&&!hideAmounts&&selectedQuoteCase.current===selectedCase&&quoteLeaseRef.current.caseId===selectedCase.venture_id}
+              reload={()=>{void loadCases();savedCases.reload()}}
+              onResume={view=>{if(mountedRef.current&&!hideAmounts&&selectedQuoteCase.current===selectedCase&&quoteLeaseRef.current.caseId===selectedCase.venture_id&&ownerPlannerPort.isCurrent())onResumePlanner(view)}}
+              canOrders={!!onOpenOperating}
+              onOpenRoute={key=>{if(!mountedRef.current||hideAmounts||selectedQuoteCase.current!==selectedCase||quoteLeaseRef.current.caseId!==selectedCase.venture_id||!ownerPlannerPort.isCurrent())return;
+                if(key==="orders"&&onOpenOperating)onOpenOperating({id:selectedCase.venture_id,label:selectedCase.label,revision:selectedCase.case_revision,businessCategory:selectedCase.business_category,workAreaLabel:selectedCase.work_place??null},"orders");
+                else if(key==="quotes"){publishQuoteLease(selectedCase.venture_id,true);quoteSectionRef.current?.scrollIntoView?.({block:"start"});}
+                else if(key==="scenario_estimate"){editReview();setShowScenario(true);}
+              }}/>}
           {reviewedPlanAvailable&&ownerId&&token===COOKIE_SESSION_SENTINEL&&!hideAmounts&&selectedCase.status!=="revoked"&&<ReviewedPlanSnapshot key={selectedCase.venture_id+":"+selectedCase.case_revision+":"+ownerId+":"+locale} ownerId={ownerId} token={token} locale={locale} venture={selectedCase}/>}
           {/* A carried Test draft is not a canonical saved planner snapshot.
               Offer one local paper check only for the exact newly selected owner case. */}

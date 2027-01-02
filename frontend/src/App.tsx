@@ -25,6 +25,7 @@ import {AuthTestTaskContext,authTestTaskCopy,taskTab,type AuthTestTask} from "./
 import { AuthTestOwnerDashboard } from "./app/AuthTestOwnerDashboard";
 import { AuthTestPlanContext, type SelectedHandoffCase } from "./app/AuthTestPlanContext";
 import {createLocalPlannerPort} from "./features/cofounder_context/planner-local-api";
+import {createOwnerPlannerLivePort,ownerPlannerProfileEnabled,type OwnerLiveCaseProjection} from "./features/cofounder_context/planner-owner-live-api";
 import type { AuthTestPlanEnvelope } from "./features/founder_local_journey/auth-test-plan-handoff";
 const PrivateLivePlanner=(import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_LIVE==="true"||import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_PRIVATE_SESSION==="true")?lazy(()=>import("./features/cofounder_context/PlannerPrivateLiveEntry")):null;
 const AuthTestPlanReview=import.meta.env.VITE_RENDER_AUTH_TEST==="true"?lazy(()=>import("./features/venture_cases/AuthTestPlanReview")):null;
@@ -374,6 +375,52 @@ function AppShell({
   const plannerPort=useMemo(()=>import.meta.env.VITE_ENABLE_FOUNDER_PLANNER_LOCAL_API==="true"&&plannerScope&&plannerReadyScope===plannerScope&&session.founderId&&session.authToken&&isCanvasLanguage(language)?createLocalPlannerPort({ownerId:session.founderId,sessionGeneration:session.generation,authToken:session.authToken,locale:language,isCurrent:()=>plannerAuthority.current===plannerScope,onOwnerMismatch:()=>{void session.retireMismatchedOwner?.()}}):null,
     [plannerScope,plannerReadyScope,session.founderId,session.authToken,session.generation,language,session.retireMismatchedOwner]);
 
+  // The ordinary owner planner is an independently compiled, same-owner cookie lane.
+  // Preserve the selected case through only supported language changes; retire on
+  // account, lock, privacy, modal, route-family, or generation changes.
+  const ownerPlannerProfile=ownerPlannerProfileEnabled();
+  const ownerPlannerEligible=ownerPlannerProfile&&!authTest&&!qaOpen&&session.phase==="authenticated"&&!session.hydrating&&!session.practiceMode&&
+    !session.hideAmounts&&!moneyModalOpen&&!locked&&session.authToken===COOKIE_SESSION_SENTINEL&&!!session.founderId&&
+    isCanvasLanguage(language)&&(activeView==="home"||activeView==="business");
+  const ownerPlannerScope=useMemo(()=>ownerPlannerEligible?{}:null,[ownerPlannerEligible,session.founderId,session.generation,session.authToken]);
+  const ownerPlannerAuthority=useRef<object|null>(null);
+  const [ownerPlannerReadyScope,setOwnerPlannerReadyScope]=useState<object|null>(null);
+  const ownerPlannerLocale=useRef<"en"|"hi"|"te">(isCanvasLanguage(language)?language:"en");
+  useLayoutEffect(()=>{if(isCanvasLanguage(language))ownerPlannerLocale.current=language;},[language]);
+  const [ownerResume,setOwnerResume]=useState<{scope:object;view:OwnerLiveCaseProjection}|null>(null);
+  const [ownerSelected,setOwnerSelected]=useState<{scope:object;id:string}|null>(null);
+  useLayoutEffect(()=>{
+    ownerPlannerAuthority.current=ownerPlannerScope;setOwnerPlannerReadyScope(ownerPlannerScope);
+    setOwnerResume(null);setOwnerSelected(null);
+    return()=>{ownerPlannerAuthority.current=null};
+  },[ownerPlannerScope]);
+  const ownerPlannerPort=useMemo(()=>ownerPlannerScope&&ownerPlannerReadyScope===ownerPlannerScope&&session.founderId&&session.authToken?
+    createOwnerPlannerLivePort({ownerId:session.founderId,sessionGeneration:session.generation,authToken:session.authToken,locale:()=>ownerPlannerLocale.current,
+      isCurrent:()=>ownerPlannerAuthority.current===ownerPlannerScope&&document.visibilityState!=="hidden",
+      onOwnerMismatch:()=>{void session.retireMismatchedOwner?.()}}):null,
+    [ownerPlannerScope,ownerPlannerReadyScope,session.founderId,session.authToken,session.generation,session.retireMismatchedOwner]);
+  useLayoutEffect(()=>()=>ownerPlannerPort?.retire(),[ownerPlannerPort]);
+  // Seed once on explicit route re-entry or resume. Locale renders must not reset an
+  // active conversation, and a prior resume snapshot is never substituted for the
+  // port’s latest canonical, in-memory projection.
+  const consumedOwnerResume=useRef<object|null>(null);
+  const ownerSeed=useMemo(()=>{
+    const view=ownerPlannerPort&&activeView==="home"?ownerPlannerPort.currentCase():null;
+    const source: "resume"|"continuity" = view&&ownerResume?.view===view&&consumedOwnerResume.current!==ownerResume?"resume":"continuity";
+    return {view,source};
+  },[ownerPlannerPort,activeView,ownerResume]);
+  useLayoutEffect(()=>{if(ownerSeed.source==="resume")consumedOwnerResume.current=ownerResume;},[ownerSeed,ownerResume]);
+  const ownerInitialCase=ownerSeed.view;
+  const ownerSelectedId=ownerPlannerPort&&ownerSelected?.scope===ownerPlannerScope?ownerSelected.id:undefined;
+  const onOwnerResume=(resume:OwnerLiveCaseProjection)=>{
+    if(!ownerPlannerScope||ownerPlannerAuthority.current!==ownerPlannerScope||!ownerPlannerPort?.isCurrent()||!resume.savedVentureId||ownerPlannerPort.currentCase()!==resume)return;
+    setOwnerResume({scope:ownerPlannerScope,view:resume});setOwnerSelected(null);task.resetHome();
+  };
+  const onOwnerSaved=(id:string)=>{
+    if(!ownerPlannerScope||ownerPlannerAuthority.current!==ownerPlannerScope||!ownerPlannerPort?.isCurrent()||ownerPlannerPort.currentCase()?.savedVentureId!==id)return;
+    setOwnerSelected({scope:ownerPlannerScope,id});setOwnerResume(null);task.navigate("business");
+  };
+
   // Strictly isolated developer layout for /qa route
   if (!locked && qaOpen && qaEnabled && QaInspectorShell) {
     return (
@@ -652,10 +699,14 @@ function AppShell({
             </Suspense>
           )}
 
-          <Suspense key={activeView === "business" ? activeView : activeView + ":" + language} fallback={<ScreenLoading language={language} />}>
+          <Suspense key={activeView === "business" || ownerPlannerProfile&&activeView==="home" ? activeView : activeView + ":" + language} fallback={<ScreenLoading language={language} />}>
           {/* MY BUSINESS (READ-FIRST OVERVIEW + OPTIONAL MANUAL EDITING) */}
           {activeView === "business" && (
             <MyBusinessView
+              ownerPlannerPort={ownerPlannerPort??undefined}
+              ownerPlannerSelectedId={ownerSelectedId}
+              onOwnerPlannerSelected={()=>setOwnerSelected(null)}
+              onResumePlanner={ownerPlannerPort?onOwnerResume:undefined}
               receiptScope={receiptOwner}
               initialReceipt={signedReceipt.peek}
               focusedTask={authTest?focusedTask:undefined}
@@ -708,7 +759,12 @@ function AppShell({
               privacyHidden={session.hideAmounts} onChoose={openTestTask} registerPrivacy={registerCustomerGoalPrivacy}/>)}
           {(!authTest&&(activeView === "home" || activeView === "business")||!!plannerPort&&activeView==="home") && !moneyModalOpen && (
             <CoFounderWorkspace
-              key={`${activeView}:${language}`}
+              key={ownerPlannerProfile?activeView:`${activeView}:${language}`}
+              ownerPlannerLiveProfile={ownerPlannerProfile}
+              ownerPlannerPort={ownerPlannerPort??undefined}
+              ownerPlannerInitialCase={ownerInitialCase}
+              ownerPlannerInitialSource={ownerSeed.source}
+              onOpenOwnerPlannerSaved={ownerPlannerPort?onOwnerSaved:undefined}
               plannerLocalApi={plannerPort??undefined}
               onOpenPlannerSaved={plannerPort&&plannerHandoff?(id)=>{if(plannerAuthority.current===plannerScope&&plannerPort.isCurrent()&&session.founderId){plannerHandoff.complete({owner:session.founderId,generation:session.generation,id});openTestTask("plan")}}:undefined}
               compactVoiceOnly={activeView === "business"}

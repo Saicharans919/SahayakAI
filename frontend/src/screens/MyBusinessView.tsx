@@ -1,3 +1,4 @@
+import type {OwnerPlannerPort,OwnerLiveCaseProjection} from "../features/cofounder_context/planner-owner-live-api";
 import {
   ArrowLeft,
   BookOpen,
@@ -64,6 +65,10 @@ function OwnerWeeklyReview({ locale, authToken }: { locale: "en" | "te" | "hi"; 
 }
 
 interface MyBusinessViewProps {
+  ownerPlannerPort?:OwnerPlannerPort;
+  ownerPlannerSelectedId?:string;
+  onOwnerPlannerSelected?:()=>void;
+  onResumePlanner?:(resume:OwnerLiveCaseProjection)=>void;
   t: TranslationBundle;
   language: Language;
   silentMode: boolean;
@@ -99,6 +104,7 @@ interface MyBusinessViewProps {
 }
 
 export function MyBusinessView({
+  ownerPlannerPort,ownerPlannerSelectedId,onOwnerPlannerSelected,onResumePlanner,
   t,
   language,
   silentMode,
@@ -159,7 +165,7 @@ export function MyBusinessView({
     setActiveTab(tab);
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
-  const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>focusedTask==="plan"||(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer()));
+  const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>!!ownerPlannerSelectedId||focusedTask==="plan"||(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer()));
   const [orderLedgerOpen, setOrderLedgerOpen] = useState(()=>focusedTask==="orders"||focusedTask==="cash");
   useLayoutEffect(()=>{if(arrival.destination&&receiptScope!==arrival.scope){currentTab.current="plan";setActiveTab("plan");setManualPlanOpen(false);}},[arrival,receiptScope]);
 
@@ -237,8 +243,10 @@ export function MyBusinessView({
                       token={authToken}
                       ownerId={!session.practiceMode?session.founderId??undefined:undefined}
                       hideAmounts={hideAmounts || session.hideAmounts}
-                      initialSelectedId={operatingScope?.id??initialHandoffCase}
-                      onInitialSelected={operatingScope?()=>setOperatingReturn(null):initialHandoffCase?handoff?.consumeSelected:undefined}
+                      ownerPlannerPort={ownerPlannerPort}
+                      onResumePlanner={onResumePlanner}
+                      initialSelectedId={operatingScope?.id??ownerPlannerSelectedId??initialHandoffCase}
+                      onInitialSelected={operatingScope?()=>setOperatingReturn(null):ownerPlannerSelectedId?onOwnerPlannerSelected:initialHandoffCase?handoff?.consumeSelected:undefined}
                       onOpenOperating={session.founderId? (plan,task,order)=>{
                         if(!eligible||!session.founderId||hideAmounts||session.hideAmounts)return;
                         setOperatingReturn({...plan,target:task,linkedOrder:order,owner:session.founderId,generation:session.generation,language});
