@@ -50,10 +50,10 @@ function ReportedCheck({ locale }: { locale: CanvasLocale }) {
 
 function Topic({ locale, question, currentVisit, openRequest }: { locale: CanvasLocale; question: PaperQuestion; currentVisit: () => boolean; openRequest?:object }) {
   const [open, setOpen] = useState(false);
-  const requestSeen=useRef<object|null>(null), focusPending=useRef(false), topicButton=useRef<HTMLButtonElement>(null);
+  const requestSeen=useRef<object|null>(null);
+  const [regionalRequest,setRegionalRequest]=useState<object|undefined>();
   useLayoutEffect(()=>{
-    if(openRequest&&requestSeen.current!==openRequest){requestSeen.current=openRequest;focusPending.current=true;if(!open)setOpen(true);}
-    if(focusPending.current&&open){focusPending.current=false;topicButton.current?.focus();}
+    if(openRequest&&requestSeen.current!==openRequest){requestSeen.current=openRequest;setRegionalRequest(openRequest);if(!open)setOpen(true);}
   },[openRequest,open]);
   const id = useId();
   const visit = useRef({}).current;
@@ -71,9 +71,9 @@ function Topic({ locale, question, currentVisit, openRequest }: { locale: Canvas
   return <section aria-labelledby={id + "-heading"} className="space-y-2 rounded-xl border border-borderSubtle p-3">
     <h3 id={id + "-heading"} className="font-semibold">{c.title}</h3>
     <p className="text-sm">{c.skip}</p>
-    <button type="button" ref={topicButton} data-testid="local-founder-permit-topic" aria-expanded={open} aria-controls={id + "-body"}
+    <button type="button" data-testid="local-founder-permit-topic" aria-expanded={open} aria-controls={id + "-body"}
       className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 text-left"
-      onClick={() => { if (live.current === token) setOpen(!open); }}>{open ? c.close : c.topic}</button>
+      onClick={() => { if (live.current === token) { if(open)setRegionalRequest(undefined);setOpen(!open); } }}>{open ? c.close : c.topic}</button>
     <div id={id + "-body"} aria-live="polite">
       {open && <div className="space-y-1 break-words">
         <p>{c.basis} {c.notVerified}</p>
@@ -81,7 +81,7 @@ function Topic({ locale, question, currentVisit, openRequest }: { locale: Canvas
           : question.kind === "noWorkArea" ? <p>{c.noWork}</p> : null}
         <p>{c.paper}</p>
         <p className="font-semibold">{wording}</p>
-        <RegionalPublicLinks language={locale} purpose="establishment" visit={visit} currentVisit={() => live.current === token && currentVisit()} />
+        <RegionalPublicLinks language={locale} purpose="establishment" openRequest={regionalRequest} visit={visit} currentVisit={() => live.current === token && currentVisit()} />
         {question.kind === "askRequirements" && <ReportedCheck locale={locale} />}
       </div>}
     </div>
