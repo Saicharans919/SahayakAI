@@ -138,7 +138,7 @@ async function runPrivateOwnerBrowser({root,dist,record,mode,password,pipe}){
             if(!await visible()||failed.has(request))return false;
             const path=u.pathname;
             if(path.endsWith("/turn"))return await q("planner-owner-live").or(q("planner-owner-contract-test")).first().isVisible();
-            if(path.endsWith("/edit"))return await q("planner-owner-cash-confirm").isVisible()&&await q("planner-owner-cash-confirm").isChecked();
+            if(path.endsWith("/edit"))return await q("planner-owner-cash-preview").isVisible()&&await q("planner-owner-cash-pool").inputValue()==="includes_household"&&await q("planner-owner-cash-total").inputValue()==="5000"&&await q("planner-owner-cash-reserve").inputValue()==="3000"&&await q("planner-owner-cash-apply").isDisabled();
             if(path.endsWith("/review-save"))return await q("planner-save-label").isVisible();
             if(path.endsWith("/resume"))return await q("owner-planner-resume").isVisible();
             if(path.endsWith("/transition-to-management"))return await q("owner-planner-transition-open").isVisible();
