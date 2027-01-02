@@ -1,8 +1,8 @@
-name: Opt-in normal owner planner lifecycle (injected mock only)
+name: Opt-in connected owner Chromium recording (injected mock only)
 
 on:
   push:
-    branches: ["v3/jan2-normal-owner-contract-*"]
+    branches: ["v3/jan2-normal-owner-contract-recording-f61f47a9c7c36e33243f906dd23961f51fce8265"]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,9 @@ jobs:
       DATABASE_ADMIN_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/sahayakai_normal_owner_ci
       DATABASE_URL: postgresql+asyncpg://sahayak_app:sahayak_app_dev@127.0.0.1:55432/sahayakai_normal_owner_ci
       SAHAYAK_RUN_NORMAL_OWNER_CONTRACT: "1"
+      SAHAYAK_CAPTURE_CONNECTED: "1"
+      SAHAYAK_CAPTURE_SOURCE_SHA: f61f47a9c7c36e33243f906dd23961f51fce8265
+      SAHAYAK_CAPTURE_PRODUCT_SHA: e1a71fda27a55fdf35cd423a4e86a6423c31286e
       RUN_LIVE_GEMINI_TESTS: "0"
       GEMINI_API_KEY: ""
       SARVAM_API_KEY: ""
@@ -40,6 +43,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact recording-only child and product ancestry
+        run: |
+          test "$GITHUB_REF_NAME" = "v3/jan2-normal-owner-contract-recording-$SAHAYAK_CAPTURE_SOURCE_SHA"
+          git merge-base --is-ancestor "$SAHAYAK_CAPTURE_PRODUCT_SHA" "$SAHAYAK_CAPTURE_SOURCE_SHA"
+          git merge-base --is-ancestor "$SAHAYAK_CAPTURE_SOURCE_SHA" "$GITHUB_SHA"
+          actual="$(git diff --name-only "$SAHAYAK_CAPTURE_SOURCE_SHA" "$GITHUB_SHA" | LC_ALL=C sort)"
+          expected="$(printf '%s\n' .github/workflows/normal-owner-planner-contract.yml backend/tests/fixtures/normal_owner_planner_ci.py frontend/e2e/cloud-kitchen-owner-proof.cjs frontend/e2e/connected-owner-capture.cjs frontend/e2e/normal-owner-planner-contract.cjs | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          echo "SAHAYAK_CAPTURE_RUN_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "SAHAYAK_CAPTURE_RUN_TREE=$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -79,12 +93,15 @@ jobs:
       - name: Actual cookie-authenticated browser, mock planner and PostgreSQL draft/readback
         working-directory: backend
         run: uv run --no-sync python -m tests.fixtures.normal_owner_planner_ci
-      - name: Upload reviewed synthetic owner capture stages only
+      - name: Upload two actual Chromium recordings and manifest only
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: normal-owner-mock-contract-captures
-          path: frontend/node_modules/.planner-proof/normal-owner-planner-contract/captures/*.png
+          name: connected-owner-mock-recordings
+          path: |
+            frontend/node_modules/.planner-proof/normal-owner-planner-contract/recordings/founder.webm
+            frontend/node_modules/.planner-proof/normal-owner-planner-contract/recordings/operations.webm
+            frontend/node_modules/.planner-proof/normal-owner-planner-contract/recordings/capture-manifest.json
           if-no-files-found: error
           retention-days: 3
       - name: Remove disposable browser artifacts
