@@ -834,7 +834,17 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
                         {"field": "business_idea", "action": "set", "value": "Home appliance repair"},
                         {"field": "work_place", "action": "set", "value": "Home workshop"},
                         {"field": "skills", "action": "set", "value": "Repair mixers and fans"},
+                        {"field": "resources_equipment", "action": "set", "value": "Borrowed repair toolkit"},
                     ],
+                    "dated_cash_schedule": {
+                        "start_date": edit_ref["as_of"], "opening_cash_paise": 200000,
+                        "events": [
+                            {"event_date": edit_ref["as_of"], "label": "Repair supplies", "kind": "outflow",
+                             "amount_paise": 180000, "sequence": 1},
+                            {"event_date": edit_ref["as_of"], "label": "Possible customer payment", "kind": "inflow",
+                             "amount_paise": 90000, "sequence": 2, "inflow_authority": "expected"},
+                        ],
+                    },
                 },
             )
             assert r_edit.status_code == 200, r_edit.text
@@ -939,6 +949,30 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
             }
             assert confirmed["available_capital"]["paise_value"] == 200000
             assert confirmed["cash_pool"]["value"] == "business_only"
+            assert confirmed["resources_equipment"]["value"] == "Borrowed repair toolkit"
+            assert confirmed["work_place"]["value"] == "Home workshop"
+            cash_schedule = resumed["case_detail"]["confirmed_dated_cash_schedule"]
+            assert cash_schedule["opening_cash_paise"] == 200000
+            assert cash_schedule["confirmed_as_of"] == edit_ref["as_of"]
+            assert cash_schedule["events"][1]["inflow_authority"] == "expected"
+            assert cash_schedule["events"][1]["amount_paise"] == 90000
+            # Revise the same saved business, explicitly withdrawing returned
+            # equipment and marking the old work place unknown.
+            r_withdraw = await client.post(
+                f"/v1/cofounder/planner/cases/{resumed_ref['case_id']}/edit",
+                headers=headers2,
+                json={
+                    "expected_revision": resumed_ref["revision"],
+                    "expected_snapshot_id": resumed_ref["snapshot_id"],
+                    "expected_as_of": resumed_ref["as_of"], "locale": "hi",
+                    "updates": [
+                        {"field": "resources_equipment", "action": "withdraw", "reason": "Toolkit returned"},
+                        {"field": "work_place", "action": "mark_unknown", "value": "Not decided"},
+                    ],
+                },
+            )
+            assert r_withdraw.status_code == 200, r_withdraw.text
+            resumed_ref = r_withdraw.json()["case_ref"]
 
             # 9. Free-text message turn on resumed case preserves refusal-to-borrow
             r_t3 = await client.post(
@@ -988,6 +1022,30 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
             )
             assert r_save2_replay.status_code == 200
             assert r_save2_replay.json()["already_saved"] is True
+
+            r_resume2 = await client.post(
+                f"/v1/cofounder/planner/ventures/{venture_id}/resume",
+                headers=headers2, json={"locale": "en", "expected_venture_case_revision": 2},
+            )
+            assert r_resume2.status_code == 200, r_resume2.text
+            assert r_resume2.json()["venture_id"] == venture_id
+            refreshed_detail = r_resume2.json()["case_detail"]
+            current2 = {
+                f["field"]: f for f in refreshed_detail["founder_statements"]
+                if f["status"] == "current" and not f["is_unknown"]
+            }
+            assert not {"resources_equipment", "work_place"} & current2.keys()
+            assert current2["skills"]["value"] == "Repair mixers and fans"
+            assert current2["available_capital"]["paise_value"] == 200000
+            assert refreshed_detail["confirmed_dated_cash_schedule"] == cash_schedule
+            # Authoritative current DB row, not just the resume rendering.
+            from app.models.venture_case import VentureCase
+
+            async with founder_rls_transaction(founder_id) as db:
+                row2 = (await db.execute(select(VentureCase).where(VentureCase.venture_id == UUID(venture_id)))).scalar_one()
+                assert "resources_equipment" not in row2.confirmed_facts_json
+                assert row2.work_place is None
+                assert row2.confirmed_facts_json["skills"] == "Repair mixers and fans"
 
             # 11. Backward compatibility on /reviewed-plan (rev 1 marked stale at rev 2)
             r_rp = await client.get(
@@ -1084,6 +1142,7 @@ async def test_live_db_full_save_resume_rev2_and_management_transition(
             facts = {v["field"]: v for v in stale_detail["founder_statements"] if v["status"] == "current"}
             assert facts["skills"]["value"] == "Repair only small fans"
             assert not {"available_capital", "cash_pool", "business_idea", "work_place", "unrecognized_field"} & facts.keys()
+            assert stale_detail["confirmed_dated_cash_schedule"] is None
             assert stale_detail["latest_turn"]["interaction"]["task"]["status"] == "blocked"
             assert stale_detail["establishment_roadmap"]["stale"] is True
             assert all(p["status"] == "stale" for p in stale_detail["establishment_roadmap"]["phases"])

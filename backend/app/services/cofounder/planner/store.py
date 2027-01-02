@@ -15,6 +15,7 @@ from typing import Any, get_args
 from uuid import UUID, uuid4
 
 from fastapi import status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -847,6 +848,18 @@ def _receipt(
     )
 
 
+def _explicitly_cleared_founder_fields(state: PlannerCaseState) -> set[str]:
+    """Latest explicit founder withdrawal or unknown, never a model assertion."""
+    latest = {
+        statement.field: statement for statement in state.founder_statements
+        if statement.provenance == "founder_confirmed_edit"
+    }
+    return {
+        field_name for field_name, statement in latest.items()
+        if statement.status == "withdrawn" or statement.is_unknown
+    }
+
+
 def _build_planner_resume_blob(state: PlannerCaseState) -> dict[str, Any]:
     """Bounded, non-sensitive resume context stored in VentureCaseRevision.snapshot_json."""
     cur_map = state.current_statement_map()
@@ -912,6 +925,12 @@ def _build_planner_resume_blob(state: PlannerCaseState) -> dict[str, Any]:
         ],
         "confirmed_statements": confirmed_statements,
         "withdrawn_fields": withdrawn_fields,
+        "cleared_fields": sorted(_explicitly_cleared_founder_fields(state)),
+        "confirmed_dated_cash_schedule": (
+            state.confirmed_dated_cash_schedule.model_dump(mode="json")
+            if state.confirmed_dated_cash_schedule is not None
+            else None
+        ),
     }
 
 
@@ -1234,17 +1253,29 @@ async def persist_reviewed_plan_to_db(
         cur, facts = _confirmed_facts_for_venture(state)
         now = datetime.now(UTC)
         merged_facts = dict(row.confirmed_facts_json or {})
+        cleared_fields = _explicitly_cleared_founder_fields(state)
+        for field_name in cleared_fields:
+            if field_name in _PERSISTED_VENTURE_FACT_FIELDS:
+                merged_facts.pop(field_name, None)
         merged_facts.update(facts)
         row.label = payload.plan_label
         row.entry_mode = state.entry_mode
         row.business_category = state.business_category
-        if "work_place" in cur:
+        if "work_place" in cleared_fields:
+            row.work_place = None
+        elif "work_place" in cur:
             row.work_place = cur["work_place"].value[:120]
-        if "sell_place" in cur:
+        if "sell_place" in cleared_fields:
+            row.sell_place = None
+        elif "sell_place" in cur:
             row.sell_place = cur["sell_place"].value[:120]
-        if "channel" in cur:
+        if "channel" in cleared_fields:
+            row.channel = None
+        elif "channel" in cur:
             row.channel = cur["channel"].value[:80]
-        if "business_idea" in cur:
+        if "business_idea" in cleared_fields:
+            row.authored_text = None
+        elif "business_idea" in cur:
             row.authored_text = cur["business_idea"].value[:2000]
         row.confirmed_facts_json = merged_facts
         row.case_revision += 1
@@ -1593,13 +1624,30 @@ async def resume_planner_case_state_from_db(
         # Columns win even when cleared: do not resurrect their old duplicate
         # fact from confirmed_facts_json or a historical resume blob.
         restored_fields: set[str] = {"work_place", "sell_place", "channel", "business_idea"}
+        saved_known_fields = {
+            item.get("field") for item in resume_context.get("confirmed_statements", [])
+            if isinstance(item, dict) and isinstance(item.get("field"), str) and not item.get("is_unknown")
+        }
+        # Older exact snapshots lacked tombstones: reconstruct conservatively
+        # from explicit withdrawals/unknowns unless explicitly reconfirmed.
+        cleared_fields = {
+            item.get("field") for item in resume_context.get("withdrawn_fields", [])
+            if isinstance(item, dict) and isinstance(item.get("field"), str)
+            and item.get("field") not in saved_known_fields
+        } | {
+            item.get("field") for item in resume_context.get("confirmed_statements", [])
+            if isinstance(item, dict) and isinstance(item.get("field"), str) and item.get("is_unknown")
+        } | {
+            field_name for field_name in resume_context.get("cleared_fields", [])
+            if isinstance(field_name, str) and field_name in get_args(FactField)
+        }
         for field_name, val in (
             ("work_place", row.work_place),
             ("sell_place", row.sell_place),
             ("channel", row.channel),
             ("business_idea", row.authored_text),
         ):
-            clean = safe_saved_text(val) if not scope_changed else ""
+            clean = safe_saved_text(val) if not scope_changed and field_name not in cleared_fields else ""
             if clean:
                 state.founder_statements.append(
                     FounderStatementRecord(
@@ -1614,7 +1662,7 @@ async def resume_planner_case_state_from_db(
                 )
                 restored_fields.add(field_name)
         for k, v in (row.confirmed_facts_json or {}).items():
-            if scope_changed or k in restored_fields or k not in _PERSISTED_VENTURE_FACT_FIELDS:
+            if scope_changed or k in cleared_fields or k in restored_fields or k not in _PERSISTED_VENTURE_FACT_FIELDS:
                 continue
             if isinstance(v, list) and all(isinstance(x, str) for x in v):
                 v = ", ".join(v)
@@ -1636,7 +1684,11 @@ async def resume_planner_case_state_from_db(
             if not isinstance(stmt_raw, dict):
                 continue
             f_name = str(stmt_raw.get("field") or "")
-            if f_name not in get_args(FactField) or f_name in restored_fields or f_name == "financing_requested":
+            if (
+                f_name not in get_args(FactField) or f_name == "financing_requested"
+                or f_name in restored_fields
+                or (f_name in cleared_fields and not stmt_raw.get("is_unknown"))
+            ):
                 continue
             val = safe_saved_text(stmt_raw.get("value"))
             if not val:
@@ -1677,6 +1729,26 @@ async def resume_planner_case_state_from_db(
                 )
 
         if resume_context:
+            # Only same active revision and same civil date can restore the
+            # explicitly reviewed cash schedule. Preserve original confirmation
+            # provenance; never re-date it or treat expected receipts as cash.
+            raw_schedule = resume_context.get("confirmed_dated_cash_schedule")
+            if raw_schedule is not None and not scope_changed and not (
+                {"available_capital", "dated_cash_event"} & cleared_fields
+            ):
+                try:
+                    schedule = ConfirmedDatedCashSchedule.model_validate(raw_schedule, strict=True)
+                except ValidationError:
+                    schedule = None
+                if (
+                    schedule is not None and schedule.confirmed_as_of == today
+                    and schedule.confirmed_at_case_revision <= planner_ref.revision
+                    and all(
+                        not contains_disallowed_private_data(event.label) for event in schedule.events
+                    )
+                ):
+                    state.confirmed_dated_cash_schedule = schedule
+                    state.dated_cash_schedule_revision_counter = schedule.schedule_revision
             for q in resume_context.get("asked_questions", []):
                 if isinstance(q, dict) and q.get("id") and q.get("text"):
                     state.asked_questions.append(
