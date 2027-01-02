@@ -14,7 +14,7 @@ const row=(id:string,label:string,rev:number):VentureCaseResponse=>({
 });
 const noop=()=>{};
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();document.cookie="sahayak_csrf=;Max-Age=0;path=/";});
-async function setup({ focused = true, separatePlan = false, listFailure = false, ordinaryOwner = false, canonicalOwner = false, legacyEntry=false, linkedLegacy=false } = {}){
+async function setup({ focused = true, separatePlan = false, listFailure = false, ordinaryOwner = false, canonicalOwner = false, legacyEntry=false, linkedLegacy=false, cachedLinked=false } = {}){
   vi.resetModules();
   vi.stubEnv("VITE_RENDER_AUTH_TEST",ordinaryOwner?"false":"true");vi.stubEnv("VITE_USE_COOKIE_SESSION","true");vi.stubEnv("VITE_ENABLE_ORDER_LEDGER_UI","false");
   vi.stubGlobal("fetch",vi.fn(()=>Promise.reject(Error("No network"))));
@@ -40,7 +40,7 @@ async function setup({ focused = true, separatePlan = false, listFailure = false
     offer_card_type:"menu",requires_fssai:false,version:1});
   vi.spyOn(apiClient,"getCapitalFirewall").mockRejectedValue(Error("offline"));
   vi.spyOn(apiClient,"listConsents").mockResolvedValue({consents:[],dpdp_notice:"Test"});
-  vi.spyOn(apiClient,"listVentureCases").mockImplementation(async()=>{if(listFailure)throw Error("offline");return {cases:owner===A?[row(OTHER,"Test second business",1),row(PLAN,"Test primary business",revision)]:[]};});
+  const listCases=vi.spyOn(apiClient,"listVentureCases").mockImplementation(async()=>{if(listFailure)throw Error("offline");return {cases:owner===A?[row(OTHER,"Test second business",1),row(PLAN,"Test primary business",revision)]:[]};});
   vi.spyOn(apiClient,"listVentureQuotes").mockResolvedValue({quotes:[]});
   const writes=vi.spyOn(apiClient,"createVentureCase");
   const link=vi.spyOn(apiClient,"linkExistingVentureOrder").mockRejectedValue(Error("G2 cannot link an order"));
@@ -57,7 +57,7 @@ async function setup({ focused = true, separatePlan = false, listFailure = false
       {s.phase==="authenticated"&&<MyBusinessView canonicalOwnerProfile={canonicalOwner} legacyDurableCaseProfile={legacyEntry||linkedLegacy} legacyRecordEntry={legacyEntry} ownerPlannerSelectedId={linkedLegacy?PLAN:undefined} ownerPlannerPort={ordinaryOwner&&portReady&&s.founderId===A?testOwnerPort:undefined} t={getTranslations(s.effectiveLanguage)} language={s.effectiveLanguage} authToken={s.authToken}
         hideAmounts={s.hideAmounts} silentMode practiceMode={s.practiceMode} founderName={s.founderName} domainPacks={[pack]} activePack={pack} sliceFlags={s.sliceFlags}
         onboarding={{businessCategory:"retail_vending",entryMode:"already_running",offeringName:"Test profile",unitLabel:"pack",skills:[],dailyHours:2,equipment:[],totalSavingsInr:0,householdReserveInr:0,businessLimitInr:0,confirmed:false}}
-        capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={separatePlan?{...EMPTY_COFOUNDER_STATE,approvedPlan:{businessCategory:"retail_vending",offeringName:"Separate test operating plan",unitLabel:"pack",startupCostInr:0,totalSavingsInr:1000,householdReserveInr:500,businessLimitInr:500,expectedDailyProfitMinInr:20,expectedDailyProfitMaxInr:40,firstThreeSteps:[],schemes:[],approvedAt:"2027-01-02T00:00:00.000Z",...(linkedLegacy?{ventureId:PLAN}:{})}}:EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask={focused?"plan":undefined}
+        capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={separatePlan?{...EMPTY_COFOUNDER_STATE,approvedPlan:{businessCategory:"retail_vending",offeringName:"Separate test operating plan",unitLabel:"pack",startupCostInr:0,totalSavingsInr:1000,householdReserveInr:500,businessLimitInr:500,expectedDailyProfitMinInr:20,expectedDailyProfitMaxInr:40,firstThreeSteps:[],schemes:[],approvedAt:"2027-01-02T00:00:00.000Z",...(linkedLegacy||cachedLinked?{ventureId:PLAN}:{})}}:EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask={focused?"plan":undefined}
         onUpdateOnboarding={noop} onSelectCategory={noop} onStartPractice100={noop} onOpenMoneySafety={noop} onPendingSyncChange={noop} onAskCoFounder={ask} onCaptionUpdate={noop}/>}
     </>;
   }
@@ -67,7 +67,7 @@ async function setup({ focused = true, separatePlan = false, listFailure = false
   if(ordinaryOwner){await screen.findByTestId("biz-venture-cases-toggle");}
   else{if(!focused)fireEvent.click(await screen.findByTestId("biz-venture-cases-toggle"));
   if(listFailure)await screen.findByTestId("venture-cases-error");else await screen.findByTestId("venture-case-item-"+PLAN);}
-  return {writes,link,workspaceRead,caseEdit,ask,advanceRevision:()=>{revision=4;}};
+  return {writes,link,workspaceRead,caseEdit,ask,listCases,advanceRevision:()=>{revision=4;}};
 }
 test("owner chooses an exact saved case, returns to refreshed revision after stock, and retires case context at account replacement",async()=>{
  const f=await setup();
@@ -167,6 +167,7 @@ test("canonical owner keeps old worksheet separate and sends deliberate planning
  expect(screen.getByTestId("venture-case-item-"+OTHER)).toBeVisible();
  expect(screen.queryByTestId("venture-case-selected")).toBeNull();
  expect(screen.queryByTestId("separate-operating-plan-section")).toBeNull();
+ expect(screen.getByTestId("biz-manual-edit-plan")).toBeVisible();
  expect(f.writes).not.toHaveBeenCalled();
  },60000);
  test("legacy approved receipt selects exact durable case and does not display duplicate local worksheet",async()=>{
@@ -175,4 +176,14 @@ test("canonical owner keeps old worksheet separate and sends deliberate planning
  expect(screen.queryByTestId("approved-business-plan-card")).toBeNull();
  expect(screen.queryByTestId("canonical-legacy-worksheet-note")).toBeNull();
  expect(f.writes).not.toHaveBeenCalled();
+ },60000);
+
+ test("generic legacy business visit with a cached linked ID never auto-fetches cases; manual checks remain",async()=>{
+ const f=await setup({focused:false,ordinaryOwner:true,separatePlan:true,cachedLinked:true});
+ expect(f.listCases).not.toHaveBeenCalled();
+ expect(screen.getByTestId("biz-manual-edit-plan")).toBeVisible();
+ expect(screen.queryByTestId("approved-business-plan-card")).toBeNull();
+ fireEvent.click(screen.getByTestId("biz-venture-cases-toggle"));
+ expect(await screen.findByTestId("venture-case-item-"+PLAN)).toBeVisible();
+ expect(f.listCases).toHaveBeenCalled();expect(f.writes).not.toHaveBeenCalled();
  },60000);

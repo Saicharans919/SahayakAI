@@ -89,6 +89,9 @@ const LocalFounderHomeEntry = createContext<((locale: CanvasLanguage) => void) |
 // Navigation only, never a practice payload. No account, locale, amount,
 // receipt, or authority crosses the deliberately separate local journey.
 const LocalFounderRecordsNavigation = createContext<React.MutableRefObject<"ledger" | null> | null>(null);
+// Only the explicit outer saved-business choice grants this navigation intent.
+// A URL hash, cached plan, or existing owner alone never auto-fetches records.
+const ExplicitLegacyRecordsEntry=createContext(false);
 const recordsHash = "#/business";
 
 interface AppProps {
@@ -148,8 +151,8 @@ function AppShell({
   const task = useTask();
   const voice = useVoice();
   const authTest=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
-  // Entry path is only navigation intent. No owner data opens until authenticated.
-  const [legacyRecordsIntent]=useState(()=>typeof window!=="undefined"&&window.location.hash==="#/business");
+  const explicitLegacyRecordsIntent=useContext(ExplicitLegacyRecordsEntry);
+  const [legacyRecordsIntent,setLegacyRecordsIntent]=useState(explicitLegacyRecordsIntent);
   const incomingTask=useContext(AuthTestTaskContext);
   const [focusedTask,setFocusedTask]=useState<AuthTestTask>(incomingTask??"plan");
   const consumedTask=useRef(false);
@@ -417,12 +420,13 @@ function AppShell({
   const ownerSelectedId=ownerPlannerPort&&ownerSelected?.scope===ownerPlannerScope?ownerSelected.id:undefined;
   const ordinaryLegacyOwner=!ownerPlannerProfile&&!authTest&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"&&session.phase==="authenticated"&&!!session.founderId&&!!session.authToken&&!session.practiceMode&&!session.hydrating&&!session.hideAmounts&&!moneyModalOpen&&!locked;
   const [legacySelected,setLegacySelected]=useState<{owner:string;generation:number;id:string}|null>(null);
-  const legacySelectedId=ordinaryLegacyOwner?(legacySelected&&legacySelected.owner===session.founderId&&legacySelected.generation===session.generation?legacySelected.id:coFounderState.approvedPlan?.ventureId):undefined;
+  useLayoutEffect(()=>{if(activeView!=="business"){setLegacyRecordsIntent(false);setLegacySelected(null);}},[activeView]);
+  const legacySelectedId=ordinaryLegacyOwner&&activeView==="business"&&legacySelected&&legacySelected.owner===session.founderId&&legacySelected.generation===session.generation?legacySelected.id:undefined;
   const onOpenLegacyLinkedBusiness=(id:string)=>{
     if(!ordinaryLegacyOwner||!session.founderId||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))return;
     setLegacySelected({owner:session.founderId,generation:session.generation,id});task.navigate("business");
   };
-  const legacyRecordEntry=ordinaryLegacyOwner&&legacyRecordsIntent;
+  const legacyRecordEntry=ordinaryLegacyOwner&&activeView==="business"&&legacyRecordsIntent;
   const onOwnerResume=(resume:OwnerLiveCaseProjection)=>{
     if(!ownerPlannerScope||ownerPlannerAuthority.current!==ownerPlannerScope||!ownerPlannerPort?.isCurrent()||!resume.savedVentureId||ownerPlannerPort.currentCase()!==resume)return;
     setOwnerResume({scope:ownerPlannerScope,view:resume});setOwnerSelected(null);task.resetHome();
@@ -1471,5 +1475,5 @@ export function AdultOwnerEntry({ locale, onExit, initialTask, planHandoff, onPl
     complete:(record:SelectedHandoffCase)=>{setSelected(record);onPlanHandoffRetired?.()},
     consumeSelected:()=>setSelected(null)
   }:null;
-  return <AuthTestPlanContext.Provider value={handoffValue}><AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} initialAuthMode={initialAuthMode} /></AuthTestTaskContext.Provider></AuthTestPlanContext.Provider>;
+  return <AuthTestPlanContext.Provider value={handoffValue}><AuthTestTaskContext.Provider value={initialTask??null}><ExplicitLegacyRecordsEntry.Provider value={initialAuthMode==="login"}><AccountApp initialLanguage={locale} onOwnerExit={onExit} initialAuthMode={initialAuthMode} /></ExplicitLegacyRecordsEntry.Provider></AuthTestTaskContext.Provider></AuthTestPlanContext.Provider>;
 }

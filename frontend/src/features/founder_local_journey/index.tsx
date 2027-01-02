@@ -30,6 +30,7 @@ import { skillObservationCopy } from "./skill-observation-copy";
 import { IntakeProgress, intakeWords, type IntakeStep } from "./guided-intake";
 import "./guided-intake.css";
 import { ChosenFamily, FamilyComparison, familyText } from "./cross-family-view";
+import { supplierFirst } from "./cross-family";
 import { DiscoveryTrialPanel, discoveryTrialCopy } from "./discovery-trial-view";
 import { openingLineCopy } from "./opening-line-copy";
 import { useFocusedSpeechCapability, voiceCopy } from "../../voice/focusedSpeechCapability";
@@ -1015,6 +1016,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           {customerCheckCopy[locale].findings[state.customerCheck.finding]}
         </aside>}
       {guided&&focusedDecision}
+      {guided&&state.familyPick&&supplierFirst(state.familyPick)&&<ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {guided&&!focused&&reviewActions}
       {guided&&rationale&&import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true"&&state.audience==="adultPractice"&&requestedLocale===null&&
        (!focused||speech.readAloud?<DecisionReadAloud inline locale={locale} reason={rationale.reason} next={rationale.next} basis={voiceBasis} current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>:<section className="space-y-1"><p className="font-semibold">{focusedSpokenRationale[locale].reasons[rationale.reason]}</p><p>{focusedSpokenRationale[locale].steps[rationale.next]}</p><p className="text-sm text-inkMuted" data-testid={name("read-unavailable")}>{speechText.readUnavailable}</p></section>)}
@@ -1030,7 +1032,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={preSpend?.reviewIdentity?openSetupCheck:undefined}/>}
       <ReviewDetails ref={(node:HTMLElement|null)=>{reviewTools.current=node}} className={guided ? "trial-review-details" : undefined} {...(guided ? { open: false } : {})}>
         {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{focused?fc.detail:({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
-      {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
+      {state.familyPick && (!guided||!supplierFirst(state.familyPick)) && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}
       {priorTrial}
       {planSummary()}

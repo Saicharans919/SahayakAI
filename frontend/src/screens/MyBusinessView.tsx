@@ -189,7 +189,8 @@ export function MyBusinessView({
   // The old device worksheet is not the saved owner's venture. Keep it in local storage,
   // but never use it as the canonical business plan or budget in this profile.
   const legacyPlan=savedState.approvedPlan;
-  const authoritativeCaseProfile=canonicalOwnerProfile||legacyDurableCaseProfile;
+  const legacyPlanControls=!canonicalOwnerProfile&&(legacyDurableCaseProfile||Boolean(legacyPlan?.ventureId));
+  const authoritativeCaseProfile=canonicalOwnerProfile||legacyPlanControls;
   const plan=authoritativeCaseProfile?null:legacyPlan;
   const visibleProfitChecks=[...savedState.profitChecks.filter(row=>profitBelongsToPlan(row,plan)).slice(0,3),...savedState.profitChecks.filter(row=>!profitBelongsToPlan(row,plan)).slice(0,3)];
   const handoff=useContext(AuthTestPlanContext);
@@ -358,9 +359,10 @@ export function MyBusinessView({
             <button type="button" data-testid="canonical-owner-open-planning" className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2 font-bold text-white" onClick={onAskCoFounder}>{({en:"Open business planning",te:"వ్యాపార ప్రణాళిక తెరవండి",hi:"कारोबार की योजना खोलें"})[language==="te"||language==="hi"?language:"en"]}</button>
           </section>}
           {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" onClick={()=>setBudgetOpen(v=>!v)}>{budgetOpen?({en:"Hide budget",te:"డబ్బు వివరాలు దాచండి",hi:"बजट छिपाएँ"})[language==="te"||language==="hi"?language:"en"]:({en:"Budget and household money",te:"వ్యాపారానికి, ఇంటి ఖర్చులకు ఉన్న డబ్బు",hi:"कारोबार और घर के लिए रखा पैसा"})[language==="te"||language==="hi"?language:"en"]}</button>}
-          {!authoritativeCaseProfile&&(!focused||otherChecks)&&<>
-          <section className="daybook-paper space-y-3" data-testid="separate-operating-plan-section">
-            {plan ? (
+          {!canonicalOwnerProfile&&(!focused||otherChecks)&&<>
+          <section className="daybook-paper space-y-3" data-testid={legacyPlanControls?"legacy-account-plan-controls":"separate-operating-plan-section"}>
+            {legacyPlanControls&&<p className="text-sm text-inkMuted">{({en:"Account-wide budget and manual checks are separate from the selected business record.",te:"ఖాతా మొత్తం బడ్జెట్, చేతితో చేసే తనిఖీలు ఎంచుకున్న వ్యాపార రికార్డు నుంచి వేరు.",hi:"पूरे खाते का बजट और हाथ से की जाने वाली जाँच चुने हुए कारोबार के रिकॉर्ड से अलग हैं।"})[language==="te"||language==="hi"?language:"en"]}</p>}
+            {!legacyPlanControls&&(plan ? (
               <div
                 data-testid="approved-business-plan-card"
                 className="space-y-2 rounded-xl border border-primary bg-primarySoft/30 p-3.5"
@@ -387,7 +389,7 @@ export function MyBusinessView({
                 <p className="text-sm font-medium text-inkMuted">{caseWorkspaceAvailable ? planWords.empty : mb.noPlanYet}</p>
 
               </div>
-            )}
+            ))}
 
             <button
               type="button"
