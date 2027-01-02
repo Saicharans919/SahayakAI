@@ -710,16 +710,19 @@ async def save_capital_firewall(
 
 @router.get(
     "/capital-firewall",
-    response_model=CapitalFirewallStatusResponse,
+    response_model=CapitalFirewallStatusResponse | None,
     summary="Return active Household Capital Firewall limits and spent-so-far status (F01)",
 )
 async def get_capital_firewall_status(
     founder_id: Annotated[UUID, Depends(get_current_founder_id)],
-) -> CapitalFirewallStatusResponse:
+    missing_as_null: bool = False,
+) -> CapitalFirewallStatusResponse | None:
     async with founder_rls_transaction(founder_id) as session:
         query = current_cap_context_rows(founder_id, keys=("capital_firewall",)).limit(2)
         rows = (await session.execute(query)).all()
         if not rows:
+            if missing_as_null:
+                return None
             raise SahayakError(
                 code="CAPITAL_FIREWALL_NOT_SET",
                 message_en="Household Capital Firewall has not been configured yet.",

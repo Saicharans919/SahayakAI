@@ -1634,7 +1634,14 @@ const realApiClient = {
       token,
     ),
   getCapitalFirewall: (token: string) =>
-    requestJson<CapitalFirewallStatusResponse>("/v1/context/capital-firewall", undefined, token),
+    requestJson<CapitalFirewallStatusResponse | null>(
+      import.meta.env.VITE_RENDER_AUTH_TEST === "true" ||
+      import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true"
+        ? "/v1/context/capital-firewall"
+        : "/v1/context/capital-firewall?missing_as_null=true",
+      undefined,
+      token,
+    ),
   listConsents: (token: string) =>
     requestJson<ConsentListResponse>("/v1/consents", undefined, token),
   updateConsent: (body: ConsentUpdateRequest, token: string) =>

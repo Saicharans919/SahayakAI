@@ -400,6 +400,10 @@ function LiveSessionProvider({
     try {
       const fw = await apiClient.getCapitalFirewall(authToken);
       if (reqGen !== generationRef.current) return null;
+      if (fw === null) {
+        setCapitalFirewall(null);
+        return null;
+      }
       setCapitalFirewall({
         totalSavingsInr: Number(fw.total_savings_inr),
         householdReserveInr: Number(fw.household_reserve_inr),
