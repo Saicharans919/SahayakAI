@@ -1,4 +1,4 @@
-"""End-to-end live Gemini + disposable PostgreSQL verification for the real SahayakAI founder backend.
+"""RETIRED historical verification source; command-line execution is held.\n\nPrior end-to-end live Gemini + disposable PostgreSQL verification for the real SahayakAI founder backend.
 
 Runs WITHOUT mock planner overrides on Journey A (open-ended known idea, TE -> EN -> HI) and
 Journey B (open-ended no-idea skill discovery, HI -> TE), plus:
