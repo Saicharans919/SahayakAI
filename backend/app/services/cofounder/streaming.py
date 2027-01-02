@@ -54,7 +54,7 @@ _TOOL_INTENT = {
 }
 _PROFIT = re.compile(r"\b(?:profit|margin|economics|break.even)\b|లాభ|మిగులు|लाभ|मुनाफ|मुनाफ़|बचेग", re.I)
 _EXTRA_UNITS = re.compile(
-    r"(?<![\d.])(\d{1,6})\s*(?:plates?|portions?|ప్లేట్లు|ప్లేటు|ప్లేట్ల|प्लेट|थालियाँ|प्लेटें)", re.I
+    r"(?<![\d.])(\d{1,6})\s*(?:plates?|portions?|cups?|కప్పులు|కప్పుల|కప్పు|कप|ప్లేట్లు|ప్లేటు|ప్లేట్ల|प्लेट|थालियाँ|प्लेटें)", re.I
 )
 _PIN_TOKEN = re.compile(r"(?<!\d)[1-9]\d{5}(?!\d)")
 _MONEY = r"(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
@@ -64,7 +64,7 @@ _SELL_VERB = re.compile(
     + r"(?![\d.,])",
     re.I,
 )
-_SELL_SUFFIX = re.compile(r"₹\s*" + _MONEY + r"\s*(?:में|को|की दर से|కు|చొప్పున)\s*(?:बेच|बिक|అమ్మ)", re.I)
+_SELL_SUFFIX = re.compile(r"₹\s*" + _MONEY + r"\s*(?:में|को|की दर से|కు|కి|చొప్పున)\s*(?:बेच|बिक|అమ్మ)", re.I)
 _COST_SUFFIX = re.compile(r"₹\s*" + _MONEY + r"\s*(?:लागत|खर्च|ఖర్చు|cost)", re.I)
 _CANCEL = re.compile(r"मत\s*लिखो|రాయి\s*వద్దు|\bdon['’]?t\s+save\b", re.I)
 
@@ -187,7 +187,11 @@ def _case(payload, ctx, results) -> FounderCaseV1:
     state = state_from_directory or state_hint
     source, area = "unknown", None
     if pin and pin in CURATED_PINCODES:
-        source, area = "curated_pin", get_pincode_metadata(pin)[1]
+        curated_area = get_pincode_metadata(pin)[1]
+        if curated_area in ("metro", "rural_aspirational"):
+            source, area = "curated_pin", curated_area
+        else:
+            source = "postal_directory" if state_from_directory else "unknown"
     elif area_hint or (not state_from_directory and state_hint):
         source, area = "user_reported", area_hint
     elif state_from_directory:

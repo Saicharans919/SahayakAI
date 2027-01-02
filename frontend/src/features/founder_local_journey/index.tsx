@@ -1,6 +1,6 @@
 import { Compass, Eye, EyeOff, Lightbulb, Store } from "lucide-react";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from "react";
-import { formatPaise, type CanvasLocale } from "../founder_canvas/model";
+import { exactNumber, formatPaise, type CanvasLocale } from "../founder_canvas/model";
 import { advanceJourney, activeFirstCycleAuthority, alternativeContext, alternativeStamp, canBeginCurrentPractice, canChooseNoSpendReview, canContinueCurrentPractice, canDeclineReview, canReviewNoNamedSkillObservation, canReviewSkillObservation, cashTimingStamp, currentSkillObservation, deliveryCheckScope, entryModes, hypotheses, sellerCheckScope, skillObservationStamp,
   currentCustomerScope, customerStamp, currentDecisionBasis, currentFirstHandover, firstHandoverHold,
   availableOpeningReuseTargets, currentOpeningReuse, type OpeningReuseTarget,
@@ -79,6 +79,12 @@ const optionalIntakeWords = {
   hi: { unknown: "अभी पता नहीं", costs: "सिर्फ़ पता वाली रकमें भरें। बाकी खाली छोड़ें; अज्ञात रकम शून्य नहीं है।", partial: "कुछ खर्च अभी पता नहीं हैं", sellUnknown: "अभी नहीं पता कहाँ बेचूँगा/बेचूँगी" },
 } as const;
 
+const noviceIntakeCopy = {
+  en: { hours: "How much time can you work on this?", hour: "hour", hoursUnit: "hours", minutes: "Time in minutes (if different)", timeHelp: "Choose hours or enter minutes. Both set the same amount of time.", locations: "Places are optional. Without work and selling places the cost is still unconfirmed.", termsReview: "Check that the costs still apply to these places. If any cost is unknown, keep it unknown.", reviewCosts: "Check my places and costs", moreChecks: "Other selling and delivery checks" },
+  te: { hours: "ఈ పనికి ఎంత సమయం పెట్టగలరు?", hour: "గంట", hoursUnit: "గంటలు", minutes: "వేరే సమయమైతే నిమిషాలు రాయండి", timeHelp: "గంటలు ఎంచుకోండి లేదా నిమిషాలు రాయండి. రెండూ ఒకే సమయానికి.", locations: "ప్రాంతాలు తెలియకపోతే వదిలేయండి. పని చేసే చోటు, అమ్మే చోటు తెలిస్తేనే ఖర్చు లెక్క నిర్ధారించగలం.", termsReview: "ఈ ప్రాంతాల్లో ఈ ఖర్చులే అవుతాయో చూసుకోండి. ఏదైనా ఖర్చు తెలియకపోతే అలాగే వదిలేయండి.", reviewCosts: "ప్రాంతాలు, ఖర్చులు సరిచూసుకుంటాను", moreChecks: "అమ్మకం, సరుకు అందించే వివరాలు" },
+  hi: { hours: "इस काम को कितना समय दे सकते हैं?", hour: "घंटा", hoursUnit: "घंटे", minutes: "अलग समय हो तो मिनट लिखें", timeHelp: "घंटे चुनें या मिनट लिखें। दोनों में वही समय दर्ज होगा।", locations: "जगह पता नहीं है तो छोड़ दें। काम और बिक्री की जगह के बिना खर्च की पुष्टि नहीं होगी।", termsReview: "जाँचें कि ये खर्च इन जगहों पर भी लागू हैं। कोई खर्च पता नहीं है तो उसे अज्ञात ही रखें।", reviewCosts: "मेरी जगह और खर्च जाँचें", moreChecks: "बिक्री और सामान पहुँचाने की बाकी जाँच" },
+} as const;
+
 const realRecordsCopy = {
   en: { label: "Open My Business records", boundary: "This is only practice, not a transaction. Enter only what actually happened." },
   te: { label: "నా వ్యాపార లెక్కలు తెరవండి", boundary: "ఇది కేవలం అభ్యాసం, నిజమైన లావాదేవీ కాదు. నిజంగా జరిగినదాన్ని మాత్రమే నమోదు చేయండి." },
@@ -123,7 +129,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   },[ownerChoiceAvailable,locale]);
   const reviewTools=useRef<HTMLElement|null>(null);
   const [setupCheckRequest,setSetupCheckRequest]=useState<{kind:"cost"|"rules";identity:object;display:number;locale:CanvasLocale}|null>(null);
-  const pendingFocusStep=useRef<IntakeStep|null>(null);
+  const pendingFocusStep=useRef<IntakeStep|null>(null), revealPlacesOnEdit=useRef(false);
   const [reducedReview,setReducedReview]=useState(false);
   const [step,setStep]=useState<IntakeStep>(0), [reviewAttempt,setReviewAttempt]=useState(0);
   // Financial planning is an explicit second task, not the first screen.
@@ -421,8 +427,14 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
        (waitingForOffer&&next!==0))return;
     if(next!==step){if(focused&&next!==0)setPlanningOpened(true);stepLease.current++;setStep(next);}
   };
-  useLayoutEffect(()=>{const next=focused&&state.stage==="offer"?pendingFocusStep.current??0:0;pendingFocusStep.current=null;setStep(next);if(state.stage==="mode"){setOperatorPractice(false);setCustomSkill(false);setReducedReview(false);setDifferentSell(false);setPlanningOpened(false);setDiscoveryOfferOpened(false);}if(next!==0)setPlanningOpened(true);},[state.stage,state.amountsHidden,locale,focused]);
+  useLayoutEffect(()=>{const next=guided&&state.stage==="offer"?pendingFocusStep.current??0:0;pendingFocusStep.current=null;setStep(next);if(state.stage==="mode"){setOperatorPractice(false);setCustomSkill(false);setReducedReview(false);setDifferentSell(false);setPlanningOpened(false);setDiscoveryOfferOpened(false);}if(next!==0)setPlanningOpened(true);},[state.stage,state.amountsHidden,locale,focused]);
   useLayoutEffect(()=>{if(focused&&(state.amountsHidden||waitingForOffer)){setPlanningOpened(false);if(state.amountsHidden)setDiscoveryOfferOpened(false);}},[focused,state.amountsHidden,waitingForOffer]);
+  useLayoutEffect(()=>{
+    if(guided&&state.stage==="offer"&&step===2&&revealPlacesOnEdit.current&&placesDisclosure.current&&!state.amountsHidden){
+      revealPlacesOnEdit.current=false;placesDisclosure.current.open=true;
+    }
+    if(state.stage!=="offer"&&state.stage!=="review"||state.amountsHidden)revealPlacesOnEdit.current=false;
+  },[guided,state.stage,step,state.amountsHidden]);
   useLayoutEffect(()=>{if(guided&&state.stage==="offer"&&!state.amountsHidden)stepHeading.current?.focus();},[guided,step,state.stage,state.amountsHidden,focusedIntakeHeading,focusedHeadingLocale]);
   useLayoutEffect(() => { heading.current?.focus(); }, [state.stage, locale]);
   useLayoutEffect(() => { if (requestedLocale !== null) stayInLanguage.current?.focus(); }, [requestedLocale]);
@@ -520,7 +532,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
   }
   function numeric(which: NumericField, decimal = false) {
     return <div className="w-full min-w-0 space-y-1">
-      <label className="block font-semibold" htmlFor={name(which)}>{focused?fc.numbers[which]:sc.fields[which]}</label>
+      <label className="block font-semibold" htmlFor={name(which)}>{guided&&which==="availableMinutes"?noviceIntakeCopy[locale].minutes:focused?fc.numbers[which]:sc.fields[which]}</label>
       <input className={input} type="text" inputMode={decimal ? "decimal" : "numeric"} maxLength={10}
         id={name(which)} data-testid={name(which)} aria-invalid={state.issueField === which || undefined}
         autoComplete="off" spellCheck={false} value={state.numbers[which]?.text ?? ""}
@@ -529,6 +541,19 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         data-testid={name(which+"-unknown")} onClick={() => {
           if (committedCommandRender.current === commandRender) send(current({ type: "number", field: which, value: { text: "", locale } }));
         }}>{optionalIntakeWords[locale].unknown}</button>}
+    </div>;
+  }
+  function availableTime() {
+    const raw=state.numbers.availableMinutes;
+    const parsed=raw?exactNumber(raw,"rupees"):null;
+    const minutes=parsed?.status==="ok"?parsed.value/100:null;
+    const w=noviceIntakeCopy[locale];
+    return <div className="space-y-2" data-testid={name("hours-first")}>
+      {group(w.hours, [1,2,4,6].map(hours=>action("available-hours-"+hours,
+        hours+" "+(hours===1?w.hour:w.hoursUnit),
+        current({type:"number",field:"availableMinutes",value:{text:String(hours*60),locale}}),minutes===hours*60)))}
+      <p className="text-sm text-inkMuted">{w.timeHelp}</p>
+      {numeric("availableMinutes")}
     </div>;
   }
   function group(label: string, content: ReactNode) {
@@ -656,16 +681,31 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
     const headline=resourceNeedsCheck(p.resource)?fc.resourceCheck:cycleHold||handoverHold?fc.unknown:
       p.cash.state==="noSpend"?fc.noSpend:p.binding==="time"||p.binding==="cash"||p.binding==="both"?fc.reduceHeadline:
       canBeginCurrentPractice(state)?fc.fit:fc.unknown;
-    return <section data-testid={name("focused-decision")} className="rounded-xl border border-borderStrong bg-surfaceRaised p-4 space-y-2"><h2 className="font-extrabold text-lg">{headline}</h2>
+    return <section data-testid={name(focused?"focused-decision":"guided-decision")} className="rounded-xl border border-borderStrong bg-surfaceRaised p-4 space-y-2"><h2 className="font-extrabold text-lg">{headline}</h2>
       {requested.state==="founderStated"&&p.capacity!==null&&<p>{fc.capacity}: {count(p.capacity,requested.unit)}. {fc.requested}: {count(requested.count,requested.unit)}.</p>}
       {!itemized&&p.cash.state==="assumption"&&<><p>{fc.need}: {formatPaise(p.cash.paise,locale)}.</p><p>{fc.cashKnown}: {p.cash.businessCash===null?fc.notKnown:formatPaise(p.cash.businessCash,locale)}.</p>{p.cash.shortfall!==null&&p.cash.shortfall>0&&<p className="font-semibold">{fc.short}: {formatPaise(p.cash.shortfall,locale)}.</p>}</>}
       {!itemized&&p.cash.state==="unknown"&&<p>{p.cash.reason==="scopeNotKnown"?localityCopy.scopeMissing:p.cash.reason==="incompleteTerms"?localityCopy.termsMissing:localityCopy.moneyMissing}</p>}
       {itemized&&cycleNote&&<p>{cycleNote}</p>}
       {handoverNote&&<p>{handoverNote}</p>}{resourceNeedsCheck(p.resource)&&<p>{p.resource==="unavailable"?resources.unavailableNext:resources.unsureNext}</p>}
       <p className="text-sm text-inkMuted">{fc.conditional}</p>
+      {!focused&&p.cash.state==="unknown"&&state.cashChoice==="estimate"&&<button type="button" data-testid={name("review-costs")} className={btn} onClick={()=>{
+        if(committedCommandRender.current!==commandRender||queuedJourney.current||requestedLocale!==null)return;
+        pendingFocusStep.current=2;revealPlacesOnEdit.current=p.cash.state==="unknown"&&p.cash.reason==="scopeNotKnown";
+        send(current({type:"editOffer"}));
+      }}>{noviceIntakeCopy[locale].reviewCosts}</button>}
     </section>
   })();
 
+  const otherChecks = <>      {sellerScope && <SellerEvidenceCheck locale={locale} scope={sellerScope} open={state.sellerCheck.open}
+        canChooseNoSpend={!itemized && canChooseNoSpendReview(state)}
+        onAction={type => send(current({ type, epoch: state.sellerCheck.epoch }))} />}
+      {(deliveryScope === "founderStated" || deliveryScope === "unknown") &&
+        <DeliveryAreaCheck locale={locale} scope={deliveryScope} open={state.deliveryCheck.open}
+          onAction={type => {
+            if (committedCommandRender.current === commandRender)
+              send(current({ type, epoch: state.deliveryCheck.epoch }));
+          }} />}</>;
+  const otherChecksAvailable = !!sellerScope || deliveryScope==="founderStated" || deliveryScope==="unknown";
   const focusedSkillGrid=<>
     <div className="grid gap-2 sm:grid-cols-2">{focusedSkills.map(skill=><button type="button" className={btn} key={skill} data-testid={name("skill-"+skill)} aria-pressed={skill==="other"?customSkill||state.focusedSkill==="authored":state.focusedSkill===skill} onClick={()=>{
       if(committedCommandRender.current!==commandRender||queuedJourney.current||queuedLanguageDecision.current||requestedLocale!==null)return;
@@ -776,13 +816,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           }}>{import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? ({en:"Explore my fictional business",te:"నమూనా వ్యాపారాన్ని చూడండి",hi:"नमूना कारोबार देखें"})[locale] : ({ en: "Sign in to open my business", te: "నా వ్యాపారం తెరవడానికి సైన్ ఇన్ చేయండి", hi: "अपना कारोबार खोलने के लिए साइन इन करें" } as const)[locale]}</button>}
       {!guided && group(entry.choose, entryModes.map(mode => action("mode-" + mode, c.modes[mode], current({ type: "mode", mode }),
         state.openingLine.text ? state.openingLine.selected === mode : undefined)))}
-      {(state.openingLine.text || state.openingLine.issue) && <div className="flex flex-wrap gap-2">
-        {state.openingLine.selected && action("opening-line-continue", entry.next, current({ type: "confirmOpeningMode" }), undefined, !reuse?.canConfirm)}
-        {action("opening-line-skip", entry.skip, current({ type: "skipOpeningLine" }))}
-      </div>}
       {reuseTargets.length > 0 && <div className="space-y-2">
         <p className="text-sm" id={name("opening-reuse-help")}>{entry.reuseHelp}</p>
-        <div className="flex flex-wrap gap-2">{reuseTargets.map(target => <button type="button" className={btn}
+        <div className="flex flex-wrap gap-2">{reuseTargets.map((target,index) => <button type="button" className={guided&&!reuse&&index===0?primary:btn}
           key={target} data-testid={name("opening-reuse-" + target)} aria-describedby={name("opening-reuse-help")}
           aria-pressed={reuse?.target === target} onClick={() => chooseOpeningWords(target)}>{entry.reuse[target]}</button>)}</div>
         {reuse && <div className="space-y-2 rounded-xl border border-borderSubtle p-3" data-testid={name("opening-reuse-preview")}>
@@ -795,6 +831,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
             {action("opening-reuse-cancel", entry.cancelUse, current({ type: "cancelOpeningReuse" }))}
           </div>
         </div>}
+      </div>}
+      {(state.openingLine.text || state.openingLine.issue) && <div className="flex flex-wrap gap-2">
+        {state.openingLine.selected && action("opening-line-continue", entry.next, current({ type: "confirmOpeningMode" }), undefined, reuseTargets.length===0&&!reuse?.canConfirm)}
+        {action("opening-line-skip", entry.skip, current({ type: "skipOpeningLine" }))}
       </div>}
       </>}
     </section>}
@@ -884,11 +924,11 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
       </>}
       {(!guided||step===1)&&<fieldset className="max-w-full min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3">
         {!focused&&<><legend className="max-w-full min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-semibold">{sc.size}</legend>
-        <p className="text-sm">{sc.sizeHelp}</p></>}
+        {!guided&&<p className="text-sm">{sc.sizeHelp}</p>}</>}
         {focused&&<p className="text-sm text-inkMuted">{conversation.unknownIsFine}</p>}
         {field("unit", focused?fc.unit:sc.unit)}
       {spokenFields([{id:"unit",label:sc.unit}])}
-        {numeric("quantity")}{numeric("availableMinutes")}{numeric("minutesPerUnit")}
+        {numeric("quantity")}{guided?availableTime():numeric("availableMinutes")}{numeric("minutesPerUnit")}
       </fieldset>}
       {(!guided||step===2)&&<>{focused&&<><p className="text-sm text-inkMuted">{conversation.unknownIsFine}</p>{placeField("work")}{spokenFields([{id:"work",label:fc.work}])}</>}<details className="space-y-3 rounded-xl border border-borderSubtle p-3" ref={placesDisclosure} data-testid={name("scope")}>
         <summary className="min-h-[48px] cursor-pointer font-semibold">{focused?fc.places:channels.scope}</summary>
@@ -926,6 +966,9 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           }}>{optionalIntakeWords[locale].sellUnknown}</button>
         </section>}
         <p className="text-sm text-inkMuted">{optionalIntakeWords[locale].costs}</p>
+        {guided&&(state.places.work.state!=="founderStated"||state.places.sell.state!=="founderStated")&&<p data-testid={name("cost-place-note")} className="text-sm text-inkMuted">{noviceIntakeCopy[locale].locations}</p>}
+        {guided&&state.costTerms==="partial"&&state.places.work.state==="founderStated"&&state.places.sell.state==="founderStated"&&
+          (state.numbers.unitCost?.text||state.numbers.fixedCost?.text)&&<p data-testid={name("cost-terms-review")} role="status" className="text-sm font-semibold">{noviceIntakeCopy[locale].termsReview}</p>}
         {numeric("unitCost", true)}
         {group(focused?fc.terms:sc.terms, allTerms.map(value => action("terms-" + value, value==="partial"?optionalIntakeWords[locale].partial:focused?fc.termsChoices[value]:sc.costTerms[value], current({ type: "terms", value }), state.costTerms === value)))}
         {state.costTerms !== "noOther" && numeric("fixedCost", true)}
@@ -970,20 +1013,21 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
           <strong>{({ en: "Your earlier buyer note", te: "మీ ముందరి కొనుగోలుదారు గమనిక", hi: "आपका पहले का ग्राहक नोट" } as const)[locale]}:</strong>{" "}
           {customerCheckCopy[locale].findings[state.customerCheck.finding]}
         </aside>}
-      {focused&&focusedDecision}
-      {focused&&rationale&&import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true"&&state.audience==="adultPractice"&&requestedLocale===null&&
-       (speech.readAloud?<DecisionReadAloud inline locale={locale} reason={rationale.reason} next={rationale.next} basis={voiceBasis} current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>:<section className="space-y-1"><p className="font-semibold">{focusedSpokenRationale[locale].reasons[rationale.reason]}</p><p>{focusedSpokenRationale[locale].steps[rationale.next]}</p><p className="text-sm text-inkMuted" data-testid={name("read-unavailable")}>{speechText.readUnavailable}</p></section>)}
+      {guided&&focusedDecision}
+      {guided&&!focused&&reviewActions}
+      {guided&&rationale&&import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true"&&state.audience==="adultPractice"&&requestedLocale===null&&
+       (!focused||speech.readAloud?<DecisionReadAloud inline locale={locale} reason={rationale.reason} next={rationale.next} basis={voiceBasis} current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>:<section className="space-y-1"><p className="font-semibold">{focusedSpokenRationale[locale].reasons[rationale.reason]}</p><p>{focusedSpokenRationale[locale].steps[rationale.next]}</p><p className="text-sm text-inkMuted" data-testid={name("read-unavailable")}>{speechText.readUnavailable}</p></section>)}
       {guided && state.customerCheck && <div ref={customerTaskRef} tabIndex={-1} className="trial-active-task">{customerStep}</div>}
       {guided && !state.customerCheck && !focused&&customerStep}
       {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&focused&&!planningOpened&&state.plan.cash.state==="noSpend"&&
        <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
-        locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={preSpend?.reviewIdentity?openSetupCheck:undefined}/>}
+        locale={locale} stage="review" compact={!focused} isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={preSpend?.reviewIdentity?openSetupCheck:undefined}/>}
       {focused&&reviewActions}
       {focused&&!state.customerCheck&&customerStep}
       {guided&&adultConfirmed&&state.mode!=="operate"&&requestedLocale===null&&(!focused||planningOpened||state.plan.cash.state!=="noSpend")&&
        <GuidedContinuation key={state.revision+":"+state.displayRevision+":"+state.outcomeRevision+":"+locale}
         locale={locale} stage="review" isCurrent={continuationCurrent} onDailyPractice={startDailyPractice} onOpenCheck={preSpend?.reviewIdentity?openSetupCheck:undefined}/>}
-      <ReviewDetails ref={(node:HTMLElement|null)=>{reviewTools.current=node}} className={guided ? "trial-review-details" : undefined} {...(guided ? { open: !focused&&!customerTaskOpen } : {})}>
+      <ReviewDetails ref={(node:HTMLElement|null)=>{reviewTools.current=node}} className={guided ? "trial-review-details" : undefined} {...(guided ? { open: false } : {})}>
         {guided && <summary data-testid={name("review-details")} className="min-h-[48px] font-semibold cursor-pointer">{focused?fc.detail:({en:"Trial details and other checks",te:"చిన్న పరీక్ష వివరాలు, ఇతర తనిఖీలు",hi:"छोटे टेस्ट की जानकारी और बाकी जाँच"} as const)[locale]}</summary>}
       {state.familyPick && <ChosenFamily picked={state.familyPick} locale={locale} onChange={()=>send(current({type:"familyCompareAgain"}))}/>}
       {batchHistory}
@@ -999,7 +1043,7 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         <summary className="flex min-h-[48px] cursor-pointer items-center font-semibold">{why.open}</summary>
         <p data-testid={name("private-trial-reason")}>{why.reasons[rationale.reason]}</p>
         <p data-testid={name("private-trial-next")}>{why.steps[rationale.next]}</p>
-        {!focused&&import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true" && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
+        {!guided&&import.meta.env.VITE_ENABLE_LOCAL_DECISION_READ_ALOUD==="true" && state.audience==="adultPractice" && !state.amountsHidden && requestedLocale===null &&
           <DecisionReadAloud locale={locale} reason={rationale.reason} next={rationale.next} basis={voiceBasis}
             current={()=>voiceGeneration.current===voiceBasis&&!queuedLanguageDecision.current&&!queuedJourney.current}/>}
         <p className="text-sm text-inkMuted">{why.boundary}</p>
@@ -1032,16 +1076,10 @@ export default function FounderLocalJourney({ initialLocale, onExit, onOpenRecor
         data-testid={name("resource-next")} role="status">
         {state.plan.resource === "unavailable" ? resources.unavailableNext : resources.unsureNext}
       </p>}
-      {sellerScope && <SellerEvidenceCheck locale={locale} scope={sellerScope} open={state.sellerCheck.open}
-        canChooseNoSpend={!itemized && canChooseNoSpendReview(state)}
-        onAction={type => send(current({ type, epoch: state.sellerCheck.epoch }))} />}
-      {(deliveryScope === "founderStated" || deliveryScope === "unknown") &&
-        <DeliveryAreaCheck locale={locale} scope={deliveryScope} open={state.deliveryCheck.open}
-          onAction={type => {
-            if (committedCommandRender.current === commandRender)
-              send(current({ type, epoch: state.deliveryCheck.epoch }));
-          }} />}
-      {!focused&&reviewActions}
+      {otherChecksAvailable&&(guided&&!focused?<details className="space-y-2 rounded-xl border border-borderSubtle p-3" open={state.sellerCheck.open||state.deliveryCheck.open}>
+        <summary className="min-h-[48px] cursor-pointer font-semibold" data-testid={name("other-checks")}>{noviceIntakeCopy[locale].moreChecks}</summary>{otherChecks}
+      </details>:otherChecks)}
+      {!guided&&reviewActions}
     </>}
     {state.stage === "practice" && <>
       {!focused&&planSummary()}

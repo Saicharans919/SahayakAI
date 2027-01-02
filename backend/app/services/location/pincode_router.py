@@ -520,9 +520,7 @@ async def resolve_pincode_offices(
             phone=item["phone"], google_maps_url=_maps_url(item["maps_query"]),
             portal_url=item["portal_url"], purpose_match=_purpose_note(role, lang),
         ))
-    wire_area: Literal["metro", "rural_aspirational"] = (
-        "rural_aspirational" if area == _RURAL else "metro"
-    )
+    # The result can explicitly hold an unclassified area; never serialize it as metro.
     disambig_req, disambig_note, warning_code = _resolve_catchment_boundary(pin, lang)
     guidance = _area_guidance(area, lang, curated=cur is not None, user_hint=use_hint)
     if pin == "518001" and area == _UNKNOWN:
@@ -534,7 +532,7 @@ async def resolve_pincode_offices(
         )
     return CoFounderOfficeLocatorProposal(
         pincode=pin, locality=locality, district=district, state=state,
-        area_type=wire_area, area_classification=area, candidate_only=(cur is None),
+        area_type=area, area_classification=area, candidate_only=(cur is None),
         area_guidance=guidance,
         catchment_disambiguation_required=disambig_req,
         catchment_boundary_note=disambig_note,

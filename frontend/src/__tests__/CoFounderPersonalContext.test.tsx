@@ -5,7 +5,7 @@ import {useState,type ComponentProps} from "react";
 import {apiClient} from "../api/client";
 import {getTranslations} from "../i18n";
 import {CoFounderWorkspace,type CoFounderTurnEntry} from "../screens/CoFounderWorkspace";
-import {EMPTY_COFOUNDER_STATE,approvePricing,mergeCoFounderTurnContext,type ApprovedBusinessPlan,type ApprovedProfitCheck} from "../app/coFounderStore";
+import {EMPTY_COFOUNDER_STATE,approvePricing,approveVenture,mergeCoFounderTurnContext,type ApprovedBusinessPlan,type ApprovedProfitCheck} from "../app/coFounderStore";
 import {reportedHours,reviewedState} from "../features/cofounder_context/personal-context";
 const noop=()=>{},q=(id:string)=>screen.queryByTestId(id),g=(id:string)=>screen.getByTestId(id),click=(id:string)=>fireEvent.click(g(id)),field=(id:string,value:string)=>fireEvent.change(g(id),{target:{value}});
 const plan:ApprovedBusinessPlan={businessCategory:"care_repair",offeringName:"Mend handles",unitLabel:"handle",startupCostInr:70,totalSavingsInr:200,householdReserveInr:110,businessLimitInr:90,expectedDailyProfitMinInr:1,expectedDailyProfitMaxInr:2,firstThreeSteps:[],schemes:[],approvedAt:"2030-01-03T02:00:00.000Z"};
@@ -138,22 +138,60 @@ it("keeps checked state and hours through successful first and second turns desp
 
 it.each([
  {name:"exact",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:true},
+ {name:"missing durable case",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
+ {name:"wrong case revision",total:"5000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
  {name:"missing total",total:undefined,reserve:"3000.00",limit:"2000.00",accepted:false},
  {name:"missing reserve",total:"5000.00",reserve:undefined,limit:"2000.00",accepted:false},
  {name:"wrong total",total:"6000.00",reserve:"3000.00",limit:"2000.00",accepted:false},
  {name:"wrong reserve",total:"5000.00",reserve:"2000.00",limit:"2000.00",accepted:false},
  {name:"wrong limit",total:"5000.00",reserve:"3000.00",limit:"5000.00",accepted:false},
  {name:"noncanonical limit",total:"5000.00",reserve:"3000.00",limit:"2e3",accepted:false},
-])("admits business setup receipt only when exact founder money is echoed ($name)",async({total,reserve,limit,accepted})=>{
+])("admits business setup receipt only when exact founder money is echoed ($name)",async({name,total,reserve,limit,accepted})=>{
  const idea={turn_id:"tea-plan",intent:"explore_business",workflow_stage:"S1_IDEA_SETUP",assistant_reply:"Check tea demand first.",spoken_reply:"Check tea demand first.",next_suggestions:[],proposal:{proposal_id:"tea-setup",intent:"explore_business",title:"Tea stall plan",summary:"Check tea demand first.",can_approve:true,business_options:[{option_id:"tea",title:"Tea stall",why_it_fits:"Check nearby buyers",business_category:"food",economic_archetype:"make_to_order",unit_label:"cup",startup_cost_inr:"1000.00",expected_daily_profit_min_inr:"0",expected_daily_profit_max_inr:"0",recommended_business_budget_inr:"4000.00",recommended_home_reserve_inr:"6000.00",recommended_total_savings_inr:"10000.00",suggested_daily_units:1,suggested_price_inr:"1",suggested_unit_cost_inr:"1",first_three_steps:["Ask nearby buyers"],schemes:[]}],schemes:[],clarify_options:[],money_drafts:[]}};
  vi.spyOn(apiClient,"coFounderStream").mockResolvedValue({turn:idea,proposals:[idea.proposal],founder_case:null,error:null} as never);
- const apply=vi.spyOn(apiClient,"coFounderApply").mockResolvedValue({applied:true,apply_type:"business_setup",persisted_remotely:true,total_savings_inr:total,household_reserve_inr:reserve,business_limit_inr:limit,message:"Saved",capital_reserve_warning:false,over_limit_by_inr:"0.00"} as never);
+ const apply=vi.spyOn(apiClient,"coFounderApply").mockResolvedValue({applied:true,apply_type:"business_setup",persisted_remotely:true,total_savings_inr:total,household_reserve_inr:reserve,business_limit_inr:limit,message:"Saved",capital_reserve_warning:false,over_limit_by_inr:"0.00",venture_id:name==="missing durable case"?null:"a1000000-0000-4000-8000-000000000099",venture_case_revision:name==="wrong case revision"?2:1} as never);
  const approved=vi.fn();render(<Host onBusinessApproved={approved}/>);confirm("4");field("cofounder-text-input","I want a tea stall in Kurnool.");click("cofounder-send-btn");
  await screen.findByTestId("proposal-card-explore_business");
  // The integrated card has mandatory inputs; the isolated pre-card fixture still requires opening its disclosure.
  if(q("proposal-edit-toggle"))click("proposal-edit-toggle");else{expect(g("proposal-edit-savings")).toHaveValue("");expect(g("proposal-edit-reserve")).toHaveValue("");expect(g("proposal-approve-btn")).toBeDisabled()}
  expect(g("proposal-edit-savings")).toBeVisible();field("proposal-edit-biz-name","My tea stall");field("proposal-edit-savings","5000");field("proposal-edit-reserve","3000");click("proposal-approve-btn");
- await waitFor(()=>expect(apply).toHaveBeenCalledTimes(1));expect(apply.mock.calls[0]![0].business_setup).toMatchObject({total_savings_inr:"5000",household_reserve_inr:"3000"});
- if(accepted){await screen.findByTestId("proposal-saved-badge");expect(approved).toHaveBeenCalledOnce();expect(approved).toHaveBeenCalledWith(expect.objectContaining({totalSavingsInr:5000,householdReserveInr:3000,businessLimitInr:2000}),"remote");}
+ await waitFor(()=>expect(apply).toHaveBeenCalledTimes(1));expect(apply.mock.calls[0]![0].business_setup).toMatchObject({total_savings_inr:"5000",household_reserve_inr:"3000",venture_operation_id:expect.stringMatching(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i)});
+ if(accepted){await screen.findByTestId("proposal-saved-badge");expect(approved).toHaveBeenCalledOnce();expect(approved).toHaveBeenCalledWith(expect.objectContaining({totalSavingsInr:5000,householdReserveInr:3000,businessLimitInr:2000,ventureId:"a1000000-0000-4000-8000-000000000099"}),"remote");}
  else{await screen.findByTestId("proposal-save-unknown");expect(approved).not.toHaveBeenCalled();expect(q("proposal-approve-btn")).toBeNull();expect(q("proposal-saved-badge")).toBeNull();}
+});
+
+
+it("keeps Telugu AP and six hours through the founder's exact first approved setup and four further sends, then retires on a different venture",async()=>{
+ const opener="నేను కర్నూలులో టీ స్టాల్ పెట్టాలనుకుంటున్నాను. నా దగ్గర మొత్తం ₹5000 ఉన్నాయి. ఎలా మొదలుపెట్టాలి?";
+ const idea={turn_id:"first-tea",intent:"explore_business",workflow_stage:"S1_IDEA_SETUP",assistant_reply:"ముందు దగ్గరలో కొనేవారి ఆసక్తి అడిగి చూడండి.",spoken_reply:"ముందు దగ్గరలో కొనేవారి ఆసక్తి అడిగి చూడండి.",next_suggestions:[],proposal:{proposal_id:"tea-setup-first",intent:"explore_business",title:"టీ స్టాల్ ఆలోచన",summary:"ముందు కొనేవారి ఆసక్తి చూడండి.",can_approve:true,business_options:[{option_id:"tea-first",title:"టీ స్టాల్",why_it_fits:"దగ్గరలో కొనేవారి ఆసక్తి అడగండి.",business_category:"food",economic_archetype:"make_to_order",unit_label:"కప్పు",startup_cost_inr:"1000.00",expected_daily_profit_min_inr:"0",expected_daily_profit_max_inr:"0",recommended_business_budget_inr:"4000.00",recommended_home_reserve_inr:"6000.00",recommended_total_savings_inr:"10000.00",suggested_daily_units:1,suggested_price_inr:"1",suggested_unit_cost_inr:"1",first_three_steps:["కొనేవారిని అడగండి"],schemes:[]}],schemes:[],clarify_options:[],money_drafts:[]}};
+ const send=vi.spyOn(apiClient,"coFounderStream").mockResolvedValueOnce({turn:idea,proposals:[idea.proposal],founder_case:null,error:null} as never);
+ for(let n=2;n<=5;n++)send.mockResolvedValueOnce({turn:{turn_id:"tea-"+n,intent:"clarify",workflow_stage:"S1_IDEA_SETUP",assistant_reply:"ముందు ఖర్చులు చూసుకోండి.",spoken_reply:"ముందు ఖర్చులు చూసుకోండి.",next_suggestions:[],proposal:null},proposals:[],founder_case:null,error:null} as never);
+ const apply=vi.spyOn(apiClient,"coFounderApply").mockResolvedValue({applied:true,apply_type:"business_setup",persisted_remotely:true,total_savings_inr:"5000.00",household_reserve_inr:"3000.00",business_limit_inr:"2000.00",message:"Saved",capital_reserve_warning:false,over_limit_by_inr:"0.00",venture_id:"a1000000-0000-4000-8000-000000000099",venture_case_revision:1} as never);
+ const linked=vi.fn(),generic=vi.fn();
+ function RealApprovalHost({different}:{different?:ApprovedBusinessPlan}){
+  const [state,set]=useState(EMPTY_COFOUNDER_STATE);
+  return <Host language="te" t={getTranslations("te")} savedState={different?{...state,approvedPlan:different}:state} onBusinessApproved={(p,source)=>set(prev=>approveVenture(prev,p,source,false))} onOpenLinkedBusiness={linked} onOpenMyBusiness={generic}/>;
+ }
+ const host=render(<RealApprovalHost/>);confirm("6","Andhra Pradesh");field("cofounder-text-input",opener);click("cofounder-send-btn");
+ await screen.findByTestId("proposal-card-explore_business");if(q("proposal-edit-toggle"))click("proposal-edit-toggle");
+ field("proposal-edit-biz-name","కర్నూలు టీ స్టాల్");field("proposal-edit-savings","5000");field("proposal-edit-reserve","3000");click("proposal-approve-btn");
+ await screen.findByTestId("proposal-saved-badge");expect(apply).toHaveBeenCalledOnce();click("proposal-view-business-btn");expect(linked).toHaveBeenCalledWith("a1000000-0000-4000-8000-000000000099");expect(generic).not.toHaveBeenCalled();
+ expect(g("personal-context-confirmed")).toHaveTextContent("ఆంధ్రప్రదేశ్");expect(g("personal-context-confirmed")).toHaveTextContent("6");
+ for(const [i,question] of ["మొదట ఏం చేయాలి?","పాలు ఎంత అవసరం?","కొనేవారు ఎక్కడ దొరుకుతారు?","రోజు ఖర్చులు ఎలా రాయాలి?"].entries()){
+  field("cofounder-text-input",question);click("cofounder-send-btn");await waitFor(()=>expect(send).toHaveBeenCalledTimes(i+2));await waitFor(()=>expect(g("cofounder-assistant-reply").closest("article")).toHaveTextContent(question));
+  expect(send.mock.calls[i+1]![0].founder_context).toMatchObject({state:"Andhra Pradesh",daily_hours:"6",total_savings_inr:"5000",household_reserve_inr:"3000",business_limit_inr:"2000"});
+  expect(g("personal-context-confirmed")).toHaveTextContent("ఆంధ్రప్రదేశ్");expect(q("personal-context-state")).toBeNull();
+ }
+ host.rerender(<RealApprovalHost different={{...plan,approvedAt:"2030-01-04T02:00:00.000Z"}}/>);
+ expect(q("personal-context-confirmed")).toBeNull();expect(send).toHaveBeenCalledTimes(5);
+ fireEvent.click(screen.getByText("ఇంతకుముందు మాట్లాడినవి"));await screen.findByTestId("proposal-view-business-btn");click("proposal-view-business-btn");expect(linked).toHaveBeenCalledTimes(2);expect(linked.mock.calls[1]![0]).toBe("a1000000-0000-4000-8000-000000000099");expect(generic).not.toHaveBeenCalled();
+});
+
+
+it("does not open the latest unrelated plan from an old unlinked or unverified durable setup card",()=>{
+ const old={...returned("unlinked","explore_business",[]),status:"approved",linkedVentureId:null,turn:{...returned("unlinked","explore_business",[]).turn,proposal:{proposal_id:"unlinked-card",intent:"explore_business",title:"Earlier tea business",summary:"Earlier plan",can_approve:false,business_options:[]}}} as CoFounderTurnEntry;
+ const linked=vi.fn(),generic=vi.fn(),receipt=vi.fn();
+ render(<Host turns={[old]} savedState={{...EMPTY_COFOUNDER_STATE,approvedPlan:{...plan,ventureId:"b1000000-0000-4000-8000-000000000099"}}} onOpenLinkedBusiness={linked} onOpenMyBusiness={generic} onOpenReceipt={receipt}/>);
+ click("proposal-view-business-btn");expect(screen.getByRole("alert")).toHaveTextContent("Open saved businesses and choose this plan");
+ expect(linked).not.toHaveBeenCalled();expect(generic).not.toHaveBeenCalled();expect(receipt).not.toHaveBeenCalled();
 });

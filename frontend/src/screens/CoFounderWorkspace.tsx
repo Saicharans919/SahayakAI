@@ -68,13 +68,15 @@ import { getAudioFilenameForMime, createVoiceCaptureController, type VoiceCaptur
 type ExpectedMoney = { actionType: ApprovedLedgerEntry["actionType"]; amountInr: string; venture: string | null };
 export interface CoFounderTurnEntry {
   ventureAtRequest?: string | null;
+  /** Exact durable setup receipt on this card; null means no verified ID yet. */
+  linkedVentureId?: string|null;
   turn: CoFounderTurnResponse;
   userText: string;
   requestBusiness?: CoFounderActiveBusinessInput;
   status: "pending" | "saving" | "approved" | "cancelled" | "unknown";
   savedMessage?: string;
   extraProposals?: CoFounderProposal[];
-  subCards?: Record<string, {status: CoFounderTurnEntry["status"]; savedMessage?:string; verifiedProfit?:VerifiedProfitView; expectedMoney?:ExpectedMoney}>;
+  subCards?: Record<string, {status: CoFounderTurnEntry["status"]; savedMessage?:string; verifiedProfit?:VerifiedProfitView; expectedMoney?:ExpectedMoney; linkedVentureId?:string|null}>;
   officialResources?: ReadonlyArray<{record_id:string;title:string;source_label:string;source_url:string;locale:string}>;
   example?: boolean;
   verifiedProfit?: VerifiedProfitView;
@@ -122,6 +124,7 @@ interface CoFounderWorkspaceProps {
   onOpenAuth: () => void;
   onOpenBillScanner: () => void;
   onOpenMyBusiness: () => void;
+  onOpenLinkedBusiness?: (ventureId:string)=>void;
   onOpenOwnerRecords?:()=>void;
   returningOwnerReady?:boolean;
   onOpenReceipt?: (request:ReceiptRequest)=>void;
@@ -237,11 +240,14 @@ function LegacyCoFounderWorkspace({
   onOpenAuth,
   onOpenBillScanner,
   onOpenMyBusiness,
+  onOpenLinkedBusiness,
   onOpenOwnerRecords,returningOwnerReady=true,
   onOpenReceipt,
   onCaptionUpdate,
 }: CoFounderWorkspaceProps) {
   const cf = t.cofounder;
+  const currentLinkedCardTurns=useRef(turns);
+  useLayoutEffect(()=>{currentLinkedCardTurns.current=turns;return()=>{if(currentLinkedCardTurns.current===turns)currentLinkedCardTurns.current=[]};},[turns]);
   const baseCopy = getDaybookCopy(language);
   const demoLocale=language==="te"||language==="hi"?language:"en";
   const noAudioTest=import.meta.env.VITE_RENDER_AUTH_TEST === "true";
@@ -263,12 +269,13 @@ function LegacyCoFounderWorkspace({
   const cockpitDialog=useRef<HTMLDialogElement>(null);
   const applyLock=useRef(new Set<string>());
   const profitOps=useRef(new Map<string,{revision:string;key:string}>());
+  const setupOps=useRef(new Map<string,{revision:string;key:string}>());
   const writes=useRef(new Map<AbortController,{turnId:string;sent:boolean}>());
   const generation=useRef(0);
   const isHidden=useRef(hideAmounts);
   isHidden.current=hideAmounts;
   // Authored drafts belong to the current visit and approved venture, not to changing unapproved model/profile suggestions.
-  const questionScope=useMemo(()=>({}),[authToken,authenticated,practiceMode,hideAmounts,language,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory]);
+  const questionScope=useMemo(()=>({}),[authToken,authenticated,practiceMode,hideAmounts,language,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory,savedState.approvedPlan?.ventureId]);
   const returnPlan=returningOwnerReady&&authenticated&&!!authToken&&!practiceMode&&!hideAmounts&&!compactVoiceOnly&&!turns.length?currentPlanSummary(savedState):null;
   const returnScope=useMemo(()=>({}),[questionScope,returnPlan?.approval,returnPlan?.title,returnPlan?.unit,savedState.milestoneVentureApproval,savedState.milestoneEvidence?.S1_IDEA_SETUP]);
   const currentReturn=useRef<object|null>(null);
@@ -340,7 +347,7 @@ function LegacyCoFounderWorkspace({
 
   // These opaque identities scope a private trial in this workspace, not account-wide order rows.
   const privateTimeOwner=useMemo(()=>({}),[authToken,authenticated]);
-  const privateTimeBusiness=useMemo(()=>({}),[privateTimeOwner,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory,offeringName,businessCategory]);
+  const privateTimeBusiness=useMemo(()=>({}),[privateTimeOwner,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory,savedState.approvedPlan?.ventureId,offeringName,businessCategory]);
   const localReviewScope = useMemo<LocalComposerReviewScope>(() => ({
     live:false, selection:null, onSelectionChange:null, privateTimeOwner, privateTimeBusiness,
   }), [authToken, language, inputText, canReviewContext, contextReviewRevision,privateTimeOwner,privateTimeBusiness]);
@@ -414,7 +421,7 @@ function LegacyCoFounderWorkspace({
       generation.current++;clearVoiceReview();requestRef.current?.abort();requestRef.current=null;
       submittingRef.current=false;requestingMicRef.current=false;mic.current?.cancel();
       for(const [controller,x] of writes.current){controller.abort();updateTurnStatus(x.turnId,x.sent?"unknown":"pending");}
-      writes.current.clear();applyLock.current.clear();profitOps.current.clear();audioController.stop();
+      writes.current.clear();applyLock.current.clear();profitOps.current.clear();setupOps.current.clear();audioController.stop();
     };
     const offline=()=>{drop();setBusy(false);setRecording(false);setBands([]);setErrorMsg(copy.offlineSafe);};
     window.addEventListener("offline",offline);
@@ -432,8 +439,19 @@ function LegacyCoFounderWorkspace({
   const activeBudgetInr = savedState.approvedPlan?.businessLimitInr??0;
   const activeReserveInr=savedState.approvedPlan?.householdReserveInr??0;
   const hasApprovedBusiness = Boolean(savedState.approvedPlan);
-  // Personal details are explicitly reviewed once for this visit. A model-resolved draft name/category or profile refresh cannot erase them; an actual approved venture switch still retires them.
-  const personalBusiness=useMemo(()=>({}),[privateTimeOwner,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory]);
+  // A founder's own first, exactly acknowledged setup is the same visit,
+  // not a different venture. Keep its reviewed details only when the parent
+  // installs the exact plan object handed to onBusinessApproved. All other
+  // approved-identity transitions still retire the private context.
+  const personalFirstApproval=useRef<{owner:object;scope:object;approved:ApprovedBusinessPlan;generation:number}|null>(null);
+  const personalBusiness=useMemo(()=>{
+    const carry=personalFirstApproval.current;
+    return carry&&carry.owner===privateTimeOwner&&carry.generation===generation.current&&carry.approved===savedState.approvedPlan?carry.scope:{};
+  },[privateTimeOwner,savedState.approvedPlan?.approvedAt,savedState.approvedPlan?.offeringName,savedState.approvedPlan?.businessCategory,savedState.approvedPlan?.ventureId]);
+  useLayoutEffect(()=>{
+    const carry=personalFirstApproval.current;
+    if(carry&&(savedState.approvedPlan||carry.owner!==privateTimeOwner||carry.generation!==generation.current||hideAmounts))personalFirstApproval.current=null;
+  },[privateTimeOwner,savedState.approvedPlan,hideAmounts,language,practiceMode]);
   const personal=usePersonalContextReview({business:personalBusiness,language,hidden:hideAmounts,hours:dailyHours,busy:busy||recording,mode:practiceMode});
   const displayName = savedState.approvedPlan?.offeringName || offeringName;
   const stageNumber = Math.max(1, COFOUNDER_STAGES.indexOf(savedState.currentStage) + 1);
@@ -493,7 +511,8 @@ function LegacyCoFounderWorkspace({
     }
     if (!hideAmounts) {
       const policy=turnHasLegacyPolicy(res,proposals),business=policy?retainedBusinessNarrative(res,proposals):null;
-      onCaptionUpdate(hasProfitProposal(res,proposals)?t.cards.f03.title:policy?[business,retainedPolicyCopy(language).summary].filter(Boolean).join(" "):redactFounderText(res.spoken_reply || res.assistant_reply));
+      const policyCopy=retainedPolicyCopy(language);
+      onCaptionUpdate(hasProfitProposal(res,proposals)?t.cards.f03.title:policy?[business,policyCopy.summary,policyCopy.next].filter(Boolean).join(" "):redactFounderText(res.spoken_reply || res.assistant_reply));
     } else {
       onCaptionUpdate(t.home.summaryVoiceMasked);
     }
@@ -623,10 +642,11 @@ function LegacyCoFounderWorkspace({
     savedMessage?: string,
     verifiedProfit?: VerifiedProfitView,
     expectedMoney?: ExpectedMoney,
+    linkedVentureId?:string|null,
   ) {
     onTurnsChange((prev) =>
       prev.map((item) =>
-        item.turn.turn_id === turnId ? { ...item, status, savedMessage, verifiedProfit } : ownsMoneyRow(item,turnId) || item.extraProposals?.some(p=>p.proposal_id===turnId) ? {...item,subCards:{...item.subCards,[turnId]:{...item.subCards?.[turnId],status,savedMessage,verifiedProfit,...(expectedMoney ? {expectedMoney} : {})}}} : item,
+        item.turn.turn_id === turnId ? { ...item, status, savedMessage, verifiedProfit,...(linkedVentureId!==undefined?{linkedVentureId}:{}) } : ownsMoneyRow(item,turnId) || item.extraProposals?.some(p=>p.proposal_id===turnId) ? {...item,subCards:{...item.subCards,[turnId]:{...item.subCards?.[turnId],status,savedMessage,verifiedProfit,...(expectedMoney ? {expectedMoney} : {}),...(linkedVentureId!==undefined?{linkedVentureId}:{})}}} : item,
       ),
     );
   }
@@ -637,14 +657,25 @@ function LegacyCoFounderWorkspace({
     updateTurnStatus(turnId,rejection?"pending":"unknown");
     if(rejection)setErrorMsg(copy.invalidSave);
   }
+  const durableBusinessSetup=authenticated&&!!authToken&&!practiceMode&&import.meta.env.VITE_RENDER_AUTH_TEST!=="true"&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true";
   async function handleApproveBusiness(turnId: string, data: EditedBusinessApproval) {
     if(isHidden.current||applyLock.current.has(turnId))return;
     if(!personal.isCurrent())return;
     const facts=personal.read();if(!facts){personal.ask(true);setErrorMsg(personal.notice);return;}
     const requestedTotal=canonicalSetupPaise(data.totalSavingsInr),requestedReserve=canonicalSetupPaise(data.householdReserveInr);
     if(requestedTotal===null||requestedReserve===null||requestedReserve>requestedTotal||[requestedTotal,requestedReserve,requestedTotal-requestedReserve].some(p=>localSetupRupees(p)===null)){setErrorMsg(copy.invalidSave);return;}
+    const offering=redactFounderText(data.offeringName),unit=redactFounderText(data.option.unit_label);
+    const reviewedSetup={business_category:data.option.business_category,offering_name:offering,unit_label:unit,entry_mode:entryMode,daily_hours:String(facts.hours),total_savings_inr:data.totalSavingsInr,household_reserve_inr:data.householdReserveInr,skills:[],equipment:[]};
+    let opKey:string|undefined;
+    if(durableBusinessSetup){
+      if(!offering.trim()||Array.from(offering).length>80){setErrorMsg(({en:"Enter a business name of 1–80 characters.",te:"వ్యాపారం పేరు 1–80 అక్షరాల్లో రాయండి.",hi:"कारोबार का नाम 1–80 अक्षरों में लिखें।"})[language==="hi"||language==="te"?language:"en"]);return;}
+      const revision=JSON.stringify(reviewedSetup);
+      let op=setupOps.current.get(turnId);
+      if(!op||op.revision!==revision){const key=globalThis.crypto?.randomUUID?.();if(!key){setErrorMsg(copy.invalidSave);return;}op={revision,key};setupOps.current.set(turnId,op);}
+      opKey=op.key;
+    }
     applyLock.current.add(turnId);const id=generation.current;
-    updateTurnStatus(turnId, "saving");
+    updateTurnStatus(turnId, "saving",undefined,undefined,undefined,durableBusinessSetup?null:undefined);
     const call=startApply(turnId);
     try {
       const res = await apiClient.coFounderApply(
@@ -652,29 +683,23 @@ function LegacyCoFounderWorkspace({
           apply_type: "business_setup",
           language_code: language,
           practice_mode: practiceMode,
-          business_setup: {
-            business_category: data.option.business_category,
-            offering_name: redactFounderText(data.offeringName),
-            unit_label: redactFounderText(data.option.unit_label),
-            entry_mode: entryMode,
-            daily_hours:String(facts.hours),
-            total_savings_inr: data.totalSavingsInr,
-            household_reserve_inr: data.householdReserveInr,
-            skills: [],
-            equipment: [],
-          },
+          business_setup: {...reviewedSetup,...(opKey?{venture_operation_id:opKey}:{})},
         },
         practiceMode ? undefined : authToken ?? undefined, call.signal,
       );
       if (!mounted.current||id!==generation.current)return;
       const total=canonicalSetupPaise(res.total_savings_inr),reserve=canonicalSetupPaise(res.household_reserve_inr),limit=canonicalSetupPaise(res.business_limit_inr);
       if(!res.applied||res.apply_type!=="business_setup"||!applyMatchesScope(res.persisted_remotely,!!authToken&&!practiceMode)||total===null||reserve===null||limit===null||total!==requestedTotal||reserve!==requestedReserve||limit!==requestedTotal-requestedReserve)throw new Error("Unverified plan receipt");
+      const ventureId=res.venture_id;
+      if(durableBusinessSetup&&(typeof ventureId!=="string"||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(ventureId)||res.venture_case_revision!==1))throw new Error("Missing durable business receipt");
+      if(!durableBusinessSetup&&ventureId)throw new Error("Unexpected durable business receipt");
       const totalRupees=localSetupRupees(total),reserveRupees=localSetupRupees(reserve),limitRupees=localSetupRupees(limit);
       if(totalRupees===null||reserveRupees===null||limitRupees===null)throw new Error("Plan receipt cannot be represented exactly");
-      onBusinessApproved({
+      const approved:ApprovedBusinessPlan={
         businessCategory: data.option.business_category,
-        offeringName: redactFounderText(data.offeringName),
-        unitLabel: redactFounderText(data.option.unit_label),
+        offeringName: offering,
+        unitLabel: unit,
+        ...(durableBusinessSetup&&ventureId?{ventureId}:{}),
         startupCostInr: Number(data.option.startup_cost_inr),
         totalSavingsInr: totalRupees,
         householdReserveInr: reserveRupees,
@@ -684,9 +709,14 @@ function LegacyCoFounderWorkspace({
         firstThreeSteps: data.option.first_three_steps ?? [],
         schemes: data.option.schemes ?? [],
         approvedAt: new Date().toISOString(),
-      }, res.persisted_remotely ? "remote" : "device");
-      updateTurnStatus(turnId, "approved", res.persisted_remotely ? cf.savedToBusiness : practiceMode ? copy.practiceDone : copy.local);
+      };
+      if(!hasApprovedBusiness&&personal.isCurrent()&&personal.read()===facts&&!isHidden.current){
+        personalFirstApproval.current={owner:privateTimeOwner,scope:personalBusiness,approved,generation:id};
+      }
+      onBusinessApproved(approved, res.persisted_remotely ? "remote" : "device");
+      updateTurnStatus(turnId, "approved", res.persisted_remotely ? cf.savedToBusiness : practiceMode ? copy.practiceDone : copy.local,undefined,undefined,durableBusinessSetup&&typeof ventureId==="string"?ventureId:undefined);
     } catch(e) {
+      if(personalFirstApproval.current?.generation===id)personalFirstApproval.current=null;
       if(!mounted.current||id!==generation.current)return;
       finishFailure(turnId,e);
     }finally{writes.current.delete(call);applyLock.current.delete(turnId);}
@@ -955,12 +985,18 @@ function LegacyCoFounderWorkspace({
     const expected=item.subCards?.[key]?.expectedMoney;
     const stale=(money || proposal.intent==="plan_profit") && (item.ventureAtRequest ?? null) !== (savedState.approvedPlan?.approvedAt ?? null);
     return <CoFounderProposalCard key={key} proposal={item.example || stale ? {...each,can_approve:false} : each} t={t} language={language}
-      hideAmounts={hideAmounts} status={state?.status??"pending"} authToken={practiceMode||item.example?undefined:authToken??undefined} requestBusiness={item.requestBusiness}
+      hideAmounts={hideAmounts} policyWarningAlreadyShown={!hideAmounts&&!hasProfitProposal(item.turn,item.extraProposals)&&turnHasLegacyPolicy(item.turn,item.extraProposals)} status={state?.status??"pending"} authToken={practiceMode||item.example?undefined:authToken??undefined} requestBusiness={item.requestBusiness}
       savedMessage={state?.savedMessage} verifiedProfit={state?.verifiedProfit}
+      durableBusinessSetup={durableBusinessSetup&&!item.example}
       onApproveBusiness={d=>handleApproveBusiness(key,d)} onApproveProfit={d=>handleApproveProfit(key,d,item.ventureAtRequest ?? null)} onApproveMoney={d=>handleApproveMoney(key,d)}
       onVerifyMoney={money && expected && authToken && !practiceMode ? ()=>void verifyMoney(key,expected) : undefined}
       onCancel={()=>updateTurnStatus(key,"cancelled")} onOpenBillScanner={onOpenBillScanner} onOpenMyBusiness={()=>{
         if(!mounted.current||isHidden.current||hideAmounts||item.example)return;
+        if(durableBusinessSetup&&proposal.intent==="explore_business"&&state&&(state.linkedVentureId!==undefined||state.status==="approved"||state.status==="unknown")){
+          const exact=state.linkedVentureId;
+          if(state.status==="approved"&&typeof exact==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(exact)&&onOpenLinkedBusiness&&currentLinkedCardTurns.current.includes(item)){onOpenLinkedBusiness(exact);return;}
+          setErrorMsg(({en:"Open saved businesses and choose this plan. Its exact saved link is not available here.",te:"సేవ్ చేసిన వ్యాపారాలు తెరిచి ఈ ప్లాన్ ఎంచుకోండి. ఈ ప్లాన్ లింక్ ఇక్కడ అందుబాటులో లేదు.",hi:"सेव किए कारोबार खोलकर यह प्लान चुनें। इसका सही सेव किया लिंक यहाँ उपलब्ध नहीं है।"})[demoLocale]);return;
+        }
         if(authToken&&authenticated&&!practiceMode&&onOpenReceipt){
           if(state?.status!=="approved"&&state?.status!=="unknown")return;
           const tab=money?"ledger":proposal.intent==="plan_profit"?"profit":proposal.intent==="explore_business"?"plan":null;
@@ -974,7 +1010,7 @@ function LegacyCoFounderWorkspace({
     const isProfit=hasProfitProposal(item.turn,item.extraProposals);
     const policy=turnHasLegacyPolicy(item.turn,item.extraProposals);
     const business=policy&&!isProfit?retainedBusinessNarrative(item.turn,item.extraProposals):null;
-    const warning=retainedPolicyCopy(language).summary;
+    const policyCopy=retainedPolicyCopy(language),warning=policyCopy.summary+" "+policyCopy.next;
     const reply=hideAmounts?t.home.summaryVoiceMasked:isProfit?(item.status==="unknown"?getDaybookCopy(language).unknownSave:item.savedMessage||t.cards.f03.title):policy?business||warning:redactFounderText(item.turn.assistant_reply);
     const spoken=hideAmounts||isProfit?reply:policy?(business?`${business} ${warning}`:warning):redactFounderText(item.turn.spoken_reply||reply);
     return <article key={item.turn.turn_id} className="cf-turn">

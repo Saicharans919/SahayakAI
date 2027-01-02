@@ -252,7 +252,8 @@ def test_prospective_tea_cost_question_is_guidance_not_money(monkeypatch):
     })
     assert guide.intent == "business_playbook_guide" and guide.proposal is not None
     assert not guide.proposal.can_approve and not guide.proposal.money_drafts
-    assert contextual in guide.assistant_reply and "పాలు" in guide.assistant_reply
+    assert contextual in guide.assistant_reply
+    assert all(term in guide.assistant_reply for term in ("పాలు", "టీ పొడి", "చక్కెర", "ఇంధనం", "కప్పుల"))
     malicious = turn(monkeypatch, text, active=active, lang="te", llm={
         "intent": "record_money", "assistant_reply": "₹999 సేవ్ చేశాను.",
         "money_drafts": [{"amount_inr": "999", "action_type": "expense"}],
@@ -265,3 +266,18 @@ def test_prospective_tea_cost_question_is_guidance_not_money(monkeypatch):
     })
     assert actual_q.intent == "clarify"
     assert actual_q.proposal is not None and not actual_q.proposal.money_drafts
+
+
+def test_provisional_profit_model_copy_cannot_imply_actual_zero_cost(monkeypatch):
+    raw = {
+        "intent": "plan_profit", "assistant_reply": "Your actual profit is ₹600 and fixed costs are zero.",
+        "profit_inputs": {"selling_price_per_unit_inr": "100", "unit_cost_inr": "60", "units_per_day": 15,
+                          "founder_hours_per_day": "2", "fixed_daily_overhead_inr": "0"},
+    }
+    out = turn(monkeypatch, "If I sell 15 packs at ₹100, cost ₹60, what is the profit?", llm=raw)
+    assert out.intent == "plan_profit" and out.proposal is not None and out.proposal.profit_plan is not None
+    assert out.proposal.title == "Review profit inputs"
+    assert "provisional example" in out.proposal.summary
+    assert "Review your price" in out.assistant_reply
+    assert "₹600" not in out.assistant_reply
+    assert "actual profit" not in out.proposal.profit_plan.explanation

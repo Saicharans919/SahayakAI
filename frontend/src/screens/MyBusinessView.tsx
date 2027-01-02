@@ -67,6 +67,8 @@ function OwnerWeeklyReview({ locale, authToken }: { locale: "en" | "te" | "hi"; 
 interface MyBusinessViewProps {
   ownerPlannerPort?:OwnerPlannerPort;
   canonicalOwnerProfile?:boolean;
+  legacyDurableCaseProfile?:boolean;
+  legacyRecordEntry?:boolean;
   ownerPlannerSelectedId?:string;
   onOwnerPlannerSelected?:()=>void;
   onResumePlanner?:(resume:OwnerLiveCaseProjection)=>void;
@@ -105,7 +107,7 @@ interface MyBusinessViewProps {
 }
 
 export function MyBusinessView({
-  ownerPlannerPort,ownerPlannerSelectedId,onOwnerPlannerSelected,onResumePlanner,canonicalOwnerProfile=false,
+  ownerPlannerPort,ownerPlannerSelectedId,onOwnerPlannerSelected,onResumePlanner,canonicalOwnerProfile=false,legacyDurableCaseProfile=false,legacyRecordEntry=false,
   t,
   language,
   silentMode,
@@ -166,7 +168,7 @@ export function MyBusinessView({
     setActiveTab(tab);
   }
   const [manualPlanOpen, setManualPlanOpen] = useState(false);
-  const ordinaryOwnerScope=ownerPlannerPort?.isCurrent()?`${ownerPlannerPort.owner_id}:${ownerPlannerPort.session_generation}`:null;
+  const ordinaryOwnerScope=ownerPlannerPort?.isCurrent()? `${ownerPlannerPort.owner_id}:${ownerPlannerPort.session_generation}`:(legacyRecordEntry||legacyDurableCaseProfile)&&session.phase==="authenticated"&&session.founderId&&authToken&&!session.practiceMode&&!session.hideAmounts?`${session.founderId}:${session.generation}`:null;
   const openedOrdinaryOwner=useRef<string|null>(null);
   const [ventureCasesOpen, setVentureCasesOpen] = useState(()=>!!ordinaryOwnerScope||!!ownerPlannerSelectedId||focusedTask==="plan"||(import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" && !!demoLatestTransfer()));
   // The verified normal-owner workspace leads with saved businesses. Hydration may
@@ -186,7 +188,8 @@ export function MyBusinessView({
   // The old device worksheet is not the saved owner's venture. Keep it in local storage,
   // but never use it as the canonical business plan or budget in this profile.
   const legacyPlan=savedState.approvedPlan;
-  const plan=canonicalOwnerProfile?null:legacyPlan;
+  const authoritativeCaseProfile=canonicalOwnerProfile||legacyDurableCaseProfile;
+  const plan=authoritativeCaseProfile?null:legacyPlan;
   const visibleProfitChecks=[...savedState.profitChecks.filter(row=>profitBelongsToPlan(row,plan)).slice(0,3),...savedState.profitChecks.filter(row=>!profitBelongsToPlan(row,plan)).slice(0,3)];
   const session = useSession();
   const handoff=useContext(AuthTestPlanContext);
@@ -256,6 +259,7 @@ export function MyBusinessView({
                       ownerPlannerPort={ownerPlannerPort}
                       onResumePlanner={onResumePlanner}
                       initialSelectedId={operatingScope?.id??ownerPlannerSelectedId??initialHandoffCase}
+                      requireDeliberateSelection={legacyRecordEntry}
                       onInitialSelected={operatingScope?()=>setOperatingReturn(null):ownerPlannerSelectedId?onOwnerPlannerSelected:initialHandoffCase?handoff?.consumeSelected:undefined}
                       onOpenOperating={session.founderId? (plan,task,order)=>{
                         if(!eligible||!session.founderId||hideAmounts||session.hideAmounts)return;
@@ -345,8 +349,8 @@ export function MyBusinessView({
       {activeTab === "plan" && (
         <div className="space-y-4">
           {ventureBlock}
-          {canonicalOwnerProfile&&eligible&&!hideAmounts&&!session.hideAmounts&&<section data-testid="canonical-owner-planning-entry" className="daybook-paper space-y-3">
-            {legacyPlan&&<details data-testid="canonical-legacy-worksheet-note" className="rounded-xl border border-borderSubtle p-3">
+          {authoritativeCaseProfile&&eligible&&!hideAmounts&&!session.hideAmounts&&<section data-testid="canonical-owner-planning-entry" className="daybook-paper space-y-3">
+            {legacyPlan&&!legacyPlan.ventureId&&<details data-testid="canonical-legacy-worksheet-note" className="rounded-xl border border-borderSubtle p-3">
               <summary className="min-h-[48px] cursor-pointer font-semibold">{({en:"Older worksheet on this device (not linked)",te:"ఈ ఫోన్‌లోని పాత పని పత్రం (వ్యాపారానికి జత కాలేదు)",hi:"इस फ़ोन की पुरानी योजना (कारोबार से नहीं जुड़ी)"})[language==="te"||language==="hi"?language:"en"]}</summary>
               <p className="text-sm text-inkMuted">{({en:"Your older worksheet remains separate. It is not a saved business and no amounts, orders or approvals are copied. Open business planning and review the details you want to keep.",te:"పాత పని పత్రం వేరుగా ఉంటుంది. అది సేవ్ చేసిన వ్యాపారం కాదు. డబ్బు, ఆర్డర్లు లేదా అనుమతులు కొత్త ప్లాన్‌కు తరలించం. వ్యాపార ప్రణాళిక తెరిచి ఉంచాలనుకున్న వివరాలు మళ్లీ చూసుకోండి.",hi:"पुरानी योजना अलग ही रहेगी। यह सेव किया कारोबार नहीं है। रकम, ऑर्डर या मंज़ूरी अपने आप नहीं जुड़ते। कारोबार की योजना खोलकर ज़रूरी जानकारी फिर जाँचें।"})[language==="te"||language==="hi"?language:"en"]}</p>
             </details>}
@@ -354,7 +358,7 @@ export function MyBusinessView({
             <button type="button" data-testid="canonical-owner-open-planning" className="min-h-[48px] w-full rounded-xl bg-primary px-4 py-2 font-bold text-white" onClick={onAskCoFounder}>{({en:"Open business planning",te:"వ్యాపార ప్రణాళిక తెరవండి",hi:"कारोबार की योजना खोलें"})[language==="te"||language==="hi"?language:"en"]}</button>
           </section>}
           {focused&&<button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold" onClick={()=>setBudgetOpen(v=>!v)}>{budgetOpen?({en:"Hide budget",te:"డబ్బు వివరాలు దాచండి",hi:"बजट छिपाएँ"})[language==="te"||language==="hi"?language:"en"]:({en:"Budget and household money",te:"వ్యాపారానికి, ఇంటి ఖర్చులకు ఉన్న డబ్బు",hi:"कारोबार और घर के लिए रखा पैसा"})[language==="te"||language==="hi"?language:"en"]}</button>}
-          {!canonicalOwnerProfile&&(!focused||otherChecks)&&<>
+          {!authoritativeCaseProfile&&(!focused||otherChecks)&&<>
           <section className="daybook-paper space-y-3" data-testid="separate-operating-plan-section">
             {plan ? (
               <div

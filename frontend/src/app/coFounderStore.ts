@@ -17,6 +17,8 @@ export interface ApprovedBusinessPlan {
   firstThreeSteps: string[];
   schemes: CoFounderSchemeMatch[];
   approvedAt: string;
+  /** Durable owner case ID from an actual reviewed business_setup receipt; re-read via owner API before display. */
+  ventureId?: string;
 }
 
 export interface ApprovedProfitCheck {
@@ -207,6 +209,7 @@ function cleanState(parsed: Partial<CoFounderSavedState>): CoFounderSavedState {
       expectedDailyProfitMaxInr: finite(plan.expectedDailyProfitMaxInr),
       firstThreeSteps: Array.isArray(plan.firstThreeSteps) ? plan.firstThreeSteps.slice(0, 3).map(value => identifierFreeText(value, 400)) : [],
       schemes: cleanSchemes(plan.schemes), approvedAt: plan.approvedAt,
+      ...(typeof plan.ventureId==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(plan.ventureId)?{ventureId:plan.ventureId}:{}),
     } || null,
     profitChecks: (Array.isArray(parsed.profitChecks) ? parsed.profitChecks : []).slice(0, 100)
       .filter(row => row && typeof row === "object")

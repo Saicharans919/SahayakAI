@@ -148,6 +148,8 @@ function AppShell({
   const task = useTask();
   const voice = useVoice();
   const authTest=import.meta.env.VITE_RENDER_AUTH_TEST==="true";
+  // Entry path is only navigation intent. No owner data opens until authenticated.
+  const [legacyRecordsIntent]=useState(()=>typeof window!=="undefined"&&window.location.hash==="#/business");
   const incomingTask=useContext(AuthTestTaskContext);
   const [focusedTask,setFocusedTask]=useState<AuthTestTask>(incomingTask??"plan");
   const consumedTask=useRef(false);
@@ -413,6 +415,14 @@ function AppShell({
   useLayoutEffect(()=>{if(ownerSeed.source==="resume")consumedOwnerResume.current=ownerResume;},[ownerSeed,ownerResume]);
   const ownerInitialCase=ownerSeed.view;
   const ownerSelectedId=ownerPlannerPort&&ownerSelected?.scope===ownerPlannerScope?ownerSelected.id:undefined;
+  const ordinaryLegacyOwner=!ownerPlannerProfile&&!authTest&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"&&session.phase==="authenticated"&&!!session.founderId&&!!session.authToken&&!session.practiceMode&&!session.hydrating&&!session.hideAmounts&&!moneyModalOpen&&!locked;
+  const [legacySelected,setLegacySelected]=useState<{owner:string;generation:number;id:string}|null>(null);
+  const legacySelectedId=ordinaryLegacyOwner?(legacySelected&&legacySelected.owner===session.founderId&&legacySelected.generation===session.generation?legacySelected.id:coFounderState.approvedPlan?.ventureId):undefined;
+  const onOpenLegacyLinkedBusiness=(id:string)=>{
+    if(!ordinaryLegacyOwner||!session.founderId||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))return;
+    setLegacySelected({owner:session.founderId,generation:session.generation,id});task.navigate("business");
+  };
+  const legacyRecordEntry=ordinaryLegacyOwner&&legacyRecordsIntent;
   const onOwnerResume=(resume:OwnerLiveCaseProjection)=>{
     if(!ownerPlannerScope||ownerPlannerAuthority.current!==ownerPlannerScope||!ownerPlannerPort?.isCurrent()||!resume.savedVentureId||ownerPlannerPort.currentCase()!==resume)return;
     setOwnerResume({scope:ownerPlannerScope,view:resume});setOwnerSelected(null);task.resetHome();
@@ -706,7 +716,9 @@ function AppShell({
             <MyBusinessView
               ownerPlannerPort={ownerPlannerPort??undefined}
               canonicalOwnerProfile={ownerPlannerProfile}
-              ownerPlannerSelectedId={ownerSelectedId}
+              ownerPlannerSelectedId={ownerSelectedId??legacySelectedId}
+              legacyDurableCaseProfile={Boolean(legacySelectedId)||legacyRecordEntry}
+              legacyRecordEntry={legacyRecordEntry}
               onOwnerPlannerSelected={()=>setOwnerSelected(null)}
               onResumePlanner={ownerPlannerPort?onOwnerResume:undefined}
               receiptScope={receiptOwner}
@@ -767,6 +779,7 @@ function AppShell({
               ownerPlannerInitialCase={ownerInitialCase}
               ownerPlannerInitialSource={ownerSeed.source}
               onOpenOwnerPlannerSaved={ownerPlannerPort?onOwnerSaved:undefined}
+              onOpenLinkedBusiness={ordinaryLegacyOwner?onOpenLegacyLinkedBusiness:undefined}
               plannerLocalApi={plannerPort??undefined}
               onOpenPlannerSaved={plannerPort&&plannerHandoff?(id)=>{if(plannerAuthority.current===plannerScope&&plannerPort.isCurrent()&&session.founderId){plannerHandoff.complete({owner:session.founderId,generation:session.generation,id});openTestTask("plan")}}:undefined}
               compactVoiceOnly={activeView === "business"}
@@ -1208,19 +1221,19 @@ function AppWithVoice({ initialPath, hydrated, practiceRequest, ventureContextUn
   );
 }
 
-function OwnerSignIn({ onExit }: { onExit: () => void }) {
+function OwnerSignIn({ onExit, initialAuthMode }: { onExit: () => void; initialAuthMode?:"login"|"register" }) {
   const session = useSession();
   const active = useRef(false);
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const language = session.effectiveLanguage;
   return <main className="mx-auto max-w-lg min-w-0 p-4" lang={language}>
-    <AuthScreen t={getTranslations(language)} language={language} showDemoBar={false}
+    <AuthScreen t={getTranslations(language)} language={language} showDemoBar={false} initialMode={initialAuthMode}
       onAuthenticated={res => { if (active.current) session.setSessionFromAuth(res); }}
       onBack={() => { active.current = false; onExit(); }} />
   </main>;
 }
-function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
-  initialPath?: string; hydrated: Hydrated | null; clearHydrated: () => void; onOwnerExit?: () => void;
+function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit, initialAuthMode }: {
+  initialPath?: string; hydrated: Hydrated | null; clearHydrated: () => void; onOwnerExit?: () => void; initialAuthMode?:"login"|"register";
 }) {
   const session = useSession();
   const practiceRequest = useRef<string | null>(null);
@@ -1278,7 +1291,7 @@ function OwnerBoundary({ initialPath, hydrated, clearHydrated, onOwnerExit }: {
   }
   if (onOwnerExit && !session.authToken) {
     if (ownerEnded) return null;
-    return <OwnerSignIn onExit={onOwnerExit} />;
+    return <OwnerSignIn onExit={onOwnerExit} initialAuthMode={initialAuthMode} />;
   }
   if(PrivateLivePlanner){
     return <Suspense fallback={<ScreenLoading language={session.effectiveLanguage}/>}><PrivateLivePlanner onExit={onOwnerExit}/></Suspense>;
@@ -1392,7 +1405,7 @@ function LocalFounderSwitch(props: AppProps) {
   </LocalFounderHomeEntry.Provider>;
 }
 
-function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerExit }: AppProps & { onOwnerExit?: () => void }) {
+function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerExit, initialAuthMode }: AppProps & { onOwnerExit?: () => void; initialAuthMode?:"login"|"register" }) {
   const [hydrated, setHydrated] = useState<Hydrated | null>(null);
   const clearHydrated = useCallback(() => setHydrated(null), []);
 
@@ -1440,13 +1453,13 @@ function AccountApp({ initialSliceFlags, initialPath, initialLanguage, onOwnerEx
       initialSliceFlags={initialSliceFlags}
       onProfileHydrated={handleProfileHydrated}
     >
-      <OwnerBoundary initialPath={initialPath} hydrated={hydrated} clearHydrated={clearHydrated} onOwnerExit={onOwnerExit} />
+      <OwnerBoundary initialPath={initialPath} hydrated={hydrated} clearHydrated={clearHydrated} onOwnerExit={onOwnerExit} initialAuthMode={initialAuthMode} />
     </SessionProvider>
   );
 }
 
 // The production bridge is the only caller of this explicit owner entry.
-export function AdultOwnerEntry({ locale, onExit, initialTask, planHandoff, onPlanHandoffRetired }: { locale: CanvasLanguage; onExit: () => void; initialTask?:AuthTestTask; planHandoff?:AuthTestPlanEnvelope|null;onPlanHandoffRetired?:()=>void }) {
+export function AdultOwnerEntry({ locale, onExit, initialTask, planHandoff, onPlanHandoffRetired, initialAuthMode }: { locale: CanvasLanguage; onExit: () => void; initialTask?:AuthTestTask; planHandoff?:AuthTestPlanEnvelope|null;onPlanHandoffRetired?:()=>void;initialAuthMode?:"login"|"register" }) {
   const [selected,setSelected]=useState<SelectedHandoffCase|null>(null);
   useLayoutEffect(() => {
     setClientAudienceMode("adult");
@@ -1458,5 +1471,5 @@ export function AdultOwnerEntry({ locale, onExit, initialTask, planHandoff, onPl
     complete:(record:SelectedHandoffCase)=>{setSelected(record);onPlanHandoffRetired?.()},
     consumeSelected:()=>setSelected(null)
   }:null;
-  return <AuthTestPlanContext.Provider value={handoffValue}><AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} /></AuthTestTaskContext.Provider></AuthTestPlanContext.Provider>;
+  return <AuthTestPlanContext.Provider value={handoffValue}><AuthTestTaskContext.Provider value={initialTask??null}><AccountApp initialLanguage={locale} onOwnerExit={onExit} initialAuthMode={initialAuthMode} /></AuthTestTaskContext.Provider></AuthTestPlanContext.Provider>;
 }

@@ -12,6 +12,7 @@ interface AuthScreenProps {
   t: TranslationBundle;
   language: Language;
   showDemoBar: boolean;
+  initialMode?: "login" | "register";
   onAuthenticated: (res: AuthTokenResponse) => void;
   onBack: () => void;
 }
@@ -31,11 +32,12 @@ export function AuthScreen({
   t,
   language,
   showDemoBar,
+  initialMode="login",
   onAuthenticated,
   onBack,
 }: AuthScreenProps) {
   const testCopy=testText[language==="te"||language==="hi"?language:"en"];
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(authTestStage?"login":initialMode);
   const [phone, setPhone] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");

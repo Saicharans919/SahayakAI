@@ -16,6 +16,18 @@ function decimal(s:string):string|null{
  const n=convertIndicDigits(s.trim());if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(n))return null;
  const [left,right=""]=n.split(".");const frac=right.replace(/0+$/,"");return (left!.replace(/^0+(?=\d)/,"")||"0")+(frac?"."+frac:"");
 }
+/** Conditional gross contribution from the three visible reviewed-input
+ * candidates; excludes labour, fixed costs and spoilage. Never a write or
+ * net profit. Blank cost is not explicit zero. Exact signed integer paise. */
+export function readProfitGrossDraft(d:ProfitDraft):bigint|null {
+ const price=decimal(d.price),cost=decimal(d.cost),units=decimal(d.units);
+ if(price===null||cost===null||units===null||!/^\d+$/.test(units))return null;
+ const asPaise=(v:string)=>{const [whole,fraction=""]=v.split(".");return BigInt(whole!)*100n+BigInt(fraction.padEnd(2,"0"));};
+ const p=asPaise(price),c=asPaise(cost),n=BigInt(units),cap=BigInt(Number.MAX_SAFE_INTEGER);
+ if(p<=0n||n<1n||p>cap||c>cap||n>cap)return null;
+ const gross=(p-c)*n;
+ return gross>=-cap&&gross<=cap?gross:null;
+}
 export function readProfitDraft(d:ProfitDraft):ConfirmedProfitInputs|null {
  const price=decimal(d.price),cost=decimal(d.cost),units=decimal(d.units),hours=decimal(d.hours),overhead=decimal(d.overhead),waste=decimal(d.waste);
  if(price===null||Number(price)<=0||cost===null||units===null||!Number.isSafeInteger(Number(units))||Number(units)<1||hours===null||Number(hours)>24||overhead===null||waste===null||Number(waste)>100)return null;

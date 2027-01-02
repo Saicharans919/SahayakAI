@@ -31,6 +31,7 @@ interface OwnerVentureCasesPanelProps {
   hideAmounts: boolean;
   onClose?: () => void;
   initialSelectedId?: string;
+  requireDeliberateSelection?: boolean;
   onInitialSelected?: () => void;
   ownerPlannerPort?: OwnerSavedCasePort;
   onResumePlanner?: (view:OwnerLiveCaseProjection)=>void;
@@ -205,7 +206,7 @@ function OwnerCaseReview({
   locale,
   token, ownerId,
   hideAmounts,
-  onClose, initialSelectedId, onInitialSelected, onOpenOperating,ownerPlannerPort,onResumePlanner,
+  onClose, initialSelectedId, onInitialSelected, onOpenOperating,ownerPlannerPort,onResumePlanner,requireDeliberateSelection=false,
 }: OwnerVentureCasesPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
   const abortRef = useRef<AbortController | null>(null);
@@ -251,7 +252,7 @@ function OwnerCaseReview({
     if(id!==quoteLeaseRef.current.caseId){publishQuoteLease(id,!compactCase);setQuotesReady(false);}
     setSelectedId(id);
   },[compactCase,publishQuoteLease,testNextOrigin]);
-  const [showNewPlan,setShowNewPlan] = useState(!explicitSelection&&!workspaceMode);
+  const [showNewPlan,setShowNewPlan] = useState(!explicitSelection&&!workspaceMode&&!requireDeliberateSelection);
   const createVisible = useRef(!explicitSelection&&!workspaceMode);
   const initialListRead=useRef(false);
   function showCreate(visible:boolean){createVisibilityEpoch.current++;createVisible.current=visible;setShowNewPlan(visible)}
@@ -366,7 +367,7 @@ function OwnerCaseReview({
       setRefresh(value => value + 1);
       setCases(res.cases);
       if(!initialListRead.current){initialListRead.current=true;
-        if(workspaceMode&&!explicitSelection&&!res.cases.length)showCreate(true);
+        if((workspaceMode||requireDeliberateSelection)&&!explicitSelection&&!res.cases.length)showCreate(true);
       }
       if(handoffSelection.current){const id=handoffSelection.current;handoffSelection.current=undefined;
         const present=res.cases.some(x=>x.venture_id===id);
@@ -382,7 +383,7 @@ function OwnerCaseReview({
         selectCase(previousPresent?prev:null);
         setHandoffMissing(!previousPresent);
       }else{
-        selectCase(previousPresent?prev:workspaceMode&&res.cases.length!==1?null:res.cases[0]?.venture_id??null);
+        selectCase(previousPresent?prev:(workspaceMode||requireDeliberateSelection)&&res.cases.length!==1?null:res.cases[0]?.venture_id??null);
       }
     } catch (err) {
       if (mountedRef.current && !signal.aborted) {

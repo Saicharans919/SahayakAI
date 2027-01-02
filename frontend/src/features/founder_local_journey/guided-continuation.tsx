@@ -67,8 +67,8 @@ const copy = {
  }
 } as const;
 
-export function GuidedContinuation({locale,stage,onDailyPractice,isCurrent,onOpenCheck}:{
- locale:CanvasLocale; stage:"review"|"receipt"; onDailyPractice:()=>void; isCurrent:()=>boolean;
+export function GuidedContinuation({locale,stage,onDailyPractice,isCurrent,onOpenCheck,compact=false}:{
+ locale:CanvasLocale; stage:"review"|"receipt"; onDailyPractice:()=>void; isCurrent:()=>boolean; compact?:boolean;
  onOpenCheck?:(kind:"cost"|"rules")=>void;
 }) {
  const w=copy[locale], [phase,setPhase]=useState(0),[confirm,setConfirm]=useState(false);
@@ -83,9 +83,10 @@ export function GuidedContinuation({locale,stage,onDailyPractice,isCurrent,onOpe
  useLayoutEffect(()=>{live.current=token;return()=>{live.current=null}},[token]);
  const current=()=>live.current===token&&isCurrent();
  return <section aria-label={stage==="review"?w.title:w.later} data-testid="local-founder-guided-continuation" className="min-w-0 space-y-2 rounded-xl border border-borderSubtle p-3 break-words">
-  {stage==="review"&&<><h3 className="font-semibold">{w.title}</h3><p className="text-sm">{w.intro}</p>
+  {stage==="review"&&<>{!compact&&<><h3 className="font-semibold">{w.title}</h3><p className="text-sm">{w.intro}</p></>}
    <details ref={disclosure} onToggle={e=>{if(!e.currentTarget.open&&current()){setPhase(0);setPlatform(null);}}}>
     <summary data-testid="local-founder-setup-toggle" className="flex min-h-[48px] cursor-pointer items-center font-semibold">{w.details}</summary>
+    {compact&&<p className="text-sm">{w.intro}</p>}
     <label className="block space-y-1">{w.choose}<select data-testid="local-founder-setup-phase" value={phase} className="min-h-[48px] min-w-0 w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-ink"
      onChange={e=>{const raw=Number(e.currentTarget.value);if(current()&&disclosure.current?.open&&Number.isInteger(raw)&&raw>=0&&raw<w.phases.length){setPhase(raw);setPlatform(null);}}}>
       {w.phases.map(([label],index)=><option key={index} value={index}>{label}</option>)}

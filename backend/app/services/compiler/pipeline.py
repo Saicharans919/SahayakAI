@@ -242,7 +242,9 @@ def _match_spoken_amount(transcript: str) -> Decimal | None:
 
 # A currency value belongs to its own completed action, never to another clause.
 _REPORTED_SALE = re.compile(
-    r"\b(?:sold|ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b|అమ్మాను|అమ్మాము|అమ్మేశాను|అమ్మకాలు|అమ్మకం\s+వచ్చింది|बेचा|बेची|बेचे|बिक्री हुई",
+    r"\b(?:sold|ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b|అమ్మాను|అమ్మాము|అమ్మేశాను|అమ్మకాలు|అమ్మకం\s+వచ్చింది|"
+    r"అమ్మి(?=.{0,60}(?:₹|రూపాయలు|రూపాయల|రూ\.?).{0,30}(?:వచ్చాయి|వచ్చింది|సంపాదించాను))|"
+    r"\bammi\b(?=.{0,60}(?:₹|rupayalu|rupees|rs).{0,30}(?:vachayi|vacchayi|vachindi|vacchindi))|बेचा|बेची|बेचे|बिक्री हुई",
     re.I,
 )
 _REPORTED_COST = re.compile(r"\b(?:spent|bought|purchased|kharchu|kharcu|kharchulu|konnanu|konnaanu|pettanu|pettaanu)\b|\bpaid\s+(?=(?:₹|rs\.?|inr|\d))|ఖర్చు|ఖర్చయ్య|కొన్నాను|చెల్లించాను|खर्च|ख़र्च|खरीदा|खरीदे|चुकाए", re.I)
@@ -294,7 +296,7 @@ def _number_value(token: str) -> Decimal | None:
 
 
 _TELUGU_SALE_TOTAL = re.compile(
-    r"(?:రూపాయలు|రూ\.?|rupayalu)\s*(?:వచ్చాయి|వచ్చింది|వచ్చినాయి|vachayi|vacchayi|vachindi|vacchindi)",
+    r"(?:రూపాయలు|రూ\.?|rupayalu|₹\s*\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:వచ్చాయి|వచ్చింది|వచ్చినాయి|vachayi|vacchayi|vachindi|vacchindi)",
     re.I,
 )
 _TELUGU_SALE_VERB = re.compile(r"అమ్మాను|అమ్మాము|అమ్మేశాను|అమ్మకాలు|అమ్మకం|\b(?:ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b", re.I)
@@ -333,6 +335,37 @@ def _expense_item_list(text: str) -> list[dict[str, Any]] | None:
         for piece in pieces
     ):
         return None
+    # One explicit price and a collective "for" / total connective: all
+    # named ingredients belong to one expense. Do not distribute that price.
+    all_prices = list(_PRICE.finditer(text))
+    aggregate_cue = re.compile(r"కోసం|కలిపి|మొత్తం|\b(?:for|kalipi|kosam|altogether|total)\b|के लिए|कुल", re.I)
+    if len(all_prices) == 1 and aggregate_cue.search(text):
+        amount = _number_value(all_prices[0].group("p") or all_prices[0].group("s"))
+        if amount is None or amount <= 0 or has_invalid_digit_money_token(text):
+            return []
+        labels: list[str] = []
+        found_amount = False
+        for piece in pieces:
+            clean = _EXPENSE_LIST_FILLER.sub(" ", piece).strip(" :")
+            priced = list(_PRICE.finditer(clean))
+            if priced:
+                if len(priced) != 1 or found_amount:
+                    return []
+                match = priced[0]
+                clean = clean[:match.start()] + " " + clean[match.end():]
+                found_amount = True
+            label = re.sub(r"\s+", " ", aggregate_cue.sub(" ", clean)).strip(" :₹")
+            if not label:
+                continue
+            if len(label) > 80 or re.search(r"\d|[?!]|\b(?:each|per)\b", label, re.I):
+                return []
+            labels.append(label)
+        if found_amount and len(labels) >= 2:
+            combined = ", ".join(labels)
+            if len(combined) > 100:
+                return []
+            return [{"action_type": "expense", "amount_inr": str(quantize_inr(amount)), "item": combined,
+                     "note": text[:120], "counterparty_label": ""}]
     rows: list[dict[str, Any]] = []
     for piece in pieces:
         clean = _EXPENSE_LIST_FILLER.sub(" ", piece).strip(" :")

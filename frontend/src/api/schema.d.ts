@@ -3746,6 +3746,10 @@ export interface components {
             total_savings_inr?: string | null;
             /** Transaction Id */
             transaction_id?: string | null;
+            /** Venture Case Revision */
+            venture_case_revision?: number | null;
+            /** Venture Id */
+            venture_id?: string | null;
             /** Warning Text */
             warning_text?: string | null;
         };
@@ -3858,6 +3862,8 @@ export interface components {
              * @default pack
              */
             unit_label: string;
+            /** Venture Operation Id */
+            venture_operation_id?: string | null;
         };
         /** CoFounderClarifyCritique */
         CoFounderClarifyCritique: {
@@ -4421,10 +4427,10 @@ export interface components {
             area_guidance: string;
             /**
              * Area Type
-             * @default metro
+             * @default unknown
              * @enum {string}
              */
-            area_type: "metro" | "rural_aspirational";
+            area_type: "metro" | "rural_aspirational" | "unknown";
             /**
              * Candidate Only
              * @default false
@@ -5070,10 +5076,10 @@ export interface components {
             provider: string;
             /**
              * Resolved Area Type
-             * @default metro
+             * @default unknown
              * @enum {string}
              */
-            resolved_area_type: "metro" | "rural_aspirational";
+            resolved_area_type: "metro" | "rural_aspirational" | "unknown";
             /** Resolved Pincode */
             resolved_pincode?: string | null;
             /** Resolved State */

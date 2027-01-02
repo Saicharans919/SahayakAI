@@ -52,3 +52,15 @@ describe("founder-reviewed profit assumptions",()=>{
  const current=handler("proposal-approve-btn");act(()=>{old();beforeMask();current();current();});await waitFor(()=>expect(get("proposal-saved-badge")).toBeVisible());expect(post).toHaveBeenCalledTimes(1);
  });
 });
+
+
+it("shows the exact conditional tea contribution before unknown daily costs and waste without claiming net profit or saving",()=>{
+ const row=start();row.turn.proposal={...row.turn.proposal!,profit_plan:{...plan,selling_price_per_unit_inr:"10.00",unit_cost_inr:"4.00",units_per_day:80,founder_hours_per_day:"6.00",actual_profit_inr:"480.00"}};
+ const post=apply();render(<Host language="te" turns={[row]}/>);
+ expect(get("proposal-profit-gross-preview")).toHaveTextContent("₹480");expect(get("proposal-profit-gross-preview")).toHaveTextContent("ఇది తుది లాభం కాదు");
+ for(const key of ["hours","overhead","waste"])expect(get("proposal-edit-"+key)).toHaveValue("");
+ expect(get("proposal-review-profit")).toBeDisabled();expect(query("proposal-profit-value")).toBeNull();expect(query("proposal-approve-btn")).toBeNull();expect(post).not.toHaveBeenCalled();
+ edit("cost","12");expect(get("proposal-profit-gross-preview")).toHaveTextContent("−₹160");
+ edit("cost","३0౦0");expect(query("proposal-profit-gross-preview")).toBeNull();expect(get("proposal-review-profit")).toBeDisabled();
+ edit("cost","4");expect(get("proposal-profit-gross-preview")).toHaveTextContent("₹480");expect(post).not.toHaveBeenCalled();
+});

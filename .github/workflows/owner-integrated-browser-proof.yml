@@ -144,7 +144,7 @@ jobs:
           # real owner data; tests themselves create fresh synthetic accounts.
           (cd backend && uv run --no-sync python scripts/seed_policy.py && uv run --no-sync python scripts/seed_support_resources.py)
 
-      - name: Verify scoped existing-order linkage on disposable PostgreSQL
+      - name: Verify planner and legacy durable case linkage on disposable PostgreSQL
         if: matrix.profile == 'compatibility'
         working-directory: backend
         env:
@@ -152,19 +152,20 @@ jobs:
           CORS_ORIGINS: http://localhost:5173
         run: |
           test_report="$RUNNER_TEMP/venture-order-workspace.xml"
-          uv run --no-sync pytest -q tests/contract/test_venture_order_workspace.py tests/contract/test_venture_create_order.py tests/unit/test_founder_planner_real_journey.py -k "saved_case_order_link_roundtrip or create_linked_order_atomic_owner_replay_and_rollback or live_db_full_save_resume_rev2_and_management_transition" --junitxml "$test_report"
+          uv run --no-sync pytest -q tests/contract/test_venture_order_workspace.py tests/contract/test_venture_create_order.py tests/unit/test_founder_planner_real_journey.py tests/contract/test_legacy_setup_venture.py -k "saved_case_order_link_roundtrip or create_linked_order_atomic_owner_replay_and_rollback or live_db_full_save_resume_rev2_and_management_transition or actual_legacy_setup_approval_venture_replay_isolation_and_no_financial_rows" --junitxml "$test_report"
           python - "$test_report" <<'PY_GATE'
           import sys
           import xml.etree.ElementTree as ET
           cases = ET.parse(sys.argv[1]).getroot().findall(".//testcase")
           expected = {"test_saved_case_order_link_roundtrip_isolated_and_replay",
                       "test_create_linked_order_atomic_owner_replay_and_rollback",
-                      "test_live_db_full_save_resume_rev2_and_management_transition"}
-          if len(cases) != 3 or {case.get("name") for case in cases} != expected:
-              raise SystemExit("Expected exactly three live planner and same-case order contracts")
+                      "test_live_db_full_save_resume_rev2_and_management_transition",
+                      "test_actual_legacy_setup_approval_venture_replay_isolation_and_no_financial_rows"}
+          if len(cases) != 4 or {case.get("name") for case in cases} != expected:
+              raise SystemExit("Expected exactly four live planner, legacy approval and same-case order contracts")
           if any(case.find(tag) is not None for case in cases for tag in ("skipped", "error", "failure")):
               raise SystemExit("Live saved-case/order contracts must pass without skips")
-          print("Live planner save/resume/transition and existing/new saved-case/order contracts passed, no skips")
+          print("Live planner save/resume/transition, legacy approval, and saved-case/order contracts passed, no skips")
           PY_GATE
 
       - name: Build exact owner browser test profile

@@ -24,6 +24,8 @@ async function mockCoFounderApi(
   const token = "synthetic-owner-token-" + lang;
   const founder = "synthetic-owner-" + lang;
   let turnSequence = 0;
+  const savedVentureId="a1000000-0000-4000-8000-000000000099";
+  let savedVenture:Record<string,unknown>|null=null;
   await page.route("**/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -369,16 +371,22 @@ async function mockCoFounderApi(
       });
     }
 
+    if (path === "/v1/venture-cases" && req.method()==="GET") return route.fulfill({status:200,json:{cases:savedVenture?[savedVenture]:[]}});
+    if (path === "/v1/venture-cases/"+savedVentureId+"/quotes") return route.fulfill({status:200,json:{quotes:[]}});
     if (path === "/v1/cofounder/apply") {
       const body = req.postDataJSON() as Record<string, unknown>;
       expect(req.headers().authorization).toBe("Bearer " + token);
       expect(body.practice_mode).toBe(false);
       opts.onApply?.(body);
       const setup = body.business_setup as
-        | { total_savings_inr?: string; household_reserve_inr?: string; offering_name?: string }
+        | { total_savings_inr?: string; household_reserve_inr?: string; offering_name?: string; business_category?:string; venture_operation_id?:string }
         | undefined;
       const savings = Number(setup?.total_savings_inr ?? 10000);
       const reserve = Number(setup?.household_reserve_inr ?? 6000);
+      if(body.apply_type==="business_setup"){
+        expect(setup?.venture_operation_id).toMatch(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i);
+        savedVenture={id:savedVentureId,venture_id:savedVentureId,label:setup?.offering_name,entry_mode:"challenge_idea",business_category:setup?.business_category,status:"active",case_revision:1,work_place:null,sell_place:null,channel:null,authored_text:null,confirmed_facts:{},withdrawn_dependencies:[],created_at:"2026-01-01T00:00:00Z",updated_at:"2026-01-01T00:00:00Z"};
+      }
       return route.fulfill({
         status: 200,
         json: {
@@ -391,6 +399,7 @@ async function mockCoFounderApi(
           business_limit_inr: Math.max(0, savings - reserve).toFixed(2),
           actual_profit_inr: "600.00",
           ...(body.apply_type==="profit_plan"?{scenario_id:"fixture-reviewed-profit"}:{}),
+          ...(body.apply_type==="business_setup"?{venture_id:savedVentureId,venture_case_revision:1}:{}),
           capital_reserve_warning: false,
           over_limit_by_inr: "0.00",
         },
@@ -506,14 +515,17 @@ test("Co-Founder full loop: mushroom idea -> Proposal Card -> Edit Details -> Ap
   await page.getByTestId("proposal-edit-savings").fill("10,000");
   await page.getByTestId("proposal-edit-reserve").fill("6000");
   await page.getByTestId("proposal-edit-biz-name").fill("My Oyster Mushroom Unit");
+  await expect(page.getByTestId("proposal-approve-btn")).toContainText("Save as new business");
   await page.getByTestId("proposal-approve-btn").click();
   await expect(page.getByTestId("proposal-saved-badge")).toBeVisible();
-
-  // Verify saved inside My Business
+  await expect(page.getByTestId("cofounder-workspace")).toBeVisible();
   await page.getByTestId("proposal-view-business-btn").click();
-  await expect(page.getByTestId("approved-business-plan-card")).toContainText(
-    "My Oyster Mushroom Unit",
-  );
+
+  // UI fixture: the returned immutable business ID selects the same record,
+  // instead of showing a second browser-only approved worksheet.
+  await expect(page.getByTestId("venture-case-selected")).toContainText("My Oyster Mushroom Unit");
+  await expect(page.getByTestId("venture-case-item-a1000000-0000-4000-8000-000000000099")).toBeVisible();
+  await expect(page.getByTestId("approved-business-plan-card")).toHaveCount(0);
   expect(applies.length).toBe(1);
 
   // Returned suggested economics do not count as a saved estimate.

@@ -79,7 +79,7 @@ const STOP_CANCEL_RE =
 const REPEAT_RE = /(మళ్లీ చెప్పు|మళ్ళీ చెప్పు|మళ్లీ విను|फिर से|दोबारा|repeat\b|say again)/i;
 const HELP_RE = /(సహాయం|ఎలా|मदद|कैसे|help\b|what can i say)/i;
 
-const SALE_RE = /(అమ్మకం|అమ్మకాలు|అమ్మాను|అమ్మాము|అమ్మిన|बिक्री|बेचा|बेचे|sold\b|sale\b|\b(?:ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b)/i;
+const SALE_RE = /(అమ్మకం|అమ్మకాలు|అమ్మాను|అమ్మాము|అమ్మిన|అమ్మి(?=.{0,60}(?:₹|రూపాయలు|రూ\.?).{0,30}(?:వచ్చాయి|వచ్చింది|సంపాదించాను))|बिक्री|बेचा|बेचे|sold\b|sale\b|\b(?:ammanu|ammaanu|ammamu|ammaamu|ammakalu)\b|\bammi\b(?=.{0,60}(?:₹|rupayalu|rupees|rs).{0,30}(?:vachayi|vacchayi|vachindi|vacchindi)))/i;
 const UDHAAR_RE = /(ఉధార్|బాకీ|అప్పు|उधार|बाकी|credit\b|udhaar\b)/i;
 const ADVANCE_RE = /(అడ్వాన్స్|एडवांस|advance\b)/i;
 const OWNER_DRAW_RE = /(సొంత ఖర్చు|ఇంటి ఖర్చు|निजी खर्च|घर खर्च|owner draw|personal)/i;

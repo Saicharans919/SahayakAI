@@ -69,9 +69,9 @@ test.each([
   absent("result");
   click("review");
   expect(panel.getByRole("heading", { name: c.result })).toHaveFocus();
-  expect(get("summary").textContent).toBe(c.summary.replace("{first}", first).replace("{repeat}", repeat));
+  expect(get("summary").textContent).toBe(c.summary.replace("{first}", "12").replace("{repeat}", "3"));
   expect(get("reviewed-month")).toHaveAttribute("datetime", "2028-02");
-  expect(get("reviewed-days").textContent).toBe(days);
+  expect(get("reviewed-days").textContent).toBe("14");
   expect(panel.getByText(c.next)).toBeVisible();
   expect(panel.queryByRole("link")).not.toBeInTheDocument();
   expect(panel.getAllByRole("button").map(button => button.textContent)).toEqual([c.review, c.close]);

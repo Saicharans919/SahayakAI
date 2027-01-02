@@ -14,7 +14,7 @@ const row=(id:string,label:string,rev:number):VentureCaseResponse=>({
 });
 const noop=()=>{};
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();document.cookie="sahayak_csrf=;Max-Age=0;path=/";});
-async function setup({ focused = true, separatePlan = false, listFailure = false, ordinaryOwner = false, canonicalOwner = false } = {}){
+async function setup({ focused = true, separatePlan = false, listFailure = false, ordinaryOwner = false, canonicalOwner = false, legacyEntry=false, linkedLegacy=false } = {}){
   vi.resetModules();
   vi.stubEnv("VITE_RENDER_AUTH_TEST",ordinaryOwner?"false":"true");vi.stubEnv("VITE_USE_COOKIE_SESSION","true");vi.stubEnv("VITE_ENABLE_ORDER_LEDGER_UI","false");
   vi.stubGlobal("fetch",vi.fn(()=>Promise.reject(Error("No network"))));
@@ -54,10 +54,10 @@ async function setup({ focused = true, separatePlan = false, listFailure = false
     const [portReady,setPortReady]=useState(false),[,setPing]=useState(0);
     const login=(id:string)=>{owner=id;s.setSessionFromAuth({founder_id:id,display_name:"Test founder",access_token:"synthetic",csrf_token:"workspace-test",preferred_language:"en-IN"} as AuthTokenResponse)};
     return <><button onClick={()=>login(A)}>Login A</button><button onClick={()=>login(B)}>Login B</button>{ordinaryOwner&&<><button onClick={()=>setPortReady(true)}>Verified port arrives</button><button onClick={()=>setPing(v=>v+1)}>Rerender host</button></>}
-      {s.phase==="authenticated"&&<MyBusinessView canonicalOwnerProfile={canonicalOwner} ownerPlannerPort={ordinaryOwner&&portReady&&s.founderId===A?testOwnerPort:undefined} t={getTranslations(s.effectiveLanguage)} language={s.effectiveLanguage} authToken={s.authToken}
+      {s.phase==="authenticated"&&<MyBusinessView canonicalOwnerProfile={canonicalOwner} legacyDurableCaseProfile={legacyEntry||linkedLegacy} legacyRecordEntry={legacyEntry} ownerPlannerSelectedId={linkedLegacy?PLAN:undefined} ownerPlannerPort={ordinaryOwner&&portReady&&s.founderId===A?testOwnerPort:undefined} t={getTranslations(s.effectiveLanguage)} language={s.effectiveLanguage} authToken={s.authToken}
         hideAmounts={s.hideAmounts} silentMode practiceMode={s.practiceMode} founderName={s.founderName} domainPacks={[pack]} activePack={pack} sliceFlags={s.sliceFlags}
         onboarding={{businessCategory:"retail_vending",entryMode:"already_running",offeringName:"Test profile",unitLabel:"pack",skills:[],dailyHours:2,equipment:[],totalSavingsInr:0,householdReserveInr:0,businessLimitInr:0,confirmed:false}}
-        capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={separatePlan?{...EMPTY_COFOUNDER_STATE,approvedPlan:{businessCategory:"retail_vending",offeringName:"Separate test operating plan",unitLabel:"pack",startupCostInr:0,totalSavingsInr:1000,householdReserveInr:500,businessLimitInr:500,expectedDailyProfitMinInr:20,expectedDailyProfitMaxInr:40,firstThreeSteps:[],schemes:[],approvedAt:"2027-01-02T00:00:00.000Z"}}:EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask={focused?"plan":undefined}
+        capitalFirewall={s.capitalFirewall} effectiveBusinessLimit={0} savedState={separatePlan?{...EMPTY_COFOUNDER_STATE,approvedPlan:{businessCategory:"retail_vending",offeringName:"Separate test operating plan",unitLabel:"pack",startupCostInr:0,totalSavingsInr:1000,householdReserveInr:500,businessLimitInr:500,expectedDailyProfitMinInr:20,expectedDailyProfitMaxInr:40,firstThreeSteps:[],schemes:[],approvedAt:"2027-01-02T00:00:00.000Z",...(linkedLegacy?{ventureId:PLAN}:{})}}:EMPTY_COFOUNDER_STATE} initialTab="plan" focusedTask={focused?"plan":undefined}
         onUpdateOnboarding={noop} onSelectCategory={noop} onStartPractice100={noop} onOpenMoneySafety={noop} onPendingSyncChange={noop} onAskCoFounder={ask} onCaptionUpdate={noop}/>}
     </>;
   }
@@ -160,3 +160,19 @@ test("canonical owner keeps old worksheet separate and sends deliberate planning
  expect(f.ask).toHaveBeenCalledTimes(1);
  expect(f.writes).not.toHaveBeenCalled();
 },60000);
+
+ test("legacy direct records entry after fresh auth opens owned list without selecting an unrelated case",async()=>{
+ const f=await setup({focused:false,ordinaryOwner:true,legacyEntry:true});
+ expect(await screen.findByTestId("venture-case-item-"+PLAN)).toBeVisible();
+ expect(screen.getByTestId("venture-case-item-"+OTHER)).toBeVisible();
+ expect(screen.queryByTestId("venture-case-selected")).toBeNull();
+ expect(screen.queryByTestId("separate-operating-plan-section")).toBeNull();
+ expect(f.writes).not.toHaveBeenCalled();
+ },60000);
+ test("legacy approved receipt selects exact durable case and does not display duplicate local worksheet",async()=>{
+ const f=await setup({focused:false,ordinaryOwner:true,linkedLegacy:true,separatePlan:true});
+ expect(await screen.findByTestId("venture-case-selected")).toContainText("Test primary business");
+ expect(screen.queryByTestId("approved-business-plan-card")).toBeNull();
+ expect(screen.queryByTestId("canonical-legacy-worksheet-note")).toBeNull();
+ expect(f.writes).not.toHaveBeenCalled();
+ },60000);

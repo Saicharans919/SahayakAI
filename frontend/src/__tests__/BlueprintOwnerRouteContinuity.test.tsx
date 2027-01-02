@@ -1,23 +1,23 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();vi.unstubAllGlobals();vi.doUnmock("../App");window.history.replaceState(null,"","/");});
 
-async function setup(){
+async function setup(canonical=true,locale:"en"|"te"|"hi"="en"){
  vi.resetModules();
- vi.stubEnv("MODE","owner-planner-contract-test");
- vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST","true");
+ vi.stubEnv("MODE",canonical?"owner-planner-contract-test":"production");
+ vi.stubEnv("VITE_ENABLE_FOUNDER_PLANNER_OWNER_CONTRACT_TEST",canonical?"true":"false");
  vi.stubEnv("VITE_RENDER_AUTH_TEST","false");vi.stubEnv("VITE_RENDER_READ_ONLY_STAGING","false");
  const fetcher=vi.fn().mockRejectedValue(Error("No request before explicit owner entry"));
  vi.stubGlobal("fetch",fetcher);
  // Verify only the outer boundary: the real cookie/identity verification has its
  // independent full browser/PG proof, and is deliberately not bypassed here.
- vi.doMock("../App",()=>({AdultOwnerEntry:()=> <div data-testid="observed-owner-entry">{window.location.hash||"home"}</div> }));
+ vi.doMock("../App",()=>({AdultOwnerEntry:({locale,initialAuthMode}:{locale:string;initialAuthMode?:string})=> <div data-testid="observed-owner-entry" data-locale={locale} data-auth-mode={initialAuthMode||"login"}>{window.location.hash||"home"}</div> }));
  const {BlueprintApp}=await import("../BlueprintApp");
  window.history.replaceState(null,"","/#/business");
  render(<BlueprintApp/>);
- fireEvent.click(screen.getByTestId("start-select-en"));
+ fireEvent.click(screen.getByTestId("start-select-"+locale));
  return fetcher;
 }
 
@@ -62,3 +62,30 @@ test.each([
  expect(screen.getByRole("heading",{level:1})).toHaveTextContent(ownerHeading);
  expect(screen.getByRole("heading",{level:1})).not.toHaveTextContent(/\?\s*$/);
 });
+
+ test("default new-founder entry starts register in selected Telugu without opening records",async()=>{
+ const fetcher=await setup(false,"te");
+ expect(screen.queryByTestId("observed-owner-entry")).toBeNull();
+ expect(fetcher).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByTestId("auth-test-sign-in"));
+ const entry=await screen.findByTestId("observed-owner-entry");
+ expect(entry).toHaveTextContent("home");expect(entry).toHaveAttribute("data-locale","te");expect(entry).toHaveAttribute("data-auth-mode","register");
+ });
+ test("default saved-record reload opens login with selected Hindi only after explicit choice",async()=>{
+ const fetcher=await setup(false,"hi");
+ expect(screen.getByTestId("owner-route-hint")).toBeVisible();
+ expect(screen.queryByTestId("observed-owner-entry")).toBeNull();expect(fetcher).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByTestId("legacy-owner-saved"));
+ const entry=await screen.findByTestId("observed-owner-entry");
+ expect(entry).toHaveTextContent("#/business");expect(entry).toHaveAttribute("data-locale","hi");expect(entry).toHaveAttribute("data-auth-mode","login");
+ });
+ test("explicit register form sends chosen language, not a stored device locale",async()=>{
+ vi.resetModules();vi.stubEnv("VITE_RENDER_AUTH_TEST","false");
+ const {AuthScreen}=await import("../screens/AuthScreen");const {getTranslations}=await import("../i18n");const {apiClient}=await import("../api/client");
+ const registered=vi.spyOn(apiClient,"register").mockResolvedValue({founder_id:"synthetic-reg",access_token:"synthetic",display_name:"Synthetic founder",preferred_language:"hi-IN"} as never),signedIn=vi.fn();
+ render(<AuthScreen language="hi" t={getTranslations("hi")} showDemoBar={false} initialMode="register" onAuthenticated={signedIn} onBack={vi.fn()}/>);
+ expect(screen.getByTestId("auth-name-input")).toBeVisible();
+ fireEvent.change(screen.getByTestId("auth-phone-input"),{target:{value:"9000000000"}});fireEvent.change(screen.getByTestId("auth-name-input"),{target:{value:"Synthetic founder"}});fireEvent.change(screen.getByTestId("auth-password-input"),{target:{value:"SyntheticPass42!"}});
+ fireEvent.click(screen.getByTestId("auth-submit-btn"));await waitFor(()=>expect(registered).toHaveBeenCalledTimes(1));
+ expect(registered).toHaveBeenCalledWith(expect.objectContaining({preferred_language:"hi-IN",display_name:"Synthetic founder"}));expect(signedIn).toHaveBeenCalledTimes(1);
+ });

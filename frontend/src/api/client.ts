@@ -106,6 +106,7 @@ export type QaPreflightCheckItem = components["schemas"]["QaPreflightCheckItem"]
 export type QaPreflightResponse = components["schemas"]["QaPreflightResponse"];
 // Co-Founder wire contract. Pydantic Decimal outputs are JSON strings.
 export type AreaType = "metro" | "rural_aspirational";
+export type AreaClassification = AreaType | "unknown";
 export type CoFounderWorkflowStage = "S1_IDEA_SETUP" | "S2_PRICING_FEES" | "S3_GET_CUSTOMERS" | "S4_PAPERWORK_OFFICE" | "S5_DAILY_RUN";
 export type CoFounderOfficeType = "dic" | "lead_bank" | "csc_meeseva" | "municipal" | "rseti" | "bank_mitra" | "block_office";
 export type CoFounderContextInput = Omit<components["schemas"]["CoFounderContextInput"], "area_type" | "state"> & { state?: string; area_type?: AreaType | null };
@@ -135,7 +136,8 @@ export interface CoFounderPlaybookGuide {
 }
 export interface CoFounderOfficeLocatorProposal {
   pincode: string; locality: string; district: string; state: string;
-  source: "curated_verified" | "india_post_api" | "postal_prefix_fallback"; gst_threshold_note: string; area_type: AreaType; area_guidance: string;
+  source: "curated_verified" | "india_post_api" | "postal_prefix_fallback"; gst_threshold_note: string; area_type: AreaClassification; area_guidance: string;
+  area_classification?: AreaClassification; candidate_only?: boolean;
   catchment_disambiguation_required?: boolean;
   catchment_boundary_note?: string;
   jurisdiction_warning_code?: string | null;
@@ -168,7 +170,7 @@ export type CoFounderTurnRequest = Omit<components["schemas"]["CoFounderTurnRequ
 };
 export type CoFounderTurnResponse = Omit<components["schemas"]["CoFounderTurnResponse"], "intent" | "proposal" | "workflow_stage" | "completed_stages" | "resolved_pincode" | "resolved_state" | "resolved_area_type"> & {
   intent: CoFounderIntent; proposal?: CoFounderProposal | null; workflow_stage: CoFounderWorkflowStage; completed_stages: CoFounderWorkflowStage[];
-  resolved_pincode?: string | null; resolved_state?: string | null; resolved_area_type: AreaType;
+  resolved_pincode?: string | null; resolved_state?: string | null; resolved_area_type: AreaClassification;
 };
 
 // Wire schemas stay generated. Keep optional input defaults ergonomic for callers.

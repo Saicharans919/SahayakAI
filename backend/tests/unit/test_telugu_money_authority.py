@@ -21,6 +21,9 @@ from app.services.money_lexicon import exact_digit_rupees
     "నా దగ్గర ఐదు వేల రూపాయలు ఉన్నాయి",
     "naa daggara aidu velu rupayalu unnayi",
     "I have ₹5,000",
+    "నేను కర్నూలులో టీ స్టాల్ పెట్టాలనుకుంటున్నాను. నా దగ్గర మొత్తం ₹5000 ఉన్నాయి. ఎలా మొదలుపెట్టాలి?",
+    "నా దగ్గర మొత్తం ₹౫,౦౦౦ ఉన్నాయి",
+    "naa daggara mottam ₹5000 unnayi",
 ])
 def test_explicit_five_thousand_savings(utterance: str) -> None:
     assert _read_entered_savings(utterance) == Decimal("5000")
@@ -52,6 +55,9 @@ def test_budget_is_not_savings_and_grouping_is_exact() -> None:
     "టీ అమ్మాను ఏడు వందల రూపాయలు",
     "70 టీలు అమ్మాను, 700 రూపాయలు వచ్చాయి",
     "tea ammanu 700 rupayalu",
+    "ఈరోజు టీ అమ్మి ₹700 వచ్చాయి",
+    "ఈరోజు టీ అమ్మి ₹౭౦౦ వచ్చాయి",
+    "tea ammi 700 rupayalu vachayi",
 ])
 def test_native_and_roman_sale_totals(utterance: str) -> None:
     rows, missing = reported_transactions(utterance) or ([], {"missing"})
@@ -68,6 +74,9 @@ def test_native_and_roman_sale_totals(utterance: str) -> None:
     ("ఈరోజు పాలు 300, టీ పొడి 150, చక్కెర 100 ఖర్చు అయ్యింది", [("పాలు", "300.00"), ("టీ పొడి", "150.00"), ("చక్కెర", "100.00")]),
     ("పాలు ₹౩౦౦, టీ పొడి ₹150, చక్కెర ₹100 ఖర్చు", [("పాలు", "300.00"), ("టీ పొడి", "150.00"), ("చక్కెర", "100.00")]),
     ("paalu 300, tea podi 150, chakkera 100 kharchu", [("paalu", "300.00"), ("tea podi", "150.00"), ("chakkera", "100.00")]),
+    ("ఈరోజు పాలు, టీ పొడి, చక్కెర కోసం ₹300 ఖర్చు చేశాను", [("పాలు, టీ పొడి, చక్కెర", "300.00")]),
+    ("ఈరోజు పాలు, టీ పొడి, చక్కెర కోసం ₹౩౦౦ ఖర్చు చేశాను", [("పాలు, టీ పొడి, చక్కెర", "300.00")]),
+    ("paalu, tea podi, chakkera kosam ₹300 kharchu", [("paalu, tea podi, chakkera", "300.00")]),
 ])
 def test_list_items_remain_distinct(utterance: str, expected: list[tuple[str, str]]) -> None:
     rows, missing = reported_transactions(utterance) or ([], {"missing"})
@@ -90,6 +99,8 @@ def test_list_items_remain_distinct(utterance: str, expected: list[tuple[str, st
     "పాలు 300, చక్కెర 100 ఖర్చు చేయలేదు",
     "రేపు టీ అమ్మకాలు 700 రూపాయలు అవుతాయి",
     "టీ అమ్మకాలు 700 రూపాయలు ఎలా పెంచాలి?",
+    "పాలు, టీ పొడి, చక్కెర ₹300 ఖర్చు",
+    "పాలు, టీ పొడి, చక్కెర కోసం ₹౩0౦ ఖర్చు చేశాను",
 ])
 def test_no_partial_or_ambiguous_money_write(utterance: str) -> None:
     result = extract_spoken_drafts(transcript=utterance, founder_id=uuid4())
@@ -106,8 +117,7 @@ def test_untrusted_missing_economics_and_truncated_title_are_not_admitted() -> N
     assert _verify_business_option(raw={**raw, "suggested_unit_cost_inr": "0"}, **kwargs) is None
     for language, title in (("en", "Tea stall " * 20), ("te", "టీ దుకాణం " * 20)):
         checked = _verify_business_option(raw={**raw, "title": title}, **{**kwargs, "lang": language})
-        assert checked is not None and len(checked.title) <= 120
-        assert checked.title != title.strip()[:120]
+        assert checked is None  # reject overlong untrusted title, never chop a word
 
 
 @pytest.mark.asyncio
@@ -137,3 +147,49 @@ def test_completed_tender_sale_does_not_get_absorbed_by_expense_list(utterance: 
     rows, missing = reported_transactions(utterance) or ([], {"missing"})
     assert not missing
     assert [f'{r["action_type"]}:{r["amount_inr"]}' for r in rows] == expected
+
+
+@pytest.mark.asyncio
+async def test_exact_recovered_tea_stall_audit_journey() -> None:
+    opening = "నేను కర్నూలులో టీ స్టాల్ పెట్టాలనుకుంటున్నాను. నా దగ్గర మొత్తం ₹5000 ఉన్నాయి. ఎలా మొదలుపెట్టాలి?"
+    budget = await run_cofounder_turn(message=opening, language_code="te", llm_model="mock", _local_only=True)
+    assert budget.intent == "explore_business" and budget.proposal is not None
+    options = budget.proposal.business_options
+    assert len(options) == 2 and all("టీ" in o.title and len(o.title) <= 120 for o in options)
+    assert all(o.recommended_total_savings_inr == Decimal(5000) and o.startup_cost_inr == 0 for o in options)
+    assert "ఊహా" in budget.assistant_reply and "10000" not in budget.assistant_reply
+    profit = await run_cofounder_turn(
+        message="రోజుకు 80 కప్పుల టీ, ఒక కప్పు ₹10కి అమ్మితే, ఒక కప్పు ఖర్చు ₹4 అయితే రోజుకు ఎంత లాభం వస్తుంది?",
+        language_code="te", llm_model="mock", _local_only=True, _tool_intent="plan_profit",
+    )
+    assert profit.intent == "plan_profit" and profit.proposal is not None and profit.proposal.profit_plan
+    plan = profit.proposal.profit_plan
+    assert (plan.selling_price_per_unit_inr, plan.unit_cost_inr, plan.units_per_day) == (Decimal(10), Decimal(4), 80)
+    assert plan.revenue_inr - plan.unit_cost_inr * plan.units_per_day == Decimal(480)
+    assert "నిర్ధారించండి" in profit.assistant_reply
+    sale = await run_cofounder_turn(message="ఈరోజు టీ అమ్మి ₹700 వచ్చాయి", language_code="te", llm_model="mock", _local_only=True)
+    assert sale.proposal is not None
+    assert [(r.action_type, r.amount_inr) for r in sale.proposal.money_drafts] == [("sale", Decimal(700))]
+    expense = await run_cofounder_turn(message="ఈరోజు పాలు, టీ పొడి, చక్కెర కోసం ₹300 ఖర్చు చేశాను", language_code="te", llm_model="mock", _local_only=True)
+    assert expense.proposal is not None
+    assert [(r.item,r.amount_inr) for r in expense.proposal.money_drafts] == [("పాలు, టీ పొడి, చక్కెర",Decimal(300))]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("utterance", [
+    "కర్నూలు పిన్ 518001 లో నా టీ స్టాల్ కోసం ప్రభుత్వ పథకాలు, FSSAI మరియు దగ్గర్లో ఉన్న ఆఫీసు చెప్పండి",
+    "పిన్ 518001 దగ్గర్లో ఆఫీసు వెతకండి",
+])
+async def test_exact_native_kurnool_office_locator(utterance: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services.location import pincode_router
+    async def no_postal_lookup(_pin):
+        return None
+    monkeypatch.setattr(pincode_router, "_lookup_india_post", no_postal_lookup)
+    response = await run_cofounder_turn(message=utterance, language_code="te", llm_model="mock", _local_only=True)
+    assert response.intent == "locate_office" and response.proposal is not None
+    loc = response.proposal.office_locator
+    assert loc is not None and loc.pincode == "518001"
+    assert loc.candidate_only is True and loc.area_classification == "unknown"
+    assert loc.area_type == "unknown" and response.resolved_area_type == "unknown"
+    assert loc.offices and all(not office.phone for office in loc.offices)
+    assert any(office.portal_url for office in loc.offices)

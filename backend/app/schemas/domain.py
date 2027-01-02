@@ -1670,7 +1670,7 @@ class CoFounderOfficeLocatorProposal(BaseModel):
     locality: str
     district: str
     state: str
-    area_type: AreaType = "metro"
+    area_type: AreaClassification = "unknown"
     area_classification: AreaClassification = "unknown"
     candidate_only: bool = False
     area_guidance: str = ""
@@ -1785,11 +1785,12 @@ class CoFounderTurnResponse(BaseModel):
     completed_stages: list[CoFounderWorkflowStage] = Field(default_factory=list)
     resolved_state: str | None = None
     resolved_pincode: str | None = None
-    resolved_area_type: AreaType = "metro"
+    resolved_area_type: AreaClassification = "unknown"
     extracted_scope: ExtractedScopeInfo | None = None
 
 
 class CoFounderBusinessSetupApply(BaseModel):
+    venture_operation_id: UUID | None = None
     business_category: BusinessCategory = "custom"
     offering_name: str = Field(min_length=2, max_length=160)
     unit_label: str = Field(default="pack", max_length=40)
@@ -1853,6 +1854,8 @@ class CoFounderApplyResponse(BaseModel):
     message: str
     transaction_id: UUID | None = None
     scenario_id: UUID | None = None
+    venture_id: UUID | None = None
+    venture_case_revision: int | None = Field(default=None, ge=1)
     business_limit_inr: Decimal | None = None
     household_reserve_inr: Decimal | None = None
     total_savings_inr: Decimal | None = None

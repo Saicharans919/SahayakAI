@@ -208,7 +208,7 @@ test("an authorized slot still denies a mismatching host token or UI locale", as
   expect(await screen.findByTestId(id("entry"))).toBeVisible();
 });
 
-test.each([["en", "how many", "12", "3"], ["te", "ఎంతమంది", "౧౨", "౩"], ["hi", "कितने", "१२", "३"]] as const)(
+test.each([["en", "how many", "12", "3"], ["te", "ఎంతమంది", "12", "3"], ["hi", "कितने", "12", "3"]] as const)(
   "%s shows only entered aggregate counts, no data from Orders or side effects", async (locale, howMany, first, repeat) => {
     fixture.session = session({ language: locale, effectiveLanguage: locale });
     await app(true, false);

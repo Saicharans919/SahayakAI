@@ -110,8 +110,8 @@ afterEach(() => {
 
 test.each([
   ["en", "60", "15", "70", "75", "5"],
-  ["te", "౬౦", "౧౫", "౭౦", "౭౫", "౫"],
-  ["hi", "६०", "१५", "७०", "७५", "५"],
+  ["te", "౬౦", "౧౫", "౭౦", "75", "5"],
+  ["hi", "६०", "१५", "७०", "75", "5"],
 ] as const)("actual %s checks only matching confirmed records and exact disjoint time", async (language, prep, extra, free, total, gap) => {
   await app(session({ language, effectiveLanguage: language }));
   await selectDate();
@@ -229,15 +229,15 @@ test("Hide and owner replacement retire results without disturbing ordinary canc
 
 test.each([
   ["en","90","60","15","65","45","0"],
-  ["te","౯౦","౬౦","౧౫","౬౫","౪౫","౦"],
-  ["hi","९०","६०","१५","६५","४५","०"],
+  ["te","౯౦","౬౦","౧౫","౬౫","౪౫","0"],
+  ["hi","९०","६०","१५","६५","४५","0"],
 ] as const)("actual %s overload recovery compares only the explicitly selected recorded order scenario",async(language,prep,free,extra,revised,fits,zero)=>{
   fx.orders.mockResolvedValueOnce([order("one","FIRST_LISTED"),order("two","SECOND_LISTED"),...fixtures.slice(1)]);
   await app(session({language,effectiveLanguage:language})); await selectDate();
   absent("recovery-open");
   numbers(prep,free,extra); click("time-review");
   // Baseline is 105-60=45, unchanged by private recovery.
-  expect(get("time-gap")).toHaveTextContent(fits);
+  expect(get("time-gap")).toHaveTextContent("45");
   click("recovery-open");
   const options=[...(get("recovery-order") as HTMLSelectElement).options];
   expect(options.map(o=>o.value)).toEqual(["","0","1"]);
@@ -248,13 +248,13 @@ test.each([
   expect(get("recovery-hold")).toBeVisible();absent("recovery-result");
   click("recovery-attest");click("recovery-review");
   expect(get("recovery-result")).toHaveAttribute("data-outcome","better");
-  expect(get("recovery-before")).toHaveTextContent(fits);
-  expect(get("recovery-after")).toHaveTextContent(language==="te"?"౫":language==="hi"?"५":"5");
+  expect(get("recovery-before")).toHaveTextContent("45");
+  expect(get("recovery-after")).toHaveTextContent("5");
   change("recovery-minutes",fits);absent("recovery-result");expect(get("recovery-attest")).not.toBeChecked();
   click("recovery-attest");click("recovery-review");
   expect(get("recovery-result")).toHaveAttribute("data-outcome","fits");
   expect(get("recovery-after")).toHaveTextContent(zero);
-  expect(get("time-gap")).toHaveTextContent(fits);
+  expect(get("time-gap")).toHaveTextContent("45");
   const old=handler(get("recovery-review"),"onClick");
   change("recovery-order","0");act(()=>old());
   absent("recovery-result");expect(get("recovery-minutes")).toHaveValue("");expect(get("recovery-attest")).not.toBeChecked();

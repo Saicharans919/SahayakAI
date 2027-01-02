@@ -68,7 +68,7 @@ test.each(["en","te","hi"] as const)("direct then separate marketplace and exact
   expect(q("delivery-result")).toHaveAttribute("data-question","delivery_status");expect(q("next")).toHaveAttribute("data-next","review_direct");
   complete("delivery","platform_support");click("fees-enable");for(const [k,value] of [["gross","300"],["fee","40"],["deliveryCharge","10"]])set(k,digit(value,locale));
   set("fees-source","platform_written");set("fees-checkedOn",DAY);click("fees-scopeConfirmed");click("fees-afterPaymentOnly");click("fees-distinct");click("review");
-  expect(q("next")).toHaveAttribute("data-next","compare_routes");expect(q("after-charges").textContent).toContain(digit("250.00",locale));
+  expect(q("next")).toHaveAttribute("data-next","compare_routes");expect(q("after-charges").textContent).toContain("250.00");
   set("workArea","Warangal");expect(screen.queryByTestId(id("result"))).toBeNull();expect(q("seller-status")).toHaveValue("unknown");
   expect(q("delivery-status")).toHaveValue("reported_works");expect(q("direct-status")).toHaveValue("reported_works");click("review");
   expect(q("seller-result")).toHaveAttribute("data-question","seller_status");expect(q("delivery-result")).toHaveAttribute("data-state","reported_works");

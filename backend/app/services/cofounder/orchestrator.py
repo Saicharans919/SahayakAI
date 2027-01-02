@@ -26,6 +26,7 @@ from app.core.language import (
     sanitize_tts_text,
 )
 from app.schemas.domain import (
+    AreaClassification,
     AreaType,
     CoFounderActiveBusinessInput,
     CoFounderBusinessOption,
@@ -121,13 +122,17 @@ _ALLOWED_ACTION_TYPES = frozenset(
 _NUMBER_TOKEN_RE = re.compile(r"(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d+)?)", re.IGNORECASE)
 _UNITS_RE = re.compile(
     r"(\d+)\s*(?:packs?|packets?|tiffins?|meals?|boxes?|pieces?|units?|bags?|jars?|bottles?|blouses?|items?|orders?|cups?|teas?|"
-    r"టీలు|కప్పులు|గ్లాసులు|ప్యాకెట్లు|ప్యాక్|టిఫిన్లు|భోజనాలు|బ్యాగులు|పీసులు|"
+    r"టీలు|కప్పులు|కప్పుల|కప్పు|గ్లాసులు|ప్యాకెట్లు|ప్యాక్|టిఫిన్లు|భోజనాలు|బ్యాగులు|పీసులు|"
     r"पैकेट|पैक|टिफिन|थाली|बैग|पीस)",
     re.IGNORECASE,
 )
 _SELLING_PRICE_RE = re.compile(
     r"(?:\bat\b|@|\bprice\b|\brate\b|selling\s+price|ధర|అమ్మకం\s*ధర|कीमत|दाम|बिक्री\s*कीमत)\s*(?:of|is|:)?\s*(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d+)?)",
     re.IGNORECASE,
+)
+_SELLING_PRICE_BACKWARD_RE = re.compile(
+    r"(?:₹|రూ\.?|rs\.?\s*|inr\s*)(\d+(?:,\d+)*(?:\.\d{1,2})?)(?![\d.,])\s*(?:కి|కు)\s*(?:అమ్మితే|అమ్ముతే|అమ్ముతాను|అమ్మే)",
+    re.I,
 )
 _COST_PRICE_RE = re.compile(
     r"(?:cost(?:s)?|buy(?:ing)?|expense|spend|kharch|laagat|ఖర్చు|ఖర్చే|లాగత్|लागत|खर्च)\s*(?:of|is|:)?\s*(?:₹|rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d+)?)",
@@ -696,6 +701,12 @@ def _verify_business_option(
         clean = value.strip()
         return clean if len(clean) <= cap else fallback
 
+    raw_title = raw.get("title")
+    if untrusted_text and (
+        not isinstance(raw_title, str) or not raw_title.strip() or len(raw_title.strip()) > 120
+        or not _script_clean(raw_title, lang) or _UNCHECKED_OUTCOME.search(raw_title)
+    ):
+        return None
     unit_label = option_text("unit_label", pack.unit_label, 40)
     startup_cost = _safe_decimal(raw.get("startup_cost_inr"))
     # Do not approve a generative option with no cost or a negative cost.
@@ -794,7 +805,7 @@ def _verify_business_option(
 _SAVINGS_CUE = (
     r"(?:\b(?:total\s+)?savings\b|\bsaved\b|పొదుపు|మొత్తం\s+పొదుపు|बचत|जमा\s+पूंजी)"
 )
-_POSSESSION_CUE = r"(?:నా\s+(?:దగ్గర|వద్ద|చేతిలో)|\b(?:naa?|nenu)\s+(?:daggara|vadda)\b|\bi have\b)"
+_POSSESSION_CUE = r"(?:నా\s+(?:దగ్గర|వద్ద|చేతిలో)|\b(?:naa?|nenu)\s+(?:daggara|vadda)\b|\bi have\b)(?:\s+(?:మొత్తం|మొత్తంగా|mottam|motham|total))?"
 _CURRENCY_MARK = r"(?:₹|\brs\.?|\binr|రూ\.?)\s*"
 _RUPEE_WORD = r"(?:rupees?\b|rupayalu\b|rupayi\b|రూపాయలు|రూపాయల|రూపాయలు\s+ఉన్నాయి|रुपये|रुपए)"
 _NUMERAL = r"(?:\d+(?:,\d+)*(?:\.\d{1,2})?|" + TELUGU_WHOLE_PATTERN + r")"
@@ -899,7 +910,34 @@ def _deterministic_business_options(
 ) -> tuple[str, str, list[CoFounderBusinessOption]]:
     lower = message.lower()
 
-    if any(k in lower or k in message for k in ("mushroom", "మష్రూమ్", "పుట్టగొడుగు", "मशरूम")):
+    if re.search(r"టీ\s*(?:స్టాల్|దుకాణం)|చాయ్|\b(?:tea|chai)\s+(?:stall|shop)\b|चाय\s*(?:की\s*)?(?:दुकान|स्टॉल)", message, re.I):
+        title = _pick(lang, "చిన్న టీ వ్యాపారం కోసం రెండు మార్గాలు", "छोटे चाय कारोबार के दो तरीके", "Two ways to test a small tea business")
+        reply = _pick(lang, "ముందుగా ఖర్చు చేయకుండా ఉదయం టీ కొనేవాళ్ల అవసరం అడగండి. ఈ ధరలు ఊహా ఉదాహరణలు మాత్రమే.", "पहले सुबह चाय खरीदने वालों से उनकी ज़रूरत पूछें, खर्च न करें। ये दाम सिर्फ़ उदाहरण हैं।", "Ask morning tea buyers what they need before spending. Any prices are hypothetical examples only.")
+        raw_opts = [
+            {
+                "title": _pick(lang, "ఉదయం దుకాణాల వారితో టీ అవసరం తెలుసుకోవడం", "सुबह दुकानदारों से चाय की ज़रूरत पूछना", "Morning tea demand check with nearby shop workers"),
+                "business_category": "food", "unit_label": _pick(lang, "కప్పు", "कप", "cup"),
+                "why_it_fits": _pick(lang,"ముందుగా కొనేవాళ్లు ఉన్నారో అడగండి. కొత్త అద్దె లేదా సరుకు కొనడం అవసరం లేదు.","पहले संभावित खरीदारों से पूछें। नया किराया या सामान खरीदना ज़रूरी नहीं।","A no-spend customer check before any new rent or material purchase."),
+                "startup_cost_inr": "0", "suggested_price_inr": "10", "suggested_unit_cost_inr": "6", "suggested_daily_units": 10,
+                "first_three_steps": [
+                    _pick(lang,"ఉదయం వచ్చే దుకాణాల వారిని వారు టీ ఎప్పుడు కొనుగోలు చేస్తారో అడగండి.","सुबह दुकानदारों से पूछें कि वे चाय कब खरीदते हैं।","Ask nearby shop workers when they usually buy tea."),
+                    _pick(lang,"పాలు, టీ పొడి, చక్కెర, గ్యాస్, కప్పుల అసలు ధరలు రాసుకోండి.","दूध, चायपत्ती, चीनी, ईंधन और कप के असली दाम लिखें।","Write down actual milk, tea powder, sugar, fuel and cup prices."),
+                    _pick(lang,"డిమాండ్, స్థలం, స్థానిక అనుమతులు నిర్ధారించే వరకు సరుకు కొనవద్దు.","माँग, जगह और स्थानीय अनुमति जाँचने तक सामान न खरीदें।","Do not buy stock until demand, selling place and local permissions are checked."),
+                ],
+            },
+            {
+                "title": _pick(lang, "ముందస్తు ఆర్డర్లతో చిన్న టీ ప్రయోగం", "पहले ऑर्डर पूछकर छोटा चाय परीक्षण", "Small tea trial after confirmed orders"),
+                "business_category": "food", "unit_label": _pick(lang, "కప్పు", "कप", "cup"),
+                "why_it_fits": _pick(lang,"టీ ఎవరు, ఎంత కావాలంటారో తెలుసుకున్న తర్వాతే ఖర్చు నిర్ణయించండి.","पहले जानें किसे कितनी चाय चाहिए, फिर खर्च तय करें।","Confirm the actual buyer and quantity before deciding any spending."),
+                "startup_cost_inr": "0", "suggested_price_inr": "12", "suggested_unit_cost_inr": "7", "suggested_daily_units": 8,
+                "first_three_steps": [
+                    _pick(lang,"ఆసక్తి తెలిపిన వారిని టీ సమయం, పరిమాణం అడగండి.","रुचि दिखाने वालों से समय और मात्रा पूछें।","Ask interested buyers about time and quantity."),
+                    _pick(lang,"ఖచ్చితమైన ధర, ఖర్చు మీరే చూసి రాయండి.","सही दाम और खर्च खुद जाँचकर लिखें।","Check and record your actual price and unit cost."),
+                    _pick(lang,"అనుమతులు, అమ్మే స్థలం, చేతిలోని డబ్బు చూసిన తర్వాతే నిర్ణయం తీసుకోండి.","अनुमति, बेचने की जगह और उपलब्ध पैसे जाँचकर ही निर्णय लें।","Check permissions, selling place and available money before deciding."),
+                ],
+            },
+        ]
+    elif any(k in lower or k in message for k in ("mushroom", "మష్రూమ్", "పుట్టగొడుగు", "मशरूम")):
         title = _pick(lang, "మష్రూమ్ వ్యాపార మార్గాలు", "मशरूम बिज़नेस के विकल्प", "Mushroom Business Options")
         reply = _pick(
             lang,
@@ -1190,7 +1228,7 @@ def _parse_deterministic_profit_inputs(message: str) -> tuple[Decimal, Decimal, 
     if has_invalid_digit_money_token(message):
         return None
     quantities = list(_UNITS_RE.finditer(message))
-    prices = list(_SELLING_PRICE_RE.finditer(message))
+    prices = list(_SELLING_PRICE_RE.finditer(message)) + list(_SELLING_PRICE_BACKWARD_RE.finditer(message))
     costs = list(_COST_PRICE_RE.finditer(message))
     if len(quantities) != 1 or len(costs) != 1 or len(prices) > 1:
         return None
@@ -1404,7 +1442,7 @@ def _prospective_cost_question(text: str) -> bool:
 _OFFICE_CUE_RE = re.compile(
     r"\b(nearest\s+office|local\s+office|where\s+to\s+go|office\s+address|dic\b|csc\b|"
     r"meeseva|mee\s*seva|lead\s+bank|branch\s+address|rseti|office)\b|"
-    r"(ఆఫీస్|కార్యాలయ|మీ-సేవ|మీసేవ|చిరునామా|ఎక్కడికి\s*వెళ్లాలి)|"
+    r"(ఆఫీసు|ఆఫీస్|ఆఫీసులు|కార్యాలయ|మీ-సేవ|మీసేవ|చిరునామా|ఎక్కడికి\s*వెళ్లాలి)|"
     r"(ऑफिस|कार्यालय|पता|कहाँ\s*जाएँ|मी-सेवा)",
     re.IGNORECASE,
 )
@@ -1693,7 +1731,7 @@ def _prefer_llm_reply(
     """llm_data exists only for a successful, non-mock structured model call."""
     # A curated address certifies neither local eligibility nor fees or training.
     # Office navigation uses the same deterministic reply even if the model offers prose.
-    if intent == "locate_office":
+    if intent == "locate_office" or (intent == "plan_profit" and proposal is not None and proposal.profit_plan is not None):
         llm_data = None
     raw = (llm_data or {}).get("assistant_reply")
     forbidden_hit = False
@@ -1992,7 +2030,7 @@ async def run_cofounder_turn(
     residence_hint = (active_business.area_type if active_business else None) or ctx.area_type
     route_area = (get_pincode_metadata(active_pincode)[1]
                   if active_pincode in CURATED_PINCODES else residence_hint)
-    resolved_area: AreaType = route_area or "metro"  # required wire fallback, not a policy fact
+    resolved_area: AreaClassification = route_area or "unknown"
     existing_completed: list[CoFounderWorkflowStage] = list(
         active_business.completed_stages if active_business else []
     )
@@ -2059,7 +2097,7 @@ async def run_cofounder_turn(
         return CoFounderTurnResponse(turn_id=turn_id, transcript="", language_code=norm_bcp47,
             intent="clarify", assistant_reply=privacy_reply, spoken_reply=privacy_reply,
             provider="privacy_guard", workflow_stage=current_stage, completed_stages=existing_completed,
-            resolved_state=None, resolved_pincode=None, resolved_area_type="metro")
+            resolved_state=None, resolved_pincode=None, resolved_area_type="unknown")
 
     # 2. Single structured LLM call (Gemini 3.8 Flash -> 3.5 Flash Lite fallback)
     llm_data: dict[str, Any] | None = None
@@ -2155,7 +2193,10 @@ async def run_cofounder_turn(
         intent = "explore_business" if llm_intent == "explore_business" else "business_playbook_guide"
     elif reported is not None and not (_SCHEME_CUE_RE.search(clean_msg) or _REG_FEE_RE.search(clean_msg)) and _parse_deterministic_profit_inputs(clean_msg) is None:
         intent = "clarify" if "unconfirmed" in reported[1] else "record_money"
-    elif office_request and not _SCHEME_CUE_RE.search(clean_msg):
+    elif office_request and (
+        not _SCHEME_CUE_RE.search(clean_msg)
+        or (active_pincode and re.search(r"దగ్గర్లో|దగ్గరలో|సమీపంలో|\b(?:nearby|nearest|local)\b|पास|नज़दीक", clean_msg, re.I))
+    ):
         intent = "locate_office"
     elif llm_intent in _ALLOWED_INTENTS and not (llm_intent == "locate_office" and extracted_pin and not office_request):
         intent = llm_intent  # type: ignore[assignment]
@@ -2341,7 +2382,7 @@ async def run_cofounder_turn(
                 language_code=lang, area_type_hint=residence_hint,
             )
             resolved_state = get_confirmed_pincode_state(pin_to_use) or resolved_state
-            resolved_area = locator.area_type
+            resolved_area = locator.area_classification
             next_stage = "S4_PAPERWORK_OFFICE"
             curated = locator.source == "curated_verified"
             reply = _pick(lang,
@@ -2416,7 +2457,7 @@ async def run_cofounder_turn(
             pricing_snapshot_units=snap.units_per_day if snap else None,
         )
         resolved_state = packet.state or None
-        resolved_area = packet.area_type
+        resolved_area = route_area or "unknown"
         next_stage = "S4_PAPERWORK_OFFICE"
         reply = _pick(
             lang,
@@ -2439,7 +2480,7 @@ async def run_cofounder_turn(
         # receipts or locally explicit authored roles are the only authority.
         price, cost, units = det_pi or (None, None, None)
         if _tool_intent == "plan_profit":
-            price, cost, units = _verified_profit or (None, None, None)
+            price, cost, units = _verified_profit or det_pi or (None, None, None)
         if price is None or price <= ZERO or cost is None or units is None:
             # Never fabricate math inputs!
             intent = "clarify"
@@ -2469,8 +2510,12 @@ async def run_cofounder_turn(
         else:
             p_cat = str(parsed_pi.get("business_category") or active_category).strip().lower()
             p_unit = str(parsed_pi.get("unit_label") or get_domain_pack(p_cat if p_cat in _ALLOWED_CATEGORIES else "food").unit_label)
-            p_hours = _safe_decimal(parsed_pi.get("founder_hours_per_day"), ctx.daily_hours) or ctx.daily_hours
-            p_overhead = _safe_decimal(parsed_pi.get("fixed_daily_overhead_inr"), ZERO) or ZERO
+            # The immutable proposal shape still requires a provisional
+            # scenario projection. Model guesses cannot become reviewed
+            # expense/hours or saved assumptions; the UI and actual apply
+            # require founder-entered values, including explicit zero.
+            p_hours = ctx.daily_hours
+            p_overhead = ZERO
             profit_plan = _build_profit_proposal(
                 scenario_name=str(parsed_pi.get("scenario_name") or _pick(lang, "రోజువారీ లాభ అంచనా", "रोज़ाना मुनाफा जाँच", "Daily Profit Check")),
                 business_category=p_cat,
@@ -2482,18 +2527,19 @@ async def run_cofounder_turn(
                 fixed_overhead=p_overhead,
                 business_limit=business_limit,
                 lang=lang,
-                candidate_llm_text=str(llm_data.get("assistant_reply")) if llm_data and lang == "en" else None,
+                candidate_llm_text=None,
             )
             reply = _pick(lang, "లాభం లెక్కించే ముందు మీ ధర, ఒక్కో వస్తువు ఖర్చు, సంఖ్య, రోజువారీ ఖర్చు, పని గంటలు, వృథా శాతం చూసి నిర్ధారించండి.", "मुनाफ़ा रखने से पहले अपना दाम, प्रति इकाई लागत, संख्या, रोज़ का खर्च, काम के घंटे और बर्बादी जाँचें।", "Review your price, unit cost, units, daily costs, hours and waste before keeping this profit estimate.")
+            profit_plan.explanation = reply
             proposal = CoFounderProposal(
                 proposal_id=proposal_id,
                 intent="plan_profit",
-                title=_pick(lang, "నిర్ధారిత లాభ అంచనా", "सत्यापित मुनाफा जाँच", "Verified Profit Check"),
+                title=_pick(lang, "లాభం లెక్కకు వివరాలు చూడండి", "मुनाफ़े के लिए विवरण जाँचें", "Review profit inputs"),
                 summary=_pick(
                     lang,
-                    "ఖచ్చితమైన దశాంశ లెక్కలతో సిద్ధం చేయబడింది. సేవ్ చేయడానికి ఆమోదించండి లేదా వివరాలు మార్చండి.",
-                    "सटीक गणित के साथ तैयार। सेव करने के लिए मंज़ूर करें या विवरण बदलें।",
-                    "Computed with exact Decimal math — never guessed. Approve to save or tap Edit Details.",
+                    "ఇది ఇంకా ఉదాహరణ లెక్క మాత్రమే. మీ నిజమైన పని గంటలు, రోజువారీ ఖర్చులు, వృథా శాతం రాసి చూసిన తర్వాతే సేవ్ చేయండి.",
+                    "यह अभी सिर्फ़ उदाहरण है। अपने असली काम के घंटे, रोज़ का खर्च और बर्बादी भरकर जाँचें, फिर सहेजें।",
+                    "This is a provisional example only. Enter and review your actual work hours, daily expenses and waste before saving.",
                 ),
                 can_approve=True,
                 profit_plan=profit_plan,

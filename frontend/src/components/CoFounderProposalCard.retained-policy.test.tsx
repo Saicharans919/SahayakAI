@@ -7,7 +7,7 @@ import {CoFounderWorkspace, coFounderHistory, type CoFounderTurnEntry} from "../
 import {getTranslations, type Language} from "../i18n";
 import {audioController} from "../voice/audioController";
 import {CoFounderProposalCard} from "./CoFounderProposalCard";
-import {retainedBusinessNarrative} from "../features/cofounder_context/retainedPolicyView";
+import {retainedBusinessNarrative,retainedPolicyCopy} from "../features/cofounder_context/retainedPolicyView";
 
 const langs = ["en", "te", "hi"] as const;
 const privateClaim = "LEGACY_GRANT pay a fee and apply for MUDRA now";
@@ -102,7 +102,8 @@ it.each(langs)("keeps the intact business-check sentence of a mixed tea-stall re
  expect(screen.getByTestId("cofounder-assistant-reply")).toHaveTextContent(actual);
  const warning=screen.getByTestId("cofounder-policy-warning").textContent!;
  expect(warning).toMatch(language==="en"?/haven’t confirmed/:language==="te"?/నిర్ధారించలేదు/:/पुष्टि नहीं/);
- expect(screen.getByTestId("proposal-option-0")).toHaveTextContent(title);expect(document.body).not.toHaveTextContent(privateClaim);expect(screen.queryByTestId("next-suggestion-0")).toBeNull();
+ expect(screen.getByTestId("proposal-option-0")).toHaveTextContent(title);expect(document.body).not.toHaveTextContent(privateClaim);
+ const article=screen.getByTestId("cofounder-assistant-reply").closest("article")!;expect(article.textContent?.split(retainedPolicyCopy(language).summary).length).toBe(2);expect(article.textContent?.split(retainedPolicyCopy(language).next).length).toBe(2);expect(within(article).getByText("PMEGP")).toBeVisible();expect(screen.queryByTestId("next-suggestion-0")).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:getTranslations(language).repeatAudio}));expect(listen).toHaveBeenCalledWith(actual+" "+warning,expect.any(Object));expect(caption).toHaveBeenCalledWith(actual+" "+warning);
  expect(coFounderHistory([item])).toEqual([{role:"user",text:"Paper example"},{role:"assistant",text:actual,intent:"explore_business",stage:"S1_IDEA_SETUP"}]);
 });

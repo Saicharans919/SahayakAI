@@ -75,11 +75,14 @@ interface CoFounderProposalCardProps {
   t: TranslationBundle;
   language: Language;
   hideAmounts: boolean;
+  /** Workspace already displays the held-policy notice once for the full turn. */
+  policyWarningAlreadyShown?: boolean;
   status: "pending" | "saving" | "approved" | "cancelled" | "unknown";
   savedMessage?: string;
   verifiedProfit?: VerifiedProfitView;
   authToken?: string;
   requestBusiness?: CoFounderActiveBusinessInput;
+  durableBusinessSetup?: boolean;
   onApproveBusiness: (data: EditedBusinessApproval) => Promise<void>;
   onApproveProfit: (data: EditedProfitApproval) => Promise<void>;
   onApproveMoney: (data: EditedMoneyApproval) => Promise<void>;
@@ -161,11 +164,13 @@ export function CoFounderProposalCard({
   t,
   language,
   hideAmounts,
+  policyWarningAlreadyShown = false,
   status,
   savedMessage,
   verifiedProfit,
   authToken,
   requestBusiness,
+  durableBusinessSetup=false,
   onApproveBusiness,
   onApproveProfit,
   onApproveMoney,
@@ -293,7 +298,8 @@ export function CoFounderProposalCard({
   const savings = parseApprovalAmount(editSavings);
   const reserve = parseApprovalAmount(editReserve);
   const amount = parseApprovalAmount(editAmount);
-  const validBusiness = savings !== null && reserve !== null && reserve.paise <= savings.paise;
+  const validBusinessName=!durableBusinessSetup||Boolean((editBizName.trim()||activeOpt?.title||"").trim())&&Array.from((editBizName.trim()||activeOpt?.title||"").trim()).length<=80;
+  const validBusiness = savings !== null && reserve !== null && reserve.paise <= savings.paise && validBusinessName;
   const validEntry = amount !== null && amount.paise > 0n;
   // A calculated projection from suggested inputs is not the founder's reviewed profit.
   const needsProfitRecheck = Boolean(proposal.intent === "plan_profit" && !verifiedProfit);
@@ -365,8 +371,8 @@ export function CoFounderProposalCard({
         <span className="font-bold text-ink">{retainedPolicyTopic(s.rule_code, language)}</span>
         <span className="rounded-full px-2.5 py-0.5 text-xs font-bold bg-surfaceRaised text-inkMuted border border-borderStrong">{display.badge}</span>
       </div>
-      <p className="mt-1 text-inkMuted">{display.summary}</p>
-      <p className="mt-1 font-semibold text-primary">{display.next}</p>
+      {(!policyWarningAlreadyShown||display.summary!==neutral.summary)&&<p className="mt-1 text-inkMuted">{display.summary}</p>}
+      {(!policyWarningAlreadyShown||display.next!==neutral.next)&&<p className="mt-1 font-semibold text-primary">{display.next}</p>}
     </div>;
   };
   const neutral = retainedPolicyCopy(language);
@@ -384,7 +390,7 @@ export function CoFounderProposalCard({
             <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{proposal.intent==="plan_profit"?t.cards.f03.title:policyKind?neutral[policyKind]:detail(proposal.title)}</span>
           </div>
-          <p className="mt-0.5 text-sm text-inkMuted">{proposal.intent==="plan_profit"?"":policyKind?neutral.summary:showOriginalProfitDetails?detail(proposal.summary):""}</p>
+          <p className="mt-0.5 text-sm text-inkMuted">{proposal.intent==="plan_profit"?"":policyKind?(policyWarningAlreadyShown?"":neutral.summary):showOriginalProfitDetails?detail(proposal.summary):""}</p>
         </div>
       </div>
 
@@ -398,7 +404,7 @@ export function CoFounderProposalCard({
             </div>)}</div>}
           {guide.verified_profit_plan && <p className="font-bold text-primary">{copy.profit}: <span data-amount="true">{fmt(guide.estimated_monthly_profit_inr)}</span></p>}
           {guide.customer_acquisition_steps.length > 0 && <div><h4 className="font-bold">{copy.customers}</h4>{showList(guide.customer_acquisition_steps)}</div>}
-          {guide.compliance_notes.length > 0 && <div><h4 className="font-bold">{copy.notes}</h4><p>{neutral.next}</p></div>}
+          {guide.compliance_notes.length > 0 && <div><h4 className="font-bold">{copy.notes}</h4><p>{policyWarningAlreadyShown?GST_VERIFICATION_COPY[language].badge:neutral.next}</p></div>}
           {guide.marketing_script && <div className="space-y-1"><p className="select-text">{detail(guide.marketing_script)}</p>
             <button type="button" disabled={hideAmounts} onClick={() => void copyPitch()} className={ACTION_BUTTON}>{copy.copy}</button></div>}
           <div className="flex flex-wrap gap-2">
@@ -667,6 +673,7 @@ export function CoFounderProposalCard({
                   type="text"
                   data-testid="proposal-edit-biz-name"
                   value={editBizName}
+                  maxLength={durableBusinessSetup?80:120}
                   onChange={(e) => {editEpoch.current++;setEditBizName(e.target.value);}}
                   className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 text-base font-semibold text-ink"
                 />
@@ -750,7 +757,7 @@ export function CoFounderProposalCard({
       )}
 
       {canApprove && status === "pending" && !hideAmounts && invalidApproval && (
-        <p role="alert" data-testid="proposal-invalid-amount" className="text-sm font-semibold text-dangerInk">{proposal.intent === "explore_business" ? copy.invalidReserve : copy.invalidNumber}</p>
+        <p role="alert" data-testid="proposal-invalid-amount" className="text-sm font-semibold text-dangerInk">{proposal.intent === "explore_business" ? (!validBusinessName?({en:"Enter a business name of 1–80 characters.",te:"వ్యాపారం పేరు 1–80 అక్షరాల్లో రాయండి.",hi:"कारोबार का नाम 1–80 अक्षरों में लिखें।"})[language==="hi"||language==="te"?language:"en"]:copy.invalidReserve) : copy.invalidNumber}</p>
       )}
 
       {/* APPROVAL ACTION BAR */}
@@ -767,7 +774,7 @@ export function CoFounderProposalCard({
             className="inline-flex min-h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-base font-bold text-primaryInk transition-colors hover:bg-primaryHover disabled:opacity-60"
           >
             <Check className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-            <span>{cf.approveAndSave}</span>
+            <span>{proposal.intent==="explore_business"&&durableBusinessSetup?({en:"Save as new business",te:"కొత్త వ్యాపారంగా సేవ్ చేయండి",hi:"नए कारोबार के रूप में सेव करें"})[language==="hi"||language==="te"?language:"en"]:cf.approveAndSave}</span>
           </button>
           {proposal.intent !== "explore_business" && <button
             type="button"
