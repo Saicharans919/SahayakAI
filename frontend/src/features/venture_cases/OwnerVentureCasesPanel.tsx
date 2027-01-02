@@ -14,6 +14,7 @@ import { emptyScenario, matchesReview, parseRupeesToPaise, reviewScenario } from
 import { VentureEvidence } from "./VentureEvidence";
 import ReviewedPlanSnapshot from "./ReviewedPlanSnapshot";
 import TestPlanNextCheck from "./TestPlanNextCheck";
+import VentureOperatingContinuation, { type WorkspaceCase, type WorkspaceOrder, type WorkspaceTask } from "./VentureOperatingContinuation";
 import {localPlannerFixtureOwnerAvailable} from "../cofounder_context/planner-local-api";
 
 type SupportedLocale = "te" | "hi" | "en";
@@ -28,6 +29,7 @@ interface OwnerVentureCasesPanelProps {
   onClose?: () => void;
   initialSelectedId?: string;
   onInitialSelected?: () => void;
+  onOpenOperating?: (scope: WorkspaceCase & {businessCategory:string;workAreaLabel:string|null}, task:WorkspaceTask, order?:WorkspaceOrder) => void;
 }
 
 export { parseRupeesToPaise } from "./receiptReview";
@@ -198,7 +200,7 @@ function OwnerCaseReview({
   locale,
   token, ownerId,
   hideAmounts,
-  onClose, initialSelectedId, onInitialSelected,
+  onClose, initialSelectedId, onInitialSelected, onOpenOperating,
 }: OwnerVentureCasesPanelProps) {
   const c = (entry: { en: string; te: string; hi: string }) => pickLocalized(locale, entry);
   const abortRef = useRef<AbortController | null>(null);
@@ -213,6 +215,8 @@ function OwnerCaseReview({
   const [cases, setCases] = useState<VentureCaseResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId??null);
   const explicitSelection = useRef(initialSelectedId).current;
+  const workspaceMode=!!ownerId&&token===COOKIE_SESSION_SENTINEL;
+  const compactCase=!!explicitSelection||workspaceMode;
   // MyBusiness's one-use selection comes from its existing owner-validated
   // handoff. Bind this additional read-only check to that same mounted visit.
   const testNextOrigin=useRef({id:initialSelectedId,ownerId,token}).current;
@@ -227,7 +231,7 @@ function OwnerCaseReview({
   // A quote action belongs to one visible disclosure of one selected case.
   // Closing or switching case synchronously retires retained submit/click handlers.
   type QuoteLease = Readonly<{caseId:string|null;open:boolean}>;
-  const quoteLeaseRef = useRef<QuoteLease>({caseId:initialSelectedId??null,open:!explicitSelection});
+  const quoteLeaseRef = useRef<QuoteLease>({caseId:initialSelectedId??null,open:!compactCase});
   const [quoteLease,setQuoteLease] = useState(quoteLeaseRef.current);
   const quoteSectionRef = useRef<HTMLElement|null>(null);
   const selectedQuoteCase = useRef<VentureCaseResponse|null>(null);
@@ -239,16 +243,19 @@ function OwnerCaseReview({
   },[]);
   const selectCase=useCallback((id:string|null)=>{
     if(id!==testNextOrigin.id){testNextRetired.current=true;testNextWitness.current=null}
-    if(id!==quoteLeaseRef.current.caseId){publishQuoteLease(id,!explicitSelection);setQuotesReady(false);}
+    if(id!==quoteLeaseRef.current.caseId){publishQuoteLease(id,!compactCase);setQuotesReady(false);}
     setSelectedId(id);
-  },[explicitSelection,publishQuoteLease,testNextOrigin]);
-  const [showNewPlan,setShowNewPlan] = useState(!explicitSelection);
-  const createVisible = useRef(!explicitSelection);
+  },[compactCase,publishQuoteLease,testNextOrigin]);
+  const [showNewPlan,setShowNewPlan] = useState(!explicitSelection&&!workspaceMode);
+  const createVisible = useRef(!explicitSelection&&!workspaceMode);
+  const initialListRead=useRef(false);
+  function showCreate(visible:boolean){createVisibilityEpoch.current++;createVisible.current=visible;setShowNewPlan(visible)}
+
   const createVisibilityEpoch=useRef(0);
   const createRenderEpoch=createVisibilityEpoch.current;
   const selectedHeading = useRef<HTMLHeadingElement>(null);
   const focusedHandoff = useRef(false);
-  function toggleNewPlan(){createVisibilityEpoch.current++;createVisible.current=!createVisible.current;setShowNewPlan(createVisible.current)}
+  function toggleNewPlan(){showCreate(!createVisible.current)}
   const handoffSelection=useRef(initialSelectedId);
   const consumeHandoff=useRef(onInitialSelected);
   const [handoffMissing,setHandoffMissing]=useState(false);
@@ -310,7 +317,7 @@ function OwnerCaseReview({
     const node=quoteSectionRef.current;
     return mountedRef.current&&!hideAmounts&&!!caseItem&&selectedQuoteCase.current===caseItem&&quoteLeaseRef.current===lease&&
       lease.caseId===caseItem.venture_id&&lease.open&&!!node?.isConnected&&
-      (!explicitSelection||(node instanceof HTMLDetailsElement&&node.open))&&!busy&&quotesReady&&!quoteMutationPending.current;
+      (!compactCase||(node instanceof HTMLDetailsElement&&node.open))&&!busy&&quotesReady&&!quoteMutationPending.current;
   }
   useEffect(()=>{
     if(explicitSelection&&selectedCase?.venture_id===explicitSelection&&!focusedHandoff.current&&!hideAmounts){
@@ -349,6 +356,9 @@ function OwnerCaseReview({
       testNextWitness.current=exact.length===1?exact[0]:null;
       setRefresh(value => value + 1);
       setCases(res.cases);
+      if(!initialListRead.current){initialListRead.current=true;
+        if(workspaceMode&&!explicitSelection&&!res.cases.length)showCreate(true);
+      }
       if(handoffSelection.current){const id=handoffSelection.current;handoffSelection.current=undefined;
         const present=res.cases.some(x=>x.venture_id===id);
         selectCase(present?id:null);setHandoffMissing(!present);consumeHandoff.current?.();
@@ -363,7 +373,7 @@ function OwnerCaseReview({
         selectCase(previousPresent?prev:null);
         setHandoffMissing(!previousPresent);
       }else{
-        selectCase(previousPresent?prev:res.cases[0]?.venture_id??null);
+        selectCase(previousPresent?prev:workspaceMode&&res.cases.length!==1?null:res.cases[0]?.venture_id??null);
       }
     } catch (err) {
       if (mountedRef.current && !signal.aborted) {
@@ -372,7 +382,7 @@ function OwnerCaseReview({
     } finally {
       if (mountedRef.current && !signal.aborted) setBusy(false);
     }
-  }, [invalidateReview, token, locale,publishQuoteLease,selectCase,testNextOrigin,explicitSelection]);
+  }, [invalidateReview, token, locale,publishQuoteLease,selectCase,testNextOrigin,explicitSelection,workspaceMode]);
 
   useEffect(() => {
     void loadCases();
@@ -448,6 +458,7 @@ function OwnerCaseReview({
       setAuthoredText("");
       setSkillNote("");
       setBuyerNote("");
+      if(workspaceMode)showCreate(false);
     } catch (err) {
       if (mountedRef.current) setErrorMsg(formatApiError(err, locale));
     } finally {
@@ -607,7 +618,7 @@ function OwnerCaseReview({
     : [];
 
   const testScope = authTestRecords&&<p role="note" data-testid="test-venture-record-scope" className="rounded-xl bg-primarySoft/40 p-3 text-sm">{({en:"Use invented names and notes starting with Test. A test quote needs a valid-through date. If that plan name already exists, open it instead.",te:"Test తో మొదలయ్యే ఊహించిన పేర్లు, నోట్స్ రాయండి. ధర ఏ తేదీ వరకు వర్తిస్తుందో తప్పకుండా చెప్పండి. అదే పేరు ఉన్న ప్లాన్‌ను తెరవండి.",hi:"बनाए हुए नाम और नोट Test से शुरू करें। भाव किस तारीख़ तक है, ज़रूर लिखें। वही प्लान पहले से है तो उसे खोलें।"} as const)[locale]}</p>;
-  const QuoteSection = explicitSelection ? "details" : "div";
+  const QuoteSection = compactCase ? "details" : "div";
   const createForm = (
       <form
         onSubmit={(e) => void handleCreateCase(e,createRenderEpoch)}
@@ -830,8 +841,8 @@ function OwnerCaseReview({
         </p>
       )}
 
-      {!explicitSelection&&createForm}
-      {!explicitSelection&&caseList}
+      {!explicitSelection&&!workspaceMode&&createForm}
+      {!explicitSelection&&!workspaceMode&&caseList}
 
       {/* Selected case details, quotes, revocation & live DecisionReceiptV1 */}
       {handoffMissing&&<p role="status" data-testid="handoff-case-unavailable">{({en:"The previously selected plan could not be confirmed in this account's current list. Choose a plan yourself; no other plan was selected as a substitute.",te:"ఇంతకు ముందు ఎంచుకున్న ప్లాన్ ఇప్పుడు ఈ ఖాతా జాబితాలో ఉందో నిర్ధారించలేకపోయాం. మీరే ఒక ప్లాన్ ఎంచుకోండి. బదులుగా వేరే ప్లాన్ ఎంచుకోలేదు.",hi:"पहले चुना हुआ प्लान इस खाते की मौजूदा सूची में है या नहीं, इसकी पुष्टि नहीं हुई। खुद प्लान चुनें; उसकी जगह दूसरा प्लान नहीं चुना गया।"})[locale]}</p>}
@@ -863,6 +874,18 @@ function OwnerCaseReview({
             testNextOrigin.id===selectedId&&selectedCase.venture_id===testNextOrigin.id&&
             <TestPlanNextCheck locale={locale} row={selectedCase} currentVisit={() => mountedRef.current && !testNextRetired.current && testNextWitness.current===selectedCase}/>}
 
+          {ownerId&&token===COOKIE_SESSION_SENTINEL&&!hideAmounts&&selectedCase.status==="active"&&!busy&&!errorMsg&&onOpenOperating&&
+            <VentureOperatingContinuation key={ownerId+":"+selectedCase.venture_id+":"+selectedCase.case_revision+":"+locale}
+              locale={locale} token={token} ownerId={ownerId} venture={selectedCase}
+              allowLink={!authTestRecords&&import.meta.env.VITE_RENDER_READ_ONLY_STAGING!=="true"} currentVisit={()=>mountedRef.current&&selectedQuoteCase.current===selectedCase&&quoteLeaseRef.current.caseId===selectedCase.venture_id&&!hideAmounts}
+              onOpenOperating={(task,order)=>{if(mountedRef.current&&selectedQuoteCase.current===selectedCase&&quoteLeaseRef.current.caseId===selectedCase.venture_id&&!hideAmounts)
+                onOpenOperating({id:selectedCase.venture_id,label:selectedCase.label,revision:selectedCase.case_revision,businessCategory:selectedCase.business_category,workAreaLabel:selectedCase.work_place??null},task,order)}}
+              onUpdated={updated=>{
+                if(!mountedRef.current||selectedQuoteCase.current!==selectedCase||quoteLeaseRef.current.caseId!==selectedCase.venture_id||hideAmounts)return;
+                invalidateReview("staleReceiptNotice");setQuotesReady(false);setRefresh(v=>v+1);
+                setCases(rows=>rows.map(row=>row.venture_id===updated.venture_id?updated:row));
+              }}/>}
+
           {independentEntries.length > 0 && (
             <div
               data-testid="venture-preserved-facts"
@@ -879,8 +902,8 @@ function OwnerCaseReview({
 
           {explicitSelection && testScope}
           {/* A transferred plan can be read before opening the optional quote form. */}
-          <QuoteSection key={selectedId} ref={(node:HTMLElement|null)=>{quoteSectionRef.current=node}} open={explicitSelection?quoteLease.open:undefined} onToggle={explicitSelection?event=>{const node=event.currentTarget;if(node===quoteSectionRef.current&&node instanceof HTMLDetailsElement&&quoteLeaseRef.current.caseId===selectedId)publishQuoteLease(selectedId,node.open)}:undefined} className="space-y-2.5 border-t border-borderSubtle pt-3">
-            {explicitSelection ? (
+          <QuoteSection key={selectedId} ref={(node:HTMLElement|null)=>{quoteSectionRef.current=node}} open={compactCase?quoteLease.open:undefined} onToggle={compactCase?event=>{const node=event.currentTarget;if(node===quoteSectionRef.current&&node instanceof HTMLDetailsElement&&quoteLeaseRef.current.caseId===selectedId)publishQuoteLease(selectedId,node.open)}:undefined} className="space-y-2.5 border-t border-borderSubtle pt-3">
+            {compactCase ? (
               <summary className="min-h-[48px] cursor-pointer py-3 font-bold text-primary" onClick={e=>{e.preventDefault();if(quoteLeaseRef.current===quoteLease&&quoteLease.caseId===selectedId)publishQuoteLease(selectedId,!quoteLease.open)}}>
                 {c(COPY.quotesTitle)} {quotesReady && quotes.length > 0 && `(${quotes.length})`}
               </summary>
@@ -1279,9 +1302,9 @@ function OwnerCaseReview({
         </div>
       )}
       {explicitSelection && !selectedCase && testScope}
-      {explicitSelection&&caseList}
-      {explicitSelection&&<div className="space-y-2">
-        <button type="button" data-testid="venture-create-toggle" aria-expanded={showNewPlan} onClick={toggleNewPlan}
+      {(explicitSelection||workspaceMode)&&caseList}
+      {(explicitSelection||workspaceMode)&&<div className="space-y-2">
+        <button type="button" data-testid="venture-create-toggle" disabled={busy||workspaceMode&&!initialListRead.current} aria-expanded={showNewPlan} onClick={toggleNewPlan}
           className="min-h-[48px] w-full rounded-xl border border-borderStrong bg-surfaceRaised px-3 py-2 text-sm font-bold text-ink">
           {showNewPlan?({en:"Hide new-plan form",te:"కొత్త ప్లాన్ ఫారం మూయండి",hi:"नया प्लान फ़ॉर्म बंद करें"})[locale]:c(COPY.newCaseTitle)}
         </button>

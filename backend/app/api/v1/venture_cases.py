@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import desc, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth_test_records import authorized as auth_test_write
@@ -23,7 +24,13 @@ from app.core.revocation_barrier import check_barrier_allows
 from app.core.security import get_current_founder_id
 from app.models.audit import AuditEvent
 from app.models.founder import AuthSession, Founder
-from app.models.venture_case import VentureCase, VentureCaseRevision, VentureWrittenQuote
+from app.models.ops import Order
+from app.models.venture_case import (
+    VentureCase,
+    VentureCaseLink,
+    VentureCaseRevision,
+    VentureWrittenQuote,
+)
 from app.schemas.decision_receipt import (
     DecisionFactItem,
     DecisionReceiptBuildRequest,
@@ -38,6 +45,10 @@ from app.schemas.venture_cases import (
     VentureCaseRevokeScopeRequest,
     VentureCaseUpdateRequest,
     VentureDecisionReceiptRequest,
+    VentureOrderChoice,
+    VentureOrderLinkRequest,
+    VentureOrderLinkResponse,
+    VentureOrderWorkspaceResponse,
     VentureQuoteCreateRequest,
     VentureQuoteListResponse,
     VentureQuoteResponse,
@@ -354,6 +365,136 @@ async def get_venture_reviewed_plan(
         except (KeyError, ValueError, TypeError):
             # An old/malformed snapshot is not a synthetic or inferred plan.
             raise _not_found() from None
+
+
+# Only an explicitly selected, existing order can be attributed. This is not
+# a per-venture ledger, money calculation, inventory movement or launch approval.
+_ORDER_LINK_TYPE = "order"
+_ORDER_LINK_LIMIT = 100
+
+
+def _order_link_conflict() -> SahayakError:
+    return SahayakError(
+        code="VENTURE_ORDER_LINK_CONFLICT",
+        message_en="This order or plan changed or is unavailable. Refresh before reviewing again.",
+        message_te="ఈ ఆర్డర్ లేదా ప్లాన్ మారింది లేదా అందుబాటులో లేదు. మళ్లీ తెరిచి చూడండి.",
+        message_hi="ऑर्डर या प्लान बदल गया है या उपलब्ध नहीं है। फिर से खोलकर देखें।",
+        status_code=409,
+    )
+
+
+def _order_choice(order: Order, revision: int | None) -> VentureOrderChoice:
+    return VentureOrderChoice(
+        order_id=order.id, customer_label=order.customer_label,
+        scheduled_for=order.scheduled_for, order_status=order.status,
+        order_version=order.record_version, linked_case_revision=revision,
+    )
+
+
+@router.get("/{venture_id}/order-workspace", response_model=VentureOrderWorkspaceResponse)
+async def get_venture_order_workspace(
+    venture_id: UUID, request: Request, response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureOrderWorkspaceResponse:
+    """Read linked and unassigned existing orders, under owner RLS, without moving anything."""
+    require_adult_audience(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    scope = _reviewed_plan_cookie_scope(request)
+    # Owner scope is necessary to exclude orders already assigned to any
+    # other venture; never return the identity or name of another venture.
+    async with founder_rls_transaction(founder_id) as session:
+        revision, case_status = await _current_reviewed_plan_scope(session, founder_id, venture_id, scope)
+        if case_status != "active":
+            raise _order_link_conflict()
+        links = VentureCaseLink
+        rows = (await session.execute(
+            select(Order, links.case_revision, links.venture_id)
+            .outerjoin(links, (links.founder_id == Order.founder_id)
+                       & (links.entity_type == _ORDER_LINK_TYPE)
+                       & (links.entity_id == Order.id))
+            .where(Order.founder_id == founder_id,
+                   ((links.venture_id == venture_id)
+                    | ((links.id.is_(None)) & (Order.status.in_(("confirmed", "fulfilled"))))))
+            .order_by(desc(Order.created_at), Order.id)
+            .limit(_ORDER_LINK_LIMIT + 1)
+        )).all()
+        current = await _current_reviewed_plan_scope(session, founder_id, venture_id, scope)
+        if current != (revision, "active"):
+            raise _order_link_conflict()
+        return VentureOrderWorkspaceResponse(
+            venture_id=venture_id, case_revision=revision,
+            linked_orders=[_order_choice(order, rev) for order, rev, linked in rows[:_ORDER_LINK_LIMIT]
+                           if linked == venture_id],
+            available_orders=[_order_choice(order, None) for order, _, linked in rows[:_ORDER_LINK_LIMIT]
+                              if linked is None],
+            limited=len(rows) > _ORDER_LINK_LIMIT,
+        )
+
+
+@router.post("/{venture_id}/order-links", response_model=VentureOrderLinkResponse)
+async def link_venture_order(
+    venture_id: UUID, payload: VentureOrderLinkRequest, request: Request, response: Response,
+    founder_id: Annotated[UUID, Depends(get_current_founder_id)],
+) -> VentureOrderLinkResponse:
+    """Confirm an immutable case/order association; create no order or ledger record."""
+    require_adult_audience(request)
+    require_writes_allowed(request, founder_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    scope = _reviewed_plan_cookie_scope(request)
+    if payload.founder_confirmed is not True:
+        raise _order_link_conflict()
+    async with founder_venture_rls_transaction(founder_id, venture_id) as session:
+        await lock_owner_ledger(session, founder_id)
+        # Serialize account closure, logout and epoch changes with this write,
+        # then recheck the exact authenticated cookie and revocation barrier.
+        sid, digest, _ = scope
+        await session.execute(select(Founder.id).where(Founder.id == founder_id).with_for_update())
+        await session.execute(select(AuthSession.id).where(
+            AuthSession.id == sid, AuthSession.founder_id == founder_id,
+            AuthSession.session_token_hash == digest,
+        ).with_for_update())
+        case = (await session.execute(select(VentureCase).where(
+            VentureCase.founder_id == founder_id, VentureCase.venture_id == venture_id,
+        ).with_for_update())).scalar_one_or_none()
+        if case is None:
+            raise _not_found()
+        if await _current_reviewed_plan_scope(session, founder_id, venture_id, scope) != (payload.expected_case_revision, "active"):
+            raise _order_link_conflict()
+        order = (await session.execute(select(Order).where(
+            Order.founder_id == founder_id, Order.id == payload.order_id,
+        ).with_for_update())).scalar_one_or_none()
+        if order is None:
+            raise _not_found()
+        if order.record_version != payload.expected_order_version:
+            raise _order_link_conflict()
+        if order.status not in ("confirmed", "fulfilled"):
+            raise _order_link_conflict()
+        statement = insert(VentureCaseLink).values(
+            id=uuid4(), founder_id=founder_id, venture_id=venture_id,
+            entity_type=_ORDER_LINK_TYPE, entity_id=order.id,
+            case_revision=case.case_revision,
+        ).on_conflict_do_nothing(constraint="uq_venture_case_links_entity").returning(VentureCaseLink.id)
+        inserted = (await session.execute(statement)).scalar_one_or_none()
+        link = (await session.execute(select(VentureCaseLink).where(
+            VentureCaseLink.founder_id == founder_id, VentureCaseLink.venture_id == venture_id,
+            VentureCaseLink.entity_type == _ORDER_LINK_TYPE, VentureCaseLink.entity_id == order.id,
+        ))).scalar_one_or_none()
+        # A link to another case remains hidden by composite RLS. Never
+        # reassign it, disclose it, or silently treat it as a successful replay.
+        if link is None:
+            raise _order_link_conflict()
+        if inserted is not None:
+            session.add(AuditEvent(
+                founder_id=founder_id, event_type="venture_order_linked", entity_type="venture_case_links",
+                entity_id=str(link.id), payload_json={"case_revision": link.case_revision},
+            ))
+            await session.flush()
+        if await _current_reviewed_plan_scope(session, founder_id, venture_id, scope) != (payload.expected_case_revision, "active"):
+            raise _order_link_conflict()
+        return VentureOrderLinkResponse(
+            venture_id=venture_id, order_id=order.id, linked_case_revision=link.case_revision,
+            already_linked=inserted is None,
+        )
 
 
 @router.patch(

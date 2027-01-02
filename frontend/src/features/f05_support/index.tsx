@@ -7,7 +7,7 @@ import {
 } from "../../api/client";
 import { useSession } from "../../app/SessionProvider";
 import { WorkAreaDeskPreview } from "./work-area-desk-preview";
-import { SchemePublicNavigation } from "./SchemePublicNavigation";
+import { SchemePublicNavigation, type SavedCaseSchemeScope } from "./SchemePublicNavigation";
 import { PrivateHelpSheet, PrivateHelpSheetClosed } from "./PrivateHelpSheet";
 import type { Language, TranslationBundle } from "../../i18n";
 import {
@@ -27,6 +27,7 @@ interface F05SupportProps {
   domainPack: DomainPackConfig;
   sliceFlags: Record<string, boolean>;
   initialSection?: "support" | "connect";
+  savedCaseScope?: SavedCaseSchemeScope;
   onboarding?: FounderOnboardingState;
   businessLimitInr: number;
   onCaptionUpdate: (caption: string) => void;
@@ -281,7 +282,7 @@ function ConnectPreparation({ language, token, scope, currentVisit }: {
  * Zero raw snake_case enums, zero 13x13px bare checkboxes, >=48px targets everywhere.
  */
 export function F05SupportShell(props: F05SupportProps) {
-  return <SupportVisit key={props.initialSection ?? "support"} {...props} />;
+  return <SupportVisit key={(props.initialSection ?? "support")+":"+(props.savedCaseScope?.id??"general")+":"+(props.savedCaseScope?.revision??"")+":"+(props.savedCaseScope?.ownerGeneration??"")} {...props} />;
 }
 
 function SupportVisit({
@@ -290,6 +291,7 @@ function SupportVisit({
   hideAmounts = false,
   authToken,
   initialSection = "support",
+  savedCaseScope,
 }: F05SupportProps) {
   const session = useSession();
   const [navigation, setNavigation] = useState<{ tab: "schemes" | "connect" }>(() => ({
@@ -317,9 +319,11 @@ function SupportVisit({
   const sheetVisit = useMemo(() => ({}), [scope, ownerToken, guest, language]);
 
   const schemeHeading = localSchemeHeading(language);
+  const savedScopeOwned = !savedCaseScope || Boolean(ownerToken) &&
+    savedCaseScope.ownerId===session.founderId && savedCaseScope.ownerGeneration===session.generation;
   const directoryAvailable = import.meta.env.VITE_RENDER_READ_ONLY_STAGING !== "true" &&
     !maskedConnect && !session.practiceMode && Boolean(ownerToken || guest) &&
-    session.effectiveLanguage === language &&
+    savedScopeOwned && session.effectiveLanguage === language &&
     (language === "en" || language === "te" || language === "hi");
 
   return (
@@ -369,9 +373,11 @@ function SupportVisit({
         </button>
       </div>
 
+      {activeTab === "schemes" && savedCaseScope && !savedScopeOwned && !maskedConnect &&
+        <p role="status" data-testid="official-source-saved-case-owner-held">{pickLocalized(language,{en:"Could not confirm the selected saved plan for this account. Return to your plan and choose the current one.",te:"ఈ ఖాతాలో ఎంచుకున్న సేవ్ చేసిన ప్లాన్‌ను నిర్ధారించలేకపోయాం. మీ ప్లాన్‌కు తిరిగి వెళ్లి ఇప్పటి ప్లాన్ ఎంచుకోండి.",hi:"इस खाते के लिए चुना हुआ सेव किया प्लान पक्का नहीं हुआ। अपने प्लान पर वापस जाएँ और मौजूदा प्लान चुनें।"})}</p>}
       {activeTab === "schemes" && directoryAvailable &&
         (language === "en" || language === "te" || language === "hi") &&
-        <SchemePublicNavigation language={language} visit={sheetVisit} currentVisit={currentDeskVisit} />}
+        <SchemePublicNavigation language={language} visit={sheetVisit} currentVisit={currentDeskVisit} savedCaseScope={ownerToken?savedCaseScope:undefined} />}
 
       {activeTab === "schemes" && (
         <SchemePreparation key={`${language}:${hideAmounts}`} language={language} hideAmounts={hideAmounts}

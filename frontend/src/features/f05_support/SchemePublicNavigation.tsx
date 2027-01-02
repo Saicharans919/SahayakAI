@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RegionalPublicLinks } from "./RegionalPublicLinks";
 import { SchemeTopicDirectory } from "./SchemeTopicDirectory";
+import { safeCaseText } from "../founder_local_journey/case-packet";
 
 type Language = "en" | "te" | "hi";
 
@@ -43,17 +44,86 @@ const copy = {
   },
 } as const;
 
-export function SchemePublicNavigation({ language, visit, currentVisit }: {
-  language: Language; visit: object; currentVisit: () => boolean;
+// The caller supplies only the persisted selected case after verifying the
+// current owner, generation and case revision. This is local readback, never
+// an admitted official work-area key or a programme match.
+export type SavedCaseSchemeScope = Readonly<{
+  id: string; revision: number; ownerId: string; ownerGeneration: number;
+  label: string; businessCategory: string;
+  workAreaLabel: string | null;
+}>;
+type ContextReadback = { label: string; workAreaLabel: string | null; revision: number };
+function readback(scope: SavedCaseSchemeScope): ContextReadback | null {
+  if (!scope || typeof scope.id !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u.test(scope.id) ||
+      !Number.isSafeInteger(scope.revision) || scope.revision < 1 ||
+      typeof scope.ownerId !== "string" || !scope.ownerId || scope.ownerId.length>128 ||
+      !Number.isSafeInteger(scope.ownerGeneration) || scope.ownerGeneration<0 ||
+      typeof scope.businessCategory !== "string" || !/^[a-z0-9_-]{1,64}$/u.test(scope.businessCategory) ||
+      typeof scope.label !== "string" || !scope.label.trim() || scope.label.trim() !== scope.label || /[\r\n]/u.test(scope.label)) return null;
+  const label=safeCaseText("offer",scope.label);
+  if(!label.ok || label.value !== scope.label) return null;
+  if(scope.workAreaLabel!==null){
+    if(typeof scope.workAreaLabel!=="string"||!scope.workAreaLabel.trim()||scope.workAreaLabel.trim()!==scope.workAreaLabel) return null;
+    const area=safeCaseText("work",scope.workAreaLabel);
+    if(!area.ok||area.value!==scope.workAreaLabel) return null;
+  }
+  return {label:label.value,workAreaLabel:scope.workAreaLabel,revision:scope.revision};
+}
+const caseCopy = {
+  en: {title:"Continue with your saved business",source:"Source: your saved plan",revision:"Version",work:"Work place as you wrote it",unknown:"Not entered",
+    note:"These are your own saved details, not verified government information or a finding that a scheme applies. You do not need to type them again. If you want local information, confirm the actual district or town limits. Nothing is sent to official websites.",
+    confirm:"Use these saved details",confirmed:"Using the saved plan as context only. Choose the information you want to read.",
+    clear:"Stop using these details",held:"Could not confirm the saved plan details for this check. Go back to your plan and choose the current one. No scheme information has been matched."},
+  te: {title:"సేవ్ చేసిన వ్యాపార ప్లాన్‌తో కొనసాగండి",source:"మూలం: మీరు సేవ్ చేసిన ప్లాన్",revision:"మార్పు సంఖ్య",work:"మీరు రాసిన పని చేసే చోటు",unknown:"ఇంకా రాయలేదు",
+    note:"ఇవి మీరు సేవ్ చేసిన వివరాలు మాత్రమే. ప్రభుత్వం తనిఖీ చేసిన వివరాలు కాదు, మీకు పథకం వస్తుందని కాదు. మళ్లీ టైప్ చేయాల్సిన అవసరం లేదు. స్థానిక సమాచారం కావాలంటే నిజంగా పని చేసే జిల్లా లేదా పట్టణ పరిధిని నిర్ధారించండి. ప్రభుత్వ వెబ్‌సైట్లకు ఏ వివరాలూ పంపం.",
+    confirm:"సేవ్ చేసిన ఈ వివరాలు వాడండి",confirmed:"సేవ్ చేసిన ప్లాన్‌ను సమాచారం కోసం మాత్రమే వాడుతున్నాం. ఏ వివరాలు చూడాలో ఎంచుకోండి.",
+    clear:"ఈ వివరాలు వాడడం ఆపండి",held:"ఈ తనిఖీకి సేవ్ చేసిన ప్లాన్ వివరాలు నిర్ధారించలేకపోయాం. మీ ప్లాన్‌కు తిరిగి వెళ్లి ఇప్పటి ప్లాన్ ఎంచుకోండి. ఏ పథకం వర్తిస్తుందో నిర్ణయించలేదు."},
+  hi: {title:"सेव किए कारोबार के साथ आगे बढ़ें",source:"स्रोत: आपका सेव किया प्लान",revision:"संस्करण",work:"आपने जो काम की जगह लिखी",unknown:"अभी नहीं लिखा",
+    note:"ये आपकी खुद की सेव की गई जानकारी है, सरकार से जाँची हुई जानकारी या किसी योजना का फैसला नहीं। दोबारा लिखने की ज़रूरत नहीं। स्थानीय जानकारी के लिए असल ज़िला या नगर सीमा की पुष्टि करें। सरकारी वेबसाइटों पर कोई जानकारी नहीं भेजी जाती।",
+    confirm:"ये सेव की हुई जानकारी इस्तेमाल करें",confirmed:"सेव किए प्लान को केवल संदर्भ की तरह इस्तेमाल कर रहे हैं। क्या पढ़ना है चुनें।",
+    clear:"इस जानकारी का इस्तेमाल रोकें",held:"इस जाँच के लिए सेव किया प्लान पक्का नहीं हुआ। अपने प्लान पर वापस जाएँ और मौजूदा प्लान चुनें। किसी योजना का मिलान नहीं हुआ।"},
+} as const;
+type Disclosure = Readonly<{ basis:object; phase:"unconfirmed"|"confirmed"; navVisit:object }>;
+
+export function SchemePublicNavigation({ language, visit, currentVisit, savedCaseScope }: {
+  language: Language; visit: object; currentVisit: () => boolean; savedCaseScope?: SavedCaseSchemeScope;
 }) {
-  const c = copy[language];
-  const live = useRef<object | null>(null);
-  useLayoutEffect(() => { live.current = visit; return () => { if (live.current === visit) live.current = null; }; }, [visit]);
-  const active = () => live.current === visit && currentVisit();
+  const c = copy[language], w = caseCopy[language];
+  const hasCase=savedCaseScope!==undefined;
+  const context=hasCase?readback(savedCaseScope):null;
+  const blank=useMemo<Disclosure>(()=>({basis:{},phase:"unconfirmed",navVisit:{}}),
+    [visit,language,hasCase,savedCaseScope?.id,savedCaseScope?.revision,savedCaseScope?.ownerId,savedCaseScope?.ownerGeneration,savedCaseScope?.label,savedCaseScope?.businessCategory,savedCaseScope?.workAreaLabel]);
+  const [issued,setIssued]=useState<Disclosure|null>(null);
+  const disclosure=issued?.basis===blank.basis?issued:blank;
+  const live=useRef<Disclosure|null>(null);
+  useLayoutEffect(()=>{live.current=blank;return()=>{live.current=null;}},[blank]);
+  const current=()=>live.current===disclosure&&currentVisit();
+  function change(phase:Disclosure["phase"]){
+    if(!hasCase||!context||!current()||disclosure.phase===phase)return;
+    const next={basis:blank.basis,phase,navVisit:{}};
+    live.current=next;setIssued(next);
+  }
+  const show=!hasCase||context!==null&&disclosure.phase==="confirmed";
+  const active=()=>current()&&show;
+  const childVisit=hasCase?disclosure.navVisit:visit;
   return <section lang={language} data-testid="f05-official-navigation" className="min-w-0 space-y-3 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
     <h2 className="text-lg font-extrabold text-ink">{c.title}</h2>
     <p role="note">{c.intro}</p>
-    <SchemeTopicDirectory language={language} visit={visit} currentVisit={active} />
+    {hasCase&&<section data-testid="official-source-saved-case-context" className="space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
+      <h3 className="font-bold text-ink">{w.title}</h3>
+      {!context?<p role="status" data-testid="official-source-case-context-held">{w.held}</p>:<>
+        <p data-testid="official-source-case-label" className="font-semibold">{w.source}: {context.label}</p>
+        <p className="text-sm">{w.revision}: {context.revision}</p>
+        <p data-testid="official-source-case-work-area">{w.work}: {context.workAreaLabel??w.unknown}</p>
+        <p role="note" className="text-sm">{w.note}</p>
+        {disclosure.phase==="confirmed"?<>
+          <p role="status" data-testid="official-source-case-confirmed">{w.confirmed}</p>
+          <button type="button" data-testid="official-source-case-clear" className="min-h-[48px] rounded-xl border border-borderStrong px-3 font-semibold" onClick={()=>change("unconfirmed")}>{w.clear}</button>
+        </>:<button type="button" data-testid="official-source-case-confirm" className="min-h-[48px] rounded-xl border border-primary bg-primarySoft px-3 font-bold text-primary" onClick={()=>change("confirmed")}>{w.confirm}</button>}
+      </>}
+    </section>}
+    {show&&<>
+    <SchemeTopicDirectory language={language} visit={childVisit} currentVisit={active} />
     <h3 className="font-bold text-ink">{c.otherSources}</h3>
     <div className="grid gap-2">
       {(Object.keys(destinations) as Array<keyof typeof destinations>).map(key =>
@@ -66,6 +136,8 @@ export function SchemePublicNavigation({ language, visit, currentVisit }: {
     </div>
     <p className="text-sm text-inkMuted">{c.next}</p>
     {import.meta.env.VITE_RENDER_AUTH_TEST === "true" && <p role="note" className="text-sm text-inkMuted">{c.test}</p>}
-    <RegionalPublicLinks language={language} visit={visit} currentVisit={active} purpose="schemes" />
+    <RegionalPublicLinks language={language} visit={childVisit} currentVisit={active} purpose="schemes"
+      savedWorkAreaLabel={hasCase?context?.workAreaLabel:undefined} />
+    </>}
   </section>;
 }

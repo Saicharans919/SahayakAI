@@ -27,14 +27,14 @@ afterEach(()=>{
 });
 const get=(id:string)=>screen.getByTestId(id);
 const click=(id:string)=>fireEvent.click(get(id));
-const choose=(id:string)=>click("scheme-topic-"+id);
-const card=(id:Id)=>get("scheme-source-card-"+id);
-const link=(id:Id)=>get("scheme-source-link-"+id);
-const absent=(id:Id)=>expect(screen.queryByTestId("scheme-source-card-"+id)).not.toBeInTheDocument();
+const choose=(id:string)=>click("official-source-topic-"+id);
+const card=(id:Id)=>get("official-source-card-"+id);
+const link=(id:Id)=>get("official-source-link-"+id);
+const absent=(id:Id)=>expect(screen.queryByTestId("official-source-card-"+id)).not.toBeInTheDocument();
 function assertCard(id:Id, provenance:string, question:string){
   expect(card(id)).toBeVisible();
-  expect(get("scheme-source-provenance-"+id)).toHaveTextContent(provenance);
-  expect(get("scheme-source-ask-"+id)).toHaveTextContent(question);
+  expect(get("official-source-provenance-"+id)).toHaveTextContent(provenance);
+  expect(get("official-source-ask-"+id)).toHaveTextContent(question);
   const a=link(id);
   expect(a).toHaveAttribute("href",urls[id]);
   expect(a).toHaveAttribute("target","_blank");
@@ -58,12 +58,12 @@ test.each(["en","te","hi"] as const)("explicit founder topic, source-only refere
        uAsk:"मेरे काम के लिए उद्यम",eAsk:"मेरे काम के लिए पास में ट्रेनिंग",vAsk:"असल में सामान बेचता/बेचती हूँ",sAsk:"कर्ज़ लेने पर विचार करने से पहले"}
   }[lang];
   render(<SchemeTopicDirectory language={lang} visit={visit} currentVisit={()=>true}/>);
-  const directory=get("scheme-topic-directory");
+  const directory=get("official-source-topic-directory");
   expect(directory).toHaveAttribute("lang",lang);
   expect(directory).toHaveTextContent(words.source);
   expect(within(directory).queryAllByRole("link")).toHaveLength(0);
   choose("micro");
-  expect(get("scheme-topic-micro")).toHaveAttribute("aria-pressed","true");
+  expect(get("official-source-topic-micro")).toHaveAttribute("aria-pressed","true");
   assertCard("udyam",words.udyam,words.uAsk);
   assertCard("esdp",words.esdp,words.eAsk);
   absent("svanidhi");absent("vending");
@@ -71,24 +71,24 @@ test.each(["en","te","hi"] as const)("explicit founder topic, source-only refere
   choose("street");
   absent("udyam");absent("esdp");absent("svanidhi");
   assertCard("vending",words.vending,words.vAsk);
-  expect(get("scheme-street-borrowing")).not.toBeChecked();
-  click("scheme-street-borrowing");
+  expect(get("official-source-street-borrowing")).not.toBeChecked();
+  click("official-source-street-borrowing");
   assertCard("svanidhi",words.loan,words.sAsk);
-  click("scheme-street-borrowing");absent("svanidhi");
-  choose("other");expect(get("scheme-topic-no-match")).toBeVisible();
+  click("official-source-street-borrowing");absent("svanidhi");
+  choose("other");expect(get("official-source-topic-no-match")).toBeVisible();
   expect(within(directory).queryAllByRole("link")).toHaveLength(0);
-  click("scheme-topic-clear");
-  expect(screen.queryByTestId("scheme-topic-no-match")).not.toBeInTheDocument();
+  click("official-source-topic-clear");
+  expect(screen.queryByTestId("official-source-topic-no-match")).not.toBeInTheDocument();
   expect(within(directory).queryAllByRole("link")).toHaveLength(0);
 });
 
 test("withdrawing borrowing or switching back to vending never revives a previous credit link",()=>{
   render(<SchemeTopicDirectory language="en" visit={visit} currentVisit={()=>true}/>);
-  choose("street");click("scheme-street-borrowing");const stale=retained(link("svanidhi"));
-  click("scheme-street-borrowing");click("scheme-street-borrowing");
+  choose("street");click("official-source-street-borrowing");const stale=retained(link("svanidhi"));
+  click("official-source-street-borrowing");click("official-source-street-borrowing");
   const blocked=vi.fn();stale({preventDefault:blocked});expect(blocked).toHaveBeenCalledOnce();
   choose("micro");choose("street");
-  expect(get("scheme-street-borrowing")).not.toBeChecked();absent("svanidhi");
+  expect(get("official-source-street-borrowing")).not.toBeChecked();absent("svanidhi");
   stale({preventDefault:blocked});expect(blocked).toHaveBeenCalledTimes(2);
 });
 
@@ -97,26 +97,26 @@ test("stale card and topic callbacks fail closed across explicit area and scope 
   let active=true;
   const currentVisit=()=>active;
   const view=render(<SchemeTopicDirectory language="en" visit={visit} currentVisit={currentVisit}/>);
-  choose("micro");const oldCard=retained(link("esdp"));const oldChoose=retained(get("scheme-topic-street"));
+  choose("micro");const oldCard=retained(link("esdp"));const oldChoose=retained(get("official-source-topic-street"));
   choose("other");choose("micro");
   const denied=vi.fn();
   oldCard({preventDefault:denied});expect(denied).toHaveBeenCalledOnce();
-  act(()=>oldChoose({preventDefault:denied}));expect(get("scheme-topic-micro")).toHaveAttribute("aria-pressed","true");
+  act(()=>oldChoose({preventDefault:denied}));expect(get("official-source-topic-micro")).toHaveAttribute("aria-pressed","true");
   const validCard=retained(link("esdp"));
   active=false;validCard({preventDefault:denied});expect(denied).toHaveBeenCalledTimes(2);
   active=true;view.rerender(<SchemeTopicDirectory language="en" visit={next} currentVisit={currentVisit}/>);
-  absent("esdp");expect(get("scheme-topic-micro")).toHaveAttribute("aria-pressed","false");
+  absent("esdp");expect(get("official-source-topic-micro")).toHaveAttribute("aria-pressed","false");
   validCard({preventDefault:denied});expect(denied).toHaveBeenCalledTimes(3);
 });
 
 test("language change retires opt-in; a new explicit choice and borrowing opt-in are required",()=>{
   const active=()=>true;
   const view=render(<SchemeTopicDirectory language="en" visit={visit} currentVisit={active}/>);
-  choose("street");click("scheme-street-borrowing");
+  choose("street");click("official-source-street-borrowing");
   const stale=retained(link("svanidhi"));
   view.rerender(<SchemeTopicDirectory language="te" visit={visit} currentVisit={active}/>);
   absent("svanidhi");absent("vending");
-  choose("street");expect(get("scheme-street-borrowing")).not.toBeChecked();
+  choose("street");expect(get("official-source-street-borrowing")).not.toBeChecked();
   const denied=vi.fn();stale({preventDefault:denied});expect(denied).toHaveBeenCalledOnce();
 });
 

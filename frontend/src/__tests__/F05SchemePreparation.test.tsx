@@ -230,21 +230,21 @@ test("g2 signed-in task opens useful official links; regional and activity choic
   // the now-default saved plan. Keep this visit's zero unrelated-read contract.
   await mount("home","schemes");
   expect(await findMounted("f05-official-navigation")).toBeVisible();
-  const topicDirectory=screen.getByTestId("scheme-topic-directory");
+  const topicDirectory=screen.getByTestId("official-source-topic-directory");
   expect(topicDirectory).toBeVisible();
   expect(within(topicDirectory).queryAllByRole("link")).toHaveLength(0);
   // The source topic is chosen independently, not inferred from region/shop/vendor.
   change("region","andhra");change("vendor","yes");
   expect(within(topicDirectory).queryAllByRole("link")).toHaveLength(0);
-  fireEvent.click(screen.getByTestId("scheme-topic-micro"));
-  assertLink(screen.getByTestId("scheme-source-link-esdp"),"https://www.msme.gov.in/offerings/schemes-and-services/details/entrepreneurship-and-skill-development-programs-gzMxMTMtQWa");
-  fireEvent.click(screen.getByTestId("scheme-topic-street"));
-  expect(screen.queryByTestId("scheme-source-link-esdp")).toBeNull();
-  expect(screen.queryByTestId("scheme-source-link-svanidhi")).toBeNull();
-  fireEvent.click(screen.getByTestId("scheme-street-borrowing"));
-  assertLink(screen.getByTestId("scheme-source-link-svanidhi"),"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2303797&lang=2&reg=48");
-  fireEvent.click(screen.getByTestId("scheme-street-borrowing"));
-  expect(screen.queryByTestId("scheme-source-link-svanidhi")).toBeNull();
+  fireEvent.click(screen.getByTestId("official-source-topic-micro"));
+  assertLink(screen.getByTestId("official-source-link-esdp"),"https://www.msme.gov.in/offerings/schemes-and-services/details/entrepreneurship-and-skill-development-programs-gzMxMTMtQWa");
+  fireEvent.click(screen.getByTestId("official-source-topic-street"));
+  expect(screen.queryByTestId("official-source-link-esdp")).toBeNull();
+  expect(screen.queryByTestId("official-source-link-svanidhi")).toBeNull();
+  fireEvent.click(screen.getByTestId("official-source-street-borrowing"));
+  assertLink(screen.getByTestId("official-source-link-svanidhi"),"https://www.pib.gov.in/PressReleasePage.aspx?PRID=2303797&lang=2&reg=48");
+  fireEvent.click(screen.getByTestId("official-source-street-borrowing"));
+  expect(screen.queryByTestId("official-source-link-svanidhi")).toBeNull();
   assertLink(official("schemes"),"https://www.myscheme.gov.in/search");
   expect(official("navigation")).toHaveTextContent("In this test");
   expect(regional("public-area")).toHaveValue("");
@@ -278,8 +278,8 @@ test("g2 signed-in task opens useful official links; regional and activity choic
   const denied=vi.fn();retained({preventDefault:denied});expect(denied).toHaveBeenCalledOnce();
   fireEvent.click(await findMounted("auth-task-schemes"));
   expect(await findMounted("regional-public-area")).toHaveValue("");
-  expect(screen.queryByTestId("scheme-source-card-vending")).toBeNull();
-  expect(screen.queryByTestId("scheme-source-card-svanidhi")).toBeNull();
+  expect(screen.queryByTestId("official-source-card-vending")).toBeNull();
+  expect(screen.queryByTestId("official-source-card-svanidhi")).toBeNull();
   expect(fixture.directory).not.toHaveBeenCalled();
   expect(fixture.referrals).not.toHaveBeenCalled();
 });
@@ -292,7 +292,7 @@ test("ordinary guest can browse, but fictional preview keeps all national and re
   await mount("f05");await findMounted("f05-scheme-preparation");
   expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
   expect(screen.queryByTestId("regional-public-links")).toBeNull();
-  expect(screen.queryByTestId("scheme-topic-directory")).toBeNull();
+  expect(screen.queryByTestId("official-source-topic-directory")).toBeNull();
 });
 
 test.each([{practiceMode:true},{hydrating:true},{hideAmounts:true}])("privacy/practice/loading boundary does not expose official navigation: %o",async condition=>{
@@ -300,7 +300,7 @@ test.each([{practiceMode:true},{hydrating:true},{hideAmounts:true}])("privacy/pr
   await mount("f05");await findMounted("f05-flow");
   expect(screen.queryByTestId("f05-official-navigation")).toBeNull();
   expect(screen.queryByTestId("regional-public-links")).toBeNull();
-  expect(screen.queryByTestId("scheme-topic-directory")).toBeNull();
+  expect(screen.queryByTestId("official-source-topic-directory")).toBeNull();
 });
 
 test("a changed owner retires previously captured public-link handlers and regional choice",async()=>{

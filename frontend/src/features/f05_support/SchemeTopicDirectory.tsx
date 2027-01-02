@@ -121,33 +121,33 @@ export function SchemeTopicDirectory({language, visit, currentVisit}: {
     const next={...choice,borrow:value};
     live.current=next;setIssued(next);
   }
-  const card=(id:Card)=><article key={id} data-testid={"scheme-source-card-"+id} className="min-w-0 space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
+  const card=(id:Card)=><article key={id} data-testid={"official-source-card-"+id} className="min-w-0 space-y-2 rounded-xl border border-borderSubtle bg-surfaceSubtle p-3">
     <h4 className="font-bold text-ink">{c.cards[id].title}</h4>
-    <p data-testid={"scheme-source-provenance-"+id} className="text-sm text-inkMuted">{c.source}: {c.cards[id].source}</p>
-    <p data-testid={"scheme-source-ask-"+id}><strong>{c.ask}: </strong>{c.cards[id].ask}</p>
-    <a data-testid={"scheme-source-link-"+id} href={urls[id]} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+    <p data-testid={"official-source-provenance-"+id} className="text-sm text-inkMuted">{c.source}: {c.cards[id].source}</p>
+    <p data-testid={"official-source-ask-"+id}><strong>{c.ask}: </strong>{c.cards[id].ask}</p>
+    <a data-testid={"official-source-link-"+id} href={urls[id]} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
       onClick={event=>{if(!active())event.preventDefault();}}
       className="inline-flex min-h-[48px] items-center break-words font-bold text-primary underline">{c.link}</a>
   </article>;
-  return <section data-testid="scheme-topic-directory" lang={language} className="min-w-0 space-y-3 rounded-xl border border-borderSubtle p-3">
+  return <section data-testid="official-source-topic-directory" lang={language} className="min-w-0 space-y-3 rounded-xl border border-borderSubtle p-3">
     <h3 className="font-extrabold text-ink">{c.title}</h3>
     <p role="note" className="text-sm">{c.note}</p>
     <fieldset className="grid min-w-0 gap-2">
       <legend className="font-semibold">{c.choose}</legend>
       {(["micro","street","other"] as const).map(topic=><button key={topic} type="button"
-        data-testid={"scheme-topic-"+topic} aria-pressed={choice.topic===topic} onClick={()=>select(topic)}
+        data-testid={"official-source-topic-"+topic} aria-pressed={choice.topic===topic} onClick={()=>select(topic)}
         className={"min-h-[48px] rounded-xl border px-3 py-2 text-left font-semibold "+(choice.topic===topic?"border-primary bg-primarySoft text-primary":"border-borderStrong bg-surfaceRaised text-ink")}>{c[topic]}</button>)}
     </fieldset>
     {choice.topic===null&&<p role="status">{c.noChoice}</p>}
-    {choice.topic==="other"&&<p role="status" data-testid="scheme-topic-no-match">{c.otherNote}</p>}
+    {choice.topic==="other"&&<p role="status" data-testid="official-source-topic-no-match">{c.otherNote}</p>}
     {choice.topic==="micro"&&<div className="grid min-w-0 gap-2 sm:grid-cols-2">{card("udyam")}{card("esdp")}</div>}
     {choice.topic==="street"&&<div className="space-y-2">
       {card("vending")}
-      <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="scheme-street-borrowing"
+      <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="official-source-street-borrowing"
         checked={choice.borrow} onChange={event=>borrowing(event.currentTarget.checked)}/>{c.borrow}</label>
       {choice.borrow&&card("svanidhi")}
     </div>}
-    {choice.topic!==null&&<button type="button" data-testid="scheme-topic-clear" onClick={()=>select(null)}
+    {choice.topic!==null&&<button type="button" data-testid="official-source-topic-clear" onClick={()=>select(null)}
       className="min-h-[48px] rounded-xl border border-borderStrong px-3 py-2 font-semibold text-ink">{c.clear}</button>}
   </section>;
 }

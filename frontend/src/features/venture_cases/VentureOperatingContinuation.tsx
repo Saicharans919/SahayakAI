@@ -1,0 +1,205 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { apiClient, COOKIE_SESSION_SENTINEL, type VentureCaseResponse } from "../../api/client";
+import type { components } from "../../api/schema";
+
+type Locale = "en" | "te" | "hi";
+type Workspace = components["schemas"]["VentureOrderWorkspaceResponse"];
+type Choice = components["schemas"]["VentureOrderChoice"];
+export type WorkspaceTask = "orders" | "stock" | "cash" | "profit" | "schemes";
+export type WorkspaceOrder = Readonly<{ orderId: string; label: string }>;
+export type WorkspaceCase = Readonly<{ id: string; label: string; revision: number }>;
+type EditableField = "work_place" | "sell_place" | "channel";
+const words = {
+  en: {
+    title: "Your business workspace", boundary: "This saved plan is not permission to launch. Orders specifically linked below belong to this plan; other tasks show account-wide records and estimates.",
+    next: "One thing to check next", nextNote: "Based only on the details you have saved. Check the reviewed setup plan if you have one; it may contain a more specific next step.",
+    work: "Choose where you could do the work; ask about access and permission before spending.", sell: "Choose where to reach a buyer and ask what they use today.",
+    channel: "Ask how a possible buyer would normally buy this, before paying for a sales channel.", buyer: "Ask a possible buyer about their current solution and what they would change. Interest is not an order.",
+    running: "Check one recorded order and what money was actually received before planning the next purchase.",
+    stock: "Check materials", cash: "Check cash and money owed", profit: "Check price and profit", schemes: "Find official rules and help",
+    accountWide: "Account-wide check; no business-specific stock, balance or eligibility is assumed.",
+    openOrder: "Open this linked order", heldProfile: "This test profile does not link orders to a plan or change existing plan details. The tasks below are account-wide.",
+    edit: "Update one saved detail", editField: "Which detail?", workField: "Work place", sellField: "Selling place", channelField: "Selling method",
+    editValue: "New detail (area or method, not personal contact details)", editReview: "Review this change", editConfirm: "I confirm this change to the selected business plan.",
+    editSubmit: "Save this change", editHeld: "This change could not be verified. Refresh the saved plan before trying again.", editCancel: "Cancel change", unknownDetail:"Not known / cleared",
+    open: "Open orders and payments", link: "Link an existing order to this plan", linked: "Orders explicitly linked to this plan",
+    select: "Choose a recorded order", review: "Review the order link", confirm: "I confirm this existing order belongs to this business plan.",
+    submit: "Confirm order link", noOrders: "No unlinked confirmed orders are available. Open orders and payments when you actually have an order.",
+    note: "Only the association is saved. No order, payment, stock or account-wide balance changes. Linking does not approve business setup.",
+    busy: "Checking the account…", held: "Could not verify this link. Refresh the list before trying again. Do not create another order.",
+    saved: "Order link recorded.", refresh: "Refresh recorded orders", close: "Close order links", limited: "Showing up to 100 recent orders.",
+    unspecified: "Date not recorded", noLinks: "No orders linked yet.", reviewLabel: "Selected order", change: "Choose a different order",
+  },
+  te: {
+    title: "మీ వ్యాపారం పనులు", boundary: "ఇది సేవ్ చేసిన ప్లాన్, వ్యాపారం మొదలుపెట్టే అనుమతి కాదు. కింద కలిపిన ఆర్డర్లు మాత్రమే ఈ ప్లాన్‌వి. మిగతా పనులు ఖాతా మొత్తానికి సంబంధించినవి.",
+    next: "ఇప్పుడు తెలుసుకోవాల్సిన ఒక విషయం", nextNote: "మీరు సేవ్ చేసిన వివరాల ఆధారంగా సూచన. మీరు చూసిన సెటప్ ప్లాన్ ఉంటే దానిలో తర్వాత పని చూడండి.",
+    work: "ఎక్కడ పని చేయాలో ఎంచుకుని, ఖర్చు ముందు ఆ చోటు వాడుకోవచ్చో అడగండి.", sell: "కొనేవారిని ఎక్కడ కలవాలో ఎంచుకుని, వారు ఇప్పుడు ఏది వాడుతున్నారో అడగండి.",
+    channel: "అమ్మే పద్ధతికి ఖర్చు చేయకముందే కొనేవారు సాధారణంగా ఎలా కొంటారో అడగండి.", buyer: "కొనే అవకాశం ఉన్నవారిని ఇప్పుడు ఏది వాడుతున్నారు, ఏం మార్చాలనుకుంటున్నారో అడగండి. ఆసక్తి ఆర్డర్ కాదు.",
+    running: "మరో కొనుగోలుకు ముందు ఒక ఆర్డర్, నిజంగా అందిన డబ్బు చూడండి.",
+    stock: "సరుకు లెక్క", cash: "డబ్బు, రావాల్సిన బాకీ", profit: "ధర, లాభం", schemes: "ప్రభుత్వ నిబంధనలు, సహాయం",
+    accountWide: "ఇది ఖాతా మొత్తానికి సంబంధించిన పని; ఈ ప్లాన్‌కే చెందిన సరుకు, డబ్బు లేదా అర్హత అని అనుకోము.",
+    openOrder: "కలిపిన ఆర్డర్ తెరవండి", heldProfile: "ఈ పరీక్షలో ఆర్డర్‌ను ప్లాన్‌తో కలపడం లేదా పాత ప్లాన్ మార్చడం లేదు. కింది పనులు ఖాతా మొత్తానివి.",
+    edit: "సేవ్ చేసిన ఒక వివరాన్ని మార్చండి", editField: "ఏ వివరాన్ని?", workField: "పని చేసే చోటు", sellField: "అమ్మే చోటు", channelField: "అమ్మే పద్ధతి",
+    editValue: "కొత్త వివరాన్ని రాయండి (ప్రాంతం లేదా పద్ధతి మాత్రమే, ఫోన్ లేదా వ్యక్తిగత వివరాలు కాదు)", editReview: "మార్పును సరిచూడండి", editConfirm: "ఎంచుకున్న ప్లాన్‌కు ఈ మార్పును నిర్ధారిస్తున్నాను.",
+    editSubmit: "మార్పు సేవ్ చేయండి", editHeld: "మార్పు సేవ్ అయిందో నిర్ధారించలేకపోయాం. ప్లాన్ మళ్లీ తెరిచి చూడండి.", editCancel: "మార్పు వద్దు", unknownDetail:"ఇంకా తెలియదు / తీసేశాం",
+    open: "ఆర్డర్లు, చెల్లింపులు తెరవండి", link: "ఉన్న ఆర్డర్‌ను ఈ ప్లాన్‌తో కలపండి", linked: "ఈ ప్లాన్‌తో కలిపిన ఆర్డర్లు",
+    select: "నమోదైన ఆర్డర్ ఎంచుకోండి", review: "ఈ ఆర్డర్‌ను ప్లాన్‌తో కలపడం సరిచూడండి", confirm: "ఈ ఆర్డర్ ఈ వ్యాపార ప్లాన్‌కు చెందినదని నిర్ధారిస్తున్నాను.",
+    submit: "ఆర్డర్‌ను కలపండి", noOrders: "కలపని నిర్ధారించిన ఆర్డర్లు లేవు. నిజంగా ఆర్డర్ వచ్చినప్పుడు ఆర్డర్లు, చెల్లింపులు తెరవండి.",
+    note: "ఆర్డర్, ప్లాన్ మధ్య సంబంధం మాత్రమే సేవ్ అవుతుంది. ఆర్డర్, చెల్లింపు, స్టాక్, ఖాతా డబ్బు మారవు. వ్యాపారం మొదలుపెట్టే అనుమతి కాదు.",
+    busy: "ఖాతా చూస్తున్నాం…", held: "ఆర్డర్ కలిసిందో నిర్ధారించలేకపోయాం. మళ్లీ జాబితా చూడండి. మరో ఆర్డర్ సృష్టించవద్దు.",
+    saved: "ఆర్డర్ ప్లాన్‌తో కలిసింది.", refresh: "నమోదైన ఆర్డర్లు మళ్లీ చూడండి", close: "ఆర్డర్ సంబంధాలు మూసేయండి", limited: "ఇటీవలి 100 ఆర్డర్ల వరకు చూపుతున్నాం.",
+    unspecified: "తేదీ నమోదు కాలేదు", noLinks: "ఇంకా ఆర్డర్లు కలపలేదు.", reviewLabel: "ఎంచుకున్న ఆర్డర్", change: "వేరే ఆర్డర్ ఎంచుకోండి",
+  },
+  hi: {
+    title: "आपके कारोबार का काम", boundary: "यह सेव किया प्लान कारोबार शुरू करने की अनुमति नहीं। नीचे जोड़े गए ऑर्डर ही इस प्लान के हैं; अन्य काम पूरे खाते के रिकॉर्ड और अनुमान दिखाते हैं।",
+    next: "अब एक बात पता करें", nextNote: "सिर्फ सेव की गई जानकारी पर सुझाव। अगर जाँचा हुआ सेटअप प्लान है, उसमें अगला कदम देखें।",
+    work: "काम की जगह चुनकर खर्च से पहले इस्तेमाल और अनुमति के बारे में पूछें।", sell: "ग्राहक से मिलने की जगह चुनें और पूछें कि अभी क्या इस्तेमाल करते हैं।",
+    channel: "बिक्री के तरीके पर खर्च से पहले ग्राहक से पूछें कि वह आम तौर पर कैसे खरीदते हैं।", buyer: "संभावित ग्राहक से पूछें कि अभी क्या इस्तेमाल करते हैं और क्या बदलना चाहते हैं। दिलचस्पी ऑर्डर नहीं है।",
+    running: "अगली खरीद की योजना से पहले एक दर्ज ऑर्डर और वास्तव में मिले पैसे देखें।",
+    stock: "सामान जाँचें", cash: "नकद और बकाया", profit: "कीमत और मुनाफा", schemes: "सरकारी नियम और मदद",
+    accountWide: "यह पूरे खाते की जाँच है; इस प्लान का अलग स्टॉक, पैसा या पात्रता नहीं माना गया है।",
+    openOrder: "जोड़ा ऑर्डर खोलें", heldProfile: "इस टेस्ट में प्लान से ऑर्डर जोड़ना या पुराने प्लान की जानकारी बदलना नहीं है। नीचे के काम पूरे खाते के हैं।",
+    edit: "सेव की एक जानकारी बदलें", editField: "कौन सी जानकारी?", workField: "काम की जगह", sellField: "बिक्री की जगह", channelField: "बेचने का तरीका",
+    editValue: "नई जानकारी (इलाका या तरीका, निजी संपर्क की जानकारी नहीं)", editReview: "बदलाव जाँचें", editConfirm: "मैं चुने कारोबार प्लान में इस बदलाव की पुष्टि करता हूँ।",
+    editSubmit: "बदलाव सेव करें", editHeld: "बदलाव सत्यापित नहीं हुआ। फिर से प्लान खोलकर देखें।", editCancel: "बदलाव रद्द करें", unknownDetail:"अभी पता नहीं / हटाया",
+    open: "ऑर्डर और भुगतान खोलें", link: "मौजूदा ऑर्डर इस प्लान से जोड़ें", linked: "इस प्लान से जोड़े गए ऑर्डर",
+    select: "दर्ज ऑर्डर चुनें", review: "ऑर्डर जोड़ने की जाँच करें", confirm: "मैं पुष्टि करता हूँ कि यह मौजूदा ऑर्डर इस कारोबार प्लान का है।",
+    submit: "ऑर्डर जोड़ने की पुष्टि करें", noOrders: "कोई बिना जुड़ा हुआ पक्का ऑर्डर उपलब्ध नहीं। ऑर्डर मिलने पर ऑर्डर और भुगतान खोलें।",
+    note: "सिर्फ संबंध सेव होगा। ऑर्डर, भुगतान, स्टॉक या खाते की रकम नहीं बदलेगी। यह कारोबार शुरू करने की मंज़ूरी नहीं है।",
+    busy: "खाता जाँच रहे हैं…", held: "ऑर्डर का जुड़ना सत्यापित नहीं हुआ। फिर सूची देखें। दूसरा ऑर्डर न बनाएँ।",
+    saved: "ऑर्डर प्लान से जुड़ा।", refresh: "दर्ज ऑर्डर फिर देखें", close: "ऑर्डर जोड़ना बंद करें", limited: "हाल के 100 तक ऑर्डर दिखाए गए हैं।",
+    unspecified: "तारीख़ दर्ज नहीं", noLinks: "अभी कोई ऑर्डर नहीं जुड़ा।", reviewLabel: "चुना गया ऑर्डर", change: "दूसरा ऑर्डर चुनें",
+  },
+} as const;
+
+type Props={locale:Locale; token:string; ownerId:string; venture:VentureCaseResponse; allowLink:boolean; currentVisit:()=>boolean; onOpenOperating:(task:WorkspaceTask,order?:WorkspaceOrder)=>void; onUpdated:(row:VentureCaseResponse)=>void};
+const validId=(s:unknown):s is string=>typeof s==="string"&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(s);
+const positive=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>0;
+function admitted(value:Workspace, venture:VentureCaseResponse):boolean{
+  if(!value||value.venture_id!==venture.venture_id||value.case_revision!==venture.case_revision||typeof value.limited!=="boolean"||
+     !Array.isArray(value.available_orders)||!Array.isArray(value.linked_orders))return false;
+  const rows=[...value.available_orders,...value.linked_orders];
+  return rows.length<=100&&new Set(rows.map(x=>x?.order_id)).size===rows.length&&rows.every(x=>x&&validId(x.order_id)&&
+    typeof x.customer_label==="string"&&typeof x.order_status==="string"&&positive(x.order_version)&&
+    (x.scheduled_for===null||typeof x.scheduled_for==="string"&&/^\d{4}-\d{2}-\d{2}$/u.test(x.scheduled_for)))&&
+    value.available_orders.every(x=>x.linked_case_revision===null&&["confirmed","fulfilled"].includes(x.order_status))&&
+    value.linked_orders.every(x=>positive(x.linked_case_revision)&&x.linked_case_revision<=value.case_revision);
+}
+const css="min-h-[48px] w-full rounded-xl border border-borderStrong px-3 py-2 font-semibold";
+function csrfValue(){
+  try{const found=document.cookie.split(";").map(x=>x.trim()).filter(x=>x.startsWith("sahayak_csrf="));return found.length===1?decodeURIComponent(found[0].slice("sahayak_csrf=".length))||null:null;}catch{return null;}
+}
+export function workspaceNext(venture:VentureCaseResponse):"work"|"sell"|"channel"|"buyer"|"running"{
+  return !venture.work_place?.trim()?"work":!venture.sell_place?.trim()?"sell":!venture.channel?.trim()?"channel":venture.entry_mode==="existing_operator"?"running":"buyer";
+}
+const safeDetail=(v:string,max:number)=>v.trim().length<=max&&!/[\p{Cc}\p{Cf}]|https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|\p{Nd}{7,}/u.test(v.trim());
+export default function VentureOperatingContinuation({locale,token,ownerId,venture,allowLink,currentVisit,onOpenOperating,onUpdated}:Props){
+  const w=words[locale],alive=useRef(false),request=useRef<AbortController|null>(null),lease=useRef<object>({});
+  const current=useRef(currentVisit);useLayoutEffect(()=>{current.current=currentVisit},[currentVisit]);
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[workspace,setWorkspace]=useState<Workspace|null>(null);
+  const [choice,setChoice]=useState(""),[checked,setChecked]=useState(false),[review,setReview]=useState<Choice|null>(null);
+  const [message,setMessage]=useState<"held"|"saved"|null>(null);
+  const [editField,setEditField]=useState<EditableField|null>(null),[editValue,setEditValue]=useState(""),[editReview,setEditReview]=useState(false),[editConfirmed,setEditConfirmed]=useState(false),[editHeld,setEditHeld]=useState(false);
+  const witness=useRef<string|null>(null);
+  function resetEdit(){setEditField(null);setEditValue("");setEditReview(false);setEditConfirmed(false);setEditHeld(false);}
+  function clearPrivate(){retire();witness.current=null;setOpen(false);setBusy(false);setWorkspace(null);setMessage(null);resetChoice();resetEdit();}
+
+  const retire=()=>{lease.current={};request.current?.abort();request.current=null};
+  useLayoutEffect(()=>{
+    alive.current=true;
+    const check=()=>{if(witness.current!==null&&(document.visibilityState!=="visible"||csrfValue()!==witness.current))clearPrivate()};
+    const pagehide=()=>clearPrivate();document.addEventListener("visibilitychange",check);window.addEventListener("pagehide",pagehide);const timer=window.setInterval(check,500);
+    return()=>{alive.current=false;retire();witness.current=null;document.removeEventListener("visibilitychange",check);window.removeEventListener("pagehide",pagehide);window.clearInterval(timer)};
+  },[token,ownerId,venture,locale,allowLink]);
+  const live=()=>alive.current&&current.current()&&document.visibilityState==="visible";
+  const valid=(c:AbortController)=>live()&&request.current===c&&!c.signal.aborted&&witness.current!==null&&csrfValue()===witness.current;
+  async function ownerChecked(c:AbortController){const profile=await apiClient.getMe(token,c.signal);if(!valid(c)||profile.id!==ownerId||profile.practice_mode_enabled!==false)throw Error("Held");}
+  const renderLease=lease.current;
+  const begin=()=>{if(!live()||request.current||token!==COOKIE_SESSION_SENTINEL)return null;const csrf=csrfValue();if(!csrf||(witness.current&&witness.current!==csrf))return null;witness.current=csrf;const c=new AbortController();request.current=c;setBusy(true);return c};
+  function resetChoice(){setChoice("");setChecked(false);setReview(null)}
+  async function load(){
+    if(!allowLink)return;
+    const c=begin();if(!c)return;lease.current={};setOpen(true);setWorkspace(null);setMessage(null);resetChoice();resetEdit();
+    try{await ownerChecked(c);const response=await apiClient.getVentureOrderWorkspace(venture.venture_id,token,c.signal);await ownerChecked(c);
+      if(valid(c)){if(!admitted(response,venture))throw Error("Held");setWorkspace(response)}
+    }catch{if(valid(c))setMessage("held")}
+    finally{if(valid(c)){request.current=null;setBusy(false)}}
+  }
+  async function submit(){
+    if(!allowLink||!checked||!review||!workspace||lease.current!==renderLease||!workspace.available_orders.includes(review))return;
+    const c=begin();if(!c)return;lease.current={};setChecked(false);setReview(null);setMessage(null);
+    try{
+      await ownerChecked(c);const result=await apiClient.linkExistingVentureOrder(venture.venture_id,{order_id:review.order_id,expected_case_revision:venture.case_revision,
+        expected_order_version:review.order_version,founder_confirmed:true},token,c.signal);
+      if(valid(c)){
+        if(!result||result.venture_id!==venture.venture_id||result.order_id!==review.order_id||
+           result.linked_case_revision!==venture.case_revision||typeof result.already_linked!=="boolean")throw Error("Held");
+        await ownerChecked(c);const confirmed=await apiClient.getVentureOrderWorkspace(venture.venture_id,token,c.signal);await ownerChecked(c);
+        if(!valid(c)||!admitted(confirmed,venture)||!confirmed.linked_orders.some(o=>o.order_id===review.order_id&&o.linked_case_revision===result.linked_case_revision))throw Error("Held");
+        setWorkspace(confirmed);setChoice("");setMessage("saved");
+      }
+    }catch{if(valid(c)){setWorkspace(null);setMessage("held")}}
+    finally{if(valid(c)){request.current=null;setBusy(false)}}
+  }
+  function label(o:Choice){return o.customer_label+" · "+(o.scheduled_for??w.unspecified)}
+  function navigate(task:WorkspaceTask,linked?:Choice){
+    if(!live()||request.current||token!==COOKIE_SESSION_SENTINEL||!csrfValue())return;
+    if(linked&&(!workspace?.linked_orders.includes(linked)||witness.current!==csrfValue()))return;
+    onOpenOperating(task,linked?{orderId:linked.order_id,label:label(linked)}:undefined);
+  }
+  function startEdit(){
+    if(!allowLink||!live()||request.current)return;
+    const csrf=csrfValue();if(!csrf)return;witness.current=csrf;lease.current={};resetChoice();setEditField("work_place");setEditValue(venture.work_place??"");setEditReview(false);setEditConfirmed(false);setEditHeld(false);
+  }
+  const editableMax=editField==="channel"?80:120;
+  const canEdit=!!editField&&safeDetail(editValue,editableMax)&&(editValue.trim()||null)!==(venture[editField]??null);
+  async function saveEdit(){
+    if(!allowLink||!editReview||!editConfirmed||!canEdit||!editField||lease.current!==renderLease)return;
+    const c=begin();if(!c)return;lease.current={};setEditConfirmed(false);setEditReview(false);
+    const field=editField,value=editValue.trim()||null;
+    try{
+      await ownerChecked(c);const updated=await apiClient.updateVentureCase(venture.venture_id,{expected_case_revision:venture.case_revision,[field]:value},token,c.signal);
+      await ownerChecked(c);if(!valid(c))return;
+      if(updated.venture_id!==venture.venture_id||updated.id!==venture.id||updated.case_revision!==venture.case_revision+1||updated.status!==venture.status||updated[field]!==value||updated.label!==venture.label||updated.entry_mode!==venture.entry_mode||updated.business_category!==venture.business_category||updated.authored_text!==venture.authored_text||(["work_place","sell_place","channel"] as const).some(k=>k!==field&&(updated[k]??null)!==(venture[k]??null)))throw Error("Held");
+      onUpdated(updated);
+    }catch{if(valid(c)){setEditHeld(true);setWorkspace(null);setOpen(false);}}
+    finally{if(valid(c)){request.current=null;setBusy(false);}}
+  }
+  return <section className="rounded-xl border border-primary/40 bg-surfaceRaised p-3 space-y-2" data-testid="venture-operating-continuation">
+    <h5 className="font-extrabold">{w.title}</h5><p>{w.boundary}</p>
+    <div className="space-y-1 rounded-xl border border-borderSubtle bg-canvas p-3" data-testid="venture-current-next-check"><p className="font-bold">{w.next}</p><p>{w[workspaceNext(venture)]}</p><p className="text-sm text-inkMuted">{w.nextNote}</p></div>
+    {!allowLink&&<p role="note" className="text-sm text-inkMuted" data-testid="venture-workspace-profile-boundary">{w.heldProfile}</p>}
+    <button type="button" className={css+" bg-primary text-primaryInk"} data-testid="venture-operating-open" disabled={busy} onClick={()=>navigate("orders")}>{w.open}</button>
+    <div className="grid gap-2 sm:grid-cols-2" data-testid="venture-workspace-tasks">
+      {(["stock","cash","profit","schemes"] as const).map(task=><button type="button" key={task} className={css+" text-start"} data-testid={"venture-workspace-task-"+task} disabled={busy} onClick={()=>navigate(task)}>{w[task]}</button>)}
+      <p className="text-sm text-inkMuted sm:col-span-2">{w.accountWide}</p>
+    </div>
+    {allowLink&&(!editField?<button type="button" className={css} disabled={busy} data-testid="venture-workspace-edit" onClick={startEdit}>{w.edit}</button>:
+      <section className="space-y-2 border rounded-xl p-3" data-testid="venture-workspace-edit-panel">
+        {editHeld?<p role="status">{w.editHeld}</p>:<><label className="block">{w.editField}<select className={css} disabled={busy||editReview} data-testid="venture-workspace-edit-field" value={editField} onChange={e=>{const key=e.target.value as EditableField;lease.current={};setEditField(key);setEditValue(venture[key]??"");setEditReview(false);setEditConfirmed(false)}}><option value="work_place">{w.workField}</option><option value="sell_place">{w.sellField}</option><option value="channel">{w.channelField}</option></select></label>
+        <label className="block">{w.editValue}<input className={css} data-testid="venture-workspace-edit-value" disabled={busy||editReview} maxLength={editableMax} value={editValue} onChange={e=>{lease.current={};setEditValue(e.target.value);setEditConfirmed(false)}}/></label>
+        {editReview?<><p>{editValue.trim()||w.unknownDetail}</p><label className="flex min-h-[48px] gap-2 items-center"><input type="checkbox" data-testid="venture-workspace-edit-confirm" disabled={busy} checked={editConfirmed} onChange={e=>{lease.current={};setEditConfirmed(e.target.checked)}}/>{w.editConfirm}</label><button type="button" data-testid="venture-workspace-edit-submit" className={css+" bg-primary text-primaryInk"} disabled={!editConfirmed||busy} onClick={()=>void saveEdit()}>{w.editSubmit}</button></>:
+        <button type="button" className={css} disabled={!canEdit||busy} data-testid="venture-workspace-edit-review" onClick={()=>{lease.current={};setEditReview(true);setEditConfirmed(false)}}>{w.editReview}</button>}</>}
+        <button type="button" className={css} disabled={busy} onClick={()=>{lease.current={};resetEdit()}}>{w.editCancel}</button>
+      </section>)}
+    {allowLink&&(!open?<button type="button" className={css} data-testid="venture-order-links-open" onClick={()=>void load()}>{w.link}</button>:
+    <div className="space-y-3" data-testid="venture-order-link-panel">
+      <p>{w.note}</p>{busy&&<p role="status">{w.busy}</p>}
+      {message&&<p role="status" data-testid="venture-order-link-status">{w[message]}</p>}
+      <button type="button" className={css} disabled={busy} onClick={()=>void load()}>{w.refresh}</button>
+      {workspace&&<><h6 className="font-semibold">{w.linked}</h6>
+        {workspace.linked_orders.length?<ul className="space-y-2">{workspace.linked_orders.map(o=><li key={o.order_id}><span>{label(o)}</span><button type="button" className={css} data-testid={"venture-linked-order-"+o.order_id} disabled={busy} onClick={()=>navigate("orders",o)}>{w.openOrder}</button></li>)}</ul>:<p>{w.noLinks}</p>}
+        {workspace.limited&&<p>{w.limited}</p>}
+        {workspace.available_orders.length===0?<p>{w.noOrders}</p>:review?
+          <div className="space-y-2 border rounded-xl p-3" data-testid="venture-order-link-review">
+            <p>{w.reviewLabel}: <strong>{label(review)}</strong></p>
+            <label className="flex min-h-[48px] items-center gap-2"><input type="checkbox" data-testid="venture-order-link-confirm" checked={checked} disabled={busy} onChange={e=>{lease.current={};setChecked(e.target.checked)}}/>{w.confirm}</label>
+            <button type="button" className={css+" bg-primary text-primaryInk"} disabled={!checked||busy} data-testid="venture-order-link-submit" onClick={()=>void submit()}>{w.submit}</button>
+            <button type="button" className={css} disabled={busy} onClick={()=>{lease.current={};resetChoice()}}>{w.change}</button>
+          </div>:<><label className="block">{w.select}<select className={css} data-testid="venture-order-link-select" disabled={busy} value={choice} onChange={e=>{lease.current={};setChoice(e.target.value);setChecked(false)}}><option value="">{w.select}</option>{workspace.available_orders.map(o=><option key={o.order_id} value={o.order_id}>{label(o)}</option>)}</select></label>
+          <button type="button" className={css} data-testid="venture-order-link-review-button" disabled={busy||!choice} onClick={()=>{if(live()&&!request.current){lease.current={};setReview(workspace.available_orders.find(o=>o.order_id===choice)??null);setChecked(false)}}}>{w.review}</button></>}
+      </>}
+      <button type="button" className={css} onClick={clearPrivate}>{w.close}</button>
+    </div>)}
+  </section>
+}

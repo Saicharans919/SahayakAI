@@ -1979,6 +1979,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/venture-cases/{venture_id}/order-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Venture Order
+         * @description Confirm an immutable case/order association; create no order or ledger record.
+         */
+        post: operations["link_venture_order_v1_venture_cases__venture_id__order_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/venture-cases/{venture_id}/order-workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Venture Order Workspace
+         * @description Read linked and unassigned existing orders, under owner RLS, without moving anything.
+         */
+        get: operations["get_venture_order_workspace_v1_venture_cases__venture_id__order_workspace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/venture-cases/{venture_id}/quotes": {
         parameters: {
             query?: never;
@@ -10551,6 +10591,74 @@ export interface components {
              */
             status: "observed";
         };
+        /** VentureOrderChoice */
+        VentureOrderChoice: {
+            /** Customer Label */
+            customer_label: string;
+            /** Linked Case Revision */
+            linked_case_revision: number | null;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Order Status */
+            order_status: string;
+            /** Order Version */
+            order_version: number;
+            /** Scheduled For */
+            scheduled_for: string | null;
+        };
+        /**
+         * VentureOrderLinkRequest
+         * @description Explicitly attribute one existing order; never create or modify it.
+         */
+        VentureOrderLinkRequest: {
+            /** Expected Case Revision */
+            expected_case_revision: number;
+            /** Expected Order Version */
+            expected_order_version: number;
+            /** Founder Confirmed */
+            founder_confirmed: boolean;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+        };
+        /** VentureOrderLinkResponse */
+        VentureOrderLinkResponse: {
+            /** Already Linked */
+            already_linked: boolean;
+            /** Linked Case Revision */
+            linked_case_revision: number;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+        };
+        /** VentureOrderWorkspaceResponse */
+        VentureOrderWorkspaceResponse: {
+            /** Available Orders */
+            available_orders: components["schemas"]["VentureOrderChoice"][];
+            /** Case Revision */
+            case_revision: number;
+            /** Limited */
+            limited: boolean;
+            /** Linked Orders */
+            linked_orders: components["schemas"]["VentureOrderChoice"][];
+            /**
+             * Venture Id
+             * Format: uuid
+             */
+            venture_id: string;
+        };
         /** VentureQuoteCreateRequest */
         VentureQuoteCreateRequest: {
             /** Amount Paise */
@@ -15209,6 +15317,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionReceiptBuildResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_venture_order_v1_venture_cases__venture_id__order_links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VentureOrderLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureOrderLinkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_venture_order_workspace_v1_venture_cases__venture_id__order_workspace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venture_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VentureOrderWorkspaceResponse"];
                 };
             };
             /** @description Validation Error */

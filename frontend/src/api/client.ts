@@ -2170,6 +2170,20 @@ const realApiClient = {
       token,
       signal,
     ),
+  getVentureOrderWorkspace: (ventureId: string, token: string, signal?: AbortSignal) =>
+    requestJson<components["schemas"]["VentureOrderWorkspaceResponse"]>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/order-workspace`,
+      { headers: { "X-Sahayak-Audience": "adult" }, cache: "no-store", redirect: "error" },
+      token, signal, 15_000,
+      headers => { if (!/\bno-store\b/iu.test(headers.get("cache-control") || "")) throw new ApiError("Private response not confirmed", 409); },
+    ),
+  linkExistingVentureOrder: (ventureId: string, body: components["schemas"]["VentureOrderLinkRequest"], token: string, signal?: AbortSignal) =>
+    requestJson<components["schemas"]["VentureOrderLinkResponse"]>(
+      `/v1/venture-cases/${encodeURIComponent(ventureId)}/order-links`,
+      { method: "POST", headers: { "X-Sahayak-Audience": "adult" }, cache: "no-store", redirect: "error", body: JSON.stringify(body) },
+      token, signal, 15_000,
+      headers => { if (!/\bno-store\b/iu.test(headers.get("cache-control") || "")) throw new ApiError("Private response not confirmed", 409); },
+    ),
   getReviewedVenturePlan: (ventureId: string, token: string, signal?: AbortSignal) =>
     requestJson<VentureReviewedPlanResponse>(
       `/v1/venture-cases/${encodeURIComponent(ventureId)}/reviewed-plan`,

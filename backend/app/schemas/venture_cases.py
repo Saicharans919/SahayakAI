@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.schemas.decision_receipt import ReceiptLanguage, ScenarioEstimateRequest
 
@@ -112,3 +112,37 @@ class VentureDecisionReceiptRequest(BaseModel):
     policy_rule_codes: list[str] = Field(default_factory=list, max_length=25)
     include_category_rules: bool = False
     scenario: ScenarioEstimateRequest | None = None
+
+
+class VentureOrderLinkRequest(BaseModel):
+    """Explicitly attribute one existing order; never create or modify it."""
+
+    model_config = ConfigDict(extra="forbid")
+    order_id: UUID
+    expected_case_revision: int = Field(ge=1, strict=True)
+    expected_order_version: int = Field(ge=1, strict=True)
+    founder_confirmed: StrictBool
+
+
+class VentureOrderChoice(BaseModel):
+    order_id: UUID
+    customer_label: str
+    scheduled_for: date | None
+    order_status: str
+    order_version: int
+    linked_case_revision: int | None
+
+
+class VentureOrderWorkspaceResponse(BaseModel):
+    venture_id: UUID
+    case_revision: int
+    linked_orders: list[VentureOrderChoice]
+    available_orders: list[VentureOrderChoice]
+    limited: bool
+
+
+class VentureOrderLinkResponse(BaseModel):
+    venture_id: UUID
+    order_id: UUID
+    linked_case_revision: int
+    already_linked: bool

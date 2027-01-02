@@ -22,8 +22,9 @@ import { F01UnderstandShell, F02StartShell, F03MoneyShell, F04OperateShell, F05S
 import { ScreenLoading } from "../components/ScreenLoading";
 import { DecisionReadiness, ceilingLabel } from "../features/f01_understand/decision-readiness";
 import type { Language, TranslationBundle } from "../i18n";
-import {authTestTaskCopy,type AuthTestTask} from "../app/authTestTasks";
+import {authTestTaskCopy,taskTab,type AuthTestTask} from "../app/authTestTasks";
 import { AuthTestPlanContext } from "../app/AuthTestPlanContext";
+import type { WorkspaceCase, WorkspaceOrder, WorkspaceTask } from "../features/venture_cases/VentureOperatingContinuation";
 import { formatInr } from "../i18n/humanize";
 
 export type MyBusinessTabId = "plan" | "ledger" | "profit" | "schemes";
@@ -174,6 +175,18 @@ export function MyBusinessView({
   const session = useSession();
   const handoff=useContext(AuthTestPlanContext);
   const selectedHandoff=handoff?.selected;
+  const [operatingReturn,setOperatingReturn]=useState<null|WorkspaceCase&{businessCategory:string;workAreaLabel:string|null;target:WorkspaceTask;linkedOrder?:WorkspaceOrder;owner:string;generation:number;language:Language}>(null);
+  const operatingScope=operatingReturn&&operatingReturn.owner===session.founderId&&
+    operatingReturn.generation===session.generation&&operatingReturn.language===language&&
+    !hideAmounts&&!session.hideAmounts&&!practiceMode&&!session.practiceMode&&!session.hydrating&&
+    session.phase==="authenticated"&&session.authToken===authToken ? operatingReturn : null;
+  useLayoutEffect(()=>{if(operatingReturn&&!operatingScope)setOperatingReturn(null)},[operatingReturn,operatingScope]);
+  const operatingWords=({
+    en:{scope:"Opened from your saved plan. This task uses account-wide records. Opening a linked order starts on that order; changing the order does not reassign anything. Stock, cash, price and eligibility are not automatically assigned to this plan.",origin:"Opened from",revision:"Plan version at opening",linked:"Opened linked order",back:"Return to your saved business plan"},
+    te:{scope:"సేవ్ చేసిన ప్లాన్ నుంచి తెరిచారు. ఈ పని ఖాతా మొత్తానికి సంబంధించినది. కలిపిన ఆర్డర్ తెరిస్తే అదే ఆర్డర్‌తో మొదలవుతుంది; వేరే ఆర్డర్ ఎంచుకుంటే ప్లాన్ సంబంధం మారదు. సరుకు, డబ్బు, ధర లేదా అర్హత ఈ ప్లాన్‌కు ఆటోమేటిక్‌గా కలపము.",origin:"తెరిచిన ప్లాన్",revision:"తెరిచినప్పుడు ప్లాన్ వెర్షన్",linked:"తెరిచిన ఆర్డర్",back:"సేవ్ చేసిన వ్యాపార ప్లాన్‌కు తిరిగి వెళ్లండి"},
+    hi:{scope:"सेव किए प्लान से खोला गया। यह पूरे खाते का काम है। जोड़ा ऑर्डर खोलने पर उसी से शुरू होता है; दूसरा ऑर्डर चुनने से उसका संबंध नहीं बदलता। स्टॉक, नकद, कीमत या पात्रता इस प्लान से अपने आप नहीं जुड़ती।",origin:"जिस प्लान से खोला",revision:"खोलते समय प्लान संस्करण",linked:"खोला हुआ जुड़ा ऑर्डर",back:"सेव किए कारोबार प्लान पर लौटें"},
+  })[language==="te"||language==="hi"?language:"en"];
+
   const initialHandoffCase=focused&&selectedHandoff&&selectedHandoff.owner===session.founderId&&selectedHandoff.generation===session.generation&&!session.hideAmounts?selectedHandoff.id:undefined;
   const eligible = session.phase === "authenticated" && Boolean(session.founderId) && Boolean(authToken) &&
     authToken === session.authToken && !practiceMode && !session.practiceMode && !session.hydrating &&
@@ -220,8 +233,14 @@ export function MyBusinessView({
                       token={authToken}
                       ownerId={!session.practiceMode?session.founderId??undefined:undefined}
                       hideAmounts={hideAmounts || session.hideAmounts}
-                      initialSelectedId={initialHandoffCase}
-                      onInitialSelected={initialHandoffCase?handoff?.consumeSelected:undefined}
+                      initialSelectedId={operatingScope?.id??initialHandoffCase}
+                      onInitialSelected={operatingScope?()=>setOperatingReturn(null):initialHandoffCase?handoff?.consumeSelected:undefined}
+                      onOpenOperating={session.founderId? (plan,task,order)=>{
+                        if(!eligible||!session.founderId||hideAmounts||session.hideAmounts)return;
+                        setOperatingReturn({...plan,target:task,linkedOrder:order,owner:session.founderId,generation:session.generation,language});
+                        selectTab(taskTab(task));setOrderLedgerOpen(task==="orders"||task==="cash");
+                        if(focused){setTestTask(task);setOtherChecks(false);}
+                      }:undefined}
                       onClose={focused?undefined:()=>setVentureCasesOpen(false)}
                     />
                   </Suspense>
@@ -291,6 +310,12 @@ export function MyBusinessView({
         <div className="daybook-content">
       <div role={focused?"region":"tabpanel"} id={`business-panel-${activeTab}`} aria-labelledby={focused?"focused-task-heading":`business-tab-${activeTab}`} className="daybook-panel">
       {!focused&&<h2 className="daybook-section-heading">{selectedTitle}</h2>}
+      {activeTab!=="plan"&&operatingScope&&<div className="rounded-xl border border-borderStrong bg-surfaceRaised p-3 space-y-2" data-testid="venture-operating-scope">
+        <p data-testid="venture-operating-origin"><strong>{operatingWords.origin}: {operatingScope.label}</strong> · {operatingWords.revision} {operatingScope.revision}</p>
+        {operatingScope.linkedOrder&&activeTab==="ledger"&&operatingScope.target==="orders"&&<p>{operatingWords.linked}: {operatingScope.linkedOrder.label}</p>}
+        <p role="note">{operatingWords.scope}</p>
+        <button type="button" className="min-h-[48px] w-full rounded-xl border px-3 font-semibold text-primary" data-testid="venture-operating-return" onClick={()=>{setVentureCasesOpen(true);selectTab("plan")}}>{operatingWords.back}</button>
+      </div>}
       {/* A slow tab must not retain a previous visit’s private draft on quick return. */}
       <Suspense key={tabVisit + ":" + language} fallback={<ScreenLoading language={language} />}>
       {receipt?.status==="unknown"?<ReceiptReviewOnly tab={receipt.tab} state={savedState} t={t} language={language} hidden={hideAmounts||session.hideAmounts}/>:<>
@@ -400,6 +425,7 @@ export function MyBusinessView({
       {activeTab === "ledger" && (
         <div className="space-y-4">
 
+
           {!focused&&<>
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-borderStrong bg-surfaceRaised p-4">
             <h2 className="text-base font-extrabold text-ink">{mb.recentEntriesHeading}</h2>
@@ -435,7 +461,7 @@ export function MyBusinessView({
           )}
 
           </>}
-          {(!focused||testTask!=="stock")&&OrderLedgerPanel !== null && eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
+          {operatingScope?.target!=="stock"&&(!focused||testTask!=="stock")&&OrderLedgerPanel !== null && eligible && authToken && !practiceMode && !hideAmounts && !session.hideAmounts &&
             (language === "te" || language === "hi" || language === "en") && (
               <div className="space-y-3">
                 {!focused&&<button
@@ -457,7 +483,7 @@ export function MyBusinessView({
                 {(focused||orderLedgerOpen) && (
                   <Suspense fallback={<ScreenLoading language={language} />}>
                     <OrderLedgerPanel
-                      initialOrderId={import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? "11111111-1111-4111-8111-000000000002" : undefined}
+                      initialOrderId={operatingScope?.target==="orders"?operatingScope.linkedOrder?.orderId:import.meta.env.VITE_RENDER_READ_ONLY_STAGING === "true" ? "11111111-1111-4111-8111-000000000002" : undefined}
                       key={session.generation + ":" + (session.founderId ?? "") + ":" + language}
                       locale={language}
                       token={authToken}
@@ -483,7 +509,7 @@ export function MyBusinessView({
             privateCustomerOfferSlot
             privateRepeatCustomerReviewSlot
             authTestRecords={focused}
-            stockOnly={focused&&testTask==="stock"&&!otherChecks}
+            stockOnly={operatingScope?.target==="stock"||focused&&testTask==="stock"&&!otherChecks}
             t={t}
             language={language}
             silentMode={silentMode}
@@ -569,6 +595,7 @@ export function MyBusinessView({
             domainPack={activePack}
             sliceFlags={sliceFlags}
             initialSection="support"
+            savedCaseScope={operatingScope?.target==="schemes"?{id:operatingScope.id,revision:operatingScope.revision,label:operatingScope.label,businessCategory:operatingScope.businessCategory,workAreaLabel:operatingScope.workAreaLabel,ownerId:operatingScope.owner,ownerGeneration:operatingScope.generation}:undefined}
             onboarding={onboarding}
             businessLimitInr={effectiveBusinessLimit}
             onCaptionUpdate={onCaptionUpdate}
